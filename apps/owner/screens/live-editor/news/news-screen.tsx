@@ -26,32 +26,19 @@ import { ChoiceCard, TextBox, ValueLine, WordsBox } from "../question-screen/ans
 import { QuestionScreen } from "../question-screen/question-screen";
 import { useProfileSave, type ProfileSaving } from "../question-screen/use-profile-save";
 import { languageName, languagesShown, pageIn } from "../translations/language-view";
-import { translatedText, withTranslation, type TranslatableField } from "../translations/translation-fields";
 import { useSaveOnPageLeave } from "../use-save-on-page-leave";
-import { readPlanned, showNews, stopNews } from "./news-api";
-import { addDays, cafeZone, closingToday, endOfDay, hasHours, lastNightUntil, newsWords, rangesOn, running, wallNow, withPlannedWeek, type PlannedChange } from "./news-time";
+import { endNews, readPlanned, showNews } from "./news-api";
+import { addDays, cafeZone, choiceForEnd, closingToday, endOfDay, hasHours, lastNightUntil, newsWords, rangesOn, running, wallNow, withPlannedWeek, type PlannedChange } from "./news-time";
+import { forgetNewsChange, newsChangedAt, noteNewsChange, standingIn, withStanding, type Words } from "./standing";
+import type { OldNews } from "./use-replace-old-news";
 
 /** How long guests see the news. */
 export type HowLong = "remove" | "close" | "day";
 
 /** The longest a planned announcement takes (schedule-validation.ts). */
 const MAX_NEWS = 500;
-const MESSAGE: TranslatableField = { id: "message", spot: ["update"], field: "message", label: ["message", "message"] };
 /** Only there so the guest page draws the bar while nothing is written. */
 const NOTHING_YET = "…";
-
-export function standingIn(model: ProfileModel, language: PageLanguage): string {
-  return language === model.language ? model.update?.message ?? "" : translatedText(model, MESSAGE, language);
-}
-
-/** Writes the page's own news in one language; the stored label and age stay as they are. */
-export function withStanding(model: ProfileModel, language: PageLanguage, message: string): ProfileModel {
-  if (standingIn(model, language) === message) return model;
-  const update = model.update ?? { label: "", age: "", message: "" };
-  return language === model.language ? { ...model, update: { ...update, message } } : withTranslation({ ...model, update }, MESSAGE, language, message);
-}
-
-type Words = Partial<Record<PageLanguage, string>>;
 
 const withAll = (model: ProfileModel, words: Words): ProfileModel =>
   (Object.entries(words) as Array<[PageLanguage, string]>).reduce((next, [language, message]) => withStanding(next, language, message.trim()), model);
@@ -86,12 +73,14 @@ export type NewsPublish = {
   onOpen: (section: string) => void;
 };
 
-export function NewsScreen({ ctx, model, saving, trouble, publish, access, pageZone, onBack, onOpenHours }: {
+export function NewsScreen({ ctx, model, saving, trouble, publish, old, access, pageZone, onBack, onOpenHours }: {
   ctx: EditorContext;
   model: ProfileModel;
   saving: Omit<ProfileSaving, "onSaved"> & { onSaved: () => void };
   trouble?: ReactNode;
   publish: NewsPublish;
+  /** The news with an end that a published change of the page's news replaces (use-replace-old-news.ts). */
+  old?: OldNews | undefined;
   /** A team member's switches on this page; null for the owner. */
   access: Access;
   /** The page's own time zone, used when the profile holds none. */
@@ -136,13 +125,20 @@ export function NewsScreen({ ctx, model, saving, trouble, publish, access, pageZ
       const items = await readPlanned(ctx);
       setPlanned(items);
       setPlannedFailed(false);
+      // The one the box was writing has been ended since (here, or on another phone): the next send is a new one.
+      const written = items.find((item) => item.id === sentRef.current?.id);
+      if (written && (written.cancelledAt || written.state === "cancelled" || written.state === "completed")) {
+        sentRef.current = null;
+        setSent(null);
+      }
       return items;
     } catch {
       setPlannedFailed(true);
       return null;
     }
   }
-  useEffect(() => { void loadPlanned(); }, []);
+  useEffect(() => { void loadPlanned().then((found) => { if (found && canPublish) holdShown(found); }); }, []);
+  useEffect(() => { if (old?.tried) void loadPlanned(); }, [old?.tried]);
 
   const now = new Date();
   const zone = cafeZone(model, pageZone);
@@ -156,13 +152,34 @@ export function NewsScreen({ ctx, model, saving, trouble, publish, access, pageZ
   const onShow = news.at(-1);
 
   // What this visit sent as a news with an end; a second send writes the same one.
-  const sentRef = useRef<{ id: string; saved: PlannedChange | null; key: string; startsAtUtc: string; signature: string } | null>(null);
+  const sentRef = useRef<{ id: string; saved: PlannedChange | null; key: string; startsAtUtc: string; signature: string; choice: string; endsAtUtc: string } | null>(null);
   const [sent, setSent] = useState<{ signature: string; online: boolean } | null>(null);
   const [sending, setSending] = useState(false);
   const [sendError, setSendError] = useState("");
-  const signature = JSON.stringify([textIn(first).trim(), howLong, howLong === "day" ? day : ""]);
+  const signatureOf = (words: string, long: HowLong, on: string) => JSON.stringify([words.trim(), long, long === "day" ? on : ""]);
+  const signature = signatureOf(textIn(first), howLong, day);
   const shownNow = sent?.signature === signature;
   const unsent = timed && !shownNow && textIn(first).trim() !== "" && textIn(first).trim() !== (before[first] ?? "").trim();
+
+  /** A news with an end that guests see now is put in the box with its "how long", so changing its words or its end
+   *  changes that news. Left alone once the owner has started, or while their own newer words wait for Publish. */
+  function holdShown(found: PlannedChange[]) {
+    if (Object.keys(typedRef.current).length || howLongRef.current !== "remove" || sentRef.current) return;
+    const shown = running(found, "announcement", new Date()).at(-1);
+    if (!shown?.endsAtUtc || newsChangedAt(ctx.pageId, modelRef.current)) return;
+    const at = new Date();
+    const choice = choiceForEnd(shown.endsAtUtc, closingToday(withPlannedWeek(modelRef.current, found, zone, at), zone, at).at, zone);
+    const words = newsWords(shown, first);
+    // The second language has no words of its own for it: left empty, so old ones do not come back beside the new.
+    write({ [first]: words, ...(second ? { [second]: "" } : {}) });
+    howLongRef.current = choice.howLong;
+    setHowLong(choice.howLong);
+    setDay(choice.day);
+    const signed = signatureOf(words, choice.howLong, choice.day);
+    sentRef.current = { id: shown.id, saved: shown, key: "", startsAtUtc: shown.startsAtUtc ?? at.toISOString(), signature: signed,
+      choice: `${choice.howLong}|${choice.day}`, endsAtUtc: shown.endsAtUtc };
+    setSent({ signature: signed, online: true });
+  }
 
   const touched = Object.keys(typed).length > 0;
   /** Puts what is typed into the page's own news. A news with an end never goes there. */
@@ -172,6 +189,7 @@ export function NewsScreen({ ctx, model, saving, trouble, publish, access, pageZ
     const next = withAll(current, typedRef.current);
     write({});
     if (next === current) return settle(current);
+    noteNewsChange(ctx.pageId, current);
     setRemoved(null);
     modelRef.current = next;
     return save(next);
@@ -214,6 +232,7 @@ export function NewsScreen({ ctx, model, saving, trouble, publish, access, pageZ
     write({});
     const next = withAll(modelRef.current, Object.fromEntries(languages.map((language) => [language, ""])));
     setRemoved(had);
+    noteNewsChange(ctx.pageId, modelRef.current);
     modelRef.current = next;
     void save(next);
   }
@@ -231,13 +250,16 @@ export function NewsScreen({ ctx, model, saving, trouble, publish, access, pageZ
     if (!words) return setSendError(t("Write the news first.", "اكتب الخبر أولًا."));
     if (howLong === "day" && !day) return setSendError(t("Pick the day first.", "اختر اليوم أولًا."));
     const at = new Date();
-    const endsAtUtc = howLong === "day" ? endOfDay(day, zone) : closingToday(page, zone, at, overrideState === "closed").at;
+    const prior = sentRef.current;
+    const choice = `${howLong}|${howLong === "day" ? day : ""}`;
+    // Only the words changed: the end stays as it was set.
+    const endsAtUtc = prior?.choice === choice && Date.parse(prior.endsAtUtc) > at.getTime() ? prior.endsAtUtc
+      : howLong === "day" ? endOfDay(day, zone) : closingToday(page, zone, at, overrideState === "closed").at;
     if (Date.parse(endsAtUtc) <= at.getTime()) return setSendError(t("That day has passed. Pick another.", "هذا اليوم مضى. اختر يومًا آخر."));
-    const old = sentRef.current;
-    const same = old?.signature === signature;
-    const ended = Boolean(old?.saved?.endsAtUtc && Date.parse(old.saved.endsAtUtc) <= at.getTime());
-    const attempt = same && !ended ? old!
-      : { id: old && !ended ? old.id : crypto.randomUUID(), saved: ended ? null : old?.saved ?? null, key: crypto.randomUUID(), startsAtUtc: at.toISOString(), signature };
+    const same = prior?.signature === signature && prior.key !== "";
+    const ended = Boolean(prior?.saved?.endsAtUtc && Date.parse(prior.saved.endsAtUtc) <= at.getTime());
+    const attempt = same && !ended ? prior!
+      : { id: prior && !ended ? prior.id : crypto.randomUUID(), saved: ended ? null : prior?.saved ?? null, key: crypto.randomUUID(), startsAtUtc: at.toISOString(), signature, choice, endsAtUtc };
     sentRef.current = attempt;
     setSending(true);
     setSendError("");
@@ -247,7 +269,7 @@ export function NewsScreen({ ctx, model, saving, trouble, publish, access, pageZ
         startsAtUtc: attempt.startsAtUtc, endsAtUtc, timezone: zone, saveKey: attempt.key,
       }, (saved) => { attempt.saved = saved; });
       setSent({ signature, online: result.pagePublished });
-      await loadPlanned();
+      await replaceOthers(attempt.id);
     } catch (error) {
       // With no answer it may be on the page already: read what is there before saying anything.
       const fresh = await loadPlanned();
@@ -255,6 +277,7 @@ export function NewsScreen({ ctx, model, saving, trouble, publish, access, pageZ
       if (mine) attempt.saved = mine;
       if (publishUnconfirmed(error) && running(fresh ?? [], "announcement", new Date()).some((item) => item.id === attempt.id && newsWords(item, model.language) === words)) {
         setSent({ signature, online: !publish.neverPublished });
+        await replaceOthers(attempt.id);
       } else {
         setSendError(publishUnconfirmed(error) ? t("Not sent. Check your internet, then try again.", "لم يُرسل. تأكد من الإنترنت ثم حاول مرة أخرى.")
           : scheduleRefusalText(error, locale));
@@ -264,13 +287,26 @@ export function NewsScreen({ ctx, model, saving, trouble, publish, access, pageZ
     }
   }
 
+  /** The news just sent is the only one: an older one would come back when it ends. What stays is said on the screen. */
+  async function replaceOthers(keep: string) {
+    forgetNewsChange(ctx.pageId);
+    await endNews(ctx, { keep }).catch(() => undefined);
+    await loadPlanned();
+  }
+
   const [stopping, setStopping] = useState(false);
-  async function stop(item: PlannedChange) {
+  /** Ends the news guests see; with `keep`, the older ones behind it. */
+  async function stop(keep?: string) {
     setStopping(true);
     setSendError("");
     try {
-      await stopNews(ctx, item);
-      if (sentRef.current?.id === item.id) { sentRef.current = null; setSent(null); }
+      await endNews(ctx, keep ? { keep } : {});
+      if (!keep) {
+        // The box held the ended one: it goes back to the page's own news. Newer words typed there stay.
+        if (shownNow) { write({}); howLongRef.current = "remove"; setHowLong("remove"); }
+        sentRef.current = null;
+        setSent(null);
+      }
     } catch (error) {
       setSendError(publishUnconfirmed(error) ? t("Not stopped. Check your internet, then try again.", "لم يتوقف. تأكد من الإنترنت ثم حاول مرة أخرى.")
         : scheduleRefusalText(error, locale));
@@ -296,10 +332,10 @@ export function NewsScreen({ ctx, model, saving, trouble, publish, access, pageZ
     return t(`at ${wallTime(closing.time, locale)}, when you close`, `الساعة ${wallTime(closing.time, locale)} عند الإغلاق`);
   }
 
-  // What guests see again after this one ends: an older news with a later end, else the page's own.
-  const until = howLong === "day" ? (day ? endOfDay(day, zone) : "") : closing.at;
-  const older = news.filter((item) => item.id !== sentRef.current?.id && (!item.endsAtUtc || item.endsAtUtc > until)).at(-1);
-  const earlier = older ? newsWords(older, model.language) : (before[first] ?? "").trim();
+  // What guests see again after this one ends: the page's own news.
+  const earlier = (before[first] ?? "").trim();
+  const behind = shownNow && news.some((item) => item.id !== sentRef.current?.id);
+  const ownChanged = !timed && (languages.some((language) => textIn(language).trim() !== (before[language] ?? "").trim()) || Boolean(newsChangedAt(ctx.pageId, model)));
 
   /** What guests see of the hours today. */
   function todayWords(): string {
@@ -362,6 +398,12 @@ export function NewsScreen({ ctx, model, saving, trouble, publish, access, pageZ
       {sendError && <p role="alert" className="text-center text-sm text-destructive">{sendError}</p>}
       {shownNow && line(sent!.online ? t("Guests see it now.", "يراه العملاء الآن.")
         : t("Saved. Your page is not online yet, so guests see it after you publish your page.", "تم الحفظ. صفحتك ليست على الإنترنت بعد، لذلك يراه العملاء بعد نشرها."), true)}
+      {behind && canPublish && (
+        <div role="alert" className="flex flex-wrap items-center justify-center gap-2 text-sm text-destructive">
+          <p>{t("An older news is still behind this one.", "ما زال خبر أقدم خلف هذا الخبر.")}</p>
+          <Button type="button" variant="outline" className="min-h-11 text-foreground" disabled={stopping} onClick={() => void stop(sentRef.current?.id)}>{t("Remove it", "احذفه")}</Button>
+        </div>
+      )}
       {shownNow ? main(t("Done", "تم"), onBack)
         : main(sending ? t("Sending…", "جارٍ الإرسال…") : t("Show it to guests", "إظهاره للعملاء"), () => void send(), sending)}
     </>
@@ -380,9 +422,17 @@ export function NewsScreen({ ctx, model, saving, trouble, publish, access, pageZ
         </div>
       )}
       {publish.slow && <p role="status" className="text-center text-sm">{slowPublishText(locale)}</p>}
+      {old?.failed && canPublish && (
+        <div role="alert" className="flex flex-wrap items-center justify-center gap-2 text-sm text-destructive">
+          <p>{t("The old news is still on your page.", "الخبر القديم ما زال على صفحتك.")}</p>
+          <Button type="button" variant="outline" className="min-h-11 text-foreground" onClick={old.retry}>{t("Try again", "حاول مرة أخرى")}</Button>
+        </div>
+      )}
       {state.status === "saving" ? line(t("Saving…", "جارٍ الحفظ…"))
-        : published ? line(onShow ? t("Published. Guests see it after the news above ends.", "تم النشر. يراه العملاء بعد انتهاء الخبر الظاهر أعلاه.")
-          : t("Published. Guests see it now.", "تم النشر. يراه العملاء الآن."), true)
+        : old?.ending ? line(t("Removing the old news…", "جارٍ إزالة الخبر القديم…"))
+        : published ? line(!canPlan ? t("Published. If a news with an end is showing, yours shows after it.", "تم النشر. إذا كان خبر بموعد انتهاء ظاهرًا، يظهر خبرك بعده.")
+          : onShow ? t("Published. Guests still see the news above.", "تم النشر. ما زال العملاء يرون الخبر أعلاه.")
+            : t("Published. Guests see it now.", "تم النشر. يراه العملاء الآن."), true)
           : removed ? (
             <div className="flex items-center justify-center gap-2">
               {line(t("Removed. Guests stop seeing it after you publish.", "تم الحذف. يختفي من صفحتك بعد النشر."), true)}
@@ -408,9 +458,10 @@ export function NewsScreen({ ctx, model, saving, trouble, publish, access, pageZ
       {onShow && (
         <div className="grid gap-1 rounded-xl bg-muted p-3 text-sm" data-testid="news-on-show">
           <p>{t(`Guests see this now, until ${untilWords(onShow.endsAtUtc)}:`, `يرى العملاء هذا الآن حتى ${untilWords(onShow.endsAtUtc)}:`)}</p>
-          <p dir="auto" className="font-semibold">{newsWords(onShow, model.language)}</p>
+          <p dir="auto" className="font-semibold">{newsWords(onShow, first)}</p>
+          {canPublish && (timed ? unsent : ownChanged) && <p>{t("Your new words will replace it.", "سيحلّ كلامك الجديد محلّه.")}</p>}
           {canPublish && (
-            <Button type="button" variant="link" disabled={stopping} className="min-h-11 justify-self-start px-0 font-semibold underline" onClick={() => void stop(onShow)}>
+            <Button type="button" variant="link" disabled={stopping} className="min-h-11 justify-self-start px-0 font-semibold underline" onClick={() => void stop()}>
               {t("Stop it now", "إيقافه الآن")}
             </Button>
           )}
