@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiRequestError } from "@/apps/shared/api-client";
 
 const mocks = vi.hoisted(() => ({ ownerGet: vi.fn(), ownerPost: vi.fn() }));
-vi.mock("@/apps/owner/api", () => ({ ownerGet: mocks.ownerGet, ownerPost: mocks.ownerPost, ownerErrorMissingFields: (error: { missing?: string[] }) => error.missing ?? [], OwnerAccessError: class extends Error { constructor(readonly status: number, message: string, readonly code: string) { super(message); } }, OwnerConflictError: class extends Error { constructor(readonly code: string) { super("changed"); } } }));
+vi.mock("@/apps/owner/api", () => ({ ownerGet: mocks.ownerGet, ownerPost: mocks.ownerPost, ownerRequestErrorCode: (error: { code?: string }) => error.code ?? "offline", ownerErrorMissingFields: (error: { missing?: string[] }) => error.missing ?? [], OwnerAccessError: class extends Error { constructor(readonly status: number, message: string, readonly code: string) { super(message); } }, OwnerConflictError: class extends Error { constructor(readonly code: string) { super("changed"); } } }));
 vi.mock("@/apps/owner/ui", () => ({ asError: (error: unknown) => (error instanceof Error ? error : new Error("Request failed. Try again.")) }));
 
 import { OwnerAccessError } from "@/apps/owner/api";
@@ -55,10 +55,10 @@ describe("publishEverything", () => {
   it.each([
     ["catalog", [], "We couldn't confirm that it was published; it may have worked. Check your page, or publish again."],
     ["page", [{}], "The catalog was published. We couldn't confirm that it was published; it may have worked. Check your page, or publish again."],
-  ])("does not say nothing was published when the connection drops at the %s step", async (step, before, message) => {
+  ])("does not say nothing was published when the server fails without an answer at the %s step", async (step, before, message) => {
     answerReads({ revision: 4, publishedRevision: 3, products: [{}] });
     for (const answer of before) mocks.ownerPost.mockResolvedValueOnce(answer);
-    mocks.ownerPost.mockRejectedValueOnce(new Error("Couldn't reach NexTap."));
+    mocks.ownerPost.mockRejectedValueOnce(new ApiRequestError({ code: "internal_error", message: "Something went wrong." }, 500));
 
     const error = await publishEverything(BUSINESS, PAGE, 7).catch((reason: unknown) => reason);
 
@@ -67,12 +67,30 @@ describe("publishEverything", () => {
     expect(publishIssueFrom(error, "ar").message).toContain("لم نتمكن من التأكد من النشر");
   });
 
-  it("says nothing was published when the catalog could not even be read", async () => {
-    answerReads(new Error("Couldn't reach NexTap."));
+  it("says the connection was lost when the publish request gets no answer", async () => {
+    answerReads({ revision: 4, publishedRevision: 4, products: [{}] });
+    mocks.ownerPost.mockRejectedValueOnce(new Error("Couldn't reach NexTap."));
+
+    const error = await publishEverything(BUSINESS, PAGE, 7).catch((reason: unknown) => reason);
+
+    expect(publishIssueFrom(error, "en").message).toBe("Couldn't reach NexTap. Check your internet connection. It may have been published, so check your page, or publish again.");
+    expect(publishIssueFrom(error, "ar").message).toContain("تعذّر الوصول إلى NexTap");
+  });
+
+  it("says the connection was lost, not that the products are wrong, when the catalog cannot be read", async () => {
+    answerReads(new Error("Couldn't reach NexTap. Check your internet connection and try again."));
 
     const error = await publishEverything(BUSINESS, PAGE, 7).catch((reason: unknown) => reason);
 
     expect(mocks.ownerPost).not.toHaveBeenCalled();
+    expect(publishIssueFrom(error, "en").message).toBe("Nothing was published. Couldn't reach NexTap. Check your internet connection and try again.");
+  });
+
+  it("keeps the products message when the catalog itself is refused", async () => {
+    answerReads(new ApiRequestError({ code: "catalog_invalid", message: "Bad catalog." }, 422));
+
+    const error = await publishEverything(BUSINESS, PAGE, 7).catch((reason: unknown) => reason);
+
     expect(publishIssueFrom(error, "en").message).toBe("Nothing was published. The catalog could not be published. Check the products and try again.");
   });
 
