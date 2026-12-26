@@ -30,11 +30,12 @@ router.get(progress, async (context) => {
   return context.json(await read(context));
 });
 
-/** Replaces the stored step, field statuses and (when sent) skipped steps, or with `merge: true` changes only the parts sent (the wizard's auto-save); `done` sets `completedAt`, publishing never does. */
+/** Replaces the stored step, field statuses and (when sent) skipped steps, or with `merge: true` changes only the parts sent (the wizard's auto-save); `done` sets `completedAt`, publishing never does. 409 `revision_conflict` when a `seen` body is older than the stored progress. */
 router.put(progress, async (context) => {
   const denied = await authorizeOwnerRoute(context, "page:edit");
   if (denied) return denied;
-  await saveOnboardingProgress(context.env.DB, { businessId: context.req.param("businessId") ?? "", pageId: context.req.param("pageId") ?? "" }, await input(context, progressRequestSchema));
+  const saved = await saveOnboardingProgress(context.env.DB, { businessId: context.req.param("businessId") ?? "", pageId: context.req.param("pageId") ?? "" }, await input(context, progressRequestSchema));
+  if (!saved) return context.json({ error: "revision_conflict" }, 409);
   return context.json(await read(context));
 });
 

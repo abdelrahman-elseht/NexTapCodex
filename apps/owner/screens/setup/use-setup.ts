@@ -15,7 +15,7 @@ import { holdsOwnText, PAGE_FIELDS, QUICK_FIELDS, statusOf, withStatus } from ".
 import { createLocalCopyWriter, readLocalCopy, usableLocalCopy } from "../onboarding/local-copy";
 import { createProgressSaver, snapshotOf } from "../onboarding/progress-save";
 import { emptyStatuses, type FieldStatuses, type Locale, type Progress, type TextFieldKey } from "../onboarding/types";
-import { advance, isCheckpoint, markPassed, moveTo, openAt, partOf, previousScreen, skip as skipped, START, type SetupPart, type SetupPlan, type SetupPosition, type SetupScreen } from "./flow";
+import { advance, isCheckpoint, markPassed, moveTo, openAt, partOf, previousScreen, rebased, skip as skipped, START, type SetupPart, type SetupPlan, type SetupPosition, type SetupScreen } from "./flow";
 
 export function planOf(features: PlanFeatureState["features"]): SetupPlan {
   const has = (feature: keyof PlanFeatureState["features"]) => features[feature] !== false;
@@ -41,17 +41,23 @@ export function useSetupState({ businessId, pageId, locale }: { businessId: stri
   const [done, setDone] = useState(false);
   const plan = loaded?.plan ?? null;
 
-  // What the server holds, and the save of what changed since (a 409 reads it again and keeps the server's values).
+  // What the server holds, and the save of what changed since. The Worker refuses a save when anything else saved in between
+  // (another tab or phone, or today's setup): this page then takes the stored marks and the newest page, and stays where it is.
   const serverProgress = useRef("");
+  const seen = useRef<{ updatedAt: string | null }>({ updatedAt: null });
   const adopt = useRef<(latest: Progress) => void>(() => undefined);
-  const saver = useMemo(() => createProgressSaver({ businessId, pageId, delayMs: SAVE_ON_STEP_CHANGE, onReload: (latest) => adopt.current(latest), onSaved: (saved) => { serverProgress.current = stableJson(saved); } }), [businessId, pageId]);
+  const saver = useMemo(() => createProgressSaver({ businessId, pageId, delayMs: SAVE_ON_STEP_CHANGE, seen: seen.current, onReload: (latest) => adopt.current(latest), onSaved: (saved) => { serverProgress.current = stableJson(saved); } }), [businessId, pageId]);
   adopt.current = (latest) => {
     saver.reset(snapshotOf(latest));
+    seen.current.updatedAt = latest.updatedAt ?? null;
     serverProgress.current = stableJson(snapshotOf(latest));
     setLoaded((current) => current && { ...current, progress: latest });
     setFields(latest.fields);
     setDone(latest.completedAt !== null);
-    if (plan) setPosition(openAt(latest.resume.setup, plan));
+    const stored = latest.resume.setup;
+    if (stored) setPosition((current) => rebased(current, stored));
+    // The page may be old too, and a mark is only good for the numbers it was read from.
+    void draft.flush().then(draft.refresh).catch(() => undefined);
   };
 
   useEffect(() => {
@@ -62,6 +68,7 @@ export function useSetupState({ businessId, pageId, locale }: { businessId: stri
       // Without the plan the steps would be a guess, so this is a failed load like the other.
       if (!features) throw new Error(locale === "ar" ? "تعذّر قراءة خطتك. حاول مرة أخرى." : "Your plan could not be read. Try again.");
       saver.reset(snapshotOf(progress));
+      seen.current.updatedAt = progress.updatedAt ?? null;
       serverProgress.current = stableJson(snapshotOf(progress));
       const plan = planOf(features.features);
       setLoaded({ progress, plan });
