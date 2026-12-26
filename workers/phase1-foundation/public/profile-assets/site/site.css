@@ -1055,6 +1055,7 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
      clipped), so its page scrolls 3453px, not 3467px. Pull the home footer's flow box up by the same 14px. Longer content
      still grows the canvas, because the footer stays last in the flow. */
   .footer-host { margin-bottom: -14px; }
+  .footer-tall { height: auto; }   /* an Arabic footer word needs a taller box than the Latin one (site-profile-frame.ts) */
   /* the actions and the social icons share one line */
   .footer-top { display: flex; flex-direction: row; justify-content: space-between; align-items: center; gap: var(--space-2); }
   /* profile actions: icon beside a text link, in one row */

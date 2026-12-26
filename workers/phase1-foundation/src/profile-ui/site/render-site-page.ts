@@ -278,7 +278,7 @@ export function renderSitePage(input: BusinessProfileViewModel, options: { edito
     title: `${escapeHtml(model.businessName)} – ${profileTitle}`,
     ...(editor ? {} : { shareMeta: siteShareMetaTags(model, options.pageUrl) }),
     bodyClass: "",
-    body: renderSiteProfileBody(pageModel, { preloader: !editor, marks, introStyle: template.introStyle }) + overlays
+    body: renderSiteProfileBody(pageModel, { preloader: !editor, marks, introStyle: template.introStyle, stackedArabic: template.stackedArabic }) + overlays
       + tapBeaconScript(pageModel.analyticsPageId, pageModel.analyticsEnabled, editor),
     // A published page carries its menu version, the token of its `/v` file (site-version.ts); previews and demos do not.
     siteData: options.version && !editor ? { ...siteData, v: siteDataVersion(JSON.stringify(siteData)) } : siteData,

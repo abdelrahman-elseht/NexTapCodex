@@ -59,7 +59,25 @@ function footerSocials(model: BusinessProfileViewModel, copy: (key: string) => s
   return items.length ? `<ul aria-label="${copy("Social links")}" class="footer-socials">${items.join("")}</ul>` : "";
 }
 
-export function renderSiteFrame(model: BusinessProfileViewModel): string {
+const latinBox = "0 0 1000 152";
+
+/**
+ * The wordmark's drawing box, in units of its 1000 width: the baseline is at 150. Latin capitals stand on it and fill the box.
+ * Arabic reaches far below it (ج، ي، a kasra) and above it (أ, a shadda), and .footer-word clips at its edge for the reveal, so an
+ * Arabic word gets a taller box, by what its own letters need, and its footer grows with it (.footer-tall).
+ * `stacked`: a face that piles joined letters upwards (بيت العجمي).
+ */
+function wordmarkBox(word: string, stacked: boolean): string {
+  if (!/[\u0600-\u06FF]/.test(word)) return latinBox;
+  // that face's letters are tall even alone (ك), and ج ح خ م after a joined letter lift everything before them
+  const above = stacked && /[ئبت-خس-غف-نهيپچکگی][\u064B-\u065F]*[ج-خمچ]/.test(word) ? 270 : /[\u064B\u064C\u064E\u064F\u0651-\u0654]/.test(word) ? 170 : stacked ? 110 : 45;
+  // ر ز و descend wherever they are; ج ع م ي and their kind only at the end of a word
+  // a kasra under a letter that already hangs low, or a kasratan, goes lowest
+  const below = /\u064D|[ئج-خرزعغيچی]\u0651?\u0650/.test(word) ? 180 : /[\u0650\u064Dإرزژوؤ]|[ئج-خعغمىيچی](?![\u064B-\u065F]*[\u0621-\u064Aپچژکگی])/.test(word) ? 125 : 80;
+  return `0 ${-above} 1000 ${above + 150 + below}`;
+}
+
+export function renderSiteFrame(model: BusinessProfileViewModel, stacked = false): string {
   const copy = pageCopy(model);
   // The wordmark is the owner's footer word (labels.footerWord) when set, else one word of the business name
   // (domain/profile-labels.ts defaultFooterWord). Arabic letters, or a word too long to letter-space, are stretched
@@ -70,6 +88,7 @@ export function renderSiteFrame(model: BusinessProfileViewModel): string {
   const wordmark = escapeHtml(word);
   const vcard = model.contact.vcard?.trim();
   const note = model.footerText?.trim();
+  const box = wordmarkBox(word, stacked);
   return [
     '<!-- The gradient for the footer wordmark, written once (every footer copy points at it). -->',
     '<svg width="0" height="0" focusable="false" aria-hidden="true" style="position:absolute">',
@@ -82,7 +101,7 @@ export function renderSiteFrame(model: BusinessProfileViewModel): string {
     '</svg>',
     '<!-- The footer, written once. Every page with a [data-footer] slot gets a copy of it. -->',
     '<template id="footer-tpl">',
-    '  <footer class="footer">',
+    `  <footer class="footer${box === latinBox ? "" : " footer-tall"}">`,
     '    <div class="footer-top" data-reveal>',
     `      <ul class="footer-actions" aria-label="${escapeHtml(copy("Profile"))}">`,
     `        ${footerAction("#", actionGlyphs.share, copy("Share profile"), ` data-share-profile data-copied="${escapeHtml(copy("Link copied"))}"`)}`,
@@ -95,7 +114,7 @@ export function renderSiteFrame(model: BusinessProfileViewModel): string {
     `      ${footerSocials(model, copy)}`,
     "    </div>",
     `    <p aria-hidden="true" class="footer-word" data-reveal>`,
-    '      <svg viewBox="0 0 1000 152" focusable="false">',
+    `      <svg viewBox="${box}" focusable="false">`,
     `        <text transform="translate(0 150) scale(1 1.26)" textLength="1000" lengthAdjust="${stretched ? "spacingAndGlyphs" : "spacing"}">${wordmark}</text>`,
     "      </svg>",
     "    </p>",

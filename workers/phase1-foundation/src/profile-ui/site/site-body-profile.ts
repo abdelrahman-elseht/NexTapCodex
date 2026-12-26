@@ -46,7 +46,7 @@ export function firstScreenLook(model: BusinessProfileViewModel): string {
   return (hash >>> 0).toString(36);
 }
 
-export function renderSiteProfileBody(model: BusinessProfileViewModel, options: { preloader?: boolean; marks?: EditorMarks; introStyle?: string } = {}): string {
+export function renderSiteProfileBody(model: BusinessProfileViewModel, options: { preloader?: boolean; marks?: EditorMarks; introStyle?: string; stackedArabic?: boolean | undefined } = {}): string {
   const marks = options.marks ?? publicMarks;
   const copy = pageCopy(model);
   const analyticsPage = model.analyticsPageId ? ` data-analytics-page-id="${escapeHtml(model.analyticsPageId)}"` : "";
@@ -54,7 +54,7 @@ export function renderSiteProfileBody(model: BusinessProfileViewModel, options: 
     // introStyle: a template's fit of the intro word and counter, right after the intro's own style (same first paint)
     options.preloader === false ? "" : sitePreloaderGatedMarkup.replace('<div id="preloader" hidden', `${options.introStyle ?? ""}<div id="preloader" hidden data-look="${firstScreenLook(model)}"`),
     '<!-- site stylesheet -->',
-    renderSiteFrame(model),
+    renderSiteFrame(model, options.stackedArabic),
     '<div class="app">',
     appFitScript,
     '<div class="stage">',
