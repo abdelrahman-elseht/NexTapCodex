@@ -54,31 +54,33 @@ The owner's words while planning. It replaces the earlier proposed flow and its 
 - **Menu (part 2):** the same dish in several flavours is one item with flavours; extras and categories are suggested when missing; a big category is split into smaller groups for uploading photos; preparation time is set per group.
 - **Photos and orders (part 3):** an unsure photo is asked about ("this or that?", another item, or type it); offers and loyalty are explained with an example; delivery price; ringing for delivery and pickup; the 5 extra minutes are explained and can be changed.
 - **Who works with you (part 3):** add the cashier, waiter and others, explaining who should be admin. Only what the plan includes. Check the Team, cashier and waiter code before drawing it.
+- **Reuse (the owner):** setup takes the ideas and parts of the owner screens already built, shorter, so setup and app feel like one product. No full screen pasted in, no new pattern where one exists; add only what nothing covers.
 - Search and AI-search text is background work for later.
 
 Said in reply and not objected to (not an explicit pick): flavours join by themselves with a "Separate" button; 20 MB at most per photo; rare settings (announcement, questions) in a short list on Home; "Show me how" links where people may get stuck.
 
 ## Part 1 as drawn (proposed, not approved)
 
-| Screen | What it does |
-|---|---|
-| 1 Photos | Owner's name, logo, cover, social screenshots, menu photos or PDF. Menu reading runs while part 1 is done |
-| 2 Top of the page | Names in both languages and area, filled in, on the real top of the page |
-| 3 Hours | Filled from the bio; every day or some days |
-| 4 Look | A (recommended): three looks from the logo and three from the posts under one preview. B: two big looks side by side. "All looks" and search stay |
-| 5 Voice | Three voices, each shown in Arabic and English; the picked one writes About and the other words. "Write my own" |
-| 6 Contact | One main number, checked by the main button; second phone, address, social, payments, Wi-Fi, "Add another" |
-| 7 Services | Found ones ticked, ideas to add; a card turns over to show the message |
-| 8 First checkpoint | The real page; press any words to change them (title, button, message, bottom of the page). "Publish now" or "Keep going" |
-| 9 Live | QR code, print, share; next is the menu. Home shows "Finish setting up" until the three parts are done |
+| Screen | Taken from | What setup changes |
+|---|---|---|
+| 1 Photos | Setup's first screen today | Adds the 20 MB and 25 menu photo limits. Menu reading runs while part 1 is done |
+| 2 Name, logo and cover | Your page > Name, logo and cover | Filled in, both names on one row. Rating is left for later on Your page |
+| 3 Opening hours | Your page > Opening hours | Filled from the bio. Holiday and special day are left for later |
+| 4 Choose your page style | The same style screen | The "For you" circle becomes two: Logo and Posts |
+| 5 Voice | New | Three voices in Arabic and English; "Write my own" |
+| 6 Phone and links | Your page > Phone and links | The main number on top, checked by the main button |
+| 7 Services | Your page > Services | Ticks on found ones, ideas to add; a row opens the card as built |
+| 8 First checkpoint | Page style and words | Rows: Words, WhatsApp messages, Bottom of your page. "Publish now" or "Keep going" |
+| Windows | Words on your page, the card's button (with the number switch), WhatsApp messages, Bottom of your page, the Add box | None |
+| 9 Live, and coming back | QR and share buttons; Home with today's "finish setting up" card | Next is the menu; the card shows the three parts |
 
-States drawn: while photos are read, a photo over the size limit, a reading that failed, no AI, coming back later.
+States drawn: while photos are read, a photo over the size limit, a reading that failed, no AI.
 
-**Without the AI reader** (lower plan, or it fails): screen 1 asks for logo and cover only; names, hours and numbers are typed; the look comes from the logo (or "All looks"); the voices are ready sentences with the café's name.
+**Without the AI reader** (lower plan, or it fails): screen 1 asks for logo and cover only; names, hours and numbers are typed; the style circles come from the logo and the colours; the voices are ready sentences with the café's name.
 
 **Where today's steps went:** welcome to 1; name and area to 2; hours to 3; style to 4; About to 5 and 8; quick actions to 6; services to 7; home preview and publish to 8; done to 9. Skip, resume, the language switch and the unsaved copy on the phone stay. Nothing is left out.
 
-**To keep when building:** the one-time "are you sure" on the look; Publish asks for confirmation of any value read but not confirmed, and for a name and a number if screen 6 was skipped; a typed value is never overwritten by a later reading.
+**To keep when building:** the one-time "are you sure" on the style; Publish asks for confirmation of any value read but not confirmed, and for a name and a number if screen 6 was skipped; a typed value is never overwritten by a later reading.
 
 **To check before building:**
 
@@ -87,9 +89,8 @@ States drawn: while photos are read, a photo over the size limit, a reading that
 - Reading colours from screenshots on the phone (no AI cost) without picking up the app's own white and blue.
 - Menu photos: 25 is what the owner chose; the code reads 20. Five more photos cost about half a US cent per new café, once, and only when 21 or more are sent (from the menu reading eval, about 0.8 US cents per ten pages).
 - PDF upload, and no database change.
-- The page preview with pressable words is new; the words, message and number windows already exist in the page editor.
+- The pictures are drawings that follow the built screens, not screenshots of a built setup.
 
 ## Waiting for the owner
 
-1. Screen 4: A or B.
-2. Comments on part 1, before part 2 is drawn.
+1. Comments on part 1, before part 2 is drawn.
