@@ -387,7 +387,7 @@ export default function LiveEditor({ businessId, pageId, locale, onToggleLocale,
           pageZone={draft.draft?.timezone} onBack={() => setView("back")}
           onOpenHours={() => setDialog({ open: true, section: "opening-hours", index: null, isNew: false, origin: null, working: latestModel.current ?? model, item: null, context: null, saved: false, validationVisible: false, visit: ++visits.current, special: true })}
           publish={{ run: publishNow, state: draft.publishState, publishing: draft.publishing || timesNotice.checking, slow: slowPublish, unpublished: draft.unpublished,
-            neverPublished: draft.draft?.publishedRevision === null && draft.publishState !== "published", issue: draft.publishIssue, onOpen: openSectionFromIssue }} old={oldNews} />
+            neverPublished: draft.draft?.publishedRevision === null && draft.publishState !== "published", issue: draft.publishIssue, live: draft.liveUpdate, onOpen: openSectionFromIssue }} old={oldNews} />
       )}
       {ownScreen === "about" && model && (
         <AboutScreen ctx={screenCtx} model={model} saving={profileSaving} trouble={draftTrouble()} onBack={() => setView("back")} onSaved={() => setSavedSection("about")}

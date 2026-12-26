@@ -17,6 +17,8 @@ export type Draft = {
   publishedRevision?: number | null;
   /** Saved changes (or a page never published) that customers do not see yet; absent from an older Worker. */
   unpublishedChanges?: boolean;
+  /** The page's own news as last published; null when it had none, absent before the first publish or from an older Worker. */
+  publishedUpdate?: unknown;
   /** The café's time zone, which times on the page run on. */
   timezone?: string;
 };
