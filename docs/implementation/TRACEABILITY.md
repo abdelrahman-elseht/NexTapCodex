@@ -95,7 +95,7 @@ Tests passed: Vitest full suite 74 files / 304 tests; `test:recovery` 3/3; Playw
 | Owner structured catalog editor | `tests/ui/owner/catalog-editor.test.tsx` and `tests/e2e/owner-full-journey.spec.ts` pass. |
 | Owner "What to track" with tier caps | Replaced 2026-12-14 by the tier plan: no selection or caps; below tier 3 the owner analytics screen shows which tier adds tap counts (`tests/e2e/analytics-settings.spec.ts` rewritten; not run since, the Playwright browser cannot be installed in the agent container). |
 | Staff business and page archive/restore; migration `0014_staff_lifecycle.sql` | `tests/integration/phase2-contracts/staff/staff-lifecycle.test.ts` and `tests/e2e/staff-archive.spec.ts` pass. |
-| Staff card replacement | `tests/ui/staff/card-replace.test.tsx` passes. |
+| Staff card sheet (assign, replace, deactivate) | `tests/ui/staff/card-sheet.test.tsx` passes. |
 | Business-type presets in preview | `tests/e2e/business-type-presets.spec.ts` passes; only `restaurant` is fully exercised. |
 | Leads inbox CSV and delete | `tests/e2e/leads-inbox.spec.ts` passes. |
 | URL review alias and reserved-slug 409 | `tests/e2e/url-review-alias.spec.ts` passes. |

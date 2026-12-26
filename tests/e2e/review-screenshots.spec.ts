@@ -122,11 +122,9 @@ test.describe("review screenshots @review", () => {
         await page.goto(`${business}/cards`);
         await settle(page);
         if (toArabic) await staffArabic(page);
-        // Keyboard activation: a pointer click on this button timed out in desktop RTL during capture.
-        const replace = page.getByRole("button", { name: replaceLabel }).first();
-        await replace.focus();
-        await page.keyboard.press("Enter");
-        await expect(page.getByRole("alertdialog")).toBeVisible();
+        await page.getByRole("button", { name: /NT-000101/ }).click();
+        await page.getByRole("dialog").getByRole("button", { name: replaceLabel }).click();
+        await expect(page.getByRole("dialog")).toBeVisible();
         await shot(page, info, `staff-cards-replace-dialog-${locale}`);
       });
     }
