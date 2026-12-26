@@ -65,6 +65,17 @@ describe("unpublished changes", () => {
     expect(await waiting()).toBe(false);
     expect(await home()).toBe(false);
 
+    // Today's news reads the news guests have, which an edit that waits for Publish does not change.
+    const news = async () => (await getOwnerDraftPage(env.DB, { businessId: "wait-business", pageId: "wait-page" })).publishedUpdate;
+    const setNews = (message: string) => DB.prepare("UPDATE page_sections SET content_json=json_set(content_json,'$.update',json(?)) WHERE page_id='wait-page' AND section_kind='profile-view'")
+      .bind(JSON.stringify({ label: "", age: "", message })).run();
+    await setNews("Fresh bread");
+    await publish();
+    await setNews("");
+    expect(await news()).toMatchObject({ message: "Fresh bread" });
+    await publish();
+    expect(await news()).toMatchObject({ message: "" });
+
     // A saved edit the live page does not have.
     await DB.prepare("UPDATE page_sections SET content_json=json_set(content_json,'$.location','Elsewhere') WHERE page_id='wait-page' AND section_kind='profile-view'").run();
     expect(await waiting()).toBe(true);

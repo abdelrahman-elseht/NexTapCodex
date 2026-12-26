@@ -41,6 +41,8 @@ export function useProfileDraft({ businessId, pageId, locale, onDraftChanged, au
 
   // Saved changes customers do not see yet. The draft read says it; every save after it sets it, a publish clears it.
   const [unpublished, setUnpublished] = useState(false);
+  // The page's own news as guests have it (Today's news says what comes back after a news with an end).
+  const [liveUpdate, setLiveUpdate] = useState<ProfileModel["update"] | null | undefined>(undefined);
   const savesRef = useRef(0);
   const markUnpublished = useCallback(() => { savesRef.current += 1; setUnpublished(true); }, []);
 
@@ -89,6 +91,7 @@ export function useProfileDraft({ businessId, pageId, locale, onDraftChanged, au
     setModel(loaded);
     // An older Worker does not say: offer Publish rather than hide a waiting change.
     setUnpublished(next.unpublishedChanges ?? true);
+    setLiveUpdate(next.publishedUpdate as ProfileModel["update"] | null | undefined);
     autosaverRef.current?.reset(loaded);
   }, []);
 
@@ -250,9 +253,11 @@ export function useProfileDraft({ businessId, pageId, locale, onDraftChanged, au
       }
       setNotice("");
       const saves = savesRef.current;
+      const going = baseRef.current?.update;
       setLiveUrl(await publishEverything(businessId, pageId, revisionRef.current));
       // A change saved while this publish ran is still waiting.
       setUnpublished(savesRef.current !== saves);
+      setLiveUpdate(going ?? null);
       setNotice(pick(locale, "Your page is published.", "تم نشر صفحتك."));
       setPublishState("published");
       return true;
@@ -320,5 +325,5 @@ export function useProfileDraft({ businessId, pageId, locale, onDraftChanged, au
   /** The draft revision the server holds as far as this screen knows (after the load and each save). */
   const savedRevision = useCallback(() => revisionRef.current, []);
 
-  return { unpublished, markUnpublished, draft, model, loading, loadError, status, notice, liveUrl, dismissNotice, conflict: conflict !== null, keepMine, takeLatest, publishing, publishState, publishIssue, reload: load, commit, publish, adoptDraftRevision, carryOrderTypes, orderTypesSent, flush, savedRevision, lastFailure, hasUnsaved };
+  return { unpublished, liveUpdate, markUnpublished, draft, model, loading, loadError, status, notice, liveUrl, dismissNotice, conflict: conflict !== null, keepMine, takeLatest, publishing, publishState, publishIssue, reload: load, commit, publish, adoptDraftRevision, carryOrderTypes, orderTypesSent, flush, savedRevision, lastFailure, hasUnsaved };
 }

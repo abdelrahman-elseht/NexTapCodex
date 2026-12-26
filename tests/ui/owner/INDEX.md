@@ -27,6 +27,7 @@ It excludes Worker route/domain acceptance, shared runtime tests, and cross-role
 - `list-cards.test.ts`: how a list screen saves its cards: a new card once complete, move, remove, Undo, a save sent again.
 - `editor-done.test.tsx`: Done in the page editor windows (invalid box, waiting for the save, failure and retry, a late answer).
 - `news-screen.test.tsx`: who may give "Today's news" an end, and who is offered Publish.
+- `news-send.test.tsx`: "Today's news" when a save gets no answer (message, "Try again"), and what it says comes back.
 - `leave-guard.test.ts`: when leaving unsaved typing asks first.
 - `signed-out.test.ts`: signed out with a page open: nothing is sent, when the page is kept, back and forward.
 - `loyalty-settings.test.ts`: Loyalty stamps screen input rules (leading zeros, Arabic digits, number ranges, 4 to 6 digit PINs) and what one press on a card changes.

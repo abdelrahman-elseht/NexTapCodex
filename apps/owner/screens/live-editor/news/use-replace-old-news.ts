@@ -3,14 +3,17 @@
 // Publish from any of its screens counts. Ending needs Planned changes and Publish changes; without them nothing is done.
 import { useEffect, useRef, useState } from "react";
 import type { ProfileModel } from "../profile-model";
+import { publishUnconfirmed } from "@/apps/owner/publish-feedback";
 import { endNews } from "./news-api";
 import { forgetNewsChange, newsChangedAt } from "./standing";
 import type { EditorContext } from "../editors/photo-picker";
 
 export type OldNews = {
   ending: boolean;
-  /** The old news could not be ended and is still on the page. */
+  /** The old news could not be ended and may still be on the page. */
   failed: boolean;
+  /** It failed with no answer from NexTap. */
+  offline?: boolean;
   /** Goes up each time ending was tried, so the news screen reads the planned changes again. */
   tried: number;
   retry: () => void;
@@ -24,7 +27,7 @@ export function useReplaceOldNews({ ctx, model, unpublished, published, allowed 
   published: boolean;
   allowed: boolean;
 }): OldNews {
-  const [state, setState] = useState({ ending: false, failed: false, tried: 0 });
+  const [state, setState] = useState({ ending: false, failed: false, offline: false, tried: 0 });
   const latest = useRef({ model, unpublished });
   latest.current = { model, unpublished };
   const busy = useRef(false);
@@ -37,15 +40,16 @@ export function useReplaceOldNews({ ctx, model, unpublished, published, allowed 
     if (!changedAt || !allowed) return forgetNewsChange(ctx.pageId);
     busy.current = true;
     setState((now) => ({ ...now, ending: true, failed: false }));
-    let failed = false;
+    let failed = false, offline = false;
     try {
       await endNews(ctx, { startedBy: changedAt });
       forgetNewsChange(ctx.pageId);
-    } catch {
+    } catch (error) {
       failed = true;
+      offline = publishUnconfirmed(error);
     }
     busy.current = false;
-    setState((now) => ({ ending: false, failed, tried: now.tried + 1 }));
+    setState((now) => ({ ending: false, failed, offline, tried: now.tried + 1 }));
   }
 
   // After a Publish here, and once when the page is opened already published (the app was closed in between).

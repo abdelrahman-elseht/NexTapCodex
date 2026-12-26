@@ -18,6 +18,9 @@ export interface OwnerDraftPage {
   timezone: string;
   /** True while customers do not see something the owner saved, or the page was never published. */
   unpublishedChanges: boolean;
+  /** The page's own news as last published (what guests see again after a news with an end); null when it had none.
+   *  Absent when the page was never published. */
+  publishedUpdate?: unknown;
   sections: Array<{ kind: string; position: number; enabled: boolean; revision: number; content: unknown }>;
 }
 
@@ -87,13 +90,15 @@ export async function getOwnerDraftPage(db: D1Database, input: { businessId: str
     .bind(input.pageId, input.businessId)
     .first<{ id: string; business_id: string; title: string; slug: string; language: string; business_type_preset_id: string; draft_revision: number; published_revision: number | null; timezone: string; unpublished: number }>();
   if (!page) throw new DomainError("page_not_found", 404);
-  const rows = await db.prepare(`SELECT section_kind,position,enabled,revision,content_json
+  const rows = await db.prepare(`SELECT section_kind,position,enabled,revision,content_json,published_content_json
     FROM page_sections WHERE page_id=? ORDER BY position,section_kind`).bind(input.pageId)
-    .all<{ section_kind: string; position: number; enabled: number; revision: number; content_json: string }>();
+    .all<{ section_kind: string; position: number; enabled: number; revision: number; content_json: string; published_content_json: string | null }>();
+  const live = (rows.results ?? []).find((row) => row.section_kind === "profile-view")?.published_content_json;
   return { pageId: page.id, businessId: page.business_id, title: page.title, slug: page.slug, language: page.language,
     businessTypePresetId: page.business_type_preset_id,
     direction: page.language === "ar" ? "rtl" : "ltr", draftRevision: page.draft_revision,
     publishedRevision: page.published_revision, timezone: page.timezone, unpublishedChanges: page.unpublished === 1,
+    ...(live ? { publishedUpdate: (JSON.parse(live) as { update?: unknown }).update ?? null } : {}),
     sections: (rows.results ?? []).map((row) => ({ kind: row.section_kind, position: row.position,
       enabled: row.enabled === 1, revision: row.revision, content: JSON.parse(row.content_json) })) };
 }
