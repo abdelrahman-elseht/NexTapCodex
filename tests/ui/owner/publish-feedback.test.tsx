@@ -121,10 +121,12 @@ describe("when the products publish ends", () => {
     const outcome = await refused(new Error("Couldn't reach NexTap."));
     expect(outcome.kind).toBe("unconfirmed");
     const html = status(outcome);
-    expect(html).toContain("may have worked. Check your page, or publish again.");
+    expect(html).toContain("Couldn&#x27;t reach NexTap. Check your internet connection. It may have been published");
     expect(html).not.toContain("Not published");
     expect(html).toContain('href="/owner/businesses/b1/pages/p1/share"');
-    expect(status(outcome, "ar")).toContain("لم نتمكن من التأكد من النشر");
+    expect(status(outcome, "ar")).toContain("تعذّر الوصول إلى NexTap");
+    // A server failure with no named answer is not a lost connection.
+    expect(status(await refused(new ApiRequestError({ code: "internal_error", message: "x" }, 500)))).toContain("may have worked. Check your page, or publish again.");
   });
 
   it("counts an answer the Worker did not name as unconfirmed, and a refusal as not", () => {

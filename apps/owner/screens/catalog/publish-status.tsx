@@ -2,6 +2,7 @@
 // Also turns the publish answer, or its failure, into what is shown. Excludes sending it (index.tsx) and the busy label (../../publish-feedback.tsx).
 import { Link } from "react-router-dom";
 import { publishingText, publishUnconfirmed, publishUnconfirmedText, slowPublishText, useSlowPublish } from "../../publish-feedback";
+import { ownerRequestErrorCode } from "../../api";
 import { asError, pathFor } from "../../ui";
 import type { Locale } from "./catalog-model";
 
@@ -9,7 +10,7 @@ import type { Locale } from "./catalog-model";
 export type CatalogPublishOutcome =
   | { kind: "live" | "delayed" | "not_published"; url: string | null; sent: string }
   | { kind: "failed"; reason: string }
-  | { kind: "unconfirmed" };
+  | { kind: "unconfirmed"; lost?: true };
 
 /** What POST /catalog/publish adds about the guest page (routes/owner-catalog.ts); it answers after the page is written. */
 export type CatalogPublishAnswer = { guestPage?: "live" | "delayed" | "not_published"; publicUrl?: string | null };
@@ -20,7 +21,7 @@ export async function catalogPublishOutcome(send: () => Promise<CatalogPublishAn
     // an answer that does not say is not taken as "guests see it now"
     return { kind: answer?.guestPage ?? "delayed", url: answer?.publicUrl ?? null, sent };
   } catch (error) {
-    return publishUnconfirmed(error) ? { kind: "unconfirmed" } : { kind: "failed", reason: asError(error).message };
+    return publishUnconfirmed(error) ? { kind: "unconfirmed", ...(ownerRequestErrorCode(error) === "offline" ? { lost: true as const } : {}) } : { kind: "failed", reason: asError(error).message };
   }
 }
 
@@ -45,7 +46,7 @@ export function CatalogPublishStatus({ businessId, pageId, locale, publishing, o
     </>}
     {outcome?.kind === "failed" && <p className="text-destructive">{t(`Not published. ${outcome.reason} Customers see no change, and your saved products are safe.`, `لم يتم النشر. ${outcome.reason} لم يتغير شيء عند العملاء، ومنتجاتك المحفوظة كما هي.`)}</p>}
     {outcome?.kind === "unconfirmed" && <>
-      <p>{publishUnconfirmedText(locale)}</p>
+      <p>{publishUnconfirmedText(locale, outcome.lost)}</p>
       <Link className={linkClass} to={pathFor(businessId, pageId, "share")}>{t("Get your page link", "احصل على رابط صفحتك")}</Link>
     </>}
     {newerChanges && <p>{t("Your newest changes are not included. Save them, then publish again.", "آخر تعديلاتك غير مضمَّنة. احفظها ثم انشر مرة أخرى.")}</p>}

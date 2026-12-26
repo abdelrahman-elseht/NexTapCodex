@@ -126,7 +126,7 @@ describe("a Publish schedule that fails", () => {
       return Promise.reject(new Error("Couldn't reach NexTap."));
     }).mockResolvedValue({ state: "active", pagePublished: true });
     await openAndPublish("announcement");
-    expect(shown()).toEqual({ notice: "We couldn't confirm that it was published; it may have worked. Check your page, or publish again.", state: "failed" });
+    expect(shown()).toEqual({ notice: "Couldn't reach NexTap. Check your internet connection. It may have been published, so check your page, or publish again.", state: "failed" });
     await tapPublish();
     expect(api.ownerPost.mock.calls[1]![3]).toMatchObject({ expectedGeneration: 1 });
   });

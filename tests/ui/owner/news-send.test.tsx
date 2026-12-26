@@ -126,19 +126,21 @@ describe("Today's news with no answer from NexTap", () => {
 
 describe("what comes back after a news with an end", () => {
   const note = () => words(screen().find((element) => element.props["data-testid"] === "news-note"));
+  /** Said beside the button while the old news would come back. */
+  const warning = () => words(screen().find((element) => element.props["data-testid"] === "news-old-stays"));
 
   it("is the published news, with a warning while a change to it waits for Publish", () => {
     live = { label: "", age: "", message: "Old bread" };
     press("Until we close today");
     expect(note()).toContain("“Old bread”");
-    expect(note()).toContain("Publish your page first");
+    expect(warning()).toContain("Publish my page first");
   });
 
   it("is said without a warning when the page and the live page agree", () => {
     live = { label: "", age: "", message: "Fresh bread" };
     press("Until we close today");
     expect(note()).toContain("“Fresh bread”");
-    expect(note()).not.toContain("Publish your page first");
+    expect(warning()).toBe("");
   });
 
   it("does not bring back news that was removed before the end was chosen", () => {
@@ -146,6 +148,6 @@ describe("what comes back after a news with an end", () => {
     (screen().find((element) => words(element) === "Remove the news" && element.props.onClick)!.props.onClick as () => void)();
     type("Soup today"); press("Until we close today");
     expect((page.model as ProfileModel).update!.message).toBe("");
-    expect(note()).toContain("Publish your page first");
+    expect(warning()).toContain("Publish my page first");
   });
 });

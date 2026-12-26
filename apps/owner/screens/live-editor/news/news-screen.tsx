@@ -441,6 +441,16 @@ export function NewsScreen({ ctx, model, saving, trouble, publish, old, access, 
           {failure?.retry !== "behind" && <Button type="button" variant="outline" className="min-h-11 text-foreground" disabled={stopping} onClick={() => void stop(sentRef.current?.id)}>{t("Remove it", "احذفه")}</Button>}
         </div>
       )}
+      {/* Beside the button, not under the choices, where a phone hides it below the fold. */}
+      {!shownNow && staysOld && (
+        <div role="alert" data-testid="news-old-stays" className="grid justify-items-center gap-1 text-center text-sm text-balance">
+          <p className="font-medium">{t("Your old news comes back afterwards, because you have not published your change to it.",
+            "سيعود خبرك القديم بعده، لأنك لم تنشر تعديلك أو حذفك.")}</p>
+          <Button type="button" variant="outline" disabled={publish.publishing} className="min-h-11" onClick={publish.run}>
+            {publish.publishing ? <PublishingLabel locale={locale} /> : t("Publish my page first", "انشر صفحتي أولًا")}
+          </Button>
+        </div>
+      )}
       {shownNow ? main(t("Done", "تم"), onBack)
         : main(sending ? t("Sending…", "جارٍ الإرسال…") : t("Show it to guests", "إظهاره للعملاء"), () => void send(), sending)}
     </>
@@ -547,17 +557,6 @@ export function NewsScreen({ ctx, model, saving, trouble, publish, old, access, 
         <p className="rounded-xl bg-muted p-3 text-sm" data-testid="news-note">
           {t(`Guests see it right away. It goes away by itself ${goesAway()}.`, `يراه العملاء فورًا، ويختفي وحده ${goesAway()}.`)}
           {earlier && <> {t("Then they see your earlier news again:", "بعدها يرون خبرك السابق:")} <bdi className="font-semibold">“{earlier}”</bdi></>}
-          {staysOld && (
-            <span className="mt-2 block" data-testid="news-old-stays">
-              {t("You changed or removed it, but did not publish that yet. Publish your page first and it will not come back.",
-                "عدّلته أو حذفته ولم تنشر ذلك بعد. انشر صفحتك أولًا حتى لا يعود.")}
-              {canPublish && (
-                <Button type="button" variant="link" disabled={publish.publishing} className="flex min-h-11 px-0 font-semibold underline" onClick={publish.run}>
-                  {publish.publishing ? <PublishingLabel locale={locale} /> : t("Publish my page", "نشر صفحتي")}
-                </Button>
-              )}
-            </span>
-          )}
         </p>
       ) : (
         <div className="mt-auto grid gap-1 rounded-xl bg-muted p-3" data-testid="news-today">

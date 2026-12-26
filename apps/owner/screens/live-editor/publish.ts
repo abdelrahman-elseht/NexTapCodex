@@ -1,6 +1,6 @@
 // Owns the whole-page publish request and turning its failures into a plain sentence plus the sections to fix.
 // Excludes draft saving (use-profile-draft.ts). Publish is the only place a page is checked for completeness.
-import { ownerErrorMissingFields, ownerGet, ownerPost, OwnerAccessError } from "@/apps/owner/api";
+import { ownerErrorMissingFields, ownerGet, ownerPost, ownerRequestErrorCode, OwnerAccessError } from "@/apps/owner/api";
 import { ApiRequestError } from "@/apps/shared/api-client";
 import { asError } from "@/apps/owner/ui";
 import { publishUnconfirmed, publishUnconfirmedText } from "@/apps/owner/publish-feedback";
@@ -139,7 +139,11 @@ export function publishIssueFrom(error: unknown, locale: Locale): PublishIssue {
 function publishStepIssue(error: PublishStepError, locale: Locale): PublishIssue {
   if (error.sent && publishUnconfirmed(error.cause)) {
     const catalogDone = error.catalogPublished ? `${pick(locale, "The catalog was published.", "نُشر الكتالوج.")} ` : "";
-    return { message: `${catalogDone}${publishUnconfirmedText(locale)}`, missingSections: [] };
+    return { message: `${catalogDone}${publishUnconfirmedText(locale, ownerRequestErrorCode(error.cause) === "offline")}`, missingSections: [] };
+  }
+  // A read before publishing that got no answer says why, and never blames the products.
+  if (!error.sent && !(error.cause instanceof DomainError) && publishUnconfirmed(error.cause)) {
+    return { message: `${pick(locale, "Nothing was published.", "لم يُنشر شيء.")} ${asError(error.cause).message}`, missingSections: [] };
   }
   if (error.step === "catalog") {
     return { message: pick(locale, "Nothing was published. The catalog could not be published. Check the products and try again.",

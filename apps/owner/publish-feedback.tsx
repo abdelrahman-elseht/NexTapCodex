@@ -12,9 +12,12 @@ export const SLOW_PUBLISH_MS = 8000;
 
 export const publishingText = (locale: Locale) => locale === "ar" ? "جارٍ النشر…" : "Publishing…";
 export const slowPublishText = (locale: Locale) => locale === "ar" ? "لا يزال النشر جاريًا. اترك هذه الشاشة مفتوحة." : "Still publishing. Keep this screen open.";
-export const publishUnconfirmedText = (locale: Locale) => locale === "ar"
-  ? "لم نتمكن من التأكد من النشر، وقد يكون تم. راجع صفحتك، أو انشر مرة أخرى."
-  : "We couldn't confirm that it was published; it may have worked. Check your page, or publish again.";
+/** `lost`: the publish got no answer because the connection dropped, which is said first. */
+export const publishUnconfirmedText = (locale: Locale, lost = false) => locale === "ar"
+  ? lost ? "تعذّر الوصول إلى NexTap. تحقق من اتصالك بالإنترنت. قد يكون النشر قد تم، فراجع صفحتك أو انشر مرة أخرى."
+    : "لم نتمكن من التأكد من النشر، وقد يكون تم. راجع صفحتك، أو انشر مرة أخرى."
+  : lost ? "Couldn't reach NexTap. Check your internet connection. It may have been published, so check your page, or publish again."
+    : "We couldn't confirm that it was published; it may have worked. Check your page, or publish again.";
 
 /** The inside of a publish button while it runs. */
 export function PublishingLabel({ locale }: { locale: Locale }) {

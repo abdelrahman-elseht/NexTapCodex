@@ -6,7 +6,7 @@ import { EmptyState, LoadingState, ErrorState } from "@/apps/shared/data-state";
 import { Button } from "@/apps/shared/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/apps/shared/components/ui/dropdown-menu";
 import { Badge } from "@/apps/shared/components/ui/badge";
-import { ownerGet, ownerPost, ownerPut } from "../api";
+import { ownerGet, ownerPost, ownerPut, ownerRequestErrorCode } from "../api";
 import { labels, asError, PageHeader, Frame } from "../ui";
 import { PublishingLabel, publishUnconfirmed, publishUnconfirmedText, slowPublishText, useSlowPublish } from "../publish-feedback";
 import { utcToLocalInput, localInputToUtc, utcOffsetAt } from "@/apps/owner/schedule-time";
@@ -191,7 +191,7 @@ export default function Schedules({ businessId, pageId, locale }: ContextProps) 
       await load();
     } catch (e) {
       // With no answer it may have been published, so that is said instead of a failure.
-      setFormNotice(publishUnconfirmed(e) ? publishUnconfirmedText(locale) : scheduleRefusalText(e, locale));
+      setFormNotice(publishUnconfirmed(e) ? publishUnconfirmedText(locale, ownerRequestErrorCode(e) === "offline") : scheduleRefusalText(e, locale));
       setPublishState("failed");
       // The schedule may be saved as published although the page was not updated: take the list's new numbers, so that
       // tapping again is not a conflict.
