@@ -48,14 +48,11 @@ Nothing on the branch is live. "Tested" means in a local copy, never on a real p
 | Photo fix on staging | Merged and deployed. The "known staging bug" in the earlier prompt is gone |
 | New café setup: drawings and choices | All three parts approved |
 | New café setup: build plan | Written, pieces 0 and A to P |
+| Setup piece 0 (the shared frame and the Home card) | Built and pushed (`3fcb2929`). Walked locally by the builder, English and Arabic, at 390 and 320 px. **Separate test not done** |
 
-### Running when this was written
+### Running
 
-If these stopped, only what was pushed exists. Look at `git log`.
-
-| Job | Where it was |
-|---|---|
-| Setup piece 0 (the shared frame and the Home card) | Being built |
+Nothing of the setup is being built. Pieces A, C, E and G can start now, at the same time.
 
 Last lesson fixes: finished. A two-item bundle keeps both ticks (walked in English and Arabic, with and without the lesson; no change needed). Arabic product names in a planned offer are fixed in `ccc1ab09`.
 

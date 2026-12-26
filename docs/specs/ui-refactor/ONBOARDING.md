@@ -36,7 +36,7 @@ Status is one of: not started, in progress, done (with its commit). "Done" means
 
 | Piece | What | Screens (`screens/setup/screens/`) | Wave | Status |
 |---|---|---|---|---|
-| 0 | The frame and the Home card | all, as empty screens | 0 | in progress |
+| 0 | The frame and the Home card | all, as empty screens | 0 | done (`3fcb2929`); walked locally by the builder, separate test not done |
 | A | Send your photos, and reading them | `send` | 1 | not started |
 | C | Opening hours and how people reach you | `hours`, `reach` | 1 | not started |
 | E | Services and questions | `services`, `questions` | 1 | not started |
@@ -63,6 +63,7 @@ Folder `apps/owner/screens/setup/` (see its `INDEX.md`). Until piece P it opens 
 - One screen is one file, `screens/<id>.tsx`, with a default export. A piece edits only its own; `screens/index.ts`, `frame.tsx`, `flow.ts` and `copy.ts` are the frame's.
 - `useSetup()` (`step.tsx`) gives the screen: `ctx`, `plan`, the page draft (`model`, `update`, `draft`), field statuses (`fields`, `setFields`, `confirm`), `aiAvailable`, and `go`, `save`.
 - `useStepFrame({ primary, onPrimary, disabled, hint, secondary, skip, onSkip, title, onBack, bare })` sets the bottom bar and header. Call it on every render. `onPrimary` saves the screen's own work; returning `false` stays. Without it the main button says Continue and moves on.
+- Only one mounted component may call `useStepFrame`. A screen that swaps between two views gives each view its own component; two callers loop until the page breaks.
 - `PagePreview` (`page-preview.tsx`) is the real page as guests see it.
 - `useReading()` (`reading.tsx`, piece A fills it) gives what was read from the photos: the menu reading, the photo names and the brand suggestion (colours, voices, services).
 - A screen's own words live in its file or one beside it, in both languages. Tests: one file per piece, `tests/ui/owner/setup-<piece>.test.tsx`.
@@ -97,7 +98,7 @@ Paths are under `apps/owner/screens/` unless they start with another folder. The
 | M | `pager-devices.tsx`, `apps/owner/pager-devices.ts`, `live-editor/contact/` | The WhatsApp message preview; the three steps to connect the counter phone (no connect by QR); test ring; what a smaller plan shows instead |
 | N | `live-editor/checkout-offers/`, `onboarding/offers.ts`, `use-offers.ts`, `loyalty-parts/stamp-card.tsx`, `rule-pages.tsx` | Offer ideas as fixed patterns filled from the menu; "give both or only the bigger one" |
 | O | `loyalty-parts/staff.tsx`, `staff-pages.tsx`, `collaborators.tsx`, `team/`, `help/` | Cashiers and waiters by name and PIN, helpers by email (no invite by phone), who to trust with admin; the last checkpoint's list; lesson rows after publishing |
-| P | | `/setup` opens the new one, today's wizard and its tests go, Home's old card and checklist, Help lessons and their pictures, TASKS.md, and a check against `inventory/` that nothing today's setup did is lost |
+| P | | `/setup` opens the new one, today's wizard and its tests go, Home's old card and checklist, Help lessons and their pictures, TASKS.md, and a check against `inventory/` that nothing today's setup did is lost. Also: while the page is unpublished, Home's own "Publish your page" button competes with the setup card |
 
 ## Open for the owner
 
