@@ -1,8 +1,11 @@
 import { describe, expect, it } from "vitest";
 import type { ProfileModel, ProfileService } from "@/apps/owner/screens/live-editor/profile-model";
 import { faqWith, questionRows, replacedKey, suggestedQuestions, type Faq } from "@/apps/owner/screens/setup/screens/questions-data";
-import { exampleCard, IDEAS, ideaCard, ideaRows, inListOrder, pictureLanguage, serviceRows, withoutStaleReady } from "@/apps/owner/screens/setup/screens/services-data";
+import { exampleCard, IDEAS, ideaCard, ideaRows, inListOrder, pictureLanguage, serviceRows, withoutStaleReady, wordingBody } from "@/apps/owner/screens/setup/screens/services-data";
 import type { ServiceOption } from "@/apps/owner/screens/onboarding/types";
+import { isPlainLabel } from "@/workers/phase1-foundation/src/domain/profile-labels";
+import { brandFinishSchema } from "@/workers/phase1-foundation/src/onboarding/brand-finish";
+import { CARD_SERVICES } from "@/workers/phase1-foundation/src/onboarding/brand-patch";
 
 const page = (patch: Record<string, unknown> = {}) => ({ language: "en", services: [], faqs: [], contact: { phone: "", whatsapp: "" }, contactEntries: [], ...patch }) as unknown as ProfileModel;
 const catering: ServiceOption = { id: "catering", en: "Catering for events", ar: "تجهيز المناسبات", source: "detected" } as ServiceOption;
@@ -35,6 +38,17 @@ describe("new setup: services", () => {
   it("has an example card to picture while nothing is ticked, also where café ideas make no sense", () => {
     expect(exampleCard(ideaRows([], [], "restaurant", "en"), "en").title).toBe("Book a table");
     expect(exampleCard(ideaRows([], [], "retail", "en"), "ar").title).toBe("خدمتك");
+  });
+
+  it("asks for words in a request the server accepts, with or without a reading", () => {
+    const options = CARD_SERVICES.map((id) => ({ id, en: id, ar: id, source: "detected" }) as ServiceOption);
+    const model = page({ businessName: "Bean House", about: { body: 'The "best" flat white\nin <Maadi>' } });
+    const read = { templateIds: [], tone: null, contact: null, languageChoice: { primary: "ar" as const, second: "en" as const, set: false }, serviceOptions: options };
+    for (const suggestion of [read, null]) {
+      const body = brandFinishSchema.parse(wordingBody(model, suggestion, options));
+      expect(body.services.ids).toEqual([...CARD_SERVICES]);
+      expect(isPlainLabel((body.about as { custom: { body: string } }).custom.body.replace(/\s+/g, " "))).toBe(true);
+    }
   });
 
   it("writes a ready card in both languages and drops the ready translation of a rewritten word", () => {

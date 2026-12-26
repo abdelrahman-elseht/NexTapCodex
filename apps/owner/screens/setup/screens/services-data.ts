@@ -4,8 +4,8 @@
 // reader of photos offers is worded as today's setup words it (onboarding/services.ts, use-services.ts). Pure.
 import { Briefcase, Cake, CalendarCheck, Coffee, Music, UtensilsCrossed, type LucideIcon } from "lucide-react";
 import type { ProfileModel, ProfileService } from "@/apps/owner/screens/live-editor/profile-model";
-import { cardFor, serviceIdOf } from "../../onboarding/services";
-import type { Locale, ServiceOption } from "../../onboarding/types";
+import { cardFor, finishBody, serviceIdOf } from "../../onboarding/services";
+import type { BrandSuggestion, Locale, ServiceOption } from "../../onboarding/types";
 
 type Words = { title: string; description: string; action: string };
 export type Idea = { id: string; icon: LucideIcon; en: Words; ar: Words };
@@ -62,6 +62,13 @@ export function withName(card: ProfileService, option: ServiceOption, language: 
   const texts = translationOf(card, other);
   if (texts.title || card.title !== option[language]) return card;
   return { ...card, i18n: { ...(card as Translated).i18n, [other]: { ...texts, title: option[other] } } } as ProfileService;
+}
+
+/** The wording request for up to three of the reader's cards: today's setup's body with all of them. Its About line is only
+ *  asked for by the route, which refuses the whole request over a quote or a < > in it, so those are taken out. */
+export function wordingBody(model: ProfileModel, suggestion: BrandSuggestion | null, options: readonly ServiceOption[]) {
+  const about = (model.about?.body?.trim() || model.businessName).replace(/[<>"`\\\p{Cc}]/gu, " ");
+  return { ...finishBody(model, suggestion, options[0]!.id, about), services: { ids: options.map((option) => option.id), custom: [] } };
 }
 
 export type ServiceRow = { id: string; card: ProfileService; on: boolean; /** Ticked by itself and not on the page yet: Continue adds it. */ pending: boolean; option: ServiceOption | undefined };

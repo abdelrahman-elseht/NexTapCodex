@@ -4,9 +4,9 @@
 import { useCallback, useState } from "react";
 import { ownerPost } from "@/apps/owner/api";
 import type { ProfileModel, ProfileService } from "@/apps/owner/screens/live-editor/profile-model";
-import { cardFor, finishBody, serviceById, serviceIdOf, withService, withWriting } from "../../onboarding/services";
+import { cardFor, serviceById, serviceIdOf, withService, withWriting } from "../../onboarding/services";
 import type { BrandSuggestion, ServiceOption } from "../../onboarding/types";
-import { withName } from "./services-data";
+import { withName, wordingBody } from "./services-data";
 
 /** The wording route takes this many cards at a time. */
 const CARDS_A_REQUEST = 3;
@@ -27,8 +27,7 @@ export function useCardWording({ businessId, pageId, model, suggestion, update }
     try {
       for (let at = 0; at < options.length; at += CARDS_A_REQUEST) {
         const some = options.slice(at, at + CARDS_A_REQUEST);
-        const body = { ...finishBody(model, suggestion, some[0]!.id, model.about?.body ?? ""), services: { ids: some.map((option) => option.id), custom: [] } };
-        const result = await ownerPost<Written>(businessId, pageId, "/onboarding/brand/finish", body);
+        const result = await ownerPost<Written>(businessId, pageId, "/onboarding/brand/finish", wordingBody(model, suggestion, some));
         const written = result.ok ? result.profilePatch?.services ?? [] : [];
         update((current) => written.reduce((next, entry) => { const card = serviceById(next, entry.id); return card ? withService(next, withWriting(card, entry)) : next; }, current));
       }
