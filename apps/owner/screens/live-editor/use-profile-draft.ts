@@ -111,6 +111,9 @@ export function useProfileDraft({ businessId, pageId, locale, onDraftChanged, au
     void load();
   }, [load]);
 
+  /** Reads the draft again without the loading state, so the screens stay up (the new setup, when another page saved). */
+  const refresh = useCallback(async () => { applyDraft(await ownerGet<Draft>(businessId, pageId, "/draft")); }, [businessId, pageId, applyDraft]);
+
   /** Saves `content`; true when the server took it. `sequence` is null in auto-save mode (the saver already sends only the latest). `keepalive` is for a page leave (skipped for a body over the keepalive limit); the live editor always asks
    *  for it, so a save started as the page is left still arrives. */
   const persist = useCallback(async (sequence: number | null, content: ProfileModel, keepalive = false): Promise<boolean> => {
@@ -325,5 +328,5 @@ export function useProfileDraft({ businessId, pageId, locale, onDraftChanged, au
   /** The draft revision the server holds as far as this screen knows (after the load and each save). */
   const savedRevision = useCallback(() => revisionRef.current, []);
 
-  return { unpublished, liveUpdate, markUnpublished, draft, model, loading, loadError, status, notice, liveUrl, dismissNotice, conflict: conflict !== null, keepMine, takeLatest, publishing, publishState, publishIssue, reload: load, commit, publish, adoptDraftRevision, carryOrderTypes, orderTypesSent, flush, savedRevision, lastFailure, hasUnsaved };
+  return { unpublished, liveUpdate, markUnpublished, draft, model, loading, loadError, status, notice, liveUrl, dismissNotice, conflict: conflict !== null, keepMine, takeLatest, publishing, publishState, publishIssue, reload: load, refresh, commit, publish, adoptDraftRevision, carryOrderTypes, orderTypesSent, flush, savedRevision, lastFailure, hasUnsaved };
 }

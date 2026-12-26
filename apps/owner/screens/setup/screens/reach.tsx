@@ -74,6 +74,15 @@ export default function Screen() {
   useStepFrame({
     ...(model.contact.phone || model.contact.whatsapp ? { primary: t("These are right", "الأرقام صحيحة") } : {}),
     hint,
+    keep: () => {
+      for (const box of boxes) { const text = typed[box.key]; if (text !== undefined) commit(box, text); }
+      if (wifi && !wifiProblem(wifi)) change((current) => writeWifi(current, wifi));
+      // a new branch counts once it has a name and an address
+      if (branch && branch.name.trim() && branch.address.trim() && !branchesProblem({ ...model, branches: [branch] }, locale)) {
+        change((current) => (current.branches.some((one) => one.name === branch.name && one.address === branch.address) ? current : { ...current, branches: [...current.branches, branch] }));
+        setBranch(null);
+      }
+    },
     onPrimary: () => {
       for (const box of boxes) {
         const text = typed[box.key];

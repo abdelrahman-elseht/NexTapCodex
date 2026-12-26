@@ -1,7 +1,7 @@
 // Owns the new setup's frame on screen: the header (back, "Your page · 3 of 9", the language, the bars), the open screen,
 // the bottom bar (the one button, a second grey one on checkpoints, the quiet "skip" or "do it later") and the list of
 // all steps, which is also the way out. Excludes each screen (screens/), the walking rules (flow.ts) and the saving (use-setup.ts).
-import { Suspense, useCallback, useMemo, useRef, useState } from "react";
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Check, ChevronDown, ChevronRight, Loader2 } from "lucide-react";
 import { Button } from "@/apps/shared/components/ui/button";
 import { Sheet, SheetContent, SheetTitle } from "@/apps/shared/components/ui/sheet";
@@ -31,7 +31,16 @@ export function SetupFrame({ setup, onLocale, onLeave }: { setup: SetupState; on
     if (shown !== store.shown) { store.shown = shown; redraw((value) => value + 1); }
   }, [store]);
   const [listed, setListed] = useState(false);
-  const openSteps = useCallback(() => setListed(true), []);
+  // Nothing typed is lost: the box in use saves as it is left, then the screen writes what it still holds.
+  const keep = useCallback(() => { (document.activeElement as HTMLElement | null)?.blur(); store.frame?.keep?.(); }, [store]);
+  // Capture, so this runs before the listeners that send what is waiting (use-setup.ts).
+  useEffect(() => {
+    const hidden = () => { if (document.visibilityState === "hidden") keep(); };
+    document.addEventListener("visibilitychange", hidden, true);
+    window.addEventListener("pagehide", keep, true);
+    return () => { document.removeEventListener("visibilitychange", hidden, true); window.removeEventListener("pagehide", keep, true); };
+  }, [keep]);
+  const openSteps = useCallback(() => { keep(); setListed(true); }, [keep]);
   const leaving = useRef(onLeave);
   leaving.current = onLeave;
   const steps = useMemo(() => ({ openSteps, leave: () => leaving.current() }), [openSteps]);
@@ -54,6 +63,7 @@ export function SetupFrame({ setup, onLocale, onLeave }: { setup: SetupState; on
     } finally { setWorking(false); }
   }
   function onSkip() {
+    keep();
     if (store.frame?.onSkip) store.frame.onSkip(); else setup.skip();
   }
 
@@ -66,7 +76,7 @@ export function SetupFrame({ setup, onLocale, onLeave }: { setup: SetupState; on
             <header className="grid gap-3 px-4 pt-3">
               <div className="grid grid-cols-[2.75rem_1fr_auto] items-center gap-2">
                 {back ? (
-                  <button type="button" aria-label={t.back} onClick={back} className="flex size-11 items-center justify-center rounded-[10px] border transition-transform active:scale-95">
+                  <button type="button" aria-label={t.back} onClick={() => { keep(); back(); }} className="flex size-11 items-center justify-center rounded-[10px] border transition-transform active:scale-95">
                     <ChevronRight aria-hidden="true" className="size-[18px] ltr:rotate-180" />
                   </button>
                 ) : <span />}

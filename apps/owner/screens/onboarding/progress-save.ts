@@ -25,14 +25,19 @@ export function progressPatch(saved: ProgressSnapshot, next: ProgressSnapshot): 
 export const snapshotOf = (saved: Progress): ProgressSnapshot => ({ step: saved.step === "done" ? openingStep(saved) : saved.step, fields: saved.fields, skipped: saved.skipped, resume: saved.resume });
 
 /** The progress saver: a partial PUT of what changed, after `delayMs` (null: only when flushed). On a 409 the saved progress is read again, adopted by `onReload` and the unsaved change is dropped, never written over it. */
-export function createProgressSaver(options: { businessId: string; pageId: string; onReload: (latest: Progress) => void; /** After the server took a save. */ onSaved?: (saved: ProgressSnapshot) => void; delayMs?: number | null }): Autosaver<ProgressSnapshot> {
-  const { businessId, pageId, onReload } = options;
+export function createProgressSaver(options: { businessId: string; pageId: string; onReload: (latest: Progress) => void; /** After the server took a save. */ onSaved?: (saved: ProgressSnapshot) => void; delayMs?: number | null; /** When given, each save says which stored progress it started from (and keeps this up to date), so the Worker refuses one that another page has overtaken. */ seen?: { updatedAt: string | null } }): Autosaver<ProgressSnapshot> {
+  const { businessId, pageId, onReload, seen } = options;
   return createAutosaver<ProgressSnapshot>({
     delayMs: options.delayMs === undefined ? AUTOSAVE_DELAY_MS : options.delayMs,
     save: async (next, saved, { keepalive }) => {
       const patch = progressPatch(saved, next);
       if (!patch) return true;
-      try { await putProgress(businessId, pageId, patch, { keepalive }); options.onSaved?.(next); return true; } catch (failure) {
+      try {
+        const stored = await putProgress(businessId, pageId, seen ? { ...patch, seen: seen.updatedAt } : patch, { keepalive });
+        if (seen) seen.updatedAt = (stored as Partial<Progress> | undefined)?.updatedAt ?? seen.updatedAt;
+        options.onSaved?.(next);
+        return true;
+      } catch (failure) {
         if (failure instanceof OwnerConflictError) await getProgress(businessId, pageId).then(onReload, () => undefined);
         return false;
       }

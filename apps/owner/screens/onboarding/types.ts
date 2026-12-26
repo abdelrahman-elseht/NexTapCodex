@@ -50,6 +50,8 @@ export type Progress = {
   completedAt: string | null;
   published: boolean;
   templateChosen: boolean;
+  /** When the stored progress last changed, as the Worker says it (the new setup sends it back with its saves). */
+  updatedAt?: string | null;
   resume: Resume;
 };
 
@@ -101,6 +103,7 @@ export function normalizeProgress(raw: Partial<Progress> | null | undefined): Pr
     completedAt: raw?.completedAt ?? null,
     published: raw?.published === true,
     templateChosen: raw?.templateChosen === true,
+    updatedAt: typeof raw?.updatedAt === "string" ? raw.updatedAt : null,
     resume: raw?.resume && typeof raw.resume === "object" ? raw.resume : {},
   };
 }

@@ -19,6 +19,10 @@ export type StepFrame = {
   onSkip?: () => void;
   /** The main button. Return false to stay on the screen (a save that failed); anything else moves on. */
   onPrimary?: () => boolean | void | Promise<boolean | void>;
+  /** Writes what is typed here and not written yet. The frame calls it before the screen is left without the main button
+   *  (back, the step list, skip) and when the page is hidden or closed, possibly twice: writing again must change nothing.
+   *  A box that saves when it is left needs none, the frame leaves it first. */
+  keep?: () => void;
   /** Replaces the header's line, for a view inside the screen (one item, choose several). */
   title?: string;
   /** Back closes that inner view instead of leaving the screen. */
