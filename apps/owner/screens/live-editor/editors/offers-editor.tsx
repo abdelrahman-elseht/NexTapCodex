@@ -195,6 +195,7 @@ export function OffersEditor({ ctx, onSaved, onChanged, onShowPublish, onCancel,
           {onShowPublish && <Button type="button" variant="link" className="ms-4 h-auto min-h-11 whitespace-normal text-start font-semibold underline" onClick={onShowPublish}>{pick(locale, "Show me the Publish button", "اعرض لي زر النشر")}</Button>}
         </div>
       )}
+      {offers.length > 0 && !offers.some((offer) => offer.draft.discount.type === "price") && <span data-help="offers.none-editable" className="sr-only" />}
       {offers.length === 0 && <p data-help="offers.none" className="text-sm text-muted-foreground">{pick(locale, "No offers yet.", "لا توجد عروض بعد.")}</p>}
       {offers.map((offer) => {
         const names = offer.draft.productIds.map(productName).join(pick(locale, ", ", "، "));
