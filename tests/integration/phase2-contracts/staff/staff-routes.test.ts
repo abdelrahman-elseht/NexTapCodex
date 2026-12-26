@@ -344,6 +344,10 @@ describe("Phase 2 staff routes", () => {
     expect(first.nextAfter).toBe(first.cards[1]?.serial);
     expect(first.cards.every((card) => card.batchCode === batch.batchCode)).toBe(true);
     expect(JSON.stringify(first)).not.toContain("token");
+    // The staff list shows "<first eight of the batch>-0002" for a long serial, so typing that must find the card.
+    const short = `${batch.batchCode.slice(6, 14)}-0002`;
+    const found = await app.request(`/admin/businesses/staff-biz/cards?search=${short}`, { headers: adminHeaders }, env);
+    expect((await found.json() as { cards: Array<{ serial: string }> }).cards.map((card) => card.serial)).toEqual([`${batch.batchCode}-0002`]);
     const secondPage = await app.request(`/admin/businesses/staff-biz/cards?after=${encodeURIComponent(first.nextAfter ?? "")}&limit=2`, { headers: adminHeaders }, env);
     const second = await secondPage.json() as { cards: Array<{ serial: string }>; nextAfter: string | null };
     expect(second.cards).toHaveLength(1);
