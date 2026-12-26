@@ -15,6 +15,8 @@ export function createSavesOnWay() {
   return {
     /** A save is out and nothing has said what became of it. */
     unknown: () => chain !== null,
+    /** What those saves carry, oldest first. */
+    sent: (): unknown[] => chain?.sent ?? [],
     /** Notes a save about to leave. `revision` is the one it would name with nothing else out. */
     start(content: unknown, revision: number) {
       const own = (chain ??= { from: revision, sent: [], newest: Promise.resolve(false) });

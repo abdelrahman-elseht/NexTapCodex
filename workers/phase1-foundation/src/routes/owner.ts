@@ -14,6 +14,7 @@ import type { D1Database } from "@cloudflare/workers-types";
 import { getOwnerWifiForm, saveOwnerWifiForm, ownerTrackingOptions } from "../domain/owner-features";
 import { DomainError } from "../domain/errors";
 import { updateSection } from "../domain/drafts";
+import { storedOrderModesPart } from "../domain/order-modes";
 import { getOwnerDraftPage, listOwnerBusinessPages, reorderOwnerSections, setOwnerSectionEnabled } from "../domain/owner-pages";
 import { publishPage } from "../domain/publication";
 import { quoteCsvCell } from "./csv";
@@ -268,6 +269,8 @@ router.put(owner + "/sections/:sectionKind", async (context) => {
   const result = await updateSection(context.env.DB, { businessId: context.req.param("businessId") ?? "",
     pageId: context.req.param("pageId") ?? "", sectionKind: context.req.param("sectionKind") ?? "",
     content: body.content, expectedRevision: body.expectedRevision, after: body.after, actorId: context.get("ownerActor")!.identityId,
+    // the order types screen writes into the same draft, so a phone leaving with both unanswered names that write too
+    ...(context.req.param("sectionKind") === "profile-view" ? { alsoPrinted: storedOrderModesPart } : {}),
     // a collaborator can edit the page but not where guests send money or the fees on an order
     ownerOnlyFieldsLocked: !await isBusinessOwner(context) });
   return context.json({ revision: result });

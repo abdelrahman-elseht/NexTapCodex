@@ -29,6 +29,9 @@ function storedTimes(value: unknown): OrderTimes {
   try { return parseOrderTimes(value); } catch { return {}; }
 }
 
+/** The order types and times a stored profile holds, spelled as the phone prints them (content-print.ts). */
+export const storedOrderModesPart = (stored: Record<string, unknown>) => orderModesPart(stored.orderModes, storedTimes(stored.orderTimes));
+
 export async function getOwnerOrderModes(db: D1Database, input: { businessId: string; pageId: string }): Promise<OwnerOrderModes> {
   const row = await db.prepare(`SELECT p.draft_revision AS draftRevision, p.business_type_preset_id AS presetId, p.timezone, b.plan_tier AS planTier,
     s.content_json AS content, json_extract(live.snapshot_json,'$.orderHoursOn') AS followsTimes
@@ -67,6 +70,6 @@ export async function saveOwnerOrderModes(db: D1Database, input: {
   const profile = JSON.parse(page.content) as Record<string, unknown>;
   const draftRevision = await updateSection(db, { businessId: input.businessId, pageId: input.pageId, sectionKind: "profile-view",
     content: { ...profile, orderModes, ...(times ? { orderTimes: times } : {}) }, expectedRevision: input.expectedRevision, actorId: input.actorId,
-    after: input.after, printed: (stored) => orderModesPart(stored.orderModes, storedTimes(stored.orderTimes)) });
+    after: input.after, printed: storedOrderModesPart });
   return { draftRevision, orderModes, orderTimes: times ?? storedTimes(profile.orderTimes) };
 }

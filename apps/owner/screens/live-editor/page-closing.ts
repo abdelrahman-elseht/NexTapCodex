@@ -35,6 +35,7 @@ export function createLeavingQueue() {
   let chain: Promise<boolean> = Promise.resolve(true);
   let out = 0;
   const newest = new Map<string, Entry>();
+  let release = () => {};
   const start = (entry: Entry) => {
     if (!entry.outcome) {
       out += 1;
@@ -55,8 +56,10 @@ export function createLeavingQueue() {
       chain = chain.then(() => start(newest.get(kind) ?? entry));
       return chain;
     },
-    /** Sends what still waits its turn. */
-    push() { newest.forEach((entry) => { void start(entry); }); },
+    /** A write's wait for the screen's other saves, given up when the page closes: they may never answer. */
+    unlessLeaving: (others: Promise<unknown>) => Promise.race([others, new Promise<void>((resolve) => { release = resolve; })]),
+    /** Sends what still waits its turn, or waits inside a write already started. */
+    push() { release(); newest.forEach((entry) => { void start(entry); }); },
     /** How the writes asked so far ended: the last one's answer. */
     settled: () => chain,
     /** Drops what waits: the screen starts again from the server's version. */

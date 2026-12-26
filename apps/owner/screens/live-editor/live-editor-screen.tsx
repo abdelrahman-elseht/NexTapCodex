@@ -396,7 +396,7 @@ export default function LiveEditor({ businessId, pageId, locale, onToggleLocale,
       )}
       {ownScreen?.startsWith("ordering") && model && (
         <OrderingScreen ctx={screenCtx} ask={(ownScreen.slice("ordering-".length) || "main") as OrderingAsk} model={model} saving={profileSaving} trouble={draftTrouble()}
-          writes={{ flush: () => draft.flush(), savedRevision: draft.savedRevision, adoptDraftRevision: draft.adoptDraftRevision, reload: draft.reload }}
+          writes={{ flush: () => draft.flush(), savedRevision: draft.savedRevision, adoptDraftRevision: draft.adoptDraftRevision, reload: draft.reload, carryOrderTypes: draft.carryOrderTypes, orderTypesSent: draft.orderTypesSent }}
           onAsk={(ask) => setView(`ordering-${ask}`)} onBack={() => setView("back")} onSaved={() => setSavedSection("ordering")}
           onOffers={() => setView("checkout-offers")} onOpenHours={() => openPart("opening-hours")} />
       )}

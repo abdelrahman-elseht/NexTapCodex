@@ -134,7 +134,7 @@ export function useWifi(ctx: EditorContext, writes: WifiWrites, onSaved: () => v
       if (!onWay.network.unknown() && value.ssid === now.ssid && value.password === now.password) return;
       const qrSvg = wifiCode(value);
       // A closing page cannot wait: the screen's other saves may never answer.
-      if (!closing()) await writesRef.current.flush();
+      if (!closing()) await queue.unlessLeaving(writesRef.current.flush());
       const result = await sendNoted(onWay.network, wifiNetworkPart({ ...value, qrSvg }), writesRef.current.savedRevision(),
         (fence) => ownerPut<{ draftRevision: number }>(businessId, pageId, "/wifi-network", { ...fence, ...value, qrSvg }, { keepalive: true }));
       if (!result) return;

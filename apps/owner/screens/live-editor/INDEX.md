@@ -18,6 +18,7 @@ Route entry: `home/pages-route.tsx` (lazy-loaded from `apps/owner/workspace.tsx`
 - `profile-model.ts`: local mirror of the profile-view content and movable section ids. Mirror of `workers/phase1-foundation/src/profile-ui/profile-view-model.ts`; keep field names in sync.
 - `merge-draft.ts`: pure three-way merge of the profile for "Keep my change": this phone's changes win, the rest is the other save's, lists matched card by card.
 - `page-closing.ts`: what saves do as the page is closed or hidden. Writes go one at a time until then; what still waits its turn leaves at once (`createLeavingQueue`, `sendNoted`, `usePageClosing`), used by the profile draft, the Wi-Fi screen and the order types and times.
+- `order-types-on-way.ts`: what keeps the page draft's own saves and the order types and times writes from refusing each other when both are unanswered as the page closes.
 - `use-save-on-page-leave.ts`: saves what is still in a box when the tab is hidden or the browser leaves the app (each screen saves on its own when leaving for another screen).
 - `model-updates.ts`: pure list, order, and visibility edits, and blank item factories.
 - `bridge-messages.ts`: parsing of bridge postMessage events (select item is a profile index or catalog id; optional context).

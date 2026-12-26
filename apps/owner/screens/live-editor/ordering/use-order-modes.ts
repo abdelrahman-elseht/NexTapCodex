@@ -5,7 +5,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { OwnerConflictError, ownerGet, ownerPut, ownerRequestErrorCode } from "@/apps/owner/api";
 import { asError } from "@/apps/owner/ui";
-import { orderModesPart } from "@/workers/phase1-foundation/src/domain/content-print";
+import { contentPrint, orderModesPart } from "@/workers/phase1-foundation/src/domain/content-print";
 import { ownerStopsSource } from "@/apps/owner/order-stops/sources";
 import type { OwnerOrderModes } from "@/workers/phase1-foundation/src/domain/order-modes";
 import type { OrderStops } from "@/workers/phase1-foundation/src/domain/order-stops";
@@ -14,6 +14,7 @@ import { pick, type Locale } from "../copy";
 import type { EditorContext } from "../editors/photo-picker";
 import { createLeavingQueue, sendNoted, usePageClosing } from "../page-closing";
 import type { SaveState } from "../question-screen/question-screen";
+import { orderTypesOnWay } from "../order-types-on-way";
 import { createSavesOnWay } from "../saves-on-way";
 import type { Mode } from "./charges";
 
@@ -25,6 +26,10 @@ export type DraftWrites = {
   adoptDraftRevision: (revision: number, patch: { orderModes: Mode[]; orderTimes: OrderTimes }) => void;
   /** Reads the page again after another phone changed it. */
   reload: () => Promise<void>;
+  /** The change asked for here, so the screen's own saves carry it until it is answered (../order-types-on-way.ts). */
+  carryOrderTypes: (next: Saved | null) => void;
+  /** What the screen's unanswered saves would leave as order types, named so this write is taken after them. */
+  orderTypesSent: () => unknown[];
 };
 
 type Saved = { orderModes: Mode[]; orderTimes: OrderTimes };
@@ -77,23 +82,32 @@ export function useOrderModes(ctx: EditorContext, writes: DraftWrites, onSaved: 
     const next = { ...wanted.current, ...lost, ...patch };
     wanted.current = next;
     setSaved(next);
+    writesRef.current.carryOrderTypes(next);
     setState({ status: "saving" });
     return queue.add("modes", async () => {
       try {
         // A closing page cannot wait: the screen's other saves may never answer.
-        if (!closing()) await writesRef.current.flush();
+        if (!closing()) await queue.unlessLeaving(writesRef.current.flush());
         const result = await sendNoted(onWay, orderModesPart(next.orderModes, parseOrderTimes(next.orderTimes)), writesRef.current.savedRevision(),
-          (fence) => ownerPut<{ draftRevision: number; orderModes: Mode[]; orderTimes: OrderTimes }>(businessId, pageId, "/order-modes",
-            { ...fence, orderModes: next.orderModes, orderTimes: next.orderTimes }, { keepalive: true }));
+          (fence) => {
+            const after = orderTypesOnWay.after(fence.after, writesRef.current.orderTypesSent().map(contentPrint));
+            return ownerPut<{ draftRevision: number; orderModes: Mode[]; orderTimes: OrderTimes }>(businessId, pageId, "/order-modes",
+              { ...fence, ...(after ? { after } : {}), orderModes: next.orderModes, orderTimes: next.orderTimes }, { keepalive: true });
+          });
         if (!result) return true;
         cut.current = null;
         stored.current = { orderModes: result.orderModes, orderTimes: result.orderTimes };
         writesRef.current.adoptDraftRevision(result.draftRevision, stored.current);
+        if (wanted.current === next) writesRef.current.carryOrderTypes(null);
         onSaved();
         if (wanted.current === next) setState({ status: "saved" });
         return true;
       } catch (error) {
-        cut.current = ownerRequestErrorCode(error) === "offline" ? { saved: next, at: Date.now() } : null;
+        const off = ownerRequestErrorCode(error) === "offline" ? { saved: next, at: Date.now() } : null;
+        cut.current = off;
+        // A save cut off by a closing page may still land, so what leaves with the page keeps carrying it for a moment.
+        if (!off) writesRef.current.carryOrderTypes(null);
+        else setTimeout(() => { if (cut.current === off) writesRef.current.carryOrderTypes(null); }, CUT_MS);
         wanted.current = stored.current;
         setSaved(stored.current);
         const clash = error instanceof OwnerConflictError;

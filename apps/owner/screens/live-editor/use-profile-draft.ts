@@ -10,6 +10,7 @@ import { asError } from "@/apps/owner/ui";
 import type { Draft } from "@/apps/owner/types";
 import { pick, type Locale } from "./copy";
 import { mergeDraft } from "./merge-draft";
+import { orderTypesOnWay, type CarriedOrderTypes } from "./order-types-on-way";
 import type { ProfileModel } from "./profile-model";
 import { removeFreshUploads, unusedFreshUploads } from "./fresh-uploads";
 import { usePageClosing } from "./page-closing";
@@ -54,6 +55,8 @@ export function useProfileDraft({ businessId, pageId, locale, onDraftChanged, au
   const onWay = (onWayRef.current ??= createSavesOnWay());
   const waitingRef = useRef<ProfileModel | null>(null);
   const pushRef = useRef(() => {});
+  // Order types and times asked for on their own screen and not confirmed yet (order-types-on-way.ts).
+  const carriedRef = useRef<CarriedOrderTypes | null>(null);
   const closing = usePageClosing(() => pushRef.current());
   // Publish stops on these: how many saves failed, what the last failure said, and (without auto-save, whose saver keeps
   // its own) the edit still only on this screen. `clash`: the owner has yet to choose between it and another phone's.
@@ -78,6 +81,7 @@ export function useProfileDraft({ businessId, pageId, locale, onDraftChanged, au
     }
     revisionRef.current = next.draftRevision;
     onWay.forget();
+    carriedRef.current = null;
     unsavedRef.current = null; // the screen shows the server's version again
     const loaded = normalizeProfileModel(section.content, next.direction);
     baseRef.current = loaded;
@@ -111,8 +115,10 @@ export function useProfileDraft({ businessId, pageId, locale, onDraftChanged, au
     if (sequence !== null && sequence !== sequenceRef.current) return false;
     // Saving checks only the section being edited (the dialog does that). Completeness is checked at publish.
     setStatus("saving");
-    const sending = onWay.start(content, revisionRef.current);
-    const body = { expectedRevision: sending.expectedRevision, content, ...(sending.after ? { after: sending.after } : {}) };
+    const { sent, also } = orderTypesOnWay.carried(content, carriedRef.current);
+    const sending = onWay.start(sent, revisionRef.current);
+    const after = orderTypesOnWay.after(sending.after, also);
+    const body = { expectedRevision: sending.expectedRevision, content: sent, ...(after ? { after } : {}) };
     /** Says why the save failed, and remembers it for Publish. */
     const failed = (message: string, clash = false) => {
       failureRef.current = { count: failureRef.current.count + 1, message };
@@ -130,7 +136,7 @@ export function useProfileDraft({ businessId, pageId, locale, onDraftChanged, au
       const newer = sending.newer();
       sending.settled();
       if (newer) { markUnpublished(); return newer; }
-      baseRef.current = content;
+      baseRef.current = sent;
       signedOutRef.current = false;
       unsavedRef.current = null;
       markUnpublished();
@@ -269,6 +275,11 @@ export function useProfileDraft({ businessId, pageId, locale, onDraftChanged, au
     if (patch) setModel((current) => current && { ...current, ...patch });
   }, [markUnpublished]);
 
+  /** The order types screen's change while it is unanswered (every page save carries it), or null. */
+  const carryOrderTypes = useCallback((next: CarriedOrderTypes | null) => { carriedRef.current = next; }, []);
+  /** What the order types will be if each unanswered page save lands. */
+  const orderTypesSent = useCallback(() => orderTypesOnWay.sent(onWay.sent()), [onWay]);
+
   /** A change shown on screen that the server has not taken. */
   const hasUnsaved = useCallback(() => unsavedRef.current !== null, []);
 
@@ -309,5 +320,5 @@ export function useProfileDraft({ businessId, pageId, locale, onDraftChanged, au
   /** The draft revision the server holds as far as this screen knows (after the load and each save). */
   const savedRevision = useCallback(() => revisionRef.current, []);
 
-  return { unpublished, markUnpublished, draft, model, loading, loadError, status, notice, liveUrl, dismissNotice, conflict: conflict !== null, keepMine, takeLatest, publishing, publishState, publishIssue, reload: load, commit, publish, adoptDraftRevision, flush, savedRevision, lastFailure, hasUnsaved };
+  return { unpublished, markUnpublished, draft, model, loading, loadError, status, notice, liveUrl, dismissNotice, conflict: conflict !== null, keepMine, takeLatest, publishing, publishState, publishIssue, reload: load, commit, publish, adoptDraftRevision, carryOrderTypes, orderTypesSent, flush, savedRevision, lastFailure, hasUnsaved };
 }

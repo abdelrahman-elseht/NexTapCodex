@@ -182,6 +182,20 @@ describe("owner profile settings: Wi-Fi network, order types, sparse drafts", ()
     expect((await put("/order-modes", { ...later, after: [contentPrint(orderModesPart(["delivery"], {}))] })).status).toBe(409);
     expect((await put("/order-modes", { ...later, after: [contentPrint(orderModesPart(modes.orderModes, modes.orderTimes))] })).status).toBe(200);
 
+    // A price typed on the page and an order type changed, both unanswered: the page save that lands second carries the
+    // order types and names them.
+    const draft = async () => await (await app.request(`${base}/draft`, { headers: owner }, env)).json() as
+      { draftRevision: number; sections: Array<{ kind: string; content: Record<string, unknown> }> };
+    const before = await draft();
+    const content = before.sections.find((section) => section.kind === "profile-view")!.content;
+    const chosen = { orderModes: ["delivery"], orderTimes: {} };
+    expect((await put("/order-modes", { expectedRevision: before.draftRevision, ...chosen })).status).toBe(200);
+    const price = { expectedRevision: before.draftRevision, content: { ...content, ...chosen, orderCharges: { delivery: { deliveryFeeMinor: 4500 } } } };
+    expect((await put("/sections/profile-view", price)).status).toBe(409);
+    expect((await put("/sections/profile-view", { ...price, after: [contentPrint(orderModesPart(["pickup"], {}))] })).status).toBe(409);
+    expect((await put("/sections/profile-view", { ...price, after: [contentPrint(orderModesPart(chosen.orderModes, chosen.orderTimes))] })).status).toBe(200);
+    expect((await draft()).sections.find((section) => section.kind === "profile-view")!.content).toMatchObject({ orderModes: ["delivery"], orderCharges: price.content.orderCharges });
+
     const form = { enabled: true, retentionDays: 3, fields: [{ name: "name", type: "text" as const, required: true, label: "Your name" }] };
     const start = (await (await app.request(`${base}/wifi-form`, { headers: { ...owner, "x-owner-wifi-form-module-revision": "1" } }, env)).json() as { revision: number }).revision;
     expect((await put("/wifi-form", { expectedRevision: start, ...form })).status).toBe(200);
