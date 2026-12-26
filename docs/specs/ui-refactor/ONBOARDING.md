@@ -40,7 +40,7 @@ Status is one of: not started, in progress, done (with its commit). "Done" means
 | A | Send your photos, and reading them | `send` | 1 | done (`06c7a689`); walked locally by the builder, English and Arabic, at 390 and 320 px, with made-up reader answers; separate test not done |
 | C | Opening hours and how people reach you | `hours`, `reach` | 1 | done (`58a84a70`); tested separately, fixes in `de294458` not retested |
 | E | Services and questions | `services`, `questions` | 1 | done (`2998cde7`); walked locally by the builder, English and Arabic at 390 px, the list at 320 px; separate test done, its three findings fixed (`8951ef70`), fixes not retested |
-| G | Sections and flavours | `sections`, `flavours` | 1 | not started |
+| G | Sections and flavours | `sections`, `flavours` | 1 | done (`7e945603`); walked locally by the builder, English and Arabic, at 390 and 320 px, with nothing read and with a reading put in by hand; separate test not done |
 | B | Your café and its look | `cafe`, `look` | 2 | not started |
 | D | Tone of voice, and checking the words | `voice`, `words` | 2 | not started |
 | H | Names and prices | `prices` | 2 | not started |

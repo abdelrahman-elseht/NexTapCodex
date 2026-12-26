@@ -52,10 +52,11 @@ Nothing on the branch is live. "Tested" means in a local copy, never on a real p
 | Setup piece A (`send`, and reading the photos) | Built (`06c7a689`). Walked locally by the builder, English and Arabic, at 390 and 320 px, with made-up reader answers. Not tried with a real photo reading, a real menu PDF or a real phone. Photo files are not kept after a reload (names and results are, in that browser only). **Separate test not done** |
 | Setup piece C (`hours` and `reach`) | Built (`58a84a70`). Walked locally by the builder, English and Arabic, at 390 and 320 px, with nothing read and with read values put in by hand. Not tried with a real photo reading or a real phone. Tested separately; what it found is fixed in `de294458` (short numbers, a second number's buttons, what unticked days keep, very long days, the add window's order, typed numbers kept), **fixes not retested**. Still older than this work: the page editor's home line for opening hours names only the first run of open days ("Mon to Thu") |
 | Setup piece E (`services` and `questions`) | Built (`2998cde7`). Walked locally by the builder, English and Arabic, at 390 px (the services list also at 320 px), with nothing read and with read services put in by hand. Not tried with a real photo reading, the wording call, a photo upload or a real phone. Separate test done; its three findings (card back picture, no picture with nothing read, one-language question note) are fixed in `8951ef70`, **fixes not retested** |
+| Setup piece G (`sections` and `flavours`) | Built (`7e945603`). Walked locally by the builder, English and Arabic, at 390 and 320 px, with nothing read (type, paste, ready sections) and with a reading put in by hand; the "reading" view with the reading call held, never sent. Not tried with a real photo reading or a real phone. The menu it saves is described in the setup folder's `INDEX.md`. **Separate test not done** |
 
 ### Running
 
-Piece G is the last of wave 1; see the status table in the build plan.
+Wave 1 of the [build plan](../../specs/ui-refactor/ONBOARDING.md#build-plan-and-status) (pieces A, C, E and G) is built. Which of its pieces still wait for a separate test is in the table there.
 
 Last lesson fixes: finished. A two-item bundle keeps both ticks (walked in English and Arabic, with and without the lesson; no change needed). Arabic product names in a planned offer are fixed in `ccc1ab09`.
 
