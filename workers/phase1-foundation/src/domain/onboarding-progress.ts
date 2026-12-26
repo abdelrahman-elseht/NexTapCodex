@@ -5,6 +5,7 @@
 import type { D1Database } from "@cloudflare/workers-types";
 import { z } from "zod";
 import { tierHasFeature } from "./entitlements";
+import { SETUP_PARTS, SETUP_SCREENS } from "./setup-screens";
 import { siteTemplates } from "./site-templates";
 
 export const ONBOARDING_STEPS = ["welcome", "page", "quick", "services", "home_check", "menu", "media", "catalog_check", "options", "offers", "cart", "final_check", "publish", "done"] as const;
@@ -29,10 +30,18 @@ const resumePhoto = z.object({
   name: z.string().max(60).refine(plainText, "control_characters"),
   state: z.enum(PHOTO_STATES), reason: z.enum(PHOTO_REASONS).optional(), rows: z.number().int().min(0).max(1000).optional(),
 }).strict();
+/** Where the owner is in the new setup (setup-screens.ts). It lives here because the `step` column's list is fixed (migration 0053): the open screen, the parts passed and the screens left for later. */
+const setupPosition = z.object({
+  at: z.enum(SETUP_SCREENS),
+  passed: z.array(z.enum(SETUP_PARTS)).max(SETUP_PARTS.length),
+  later: z.array(z.enum(SETUP_SCREENS)).max(SETUP_SCREENS.length),
+}).strict();
 const RESUME_MAX_BYTES = 8000;
 export const resumeSchema = z.object({
   /** The style (template id) the owner is looking at, before the one-time choice. */
   template: z.string().max(40).refine((id) => siteTemplates.some((template) => template.id === id), "unknown_template").optional(),
+  /** The new setup's position. */
+  setup: setupPosition.optional(),
   /** The open screen of the `page` step, and the screens of it the owner skipped. */
   screen: z.enum(PAGE_SCREENS).optional(),
   unfinished: z.array(z.enum(PAGE_SCREENS)).max(PAGE_SCREENS.length).optional(),
