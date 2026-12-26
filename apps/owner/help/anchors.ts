@@ -33,9 +33,10 @@ export const ANCHORS = [
   "catalog.offer", "catalog.offer.shared", "catalog.offer.amount", "catalog.offer.starts", "catalog.offer.ends", "catalog.offer.words", "catalog.offer.save",
   // The Products lessons (help/topics/menu-*.ts).
   "catalog.add-product.price", "catalog.add-product.en", "catalog.add-product.ar", "catalog.add-product.category", "catalog.add-product.save",
-  "catalog.product.words", "catalog.product.category", "catalog.product.hidden", "catalog.product.details",
+  "catalog.product.words", "catalog.product.category", "catalog.product.category.list", "catalog.product.hidden", "catalog.product.details",
   "catalog.product.options", "catalog.product.options.none", "catalog.product.options.add", "catalog.product.group.edit",
-  "catalog.option.group", "catalog.option.sold-out", "catalog.option.done",
+  "catalog.option.ask", "catalog.option.group", "catalog.option.sold-out", "catalog.option.done",
+  "catalog.product.words.sheet", "catalog.product.words.done",
   /** The Up/Down buttons of "Place in the list", shown once its line is opened. */
   "catalog.product.place", "catalog.product.place.moves",
   /** Duplicate, the Up/Down buttons and the delete question answer a lesson with saving | saved | failed (catalog/index.tsx). */
@@ -45,8 +46,14 @@ export const ANCHORS = [
   "catalog.categories", "catalog.category.edit", "catalog.category.sheet", "catalog.category.none",
   "catalog.category.new.en", "catalog.category.new.ar", "catalog.category.place",
   "catalog.category.delete", "catalog.category.delete.dialog", "catalog.category.delete.yes",
+  /** Both name boxes of a new product and of a category's window. */
+  "catalog.add-product.names", "catalog.category.names",
+  /** Nothing for a lesson to do: the product was hidden before it was opened, it stands alone in its list, or there is no
+   *  other category to move it to. On the list: only one category. In a category's window: nowhere to move its items. */
+  "catalog.product.was-hidden", "catalog.product.place.alone", "catalog.product.category.nowhere", "catalog.category.alone",
+  "catalog.category.delete.nowhere",
   // The offer lessons (help/topics/offers.ts). The delete-like question of End offer answers with saving | saved | failed.
-  "offers.list", "offers.form", "offers.none", "offers.no-products", "offers.end.confirm",
+  "offers.list", "offers.form", "offers.none", "offers.none-editable", "offers.no-products", "offers.end.confirm",
   "schedules.kind", "schedules.offer", "schedules.times",
   // Markers below are used by the Help pictures (scripts/help-shots.mjs).
   "share.qr", "share.actions", "share.share", "share.copy", "share.print", "share.png", "share.svg",

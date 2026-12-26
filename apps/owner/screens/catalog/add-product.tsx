@@ -72,7 +72,7 @@ export function AddProductWindow({ businessId, pageId, locale, pageLanguage, cur
       <PhotoPicker ctx={{ businessId, pageId, locale }} slot="catalog" look="tile" removable label={text(locale, "Photo", "الصورة")} alt={name}
         image={value.imageAssetId ? { src: "", alt: name, mediaAssetId: value.imageAssetId, ...(value.imageContentType ? { mediaContentType: value.imageContentType } : {}) } : null}
         onChange={(next) => set({ imageAssetId: next.mediaAssetId ?? null, imageContentType: next.mediaContentType ?? null })}
-        beside={<>{nameBox(language)}{nameBox(language === "en" ? "ar" : "en")}</>} />
+        beside={<div data-help="catalog.add-product.names" className="grid gap-2">{nameBox(language)}{nameBox(language === "en" ? "ar" : "en")}</div>} />
       <label className="grid gap-1 text-sm font-medium">{text(locale, "Price (optional)", "السعر (اختياري)")}
         <span className="flex items-center gap-2">
           <Input data-help="catalog.add-product.price" inputMode="decimal" autoComplete="off" value={value.price} aria-invalid={Boolean(priceError)} className="h-11 tabular-nums" onChange={(event) => set({ price: plainBox(event.target) })} />

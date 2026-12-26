@@ -1,7 +1,7 @@
 // The steps and endings the lessons share: go to a screen, save, close, publish, and how a job ends. Button names are
 // quoted exactly as the app shows them in each language. A lesson file holds its own words and little else.
 import type { Anchor, PageSection } from "../anchors";
-import type { Ending, Step, StepKind, Topic, Words } from "../types";
+import type { Ending, Lack, Step, StepKind, Topic, Words } from "../types";
 
 export const w = (en: string, ar: string): Words => ({ en, ar });
 
@@ -24,14 +24,14 @@ export const goPages = (more: Partial<Step> = {}) =>
   go("pages", "pages.screen", w("Go to Your page", "روح لصفحتك"), w("Tap Your page.", "دوس «صفحتك»."), more);
 export const goMedia = () => go("media", "media.screen", w("Go to Media", "روح للوسائط"), w("Tap Media.", "دوس «الوسائط»."));
 export const goPlanned = () =>
-  go("schedules", "schedules.new", w("Planned changes", "تغييرات مجدولة"), w("Tap Planned changes.", "دوس «تغييرات مجدولة»."));
+  go("schedules", "schedules.new", w("Planned changes", "تغييرات مجدولة"), w("Tap Planned changes.", "اضغط «تغييرات مجدولة»."));
 /** A screen named only as the side menu names it. */
 export const goTo = (screen: string, appears: Anchor, menu: Words) => go(screen, appears,
   w(`Go to ${menu.en}`, `روح لـ«${menu.ar}»`), w(`Tap ${menu.en}.`, `دوس «${menu.ar}».`), { short: w("Open it", "افتحها") });
 
 // Looking and changing.
 
-export const openProduct = step("see", "catalog.list", w("Open the item", "افتح الصنف"), w("Tap the item you want.", "دوس على الصنف اللي عايزه."),
+export const openProduct = step("see", "catalog.list", w("Open the item", "افتح الصنف"), w("Tap the item you want.", "اضغط على الصنف المطلوب."),
   { appears: "catalog.product.words", screen: "catalog", shot: { ring: "catalog.product.open" } });
 
 /** A tap on a part's row on Pages, which opens its window. */
@@ -46,8 +46,8 @@ export const look = (anchor: Anchor, name: Words, say: Words, more: Partial<Step
 export const change = (anchor: Anchor, name: Words, say: Words, next: Words, more: Partial<Step> = {}): Step =>
   step("tap", anchor, name, say, { screen: "catalog", next, ...more });
 
-export const closeWindow = step("see", "editor.close", w("Close the window", "اقفل الشباك"), w("Close this window.", "اقفل الشباك ده."),
-  { gone: true, screen: "pages", short: w("Close it", "اقفل") });
+export const closeWindow = step("see", "editor.close", w("Close the window", "أغلق النافذة"), w("Close this window.", "أغلق هذه النافذة."),
+  { gone: true, screen: "pages", short: w("Close it", "أغلق") });
 
 // Saving and publishing: what a `done` step says while the app works, and when it could not.
 
@@ -78,7 +78,12 @@ export const done = (anchor: Anchor, screen: string, name: Words, say: Words, mo
   step("done", anchor, name, say, { screen, ...savingDraft, ...more });
 
 export const saveProduct = done("catalog.product.save", "catalog", w("Save it", "احفظ"),
-  w("Tap Save changes.", "دوس «حفظ التغييرات»."), { ...onlyYou, line: KEPT });
+  w("Tap Save changes.", "اضغط «حفظ التغييرات»."), { ...onlyYou, holds: true,
+    line: w("It is saved for you only. Customers do not see it yet.", "يُحفظ لك أنت فقط. لا يراه العملاء بعد.") });
+
+/** `saveProduct` where nothing may have been changed: no Save button then, so `control` is lit with what to do. */
+export const saveAfter = (control: Anchor, say = w("Change something first. Save then shows.", "غيّر شيئًا أولًا ليظهر زر الحفظ.")): Step =>
+  ({ ...saveProduct, via: { anchor: control, say } });
 
 /** The Done button of a window on Pages. */
 export const saveWindow = done("editor.done", "pages", w("Save it", "احفظ"), w("Tap Done.", "دوس «تم»."), { ...onlyYou, line: KEPT });
@@ -102,13 +107,13 @@ export const publishPage = (more: Partial<Step> = {}): Step => done("pages.publi
 
 /** The step that reaches guests from Products; the owner may answer "Not yet". */
 export const publishProducts = (more: Partial<Step> = {}): Step => done("catalog.publish", "catalog", w("Publish", "انشر"),
-  w("Publish now? Tap Publish changes.", "تنشر دلوقتي؟ دوس «نشر التغييرات»."), {
+  w("Publish now? Tap Publish changes.", "للنشر الآن، اضغط «نشر التغييرات»."), {
     ...publishing,
     ...notSent,
-    fine: w("This sends all your saved product changes.", "ده هينشر كل تعديلات المنتجات المحفوظة."),
-    line: w("Now guests see it.", "دلوقتي العملاء بيشوفوه."),
-    careful: w("This sends all your saved product changes, not only this one.", "ده بينشر كل تعديلات المنتجات المحفوظة، مش التعديل ده بس."),
-    later: w("When you’re ready, tap Publish changes on Products.", "لما تخلص، دوس «نشر التغييرات» في «المنتجات»."),
+    fine: w("This sends all your saved product changes.", "سيُنشر كل ما حفظته من تعديلات المنتجات."),
+    line: w("Now customers see it.", "الآن يراه العملاء."),
+    careful: w("This sends all your saved product changes, not only this one.", "يُنشر كل ما حفظته من تعديلات المنتجات، وليس هذا التعديل فقط."),
+    later: w("When you’re ready, tap Publish changes on Products.", "عندما تكون جاهزًا، اضغط «نشر التغييرات» في «المنتجات»."),
     ...more,
   });
 
@@ -121,19 +126,19 @@ export const onePhoneRings = w("Below the top plan only one phone rings for orde
 
 // Planned changes: save the draft, then publish the schedule.
 
-export const saveSchedule = done("schedules.form", "schedules", w("Save the draft", "احفظ المسودة"), w("Tap Save draft, at the bottom.", "دوس «حفظ المسودة» تحت."), {
+export const saveSchedule = done("schedules.form", "schedules", w("Save the draft", "احفظ المسودة"), w("Tap Save draft, at the bottom.", "اضغط «حفظ المسودة» بالأسفل."), {
   shot: { ring: "schedules.save" },
   ...onlyYou,
-  line: w("A draft changes nothing for guests.", "المسودة مش بتغير حاجة عند العملاء."),
-  fine: w("Greyed out? Something above is missing.", "لو الزرار باهت، يبقى فيه حاجة ناقصة فوق."),
+  line: w("A draft changes nothing for customers.", "المسودة لا تغيّر شيئًا عند العملاء."),
+  fine: w("Greyed out? Something above is missing.", "إذا كان الزر باهتًا، فهناك خانة ناقصة أعلاه."),
 });
 
 export const publishSchedule = (more: Partial<Step>): Step => done("schedules.publish", "schedules",
-  w("Publish the schedule", "انشر الجدول"), w("Publish now? Tap Publish schedule.", "تنشر دلوقتي؟ دوس «نشر الجدول»."), {
+  w("Publish the schedule", "انشر الجدول"), w("Publish now? Tap Publish schedule.", "للنشر الآن، اضغط «نشر الجدول»."), {
     ...publishing,
     ...notSent,
-    careful: w("Guests see it only if your page is already online.", "العملاء مش هيشوفوه غير لو صفحتك منشورة."),
-    later: w("To publish it later, tap Edit on it, then Publish schedule.", "عشان تنشره بعدين، دوس «تحرير» عليه، وبعدين «نشر الجدول»."),
+    careful: w("Customers see it only if your page is already online.", "لا يراه العملاء إلا إذا كانت صفحتك منشورة."),
+    later: w("To publish it later, tap Edit on it, then Publish schedule.", "لنشره لاحقًا، اضغط «تحرير» عليه، ثم «نشر الجدول»."),
     ...more,
   });
 
@@ -164,15 +169,15 @@ export const scheduled: NonNullable<Topic["done"]> = { ...published, sent: endin
 
 // Nothing to work on: say so and offer the lesson that makes it.
 
-export const noProducts: NonNullable<Topic["missing"]> = {
+export const noProducts: Lack = {
   when: "catalog.empty", offer: "add-product",
   title: w("You have no products yet", "لا توجد منتجات بعد"),
   body: w("Add one first, then come back to this.", "أضف منتجًا أولًا، ثم أكمل."),
   action: w("Add a product first", "أضف منتجًا أولًا"),
 };
 
-export const noCategory = (body: Words): NonNullable<Topic["missing"]> => ({
+export const noCategory = (body: Words): Lack => ({
   when: "catalog.category.none", offer: "add-category",
-  title: w("You have no category yet", "لسه ما عندكش فئة"), body,
-  action: w("Add a category first", "ضيف فئة الأول"),
+  title: w("You have no category yet", "لا توجد فئات بعد"), body,
+  action: w("Add a category first", "أضف فئة أولًا"),
 });

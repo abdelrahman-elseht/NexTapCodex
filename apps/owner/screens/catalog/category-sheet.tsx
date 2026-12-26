@@ -81,7 +81,7 @@ export function CategorySheet({ businessId, pageId, locale, pageLanguage, catego
         <Button type="button" size="touch-lg" data-help="catalog.categories.save" className="w-full text-base font-semibold" disabled={categorySaveBlocked(saving, uploads)} onClick={save}>{saving ? text(locale, "Saving…", "جارٍ الحفظ…") : text(locale, "Save category", "احفظ الفئة")}</Button>
       </>}>
       <div data-help="catalog.category" data-help-item={value.id} className="grid gap-4">
-        <div ref={boxes} className="grid gap-1.5">
+        <div ref={boxes} data-help="catalog.category.names" className="grid gap-1.5">
           <span className="text-sm font-medium">{text(locale, "Name", "الاسم")}</span>
           {([language, language === "en" ? "ar" : "en"] as const).map((lang) => <Input key={lang} dir={lang === "ar" ? "rtl" : "ltr"} data-help={NAME_BOX[lang].help} maxLength={200} value={value.title[lang] ?? ""} className="h-11"
             aria-label={lang === "en" ? text(locale, "English category name", "اسم الفئة بالإنجليزية") : text(locale, "Arabic category name", "اسم الفئة بالعربية")} placeholder={lang === "en" ? "In English, like Coffee" : "بالعربية، مثل القهوة"}
@@ -106,7 +106,7 @@ export function CategorySheet({ businessId, pageId, locale, pageLanguage, catego
               {others.map((entry) => <button key={entry.id} type="button" role="radio" aria-checked={target === entry.id} onClick={() => setTarget(entry.id)}
                 className={cn("min-h-11 rounded-lg border px-4 text-sm font-medium outline-none focus-visible:ring-3 focus-visible:ring-ring/50", target === entry.id ? "border-foreground bg-foreground text-background" : "hover:bg-muted")}>{nameOfCategory(entry)}</button>)}
             </div>
-          </> : <p className="text-sm text-muted-foreground">{text(locale, "Add another category first, to move them to. Then delete this one.", "أضف فئة أخرى أولًا لتنقلها إليها، ثم احذف هذه.")}</p>}
+          </> : <p data-help="catalog.category.delete.nowhere" className="text-sm text-muted-foreground">{text(locale, "Add another category first, to move them to. Then delete this one.", "أضف فئة أخرى أولًا لتنقلها إليها، ثم احذف هذه.")}</p>}
           <div className="flex gap-2">
             <Button type="button" variant="secondary" size="touch" onClick={() => { setMoving(false); setTarget(""); }}>{text(locale, "Cancel", "إلغاء")}</Button>
             {others.length > 0 && <Button type="button" variant="destructive" size="touch" data-help="catalog.category.delete.yes" disabled={!target || saving}

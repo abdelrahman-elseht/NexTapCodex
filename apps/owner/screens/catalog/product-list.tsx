@@ -89,6 +89,7 @@ export function ProductList({ locale, products, categories, untitled, query, onQ
   return <div data-help="catalog.list">
     {/* Read by the lessons that need a category to work on. */}
     {!categories.length && <span className="sr-only" data-help="catalog.category.none">{text(locale, "There are no categories yet.", "لا توجد فئات بعد.")}</span>}
+    {categories.length === 1 && <span className="sr-only" data-help="catalog.category.alone">{text(locale, "There is one category.", "توجد فئة واحدة.")}</span>}
     <label className="relative block">
       <Search aria-hidden="true" className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
       <Input type="search" data-help="catalog.search" value={query} onChange={(event) => onQuery(event.target.value)}

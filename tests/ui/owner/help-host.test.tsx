@@ -216,7 +216,7 @@ describe("what the owner reads", () => {
     expect(renderToStaticMarkup(<Bubble locale={locale} place={null} onGoTo={nothing} text={{ say: "Publish now?" }} />)).not.toContain(label);
   });
 
-  it.each([["en", "Saved. Only you see it", "When you’re ready, tap Publish changes on Products."], ["ar", "تم الحفظ. أنت فقط من يراه", "لما تخلص، دوس «نشر التغييرات» في «المنتجات»."]] as const)(
+  it.each([["en", "Saved. Only you see it", "When you’re ready, tap Publish changes on Products."], ["ar", "تم الحفظ. أنت فقط من يراه", "عندما تكون جاهزًا، اضغط «نشر التغييرات» في «المنتجات»."]] as const)(
     "ends a lesson left unpublished with the publish step unticked, in %s", (locale, title, line) => {
       const publish = changePrice.steps[3]!;
       expect(endingTitle(changePrice, "later", "5", locale)).toBe(title);
@@ -235,8 +235,8 @@ describe("what the owner reads", () => {
 
 it.each([
   ["offline", "5", "Publish your page first, then guests see it"],
-  ["published", "5", "Guests see 5.00 now"],
-  ["published", null, "Guests see it now"],
+  ["published", "5", "Customers see 5.00 now"],
+  ["published", null, "Customers see it now"],
 ] as const)("titles the Done sheet for a %s ending", (outcome, value, title) => {
   expect(endingTitle(changePrice, outcome, value, "en")).toBe(title);
 });

@@ -55,6 +55,9 @@ export function ProductPage(props: ProductPageProps) {
   const { businessId, pageId, locale, currency, product, products, categories, errors, saving, onChange, onEdit, boxes, onBoxes, offer, schedule, offerPays } = props;
   const language = props.pageLanguage ?? locale;
   const [confirmDelete, setConfirmDelete] = useState(false);
+  // For the lessons, as the page was when opened: a lesson's own change must not count.
+  const [wasHidden] = useState(!product.visible);
+  const [nowhere] = useState(() => categories.every((category) => product.categoryIds?.includes(category.id)));
   const [words, setWords] = useState(false);
   const [open, setOpen] = useState<string | null>(null);
   const toggle = (line: string) => setOpen((now) => now === line ? null : line);
@@ -113,6 +116,9 @@ export function ProductPage(props: ProductPageProps) {
       </div>
       {isSoldOutNow(product.soldOutUntilUtc) && <p className="text-sm text-destructive">{text(locale, "Sold out today", "نفد اليوم")}</p>}
       {!product.visible && <p className="text-sm font-medium">{text(locale, "Hidden from customers", "مخفي عن العملاء")}</p>}
+      {wasHidden && !product.visible && <span className="sr-only" data-help="catalog.product.was-hidden" />}
+      {nowhere && <span className="sr-only" data-help="catalog.product.category.nowhere" />}
+      {props.place.count <= 1 && <span className="sr-only" data-help="catalog.product.place.alone" />}
       {titleError && <p role="alert" className="text-sm text-destructive">{titleError}</p>}
       {priceError && <p role="alert" className="text-sm text-destructive">{priceError}</p>}
       {!chosen.length && <p className="text-sm text-muted-foreground">{text(locale, "Customers don’t see it: it is in no category.", "لا يراه العملاء: ليس في أي فئة.")}
@@ -140,7 +146,7 @@ export function ProductPage(props: ProductPageProps) {
     <div>
       <QuietLine label={text(locale, "Category", "الفئة")} help="catalog.product.category" value={inCategories || text(locale, "No category", "بلا فئة")} open={open === "category"} onToggle={() => toggle("category")}>
         {!categories.length ? <p className="text-sm text-muted-foreground">{text(locale, "There are no categories yet. Add one on Products.", "لا توجد فئات بعد. أضف فئة في «المنتجات».")}</p>
-          : <div role="group" aria-label={text(locale, "Category", "الفئة")} className="flex flex-wrap gap-2">
+          : <div role="group" aria-label={text(locale, "Category", "الفئة")} data-help="catalog.product.category.list" className="flex flex-wrap gap-2">
             {categories.map((category) => {
               const on = chosen.includes(category.id);
               // An item already in several categories keeps them; otherwise picking one moves it there.
