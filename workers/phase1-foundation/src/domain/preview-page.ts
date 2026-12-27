@@ -80,7 +80,8 @@ export function previewPageHtml(content: Partial<BusinessProfileViewModel> & { o
   // Customer view shows the page in the language guests see first (the owner's choice); with the switch on it shows the switch, and the
   // other language on request, exactly as publishing does (domain/publication-pages.ts guestFirstProfile).
   const first = options.viewer === "en" || options.viewer === "ar" ? options.viewer : guestLanguageOf(model);
-  const guest = options.customer ? rebasedProfile(model, first) : model;
+  // The editing view stays in the page's own language unless a viewer is named (the new setup's "Move or hide parts").
+  const guest = options.customer || options.viewer === first ? rebasedProfile(model, first) : model;
   const second = options.customer && languageSwitchOn(guest) ? otherLanguage(guest.language) : null;
   const showSecond = second !== null && options.lang === second;
   const shown = showSecond ? translatedProfile(guest, second) : options.customer ? withoutBlankServices(withoutTranslations(guest)) : withoutTranslations(guest);
