@@ -353,6 +353,39 @@ test("J6b a confirm whose reply is lost settles by itself, with no online event"
   }
 });
 
+test("J6b one lost reply is checked once, with the order's card open", async ({ browser, request }) => {
+  test.slow();
+  pushed = 0;
+  const { cafe, sink, context, page, sent } = await counter(browser, request);
+  try {
+    await order(page, cafe, sink, "3", "Rana");
+    await seeOrders(page);
+    let checks = 0;
+    page.on("request", (one) => { if (one.method() === "POST" && /\/counter\/orders\/[0-9a-f-]{36}$/.test(new URL(one.url()).pathname) && one.postData()?.includes("\"check\"")) checks += 1; });
+    let lost = false;
+    await page.route(/\/counter\/orders\/[0-9a-f-]{36}$/, async (route) => {
+      if (lost || !route.request().postData()?.includes("\"done\"")) return route.fallback();
+      lost = true;
+      await route.fetch();
+      await route.abort("internetdisconnected");
+    });
+    // the card opened as the order rang: only what is asked after Confirm counts
+    await expect(open(page)).toContainText("Table 3 · Rana");
+    await page.waitForTimeout(1000);
+    checks = 0;
+    await press(page, "confirm-order");
+    await expect(page.getByTestId("cashier-notice")).toContainText("Already confirmed by", { timeout: 15_000 });
+    await expect(tabNamed(page, "Making 1")).toBeVisible();
+    // past the first wait of the spaced checks: a settled order is not asked about again
+    await page.waitForTimeout(7_000);
+    expect(checks).toBe(1);
+    expect(sent.length).toBe(1);
+  } finally {
+    await context.close().catch(() => {});
+    await sink.close();
+  }
+});
+
 test("J6b a new order while a number is being typed joins the list and changes nothing on screen", async ({ browser, request }) => {
   test.slow();
   pushed = 0;

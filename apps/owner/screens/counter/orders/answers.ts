@@ -8,7 +8,7 @@ import type { PagerOrder, StampGuest } from "../../pager-order";
 import type { OrderNow } from "../../order-made";
 import { counterCall } from "../counter-api";
 import { createHolder, type Failed, type Held, type HoldAction, type SendProblem } from "./held-answer";
-import { checkCalls } from "./requests";
+import { checkCalls, forgetCheck } from "./requests";
 import { notify, record } from "./session";
 import { keyOf } from "./tabs";
 
@@ -39,6 +39,7 @@ function sent({ id, action, payload }: Held<AnswerPayload>, reply: ConfirmReply)
 export const answers = createHolder<AnswerPayload, ConfirmReply>({
   send: async ({ id, action, payload }) => {
     const answer = await counterCall<ConfirmReply>(`${payload.base}/orders/${encodeURIComponent(id)}`, { action, stamp: payload.stamp }, "POST", true);
+    forgetCheck(payload.base, id);
     if (answer.ok) return { ok: true, reply: answer.data ?? {} };
     const problem = problemOf(answer.status, answer.error);
     // once it is listed as failed: the connection may be back already, with only the reply lost

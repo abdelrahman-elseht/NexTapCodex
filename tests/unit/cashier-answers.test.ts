@@ -6,6 +6,7 @@ import { showingCashier } from "../../apps/owner/screens/counter/counter-api";
 import { answerOrder, answers, checkUnsure, RECHECK_MS } from "../../apps/owner/screens/counter/orders/answers";
 import { HOLD_MS, type HoldAction } from "../../apps/owner/screens/counter/orders/held-answer";
 import { noticeText, serious } from "../../apps/owner/screens/counter/orders/notice-text";
+import { checkCalls } from "../../apps/owner/screens/counter/orders/requests";
 import { sessionState } from "../../apps/owner/screens/counter/orders/session";
 import type { PagerOrder } from "../../apps/owner/screens/pager-order";
 
@@ -13,14 +14,18 @@ type Seen = { action: string; headers: Record<string, string> };
 let seen: Seen[] = [];
 /** What the server says to each request, by its action; "lost" is a request that gets no reply. */
 let server: (action: string) => { status?: number; body?: unknown } | "lost";
+/** How long each request takes, in ms; 0 answers at once. */
+let takes: (action: string) => number;
 
 beforeEach(() => {
   seen = [];
+  takes = () => 0;
   vi.useFakeTimers();
   vi.stubGlobal("fetch", async (_path: string, init: { body: string; headers: Record<string, string> }) => {
     const { action } = JSON.parse(init.body) as { action: string };
     seen.push({ action, headers: init.headers });
-    const answer = server(action);
+    const answer = server(action), wait = takes(action);
+    if (wait) await new Promise((done) => setTimeout(done, wait));
     if (answer === "lost") throw new TypeError("Failed to fetch");
     return new Response(answer.body === undefined ? null : JSON.stringify(answer.body), { status: answer.status ?? (answer.body === undefined ? 204 : 200) });
   });
@@ -31,13 +36,14 @@ let count = 0;
 async function press(action: HoldAction) {
   const id = `00000000-0000-4000-8000-${String(++count).padStart(12, "0")}`;
   const order: PagerOrder = { id, table: "4", name: "Sara", items: [{ n: "Latte", q: 1 }], note: "", truncated: 0, receivedAt: Date.now() };
-  answerOrder(action, { base: "/owner/businesses/b/pages/p/counter", order, group: 0, phone: "" });
+  answerOrder(action, { base: BASE, order, group: 0, phone: "" });
   await vi.advanceTimersByTimeAsync(HOLD_MS + 10);
   return id;
 }
 const failed = (id: string) => answers.get().failed.find((item) => item.id === id);
 const marks = (id: string) => sessionState().records.get(id)?.marks;
 const notice = (id: string) => sessionState().notices.find((one) => one.key === id);
+const BASE = "/owner/businesses/b/pages/p/counter";
 const askAgain = async () => { checkUnsure(); await vi.advanceTimersByTimeAsync(10); };
 const order = (state: string, more: object = {}) => ({ body: { order: { state, ...more } } });
 
@@ -134,6 +140,38 @@ describe("an answer that got no reply", () => {
     const lostIgnore = await press("ignore");
     expect(marks(lostIgnore)?.state).toBe("done");
     expect(notice(lostIgnore)).toMatchObject({ kind: "already", by: "Mona", notIgnored: true });
+  });
+  it("shares its check with the card that opens as the answer fails: one request at a time, four with every reply lost", async () => {
+    server = () => "lost";
+    takes = () => 100;
+    // what the open card does (order-card-state.ts): it asks about its order as the order comes back to New
+    let card: Promise<unknown> | undefined;
+    const stop = answers.subscribe(() => {
+      const item = answers.get().failed[0];
+      if (item && !card) card = checkCalls(BASE).check!(item.id);
+    });
+    const id = await press("done");
+    await vi.advanceTimersByTimeAsync(400);
+    stop();
+    expect(card).toBeDefined();
+    expect(seen.map((one) => one.action)).toEqual(["done", "check"]);
+    await vi.advanceTimersByTimeAsync(10 * 60_000);
+    expect(seen.map((one) => one.action)).toEqual(["done", "check", "check", "check", "check"]);
+    expect(failed(id)?.problem).toBe("lost");
+    answers.drop(id);
+  });
+
+  it("does not take the reply of a check asked before the answer's send ended", async () => {
+    let checks = 0;
+    // the first check, asked while the Confirm is on its way, is slow and still says the order waits
+    server = (action) => action !== "check" ? "lost" : ++checks === 1 ? order("waiting") : order("confirmed", { by: "Sara" });
+    takes = (action) => action === "done" ? 100 : checks === 1 ? 1000 : 10;
+    const id = await press("done");
+    void checkCalls(BASE).check!(id);
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(seen.map((one) => one.action)).toEqual(["done", "check", "check"]);
+    expect(failed(id)).toBeUndefined();
+    expect(marks(id)?.state).toBe("done");
   });
 });
 

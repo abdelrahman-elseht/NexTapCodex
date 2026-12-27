@@ -14,8 +14,28 @@ export type Place = { base: string; ar: boolean; pageTitle: string; loyalty: boo
 
 const gone = (status: number, error: string) => status === 401 || error === "counter_required";
 
-export const checkCalls = (base: string): MadeCalls => madeCalls(`${base}/orders`, (path, body) =>
+const calls = (base: string): MadeCalls => madeCalls(`${base}/orders`, (path, body) =>
   counterCall<unknown>(path, body).then((answer) => answer.ok ? { data: answer.data } : { error: answer.error }));
+
+/** Checks on their way, one for each order: an open card (opening as its answer fails) and answers.ts ask at the same
+ *  moment, and share the one request. */
+const checking = new Map<string, Promise<OrderNow | null>>();
+
+/** A check asked before this order's answer ended may say less than happened, so the next one is a new request. */
+export const forgetCheck = (base: string, orderId: string): void => { checking.delete(`${base} ${orderId}`); };
+
+export function checkCalls(base: string): MadeCalls {
+  const made = calls(base);
+  return { ...made, check: (orderId) => {
+    const key = `${base} ${orderId}`;
+    let asked = checking.get(key);
+    if (!asked) {
+      asked = made.check!(orderId).finally(() => { if (checking.get(key) === asked) checking.delete(key); });
+      checking.set(key, asked);
+    }
+    return asked;
+  } };
+}
 
 export function orderRequests({ base, ar, pageTitle, loyalty, onSignedOut }: Place, entry: Entry) {
   const at = (orderId: string, step: string) => `${base}/orders/${encodeURIComponent(orderId)}/${step}`;
