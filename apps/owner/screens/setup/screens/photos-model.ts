@@ -2,11 +2,8 @@
 // groups real sections and putting them back, and putting one photo on one item. Pure. Excludes uploading and matching
 // (photos-job.ts) and drawing (photos*.tsx).
 import type { CatalogDraft, CatalogProduct, Localized } from "@/apps/owner/screens/catalog/catalog-model";
-import { wordsOf } from "@/workers/phase1-foundation/src/onboarding/menu-words";
 import { newSection, sectionOf } from "./menu-model";
-
-/** A section with more items than this is filled in groups. */
-export const BIG_SECTION = 25;
+import { BIG_SECTION, partsOf } from "./photos-names";
 
 export type Section = { id: string; title: Partial<Localized> | null; imageAssetId?: string | null | undefined; items: CatalogProduct[] };
 
@@ -20,77 +17,19 @@ export function sectionsOf(menu: CatalogDraft): Section[] {
   ].filter((section) => section.items.length);
 }
 
-// The dishes a big section is most often made of, to name a group by what is in it. An item counts for the first that matches.
-const KINDS: ReadonlyArray<{ title: Localized; words: string }> = [
-  { title: { en: "Sandwiches", ar: "ساندوتشات" }, words: "sandwich wrap toast ساندوتش سندوتش ساندويتش توست راب" },
-  { title: { en: "Salads", ar: "سلطات" }, words: "salad سلطة" },
-  { title: { en: "Eggs", ar: "بيض" }, words: "egg eggs omelette omelet shakshuka بيض أومليت شكشوكة" },
-  { title: { en: "Pizza", ar: "بيتزا" }, words: "pizza بيتزا" },
-  { title: { en: "Pasta", ar: "مكرونة" }, words: "pasta مكرونة باستا" },
-  { title: { en: "Burgers", ar: "برجر" }, words: "burger برجر برغر" },
-  { title: { en: "Crepes", ar: "كريب" }, words: "crepe كريب" },
-  { title: { en: "Sweets", ar: "حلويات" }, words: "cake cheesecake waffle pancake pancakes brownie cookie كيك وافل" },
-  { title: { en: "Juices", ar: "عصائر" }, words: "juice عصير" },
-  { title: { en: "Iced drinks", ar: "مشروبات مثلجة" }, words: "iced ice آيس" },
-  { title: { en: "Coffee", ar: "قهوة" }, words: "coffee latte espresso cappuccino mocha قهوة لاتيه إسبريسو كابتشينو موكا" },
-  { title: { en: "Tea", ar: "شاي" }, words: "tea شاي" },
-  { title: { en: "Plates", ar: "أطباق" }, words: "plate platter طبق" },
-];
-const keys = (text: string | undefined) => wordsOf(text).map((word) => word.key);
-const isKind = (title: Partial<Localized>, words: string) => {
-  const own = [...keys(title.en), ...keys(title.ar)];
-  return keys(words).some((word) => own.includes(word));
-};
-type Kind = (typeof KINDS)[number];
-/** The kinds that are not the section's own name: a part is never called what the whole section is called. */
-const kindsFor = (title: Partial<Localized> | null) => KINDS.filter((kind) => !title || !isKind(title, `${kind.title.en} ${kind.title.ar} ${kind.words}`));
-
-/** What most of these items are: one dish when it is nearly all of them, else the two biggest ("Eggs and plates"); null when
- *  they cover less than two thirds. */
-function nameFrom(items: readonly CatalogProduct[], kinds: readonly Kind[]): Localized | null {
-  const counts = new Map<Kind, number>();
-  for (const item of items) {
-    const kind = KINDS.find((each) => isKind(item.title, each.words));
-    if (kind && kinds.includes(kind)) counts.set(kind, (counts.get(kind) ?? 0) + 1);
-  }
-  const [first, second] = [...counts].sort((a, b) => b[1] - a[1]);
-  if (!first) return null;
-  const enough = Math.ceil((items.length * 2) / 3);
-  if (first[1] >= items.length * 0.8 || !second || second[1] < 2 || first[1] + second[1] < enough) return first[1] >= enough ? first[0].title : null;
-  return { en: `${first[0].title.en} and ${second[0].title.en.toLowerCase()}`, ar: `${first[0].title.ar} و${second[0].title.ar}` };
-}
-
 export type Group = {
   /** Unique on the screen. */
   key: string;
-  /** Null when its items give no clear name: the owner is asked for one before guests see it. */
+  /** Null only for the items in no section. */
   title: Partial<Localized> | null;
   items: CatalogProduct[];
 };
 
-/**
- * A section as it is filled with photos. A small one is one group under its own name. A big one is cut by the dish that splits
- * it most evenly (the sandwiches and the rest), or, when no dish does, into runs in menu order. Each part is named by its own
- * items, never by the section's name, and two parts never share a name.
- */
+/** A section as it is filled with photos: a small one is one group under its own name, a big one is in parts (photos-names.ts). */
 export function uploadGroups(section: Section): Group[] {
   const { id, title, items } = section;
   if (items.length <= BIG_SECTION) return [{ key: id, title, items }];
-  const kinds = kindsFor(title);
-  let best: CatalogProduct[][] | null = null;
-  for (const kind of kinds) {
-    const inside = items.filter((item) => isKind(item.title, kind.words));
-    const rest = items.filter((item) => !inside.includes(item));
-    if (inside.length < 5 || rest.length < 5 || inside.length > BIG_SECTION || rest.length > BIG_SECTION) continue;
-    if (!best || Math.min(inside.length, rest.length) > Math.min(best[0]!.length, best[1]!.length)) best = [rest, inside];
-  }
-  const size = Math.ceil(items.length / Math.ceil(items.length / BIG_SECTION));
-  const parts = best ?? Array.from({ length: Math.ceil(items.length / size) }, (_, index) => items.slice(index * size, (index + 1) * size));
-  const names = parts.map((part) => nameFrom(part, kinds));
-  return parts.map((part, index) => ({
-    key: `${id}:${index + 1}`, items: part,
-    title: names.filter((name) => name && name.en === names[index]?.en).length === 1 ? names[index]! : null,
-  }));
+  return partsOf(title, items).map((part, index) => ({ key: `${id}:${index + 1}`, ...part }));
 }
 
 /** What making the groups real did, by the section they were cut from: the new sections' ids and the name it had before. */
@@ -140,7 +79,7 @@ export function withCover(menu: CatalogDraft, productId: string, assetId: string
   return { ...menu, categories: menu.categories.map((category) => (category.id === sectionOf(item) && !category.imageAssetId ? { ...category, imageAssetId: assetId } : category)) };
 }
 
-/** One tile: a small section, or one part of a big one. `name` null: its items give none. */
+/** One tile: a small section, or one part of a big one. */
 export type Tile = Group & { sectionId: string; /** The item ids to try first when matching its photos; none when the tile is the whole section. */ expected?: string[] };
 /** A section filled in parts: cut by the screen, or already made into real sections (`made`). */
 export type Big = { section: Section; title: Partial<Localized> | null; tiles: Tile[]; made: Splits[string] | null };
