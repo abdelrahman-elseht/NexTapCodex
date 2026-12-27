@@ -4,6 +4,7 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { Input } from "@/apps/shared/components/ui/input";
 import { plainBox } from "../../number-text";
+import { arMinuteWord } from "@/workers/phase1-foundation/src/domain/arabic-minutes";
 import type { Program } from "../counter/counter-api";
 import { minorFromTyped, typedFromMinor } from "../loyalty-minimum";
 import { SubHead, type LoyaltyView, type RuleView } from "./bits";
@@ -216,7 +217,7 @@ function Limits({ locale, program, state, save }: Page) {
     <>
       {row("loyalty-cap", tr("Most stamps one cashier can give a day", "أقصى أختام لكاشير في اليوم"), tr("stamps a day", "ختم في اليوم"), cap, tr("Use 1 to 9999.", "من ١ إلى ٩٩٩٩."),
         tr("Then their screen stops giving stamps until tomorrow. It limits mistakes and misuse.", "بعدها تتوقف شاشته عن الختم حتى الغد، للحد من الأخطاء وسوء الاستخدام."), { help: "loyalty.cap" })}
-      {row("loyalty-undo", tr("Time to undo a stamp", "مدة إلغاء الختم"), tr("minutes", "دقيقة"), undo, tr("Use 1 to 120 minutes.", "من ١ إلى ١٢٠ دقيقة."),
+      {row("loyalty-undo", tr("Time to undo a stamp", "مدة إلغاء الختم"), tr("minutes", arMinuteWord(Number(undo.text))), undo, tr("Use 1 to 120 minutes.", "من ١ إلى ١٢٠ دقيقة."),
         tr("A cashier can take back a wrong stamp for this long. After that only you can fix the card.", "يمكن للكاشير إلغاء الختم الخاطئ خلال هذه المدة. بعدها أنت فقط من يصحح البطاقة."))}
     </>
   );

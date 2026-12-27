@@ -45,7 +45,7 @@ export function LateMinutesChoice({ locale, businessId, pageId, line }: { locale
       <div className="flex flex-wrap items-center gap-2">
         <Input id="late-minutes" inputMode="numeric" autoComplete="off" dir="ltr" aria-label={t.lateLabel}
           className="h-11 w-24 text-base tabular-nums" value={typed} onChange={(event) => { setTyped(plainDigits(event.target.value)); setState("idle"); }} />
-        <span className="text-muted-foreground">{t.lateUnit}</span>
+        <span className="text-muted-foreground">{t.lateUnit(Number(typed))}</span>
         <Button type="submit" size="touch" variant={minutes === saved ? "secondary" : "default"} disabled={state === "busy" || minutes === saved}>{t.lateSave}</Button>
         {state === "saved" && <span role="status" className="text-muted-foreground">{t.lateSaved}</span>}
       </div>

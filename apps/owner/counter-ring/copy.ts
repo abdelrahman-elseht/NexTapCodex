@@ -1,5 +1,6 @@
 // Counter mode words in English and Arabic.
 import { arCount, enCount } from "@/apps/shared/plural";
+import { arMinuteWord } from "@/workers/phase1-foundation/src/domain/arabic-minutes";
 export const ringCopy = {
   en: {
     title: "Counter mode",
@@ -54,7 +55,7 @@ export const ringCopy = {
     lateTitle: "Late orders",
     lateHelp: "An order that nobody confirms or ignores within this many minutes shows a red Late badge on the counter screen.",
     lateLabel: "Minutes before an order is late",
-    lateUnit: "minutes",
+    lateUnit: (): string => "minutes",
     lateSave: "Save",
     lateSaved: "Saved",
     lateInvalid: "Enter a whole number from 1 to 240.",
@@ -65,7 +66,7 @@ export const ringCopy = {
     tableWaitingInvalid: "Enter a whole number from 1 to 20.",
     phoneGapTitle: "Wait between orders from one phone",
     phoneGapHelp: "Minutes before the same phone can send another order. 0 means no wait.",
-    phoneGapUnit: "minutes",
+    phoneGapUnit: (): string => "minutes",
     phoneGapInvalid: "Enter a whole number from 0 to 30.",
     limitsSave: "Save limits",
     limitsSaved: "Saved",
@@ -123,7 +124,7 @@ export const ringCopy = {
     lateTitle: "الطلبات المتأخرة",
     lateHelp: "الطلب الذي لا يؤكده أحد ولا يتجاهله خلال هذا العدد من الدقائق تظهر عليه شارة \"متأخر\" حمراء في شاشة الكاونتر.",
     lateLabel: "عدد الدقائق قبل أن يصبح الطلب متأخرًا",
-    lateUnit: "دقيقة",
+    lateUnit: arMinuteWord,
     lateSave: "حفظ",
     lateSaved: "تم الحفظ",
     lateInvalid: "اكتب رقمًا صحيحًا من 1 إلى 240.",
@@ -134,7 +135,7 @@ export const ringCopy = {
     tableWaitingInvalid: "اكتب رقمًا صحيحًا من 1 إلى 20.",
     phoneGapTitle: "الانتظار بين طلبين من الهاتف نفسه",
     phoneGapHelp: "عدد الدقائق قبل أن يستطيع الهاتف نفسه إرسال طلب آخر. صفر يعني بدون انتظار.",
-    phoneGapUnit: "دقيقة",
+    phoneGapUnit: arMinuteWord,
     phoneGapInvalid: "اكتب رقمًا صحيحًا من 0 إلى 30.",
     limitsSave: "حفظ الحدود",
     limitsSaved: "تم الحفظ",

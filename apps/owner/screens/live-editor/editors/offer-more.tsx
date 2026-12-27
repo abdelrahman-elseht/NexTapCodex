@@ -9,6 +9,7 @@ import { plainDigits, priceProblem, readHundredths } from "@/apps/owner/number-t
 import type { CatalogProduct } from "@/apps/owner/screens/catalog/catalog-model";
 import { money } from "@/apps/owner/screens/catalog/offer-view";
 import { QuietLine, SheetFrame, useFocusWrong } from "@/apps/owner/screens/catalog/sheet-parts";
+import { arMinuteWord } from "@/workers/phase1-foundation/src/domain/arabic-minutes";
 import { OFFER_STICKER_TEXT_MAX, isOfferStickerKind } from "@/workers/phase1-foundation/src/domain/offer-stickers";
 import { pick, type Locale } from "../copy";
 import { TEXT_LIMITS, offerDescriptionMax } from "../text-limits";
@@ -78,7 +79,7 @@ export function OfferMore({ locale, unit, products, editing, names, set, problem
             onToggle={(id, on) => set({ tags: on ? [...editing.tags, id] : editing.tags.filter((entry) => entry !== id) })} />
         </div>
         <Field id="bundle-ready-in" label={pick(locale, "Ready in (optional)", "الجاهزية خلال (اختياري)")} hint={pick(locale, "Guests see roughly how long it takes. Empty hides it.", "يرى العميل المدة التقريبية. اتركه فارغًا لإخفائها.")} {...(readyError ? { error: readyError } : {})}>
-          <div className="flex items-center gap-2"><Input id="bundle-ready-in" inputMode="numeric" value={editing.readyMinutes} aria-invalid={Boolean(readyError)} className="h-11 w-24" onChange={(event) => set({ readyMinutes: plainDigits(event.target.value) })} /><span className="text-sm text-muted-foreground">{pick(locale, "minutes", "دقيقة")}</span></div></Field>
+          <div className="flex items-center gap-2"><Input id="bundle-ready-in" inputMode="numeric" value={editing.readyMinutes} aria-invalid={Boolean(readyError)} className="h-11 w-24" onChange={(event) => set({ readyMinutes: plainDigits(event.target.value) })} /><span className="text-sm text-muted-foreground">{pick(locale, "minutes", arMinuteWord(Number(editing.readyMinutes)))}</span></div></Field>
         <Field id="bundle-price-before" label={pick(locale, `Crossed-out price (${unit})`, `السعر المشطوب (${unit})`)} hint={pick(locale, "Shown crossed out beside the offer price. Empty shows none.", "يظهر مشطوبًا بجانب سعر العرض. اتركه فارغًا بلا شطب.")} {...(beforeError ? { error: beforeError } : {})}>
           <Input id="bundle-price-before" inputMode="decimal" value={beforeShown} aria-invalid={Boolean(beforeError)} className="h-11 w-40 tabular-nums" onChange={(event) => set({ autoBefore: false, priceBefore: plainDigits(event.target.value) })} /></Field>
         {canUseSum && <Button type="button" variant="outline" size="touch" className="h-auto min-h-11 justify-self-start whitespace-normal" onClick={() => set({ autoBefore: true })}>

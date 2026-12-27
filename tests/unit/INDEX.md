@@ -48,6 +48,8 @@ Navigation: Parent [tests index](../INDEX.md).
 
 `order-stops.test.ts` covers how long each stop lasts and the version file's second line; `order-stops-card.test.ts` the owner app's "Orders now" card (which lines show, ended stops, the café's clock, the words).
 
+`arabic-minutes.test.ts` covers how minutes read in Arabic and every place that writes them (`domain/arabic-minutes.ts`).
+
 `count-words.test.ts` covers count texts in both apps: one in English, and the four Arabic forms (`apps/shared/plural.ts`).
 
 `order-sales.test.ts` covers the Sales page's numbers: what a day keeps, the sales read (midnight, late cancel, renamed item, days with no money, branches, very busy day), regular customers and the app's adding up.

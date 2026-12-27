@@ -758,7 +758,7 @@ describe("guest pager submission", () => {
       const second = await order("4", phoneA);
       expect(second.status).toBe(429);
       const reply = await second.json() as { error: string; reason: string; retryAfterSeconds: number };
-      expect(reply).toMatchObject({ error: "order_limit", reason: "device" });
+      expect(reply).toMatchObject({ error: "order_limit", reason: "device", n: 2, nAr: "دقيقتين" });
       expect(reply.retryAfterSeconds).toBeGreaterThan(100); expect(reply.retryAfterSeconds).toBeLessThanOrEqual(120);
       expect(Number(second.headers.get("Retry-After"))).toBe(reply.retryAfterSeconds);
       expect(pushedOrderIds()).toBe(1);

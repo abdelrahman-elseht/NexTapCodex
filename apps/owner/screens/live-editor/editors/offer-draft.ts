@@ -5,6 +5,7 @@ import { plainDigits, priceHint, readHundredths, readWhole } from "@/apps/owner/
 import type { CatalogOption, CatalogProduct, Localized } from "@/apps/owner/screens/catalog/catalog-model";
 import { isOneProductOffer } from "@/workers/phase1-foundation/src/domain/offer-kind";
 import { OFFER_STICKER_TEXT_MAX, defaultOfferStickerText, isOfferStickerKind, parseOfferStickerText, type OfferStickerText } from "@/workers/phase1-foundation/src/domain/offer-stickers";
+import { prepFact } from "@/workers/phase1-foundation/src/domain/prep-time";
 import { pick, type Locale } from "../copy";
 import { TEXT_LIMITS, offerDescriptionMax } from "../text-limits";
 import { comboNames } from "./offer-combo";
@@ -91,7 +92,7 @@ export function bundleDraftFrom(value: Pick<Editing, "productIds" | "title" | "d
   const readyProblem = readyMinutesProblem(value.readyMinutes ?? "", locale);
   if (readyProblem) throw new DraftError(readyProblem, "more");
   const readyMinutes = readWhole(value.readyMinutes ?? "") ?? null;
-  const facts = readyMinutes === null ? [] : [{ label: { ...READY_IN_LABEL }, value: { en: `${readyMinutes} min`, ar: `${readyMinutes} دقيقة` } }];
+  const facts = readyMinutes === null ? [] : [prepFact(readyMinutes)];
   const details = tags.length || facts.length ? {
     ...(tags.length ? { tags: tags.map(({ en, ar }) => ({ en, ar })) } : {}),
     ...(facts.length ? { facts } : {}),

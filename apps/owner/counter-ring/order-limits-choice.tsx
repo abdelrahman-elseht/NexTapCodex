@@ -64,7 +64,7 @@ export function OrderLimitsChoice({ locale, businessId, pageId, line }: { locale
         <div className="flex flex-wrap items-center gap-2">
           <Input id="phone-gap-minutes" inputMode="numeric" autoComplete="off" dir="ltr"
             className="h-11 w-24 text-base tabular-nums" value={typedGap} onChange={edit(setTypedGap)} />
-          <span className="text-muted-foreground">{t.phoneGapUnit}</span>
+          <span className="text-muted-foreground">{t.phoneGapUnit(Number(typedGap))}</span>
         </div>
         {state === "invalid" && phoneGapMinutes === null && <p role="alert" className="text-destructive">{t.phoneGapInvalid}</p>}
       </div>

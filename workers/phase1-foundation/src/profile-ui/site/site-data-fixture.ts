@@ -19,7 +19,7 @@ const foodOptions = [
 ];
 const option = (label: string, priceMinorDelta: number) => ({ label: { en: label }, priceMinorDelta });
 // final-next's bundle window: a Combo tag and a Ready in fact above the combo option groups
-const comboBundleDetails = { tags: [{ en: "Combo", ar: "كومبو" }], facts: [{ label: { en: "Ready in", ar: "جاهز خلال" }, value: { en: "10 min", ar: "10 دقيقة" } }] };
+const comboBundleDetails = { tags: [{ en: "Combo", ar: "كومبو" }], facts: [{ label: { en: "Ready in", ar: "جاهز خلال" }, value: { en: "10 min", ar: "10 دقائق" } }] };
 // combo items: one drink, one pastry, and an optional upgrade; no milk or temperature. The butter croissant is the menu's own
 // item (productId), included in the combo price; the food add-ons offer the menu's cold brew at its own price.
 const comboOptions = [

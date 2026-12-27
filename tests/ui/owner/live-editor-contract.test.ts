@@ -95,7 +95,7 @@ describe("live editor catalog forms", () => {
     }, "en");
     expect(draft.details).toEqual({
       tags: [{ en: "Combo", ar: "كومبو" }],
-      facts: [{ label: { en: "Ready in", ar: "جاهز خلال" }, value: { en: "10 min", ar: "10 دقيقة" } }],
+      facts: [{ label: { en: "Ready in", ar: "جاهز خلال" }, value: { en: "10 min", ar: "10 دقائق" } }],
     });
     expect(draft.options).toEqual([{ id: "drink", title: { en: "Choose your drink" }, values: [{ en: "Latte" }, { en: "Iced latte" }] }]);
   });

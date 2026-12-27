@@ -4,6 +4,7 @@
 import { applyDays, dayValue, daysName, hasHours, rangesName, weekDays, writtenAnotherWay } from "@/apps/owner/screens/live-editor/editors/hours-days";
 import { DAY_NAMES, DEFAULT_TIMEZONE, type DayRow } from "@/apps/owner/screens/live-editor/editors/hours-model";
 import { wallTime } from "@/apps/shared/clock";
+import { arMinutes } from "@/workers/phase1-foundation/src/domain/arabic-minutes";
 import type { ProfileModel } from "@/apps/owner/screens/live-editor/profile-model";
 import type { Locale } from "../../onboarding/types";
 
@@ -102,6 +103,6 @@ export function longDayLine({ open, start, end }: DayRow, locale: Locale): strin
   const hours = Math.floor(length / 60), rest = length % 60;
   const [from, to] = [wallTime(start, locale), wallTime(end, locale)];
   const next = end < start;
-  if (ar) return `مفتوح ${hours} ساعة${rest ? ` و${rest} دقيقة` : ""}، من ${from} حتى ${to}${next ? " في اليوم التالي" : ""}. هل هذا صحيح؟`;
+  if (ar) return `مفتوح ${hours} ساعة${rest ? ` و${arMinutes(rest)}` : ""}، من ${from} حتى ${to}${next ? " في اليوم التالي" : ""}. هل هذا صحيح؟`;
   return `Open ${hours} hours${rest ? ` ${rest} minutes` : ""}, from ${from} until ${to}${next ? " the next day" : ""}. Is that right?`;
 }
