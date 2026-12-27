@@ -15,6 +15,7 @@ import { PagePreview } from "./page-preview";
 import { Published } from "./published";
 import { numberToCheck } from "./screens/reach-contacts";
 import { heldKey, readHeld } from "./screens/reach-held";
+import { SetupRow } from "./screens/setup-row";
 import { StepsContext, useSetup, useStepFrame } from "./step";
 
 /** The screen that holds each detail that can be marked unsure. */
@@ -88,12 +89,8 @@ function Ready({ children, preview, onPublished }: Props & { onPublished: () => 
       {preview ?? <PagePreview />}
       <ul className="grid">
         {children}
-        <li>
-          <button type="button" data-again onClick={openSteps} className="flex min-h-14 w-full items-center gap-3 border-b text-start">
-            <span aria-hidden="true" className="flex size-10 shrink-0 items-center justify-center rounded-[10px] bg-muted"><ListChecks className="size-5" /></span>
-            <span className="grid min-w-0 flex-1"><span className="text-sm font-medium">{t.again}</span><span className="text-xs text-muted-foreground">{t.allSteps(headerCount(position.at, plan).total)}</span></span>
-            <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-muted-foreground rtl:rotate-180" />
-          </button>
+        <li className="border-b" data-again>
+          <SetupRow icon={ListChecks} title={t.again} sub={t.allSteps(headerCount(position.at, plan).total)} onPress={openSteps} />
         </li>
       </ul>
       {notice.sheet}

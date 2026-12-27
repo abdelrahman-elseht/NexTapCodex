@@ -16,7 +16,8 @@ export const pageMoveSection: Topic = {
       w("Tap Move up, Move down or Hide.", "اضغط «تحريك لأعلى» أو «تحريك لأسفل» أو «إخفاء»."),
       { ...onlyYou, line: w("A hidden part keeps its words. Show brings it back.", "الجزء المخفي يحتفظ بكلامه. «إظهار» يعيده."), ...savingDraft }),
     step("tap", "part.back", w("Go back", "ارجع"), w("Tap Back, the arrow.", "اضغط «رجوع»، السهم."), { screen: "pages" }),
-    publishPage(),
+    // The list is left a moment after Back: the lesson waits there for Publish instead of starting again.
+    publishPage({ holds: true }),
   ],
   done: published,
 };

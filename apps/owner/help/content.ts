@@ -26,14 +26,15 @@ export const SCREEN_NAMES: Record<HelpScreen, { en: string; ar: string; short?: 
   requests: { en: "Change page link", ar: "تغيير رابط الصفحة", short: { en: "Page link", ar: "رابط الصفحة" } },
 };
 
-/** Where each screen's picture is taken (scripts/help-shots.mjs): the route, and the marker it starts at when the top
- *  of the screen says too little. `cashier-phone` is the Loyalty screen as tier 3 has it. */
-export const SCREEN_PICTURES: Record<HelpScreen | "cashier-phone", { route: string; from?: Anchor }> = {
+/** Where each screen's picture is taken (scripts/help-shots.mjs): the route, a tab to press first, and the marker it starts
+ *  at when the top of the screen says too little. `cashier-phone` is the Loyalty screen as tier 3 has it; the pictures'
+ *  café has the tabs, so its Staff tab, which shows the same part, is opened. */
+export const SCREEN_PICTURES: Record<HelpScreen | "cashier-phone", { route: string; open?: Anchor; from?: Anchor }> = {
   catalog: { route: "catalog" },
   overview: { route: "overview" },
   share: { route: "share", from: "share.qr" },
   loyalty: { route: "loyalty" },
-  "cashier-phone": { route: "loyalty", from: "loyalty.cashiers" },
+  "cashier-phone": { route: "loyalty", open: "loyalty.tab-staff", from: "loyalty.cashiers" },
   pages: { route: "pages", from: "pages.screen" },
   wifi: { route: "wifi" },
   orders: { route: "pager-devices" },
