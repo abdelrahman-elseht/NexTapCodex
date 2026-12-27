@@ -166,6 +166,32 @@ export function tilesOf(sections: readonly Section[], splits: Splits): { plain: 
   return { plain, big };
 }
 
+/** These items and their sections as they are now, to take a move or a removal of their photos back. */
+export type PhotoSnapshot = { items: CatalogProduct[]; sections: CatalogDraft["categories"] };
+export function snapshotPhotos(menu: CatalogDraft, ids: readonly string[]): PhotoSnapshot {
+  const items = menu.products.filter((product) => ids.includes(product.id));
+  const sections = new Set(items.map(sectionOf));
+  return { items, sections: menu.categories.filter((category) => sections.has(category.id)) };
+}
+/** Their photos put back; names, prices and everything else stay as they are now. */
+export function restorePhotos(menu: CatalogDraft, before: PhotoSnapshot): CatalogDraft {
+  return {
+    ...menu,
+    products: menu.products.map((product) => {
+      const was = before.items.find((item) => item.id === product.id);
+      if (!was) return product;
+      const next = { ...product, options: was.options, imageAssetId: was.imageAssetId ?? null };
+      if (was.details) next.details = was.details;
+      else delete next.details;
+      return next;
+    }),
+    categories: menu.categories.map((category) => {
+      const was = before.sections.find((section) => section.id === category.id);
+      return was ? { ...category, imageAssetId: was.imageAssetId ?? null } : category;
+    }),
+  };
+}
+
 /** An item's flavour names in choice order, in the viewer's language. */
 export function flavoursOf(product: CatalogProduct | undefined, locale: "en" | "ar"): string[] {
   const group = product?.options?.find((option) => option.id === "flavour");
