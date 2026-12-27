@@ -357,7 +357,8 @@ function OwnerWorkspace({
       {screenKey === "order-history" && made}
       {/* Lessons and page tours (help/); the host loads only when one is asked for or was left midway. */}
       {/* Extras: if one breaks it simply does not show; the screen under it stays. */}
-      <ErrorBoundary resetKey={location.pathname} fallback={null}><HelpLauncher businessId={businessId} pageId={pageId} screen={screenKey} locale={locale} /></ErrorBoundary>
+      <ErrorBoundary resetKey={location.pathname} fallback={null}><HelpLauncher businessId={businessId} pageId={pageId} screen={screenKey} locale={locale}
+        access={access} ready={listRead || discoveryError !== null} /></ErrorBoundary>
       {showExportReminder && <ErrorBoundary resetKey={location.pathname} fallback={null}><Suspense fallback={null}><ExportReminder pageId={pageId} locale={locale} /></Suspense></ErrorBoundary>}
       {/* Keyed by screen so each screen rises in once when it opens (apps/owner/phone.css); the live editor keeps one key.
           On a phone the screen ends with room for the bottom bar, so it covers no last line. */}
@@ -494,7 +495,7 @@ function OwnerWorkspace({
           path="help/*"
           // Until the page list answers, Help cannot know whose topics to show; if it fails, it shows without that.
           element={<Suspense fallback={<LoadingState />}><Help businessId={businessId} pageId={pageId} locale={locale} ready={Boolean(activePage) || discoveryError !== null}
-            store={activePage ? runsPager : null} role={activeBusiness?.membershipKind ?? null} /></Suspense>}
+            store={activePage ? runsPager : null} role={activeBusiness?.membershipKind ?? null} access={access} /></Suspense>}
         />
         {/* A full address: "overview" alone is resolved under the unknown address and loops. */}
         <Route path="*" element={<Navigate to={pathFor(businessId, pageId, "overview")} replace />} />

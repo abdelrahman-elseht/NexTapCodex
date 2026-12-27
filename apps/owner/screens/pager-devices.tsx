@@ -109,8 +109,9 @@ const en = {
   permissionDenied: "Notifications are blocked for this site. Allow them in the browser settings, then try again.",
   pushUnavailable: "This browser cannot receive pager alerts. Use a current Chrome, Edge, Firefox or Safari.",
   stopOrders: "Stop orders",
-  counterOn: "On",
-  counterOff: "Off",
+  // Counter mode is a switch of the phone in the hand; cashier phones ring by their own.
+  counterOn: "This phone: On",
+  counterOff: "This phone: Off",
   noLimit: "No limit",
 };
 
@@ -167,8 +168,8 @@ const copy: Record<"en" | "ar", typeof en> = {
     permissionDenied: "الإشعارات محظورة لهذا الموقع. اسمح بها من إعدادات المتصفح ثم حاول مرة أخرى.",
     pushUnavailable: "لا يستطيع هذا المتصفح استقبال تنبيهات الاستدعاء. استخدم إصدارًا حديثًا من Chrome أو Edge أو Firefox أو Safari.",
     stopOrders: "إيقاف الطلبات",
-    counterOn: "يعمل",
-    counterOff: "متوقف",
+    counterOn: "هذا الهاتف: يعمل",
+    counterOff: "هذا الهاتف: متوقف",
     noLimit: "بلا حد",
   },
 };
