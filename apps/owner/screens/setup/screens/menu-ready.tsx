@@ -1,6 +1,43 @@
-// The "menu-ready" checkpoint: piece K of docs/specs/ui-refactor/ONBOARDING.md adds this part's own rows (and preview, if it differs).
+// The "menu-ready" checkpoint (piece K of docs/specs/ui-refactor/ONBOARDING.md): the menu as guests will see it and what
+// is in it, then "Publish now" or "Keep going". What publishes and what follows is the frame's (checkpoint.tsx).
+import { Image, LayoutGrid } from "lucide-react";
+import { arCount, enCount } from "@/apps/shared/plural";
 import { Checkpoint } from "../checkpoint";
+import { useSetup } from "../step";
+import { MenuPicture } from "./menu-picture";
+import { sectionOf } from "./menu-model";
+import { SetupRow } from "./setup-row";
+import { useMenu } from "./use-menu";
 
 export default function Screen() {
-  return <Checkpoint />;
+  const { locale, go } = useSetup();
+  const t = (en: string, ar: string) => (locale === "en" ? en : ar);
+  const { menu } = useMenu();
+  // what guests see: items that are shown, and the sections that hold one
+  const items = menu?.products.filter((product) => product.visible && sectionOf(product)) ?? [];
+  const sections = menu?.categories.filter((section) => items.some((product) => sectionOf(product) === section.id)).length ?? 0;
+  const bare = items.filter((product) => !product.imageAssetId).length;
+
+  const sectionCount = locale === "en" ? enCount(sections, "section") : arCount(sections, ["قسم واحد", "قسمان", "أقسام", "قسمًا"]);
+  const itemCount = locale === "en" ? enCount(items.length, "item") : arCount(items.length, ["صنف واحد", "صنفان", "أصناف", "صنفًا"]);
+  const bareLine = locale === "en"
+    ? `${enCount(bare, "item")} ${bare === 1 ? "has" : "have"} no photo`
+    : `${arCount(bare, ["صنف واحد", "صنفان", "أصناف", "صنفًا"])} بلا صورة`;
+
+  // with no items there is no menu to open: the frame shows the page
+  return (
+    <Checkpoint {...(!menu || items.length ? { preview: <MenuPicture /> } : {})}>
+      {items.length > 0 && (
+        <li className="border-b">
+          <SetupRow icon={LayoutGrid} testId="menu-count" title={t(`${sectionCount}, ${itemCount}`, `${sectionCount}، ${itemCount}`)}
+            sub={t("Change names, prices, order", "عدّل الأسماء والأسعار والترتيب")} onPress={() => go("prices")} />
+        </li>
+      )}
+      {bare > 0 && (
+        <li className="border-b">
+          <SetupRow icon={Image} testId="no-photo" title={bareLine} sub={t("Add them any time", "أضف الصور في أي وقت")} onPress={() => go("photos")} />
+        </li>
+      )}
+    </Checkpoint>
+  );
 }
