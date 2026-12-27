@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { toCatalogPayload, type CatalogDraft } from "@/apps/owner/screens/catalog/catalog-model";
 import { validateCatalogInputForLanguage } from "@/workers/phase1-foundation/src/domain/catalog-validation";
 import { editJoined, flavourGroup, flavoursOf, joinAll, joinPicked, split, type Flavours } from "@/apps/owner/screens/setup/screens/menu-flavours";
-import { dropIdea, suggestSections, takeIdea } from "@/apps/owner/screens/setup/screens/menu-lists";
+import { dropIdea, ideasFor, suggestSections, takeIdea } from "@/apps/owner/screens/setup/screens/menu-lists";
 import { addList, readList, removeSection, say, takeReading, unreadPages } from "@/apps/owner/screens/setup/screens/menu-model";
 
 const empty = (): CatalogDraft => ({ categories: [], products: [], revision: 0 }) as unknown as CatalogDraft;
@@ -42,6 +42,12 @@ describe("new setup, menu by hand", () => {
     ]);
   });
 
+  it("takes a currency off a price only, so a heading keeps its last letters", () => {
+    expect(readList("Waffle\nNutella 90 LE\nApple\nJuice 45le\nDouble\nShot ٤٠ ج").map((entry) => [entry.section, entry.name, entry.priceMinor])).toEqual([
+      ["Waffle", "Nutella", 9000], ["Apple", "Juice", 4500], ["Double", "Shot", 4000],
+    ]);
+  });
+
   it("moves a deleted section's items into another one", () => {
     const draft = addList(empty(), readList("Coffee:\nLatte 55\nCold:\nIced latte 60"), "en");
     const [first, second] = draft.categories;
@@ -58,6 +64,14 @@ describe("new setup, menu by hand", () => {
     expect(taken.draft.categories).toHaveLength(2);
     expect(suggestSections(taken.draft)).toEqual([]);
     expect(dropIdea(taken.draft, taken.moved)).toEqual(draft);
+  });
+
+  it("does not suggest a section again once the owner merged or deleted it", () => {
+    const draft = addList(empty(), readList("Coffee:\nLatte 55\nCheesecake 90\nChocolate cake 80"), "en");
+    const taken = takeIdea(draft, suggestSections(draft)[0]!);
+    const section = taken.draft.categories.at(-1)!;
+    const merged = removeSection(taken.draft, section.id, draft.categories[0]!.id);
+    expect(suggestSections(merged, ideasFor(section.title))).toEqual([]);
   });
 });
 
@@ -89,6 +103,30 @@ describe("new setup, flavours", () => {
     const seen = new Set(edited.draft.products.map((product) => product.id));
     expect(joinAll(edited, "en", seen).draft).toBe(edited.draft);
     expect(accepted(edited.draft)).not.toThrow();
+  });
+
+  it("brings hand-joined items back under their own names on a phone that forgot them", () => {
+    const draft = addList(empty(), readList("Drinks:\nEspresso 30\nLatte 50"), "en");
+    const picked = joinPicked(state(draft), draft.products.map((product) => product.id), { en: "Coffee", ar: "" }, "en");
+    const later = split({ ...picked, joined: {} }, picked.draft.products[0]!.id, "en");
+    expect(later.draft.products.map((product) => product.title)).toEqual(draft.products.map((product) => product.title));
+  });
+
+  it("names a flavour taken out as the item it was", () => {
+    const draft = addList(empty(), readList("Juices:\nMango juice 40\nOrange juice 35\nGuava juice 45"), "en");
+    const picked = joinPicked(state(draft), draft.products.map((product) => product.id), { en: "Cup", ar: "" }, "en");
+    const id = picked.draft.products[0]!.id;
+    const [mango, orange, guava] = flavoursOf(picked.draft.products[0]!);
+    const edited = editJoined(picked, id, { title: picked.draft.products[0]!.title, flavours: [mango!, orange!], out: [guava!] }, "en");
+    expect(names(edited.draft)).toEqual(["Cup", "Guava juice"]);
+  });
+
+  it("only offers, unticked, to join dishes that share a general word", () => {
+    const draft = addList(empty(), readList("Food:\nLabneh plate 60\nFalafel plate 55\nEggs on toast 70\nAvocado toast 90"), "en");
+    const result = joinAll(state(draft), "en");
+    expect(result.draft).toBe(draft);
+    expect(result.apart).toHaveLength(2);
+    expect(joinAll(result, "en").apart).toHaveLength(2);
   });
 
   it("joins items the owner picks under one name", () => {

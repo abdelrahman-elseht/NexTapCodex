@@ -30,13 +30,15 @@ export type MenuMarks = {
   seen: string[];
   /** Ticked section ideas, by idea. */
   ideas: Record<string, Moved>;
+  /** Ideas whose section the owner merged or deleted: not suggested again. */
+  dismissed: string[];
   /** Pages that could not be read, until the owner has answered. */
   unclear: { pages: number[]; total: number } | null;
   /** Items the menu had no room for. */
   over: number;
 };
 
-const NONE: MenuMarks = { read: false, hand: false, pages: 0, taken: [], unsure: {}, joined: {}, apart: [], seen: [], ideas: {}, unclear: null, over: 0 };
+const NONE: MenuMarks = { read: false, hand: false, pages: 0, taken: [], unsure: {}, joined: {}, apart: [], seen: [], ideas: {}, dismissed: [], unclear: null, over: 0 };
 const marksKey = (businessId: string, pageId: string) => `nextap.owner.setup.menu.${businessId}.${pageId}`;
 
 export function readMenuMarks(store: Pick<Storage, "getItem"> | null, businessId: string, pageId: string): MenuMarks {

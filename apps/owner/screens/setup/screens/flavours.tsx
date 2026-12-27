@@ -65,14 +65,15 @@ export default function Screen() {
     const next = joinAll(stateOf(menu, marks), language, seen);
     joinedFor.current = next.draft.products.length;
     if (next.draft !== menu) apply((state) => joinAll(state, language, seen));
-    else menuState.mark((now) => ({ ...now, seen: menu.products.map((product) => product.id) }));
+    else menuState.mark((now) => ({ ...now, apart: next.apart, seen: menu.products.map((product) => product.id) }));
   });
 
   const cards = menu ? cardsOf(menu, marks) : [];
+  const ticked = cards.some((card) => !card.family);
   const empty = Boolean(menu) && !menu!.products.length && !menuState.arriving;
 
   useStepFrame({
-    ...(cards.length && !empty ? { primary: t("Keep the ticked ones joined", "أبقِ المختارة مدمجة") } : {}),
+    ...(ticked && !empty ? { primary: t("Keep the ticked ones joined", "أبقِ المختارة مدمجة") } : {}),
     disabled: !menu || menuState.arriving,
     hint: hint || menuState.problem,
     onPrimary: async () => {
@@ -85,7 +86,7 @@ export default function Screen() {
   const heading = (
     <div className="grid gap-1">
       <h1 className="text-2xl font-semibold">{t("One item, several flavours?", "صنف واحد بعدة نكهات؟")}</h1>
-      {cards.length > 0 && <p className="text-sm text-muted-foreground">{t("Untick to keep them as separate items.", "أزل العلامة لتبقى أصنافًا منفصلة.")}</p>}
+      {cards.length > 0 && <p className="text-sm text-muted-foreground">{ticked ? t("Untick to keep them as separate items.", "أزل العلامة لتبقى أصنافًا منفصلة.") : t("Tick the ones that are one item.", "علّم ما هو صنف واحد.")}</p>}
     </div>
   );
 
@@ -159,14 +160,14 @@ export default function Screen() {
       <AddButton testId="pick" label={t("Join items yourself", "ادمج أصنافًا بنفسك")} onPress={() => setOpen({ kind: "pick" })} />
 
       {editing && (
-        <JoinedSheet key={editing.key} locale={locale} item={editing.item} onClose={() => setOpen(null)}
+        <JoinedSheet key={editing.key} locale={locale} language={language} item={editing.item} onClose={() => setOpen(null)}
           onSave={(edit) => {
             const { family, key } = editing;
             // saving a family kept apart joins it
             apply((state) => editJoined(family ? join(state, family) : state, key, edit, language));
           }} />
       )}
-      {open?.kind === "pick" && <PickSheet locale={locale} menu={menu} onClose={() => setOpen(null)} onJoin={(ids, title) => apply((state) => joinPicked(state, ids, title, language))} />}
+      {open?.kind === "pick" && <PickSheet locale={locale} language={language} menu={menu} onClose={() => setOpen(null)} onJoin={(ids, title) => apply((state) => joinPicked(state, ids, title, language))} />}
     </div>
   );
 }

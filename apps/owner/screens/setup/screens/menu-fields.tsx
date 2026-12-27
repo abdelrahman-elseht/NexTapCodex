@@ -43,6 +43,10 @@ export function Tick({ on }: { on: boolean }) {
   );
 }
 
+/** Asks for the name in the page's language: the menu cannot be saved without it, and the other one is never put in its place. */
+export const nameIt = (locale: Lang, language: Lang) => (language === "en" ? (locale === "en" ? "Name it in English." : "اكتب الاسم بالإنجليزية.")
+  : (locale === "en" ? "Name it in Arabic." : "اكتب الاسم بالعربية."));
+
 /** The name in both languages, the viewer's first. */
 export function NameBoxes({ locale, value, onChange, wrong }: { locale: Lang; value: Localized; onChange: (next: Localized) => void; wrong?: Lang | null }) {
   return (

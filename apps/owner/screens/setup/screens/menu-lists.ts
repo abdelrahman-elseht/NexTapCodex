@@ -27,16 +27,20 @@ const holds = (title: Partial<Localized>, words: readonly string[]) => {
 
 export type Suggestion = { id: string; title: Localized; /** The items that would move. */ items: CatalogProduct[]; /** The sections they are in now. */ from: CatalogCategory[] };
 
+/** The ideas a section of this name answers: one of them merged or deleted is not suggested again. */
+export const ideasFor = (title: Localized): string[] => IDEAS.filter((idea) => holds(title, idea.covered) || findSection([{ id: idea.id, title }], idea.title)).map((idea) => idea.id);
+
 /**
  * Sections the menu could use: none yet covers the kind, and at least two items of other sections belong to it. A section
  * is never emptied by it (that would only rename it), except the "Menu" section of items that had no heading.
  */
-export function suggestSections(draft: CatalogDraft, limit = 3): Suggestion[] {
+export function suggestSections(draft: CatalogDraft, dismissed: readonly string[] = [], limit = 3): Suggestion[] {
   const unheaded = (category: CatalogCategory) => category.title.en === "Menu";
   const taken = new Set<string>();
   const result: Suggestion[] = [];
   for (const idea of IDEAS) {
     if (result.length >= limit) break;
+    if (dismissed.includes(idea.id)) continue;
     if (draft.categories.some((category) => holds(category.title, idea.covered) || findSection([category], idea.title))) continue;
     const found = draft.products.filter((product) => !taken.has(product.id) && holds(product.title, idea.items));
     if (found.length < 2) continue;

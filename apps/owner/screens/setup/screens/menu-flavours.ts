@@ -3,7 +3,8 @@
 // owner picks. Pure. Excludes the screen (flavours.tsx) and saving (use-menu.ts).
 import type { CatalogDraft, CatalogOption, CatalogProduct, Localized, OptionChoice } from "@/apps/owner/screens/catalog/catalog-model";
 import { FLAVOUR_GROUP_ID, familyReady, flavourFamilies, mergeFamily, type FlavourFamily } from "@/workers/phase1-foundation/src/onboarding/flavour-families";
-import { wordsOf } from "@/workers/phase1-foundation/src/onboarding/menu-words";
+import { knownOtherLanguage } from "@/workers/phase1-foundation/src/onboarding/menu-dictionary";
+import { GENERIC_FLAVOURS, wordsOf } from "@/workers/phase1-foundation/src/onboarding/menu-words";
 import { named, other, say, sectionOf, type Lang } from "./menu-model";
 
 /** The items each joined item was made of, by its id: what "keep apart" brings back. */
@@ -41,18 +42,28 @@ export function join({ draft, joined, apart }: Flavours, family: FlavourFamily):
   return { draft: merge(draft, family), joined: { ...joined, [family.members[0]!.id]: items }, apart: apart.filter((entry) => !entry.members.some((member) => ids.has(member.id))) };
 }
 
-/** Every family the rules find, joined, except those the owner keeps apart and those of items this screen has already
+/** Words for how food is served, not for one dish: names that share only these are different dishes. */
+const GENERAL = new Set(wordsOf("plate platter dish dishes meal bowl box combo toast sandwich sandwiches wrap salad soup burger طبق أطباق وجبة بوكس كومبو توست ساندوتش سندوتش ساندويتش سندويتش راب سلطة شوربة برجر برغر").map((word) => word.key));
+const general = (text: string | undefined) => { const words = wordsOf(text); return words.length > 0 && words.every((word) => GENERAL.has(word.key)); };
+/** "Labneh plate" and "Falafel plate": asked about unticked. Plain flavour words ("Chocolate", "Mango") still join. */
+const loose = (family: FlavourFamily, language: Lang) => general(family.base[language])
+  && !family.members.every((member) => wordsOf(member.flavour[language]).every((word) => GENERIC_FLAVOURS.has(word.key)));
+
+/** Every family the rules find, joined (a loose one only offered), except those the owner keeps apart and those of items this screen has already
  *  seen (`seen`): what the owner left or made separate is not joined behind their back. */
 export function joinAll(state: Flavours, language: Lang, seen: ReadonlySet<string> = new Set()): Flavours {
   const kept = new Set(state.apart.flatMap((family) => family.members.map((member) => member.id)));
   return flavourFamilies(state.draft.products, language)
     .filter((family) => familyReady(family, language) && !family.members.some((member) => kept.has(member.id) || seen.has(member.id)))
-    .reduce(join, state);
+    .reduce((next, family) => (loose(family, language) ? { ...next, apart: [...next.apart, family] } : join(next, family)), state);
 }
 
+/** The item a flavour was, where this browser does not remember it: a whole common name ("Espresso" joined as "Coffee")
+ *  stands alone, anything else goes with the dish ("Vanilla Latte", "Falafel plate"). */
 const flavouredName = (flavour: Localized, base: Localized, language: Lang): Localized => {
-  const en = flavour.en === "Plain" ? base.en : [flavour.en, base.en].filter(Boolean).join(" ");
-  const ar = flavour.ar === "سادة" ? base.ar : [base.ar, flavour.ar].filter(Boolean).join(" ");
+  const alone = !general(base[language]) && Boolean(knownOtherLanguage("item", flavour[language], language));
+  const en = flavour.en === "Plain" ? base.en : [flavour.en, alone ? "" : base.en].filter(Boolean).join(" ");
+  const ar = flavour.ar === "سادة" ? base.ar : [alone ? "" : base.ar, flavour.ar].filter(Boolean).join(" ");
   return named(en, ar, language);
 };
 
@@ -112,7 +123,11 @@ export function editJoined(state: Flavours, id: string, edit: Edit, language: La
     ...(flavour.soldOut ? { soldOut: true } : {}), ...(flavour.photo ? { imageAssetId: flavour.photo } : {}),
   }));
   const next: CatalogProduct = { ...merged, title: named(edit.title.en, edit.title.ar, language), priceMinor: lowest, options: merged.options.map((each) => (each.id === FLAVOUR_GROUP_ID ? { ...each, values } : each)) };
-  const removed = edit.out.map((flavour, index) => itemFor(state.draft.products, next, flavour, undefined, edit.flavours.length + index, language));
+  const removed = edit.out.map((flavour, index) => {
+    const item = itemFor(state.draft.products, next, flavour, undefined, edit.flavours.length + index, language);
+    const old = was[before.findIndex((each) => say(each.name, language) === say(flavour.name, language))];
+    return old ? { ...item, title: old.title } : item;
+  });
   const products = [...state.draft.products];
   products.splice(at, 1, next, ...removed);
   // the items remembered follow the flavours that stayed, by the name they had

@@ -2,7 +2,7 @@
 // The menu read from the photos arrives here and is saved as it is; the owner renames, orders, merges and adds sections,
 // and ticks the ideas for more of them. With nothing read it is "Add your menu" (sections-add.tsx). Excludes the rules
 // (menu-model.ts, menu-lists.ts), the saving (use-menu.ts) and the windows (menu-sheets.tsx).
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Keyboard, Loader2, Pencil } from "lucide-react";
 import { Button } from "@/apps/shared/components/ui/button";
 import { LoadingState } from "@/apps/shared/data-state";
@@ -13,7 +13,7 @@ import { useReading, useUploads } from "../reading";
 import { useSetup, useStepFrame } from "../step";
 import { MenuChips, chipsOf } from "./menu-chips";
 import { sectionPhoto, Tick } from "./menu-fields";
-import { dropIdea, suggestSections, takeIdea, READY_SECTIONS } from "./menu-lists";
+import { dropIdea, ideasFor, suggestSections, takeIdea, READY_SECTIONS } from "./menu-lists";
 import { move, say } from "./menu-model";
 import { SectionList } from "./menu-section-list";
 import { AddButton, ItemSheet, PasteSheet, ReadySheet, SectionSheet, UnclearSheet } from "./menu-sheets";
@@ -32,6 +32,8 @@ export default function Screen() {
   const { menu, marks, language } = menuState;
   const [open, setOpen] = useState<Window>(null);
   const [hint, setHint] = useState("");
+  /** What the open section window still holds. */
+  const kept = useRef<(() => void) | null>(null);
 
   const view = !menu ? "loading" : menuState.arriving ? "reading"
     : !marks.read && (marks.hand || (!menu.products.length && !menu.categories.length)) ? "add" : "list";
@@ -40,6 +42,7 @@ export default function Screen() {
     ...(view === "list" ? { primary: t("These are right", "الأقسام صحيحة") } : {}),
     disabled: view === "loading",
     hint: hint || menuState.problem,
+    keep: () => kept.current?.(),
     // a menu put in by hand is looked over as sections before moving on; Back returns to adding
     ...(view === "list" && !marks.read ? { onBack: () => menuState.mark((now) => ({ ...now, hand: true })) } : {}),
     onPrimary: async () => {
@@ -59,6 +62,15 @@ export default function Screen() {
     setHint("");
     if (view === "add") menuState.mark((now) => ({ ...now, hand: true }));
     void menuState.change(next);
+  }
+
+  /** A section merged or deleted: the idea that made it, or would make it again, is not offered again. */
+  function dismiss(gone: CatalogCategory) {
+    menuState.mark((now) => {
+      const ticked = Object.keys(now.ideas).filter((id) => now.ideas[id]!.section === gone.id);
+      const ideas = Object.fromEntries(Object.entries(now.ideas).filter(([id]) => !ticked.includes(id)));
+      return { ...now, ideas, dismissed: [...new Set([...now.dismissed, ...ticked, ...ideasFor(gone.title)])] };
+    });
   }
 
   if (!menu) {
@@ -126,7 +138,7 @@ export default function Screen() {
 
       {view === "list" && (
         <>
-          {menu.categories.length > 0 && <MenuChips chips={chipsOf(menu.categories, (section) => say(section.title, language), (section) => sectionPhoto(ctx, section, menu.products))} />}
+          {menu.categories.length > 0 && <MenuChips chips={chipsOf(menu.categories, (section) => say(section.title, locale), (section) => sectionPhoto(ctx, section, menu.products))} />}
           {list}
           <Ideas menu={menuState} draft={menu} onEdit={(section) => setOpen({ kind: "section", section })} />
           {addOwn}
@@ -141,7 +153,7 @@ export default function Screen() {
         </>
       )}
 
-      {open?.kind === "section" && <SectionSheet ctx={ctx} language={language} menu={menu} onChange={change} onClose={() => setOpen(null)} section={open.section} />}
+      {open?.kind === "section" && <SectionSheet ctx={ctx} language={language} menu={menu} onChange={change} onClose={() => setOpen(null)} section={open.section} keep={kept} onGone={dismiss} />}
       {open?.kind === "item" && <ItemSheet ctx={ctx} language={language} menu={menu} onChange={change} onClose={() => setOpen(null)} currency={currencyLabel(pageCurrency(model), locale)} />}
       {open?.kind === "paste" && <PasteSheet ctx={ctx} language={language} menu={menu} onChange={change} onClose={() => setOpen(null)} />}
       {open?.kind === "ready" && READY_SECTIONS.filter((ready) => ready.id === open.id).map((ready) => (
@@ -166,7 +178,7 @@ function Ideas({ menu, draft, onEdit }: { menu: Menu; draft: CatalogDraft; onEdi
     const section = draft.categories.find((entry) => entry.id === moved.section);
     return section ? [{ id, title: say(section.title, locale), note: moves(Object.keys(moved.from).length, names(Object.values(moved.from)) || t("other sections", "أقسام أخرى")), on: true, section, moved }] : [];
   });
-  const offered = suggestSections(draft).filter((idea) => !ticked.some((entry) => entry.id === idea.id));
+  const offered = suggestSections(draft, marks.dismissed).filter((idea) => !ticked.some((entry) => entry.id === idea.id));
 
   function take(idea: (typeof offered)[number]): CatalogCategory {
     const { moved } = takeIdea(draft, idea);

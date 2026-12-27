@@ -32,13 +32,18 @@ export type Chip = { id: string; label: string; image: string };
 export const chipsOf = (categories: readonly CatalogCategory[], label: (section: CatalogCategory) => string, image: (section: CatalogCategory) => string): Chip[] =>
   categories.map((section) => ({ id: section.id, label: label(section), image: image(section) }));
 
+/** The page's own two words for this row, so the owner reads them in their screen's language; a renamed title stays. */
+const BAND = { en: "Browse categories", ar: "تصفح الفئات" };
+
 export function MenuChips({ chips }: { chips: Chip[] }) {
   const { businessId, pageId, locale, model } = useSetup();
   const key = JSON.stringify(chips);
   const arrange = useCallback((doc: Document) => {
     const row = doc.getElementById("chips");
     if (!row) return;
-    const ar = doc.documentElement.lang === "ar";
+    const ar = locale === "ar";
+    const heading = doc.querySelector<HTMLElement>("section.categories .section-title");
+    if (heading && [BAND.en, BAND.ar].includes(heading.textContent?.trim() ?? "")) { heading.textContent = BAND[locale]; heading.dir = "auto"; }
     row.dir = "ltr";
     const list: Chip[] = [{ id: "all", label: ar ? "الكل" : "All", image: "" }, ...(JSON.parse(key) as Chip[])];
     row.replaceChildren(...list.map((chip, index) => {
@@ -60,7 +65,7 @@ export function MenuChips({ chips }: { chips: Chip[] }) {
       }
       return button;
     }));
-  }, [key]);
+  }, [key, locale]);
   return (
     <PagePicture businessId={businessId} pageId={pageId} locale={locale} model={model} cut={CHIPS_CUT} testId="setup-menu-picture" help="list.picture"
       title={locale === "ar" ? "أقسام قائمتك كما يراها العميل" : "Your sections as guests see them"} maxHeight="7.5rem" arrange={arrange} />

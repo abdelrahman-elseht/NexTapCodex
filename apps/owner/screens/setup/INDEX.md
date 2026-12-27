@@ -45,4 +45,4 @@ It is the ordinary catalog draft the Products screen edits (`GET` and `PUT /cata
 
 Use `useMenu()` (`screens/use-menu.ts`): `menu`, `change(fn)` (shows at once, then saves; `fn` must give the same result when run again on a newer menu), `flush()` before moving on, `marks` and `mark(fn)`. Only one mounted component may use it. It also takes a waiting photo reading into the menu, whichever screen is open.
 
-`marks` live only in this browser (`nextap.owner.setup.menu.<business>.<page>`), so no screen may need them to work: `unsure[itemId]` lists `"price"` and `"name"` the reader doubted (the prices screen shows these first); `joined` holds the items each joined item was made of; `apart` the families kept apart.
+`marks` live only in this browser (`nextap.owner.setup.menu.<business>.<page>`), so no screen may need them to work: `unsure[itemId]` lists `"price"` and `"name"` the reader doubted (the prices screen shows these first); `joined` holds the items each joined item was made of; `apart` the families kept apart, or only offered because their shared name is a general word such as "plate"; `dismissed` the section ideas the owner merged or deleted.

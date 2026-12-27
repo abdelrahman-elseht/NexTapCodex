@@ -1,7 +1,7 @@
 // Owns the windows of the "sections" screen: one section (both names, photo, place, merge, delete), a new item typed by
 // hand, a pasted list, the common items of a ready section, and a menu page that was not clear. The bottom window and its
 // frame are the Products screen's; the section photo is the page editor's. Excludes saving (the caller's `onChange`).
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type MutableRefObject } from "react";
 import { ArrowDown, ArrowUp, Camera, ChevronRight, ChevronsRight, Keyboard, Merge, Plus, Trash2 } from "lucide-react";
 import { Button } from "@/apps/shared/components/ui/button";
 import { Textarea } from "@/apps/shared/components/ui/textarea";
@@ -11,8 +11,8 @@ import { BottomSheet, SheetFrame } from "@/apps/owner/screens/catalog/sheet-part
 import { CategoryPhotoField } from "@/apps/owner/screens/live-editor/editors/category-photo-field";
 import type { EditorContext } from "@/apps/owner/screens/live-editor/editors/photo-picker";
 import { SetupRow } from "./setup-row";
-import { Chips, NameBoxes, PriceBox, readPrice, Tick } from "./menu-fields";
-import { addList, itemsIn, named, newItem, newSection, putSection, readList, removeSection, say, type Lang } from "./menu-model";
+import { Chips, nameIt, NameBoxes, PriceBox, readPrice, Tick } from "./menu-fields";
+import { addList, findSection, itemsIn, named, newItem, newSection, putSection, readList, removeSection, say, type Lang } from "./menu-model";
 import type { ReadySection } from "./menu-lists";
 
 type Change = (change: (draft: CatalogDraft) => CatalogDraft) => void;
@@ -22,8 +22,16 @@ const words = (locale: Lang) => (en: string, ar: string) => (locale === "en" ? e
 const items = (locale: Lang, n: number) => (locale === "en" ? enCount(n, "item") : arCount(n, ["صنف واحد", "صنفان", "أصناف", "صنفًا"]));
 const main = "h-[52px] w-full rounded-xl text-base font-semibold";
 
-/** One section; `section` null makes a new one. */
-export function SectionSheet({ ctx, language, menu, onChange, onClose, section }: Base & { section: CatalogCategory | null }) {
+/** Said under a section's name that another section has too; it can still be saved. */
+function SameName({ locale }: { locale: Lang }) {
+  return <p role="status" data-same-name className="text-sm text-amber-700">{locale === "en" ? "Another section already has this name." : "يوجد قسم آخر بنفس الاسم."}</p>;
+}
+
+/**
+ * One section; `section` null makes a new one. Close, Escape and a press outside save what is typed: nothing typed is lost.
+ * `keep` is handed the same save, for the frame to call when the page is hidden; `onGone` hears of a merge or a delete.
+ */
+export function SectionSheet({ ctx, language, menu, onChange, onClose, section, keep, onGone }: Base & { section: CatalogCategory | null; keep: MutableRefObject<(() => void) | null>; onGone: (section: CatalogCategory) => void }) {
   const { locale } = ctx;
   const t = words(locale);
   const [value, setValue] = useState<CatalogCategory>(() => section ?? newSection({ en: "", ar: "" }));
@@ -36,25 +44,40 @@ export function SectionSheet({ ctx, language, menu, onChange, onClose, section }
   const count = others.length + 1;
   const holds = itemsIn(menu.products, value.id).length;
 
-  function save() {
-    if (!(value.title.en.trim() || value.title.ar.trim())) { setWrong(true); return; }
-    const saved = { ...value, title: named(value.title.en, value.title.ar, language) };
+  const typed = Boolean(value.title.en?.trim() || value.title.ar?.trim());
+  const worth = section ? at !== from || JSON.stringify(value) !== JSON.stringify(section) : typed;
+  /** A name emptied in the page's language keeps the one it had. */
+  function write() {
+    const own = section && !value.title[language]?.trim() ? { ...value.title, [language]: section.title[language] } : value.title;
+    const saved = { ...value, title: named(own.en ?? "", own.ar ?? "", language) };
     onChange((draft) => putSection(draft, saved, at));
+  }
+  function save() {
+    if (section ? !value.title[language]?.trim() : !typed) { setWrong(true); return; }
+    write();
     onClose();
   }
+  function close() {
+    if (worth) write();
+    onClose();
+  }
+  keep.current = () => { if (worth) write(); };
+  useEffect(() => () => { keep.current = null; }, [keep]);
   function gone(target: string | null) {
+    onGone(section ?? value);
     onChange((draft) => removeSection(draft, value.id, target));
     onClose();
   }
 
   return (
-    <BottomSheet locale={locale} onClose={onClose}>
-      <SheetFrame locale={locale} title={section ? say(section.title, locale) : t("New section", "قسم جديد")} onClose={onClose}
+    <BottomSheet locale={locale} onClose={close}>
+      <SheetFrame locale={locale} title={section ? say(section.title, locale) : t("New section", "قسم جديد")} onClose={close}
         footer={<>
-          {wrong && <p role="alert" className="text-sm text-destructive">{t("Type the section's name.", "اكتب اسم القسم.")}</p>}
+          {wrong && <p role="alert" className="text-sm text-destructive">{section && typed ? nameIt(locale, language) : t("Type the section's name.", "اكتب اسم القسم.")}</p>}
           <Button type="button" className={main} data-save-section onClick={save}>{t("Save", "حفظ")}</Button>
         </>}>
-        <NameBoxes locale={locale} value={value.title} wrong={wrong ? locale : null} onChange={(title: Localized) => { setWrong(false); setValue({ ...value, title }); }} />
+        <NameBoxes locale={locale} value={value.title} wrong={wrong ? (section ? language : locale) : null} onChange={(title: Localized) => { setWrong(false); setValue({ ...value, title }); }} />
+        {findSection(others, value.title) && <SameName locale={locale} />}
         <CategoryPhotoField ctx={ctx} category={value} onChange={setValue} />
         {count > 1 && (
           <div className="grid gap-1.5">
@@ -140,6 +163,7 @@ export function ItemSheet({ ctx, language, menu, onChange, onClose, currency }: 
           {menu.categories.length > 0 && <Chips label={t("Section", "القسم")} chosen={chosen} onChoose={(id) => { setProblem(null); setChosen(id); }}
             list={[...menu.categories.map((entry) => ({ id: entry.id, name: say(entry.title, locale) })), { id: "new", name: t("New section", "قسم جديد") }]} />}
           {making && <NameBoxes locale={locale} value={section} wrong={problem === "section" ? locale : null} onChange={(next) => { setProblem(null); setSection(next); }} />}
+          {making && findSection(menu.categories, section) && <SameName locale={locale} />}
         </div>
       </SheetFrame>
     </BottomSheet>

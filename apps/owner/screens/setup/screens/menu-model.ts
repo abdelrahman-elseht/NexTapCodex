@@ -154,7 +154,8 @@ export function removeSection(draft: CatalogDraft, id: string, into: string | nu
 
 export type Pasted = { section: string; name: string; priceMinor: number | null };
 
-const CURRENCY = /\s*(?:egp|le|l\.e\.?|sar|aed|qar|usd|eur|gbp|جنيه|ج\.م\.?|ج|ريال|درهم)\s*$/i;
+/** A currency written after a price; only after a number, so "Waffle" and "Apple" keep their last letters. */
+const CURRENCY = /([0-9٠-٩۰-۹])\s*(?:egp|le|l\.e|sar|aed|qar|usd|eur|gbp|جنيه|ج\.م|ج|ريال|درهم)\.?\s*$/i;
 const PRICE_AT_END = /^(.*?)[\s\-–—:=.…|]+([0-9٠-٩۰-۹]+(?:[.,،٫][0-9٠-٩۰-۹]{1,2})?)$/;
 
 /**
@@ -163,9 +164,9 @@ const PRICE_AT_END = /^(.*?)[\s\-–—:=.…|]+([0-9٠-٩۰-۹]+(?:[.,،٫][0-9
  */
 export function readList(text: string): Pasted[] {
   const lines = text.split(/\r?\n/).map((line) => line.replace(/\t+/g, " ").trim()).filter(Boolean).map((line) => {
-    const match = PRICE_AT_END.exec(line.replace(CURRENCY, ""));
+    const match = PRICE_AT_END.exec(line.replace(CURRENCY, "$1"));
     const price = match ? readHundredths(match[2]!) : null;
-    return match && typeof price === "number" && match[1]!.trim() ? { name: match[1]!.trim(), priceMinor: price } : { name: line.replace(CURRENCY, "").trim(), priceMinor: null };
+    return match && typeof price === "number" && match[1]!.trim() ? { name: match[1]!.trim(), priceMinor: price } : { name: line.replace(CURRENCY, "$1").trim(), priceMinor: null };
   });
   const priced = lines.some((line) => line.priceMinor !== null);
   let section = "";
