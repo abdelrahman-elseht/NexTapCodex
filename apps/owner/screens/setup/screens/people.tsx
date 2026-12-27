@@ -175,7 +175,7 @@ export default function Screen() {
       refused = asError(error).message;
     }
     const team = await helpers.reload();
-    const made = team?.invitations.some((one) => one.invitedEmailKey === email.toLowerCase() && invitationPlace(one, Date.now()) === "waiting");
+    const made = team?.invitations.some((one) => one.invitedEmailKey.toLowerCase() === email.toLowerCase() && invitationPlace(one, Date.now()) === "waiting");
     if (refused !== null && !made) return refused;
     keepTyped((now) => ({ ...now, invite: undefined }));
     setOpen(null);

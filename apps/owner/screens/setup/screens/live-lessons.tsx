@@ -16,7 +16,7 @@ export function LiveLessons() {
   const how = t("Show me how", "أرني الطريقة");
   const lessons: Array<{ key: string; icon: LucideIcon; title: string; route: string }> = [
     // Help's page about a new order: the cashier phone and its ring start with that plan
-    ...(plan.ringing ? [{ key: "order", icon: CirclePlay, title: t("Taking an order", "استقبال طلب"), route: "help/new-order" }] : []),
+    ...(plan.ringing ? [{ key: "order", icon: CirclePlay, title: t("A new order arrives", "وصول طلب جديد"), route: "help/new-order" }] : []),
     // the lesson that marks one item sold out, on Products (help/launcher.tsx reads the address)
     ...(plan.catalog ? [{ key: "sold-out", icon: CirclePlay, title: t("Marking an item sold out", "إيقاف صنف نفد"), route: "catalog#lesson=sold-out" }] : []),
   ];
