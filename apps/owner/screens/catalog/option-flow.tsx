@@ -35,16 +35,22 @@ export type OptionFlowProps = {
   onDirty?: ((dirty: boolean) => void) | undefined;
   /** These are an offer's choices. `onLine` opens the line for something not on the menu; left out, there is no room. */
   bundle?: { onLine?: (() => void) | undefined } | undefined;
+  /** What an earlier visit left typed and not done, to open on. Read once. */
+  held?: GroupHeld | undefined;
+  /** Hears what is typed and not done, so that it can be kept through a reload; null when there is nothing to keep. */
+  onHold?: ((held: GroupHeld | null) => void) | undefined;
 };
 
 type Step = "ask" | "group" | "items" | "pick";
+export type GroupHeld = { draft: GroupDraft; step: Exclude<Step, "ask"> };
 
-export function OptionFlow({ businessId, pageId, locale, pageLanguage, currency, itemId, itemName, products, options, groupId, onChange, onClose, onDirty, bundle }: OptionFlowProps) {
+export function OptionFlow({ businessId, pageId, locale, pageLanguage, currency, itemId, itemName, products, options, groupId, onChange, onClose, onDirty, bundle, held, onHold }: OptionFlowProps) {
   const language = pageLanguage ?? locale;
   const editing = options.find((option) => option.id === groupId);
-  const [draft, setDraft] = useState<GroupDraft | null>(() => editing ? draftFromOption(editing) : null);
-  const [start, setStart] = useState(() => draft ? draftContent(draft) : "");
-  const [step, setStep] = useState<Step>(editing ? "group" : "ask");
+  const [draft, setDraft] = useState<GroupDraft | null>(() => held?.draft ?? (editing ? draftFromOption(editing) : null));
+  // What closing without Done would go back to; a new group that was held is all unsaved.
+  const [start, setStart] = useState(() => editing ? draftContent(draftFromOption(editing)) : "");
+  const [step, setStep] = useState<Step>(held?.step ?? (editing ? "group" : "ask"));
   const [tried, setTried] = useState(false);
   // Counts the presses that were refused, so the first box marked wrong takes the cursor.
   const [refusals, setRefusals] = useState(0);
@@ -57,6 +63,7 @@ export function OptionFlow({ businessId, pageId, locale, pageLanguage, currency,
   const dirty = draft !== null && draftContent(draft) !== start;
   useEffect(() => { onDirty?.(dirty); }, [dirty]);
   useEffect(() => () => onDirty?.(false), []);
+  useEffect(() => { onHold?.(draft && dirty && step !== "ask" ? { draft, step } : null); }, [draft, step]);
 
   const set = (patch: Partial<GroupDraft>) => { setRefused(""); setDraft((now) => now && { ...now, ...patch }); };
   const setRow = (key: string, patch: Partial<ChoiceRow>) => { setRefused(""); setDraft((now) => now && { ...now, rows: now.rows.map((row) => row.key === key ? { ...row, ...patch, touched: true } : row) }); };

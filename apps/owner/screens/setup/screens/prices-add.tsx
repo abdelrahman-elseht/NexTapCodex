@@ -15,6 +15,7 @@ import { CATALOG_PRODUCT_LIMIT } from "@/workers/phase1-foundation/src/domain/ca
 import { useSetup } from "../step";
 import { Chips, PriceBox, nameIt, readPrice } from "./menu-fields";
 import { named, newItem, newSection, other, say, type Lang } from "./menu-model";
+import { highestPrice, tooHigh } from "./prices-model";
 import type { TypedState } from "./prices-typed";
 
 const main = "h-[52px] w-full rounded-xl text-base font-semibold";
@@ -31,8 +32,8 @@ export function AddSheet({ menu, language, currency, typed, sectionId, onChange,
   const { businessId, pageId, locale } = useSetup();
   const t = (en: string, ar: string) => (locale === "en" ? en : ar);
   const draft = typed.add;
-  const [flow, setFlow] = useState<{ groupId?: string } | null>(null);
-  const [problem, setProblem] = useState<"name" | "price" | "section" | "full" | null>(null);
+  const [flow, setFlow] = useState<{ groupId?: string | undefined } | null>(() => (typed.group?.at === "add" ? { groupId: typed.group.groupId } : null));
+  const [problem, setProblem] = useState<"name" | "price" | "high" | "section" | "full" | null>(null);
   const [added, setAdded] = useState("");
   const uploads = useSyncExternalStore(subscribeUploads, uploadsInFlight, () => 0);
   const boxes = useRef<HTMLDivElement>(null);
@@ -48,6 +49,7 @@ export function AddSheet({ menu, language, currency, typed, sectionId, onChange,
     // the page's own language is required
     if (!draft[language].trim()) { setProblem("name"); boxes.current?.querySelector<HTMLInputElement>(`input[data-name="${language}"]`)?.focus(); return; }
     if (priceMinor === undefined) { setProblem("price"); return; }
+    if (tooHigh(draft.price)) { setProblem("high"); return; }
     if (making && !(language === "en" ? draft.sectionEn : draft.sectionAr).trim()) { setProblem("section"); return; }
     if (menu.products.length >= CATALOG_PRODUCT_LIMIT) { setProblem("full"); return; }
     const fresh = making ? newSection(named(draft.sectionEn, draft.sectionAr, language)) : null;
@@ -69,6 +71,7 @@ export function AddSheet({ menu, language, currency, typed, sectionId, onChange,
 
   const why = problem === "name" ? nameIt(locale, language)
     : problem === "price" ? t("Type a price such as 75 or 12.50.", "اكتب سعرًا مثل 75 أو 12.50.")
+    : problem === "high" ? highestPrice(locale)
     : problem === "section" ? t("Type the section's name.", "اكتب اسم القسم.")
     : problem === "full" ? t("Your menu holds up to 300 items.", "تتسع القائمة لـ300 صنف.") : "";
   const nameBox = (lang: Lang) => (
@@ -122,7 +125,8 @@ export function AddSheet({ menu, language, currency, typed, sectionId, onChange,
         </div>
       </SheetFrame>
       {flow && <OptionFlow businessId={businessId} pageId={pageId} locale={locale} pageLanguage={language} currency={currency} itemId="" itemName={name} products={menu.products}
-        options={draft.options} groupId={flow.groupId} onChange={(options) => typed.typeAdd({ options })} onClose={() => setFlow(null)} />}
+        options={draft.options} groupId={flow.groupId} onChange={(options) => typed.typeAdd({ options })} onClose={() => { typed.holdGroup("add", flow.groupId, null); setFlow(null); }}
+        held={typed.group?.at === "add" && typed.group.groupId === flow.groupId ? typed.group.held : undefined} onHold={(held) => typed.holdGroup("add", flow.groupId, held)} />}
     </BottomSheet>
   );
 }

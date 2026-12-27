@@ -14,6 +14,8 @@ import { productTagLabel, productTagsFrom } from "@/apps/owner/screens/live-edit
 import { useSetup, useStepFrame } from "../step";
 import { priceWords } from "./menu-fields";
 import { say, type Lang } from "./menu-model";
+import { zeroWords } from "./prices-model";
+import { currencyLabel, pageCurrency } from "@/apps/owner/screens/live-editor/editors/currency";
 import { MorePhotosSheet, PlaceSheet, TagsSheet, WordsSheet } from "./prices-item-sheets";
 import type { TypedState } from "./prices-typed";
 import { SetupRow } from "./setup-row";
@@ -26,10 +28,11 @@ type Props = {
 };
 
 export function ItemView({ menu, product, language, currency, typed, problem, onChange, onBack, onGuest }: Props) {
-  const { businessId, pageId, locale } = useSetup();
+  const { businessId, pageId, locale, model } = useSetup();
   const t = (en: string, ar: string) => (locale === "en" ? en : ar);
   const [open, setOpen] = useState<"words" | "tags" | "photos" | "place" | null>(null);
-  const [flow, setFlow] = useState<{ groupId?: string } | null>(null);
+  // a group window that a reload closed opens again with what was typed in it
+  const [flow, setFlow] = useState<{ groupId?: string | undefined } | null>(() => (typed.group?.at === product.id ? { groupId: typed.group.groupId } : null));
   const id = product.id;
   const name = say(product.title, locale);
   const description = say(product.description, locale);
@@ -65,6 +68,7 @@ export function ItemView({ menu, product, language, currency, typed, problem, on
               : <><span className="text-xl font-semibold">{priceWords(product.priceMinor)}</span> <span className="text-sm font-medium">{currency}</span></>}
           </p>
         </div>
+        {product.priceMinor === 0 && product.visible && <p data-zero className="text-sm font-medium">{zeroWords(locale, currencyLabel(pageCurrency(model), locale))}</p>}
         <div className="flex items-start justify-between gap-3">
           <p dir="auto" className="min-w-0 text-sm break-words text-muted-foreground">{description || t("No description", "بلا وصف")}</p>
           <Button type="button" variant="outline" size="touch-icon" data-words aria-label={t("Edit name, price and description", "عدّل الاسم والسعر والوصف")} onClick={() => setOpen("words")}><Pencil aria-hidden="true" /></Button>
@@ -72,7 +76,7 @@ export function ItemView({ menu, product, language, currency, typed, problem, on
         {unsaved.length > 0 && <p role="alert" className="text-sm text-destructive">{t("Something you typed is not saved yet. Press the pencil or the row to fix it.", "بعض ما كتبته لم يُحفظ بعد. افتحه وصحّحه.")}</p>}
       </div>
 
-      {product.options.map((group) => <GroupBox key={group.id} businessId={businessId} pageId={pageId} locale={locale} currency={currency} group={group} products={menu.products} onEdit={() => setFlow({ groupId: group.id })} />)}
+      {product.options.map((group) => <GroupBox key={group.id} plain businessId={businessId} pageId={pageId} locale={locale} currency={currency} group={group} products={menu.products} onEdit={() => setFlow({ groupId: group.id })} />)}
       {(limit.blocked || limit.warning) && <p role="status" className={limit.blocked ? "text-sm text-destructive" : "text-sm text-muted-foreground"}>{limit.blocked ?? limit.warning}</p>}
       <Button type="button" variant="outline" size="touch" data-add-to-item className="h-12 w-full rounded-xl border-dashed text-base font-semibold" onClick={() => setFlow({})}>
         <Plus aria-hidden="true" />{t("Add to this item", "أضف إلى هذا الصنف")}
@@ -92,7 +96,8 @@ export function ItemView({ menu, product, language, currency, typed, problem, on
       {open === "photos" && <MorePhotosSheet menu={menu} product={product} set={set} onClose={() => setOpen(null)} />}
       {open === "place" && <PlaceSheet menu={menu} product={product} typed={typed} set={set} onClose={() => { commit(); setOpen(null); }} />}
       {flow && <OptionFlow businessId={businessId} pageId={pageId} locale={locale} pageLanguage={language} currency={currency} itemId={id} itemName={name} products={menu.products}
-        options={product.options} groupId={flow.groupId} onChange={(options) => set((now) => ({ ...now, options }))} onClose={() => setFlow(null)} />}
+        options={product.options} groupId={flow.groupId} onChange={(options) => set((now) => ({ ...now, options }))} onClose={() => { typed.holdGroup(id, flow.groupId, null); setFlow(null); }}
+        held={typed.group?.at === id && typed.group.groupId === flow.groupId ? typed.group.held : undefined} onHold={(held) => typed.holdGroup(id, flow.groupId, held)} />}
     </div>
   );
 }
