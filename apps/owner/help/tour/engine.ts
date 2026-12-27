@@ -126,8 +126,9 @@ const unknown = (world: World, anchor: Anchor | undefined) =>
 const stateOf = (world: World, step: Step | undefined) => (step?.kind === "done" ? world.states[step.anchor] ?? "idle" : null);
 /** The `done` control is saving, or has said something new since the lesson came to it. */
 const answers = (now: string | null, seen: string | null) => now !== null && (BUSY.has(now) || (SUCCESS.has(now) && now !== seen));
-/** The screen this step opens is here and still loading: nothing to light yet, and nothing is lost. */
-const arriving = (world: World, step: Step) => step.opens === world.screen && !has(world, step.appears);
+/** The screen this step opens is here and still loading: nothing to light yet, and nothing is lost. An item's own page is
+ *  Products too, but its list is not coming: the menu button stays lit there, and it opens the list. */
+const arriving = (world: World, step: Step) => step.opens === world.screen && !has(world, step.appears) && !has(world, "catalog.back");
 /** The next step's Done is switched off (the window says why), so what this step asked for is not finished. */
 function unfinished(state: State, topic: Topic) {
   const next = topic.steps[state.step + 1];

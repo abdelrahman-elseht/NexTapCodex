@@ -37,6 +37,13 @@ describe("change a price", () => {
     expect(run(state, list).step).toBe(1);
   });
 
+  it("lights Products when the lesson starts on an item's own page, where the list is not coming", () => {
+    const page = world("catalog", ["nav.catalog", "nav.menu", "catalog.back", "catalog.product.words"]);
+    const state = started(page);
+    expect(view(state, topics)).toMatchObject({ anchor: "nav.catalog", say: { en: "Tap Products." } });
+    expect(run(state, list).step).toBe(1);
+  });
+
   it("skips the menu steps when the owner is already on Products", () => {
     expect(started(list)).toMatchObject({ status: "running", step: 1 });
     expect(started(open())).toMatchObject({ status: "running", step: 1 });
