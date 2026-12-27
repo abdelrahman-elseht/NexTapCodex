@@ -31,6 +31,7 @@ import { useAccessOff } from "./access-off/store";
 import { HelpLauncher } from "./help/launcher";
 import { whenIdleAfterLoad } from "@/apps/shared/when-idle";
 import { showCafe } from "./order-history/safety";
+import { useSendUnsent } from "./unsent-watch";
 // A phone in cashier mode loads only this screen (and never the rest of the owner app).
 // Shown in place of everything when the Worker says this phone is signed out.
 const AccessOffCover = latePart(() => import("./access-off/cover"));
@@ -273,6 +274,8 @@ function OwnerWorkspace({
   const screenKey = /\/pages\/[^/]+\/([^/]+)/.exec(location.pathname)?.[1] ?? "";
   // A layout effect: before the new screen's own requests, which may be the ones that find the session gone.
   useLayoutEffect(() => { noteOwnerScreen(); }, [screenKey, pageId]);
+  // A change to the page that could not be sent goes from any screen; Your page sends its own.
+  useSendUnsent(businessId, pageId, screenKey === "pages", location.pathname);
   const [idle, setIdle] = useState(false);
   useEffect(() => whenIdleAfterLoad(() => setIdle(true)), []);
   const showExportReminder = idle && runsPager && !liveEditorRoute && !/\/order-history(?:\/|$)/.test(location.pathname);

@@ -1,10 +1,14 @@
 // Owns loading, queued saving, and revision fencing of the profile-view draft for the live editor and the setup wizard.
 // The live editor saves every edit at once, one at a time; one made as the page is closed or hidden does not wait its turn (saves-on-way.ts). With `autosaveMs` (the wizard) edits are saved that long after the last change, only when the draft differs from what was last saved,
 // and at once on `flush` (a step change, a hidden tab or a closing page, the last two with keepalive); a 409 then reloads the draft from the server instead of overwriting it.
+// The live editor also keeps a change on the phone until the server takes it (apps/owner/unsent-page.ts): sent again when the connection is back, on "Try again", or after a reload.
 // Excludes rendering, preview frame control, and editor state; saves go through the owner API only.
 import { useCallback, useEffect, useRef, useState } from "react";
 import { OwnerAccessError, OwnerConflictError, ownerGet, ownerPut } from "@/apps/owner/api";
-import { createAutosaver, keepaliveFits, type Autosaver } from "@/apps/owner/autosave";
+import { createAutosaver, keepaliveFits, stableJson, type Autosaver } from "@/apps/owner/autosave";
+import { publishUnconfirmed } from "@/apps/owner/publish-feedback";
+import { againstServer, dropUnsent, isOnWay, keepUnsent, noteOnWay, readUnsent, type Unsent } from "@/apps/owner/unsent-page";
+import { contentPrint } from "@/workers/phase1-foundation/src/domain/content-print";
 import { useSignedInAgain } from "@/apps/owner/session";
 import { asError } from "@/apps/owner/ui";
 import type { Draft } from "@/apps/owner/types";
@@ -76,6 +80,16 @@ export function useProfileDraft({ businessId, pageId, locale, onDraftChanged, au
   const localeRef = useRef(locale);
   localeRef.current = locale;
 
+  /** The wizard keeps its own copy (onboarding/local-copy.ts). */
+  const keeps = autosaveMs === undefined;
+  /** A change the server has not taken stays on the phone. */
+  const keepOnPhone = useCallback((content: ProfileModel, held = false) => {
+    const base = baseRef.current;
+    if (keeps && base) keepUnsent(businessId, pageId, { base, model: content, sent: [...onWay.sent(), content].map(contentPrint), ...(held ? { held: true } : {}) });
+  }, [keeps, businessId, pageId, onWay]);
+  const notKept = useCallback(() => { if (keeps) dropUnsent(businessId, pageId); }, [keeps, businessId, pageId]);
+  const restoreRef = useRef<(copy: Unsent, latest: Draft, server: ProfileModel) => void>(() => undefined);
+
   const applyDraft = useCallback((next: Draft) => {
     const section = next.sections.find((item) => item.kind === "profile-view");
     if (!section || !section.content || typeof section.content !== "object") {
@@ -93,19 +107,23 @@ export function useProfileDraft({ businessId, pageId, locale, onDraftChanged, au
     setUnpublished(next.unpublishedChanges ?? true);
     setLiveUpdate(next.publishedUpdate as ProfileModel["update"] | null | undefined);
     autosaverRef.current?.reset(loaded);
+    return loaded;
   }, []);
 
   const load = useCallback(async () => {
     setLoading(true);
     setLoadError(null);
     try {
-      applyDraft(await ownerGet<Draft>(businessId, pageId, "/draft"));
+      const latest = await ownerGet<Draft>(businessId, pageId, "/draft");
+      const server = applyDraft(latest);
+      const copy = keeps ? readUnsent(businessId, pageId) : null;
+      if (copy) restoreRef.current(copy, latest, server);
     } catch (error) {
       setLoadError(asError(error));
     } finally {
       setLoading(false);
     }
-  }, [businessId, pageId, applyDraft]);
+  }, [businessId, pageId, applyDraft, keeps]);
 
   useEffect(() => {
     void load();
@@ -126,15 +144,30 @@ export function useProfileDraft({ businessId, pageId, locale, onDraftChanged, au
     const after = orderTypesOnWay.after(sending.after, also);
     const body = { expectedRevision: sending.expectedRevision, content: sent, ...(after ? { after } : {}) };
     /** Says why the save failed, and remembers it for Publish. */
-    const failed = (message: string, clash = false) => {
+    const failed = (message: string, clash = false, held = false) => {
+      keepOnPhone(content, held);
       failureRef.current = { count: failureRef.current.count + 1, message };
       if (!autosaverRef.current) unsavedRef.current = { content, clash };
       setNotice(message);
     };
     /** The edit was dropped and the server's version loaded: nothing is left to save, but a waiting Publish must stop. */
     const dropped = (message: string) => {
+      notKept();
       failureRef.current = { count: failureRef.current.count + 1, message };
       setNotice(message);
+    };
+    const taken = () => {
+      baseRef.current = sent;
+      signedOutRef.current = false;
+      unsavedRef.current = null;
+      notKept();
+      markUnpublished();
+      setStatus("saved");
+      setNotice("");
+      // "Nothing was published, your change isn't saved" is not true any more.
+      setPublishIssue((issue) => (issue?.unsent ? null : issue));
+      onDraftChangedRef.current?.();
+      return true;
     };
     try {
       const result = await ownerPut<{ revision: number }>(businessId, pageId, "/sections/profile-view", body, { keepalive: (keepalive || !autosaverRef.current) && keepaliveFits(JSON.stringify(body)) });
@@ -142,14 +175,7 @@ export function useProfileDraft({ businessId, pageId, locale, onDraftChanged, au
       const newer = sending.newer();
       sending.settled();
       if (newer) { markUnpublished(); return newer; }
-      baseRef.current = sent;
-      signedOutRef.current = false;
-      unsavedRef.current = null;
-      markUnpublished();
-      setStatus("saved");
-      setNotice("");
-      onDraftChangedRef.current?.();
-      return true;
+      return taken();
     } catch (error) {
       const newer = sending.newer();
       if (error instanceof OwnerConflictError) sending.settled();
@@ -167,6 +193,12 @@ export function useProfileDraft({ businessId, pageId, locale, onDraftChanged, au
             dropped(pick(localeRef.current, "This page was changed on another phone or tab, so the latest version was loaded.",
               "تغيّرت هذه الصفحة على هاتف أو تبويب آخر، فتم تحميل أحدث نسخة."));
             return false;
+          }
+          // What was refused is what the server already holds (it was sent twice): that is saved.
+          const held = latest.sections?.find((item) => item.kind === "profile-view")?.content;
+          if (!overLimit && held && stableJson(held) === stableJson(sent)) {
+            revisionRef.current = latest.draftRevision;
+            return taken();
           }
           if (!overLimit) {
             setStatus("error");
@@ -190,10 +222,12 @@ export function useProfileDraft({ businessId, pageId, locale, onDraftChanged, au
       }
       signedOutRef.current = error instanceof OwnerAccessError && error.status === 401;
       setStatus("error");
-      failed(asError(error).message);
+      failed(asError(error).message, false, signedOutRef.current);
+      // A change the server refused by name would be refused again, so it is not kept to be sent later.
+      if (!signedOutRef.current && !publishUnconfirmed(error)) notKept();
       return false;
     }
-  }, [businessId, pageId, locale, applyDraft]);
+  }, [businessId, pageId, locale, applyDraft, keepOnPhone, notKept]);
   persistRef.current = persist;
 
   /** Queues a save. The queue waits for the answer, so the next save and Publish start from the revision it returns. As the
@@ -201,9 +235,14 @@ export function useProfileDraft({ businessId, pageId, locale, onDraftChanged, au
   const send = useCallback((content: ProfileModel): Promise<boolean> => {
     sequenceRef.current += 1;
     const sequence = sequenceRef.current;
+    // Kept before it leaves: a reload or a closed app must not lose it.
+    keepOnPhone(content);
+    noteOnWay(businessId, pageId, 1);
+    const done = () => noteOnWay(businessId, pageId, -1);
     if (onWay.unknown() && closing()) {
       waitingRef.current = null;
       const outcome = persist(sequence, content);
+      void outcome.then(done, done);
       onWay.newest(outcome);
       queueRef.current = Promise.all([queueRef.current, outcome]).then(() => undefined);
       return outcome;
@@ -213,9 +252,10 @@ export function useProfileDraft({ businessId, pageId, locale, onDraftChanged, au
       if (waitingRef.current === content) waitingRef.current = null;
       return persist(sequence, content);
     });
+    void outcome.then(done, done);
     queueRef.current = outcome.then(() => undefined);
     return outcome;
-  }, [persist, onWay, closing]);
+  }, [persist, onWay, closing, keepOnPhone, businessId, pageId]);
 
   // Closing or hiding the page sends the save still waiting its turn.
   pushRef.current = () => { if (waitingRef.current && onWay.unknown()) void send(waitingRef.current); };
@@ -250,7 +290,8 @@ export function useProfileDraft({ businessId, pageId, locale, onDraftChanged, au
         const { message } = failureRef.current;
         setNotice(message);
         // The setup wizard shows only the publish issue, not the notice.
-        if (autosaverRef.current) setPublishIssue({ message, missingSections: [] });
+        setPublishIssue(autosaverRef.current ? { message, missingSections: [] }
+          : { message: pick(locale, "Nothing was published. Your last change isn't saved yet.", "لم يُنشر شيء. آخر تعديل لك لم يُحفظ بعد."), missingSections: [], unsent: true });
         setPublishState("failed");
         return false;
       }
@@ -310,10 +351,42 @@ export function useProfileDraft({ businessId, pageId, locale, onDraftChanged, au
     if (!conflict) return;
     applyDraft(conflict.latest);
     setConflict(null);
+    notKept();
+    setPublishIssue((issue) => (issue?.unsent ? null : issue));
     setStatus("idle");
     setNotice("");
     onDraftChangedRef.current?.();
-  }, [conflict, applyDraft]);
+  }, [conflict, applyDraft, notKept]);
+
+  // A change kept from before a reload, or from an app that was closed on it. One stopped by a sign-out waits for a press.
+  restoreRef.current = (copy, latest, server) => {
+    const what = againstServer(copy, latest);
+    if (what === "saved") return dropUnsent(businessId, pageId);
+    const content = copy.model;
+    // Already on its way (the page was read twice): shown, not sent again.
+    if (what === "send" && !copy.held) return isOnWay(businessId, pageId) ? setModel(content) : void commit(content);
+    const clash = what === "ask";
+    const message = clash
+      ? pick(localeRef.current, "This page was changed on another phone or tab. Your last change isn't saved yet.", "تغيّرت هذه الصفحة على هاتف أو تبويب آخر. آخر تعديل لك لم يُحفظ بعد.")
+      : pick(localeRef.current, "Signed in again. Your change is not saved yet.", "تم تسجيل الدخول. تعديلك لم يُحفظ بعد.");
+    if (clash) { baseRef.current = copy.base; setConflict({ mine: content, latest }); } else baseRef.current = server;
+    unsavedRef.current = { content, clash };
+    failureRef.current = { count: failureRef.current.count + 1, message };
+    setModel(content);
+    setStatus("error");
+    setNotice(message);
+  };
+
+  // The connection is back: what it stopped is sent. Never after a sign-out, and never over another phone's change.
+  useEffect(() => {
+    if (!keeps) return;
+    const again = () => {
+      const unsent = unsavedRef.current;
+      if (unsent && !unsent.clash && !signedOutRef.current) void send(unsent.content);
+    };
+    window.addEventListener("online", again);
+    return () => window.removeEventListener("online", again);
+  }, [keeps, send]);
 
   // Signed in again over a change the sign-out stopped. Nothing is sent by itself; the old line would not be true any more.
   const back = useSignedInAgain();

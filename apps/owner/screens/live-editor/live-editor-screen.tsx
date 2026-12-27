@@ -620,7 +620,7 @@ export default function LiveEditor({ businessId, pageId, locale, onToggleLocale,
               key={active.visit}
               locale={locale}
               error={activeError}
-              failure={failed?.visit === active.visit ? {
+              failure={failed?.visit === active.visit && draft.status !== "saved" ? {
                 message: failed.message,
                 // Saved elsewhere meanwhile: Done alone cannot get past it, the owner says which version stays.
                 ...(draft.conflict ? { choices: [

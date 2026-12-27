@@ -19,6 +19,9 @@ export const publishUnconfirmedText = (locale: Locale, lost = false) => locale =
   : lost ? "Couldn't reach NexTap. Check your internet connection. It may have been published, so check your page, or publish again."
     : "We couldn't confirm that it was published; it may have worked. Check your page, or publish again.";
 
+/** True when the browser knows it has no connection. (It can also be true that there is none while this says false.) */
+export const isOffline = () => typeof navigator !== "undefined" && navigator.onLine === false;
+
 /** The inside of a publish button while it runs. */
 export function PublishingLabel({ locale }: { locale: Locale }) {
   return <><Loader2 aria-hidden="true" className="motion-safe:animate-spin" />{publishingText(locale)}</>;
