@@ -47,6 +47,7 @@ const product = (id: string, patch: Partial<CatalogProduct> = {}): CatalogProduc
 let stored: { revision: number; categories: CatalogCategory[]; products: CatalogProduct[] };
 let effectDeps: Map<string, unknown[]>;
 let locale: Locale;
+let mayPublish: boolean;
 
 /** Draws the screen: every element under the root, with the screen's own components expanded. */
 function draw(): Element[] {
@@ -64,7 +65,7 @@ function draw(): Element[] {
     found.push(element);
     Object.entries(element.props).forEach(([name, value]) => walk(value, `${path}.${name}`));
   };
-  walk(Catalog({ businessId: "b1", pageId: "p1", locale }), "");
+  walk(Catalog({ businessId: "b1", pageId: "p1", locale, mayPublish }), "");
   for (const effect of react.effects) {
     const before = effectDeps.get(effect.key);
     effectDeps.set(effect.key, effect.deps);
@@ -117,7 +118,7 @@ async function open(products: CatalogProduct[], language: Locale = "en") {
 
 beforeEach(() => {
   vi.useFakeTimers();
-  react.slots.clear(); effectDeps = new Map(); shown.product = null; shown.adding = false;
+  react.slots.clear(); effectDeps = new Map(); shown.product = null; shown.adding = false; mayPublish = true;
   Object.values(api).forEach((mock) => mock.mockReset());
   api.ownerGet.mockImplementation((_business: string, _page: string, path: string) => Promise.resolve(
     path === "/catalog" ? stored : path === "/catalog/definitions" ? { customFields: [], optionGroups: [] } : {}));
@@ -248,6 +249,20 @@ it("refuses a save while an item has no code, or another item's code, and says s
     expect(view("cake").all.map(words)).toContain(why);
     expect(api.ownerPut).not.toHaveBeenCalled();
   }
+});
+
+it.each([
+  ["en", "Saved. Someone who can publish has to publish it."],
+  ["ar", "تم الحفظ. يلزم أن ينشره من له صلاحية النشر."],
+] as const)("gives a helper who may not publish no Publish button, only who has to (%s)", async (language, said) => {
+  mayPublish = false;
+  await open([product("tea")], language);
+  change("tea");
+  press(view("tea").button);
+  await wait(400);
+  expect(publishButton()).toBeUndefined();
+  expect(words(draw().find((element) => element.props["data-help"] === "catalog.ask-publisher"))).toBe(said);
+  expect(api.ownerPost).not.toHaveBeenCalled();
 });
 
 describe("Publish products outcome", () => {

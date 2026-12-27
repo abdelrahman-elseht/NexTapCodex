@@ -402,7 +402,7 @@ function OwnerWorkspace({
         <Route
           path="catalog"
           element={
-            <Suspense fallback={<LoadingState />}><Catalog businessId={businessId} pageId={pageId} locale={locale} /></Suspense>
+            <Suspense fallback={<LoadingState />}><Catalog businessId={businessId} pageId={pageId} locale={locale} mayPublish={!access || access.has("page:publish")} /></Suspense>
           }
         />
         <Route

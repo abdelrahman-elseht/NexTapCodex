@@ -51,13 +51,14 @@ const emptyDefinitions: Definitions = { customFields: [], optionGroups: [] };
 const text = (locale: Locale, en: string, ar: string) => locale === "en" ? en : ar;
 
 /** The menu comes with tier 2; on tier 1 the screen says so instead of loading what the Worker refuses. */
-export default function Catalog(props: ContextProps) {
+/** `mayPublish`: false for a helper without publish access, who is told who publishes instead of being given a button. */
+export default function Catalog(props: ContextProps & { mayPublish?: boolean }) {
   // One editor per page: switching page leaves it, which sends a delete still held for Undo.
   return <FeatureGate businessId={props.businessId} feature="catalog" locale={props.locale} page="owner-catalog" title={labels[props.locale].catalog}>
     <CatalogEditor key={`${props.businessId}/${props.pageId}`} {...props} /></FeatureGate>;
 }
 
-function CatalogEditor({ businessId, pageId, locale }: ContextProps) {
+function CatalogEditor({ businessId, pageId, locale, mayPublish = true }: ContextProps & { mayPublish?: boolean }) {
   const [catalog, setCatalog] = useState<CatalogResponse | null>(null);
   const [definitions, setDefinitions] = useState<Definitions>(emptyDefinitions);
   const [suggestions, setSuggestions] = useState<FieldSuggestion[]>([]);
@@ -334,7 +335,8 @@ function CatalogEditor({ businessId, pageId, locale }: ContextProps) {
     setNewProduct({ ...NO_NEW_PRODUCT, categoryId: categoryId ?? "" });
     const added = nameOf(product, locale);
     if (close) {
-      setNotice(text(locale, `Added ${added}. Only you see it until you publish.`, `تمت إضافة ${added}. لا يراه غيرك حتى تنشر.`));
+      setNotice(mayPublish ? text(locale, `Added ${added}. Only you see it until you publish.`, `تمت إضافة ${added}. لا يراه غيرك حتى تنشر.`)
+        : text(locale, `Added ${added}. Someone who can publish has to publish it.`, `تمت إضافة ${added}. يلزم أن ينشره من له صلاحية النشر.`));
       // Back to the list, where the new product can be seen.
       setQuery(""); setTab("all"); view.close();
     } else setAddMessage({ text: text(locale, `Added ${added}. Type the next one.`, `تمت إضافة ${added}. اكتب التالي.`), problem: false });
@@ -460,7 +462,7 @@ function CatalogEditor({ businessId, pageId, locale }: ContextProps) {
           place={{ at: mates.findIndex((entry) => entry.id === product.id), count: mates.length }} onMove={move}
           offer={offers.offers ? offerCell(offers.offerOf(product.id), product.priceMinor, locale, timeZone) : null} schedule={offers.offers ? offers.offerOf(product.id) : null}
           offerPays={offerPrice(offers.offerOf(product.id), product.priceMinor)} onOffer={() => offers.open(product.id)}
-          unseenByGuests={unpublishedPage.current || unseen.current.has(product.id)}
+          unseenByGuests={unpublishedPage.current || unseen.current.has(product.id)} mayPublish={mayPublish}
           offerNote={offers.offerOf(product.id) && isOwnOffer(offers.offerOf(product.id)!) ? text(locale, "Its offer ends too.", "وسينتهي عرضه أيضًا.") : undefined}
           onBadNumber={(id, bad) => { if (bad) badNumbers.current.add(id); else badNumbers.current.delete(id); setBadCards((now) => bad === now.includes(id) ? now : bad ? [...now, id] : now.filter((entry) => entry !== id)); }}
           onDuplicate={() => { const copy = duplicateProduct(product, new Set(catalog.products.map((item) => item.productCode))); changeList("catalog.product.duplicate", [...products.slice(0, index + 1), copy, ...products.slice(index + 1)]); }}
@@ -474,7 +476,7 @@ function CatalogEditor({ businessId, pageId, locale }: ContextProps) {
       {flow && openProduct?.id === flow.productId && <OptionFlow businessId={businessId} pageId={pageId} locale={locale} pageLanguage={pageLanguage} currency={unit}
         itemId={openProduct.id} itemName={nameOf(openProduct, locale)} products={products} options={openProduct.options} groupId={flow.groupId}
         onChange={(options) => { edited(openProduct.id); changeProduct({ ...openProduct, options }); }} onClose={() => setFlow(null)} onDirty={(dirty) => { windowTyped.current = dirty; }} />}
-      <PublishBar locale={locale} statusShown={publishing || publishOutcome !== null}
+      <PublishBar locale={locale} mayPublish={mayPublish} statusShown={publishing || publishOutcome !== null}
         status={<CatalogPublishStatus businessId={businessId} pageId={pageId} locale={locale} publishing={publishing} outcome={publishOutcome} newerChanges={publishOutcome !== null && "sent" in publishOutcome && content(catalog) !== publishOutcome.sent} />}
         extra={openProduct && <Button type="button" variant="outline" data-help="catalog.product.options.add" className={addButton} onClick={() => setFlow({ productId: openProduct.id })}><Plus aria-hidden="true" />{text(locale, "Add to this item", "أضف إلى هذا الصنف")}</Button>}
         saved={barSave?.status === "saved" && !barSave.published} said={categoryGone}

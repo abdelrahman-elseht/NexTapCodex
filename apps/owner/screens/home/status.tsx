@@ -31,8 +31,9 @@ export function HomeStatus({ businessId, pageId, locale, summary, failed, mayEdi
   }
   if (!summary.live) {
     return (
-      <Block bad title={en ? "Your page is not live yet" : "صفحتك غير منشورة بعد"} line={en ? "Customers cannot open it until you publish it." : "لا يمكن للعملاء فتحها قبل نشرها."}>
-        {mayEdit && !inSetup && go("pages", en ? "Publish your page" : "انشر صفحتك")}
+      <Block bad title={en ? "Your page is not live yet" : "صفحتك غير منشورة بعد"} line={!summary.canPublish ? (en ? "Customers cannot open it yet. Someone who can publish has to publish it." : "لا يمكن للعملاء فتحها بعد. يلزم أن ينشرها من له صلاحية النشر.")
+        : en ? "Customers cannot open it until you publish it." : "لا يمكن للعملاء فتحها قبل نشرها."}>
+        {summary.canPublish && mayEdit && !inSetup && go("pages", en ? "Publish your page" : "انشر صفحتك")}
       </Block>
     );
   }

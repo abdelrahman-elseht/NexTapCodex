@@ -54,9 +54,11 @@ type Props = {
   undo?: { name: string; onUndo: () => void } | null;
   /** Something done that cannot be taken back, in one line: where a deleted category's items went. */
   said?: string;
+  /** False: this person may not publish, so the line says who has to, in the button's place (as on Your page). */
+  mayPublish?: boolean;
 };
 
-export function PublishBar({ locale, status, statusShown, save, publish, extra, saved, undo, said }: Props) {
+export function PublishBar({ locale, status, statusShown, save, publish, extra, saved, undo, said, mayPublish = true }: Props) {
   const shown = statusShown || save !== null || publish !== null || Boolean(extra);
   // Just signed in again over this page: the save that was refused is not "failed" any more, only still to be pressed.
   const back = useSignedInAgain() && save !== null;
@@ -84,13 +86,16 @@ export function PublishBar({ locale, status, statusShown, save, publish, extra, 
           : failed ? <><RotateCw aria-hidden="true" />{text(locale, "Not saved. Try again", "لم يُحفظ. حاول مرة أخرى")}</>
             : text(locale, "Save changes", "حفظ التغييرات")}
       </Button>
-    </div> : publish && <div className="grid gap-1.5">
+    </div> : publish && (!mayPublish ? <div className="grid gap-1.5 text-center text-sm text-muted-foreground" aria-live="polite">
+      {!saved && <p>{publish.waiting}</p>}
+      <p data-help="catalog.ask-publisher">{saved && text(locale, "Saved. ", "تم الحفظ. ")}{text(locale, "Someone who can publish has to publish it.", "يلزم أن ينشره من له صلاحية النشر.")}</p>
+    </div> : <div className="grid gap-1.5">
       <p aria-live="polite" className="text-center text-sm text-muted-foreground">{saved ? text(locale, "Saved. Only you see it until you publish.", "تم الحفظ. لا يراه غيرك حتى تنشر.") : publish.waiting}</p>
       <Button type="button" size="touch-lg" className="w-full text-base font-semibold" data-help="catalog.publish" data-help-state={publish.state}
         disabled={publish.disabled} aria-busy={publish.busy} onClick={publish.onPublish}>
         {publish.busy ? <PublishingLabel locale={locale} /> : text(locale, "Publish changes", "نشر التغييرات")}
       </Button>
-    </div>}
+    </div>)}
     {/* Read by a screen reader, and by the lesson that would otherwise wait for a Publish button. */}
     {!save && !publish && <span className="sr-only" data-help="catalog.nothing-waiting">{text(locale, "Nothing waits to be published.", "لا يوجد ما ينتظر النشر.")}</span>}
     </div>

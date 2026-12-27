@@ -1,6 +1,7 @@
 // A team member is offered only the lessons and documents their grants can carry to the end (apps/owner/help/access.ts).
 import { describe, expect, it } from "vitest";
 import { LESSON_GRANTS, mayFollow, mayRead } from "@/apps/owner/help/access";
+import { initialState, reduce, type State } from "@/apps/owner/help/tour/engine";
 import { search } from "@/apps/owner/help/search";
 import { topics } from "@/apps/owner/help/topics";
 import { helpDocs } from "@/apps/owner/help/topics/docs";
@@ -66,6 +67,29 @@ describe("Help for a team member", () => {
 
   it("names only lessons there are", () => {
     for (const id of Object.keys(LESSON_GRANTS)) expect(topics[id], id).toBeDefined();
+  });
+});
+
+/** Products shows such a person no "Publish changes", only who has to publish (screens/catalog/publish-bar.tsx). */
+describe("a Products lesson's Publish step", () => {
+  const menu = new Set(ROLES.menu);
+  const ending = Object.values(topics).filter((topic) => mayFollow(topic, menu) && topic.steps.some((step) => step.anchor === "catalog.publish" && !topic.tour));
+  const at = (id: string, present: string[]) => {
+    const step = topics[id]!.steps.findIndex((one) => one.anchor === "catalog.publish");
+    const start: State = { ...initialState, status: "running", topicId: id, step };
+    return { step, state: reduce(start, { type: "world", world: { screen: "catalog", present, states: {}, item: null } }, topics) };
+  };
+
+  it("ends for someone who may not publish on the sentence that says who has to", () => {
+    expect(ending.map((topic) => topic.id)).toEqual(expect.arrayContaining(["change-price", "add-category"]));
+    for (const topic of ending) expect(at(topic.id, ["catalog.ask-publisher"]).state, topic.id).toMatchObject({ status: "done", outcome: "other" });
+  });
+
+  it("still waits on the button for someone who may", () => {
+    for (const topic of ending) {
+      const { step, state } = at(topic.id, ["catalog.publish"]);
+      expect(state, topic.id).toMatchObject({ status: "running", step });
+    }
   });
 });
 

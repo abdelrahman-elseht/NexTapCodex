@@ -84,6 +84,7 @@ The owner's condition: no added cost. No new saved data, no database change, no 
 ## Built as proposed, the owner has not answered
 
 - One large button at the bottom is always the next step: save what was typed, then "Publish changes". None when nothing is waiting.
+- A helper without publish access gets no "Publish changes" button: its place says "Someone who can publish has to publish it.", as on Your page. No line on the screen tells them "you publish". The Products lessons end there, and Home says the same about a page that is not live, with no "Publish your page" button.
 - Products customers cannot see (no category, a missing name) are grouped at the top under "Customers don't see these".
 - On phones the round quick actions button is gone and the bottom bar replaces the side menu ([MENUS.md](MENUS.md)); "Publish" sits above the bar.
 
