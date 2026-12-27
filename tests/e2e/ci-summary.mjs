@@ -76,8 +76,12 @@ console.log(text.slice(0, 4000));
 {
   const { default: sharp } = await import("sharp");
   const evidence = join(process.env.NEXTAP_EVIDENCE_DIR ?? "E:\\nextap-evidence\\product-s7", "journey-j11-friends-stamps");
-  for (const name of (await readdir(evidence).catch(() => [])).filter((file) => file.endsWith(".png")).sort()) {
-    const text = (await sharp(join(evidence, name)).resize({ width: 780 }).webp({ quality: 82 }).toBuffer()).toString("base64");
+  const print = async (path, name, width) => {
+    const text = (await sharp(path).resize({ width }).webp({ quality: 82 }).toBuffer()).toString("base64");
     for (let at = 0, part = 0; at < text.length; at += 8000, part += 1) console.log(`PICTURE ${name} ${part} ${text.slice(at, at + 8000)}`);
+  };
+  for (const name of (await readdir(evidence).catch(() => [])).filter((file) => file.endsWith(".png")).sort()) await print(join(evidence, name), name, 780);
+  for (const root of [folder, "tests/e2e/.playwright-mcp/phase2-results"]) {
+    for (const path of (await readdir(root, { recursive: true }).catch(() => [])).filter((file) => /test-failed-\d+\.png$/.test(file)).sort()) await print(join(root, path), `failed-${path.replace(/[^\w.]+/g, "-")}`, 390);
   }
 }
