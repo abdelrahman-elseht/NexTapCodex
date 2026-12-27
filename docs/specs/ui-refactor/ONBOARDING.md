@@ -41,7 +41,7 @@ Status is one of: not started, in progress, done (with its commit). "Done" means
 | C | Opening hours and how people reach you | `hours`, `reach` | 1 | done (`58a84a70`); tested separately, fixes in `de294458`; a half-typed branch is kept since `dd4311e4`, neither retested here |
 | E | Services and questions | `services`, `questions` | 1 | done (`2998cde7`); walked locally by the builder, English and Arabic at 390 px, the list at 320 px; separate test done, its three findings fixed (`8951ef70`), fixes not retested |
 | G | Sections and flavours | `sections`, `flavours` | 1 | done (`7e945603`); walked locally by the builder, English and Arabic, at 390 and 320 px, with nothing read and with a reading put in by hand; separate test not done |
-| B | Your café and its look | `cafe`, `look` | 2 | not started |
+| B | Your café and its look | `cafe`, `look` | 2 | done (`7ac7d927`); walked locally by the builder, English and Arabic, at 390 and 320 px, with made-up reader answers; separate test not done. A look has its own colours, so a pressed colour shows the looks closest to it |
 | D | Tone of voice, and checking the words | `voice`, `words` | 2 | done (`0a0e7ad7`); walked locally by the builder, English and Arabic, at 390 and 320 px, with nothing read and with a reading put in by hand; separate test not done |
 | H | Names and prices | `prices` | 2 | not started |
 | I | Choices and extras | `choices` | 2 | not started |
