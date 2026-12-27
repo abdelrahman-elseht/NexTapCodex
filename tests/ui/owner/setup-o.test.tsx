@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { menuWords, offerLine, orderWords, peopleWords, taxPercent } from "@/apps/owner/screens/setup/screens/orders-ready-model";
 import {
-  asTyped, changeOf, firstJob, readTyped, standingEdit, takenJobs, toggleTable, typedKey, writeTyped,
+  asTyped, changeOf, chipCount, firstJob, readTyped, standingEdit, takenJobs, toggleTable, typedKey, writeTyped,
 } from "@/apps/owner/screens/setup/screens/people-model";
 
 const store = () => {
@@ -51,6 +51,14 @@ describe("new setup, your team", () => {
   it("adds and removes a table as a list the Worker reads", () => {
     expect(toggleTable("1-4", 5)).toBe("1-5");
     expect(toggleTable("1-4", 2)).toBe("1,3-4");
+  });
+
+  it("draws eight tables until the café says how many, and always the chosen ones", () => {
+    expect(chipCount("", null, 0)).toBe(8);
+    expect(chipCount("", null, 1)).toBe(16);
+    expect(chipCount("12", null, 0)).toBe(12);
+    expect(chipCount("", 5, 0)).toBe(5);
+    expect(chipCount("9", 5, 0)).toBe(9);
   });
 });
 

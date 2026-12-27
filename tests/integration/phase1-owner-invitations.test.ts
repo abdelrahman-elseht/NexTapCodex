@@ -171,6 +171,17 @@ describe("owner invitation administration routes", () => {
     await expect(env.DB.prepare("SELECT response_json FROM operation_receipts").first<{ response_json: string }>()).resolves.not.toMatchObject({ response_json: expect.stringContaining("token") });
   });
 
+  it("keeps one waiting invitation for an address typed with other capitals", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ id: "msg-case" }), { status: 200, headers: { "content-type": "application/json" } })));
+    for (const [email, revision] of [["sara@example.test", "1"], ["Sara@Example.test", "2"]] as const) {
+      const response = await app.request("/admin/businesses/b/owner-invitations", { method: "POST",
+        headers: { ...headers, "idempotency-key": `invite-case-${revision}`, "x-expected-grant-revision": revision }, body: JSON.stringify({ email }) }, env);
+      expect(response.status).toBe(201);
+    }
+    await expect(env.DB.prepare("SELECT invited_email_key AS emailKey FROM owner_invitations WHERE revoked_at IS NULL").all())
+      .resolves.toMatchObject({ results: [{ emailKey: "Sara@example.test" }] });
+  });
+
   it("keeps the committed invitation when Resend fails", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => new Response("down", { status: 503 })));
     const response = await app.request("/admin/businesses/b/owner-invitations", { method: "POST", headers: { ...headers, "idempotency-key": "invite-2" }, body: JSON.stringify({ email: "owner@example.test" }) }, env);
