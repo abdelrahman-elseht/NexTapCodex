@@ -1,10 +1,10 @@
-// The new setup's "photos" screen (piece J): the upload groups of a big section, making them real sections and back, one
+// The new setup's "photos" screen (piece J): the parts of a big section and their names, making them real sections and back, one
 // photo on one item, and what the job keeps of each photo's outcome.
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { toCatalogPayload, type CatalogDraft } from "@/apps/owner/screens/catalog/catalog-model";
 import { validateCatalogInputForLanguage } from "@/workers/phase1-foundation/src/domain/catalog-validation";
 import { addList, readList } from "@/apps/owner/screens/setup/screens/menu-model";
-import { joinSections, makeSections, putPhoto, sectionsOf, uploadGroups } from "@/apps/owner/screens/setup/screens/photos-model";
+import { joinSections, makeSections, putPhoto, sectionsOf, tilesOf, uploadGroups } from "@/apps/owner/screens/setup/screens/photos-model";
 
 const placeMatched = vi.fn();
 const uploadSlotPhoto = vi.fn();
@@ -30,35 +30,44 @@ describe("new setup, item photos: upload groups", () => {
     expect(uploadGroups(section!)).toHaveLength(1);
   });
 
-  it("cuts a big section by the dish that splits it", () => {
-    const [section] = sectionsOf(menuOf(list("Breakfast", [...many(18, "Omelette"), ...many(16, "Halloumi sandwich")])));
-    const groups = uploadGroups(section!);
-    expect(groups.map((group) => [group.title!.en, group.items.length])).toEqual([["Breakfast", 18], ["Sandwiches", 16]]);
-    expect(groups.some((group) => group.numbered)).toBe(false);
+  const breakfast = [...many(12, "Omelette"), ...many(6, "Cheese plate"), ...many(16, "Halloumi sandwich")];
+  const names = (text: string) => uploadGroups(sectionsOf(menuOf(text))[0]!).map((group) => [group.title?.en ?? null, group.items.length]);
+
+  it("names both parts from their items, never after the section", () => {
+    expect(names(list("Breakfast", breakfast))).toEqual([["Eggs and plates", 18], ["Sandwiches", 16]]);
+    expect(names(list("Breakfast", [...many(18, "Omelette"), ...many(16, "Halloumi sandwich")]))).toEqual([["Eggs", 18], ["Sandwiches", 16]]);
   });
 
-  it("cuts it into numbered runs in menu order when no dish splits it", () => {
-    const [section] = sectionsOf(menuOf(list("Breakfast", many(34, "Plate"))));
+  it("leaves a part unnamed when its items give no clear name", () => {
+    expect(names(list("Food", [...many(18, "Koshary"), ...many(16, "Halloumi sandwich")]))).toEqual([[null, 18], ["Sandwiches", 16]]);
+    const [section] = sectionsOf(menuOf(list("Breakfast", many(34, "Koshary"))));
     const groups = uploadGroups(section!);
-    expect(groups.map((group) => [group.title!.en, group.items.length, group.numbered])).toEqual([["Breakfast 1", 17, true], ["Breakfast 2", 17, true]]);
+    expect(groups.map((group) => [group.title, group.items.length])).toEqual([[null, 17], [null, 17]]);
     expect(groups.flatMap((group) => group.items)).toEqual(section!.items);
   });
 
-  it("does not split a section by the dish it is named for", () => {
-    const [section] = sectionsOf(menuOf(list("Coffee", [...many(20, "Latte"), ...many(10, "Cortado")])));
-    expect(uploadGroups(section!).every((group) => group.numbered)).toBe(true);
+  it("gives no part the name of the whole section, and no two parts one name", () => {
+    expect(names(list("Coffee", [...many(20, "Latte"), ...many(10, "Cortado")]))).toEqual([[null, 15], [null, 15]]);
+    expect(names(list("Breakfast", many(34, "Omelette")))).toEqual([[null, 17], [null, 17]]);
   });
 
-  it("makes the groups real sections and puts them back", () => {
-    const menu = menuOf(`${list("Breakfast", [...many(18, "Omelette"), ...many(16, "Halloumi sandwich")])}\n${list("Coffee", ["Latte"])}`);
+  it("makes the parts real sections under their names, and puts the old section back", () => {
+    const menu = menuOf(`${list("Breakfast", breakfast)}\n${list("Coffee", ["Latte"])}`);
     const [section] = sectionsOf(menu);
-    const [, sandwiches] = uploadGroups(section!);
-    const { draft, made } = makeSections(menu, section!.id, [{ title: { en: "Sandwiches", ar: "ساندوتشات" }, ids: sandwiches!.items.map((item) => item.id) }]);
-    expect(draft.categories.map((category) => category.title.en)).toEqual(["Breakfast", "Sandwiches", "Coffee"]);
+    const parts = uploadGroups(section!).map((group) => ({ title: group.title as { en: string; ar: string }, ids: group.items.map((item) => item.id) }));
+    const { draft, made } = makeSections(menu, section!.id, parts);
+    expect(draft.categories.map((category) => category.title.en)).toEqual(["Eggs and plates", "Sandwiches", "Coffee"]);
+    expect(draft.categories[0]!.title.ar).toBe("بيض وأطباق");
     expect(sectionsOf(draft).map((each) => each.items.length)).toEqual([18, 16, 1]);
     expect(accepted(draft)).not.toThrow();
-    const back = joinSections(draft, section!.id, made);
-    expect(back).toEqual(menu);
+    const split = { made, title: section!.title };
+    expect(tilesOf(sectionsOf(draft), { [section!.id]: split }).big[0]!.tiles.map((tile) => [tile.title?.en, tile.expected])).toEqual([["Eggs and plates", undefined], ["Sandwiches", undefined]]);
+    expect(joinSections(draft, section!.id, split)).toEqual(menu);
+  });
+
+  it("expects each part's own items before the switch", () => {
+    const [big] = tilesOf(sectionsOf(menuOf(list("Breakfast", breakfast))), {}).big;
+    expect(big!.tiles.map((tile) => tile.expected!.length)).toEqual([18, 16]);
   });
 });
 
@@ -97,9 +106,9 @@ describe("new setup, item photos: the work", () => {
       { file: files[2], state: "failed" },
     ] });
     const job = jobFor("b", "p");
-    await addPhotos(job, { ctx, sectionId, files, model: { gallery: [] } as never, menu });
+    await addPhotos(job, { ctx, into: { key: `${sectionId}:1`, sectionId, expected: [latte!.id] }, files, model: { gallery: [] } as never, menu });
     expect(placeMatched.mock.calls[0]![1]).toBe("catalog");
-    expect(placeMatched.mock.calls[0]![4]).toMatchObject({ categoryId: sectionId });
+    expect(placeMatched.mock.calls[0]![4]).toMatchObject({ categoryId: sectionId, itemIds: [latte!.id] });
     expect(job.get()).toMatchObject({ working: null, saving: 0, written: 1, report: { placed: 1 } });
     expect(job.get().picks.map((pick) => pick.suggested)).toEqual([latte!.id]);
     expect(job.get().failed).toHaveLength(1);
