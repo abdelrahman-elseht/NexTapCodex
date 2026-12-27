@@ -37,7 +37,7 @@ Status is one of: not started, in progress, done (with its commit). "Done" means
 | Piece | What | Screens (`screens/setup/screens/`) | Wave | Status |
 |---|---|---|---|---|
 | 0 | The frame and the Home card | all, as empty screens | 0 | done (`3fcb2929`); tested separately, its three finds fixed by the builder, fixes not retested |
-| A | Send your photos, and reading them | `send` | 1 | done (`06c7a689`); walked locally by the builder, English and Arabic, at 390 and 320 px, with made-up reader answers; separate test not done |
+| A | Send your photos, and reading them | `send` | 1 | done (`06c7a689`); walked locally by the builder, English and Arabic, at 390 and 320 px, with made-up reader answers; separately tested at `578f216e`, its four finds fixed (`b920666d`), the fixes not yet retested |
 | C | Opening hours and how people reach you | `hours`, `reach` | 1 | done (`58a84a70`); tested separately, fixes in `de294458`; a half-typed branch is kept since `dd4311e4`, short numbers and a half-typed Wi-Fi password fixed in `6085c5aa`, not retested |
 | E | Services and questions | `services`, `questions` | 1 | done (`2998cde7`); walked locally by the builder, English and Arabic at 390 px, the list at 320 px; separate test done, its three findings fixed (`8951ef70`), fixes not retested |
 | G | Sections and flavours | `sections`, `flavours` | 1 | done (`7e945603`); walked locally by the builder, English and Arabic, at 390 and 320 px, with nothing read and with a reading put in by hand; separate test not done |
