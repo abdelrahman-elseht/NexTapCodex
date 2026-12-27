@@ -1,6 +1,7 @@
 // Journey J11: friends in a group order get their stamps with the cashier's one Confirm, and each friend's own phone says so (owner,
 // 2026-12-27). Three phones at 390x844: a friend who shows a code, the guest who sends the order, and the cashier's red screen. In
-// English and Arabic; a friend the cashier leaves out hears nothing; and a guest who orders alone sends and loads what they did before.
+// English and Arabic, from the red screen and from the opened order; a friend the cashier leaves out, a friend with no number and a café
+// that stamps only who sends it hear nothing; more than nine friends; and a guest who orders alone sends and loads what they did before.
 // The camera is replaced by the code's own address (#gc=), which is what a phone camera opens. Excludes the rules of the stamps
 // (tests/integration/phase1-loyalty-confirm.test.ts) and what only real phones show: locking, a lost network, vibration.
 import { expect, test, type Browser, type Page } from "@playwright/test";
@@ -47,16 +48,35 @@ async function guest(browser: Browser, cafe: Cafe, language: Language, name: str
   return { context, page, asked };
 }
 
-/** Shows the friend's code and leaves it on screen until the phone waits for its stamp. */
-async function showCode(page: Page) {
-  const waits = page.waitForEvent("websocket", { predicate: (socket) => socket.url().endsWith("/friend"), timeout: 20_000 });
+/** Shows the friend's code and leaves it on screen until the phone waits for its stamp, or as long again when it has none to wait for. */
+async function showCode(page: Page, waiting = true) {
+  let sockets = 0;
+  page.on("websocket", (socket) => { if (socket.url().endsWith("/friend")) sockets += 1; });
+  const waits = waiting ? page.waitForEvent("websocket", { predicate: (socket) => socket.url().endsWith("/friend"), timeout: 20_000 }) : null;
   await page.locator(".cart-group").click();
   await page.locator('.gc [data-gc="show"]').click();
   await expect(page.locator(".gc .gc-qr canvas")).toBeVisible({ timeout: 10_000 });
   const code = await page.evaluate(() => (window as unknown as { shownCode: string }).shownCode);
   expect(code).toContain("#gc=b");
   await waits;
+  if (!waiting) {
+    await page.waitForTimeout(6_000);
+    expect(sockets, "nothing to wait for").toBe(0);
+  }
   return code;
+}
+
+/** The same code as `count` other friends would show it: their own phone ids and numbers (the bytes are laid out in group-cart.js). */
+function otherFriends(code: string, count: number): string[] {
+  const [address, packed] = code.split("#gc=b") as [string, string];
+  return Array.from({ length: count }, (_, index) => {
+    const bytes = Buffer.from(packed, "base64url");
+    bytes.writeUInt32BE(0x10000000 + index, 1);
+    const digits = 10 + bytes[9]! + 1;
+    expect(bytes[digits - 1], "a number of 11 digits").toBe(11);
+    bytes.set([0x01, 0x12, 0x00, 0x00, (Math.floor(index / 10) << 4) | (index % 10), 0x1f], digits);
+    return `${address}#gc=b${bytes.toString("base64url")}`;
+  });
 }
 
 /** The sending phone opens the friend's code, as its camera app would, and the items join its cart. */
@@ -76,15 +96,21 @@ async function send(page: Page, cafe: Cafe, table: string) {
   return { id: answer.orderId, headers: await sent.allHeaders(), body: sent.postDataJSON() as { members?: unknown[] } };
 }
 
-async function cafeWithTill(browser: Browser, request: Parameters<typeof createStaff>[0]) {
+async function cafeWithTill(browser: Browser, request: Parameters<typeof createStaff>[0], { language = "en", groupStamps = "members" }: { language?: Language; groupStamps?: "members" | "owner" } = {}) {
   const { cafe, sink } = await createLiveCafe(request, { name: `Friends Cafe ${uid()}`, menu: 4 });
   const staff = await createStaff(request, cafe);
-  await setLoyalty(request, cafe, { groupStamps: "members" });
+  await setLoyalty(request, cafe, { groupStamps });
   await republish(request, cafe);   // the page says it stamps each friend from its next publish
   const lock = await lockCounterPhone(request, cafe, "Friends counter");
   const till = await openCounterPhone(browser, cafe, lock.token, { ring: true });
   await signInCashier(till.page, staff.cashierName, staff.cashierPin);
   await expect(till.page.getByTestId("cashier-bottom")).toBeVisible({ timeout: 15_000 });
+  if (language === "ar") {
+    await till.page.evaluate(() => localStorage.setItem("nextap.owner.locale", "ar"));
+    await till.page.reload();
+    await armRing(till.page);
+    await expect(till.page.getByTestId("cashier-bottom")).toBeVisible({ timeout: 15_000 });
+  }
   return { cafe, sink, till };
 }
 let pushed = 0;
@@ -94,13 +120,19 @@ async function ring(page: Page, cafe: Cafe, sink: PushSink, orderId: string) {
   await armRing(page);
 }
 
-const WORDS = { en: { title: "You got your stamp", ask: "ask the cashier" }, ar: { title: "حصلت على ختمك", ask: "اسأل الكاشير" } };
+const WORDS = {
+  en: { title: "You got your stamp", ask: "ask the cashier", red: "and 1 friend", change: "Change", one: "1 more card" },
+  ar: { title: "حصلت على ختمك", ask: "اسأل الكاشير", red: "وإلى صاحب واحد", change: "تغيير", one: "بطاقة إضافية واحدة" },
+};
+const hears = (page: Page, language: Language) => expect(page.locator(".gc[open]")).toContainText(WORDS[language].title, { timeout: 20_000 });
+/** The cashier's Confirm as the server answered it. */
+const answerOf = (page: Page, orderId: string) => page.waitForResponse((one) => one.url().endsWith(`/counter/orders/${orderId}`) && one.request().method() === "POST", { timeout: 20_000 }).then((one) => one.json());
 
 for (const language of ["en", "ar"] as const) {
   test(`J11 one Confirm on the red screen stamps the friend too, whose own phone says so (${language})`, async ({ browser, request }) => {
     test.slow();
     pushed = 0;
-    const { cafe, sink, till } = await cafeWithTill(browser, request);
+    const { cafe, sink, till } = await cafeWithTill(browser, request, { language });
     const mona = await guest(browser, cafe, language, "Mona", number()), sara = await guest(browser, cafe, language, "Sara", number());
     try {
       const code = await showCode(mona.page);
@@ -111,7 +143,8 @@ for (const language of ["en", "ar"] as const) {
       expect(order.headers["x-nextap-friends"]).toMatch(/^[0-9a-f]{8}\d{13}$/);
 
       await ring(till.page, cafe, sink, order.id);
-      await expect(till.page.getByTestId("ring-order")).toContainText("and 1 friend", { timeout: 10_000 });
+      await expect(till.page.getByTestId("ring-order")).toContainText(WORDS[language].red, { timeout: 10_000 });
+      await expect(till.page.getByTestId("ring-friends")).toHaveText(WORDS[language].change);
       const change = (await till.page.getByTestId("ring-friends").boundingBox())!;
       expect(change.height, "a finger's size").toBeGreaterThanOrEqual(44);
       await shot(till.page, SPEC, `${language}-2-red-screen`);
@@ -121,7 +154,7 @@ for (const language of ["en", "ar"] as const) {
 
       // held five seconds for Undo, then sent: the friend hears within moments, with no tap and no reload
       const news = mona.page.locator(".gc[open]");
-      await expect(news).toContainText(WORDS[language].title, { timeout: 20_000 });
+      await hears(mona.page, language);
       await expect(news).toContainText(WORDS[language].ask);
       await expect(news).not.toContainText(/0115|Mona|\d+ (of|من) \d+/);
       expect(await mona.page.evaluate(() => getComputedStyle(document.documentElement).direction)).toBe(language === "ar" ? "rtl" : "ltr");
@@ -138,6 +171,88 @@ for (const language of ["en", "ar"] as const) {
     }
   });
 }
+
+for (const language of ["en", "ar"] as const) {
+  test(`J11 Confirm in the opened order stamps the friend with a number, and one with none hears nothing (${language})`, async ({ browser, request }) => {
+    test.slow();
+    pushed = 0;
+    const { cafe, sink, till } = await cafeWithTill(browser, request, { language });
+    const mona = await guest(browser, cafe, language, "Mona", number()), omar = await guest(browser, cafe, language, "Omar", ""), sara = await guest(browser, cafe, language, "Sara", number());
+    try {
+      await take(sara.page, await showCode(mona.page));
+      await take(sara.page, await showCode(omar.page, false));
+      const order = await send(sara.page, cafe, "7");
+      expect(order.body.members, "only the friend who gave a number").toHaveLength(1);
+      await ring(till.page, cafe, sink, order.id);
+      await expect(till.page.getByTestId("ring-order")).toContainText(WORDS[language].red, { timeout: 10_000 });
+      await till.page.waitForTimeout(500);
+      await till.page.getByTestId("ring-friends").click();
+      const open = till.page.getByTestId("open-order");
+      await expect(open).toContainText(WORDS[language].one);
+      await open.getByTestId("confirm-order").scrollIntoViewIfNeeded();
+      await shot(till.page, SPEC, `${language}-4-opened-order`);
+      const answered = answerOf(till.page, order.id);
+      await open.getByTestId("confirm-order").click();
+      expect(await answered).toMatchObject({ stamp: { ok: true, groupStamped: 1 } });
+      await hears(mona.page, language);
+      await omar.page.waitForTimeout(2_000);
+      await expect(omar.page.locator(".gc[open]")).not.toContainText(WORDS[language].title);
+    } finally {
+      for (const one of [mona, omar, sara, till]) await one.context.close();
+      await sink.close();
+    }
+  });
+}
+
+test("J11 one Confirm stamps more than nine friends, and the one whose phone waits hears it", async ({ browser, request }) => {
+  test.setTimeout(300_000);
+  pushed = 0;
+  const { cafe, sink, till } = await cafeWithTill(browser, request);
+  const mona = await guest(browser, cafe, "en", "Mona", number()), sara = await guest(browser, cafe, "en", "Sara", number());
+  try {
+    const code = await showCode(mona.page);
+    for (const one of [code, ...otherFriends(code, 10)]) await take(sara.page, one);
+    const order = await send(sara.page, cafe, "8");
+    expect(order.body.members).toHaveLength(11);
+    await ring(till.page, cafe, sink, order.id);
+    await expect(till.page.getByTestId("ring-order")).toContainText("and 11 friends", { timeout: 10_000 });
+    await shot(till.page, SPEC, "en-5-eleven-friends");
+    const answered = answerOf(till.page, order.id);
+    await till.page.getByTestId("ring-confirm").click();
+    expect(await answered).toMatchObject({ stamp: { ok: true, groupStamped: 11 } });
+    await hears(mona.page, "en");
+  } finally {
+    for (const one of [mona, sara, till]) await one.context.close();
+    await sink.close();
+  }
+});
+
+test("J11 a café that stamps only who sends the order works as before, and the friend's phone waits for nothing", async ({ browser, request }) => {
+  test.slow();
+  pushed = 0;
+  const { cafe, sink, till } = await cafeWithTill(browser, request, { groupStamps: "owner" });
+  const mona = await guest(browser, cafe, "en", "Mona", number()), sara = await guest(browser, cafe, "en", "Sara", number());
+  try {
+    await take(sara.page, await showCode(mona.page, false));
+    const order = await send(sara.page, cafe, "3");
+    expect(order.headers["x-nextap-friends"]).toBeUndefined();
+    expect(order.body.members).toBeUndefined();
+    await ring(till.page, cafe, sink, order.id);
+    await expect(till.page.getByTestId("ring-order")).toContainText("Also adds 1 stamp to", { timeout: 10_000 });
+    await expect(till.page.getByTestId("ring-order")).not.toContainText("friend");
+    await expect(till.page.getByTestId("ring-friends")).toHaveCount(0);
+    const answered = answerOf(till.page, order.id);
+    await till.page.getByTestId("ring-confirm").click();
+    const answer = await answered as { stamp: { ok: boolean; groupStamped?: number } };
+    expect(answer.stamp.ok).toBe(true);
+    expect(answer.stamp.groupStamped ?? 0).toBe(0);
+    await mona.page.waitForTimeout(3_000);
+    await expect(mona.page.locator(".gc[open]")).not.toContainText("You got your stamp");
+  } finally {
+    for (const one of [mona, sara, till]) await one.context.close();
+    await sink.close();
+  }
+});
 
 test("J11 the cashier lowers the count from the red screen, and the friend left out hears nothing", async ({ browser, request }) => {
   test.slow();
@@ -157,9 +272,9 @@ test("J11 the cashier lowers the count from the red screen, and the friend left 
     await expect(open).toContainText("0 more cards");
     await expect(open).not.toContainText("friend");
     await shot(till.page, SPEC, "4-lowered");
-    const answered = till.page.waitForResponse((one) => one.url().endsWith(`/counter/orders/${order.id}`) && one.request().method() === "POST", { timeout: 20_000 });
+    const answered = answerOf(till.page, order.id);
     await open.getByTestId("confirm-order").click();
-    expect(await (await answered).json()).toMatchObject({ stamp: { ok: true, groupStamped: 0 } });
+    expect(await answered).toMatchObject({ stamp: { ok: true, groupStamped: 0 } });
     await mona.page.waitForTimeout(3_000);
     await expect(mona.page.locator(".gc[open]")).not.toContainText("You got your stamp");
   } finally {
