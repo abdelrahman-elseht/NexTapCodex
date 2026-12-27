@@ -80,6 +80,10 @@ export type Taken = {
   over: number;
 };
 
+/** What is doubted about each item, with what another reading doubted added. */
+export const addDoubts = (held: Record<string, Doubt[]>, more: Record<string, Doubt[]>): Record<string, Doubt[]> =>
+  Object.entries(more).reduce((all, [id, doubts]) => ({ ...all, [id]: [...new Set([...(all[id] ?? []), ...doubts])] }), held);
+
 /**
  * A reading of the menu photos added to the menu that is there. A dish printed twice is one item (menu-repeats.ts). Rows
  * already taken (`before`) and items the menu already holds by name (typed while the photos were read) are left as they are. A row with no heading goes to a "Menu" section;
@@ -90,6 +94,7 @@ export function takeReading(draft: CatalogDraft, read: MenuRead, language: Lang,
   const more: KeptAddOn[] = [];
   const have = new Set(draft.products.flatMap((product) => [fold(product.title.en), fold(product.title.ar)]).filter(Boolean));
   const unpriced: boolean[] = [];
+  const unsure: Record<string, Doubt[]> = {};
   const keyOf = (row: MenuRead["rows"][number]) => {
     const written = new Set(row.aiWritten ?? []);
     const printed = (written.has("name EN") ? row.values["name AR"] : row.values["name EN"]) || row.values["name EN"] || row.values["name AR"] || "";
@@ -101,6 +106,13 @@ export function takeReading(draft: CatalogDraft, read: MenuRead, language: Lang,
     keys.push(...choiceKeys(from));
     if (rowKeys.some((key) => before.has(key)) || have.has(fold(values["name EN"])) || have.has(fold(values["name AR"]))) {
       more.push(...laterChoices(draft.products, from, before));
+      // a page read later may print the dish at another price: the menu keeps its own, marked for the owner to check
+      for (const late of from.filter((each) => !before.has(keyOf(each)))) {
+        const price = readHundredths(late.values.price ?? "");
+        const dish = draft.products.find((product) => [late.values["name EN"], late.values["name AR"]].some((name) => fold(name) && [fold(product.title.en), fold(product.title.ar)].includes(fold(name))));
+        if (dish && typeof price === "number" && price !== dish.priceMinor) unsure[dish.id] = ["price"];
+      }
+      keys.push(...rowKeys);
       return [];
     }
     keys.push(...rowKeys);
@@ -115,7 +127,6 @@ export function takeReading(draft: CatalogDraft, read: MenuRead, language: Lang,
 
   const categories = [...draft.categories];
   const added: CatalogProduct[] = [];
-  const unsure: Record<string, Doubt[]> = {};
   let over = 0;
   previewRead({ ...read, rows }, draft, language).forEach((preview, index) => {
     const product = preview.product;

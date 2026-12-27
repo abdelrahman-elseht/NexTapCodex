@@ -67,6 +67,17 @@ export function firstJob(active: readonly Cashier[], extras: boolean): Role {
 /** More chips than this would be a wall: the tables are then typed. */
 export const CHIP_LIMIT = 40;
 
+/** The longest name the box takes, as the Staff tab's. */
+export const NAME_LIMIT = 40;
+
+/** How many table chips to draw: the café's own number, or eight (eight more per press of "More") when it has none; a
+ *  table already chosen is always among them. */
+export function chipCount(text: string, count: number | null, more: number): number {
+  const top = Math.max(0, ...(storedTables(text || null) ?? []));
+  return count !== null ? Math.max(count, top) : Math.min(CHIP_LIMIT, Math.max(8 * (more + 1), top));
+}
+
+
 export function toggleTable(text: string, table: number): string {
   const now = new Set(storedTables(text || null) ?? []);
   if (now.has(table)) now.delete(table); else now.add(table);

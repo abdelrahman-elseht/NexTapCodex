@@ -16,8 +16,10 @@ import { setupCopy } from "../copy";
 import { PagePreview } from "../page-preview";
 import { useSetup } from "../step";
 
+/** A small picture has no use for the page's opening; on a café with no name it would stand still on its bare count. */
+const NO_OPENING = `<script>(function(){var cover=document.getElementById("preloader");if(cover)cover.remove();document.documentElement.removeAttribute("data-loading")})()</script>`;
 /** The page builds its menu only when its tab is pressed, so the drawn page presses it (as menu-picture.tsx does). */
-const OPEN_MENU = `<script>(function(){var cover=document.getElementById("preloader");if(cover)cover.remove();document.documentElement.removeAttribute("data-loading");var tries=0,timer=setInterval(function(){var tab=document.querySelector('.tab[data-index="1"]');var there=document.querySelector(".product[data-i]");if(tab&&!there)tab.click();if(there||++tries>40)clearInterval(timer)},200)})()</script>`;
+const OPEN_MENU = `<script>(function(){var tries=0,timer=setInterval(function(){var tab=document.querySelector('.tab[data-index="1"]');var there=document.querySelector(".product[data-i]");if(tab&&!there)tab.click();if(there||++tries>40)clearInterval(timer)},200)})()</script>`;
 
 /** Each picture is a page 390 wide cut to this height, so it keeps its shape at any width. */
 const HEIGHT = 500;
@@ -55,17 +57,21 @@ export function ReadyPictures({ menu }: { /** The menu holds items to show. */ m
   const svg = useQr(businessId, pageId);
   const [looking, setLooking] = useState(false);
   const waiting = browser.pending || !preview.ready;
-  const drawMenu = useMemo(() => (browser.ready ? () => {
-    const page = browser.draw({ viewer: locale });
-    return page && withDemoGuard(page).replace("</body>", () => `${OPEN_MENU}</body>`);
-  } : null), [browser.ready, browser.draw, locale]);
+  const [drawTop, drawMenu] = useMemo(() => {
+    if (!browser.ready) return [null, null];
+    const drawn = (scripts: string) => () => {
+      const page = browser.draw({ viewer: locale });
+      return page && withDemoGuard(page).replace("</body>", () => `${scripts}</body>`);
+    };
+    return [drawn(NO_OPENING), drawn(NO_OPENING + OPEN_MENU)];
+  }, [browser.ready, browser.draw, locale]);
   const open = () => setLooking(true);
 
   return (
     <>
       <div className="mx-auto grid w-full max-w-[21rem] auto-cols-fr grid-flow-col gap-2" data-ready-pictures>
         <Tile label={t.preview} onPress={open}>
-          <ScaledSiteFrame key={preview.nonce} src={src} draw={browser.ready ? () => browser.draw({ viewer: locale }) : null} waiting={waiting} height={HEIGHT} title={t.preview} loadingLabel={t.loading} />
+          <ScaledSiteFrame key={preview.nonce} src={src} draw={drawTop} waiting={waiting} height={HEIGHT} title={t.preview} loadingLabel={t.loading} />
         </Tile>
         {menu && drawMenu && (
           <Tile label={t.preview} onPress={open}>

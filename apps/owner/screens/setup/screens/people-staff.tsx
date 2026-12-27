@@ -9,7 +9,7 @@ import { ownerGet } from "@/apps/owner/api";
 import type { Locale } from "../../onboarding/types";
 import { pinOk } from "../../loyalty-parts/rules";
 import { JobChoice, onlyManager, type Cashier, type Role } from "../../loyalty-parts/staff-shared";
-import { CHIP_LIMIT, firstJob, hasTable, takenJobs, toggleTable, type AddTyped, type EditTyped } from "./people-model";
+import { CHIP_LIMIT, chipCount, firstJob, hasTable, NAME_LIMIT, takenJobs, toggleTable, type AddTyped, type EditTyped } from "./people-model";
 import { PinBoxes } from "./people-parts";
 import type { PeopleCopy } from "./people-copy";
 import { SetupSheet } from "./setup-sheet";
@@ -45,23 +45,40 @@ export function useTables(businessId: string, pageId: string, wanted: boolean): 
 
 const label = "grid gap-1 text-sm font-semibold";
 
+/** The box stops at the limit (a longer paste is cut there), so it says why. */
+function NameBox({ t, value, onChange }: { t: PeopleCopy; value: string; onChange: (name: string) => void }) {
+  return (
+    <div className="grid gap-1">
+      <label className={label}>{t.name}
+        <Input className="h-12 text-base" value={value} maxLength={NAME_LIMIT} autoComplete="off" onChange={(event) => onChange(event.target.value)} />
+      </label>
+      {value.length >= NAME_LIMIT && <p role="status" className="text-sm text-muted-foreground">{t.nameFull}</p>}
+    </div>
+  );
+}
+
 function Tables({ t, value, count, onChange }: { t: PeopleCopy; value: string; count: number | null; onChange: (text: string) => void }) {
-  const chips = count !== null && count <= CHIP_LIMIT;
+  const [more, setMore] = useState(0);
+  const chips = chipCount(value, count, more);
   return (
     <div className="grid gap-1.5" data-tables>
       <div className="flex items-baseline justify-between gap-3">
         <span className="text-sm font-semibold">{t.tables}</span>
         <span className="text-xs text-muted-foreground">{t.everyTable}</span>
       </div>
-      {chips ? (
+      {chips <= CHIP_LIMIT ? (
         <div role="group" aria-label={t.tables} className="flex flex-wrap gap-1.5" dir="ltr">
-          {Array.from({ length: count }, (_, index) => index + 1).map((table) => {
+          {Array.from({ length: chips }, (_, index) => index + 1).map((table) => {
             const on = hasTable(value, table);
             return (
               <button key={table} type="button" aria-pressed={on} data-table={table} onClick={() => onChange(toggleTable(value, table))}
                 className={cn("min-h-11 min-w-11 rounded-xl px-2 text-sm transition-transform active:scale-95 motion-reduce:transition-none", on ? "bg-foreground font-semibold text-background" : "bg-muted")}>{table}</button>
             );
           })}
+          {count === null && chips < CHIP_LIMIT && (
+            <button type="button" data-more-tables onClick={() => setMore(more + 1)} dir="auto"
+              className="min-h-11 min-w-11 rounded-xl bg-muted px-3 text-sm transition-transform active:scale-95 motion-reduce:transition-none">{t.moreTables}</button>
+          )}
         </div>
       ) : (
         <Input className="h-12" dir="ltr" aria-label={t.tables} value={value} maxLength={100} placeholder="1-5, 8" onChange={(event) => onChange(event.target.value)} />
@@ -98,9 +115,7 @@ export function AddStaffSheet({ t, locale, waiterTables, tableCount, extras, act
   return (
     <SetupSheet open={open} locale={locale} title={extras ? t.addWaiter : t.add} onClose={onClose}>
       <form className="grid gap-4" data-add-staff onSubmit={(event) => void add(event)}>
-        <label className={label}>{t.name}
-          <Input className="h-12 text-base" value={value.name} maxLength={40} autoComplete="off" onChange={(event) => { setError(""); onType({ ...value, name: event.target.value }); }} />
-        </label>
+        <NameBox t={t} value={value.name} onChange={(next) => { setError(""); onType({ ...value, name: next }); }} />
         <div className="grid gap-1">
           <p className="text-sm font-semibold">{t.job}</p>
           <JobChoice ar={locale === "ar"} value={role} onChange={(next) => { setError(""); onType({ ...value, role: next }); }} />
@@ -140,9 +155,7 @@ export function EditStaffSheet({ t, locale, waiterTables, tableCount, extras, ac
     <SetupSheet open={person !== null} locale={locale} title={person?.name ?? ""} onClose={onClose}>
       {person && value && (
         <form className="grid gap-4" data-edit-staff onSubmit={(event) => { event.preventDefault(); if (pinBad) setError(t.pinShort); else void run(() => onDone(pin)); }}>
-          <label className={label}>{t.name}
-            <Input className="h-12 text-base" value={value.name} maxLength={40} autoComplete="off" onChange={(event) => { setError(""); onType({ ...value, name: event.target.value }); }} />
-          </label>
+          <NameBox t={t} value={value.name} onChange={(next) => { setError(""); onType({ ...value, name: next }); }} />
           <div className="grid gap-1">
             <p className="text-sm font-semibold">{t.job}</p>
             <JobChoice ar={locale === "ar"} value={value.role} disabled={busy} onChange={(role) => { setError(""); onType({ ...value, role }); }} />
