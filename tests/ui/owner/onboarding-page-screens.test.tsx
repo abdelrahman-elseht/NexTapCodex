@@ -4,89 +4,12 @@ import { describe, expect, it } from "vitest";
 import { normalizeProfileModel } from "@/apps/owner/screens/live-editor/profile-normalize";
 import { demoGuard, demoGuarded, withDemoGuard } from "@/apps/owner/screens/onboarding/demo-guard";
 import { demoModel, demoPageHtml, type DemoInput } from "@/apps/owner/screens/onboarding/demo-page";
-import { closedDays, closeDays, dayRangeLabel, groupRows, openDays, timeRangeLabel, WEEK_ORDER } from "@/apps/owner/screens/onboarding/hours-groups";
-import { emptyWeek, everyDay, withWeek } from "@/apps/owner/screens/onboarding/hours-week";
-import { barSegments, completeScreen, screenToOpen, skipScreen } from "@/apps/owner/screens/onboarding/page-screens";
-import { buildResume } from "@/apps/owner/screens/onboarding/resume";
 import { COLOUR_STYLES, colourOf, forYouStyles, moodsIn, searchStyles, STYLE_COLOURS, stylesIn } from "@/apps/owner/screens/onboarding/style-colours";
-import { emptyStatuses, type FieldStatuses } from "@/apps/owner/screens/onboarding/types";
-import { resumeSchema } from "@/workers/phase1-foundation/src/domain/onboarding-progress";
 import { siteTemplate } from "@/workers/phase1-foundation/src/domain/site-templates";
 import type { PreviewContext } from "@/workers/phase1-foundation/src/domain/preview-page";
 import { siteTemplates } from "@/workers/phase1-foundation/src/domain/site-templates";
 
 const fresh = (name = "Cafe") => normalizeProfileModel({ businessName: name, language: "ar" }, "rtl");
-const statuses = (change: Partial<FieldStatuses> = {}): FieldStatuses => ({ ...emptyStatuses(), ...change });
-
-describe("the page step's screens", () => {
-  it("opens a red field first, then a skipped screen still undone, then any undone one, else the first", () => {
-    const full = withWeek({ ...fresh(), location: "Zamalek" }, everyDay({ start: "09:00", end: "17:00" }));
-    const open = (change: Partial<Parameters<typeof screenToOpen>[0]>) => screenToOpen({ model: full, fields: statuses(), unfinished: [], templateChosen: true, ...change });
-    expect(open({ fields: statuses({ hours: "unsure" }) })).toBe("hours");
-    expect(open({ fields: statuses({ area: "unsure", hours: "unsure" }) })).toBe("name");
-    expect(open({ model: fresh(), unfinished: ["style"], templateChosen: false })).toBe("style");
-    expect(open({ model: fresh(), templateChosen: false })).toBe("hours");
-    expect(open({ templateChosen: false })).toBe("style");
-    expect(open({})).toBe("name");
-  });
-
-  it("keeps the page step unfinished while a screen of it is still skipped", () => {
-    expect(skipScreen(["style"], "name")).toEqual(["name", "style"]);
-    expect(completeScreen(["name"], "hours")).toEqual({ unfinished: ["name"], pageDone: false });
-    expect(completeScreen(["name"], "name")).toEqual({ unfinished: [], pageDone: true });
-    expect(completeScreen([], "name")).toEqual({ unfinished: [], pageDone: false });
-    expect(completeScreen([], "style")).toEqual({ unfinished: [], pageDone: true });
-    expect(completeScreen(["hours"], "style")).toEqual({ unfinished: ["hours"], pageDone: false });
-  });
-
-  it("counts the page step as three bar segments", () => {
-    expect(barSegments(["page", "quick"])).toEqual(["name", "hours", "style", "quick"]);
-  });
-
-  it("saves the open screen and the skipped ones in the view state, which older saves load without", () => {
-    const view = { picked: null, found: new Set<never>(), hoursHint: "", photos: {} };
-    expect(buildResume({ ...view, screen: "name", unfinished: [] })).toEqual({});
-    const saved = buildResume({ ...view, screen: "hours", unfinished: ["name"] });
-    expect(saved).toEqual({ screen: "hours", unfinished: ["name"] });
-    expect(resumeSchema.parse(saved)).toEqual(saved);
-    expect(resumeSchema.parse({ template: "olive" })).toEqual({ template: "olive" });
-    expect(resumeSchema.safeParse({ screen: "publish" }).success).toBe(false);
-  });
-});
-
-describe("opening hours as day groups", () => {
-  const morning = { start: "08:00", end: "23:00" }, late = { start: "12:00", end: "02:00" };
-
-  it("groups days with equal times in each language's week order, and leaves the rest closed", () => {
-    const rows = openDays(openDays(emptyWeek(), [5, 6, 0, 1, 2], morning), [3, 4], late);
-    expect(groupRows(rows, WEEK_ORDER.ar).map((group) => group.days)).toEqual([[5, 6, 0, 1, 2], [3, 4]]);
-    expect(groupRows(rows, WEEK_ORDER.en).map((group) => group.days)).toEqual([[0, 1, 2, 5, 6], [3, 4]]);
-    expect(closedDays(closeDays(rows, [4]), WEEK_ORDER.ar)).toEqual([4]);
-  });
-
-  it("moving or closing a day changes that day only", () => {
-    const rows = openDays(openDays(emptyWeek(), [0, 1], morning), [2, 3], late);
-    const moved = openDays(rows, [1], late);
-    expect(moved[1]).toEqual({ open: true, ...late });
-    expect(moved.filter((_, index) => index !== 1)).toEqual(rows.filter((_, index) => index !== 1));
-    const closed = closeDays(rows, [2]);
-    expect(closed.filter((_, index) => index !== 2)).toEqual(rows.filter((_, index) => index !== 2));
-    expect(closed[2]!.open).toBe(false);
-  });
-
-  it("reads runs as ranges and short lists day by day, in both languages", () => {
-    expect(dayRangeLabel([5, 6, 0, 1, 2], "ar")).toBe("سبت لـ أربع");
-    expect(dayRangeLabel([3, 4], "ar")).toBe("خميس وجمعة");
-    expect(dayRangeLabel([0, 1, 2, 3], "en")).toBe("Mon to Thu");
-    expect(dayRangeLabel([4, 5], "en")).toBe("Fri and Sat");
-    expect(dayRangeLabel([0, 2, 4], "en")).toBe("Mon, Wed and Fri");
-    expect(dayRangeLabel([4], "en")).toBe("Friday");
-    expect(dayRangeLabel([0, 1, 2, 3, 4, 5, 6], "ar")).toBe("كل يوم");
-    expect(timeRangeLabel(morning, "ar")).toBe("8 ص لـ 11 م");
-    expect(timeRangeLabel({ start: "12:00", end: "00:30" }, "en")).toBe("12 PM to 12:30 AM");
-    expect(timeRangeLabel({ start: "09:00", end: "09:00" }, "en")).toBe("24 hours");
-  });
-});
 
 describe("style colours", () => {
   it("gives every one of the page styles exactly one colour", () => {

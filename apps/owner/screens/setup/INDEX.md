@@ -1,10 +1,11 @@
-# New café setup (being built)
+# New café setup
 
-Parent: [owner screens index](../INDEX.md). Spec, approved design and build status: [ONBOARDING.md](../../../../docs/specs/ui-refactor/ONBOARDING.md). It opens at `/owner/businesses/:b/pages/:p/setup/new` and replaces [onboarding/](../onboarding/INDEX.md) when every screen is built. It reuses that folder's draft saving, previews and field rules without changing them.
+Parent: [owner screens index](../INDEX.md). Spec, approved design and build status: [ONBOARDING.md](../../../../docs/specs/ui-refactor/ONBOARDING.md). It opens at `/owner/businesses/:b/pages/:p/setup`, outside the workspace shell. It reuses the draft saving, previews and field rules of [onboarding/](../onboarding/INDEX.md).
 
 - `setup-route.tsx`: the route. `use-setup.ts`: the state and saving. `flow.ts`: which screens a plan has and how they are walked (pure; the names are the Worker's `domain/setup-screens.ts`).
 - `frame.tsx`: header, bottom bar and the list of steps. `step.tsx`: what a screen is given (`useSetup`) and what it tells the frame (`useStepFrame`).
-- `checkpoint.tsx`, `published.tsx`, `page-preview.tsx`: the end of a part and the real page. `home-card.tsx`: Home's "Finish setting up", off until piece P (`NEW_SETUP_LIVE`).
+- `checkpoint.tsx`, `published.tsx`, `page-preview.tsx`: the end of a part and the real page. `home-card.tsx`: Home's "Finish setting up" (when it shows: ../onboarding/home-cards.tsx).
+- `from-old.ts`: where someone part way through the setup used before this one carries on (its saved step read as a screen here; what it never asked is "left for later").
 - `reading.tsx`: the photos and what was read from them, held above the screens (the shape is below). `reading-store.ts`: the browser's copy of it. `reading-files.ts`: size and count limits, what counts as a photo, PDF pages as photos.
 - `reading-notice.tsx`: the one line the frame shows on any later screen when a photo was unclear, a reading failed or a reload lost picked photos; it opens "send", whose button then reads and returns. It stays until the photo is read, replaced or removed, or is closed.
 - "send" (piece A): `screens/send.tsx` (the owner's name, the four tiles, what went wrong), `screens/send-tile.tsx` (a tile, its small pictures, the list of picked photos), `screens/send-copy.ts` (words).

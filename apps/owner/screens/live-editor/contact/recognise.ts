@@ -40,6 +40,12 @@ export function phoneDigits(text: string): string {
   return /^(?:\+[1-9]\d{2,14}|\d{3,15})$/.test(bare) && !/^0+$/.test(bare) ? bare : "";
 }
 
+/** Digits typed as a number that are only zeros, which phoneDigits takes as no number at all. */
+export function isAllZeros(text: string): boolean {
+  const plain = plainDigits(text).trim();
+  return PHONEISH.test(plain) && /^0+$/.test(plain.replace(/\D/g, ""));
+}
+
 export const isEgyptMobile = (digits: string): boolean => /^01[0125]\d{8}$/.test(digits);
 
 function webAddress(text: string): URL | null {

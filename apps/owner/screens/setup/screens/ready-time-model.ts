@@ -24,6 +24,16 @@ export function typedValue(key: Key, text: string): number | null {
   return typeof value === "number" && value >= min && value <= max ? value : null;
 }
 
+/** The values with what is typed now over them, so the lines follow the box as it is typed; what cannot be a value yet changes nothing. */
+export function withTyped(values: Values, typed: Typed): Values {
+  const shown = { ...values };
+  for (const [name, text] of Object.entries(typed) as Array<[Key, string]>) {
+    const value = typedValue(name, text);
+    if (value !== null) shown[name] = value;
+  }
+  return shown;
+}
+
 export const EXTRA_CHIPS = [0, 5, 10] as const;
 export const RED_CHIPS = [3, 5, 10] as const;
 /** The time for an order with no item time; a saved time of the owner's own is offered beside them. "No countdown" is apart. */

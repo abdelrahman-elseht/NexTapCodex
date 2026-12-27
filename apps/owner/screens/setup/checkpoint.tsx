@@ -6,7 +6,7 @@ import { ChevronRight, ListChecks } from "lucide-react";
 import { Sheet, SheetContent, SheetTitle } from "@/apps/shared/components/ui/sheet";
 import { Button } from "@/apps/shared/components/ui/button";
 import { useOrderTimesNotice } from "../live-editor/order-times-notice";
-import { allRedKeys, missingWithoutReds } from "../onboarding/fields";
+import { allRedKeys, clearRedFields, missingWithoutReds } from "../onboarding/fields";
 import { OrderTimesSheet } from "../onboarding/order-times-sheet";
 import { emptyStatuses, type TextFieldKey } from "../onboarding/types";
 import { setupCopy } from "./copy";
@@ -54,6 +54,15 @@ function Ready({ children, preview, onPublished }: Props & { onPublished: () => 
   const fixName = (screen: SetupScreen) => (screen === "cafe" ? t.openName : screen === "hours" ? t.openHours : t.openNumbers);
   const hint = badNumber ?? (missing.length ? t.missingBasics : reds.length ? t.checkFirst : draft.publishIssue?.message ?? "");
 
+  // A detail never confirmed is never published: the owner may leave such details out, when the page can do without them.
+  const mayLeaveOut = reds.length > 0 && !badNumber && missingWithoutReds(model, fields).length === 0;
+  async function leaveOut() {
+    const cleared = clearRedFields(model, fields);
+    setup.setFields(cleared.fields);
+    await draft.commit(cleared.model);
+    await publish();
+  }
+
   async function publish() {
     if (!(await draft.publish())) return;
     setup.pass(part);
@@ -84,6 +93,9 @@ function Ready({ children, preview, onPublished }: Props & { onPublished: () => 
           {fixes.map((screen) => (
             <li key={screen}><Button type="button" variant="outline" size="touch" data-fix={screen} className="w-full justify-between" onClick={() => setup.go(screen)}>{fixName(screen)}<ChevronRight aria-hidden="true" className="rtl:rotate-180" /></Button></li>
           ))}
+          {mayLeaveOut && (
+            <li><Button type="button" variant="ghost" size="touch" data-without className="w-full underline underline-offset-4" disabled={draft.publishing || notice.checking} onClick={() => { void notice.guard(() => void leaveOut()); }}>{t.without}</Button></li>
+          )}
         </ul>
       )}
       {preview ?? <PagePreview />}

@@ -1,8 +1,10 @@
+import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { toCatalogPayload, type CatalogDraft, type CatalogOption, type CatalogProduct } from "@/apps/owner/screens/catalog/catalog-model";
 import { validateCatalogInputForLanguage } from "@/workers/phase1-foundation/src/domain/catalog-validation";
-import { blanksIn, lacks, missingNames } from "@/apps/owner/screens/setup/screens/choice-checks";
+import { blanksIn, choiceKey, lacks, missingNames } from "@/apps/owner/screens/setup/screens/choice-checks";
 import { ruleIdeas } from "@/apps/owner/screens/setup/screens/choice-ideas";
+import { GroupCard } from "@/apps/owner/screens/setup/screens/choice-parts";
 import { cardsFor, editGroup, itemsOf, looseExtras, putBack, setExtra, setItems, tick, untick } from "@/apps/owner/screens/setup/screens/menu-choices";
 import { takeReading } from "@/apps/owner/screens/setup/screens/menu-model";
 
@@ -130,6 +132,17 @@ describe("new setup, choices checked before moving on", () => {
     const blanks = blanksIn("coffee", cardsFor(priced, "coffee", { ideas }), []);
     expect(blanks.map((entry) => entry.label.en)).toEqual(["Almond"]);
     expect(blanksIn("coffee", cardsFor(priced, "coffee", { ideas }), [blanks[0]!.key])).toEqual([]);
+  });
+
+  it("writes the word free in the box of a choice said to be free, so a typed 0 does not look empty", () => {
+    const draft = tick(three(), "coffee", card(three(), "suggested:milk")).draft;
+    const milk = card(draft, "suggested:milk");
+    const nothing = () => undefined;
+    const box = (free: string[], locale: "en" | "ar") => renderToStaticMarkup(<GroupCard locale={locale} sectionId="coffee" card={milk} tag="" products={draft.products} typed={{}} free={free}
+      onToggle={nothing} onEdit={nothing} onType={nothing} onDone={nothing} />);
+    expect(box([], "en")).not.toContain('value="free"');
+    expect(box([choiceKey("coffee", milk.group.title, milk.group.values[0]!)], "en")).toContain('value="free"');
+    expect(box([choiceKey("coffee", milk.group.title, milk.group.values[0]!)], "ar")).toContain('value="مجانًا"');
   });
 
   it("puts a removed group back on the items that had it and no others", () => {

@@ -7,9 +7,9 @@ import { contactName, contactUrl } from "../../contact";
 import { pathFor } from "../../ui";
 import type { HomeSummary, Locale } from "./texts";
 
-type Props = { businessId: string; pageId: string; locale: Locale; summary: HomeSummary | null; failed: boolean; mayEdit: boolean; onRetry: () => void };
+type Props = { businessId: string; pageId: string; locale: Locale; summary: HomeSummary | null; failed: boolean; mayEdit: boolean; /** The setup card is on Home: it leads to publishing. */ inSetup?: boolean; onRetry: () => void };
 
-export function HomeStatus({ businessId, pageId, locale, summary, failed, mayEdit, onRetry }: Props) {
+export function HomeStatus({ businessId, pageId, locale, summary, failed, mayEdit, inSetup = false, onRetry }: Props) {
   const en = locale === "en";
   const go = (screen: string, label: string) => (
     <Button size="touch-lg" className="w-full text-base" nativeButton={false} render={<Link to={pathFor(businessId, pageId, screen)} />}>{label}</Button>
@@ -32,7 +32,7 @@ export function HomeStatus({ businessId, pageId, locale, summary, failed, mayEdi
   if (!summary.live) {
     return (
       <Block bad title={en ? "Your page is not live yet" : "صفحتك غير منشورة بعد"} line={en ? "Customers cannot open it until you publish it." : "لا يمكن للعملاء فتحها قبل نشرها."}>
-        {mayEdit && go("pages", en ? "Publish your page" : "انشر صفحتك")}
+        {mayEdit && !inSetup && go("pages", en ? "Publish your page" : "انشر صفحتك")}
       </Block>
     );
   }

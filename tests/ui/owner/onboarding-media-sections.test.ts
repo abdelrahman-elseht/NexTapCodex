@@ -35,12 +35,7 @@ vi.mock("@/apps/owner/screens/live-editor/editors/catalog-api", () => ({
   saveCatalog: async (_ctx: unknown, _catalog: unknown, next: { categories: Array<{ id: string; imageAssetId?: string | null }>; products: Array<{ id: string; imageAssetId?: string | null }> }) => { calls.saves.push(next.products); calls.categorySaves.push(next.categories); },
 }));
 
-const { dropPlaced, groupByDish, movePlaced, placeMatched, saveSectionPhoto, threeOf } = await import("@/apps/owner/screens/onboarding/media-placement");
-const { MediaStep, mediaProgress } = await import("@/apps/owner/screens/onboarding/steps/media");
-const { copyFor } = await import("@/apps/owner/screens/onboarding/copy");
-const { renderToStaticMarkup } = await import("react-dom/server");
-const { MemoryRouter } = await import("react-router-dom");
-const { createElement } = await import("react");
+const { dropPlaced, groupByDish, movePlaced, placeMatched, threeOf } = await import("@/apps/owner/screens/onboarding/media-placement");
 const { normalizeProfileModel } = await import("@/apps/owner/screens/live-editor/profile-normalize");
 
 const ctx = { businessId: "b", pageId: "p", locale: "ar" as const };
@@ -49,14 +44,6 @@ const model = normalizeProfileModel({ businessName: "Cafe", language: "ar" }, "r
 
 describe("media step per section", () => {
   beforeEach(() => { calls.same.length = 0; calls.match.length = 0; calls.saves.length = 0; calls.categorySaves.length = 0; calls.uploads = 0; calls.uploadRequests = 0; calls.badFails = true; calls.ahead.length = 0; calls.aheadAtMatch.length = 0; });
-
-  it("shows one row per menu section with its own count, then the items with no section, services and the gallery", () => {
-    const rows = mediaProgress(model, {
-      categories: [{ id: "c1", title: { ar: "قهوة", en: "Coffee" } }, { id: "c2", title: { en: "Cakes" } }, { id: "empty", title: { en: "Empty" } }],
-      products: [{ id: "a", categoryIds: ["c1"], imageAssetId: "x" }, { id: "b", categoryIds: ["c1"] }, { id: "c", categoryIds: ["c2"], imageAssetId: "y" }, { id: "d" }],
-    }, "ar");
-    expect(rows.map(({ key, title, done, total }) => [key, title, done, total])).toEqual([["items:c1", "قهوة", 1, 2], ["items:c2", "Cakes", 1, 1], ["items", undefined, 0, 1], ["gallery", undefined, 0, null]]);
-  });
 
   it("matches a section's photos only against that section, in batches of 20, and reports progress", async () => {
     const progress: Array<[number, number]> = [];
@@ -157,23 +144,6 @@ describe("media step per section", () => {
     calls.categorySaves.length = 0;
     await placeMatched(ctx, "catalog", [file("auto-5.jpg")], model, { categoryId: "c2" });
     expect(calls.categorySaves[0]!.find((category) => category.id === "c2")?.imageAssetId).toBe("own-cover");
-  });
-
-  it("each menu section's row offers its own photo, says what happens without one, and mounts the photo field only when opened", () => {
-    const t = copyFor("en");
-    const catalog = { categories: [{ id: "c1", title: { en: "Coffee" }, imageAssetId: null }, { id: "c2", title: { en: "Cakes" }, imageAssetId: "cover" }], products: [{ id: "a", categoryIds: ["c1"] }, { id: "b", categoryIds: ["c2"] }] };
-    const html = renderToStaticMarkup(createElement(MemoryRouter, null, createElement(MediaStep, { t, ctx, aiAvailable: true, model, catalog, onModel: () => {}, onProductsChanged: () => {} })));
-    expect(html).toContain(t.media.sectionCoverAdd);
-    expect(html).toContain(t.media.sectionCoverSet);
-    expect(html).toContain("we use one of its item photos");
-    expect(html).not.toContain("Choose from your photos");
-  });
-
-  it("the owner sets or clears a section's own photo on its row", async () => {
-    await saveSectionPhoto(ctx, "c2", null);
-    expect(calls.categorySaves[0]!.map((category) => [category.id, category.imageAssetId])).toEqual([["c1", null], ["c2", null]]);
-    await saveSectionPhoto(ctx, "c1", "chosen");
-    expect(calls.categorySaves[1]!.find((category) => category.id === "c1")?.imageAssetId).toBe("chosen");
   });
 
   it("a placed photo records where it went (item, stored asset) so the owner can change it, and 'change' moves the photo and empties the old item", async () => {

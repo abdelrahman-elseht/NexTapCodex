@@ -1,4 +1,4 @@
-// Owns the new setup's route (`…/setup/new` until it replaces today's `…/setup`): a full-screen flow outside the workspace
+// Owns the new café setup's route (`…/setup`): a full-screen flow outside the workspace
 // shell. It loads the state, opens in Arabic or the language chosen last, and hands both to the frame. Excludes every screen.
 import { useCallback, useLayoutEffect } from "react";
 import { useNavigate, useParams } from "react-router-dom";
@@ -14,7 +14,7 @@ import { useSetupState, type SetupState } from "./use-setup";
 export default function SetupRoute({ locale, setLocale }: { locale: Locale; setLocale: (value: Locale) => void }) {
   const { businessId = "", pageId = "" } = useParams();
   const navigate = useNavigate();
-  // Outside the workspace shell, which normally reads the business's fences first (as in today's setup).
+  // Outside the workspace shell, which normally reads the business's fences first.
   useLayoutEffect(() => { primeOwnerFences(businessId); }, [businessId]);
   const state = useSetupState({ businessId, pageId, locale });
   const store = typeof localStorage === "undefined" ? null : localStorage;
