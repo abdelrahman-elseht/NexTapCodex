@@ -1,6 +1,6 @@
 // Locks down decimal-to-minor-unit parsing used by the owner catalog form.
 import { describe, expect, it } from "vitest";
-import { parseCatalogPriceMinor, validateOwnerCatalog } from "../../../apps/owner/workspace";
+import { parseCatalogPriceMinor, validateOwnerCatalog } from "../../../apps/owner/screens/catalog/catalog-model";
 
 describe("owner catalog price input", () => {
   it("keeps a blank optional price absent", () => {

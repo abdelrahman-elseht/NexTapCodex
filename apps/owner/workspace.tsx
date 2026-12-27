@@ -65,7 +65,6 @@ const Help = lazy(() => import("./screens/help"));
 // Counter mode (looping ring for new orders, counter-ring/) loads only on a phone that turned it on.
 const CounterRingHost = latePart(() => import("./counter-ring/counter-ring-host"));
 const OwnerPlanUsage = lazy(() => import("./plan-usage").then((m) => ({ default: m.OwnerPlanUsage })));
-export { parseCatalogPriceMinor, validateOwnerCatalog } from "./screens/catalog";
 
 /** A team member at the address of a screen their switches leave out: said in words, instead of the screen's failed reads. */
 export function NoAccessNote({ locale, edit }: { locale: "en" | "ar"; edit?: boolean }) {
