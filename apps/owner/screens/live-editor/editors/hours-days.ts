@@ -123,13 +123,26 @@ export function weekGroups(days: Day[], picked: readonly number[] = []): WeekGro
   return groups;
 }
 
-/** The first screen's line under "Opening hours". */
+/** The first screen's line under "Opening hours": every open day, those with the same times named together. With more
+ *  than two sets of times, the open days and that the times differ. */
 export function hoursSummary(model: ProfileModel, locale: Locale): string {
   if (!hasHours(model)) return locale === "ar" ? "لم تُحدد بعد" : "Not set yet";
-  if (writtenAnotherWay(model)) return `${model.openingHours[0]!.day} ${model.openingHours[0]!.hours}`;
-  const first = weekGroups(weekDays(model)).find((group) => group.ranges.length);
-  if (!first) return locale === "ar" ? "مغلق كل الأيام" : "Closed every day";
-  return `${daysName(first.from, first.to, locale)}${locale === "ar" ? "، " : ", "}${rangesName(first.ranges, locale)}`;
+  if (writtenAnotherWay(model)) return model.openingHours.map((row) => `${row.day} ${row.hours}`).join(" · ");
+  const days = weekDays(model);
+  const comma = locale === "ar" ? "، " : ", ";
+  const times = new Map<string, string[]>();
+  for (const group of weekGroups(days)) {
+    if (!group.ranges.length) continue;
+    const when = rangesName(group.ranges, locale);
+    times.set(when, [...(times.get(when) ?? []), daysName(group.from, group.to, locale)]);
+  }
+  if (!times.size) return locale === "ar" ? "مغلق كل الأيام" : "Closed every day";
+  if (times.size > 2) {
+    const open = weekGroups(days.map((day) => ({ ranges: day.ranges.length ? [{ start: "00:00", end: "00:00" }] : [] })))
+      .filter((group) => group.ranges.length).map((group) => daysName(group.from, group.to, locale));
+    return `${open.join(comma)}${comma}${locale === "ar" ? "مواعيد مختلفة" : "different times"}`;
+  }
+  return [...times].map(([when, named]) => `${named.join(comma)}${comma}${when}`).join(" · ");
 }
 
 /** The hours screen's button for `count` picked days. */

@@ -35,8 +35,10 @@ export function PageSchedules({ businessId, locale }: { businessId: string; loca
   const schedules = useRequest((signal) => selectedPageId ? staffApi.schedules(businessId, selectedPageId, signal) : Promise.resolve({ data: [] as StaffSchedule[] }), `schedules:${businessId}:${selectedPageId}`);
   const ar = locale === "ar";
   // Products for the offer picker; a page without a catalog simply offers none.
-  const catalogProducts = useRequest((signal) => (selectedPageId ? staffApi.catalogProducts(businessId, selectedPageId, signal).catch(() => []) : Promise.resolve([] as Array<{ id: string; title: string }>)).then((data) => ({ data })), `schedule-products:${businessId}:${selectedPageId}`);
-  const products = catalogProducts.state.status === "success" ? catalogProducts.state.data : [];
+  const catalogProducts = useRequest((signal) => (selectedPageId ? staffApi.catalogProducts(businessId, selectedPageId, signal).catch(() => []) : Promise.resolve([] as Array<{ id: string; title: { en?: string; ar?: string } }>)).then((data) => ({ data })), `schedule-products:${businessId}:${selectedPageId}`);
+  // The offer form's product names, in the language the staff member reads.
+  const products = (catalogProducts.state.status === "success" ? catalogProducts.state.data : [])
+    .map(({ id, title }) => ({ id, title: (ar ? title.ar || title.en : title.en || title.ar) || id }));
   const [kind, setKind] = useState<"weekly_hours" | "availability_override" | "announcement" | "offer">("announcement"); const [scheduleId, setScheduleId] = useState(""); const [timezone, setTimezone] = useState("Africa/Cairo"); const [draft, setDraft] = useState(""); const [allDay, setAllDay] = useState(false); const [start, setStart] = useState(""); const [end, setEnd] = useState(""); // What the list says after publish, cancel or a saved draft; what the form says when a save is refused.
   const [listMessage, setListMessage] = useState(""); const [formMessage, setFormMessage] = useState(""); const [pending, setPending] = useState(false);
   const [cancelTarget, setCancelTarget] = useState<StaffSchedule | null>(null); const [publishTarget, setPublishTarget] = useState<StaffSchedule | null>(null);

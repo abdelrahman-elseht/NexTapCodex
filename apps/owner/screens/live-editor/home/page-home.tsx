@@ -27,7 +27,7 @@ type RowProps = {
 };
 
 /** One large row of the first screen: its picture, its name, what it holds now. */
-function BigRow({ help, title, value, mark, onPress, icon, image, outlined = false }: RowProps & { outlined?: boolean }) {
+function BigRow({ help, title, value, mark, onPress, icon, image, outlined = false, whole = false }: RowProps & { outlined?: boolean; whole?: boolean }) {
   return (
     <button type="button" data-help={help} onClick={onPress} className={`${outlined ? "border-2 border-foreground bg-background" : "bg-muted"} flex min-h-[4.5rem] w-full items-center gap-3 rounded-2xl p-3 text-start outline-none transition-transform focus-visible:ring-3 focus-visible:ring-ring/50 active:scale-[0.98] motion-reduce:transition-none`}>
       <span aria-hidden="true" className={`flex size-12 shrink-0 items-center justify-center overflow-hidden rounded-xl ${outlined ? "bg-muted" : "bg-background"} [&>svg]:size-5`}>
@@ -35,7 +35,7 @@ function BigRow({ help, title, value, mark, onPress, icon, image, outlined = fal
       </span>
       <span className="grid min-w-0 flex-1">
         <span className="flex items-baseline gap-2 text-base font-semibold">{title}{mark && <span className="text-xs font-normal text-muted-foreground">{mark}</span>}</span>
-        {value && <span className="truncate text-sm text-muted-foreground"><bdi>{value}</bdi></span>}
+        {value && <span className={`${whole ? "" : "truncate "}text-sm text-muted-foreground`}><bdi>{value}</bdi></span>}
       </span>
       <ChevronRight aria-hidden="true" className="size-5 shrink-0 text-muted-foreground rtl:-scale-x-100" />
     </button>
@@ -108,7 +108,7 @@ export function PageHome(props: PageHomeProps) {
         )}
         <div className="grid gap-2">
           <BigRow help="part.update" title={t("Today's news", "خبر اليوم")} value={newsValue(model, locale)} mark={mark("update")} icon={<Megaphone />} onPress={() => onOpen("update")} />
-          <BigRow help="part.opening-hours" title={t("Opening hours", "ساعات العمل")} value={hoursSummary(model, locale)} mark={mark("opening-hours")} icon={<Clock />} onPress={() => onOpen("opening-hours")} />
+          <BigRow help="part.opening-hours" whole title={t("Opening hours", "ساعات العمل")} value={hoursSummary(model, locale)} mark={mark("opening-hours")} icon={<Clock />} onPress={() => onOpen("opening-hours")} />
           <BigRow help="part.photos" title={t("Photos", "الصور")} value={photoCount(model.gallery.length, locale)} mark={example("gallery")} icon={<ImageIcon />}
             image={photo.src || photo.mediaAssetId ? imageUrl(ctx, photo) : undefined} onPress={() => onView("photos")} />
           <BigRow help="part.contact" title={t("Phone and links", "الأرقام والروابط")} value={phoneValue(model, locale)} icon={<Phone />} onPress={() => onView("contact")} />

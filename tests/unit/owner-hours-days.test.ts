@@ -52,6 +52,17 @@ describe("several days at once", () => {
     expect(hoursSummary(empty, "en")).toBe("Not set yet");
   });
 
+  it("names every open day, not only the first run of them", () => {
+    const empty = blank();
+    const week = applyDays(empty, empty, [0, 1, 2, 3], { open: true, start: "07:00", end: "18:00" });
+    const weekend = applyDays(week, week, [5, 6], { open: true, start: "07:00", end: "18:00" });
+    expect(hoursSummary(weekend, "en")).toBe("Mon to Thu, Sat and Sun, 7 AM to 6 PM");
+    const later = applyDays(weekend, weekend, [4], { open: true, start: "14:00", end: "23:00" });
+    expect(hoursSummary(later, "en")).toBe("Mon to Thu, Sat and Sun, 7 AM to 6 PM · Friday, 2 PM to 11 PM");
+    const three = applyDays(later, later, [6], { open: true, start: "09:00", end: "12:00" });
+    expect(hoursSummary(three, "en")).toBe("Every day, different times");
+  });
+
   it("says when hours are written a way the days cannot read", () => {
     expect(writtenAnotherWay(blank({ openingHours: [{ day: "Every day", hours: "9 to late" }] }))).toBe(true);
     expect(writtenAnotherWay(page)).toBe(false);
@@ -59,8 +70,8 @@ describe("several days at once", () => {
 
   it("names the week in AM and PM, in both languages", () => {
     const next = applyDays(page, page, [0, 1, 2, 3, 4], { open: true, start: "07:00", end: "18:00" });
-    expect(hoursSummary(next, "en")).toBe("Mon to Fri, 7 AM to 6 PM");
-    expect(hoursSummary(next, "ar")).toBe("الاثنين إلى الجمعة، 7 ص إلى 6 م");
+    expect(hoursSummary(next, "en")).toBe("Mon to Fri, 7 AM to 6 PM · Saturday, 6 PM to 2 AM");
+    expect(hoursSummary(next, "ar")).toBe("الاثنين إلى الجمعة، 7 ص إلى 6 م · السبت، 6 م إلى 2 ص");
     expect(weekGroups(weekDays(next), [0]).map((group) => [group.from, group.to, group.picked])).toEqual([[0, 0, true], [1, 4, false], [5, 5, false], [6, 6, false]]);
     expect([saveDaysLabel(1, "en"), saveDaysLabel(5, "en"), saveDaysLabel(5, "ar"), saveDaysLabel(2, "ar")])
       .toEqual(["Save for 1 day", "Save for 5 days", "حفظ لخمسة أيام", "حفظ ليومين"]);

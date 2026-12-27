@@ -19,6 +19,8 @@ export type WifiField = { name: string; type: FieldType; required: boolean; labe
 export type WifiForm = { revision: number; assigned: boolean; enabled: boolean; retentionDays: number; fields: WifiField[] };
 export type Network = { ssid: string; password: string | null };
 type LoadedNetwork = Network & { draftRevision: number; entitled: boolean };
+/** The form of a plan without guest Wi-Fi: nothing is asked and nothing can be saved. */
+const NO_FORM: WifiForm = { revision: 0, assigned: false, enabled: false, retentionDays: 7, fields: [] };
 
 /** What the screen's boxes are put back to after the owner chose between this phone's change and another phone's. */
 export type WifiReset = { version: number; network?: Network | undefined; form?: WifiForm | undefined };
@@ -74,10 +76,16 @@ export function useWifi(ctx: EditorContext, writes: WifiWrites, onSaved: () => v
   // The choice is made later than the save that asked for it, so it calls the current function.
   const chooseRef = useRef<(keep: boolean) => Promise<void>>(() => Promise.resolve());
 
-  const fetchSaved = useCallback(() => Promise.all([
-    ownerGet<WifiForm>(businessId, pageId, "/wifi-form"),
-    ownerGet<LoadedNetwork>(businessId, pageId, "/wifi-network"),
-  ]), [businessId, pageId]);
+  const fetchSaved = useCallback(() => {
+    const network = ownerGet<LoadedNetwork>(businessId, pageId, "/wifi-network");
+    // Without guest Wi-Fi in the plan the form is refused, and the screen still has to open to say so. Every other
+    // refusal stays an error.
+    const form = ownerGet<WifiForm>(businessId, pageId, "/wifi-form").catch(async (error: unknown) => {
+      if (error instanceof OwnerAccessError && error.status === 403 && !(await network).entitled) return NO_FORM;
+      throw error;
+    });
+    return Promise.all([form, network]);
+  }, [businessId, pageId]);
   const take = useCallback(([formValue, networkValue]: [WifiForm, LoadedNetwork]) => {
     stored.current = { form: formValue, network: { ssid: networkValue.ssid, password: networkValue.password } };
     setForm(formValue);
