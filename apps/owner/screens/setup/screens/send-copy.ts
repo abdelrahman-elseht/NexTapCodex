@@ -47,6 +47,15 @@ const en = {
   },
   pdfFailed: ["This PDF could not be opened.", "Send photos of its pages."],
   pdfPages: (read: number, total: number) => [`Only ${read} of the ${total} PDF pages were added.`, "20 menu photos at most."],
+  lost: {
+    logo: () => ["The logo was not kept.", "Pick it again."],
+    cover: () => ["The cover photo was not kept.", "Pick it again."],
+    social: (n: number) => [`${enCount(n, "screenshot")} ${n === 1 ? "was" : "were"} not kept.`, n === 1 ? "Pick it again." : "Pick them again."],
+    menu: (n: number) => [`${enCount(n, "menu page")} ${n === 1 ? "was" : "were"} not kept.`, n === 1 ? "Pick it again." : "Pick them again."],
+  },
+  notPhoto: (n: number) => [n === 1 ? "1 file is not a photo we can open." : `${n} files are not photos we can open.`, "Pick a photo."],
+  show: "Show",
+  readAndReturn: "Read and go back",
   notAdded: { logo: ["The logo was not added.", "Choose it again."], cover: ["The cover photo was not added.", "Choose it again."] },
   sheet: {
     title: { social: "Your social pages", menu: "Your menu" },
@@ -109,6 +118,15 @@ const ar: SendCopy = {
   },
   pdfFailed: ["تعذّر فتح ملف PDF.", "أرسل صورًا لصفحاته."],
   pdfPages: (read, total) => [`أضفنا ${read} من ${total} صفحة في الملف.`, "20 صورة للقائمة على الأكثر."],
+  lost: {
+    logo: () => ["لم نحفظ الشعار.", "اختره مرة أخرى."],
+    cover: () => ["لم نحفظ صورة الغلاف.", "اخترها مرة أخرى."],
+    social: (n) => [`لم نحفظ ${arCount(n, ["لقطة واحدة", "لقطتين", "لقطات", "لقطة"])}.`, n === 1 ? "اخترها مرة أخرى." : "اختر الصور مرة أخرى."],
+    menu: (n) => [`لم نحفظ ${arCount(n, ["صفحة واحدة", "صفحتين", "صفحات", "صفحة"])} من القائمة.`, n === 1 ? "اخترها مرة أخرى." : "اختر الصور مرة أخرى."],
+  },
+  notPhoto: (n) => [n === 1 ? "ملف واحد ليس صورة نستطيع فتحها." : n === 2 ? "ملفان ليسا صورتين نستطيع فتحهما." : `${arCount(n, FILES)} ليست صورًا نستطيع فتحها.`, "اختر صورة."],
+  show: "اعرض",
+  readAndReturn: "اقرأ وارجع",
   notAdded: { logo: ["لم يُضف الشعار.", "اختره مرة أخرى."], cover: ["لم تُضف صورة الغلاف.", "اخترها مرة أخرى."] },
   sheet: {
     title: { social: "صفحاتك الاجتماعية", menu: "قائمتك" },

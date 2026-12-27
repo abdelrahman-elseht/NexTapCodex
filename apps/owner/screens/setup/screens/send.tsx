@@ -38,13 +38,16 @@ const problemsOf = (items: PhotoItem[], reasons: ReadonlyArray<PhotoItem["reason
 function noticeWords(notice: Notice, t: SendCopy): readonly string[] {
   if (notice.kind === "tooBig") return notice.tile === "logo" || notice.tile === "cover" ? t.tooBig[notice.tile](notice.mb) : t.tooBig[notice.tile](notice.count, notice.mb);
   if (notice.kind === "full") return t.full[notice.tile](notice.count, notice.max);
+  if (notice.kind === "notPhoto") return t.notPhoto(notice.count);
+  if (notice.kind === "lost") return t.lost[notice.tile](notice.count);
   return notice.kind === "pdfFailed" ? t.pdfFailed : t.pdfPages(notice.read, notice.total);
 }
 
 /** A card about photos the reader could not use, with one way on. */
-function Problem({ title, note, action, onPress }: { title: string; note: string; action: string; onPress: () => void }) {
+function Problem({ title, note, action, photo, onPress }: { title: string; note: string; action: string; photo?: string | undefined; onPress: () => void }) {
   return (
     <div role="status" className="flex items-center gap-3 rounded-2xl border p-3" data-problem>
+      {photo && <img src={photo} alt="" className="h-14 w-10 shrink-0 rounded-md bg-muted object-cover ring-1 ring-red-800" />}
       <span className="grid min-w-0 flex-1"><span className="text-[15px] font-semibold leading-snug">{title}</span><span className="text-[13px] text-muted-foreground">{note}</span></span>
       <Button type="button" variant="secondary" size="touch" className="shrink-0 rounded-xl px-3" onClick={onPress}><RotateCw aria-hidden="true" />{action}</Button>
     </div>
@@ -52,7 +55,7 @@ function Problem({ title, note, action, onPress }: { title: string; note: string
 }
 
 export default function SendScreen() {
-  const { ctx, locale, model, plan } = useSetup();
+  const { ctx, locale, model, plan, go } = useSetup();
   const t = sendCopy(locale);
   const uploads = useUploads();
   const reading = useReading();
@@ -116,14 +119,20 @@ export default function SendScreen() {
   ];
   const anything = Boolean(logo || cover || social.length || menu.length);
 
+  const { returnTo } = uploads;
+  const goBack = () => { uploads.setReturnTo(null); go(returnTo!); };
   useStepFrame({
     ...(ai ? { primary: t.read, skip: t.none, disabled: !anything } : {}),
+    // opened from a later screen to mend a photo: it goes back there
+    ...(returnTo ? { primary: t.readAndReturn, skip: null, disabled: false, onBack: goBack } : {}),
     ...(nameFailed ? { hint: t.nameNotSaved } : {}),
     onPrimary: async () => {
       // a name that will not save is said once; the next press goes on without it
       if (!await owner.save() && !nameFailed) { setNameFailed(true); return false; }
       uploads.read();
-      return true;
+      if (!returnTo) return true;
+      goBack();
+      return false;
     },
   });
 
@@ -151,9 +160,9 @@ export default function SendScreen() {
         {withMenu && many("menu")}
       </div>
       {down && <Problem title={t.down.title} note={t.down.note} action={t.tryAgain} onPress={uploads.retry} />}
-      {!down && socialUnclear.length > 0 && <Problem title={t.unclear.social(socialUnclear.length)} note={t.unclear.others(social.length - socialProblems)} action={t.tryAgain} onPress={() => again("social", socialUnclear)} />}
-      {!down && socialUnrelated.length > 0 && <Problem title={t.unclear.unrelated(socialUnrelated.length)} note={t.unclear.others(social.length - socialProblems)} action={t.tryAgain} onPress={() => again("social", socialUnrelated)} />}
-      {!down && menuUnclear.length > 0 && <Problem title={t.unclear.menu(menuUnclear.length)} note={t.unclear.others(menu.length - menuUnclear.length)} action={t.tryAgain} onPress={() => again("menu", menuUnclear)} />}
+      {!down && socialUnclear.length > 0 && <Problem photo={socialUnclear[0]!.url} title={t.unclear.social(socialUnclear.length)} note={t.unclear.others(social.length - socialProblems)} action={t.tryAgain} onPress={() => again("social", socialUnclear)} />}
+      {!down && socialUnrelated.length > 0 && <Problem photo={socialUnrelated[0]!.url} title={t.unclear.unrelated(socialUnrelated.length)} note={t.unclear.others(social.length - socialProblems)} action={t.tryAgain} onPress={() => again("social", socialUnrelated)} />}
+      {!down && menuUnclear.length > 0 && <Problem photo={menuUnclear[0]!.url} title={t.unclear.menu(menuUnclear.length)} note={t.unclear.others(menu.length - menuUnclear.length)} action={t.tryAgain} onPress={() => again("menu", menuUnclear)} />}
       {ai && !down && !socialProblems && !menuUnclear.length && (
         <div className="grid gap-2 pt-1" data-fill>
           <h2 className="text-sm font-semibold text-muted-foreground">{t.fill}</h2>

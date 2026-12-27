@@ -10,8 +10,10 @@ import { applyReading, holdsOwnText, PAGE_FIELDS, QUICK_FIELDS, statusOf, withBi
 import { resumePhotoOf } from "../onboarding/resume";
 import type { BrandSuggestion, ResumePhotos, TextFieldKey } from "../onboarding/types";
 import { usePhotoIntake, type IntakeResult, type PhotoItem } from "../onboarding/use-photo-intake";
-import { bySize, isPdf, megabytes, MENU_PHOTOS_MAX, pdfPhotos, SOCIAL_PHOTOS_MAX } from "./reading-files";
-import { mergeMenu, readSaved, writeSaved } from "./reading-store";
+import { mergeMenu } from "../onboarding/menu-parts";
+import { bySize, isPdf, isPhotoFile, megabytes, MENU_PHOTOS_MAX, pdfPhotos, SOCIAL_PHOTOS_MAX } from "./reading-files";
+import { readSaved, writeSaved } from "./reading-store";
+import type { SetupScreen } from "./flow";
 import { useSetup } from "./step";
 
 export type Reading = {
@@ -49,7 +51,10 @@ export type Notice =
   | { tile: Tile; kind: "tooBig"; count: number; mb: number }
   | { tile: "social" | "menu"; kind: "full"; count: number; max: number }
   | { tile: "menu"; kind: "pdfFailed" }
-  | { tile: "menu"; kind: "pdfPages"; read: number; total: number };
+  | { tile: "menu"; kind: "pdfPages"; read: number; total: number }
+  | { tile: Tile; kind: "notPhoto"; count: number }
+  /** Picked on an earlier visit of this page and not kept. */
+  | { tile: Tile; kind: "lost"; count: number };
 
 export type Uploads = {
   /** The reader can run (plan and configuration). */
@@ -63,6 +68,9 @@ export type Uploads = {
   retry: () => void;
   openingPdf: boolean;
   notices: Notice[];
+  /** The screen "send" was opened from to mend a photo, and goes back to; null otherwise. */
+  returnTo: SetupScreen | null;
+  setReturnTo: (screen: SetupScreen | null) => void;
 };
 
 const NOTHING: Reading = {
@@ -79,6 +87,7 @@ export function useUploads(): Uploads {
 }
 
 const DETAILS = [...PAGE_FIELDS, ...QUICK_FIELDS] as readonly TextFieldKey[];
+const TILES = ["logo", "cover", "social", "menu"] as const;
 
 export function ReadingProvider({ children }: { children: ReactNode }) {
   const setup = useSetup();
@@ -158,6 +167,8 @@ export function ReadingProvider({ children }: { children: ReactNode }) {
     return () => { current = false; };
   }, [logoFile]);
 
+  /** The tiles picked for on this visit. */
+  const touched = useRef(new Set<Tile>());
   // Only what was uploaded or read is kept: a reload lets the files go, so a photo not read yet must not look sent.
   const kept = useRef<ResumePhotos>(first.photos);
   useEffect(() => {
@@ -169,42 +180,67 @@ export function ReadingProvider({ children }: { children: ReactNode }) {
     const social = many(intake.social, kept.current.social);
     const pages = many(intake.menu, kept.current.menu);
     kept.current = { ...(logo ? { logo } : {}), ...(cover ? { cover } : {}), ...(social?.length ? { social } : {}), ...(pages?.length ? { menu: pages } : {}) };
-    writeSaved(store, businessId, pageId, { suggestion, menu, menuPhotoNames, hoursHint, found, logoColours, photos: kept.current });
-  }, [store, businessId, pageId, suggestion, menu, menuPhotoNames, hoursHint, found, logoColours, intake.logo, intake.cover, intake.social, intake.menu]);
+    // what is here and not kept would be gone after a reload; what an earlier one lost stays said until that tile is picked again
+    const gone = { logo: intake.logo?.file && !logo ? 1 : 0, cover: intake.cover?.file && !cover ? 1 : 0, social: Math.max(0, intake.social.length - (social?.length ?? 0)), menu: Math.max(0, intake.menu.length - (pages?.length ?? 0)) };
+    for (const tile of TILES) if (!touched.current.has(tile)) gone[tile] = Math.max(gone[tile], first.lost?.[tile] ?? 0);
+    writeSaved(store, businessId, pageId, { suggestion, menu, menuPhotoNames, hoursHint, found, logoColours, photos: kept.current, lost: gone });
+  }, [store, businessId, pageId, first, suggestion, menu, menuPhotoNames, hoursHint, found, logoColours, intake.logo, intake.cover, intake.social, intake.menu]);
 
-  const [notices, setNotices] = useState<Notice[]>([]);
+  const [notices, setNotices] = useState<Notice[]>(() => TILES.flatMap((tile) => (first.lost?.[tile] ? [{ tile, kind: "lost" as const, count: first.lost[tile] }] : [])));
   const [opening, setOpening] = useState(0);
   /** PDF pages on their way, so two picks never pass the limit together. */
   const promised = useRef(0);
   const intakeNow = useRef(intake);
   intakeNow.current = intake;
   /** A new pick clears what was said about that tile, then says what of this one was left out. */
-  const say = useCallback((tile: Tile, ...next: Notice[]) => setNotices((current) => [...current.filter((notice) => notice.tile !== tile), ...next]), []);
+  const say = useCallback((tile: Tile, ...next: Notice[]) => {
+    touched.current.add(tile);
+    setNotices((current) => [...current.filter((notice) => notice.tile !== tile), ...next]);
+  }, []);
   const sizeNotice = (tile: Tile, tooBig: File[]): Notice[] => (tooBig.length ? [{ tile, kind: "tooBig", count: tooBig.length, mb: megabytes(tooBig[0]!.size) }] : []);
 
-  const addSingle = useCallback((tile: "logo" | "cover", file: File | undefined) => {
+  // The press is held until a logo still uploading and PDF pages still being drawn are in, so one press is one reading.
+  const [asked, setAsked] = useState(false);
+  const read = useCallback(() => setAsked(true), []);
+  /** Added on a screen with no "Read my photos" (a menu page taken again): read at once. */
+  const readIfAway = useCallback((added: number) => { if (added && latest.current.position.at !== "send") setAsked(true); }, []);
+  /** The files that are photos; says how many are not. */
+  const photosOf = useCallback(async (tile: Tile, files: File[]) => {
+    const is = await Promise.all(files.map(isPhotoFile));
+    const not = is.filter((yes) => !yes).length;
+    if (not) setNotices((current) => [...current, { tile, kind: "notPhoto", count: not }]);
+    return files.filter((_, index) => is[index]);
+  }, []);
+
+  const addSingle = useCallback(async (tile: "logo" | "cover", file: File | undefined) => {
     if (!file) return;
     const { fits, tooBig } = bySize([file]);
     say(tile, ...sizeNotice(tile, tooBig));
-    if (fits[0]) void (tile === "logo" ? intakeNow.current.addLogo : intakeNow.current.addCover)(fits[0]);
-  }, [say]);
+    const [photo] = await photosOf(tile, fits);
+    if (photo) void (tile === "logo" ? intakeNow.current.addLogo : intakeNow.current.addCover)(photo);
+  }, [say, photosOf]);
 
-  const addSocial = useCallback((files: File[]) => {
+  const addSocial = useCallback(async (files: File[]) => {
     const { fits, tooBig } = bySize(files);
+    say("social", ...sizeNotice("social", tooBig));
+    const photos = await photosOf("social", fits);
     const room = Math.max(0, SOCIAL_PHOTOS_MAX - intakeNow.current.social.length);
-    say("social", ...sizeNotice("social", tooBig), ...(fits.length > room ? [{ tile: "social" as const, kind: "full" as const, count: fits.length - room, max: SOCIAL_PHOTOS_MAX }] : []));
-    intakeNow.current.addSocial(fits.slice(0, room));
-  }, [say]);
+    if (photos.length > room) setNotices((current) => [...current, { tile: "social", kind: "full", count: photos.length - room, max: SOCIAL_PHOTOS_MAX }]);
+    intakeNow.current.addSocial(photos.slice(0, room));
+    readIfAway(Math.min(room, photos.length));
+  }, [say, photosOf, readIfAway]);
 
   const addMenu = useCallback(async (files: File[]) => {
     const { fits, tooBig } = bySize(files);
-    const pictures = fits.filter((file) => !isPdf(file));
+    say("menu", ...sizeNotice("menu", tooBig));
+    const pictures = await photosOf("menu", fits.filter((file) => !isPdf(file)));
     const room = () => Math.max(0, MENU_PHOTOS_MAX - intakeNow.current.menu.length - promised.current);
     const free = room();
     const full = (count: number): Notice => ({ tile: "menu", kind: "full", count, max: MENU_PHOTOS_MAX });
-    say("menu", ...sizeNotice("menu", tooBig), ...(pictures.length > free ? [full(pictures.length - free)] : []));
+    if (pictures.length > free) setNotices((current) => [...current, full(pictures.length - free)]);
     intakeNow.current.addMenu(pictures.slice(0, free));
-    let left = free - Math.min(free, pictures.length);
+    let added = Math.min(free, pictures.length);
+    let left = free - added;
     for (const pdf of fits.filter(isPdf)) {
       if (!left) { setNotices((current) => [...current, full(1)]); continue; }
       const asked = left;
@@ -214,6 +250,7 @@ export function ReadingProvider({ children }: { children: ReactNode }) {
         const { photos, totalPages } = await pdfPhotos(pdf, asked);
         intakeNow.current.addMenu(photos);
         left -= photos.length;
+        added += photos.length;
         if (totalPages > photos.length) setNotices((current) => [...current, { tile: "menu", kind: "pdfPages", read: photos.length, total: totalPages }]);
       } catch {
         setNotices((current) => [...current, { tile: "menu", kind: "pdfFailed" }]);
@@ -222,19 +259,18 @@ export function ReadingProvider({ children }: { children: ReactNode }) {
         setOpening((count) => count - 1);
       }
     }
-  }, [say]);
+    readIfAway(added);
+  }, [say, photosOf, readIfAway]);
 
   const menuTaken = useCallback(() => { earlier.current = { menu: null, names: [] }; setMenu(null); setMenuPhotoNames([]); }, []);
 
-  // The press is held until a logo still uploading and PDF pages still being drawn are in, so one press is one reading.
-  const [asked, setAsked] = useState(false);
   const logoBusy = intake.logo?.state === "reading";
   useEffect(() => {
     if (!asked || opening > 0 || logoBusy) return;
     setAsked(false);
     intakeNow.current.read();
   }, [asked, opening, logoBusy]);
-  const read = useCallback(() => setAsked(true), []);
+  const [returnTo, setReturnTo] = useState<SetupScreen | null>(null);
 
   const ai = setup.aiAvailable;
   const socialBusy = ai && intake.social.length > 0 && (asked || intake.phase === "reading");
@@ -246,8 +282,8 @@ export function ReadingProvider({ children }: { children: ReactNode }) {
   };
   const uploads: Uploads = {
     ai, logo: intake.logo, cover: intake.cover, social: intake.social, menu: intake.menu,
-    addLogo: (file) => addSingle("logo", file), addCover: (file) => addSingle("cover", file), addSocial, addMenu: (files) => void addMenu(files),
-    removeSocial: intake.removeSocial, removeMenu: intake.removeMenu, read, retry: intake.retry, openingPdf: opening > 0, notices,
+    addLogo: (file) => void addSingle("logo", file), addCover: (file) => void addSingle("cover", file), addSocial: (files) => void addSocial(files), addMenu: (files) => void addMenu(files),
+    removeSocial: intake.removeSocial, removeMenu: intake.removeMenu, read, retry: intake.retry, openingPdf: opening > 0, notices, returnTo, setReturnTo,
   };
   return <ReadingContext.Provider value={reading}><UploadsContext.Provider value={uploads}>{children}</UploadsContext.Provider></ReadingContext.Provider>;
 }

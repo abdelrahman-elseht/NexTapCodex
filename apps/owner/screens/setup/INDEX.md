@@ -5,7 +5,8 @@ Parent: [owner screens index](../INDEX.md). Spec, approved design and build stat
 - `setup-route.tsx`: the route. `use-setup.ts`: the state and saving. `flow.ts`: which screens a plan has and how they are walked (pure; the names are the Worker's `domain/setup-screens.ts`).
 - `frame.tsx`: header, bottom bar and the list of steps. `step.tsx`: what a screen is given (`useSetup`) and what it tells the frame (`useStepFrame`).
 - `checkpoint.tsx`, `published.tsx`, `page-preview.tsx`: the end of a part and the real page. `home-card.tsx`: Home's "Finish setting up", off until piece P (`NEW_SETUP_LIVE`).
-- `reading.tsx`: the photos and what was read from them, held above the screens (the shape is below). `reading-store.ts`: the browser's copy of it. `reading-files.ts`: size and count limits, PDF pages as photos.
+- `reading.tsx`: the photos and what was read from them, held above the screens (the shape is below). `reading-store.ts`: the browser's copy of it. `reading-files.ts`: size and count limits, what counts as a photo, PDF pages as photos.
+- `reading-notice.tsx`: the one line the frame shows on any later screen when a photo was unclear, a reading failed or a reload lost picked photos; it opens "send", whose button then reads and returns.
 - "send" (piece A): `screens/send.tsx` (the owner's name, the four tiles, what went wrong), `screens/send-tile.tsx` (a tile, its small pictures, the list of picked photos), `screens/send-copy.ts` (words).
 - `copy.ts`: the frame's words. A screen's words live with the screen.
 - `screens/`: one file per screen, plus `index.ts` (the list) and `not-built.tsx` (what an unbuilt screen shows).
@@ -17,7 +18,7 @@ Parent: [owner screens index](../INDEX.md). Spec, approved design and build stat
 
 ## What `useReading()` gives a screen
 
-Photos are read when the owner presses "Read my photos" (one reading per press, only of what changed), and the reading goes on while they move on, so every value can change under an open screen. Without the reader, or before that press, it is all empty.
+Photos are read when the owner presses "Read my photos" (or adds one from a later screen), and the reading goes on while they move on, so every value can change under an open screen. Only new photos are sent: menu readings are joined (`../onboarding/menu-parts.ts`; a part that lost a read page is read again), and a new screenshot fills only empty page details. `suggestion` is judged from all screenshots together and cannot be joined, so it is asked once. Without the reader, or before that press, it is all empty.
 
 | Field | What it is |
 |---|---|

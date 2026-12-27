@@ -11,6 +11,7 @@ import type { Locale } from "../onboarding/types";
 import { setupCopy, type SetupCopy } from "./copy";
 import { headerCount, isCheckpoint, partOf, partScreens, partsFor, reachable, type SetupPart, type SetupScreen } from "./flow";
 import { ReadingProvider } from "./reading";
+import { ReadingNotice } from "./reading-notice";
 import { screens } from "./screens";
 import { SetupContext, StepFrameContext, StepsContext, type StepFrame } from "./step";
 import type { SetupState } from "./use-setup";
@@ -96,6 +97,7 @@ export function SetupFrame({ setup, onLocale, onLeave }: { setup: SetupState; on
                 </div>
               )}
               {setup.elsewhere && <p role="status" data-elsewhere className="rounded-xl bg-muted px-3 py-2 text-center text-sm">{t.elsewhere}</p>}
+              <ReadingNotice />
             </header>
             <main key={`${position.at}.${setup.reloads}`} className="flex flex-1 flex-col gap-3 px-4 pb-4 pt-4">
               <Suspense fallback={<LoadingState />}><Screen /></Suspense>

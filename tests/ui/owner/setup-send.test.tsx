@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
 import type { MenuReading } from "@/apps/owner/screens/onboarding/api";
+import { joinMenu, mergeMenu, planMenuRead } from "@/apps/owner/screens/onboarding/menu-parts";
 import { pressedSocialKeyOf, type PhotoItem } from "@/apps/owner/screens/onboarding/use-photo-intake";
-import { bySize, isPdf, MAX_PHOTO_BYTES, megabytes } from "@/apps/owner/screens/setup/reading-files";
-import { mergeMenu, nothingSaved, readSaved, writeSaved } from "@/apps/owner/screens/setup/reading-store";
+import { bySize, isPdf, isPhotoFile, MAX_PHOTO_BYTES, megabytes } from "@/apps/owner/screens/setup/reading-files";
+import { nothingSaved, readSaved, writeSaved } from "@/apps/owner/screens/setup/reading-store";
 
 const store = () => {
   const kept = new Map<string, string>();
@@ -39,7 +40,8 @@ describe("new setup: sending photos", () => {
     const { fits, tooBig } = bySize([file("a.jpg", MAX_PHOTO_BYTES, "image/jpeg"), file("b.jpg", MAX_PHOTO_BYTES + 1, "image/jpeg")]);
     expect(fits.map((item) => item.name)).toEqual(["a.jpg"]);
     expect(tooBig.map((item) => item.name)).toEqual(["b.jpg"]);
-    expect(megabytes(MAX_PHOTO_BYTES + 1)).toBe(21);
+    expect(megabytes(MAX_PHOTO_BYTES + 1)).toBe(20.1);
+    expect(megabytes(21.05 * 1024 * 1024)).toBe(21.1);
     expect([isPdf(file("Menu.PDF", 1, "")), isPdf(file("menu", 1, "application/pdf")), isPdf(file("menu.jpg", 1, "image/jpeg"))]).toEqual([true, true, false]);
   });
 
@@ -51,5 +53,28 @@ describe("new setup: sending photos", () => {
     // with no screenshots the logo alone is still read once, when it has uploaded
     expect(pressedSocialKeyOf([], item("l", "reading"))).toBe("");
     expect(pressedSocialKeyOf([], item("l"))).not.toBe("");
+  });
+
+  it("reads only the added menu page, and again only the pages read beside one taken away", () => {
+    const parts = [{ ids: ["a", "b"], reading: { ...menu("Flat white", "1"), images: [{ imageId: "1", status: "ok", rows: 1 }, { imageId: "2", status: "not_clear", rows: 0 }] } as MenuReading }];
+    expect(planMenuRead(parts, ["a", "b", "c"]).send).toEqual(["c"]);
+    // the unclear page taken away costs nothing; a page with items takes its whole reading with it
+    expect(planMenuRead(parts, ["a", "c"])).toMatchObject({ send: ["c"], kept: parts });
+    expect(planMenuRead(parts, ["b", "c"])).toEqual({ send: ["b", "c"], kept: [] });
+    expect(joinMenu(parts, ["a"])!.images.map((image) => image.imageId)).toEqual(["1"]);
+    expect(joinMenu([], [])).toBeNull();
+  });
+
+  it("keeps a row printed on two pages once, in the rows and in the importer's text", () => {
+    const later = menu("Flat white", "b");
+    const both = mergeMenu(menu("Flat white", "a"), { ...later, rows: [...later.rows, ...menu("Latte", "b").rows], csv: `${later.csv}\nCoffee,"Latte\nlarge",95\n` });
+    expect(both.rows.map((row) => row.values["name EN"])).toEqual(["Flat white", "Latte"]);
+    expect(both.csv).toBe('section,name EN,price\nCoffee,Flat white,95\nCoffee,"Latte\nlarge",95');
+  });
+
+  it("takes a picture by its first bytes, not by its name", async () => {
+    const of = (bytes: number[] | string) => new Blob([typeof bytes === "string" ? bytes : new Uint8Array(bytes)]);
+    expect(await Promise.all([of([0xff, 0xd8, 0xff]), of([0x89, 0x50, 0x4e, 0x47]), of("RIFF0000WEBP"), of("0000ftypavif")].map(isPhotoFile))).toEqual([true, true, true, true]);
+    expect(await isPhotoFile(of("Flat white 95"))).toBe(false);
   });
 });
