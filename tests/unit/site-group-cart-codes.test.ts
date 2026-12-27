@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { createContext, runInContext } from "node:vm";
 import { describe, expect, it } from "vitest";
@@ -68,6 +69,22 @@ describe("friend codes on the demo menu", () => {
   it("makes no code entry for an item the menu does not have", () => {
     const { SiteGroup } = page();
     expect(SiteGroup.toCode({ productId: "not-on-this-menu", qty: 1, options: [] })).toBeFalsy();
+  });
+});
+
+describe("a phone's own friend id", () => {
+  it("is made once, as the start of the hash of what never leaves in a code, and marks its codes as its own", async () => {
+    const phone = page(), ready = () => (phone.SiteGroup as unknown as (show: "ready") => Promise<void>)("ready");
+    await ready();
+    const store = phone.store as Record<string, string>, me = JSON.parse(store["nextap:friend"]!) as string;
+    expect(me).toMatch(/^[0-9a-f]{96}$/);
+    expect(createHash("sha256").update(Buffer.from(me.slice(-32), "hex")).digest("hex")).toBe(me.slice(0, 64));
+    await ready();
+    expect(JSON.parse(store["nextap:friend"]!)).toBe(me);
+    const latte = phone.SiteGroup.toCode({ productId: "honey-oat-latte", qty: 1, options: [] });
+    const own = phone.SiteGroup.encode({ f: me.slice(0, 8), t: Math.floor(Date.now() / 1e3), n: "Me", p: "01004060919", l: [latte] });
+    expect(own).not.toContain(me.slice(-32));
+    expect(await phone.SiteGroup.merge(own)).toBe("This code was already added");
   });
 });
 

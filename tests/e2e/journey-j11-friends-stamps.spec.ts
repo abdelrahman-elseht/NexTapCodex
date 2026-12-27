@@ -1,12 +1,13 @@
-// Journey J11: friends in a group order get their stamps with the cashier's one Confirm, and each friend's own phone says so (owner,
-// 2026-12-27). Three phones at 390x844: a friend who shows a code, the guest who sends the order, and the cashier's red screen. In
+// Journey J11: friends in a group order get their stamps with the cashier's one Confirm, and each friend's own phone shows their stamp
+// card with its film, also a phone that never ordered there (owner, 2026-12-27). Three phones at 390x844: a friend who shows a code, the guest who sends the order, and the cashier's red screen. In
 // English and Arabic, from the red screen and from the opened order; a friend the cashier leaves out, a friend with no number and a café
 // that stamps only who sends it hear nothing; more than nine friends; and a guest who orders alone sends and loads what they did before.
 // The camera is replaced by the code's own address (#gc=), which is what a phone camera opens. Excludes the rules of the stamps
 // (tests/integration/phase1-loyalty-confirm.test.ts) and what only real phones show: locking, a lost network, vibration.
+import { randomUUID } from "node:crypto";
 import { expect, test, type Browser, type Page } from "@playwright/test";
-import { armRing, createLiveCafe, createStaff, deliverToCounter, lockCounterPhone, openCounterPhone, setLoyalty, signInCashier } from "./journey-cashier";
-import { evidenceDir, isPhoneProject, MOBILE, republish, shot, uid, type Cafe } from "./journey-helpers";
+import { armRing, counterApi, createLiveCafe, createStaff, deliverToCounter, lockCounterPhone, openCounterPhone, setLoyalty, signInCashier } from "./journey-cashier";
+import { evidenceDir, isPhoneProject, MOBILE, republish, saveVideo, shot, uid, type Cafe } from "./journey-helpers";
 import { addItem, openGuest, tab } from "./journey-guest";
 import { waitForPushes, type PushSink } from "./journey-push";
 
@@ -20,8 +21,8 @@ const ITEM: Record<Language, string> = { en: "Flat white", ar: "" };
 const number = () => `0115${String(Math.floor(Math.random() * 9_000_000) + 1_000_000)}`;
 
 /** A guest's phone on the café's page, with one item in the cart and their name and number typed. */
-async function guest(browser: Browser, cafe: Cafe, language: Language, name: string, phone: string) {
-  const context = await browser.newContext({ viewport: MOBILE, hasTouch: true, isMobile: true });
+async function guest(browser: Browser, cafe: Cafe, language: Language, name: string, phone: string, film = false) {
+  const context = await browser.newContext({ viewport: MOBILE, hasTouch: true, isMobile: true, ...(film ? { recordVideo: { dir: evidenceDir(SPEC), size: { width: 780, height: 1688 } } } : {}) });
   // the address the QR carries, read where the page draws it
   await context.addInitScript(() => {
     let kept: { mountGoldQrSwarm(canvas: unknown, options: { value: string }): unknown } | undefined;
@@ -114,7 +115,14 @@ async function cafeWithTill(browser: Browser, request: Parameters<typeof createS
     await armRing(till.page);
     await expect(till.page.getByTestId("cashier-bottom")).toBeVisible({ timeout: 15_000 });
   }
-  return { cafe, sink, till };
+  return { cafe, sink, till, counter: counterApi(request, cafe, lock.token) };
+}
+/** Stamps this number had before, given at the counter. */
+async function stampsBefore(counter: ReturnType<typeof counterApi>, phone: string, count: number) {
+  for (let stamp = 0; stamp < count; stamp += 1) {
+    const given = await counter.post("/stamp", { phone, idempotencyKey: randomUUID() });
+    expect(given.status, `stamp: ${given.text}`).toBeLessThan(300);
+  }
 }
 let pushed = 0;
 async function ring(page: Page, cafe: Cafe, sink: PushSink, orderId: string) {
@@ -124,10 +132,24 @@ async function ring(page: Page, cafe: Cafe, sink: PushSink, orderId: string) {
 }
 
 const WORDS = {
-  en: { title: "You got your stamp", ask: "ask the cashier", red: "and 1 friend", change: "Change", one: "1 more card" },
-  ar: { title: "حصلت على ختمك", ask: "اسأل الكاشير", red: "وإلى صاحب واحد", change: "تغيير", one: "بطاقة إضافية واحدة" },
+  en: { fresh: "New stamp!", last: "Your last stamp!", done: "Done", stamps: (n: number) => `${n} of 5 stamps`, kept: (n: number) => `Stamps: ${n} of 5`, ready: "Tell the cashier your number", red: "and 1 friend", change: "Change", one: "1 more card" },
+  ar: { fresh: "ختم جديد!", last: "آخر ختم!", done: "تم", stamps: (n: number) => `الأختام: ${n} من 5`, kept: (n: number) => `الأختام: ${n} من 5`, ready: "أخبر الكاشير برقمك", red: "وإلى صاحب واحد", change: "تغيير", one: "بطاقة إضافية واحدة" },
 };
-const hears = (page: Page, language: Language) => expect(page.locator(".gc[open]")).toContainText(WORDS[language].title, { timeout: 20_000 });
+const film = (page: Page) => page.locator('[role="dialog"][data-at]');
+/** The friend's phone plays the film of its own card, with no tap and no reload, and ends on its count. */
+async function hears(page: Page, language: Language, stamps: number) {
+  const words = WORDS[language], full = stamps === 5;
+  await expect(film(page)).toHaveAttribute("aria-label", full ? words.last : words.fresh, { timeout: 20_000 });
+  await expect(film(page)).toHaveAttribute("data-at", "done", { timeout: 20_000 });
+  await expect(film(page)).toContainText(full ? words.ready : words.stamps(stamps));
+  await expect(page.locator(".gc[open]"), "the code's window is gone").toHaveCount(0);
+}
+/** A friend who is owed nothing: no film, and the code still on screen. */
+async function hearsNothing(page: Page) {
+  await page.waitForTimeout(3_000);
+  await expect(film(page)).toHaveCount(0);
+  await expect(page.locator(".gc[open] .gc-qr")).toBeVisible();
+}
 /** The cashier's Confirm as the server answered it. */
 const answerOf = (page: Page, orderId: string) => page.waitForResponse((one) => one.url().endsWith(`/counter/orders/${orderId}`) && one.request().method() === "POST", { timeout: 20_000 }).then((one) => one.json());
 
@@ -155,17 +177,20 @@ for (const language of ["en", "ar"] as const) {
       await shot(till.page, SPEC, `${language}-2-red-screen`);
       await confirm.click();
 
-      // held five seconds for Undo, then sent: the friend hears within moments, with no tap and no reload
-      const news = mona.page.locator(".gc[open]");
-      await hears(mona.page, language);
-      await expect(news).toContainText(WORDS[language].ask);
-      await expect(news).not.toContainText(/0115|Mona|\d+ (of|من) \d+/);
-      expect(await mona.page.evaluate(() => getComputedStyle(document.documentElement).direction)).toBe(language === "ar" ? "rtl" : "ltr");
-      expect(await mona.page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
-      await mona.page.waitForTimeout(700);
-      await shot(mona.page, SPEC, `${language}-3-friend-hears`);
-      await news.locator('[data-gc="close"]').click();
-      await expect(news).toHaveCount(0);
+      // held five seconds for Undo, then sent: this phone never ordered here, and it shows its first stamp within moments
+      await hears(mona.page, language, 1);
+      await expect(film(mona.page)).toHaveAttribute("dir", language === "ar" ? "rtl" : "ltr");
+      await mona.page.waitForTimeout(500);
+      await shot(mona.page, SPEC, `${language}-3-friend-new-card`);
+      await film(mona.page).getByRole("button", { name: WORDS[language].done }).click();
+      await expect(film(mona.page)).toHaveCount(0);
+      // the card stays on this phone as after an order of its own: under the emptied cart, with its count
+      await mona.page.evaluate(() => { for (const key of Object.keys(localStorage)) if (key.startsWith("nextap:cart:")) localStorage.removeItem(key); });
+      await mona.page.reload();
+      await tab(mona.page, 2).click();
+      await expect(mona.page.locator("#cart-stamps")).toContainText(WORDS[language].kept(1), { timeout: 15_000 });
+      await mona.page.locator("#cart-stamps").scrollIntoViewIfNeeded();
+      await shot(mona.page, SPEC, `${language}-4-friend-keeps-card`);
       expect(await mona.page.evaluate(() => Object.keys(localStorage).filter((key) => key.startsWith("nextap:group:")))).toEqual([]);
       await expect(till.page.getByRole("alertdialog")).toBeHidden();
     } finally {
@@ -176,12 +201,13 @@ for (const language of ["en", "ar"] as const) {
 }
 
 for (const language of ["en", "ar"] as const) {
-  test(`J11 Confirm in the opened order stamps the friend with a number, and one with none hears nothing (${language})`, async ({ browser, request }) => {
+  test(`J11 Confirm in the opened order: a friend with two stamps sees 3 of 5, and one with no number hears nothing (${language})`, async ({ browser, request }) => {
     test.slow();
     pushed = 0;
-    const { cafe, sink, till } = await cafeWithTill(browser, request, { language });
-    const mona = await guest(browser, cafe, language, "Mona", number()), omar = await guest(browser, cafe, language, "Omar", ""), sara = await guest(browser, cafe, language, "Sara", number());
+    const { cafe, sink, till, counter } = await cafeWithTill(browser, request, { language });
+    const mona = await guest(browser, cafe, language, "Mona", number(), true), omar = await guest(browser, cafe, language, "Omar", ""), sara = await guest(browser, cafe, language, "Sara", number());
     try {
+      await stampsBefore(counter, mona.phone, 2);
       await take(sara.page, await showCode(mona.page));
       await take(sara.page, await showCode(omar.page, false));
       const order = await send(sara, cafe, "7");
@@ -193,13 +219,16 @@ for (const language of ["en", "ar"] as const) {
       const open = till.page.getByTestId("open-order");
       await expect(open).toContainText(WORDS[language].one);
       await open.getByTestId("confirm-order").scrollIntoViewIfNeeded();
-      await shot(till.page, SPEC, `${language}-4-opened-order`);
+      await shot(till.page, SPEC, `${language}-5-opened-order`);
       const answered = answerOf(till.page, order.id);
       await open.getByTestId("confirm-order").click();
       expect(await answered).toMatchObject({ stamp: { ok: true, groupStamped: 1 } });
-      await hears(mona.page, language);
-      await omar.page.waitForTimeout(2_000);
-      await expect(omar.page.locator(".gc[open]")).not.toContainText(WORDS[language].title);
+      await hears(mona.page, language, 3);
+      await mona.page.waitForTimeout(500);
+      await shot(mona.page, SPEC, `${language}-6-friend-3-of-5`);
+      await hearsNothing(omar.page);
+      await mona.page.waitForTimeout(1_000);
+      await saveVideo(mona.page, SPEC, `${language}-film`);
     } finally {
       for (const one of [mona, omar, sara, till]) await one.context.close();
       await sink.close();
@@ -207,12 +236,13 @@ for (const language of ["en", "ar"] as const) {
   });
 }
 
-test("J11 one Confirm stamps more than nine friends, and the one whose phone waits hears it", async ({ browser, request }) => {
+test("J11 one Confirm stamps more than nine friends, and one whose card it fills is told the free item is ready", async ({ browser, request }) => {
   test.setTimeout(300_000);
   pushed = 0;
-  const { cafe, sink, till } = await cafeWithTill(browser, request);
+  const { cafe, sink, till, counter } = await cafeWithTill(browser, request);
   const mona = await guest(browser, cafe, "en", "Mona", number()), sara = await guest(browser, cafe, "en", "Sara", number());
   try {
+    await stampsBefore(counter, mona.phone, 4);
     const code = await showCode(mona.page);
     for (const one of [code, ...otherFriends(code, 10)]) await take(sara.page, one);
     const order = await send(sara, cafe, "8");
@@ -220,11 +250,14 @@ test("J11 one Confirm stamps more than nine friends, and the one whose phone wai
     await ring(till.page, cafe, sink, order.id);
     await expect(till.page.getByTestId("ring-order")).toContainText("and 11 friends", { timeout: 10_000 });
     await expect(till.page.getByTestId("ring-confirm")).toBeEnabled();
-    await shot(till.page, SPEC, "en-5-eleven-friends");
+    await shot(till.page, SPEC, "en-7-eleven-friends");
     const answered = answerOf(till.page, order.id);
     await till.page.getByTestId("ring-confirm").click();
     expect(await answered).toMatchObject({ stamp: { ok: true, groupStamped: 11 } });
-    await hears(mona.page, "en");
+    // no code for the free item on this phone: the friend tells the cashier their number
+    await hears(mona.page, "en", 5);
+    await shot(mona.page, SPEC, "en-8-friend-full-card");
+    expect(await mona.page.evaluate(() => Object.keys(localStorage).filter((key) => key.startsWith("nextap:stamps:")).map((key) => (JSON.parse(localStorage.getItem(key)!) as { code?: string }).code ?? null))).toEqual([null]);
   } finally {
     for (const one of [mona, sara, till]) await one.context.close();
     await sink.close();
@@ -250,8 +283,7 @@ test("J11 a café that stamps only who sends the order works as before, and the 
     const answer = await answered as { stamp: { ok: boolean; groupStamped?: number } };
     expect(answer.stamp.ok).toBe(true);
     expect(answer.stamp.groupStamped ?? 0).toBe(0);
-    await mona.page.waitForTimeout(3_000);
-    await expect(mona.page.locator(".gc[open]")).not.toContainText("You got your stamp");
+    await hearsNothing(mona.page);
   } finally {
     for (const one of [mona, sara, till]) await one.context.close();
     await sink.close();
@@ -275,12 +307,11 @@ test("J11 the cashier lowers the count from the red screen, and the friend left 
     await open.getByRole("button", { name: "Fewer" }).click();
     await expect(open).toContainText("0 more cards");
     await expect(open).not.toContainText("friend");
-    await shot(till.page, SPEC, "4-lowered");
+    await shot(till.page, SPEC, "en-9-lowered");
     const answered = answerOf(till.page, order.id);
     await open.getByTestId("confirm-order").click();
     expect(await answered).toMatchObject({ stamp: { ok: true, groupStamped: 0 } });
-    await mona.page.waitForTimeout(3_000);
-    await expect(mona.page.locator(".gc[open]")).not.toContainText("You got your stamp");
+    await hearsNothing(mona.page);
   } finally {
     for (const one of [mona, sara, till]) await one.context.close();
     await sink.close();

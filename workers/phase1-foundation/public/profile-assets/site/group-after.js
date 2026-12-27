@@ -1,18 +1,17 @@
 /* What a group order (group-cart.js) shows after a friend's code was read. Loaded by group-cart.js, never by a guest who orders alone:
    on the phone that scans, fly(): the added items fly to the cart tab (owner, Dec 13 and 14);
-   on the friend's own phone, wait(): it hears that its stamp was given and says so (owner, Dec 27). The owner chose a stamp for each
-   friend and this friend gave a number: once their code was on screen, this phone keeps the code's id (up to the last 3, an hour) with
-   the group's own key, so cart.js brings it back after a reload, and holds one connection (GET /api/pager/<slug>/friend) while the
-   page is on screen. The server sends one word, "stamped" (order-book-friend-sockets.ts): a typed number proves nothing, so no count,
-   name or number comes with it. A phone that keeps its own stamp card reads its own count, as after any order, and plays the film
-   (stamps.js); any other phone says the stamp is in, and that the cashier knows the count.
+   on the friend's own phone, wait(): it hears that its stamp was given and shows its stamp card and film, as after an order of its own
+   (owner, Dec 27). The owner chose a stamp for each friend and this friend gave a number: once their code was on screen, this phone
+   keeps the code's id (up to the last 3, an hour) with the group's own key, so cart.js brings it back after a reload, and holds one
+   connection (GET /api/pager/<slug>/friend) while the page is on screen. With the ids goes what only this phone has, which its friend id
+   is the hash of (group-cart.js): a phone that scanned the code hears nothing. The answer is the card after the stamp and the view-only
+   token a phone gets for the number of its own order (domain/loyalty-friend-news.ts): it shows the count and never gives a free item.
+   stamps.js keeps both and plays the film; without that file the window with the code says the stamp is in, and the next visit asks again.
    With no connection to be had it tries twice, then again when the guest comes back. Exposes globalThis.SiteGroupAfter { fly, wait }. */
 (() => {
   if (globalThis.SiteGroupAfter) return;
   const data = globalThis.__nextapSiteData, slug = data?.publicPageSlug, { lang, dataset } = document.documentElement;
-  const w = lang === 'ar'
-    ? { title: 'حصلت على ختمك', ask: 'لمعرفة عدد أختامك، اسأل الكاشير.', cart: 'افتح سلتك لترى أختامك.' }
-    : { title: 'You got your stamp', ask: 'To know how many you have, ask the cashier.', cart: 'Open your cart to see your stamps.' };
+  const said = lang === 'ar' ? 'حصلت على ختمك. لمعرفة عدد أختامك، اسأل الكاشير.' : 'You got your stamp. To know how many you have, ask the cashier.';
   const HOUR = 36e5;
   const PING = 75e3;   // answered without waking the server; one not answered means the network dropped the connection without a word
   const OPENS = 5;     // connections each time the page is shown; 2 when none was ever answered
@@ -30,7 +29,7 @@
     write(KEY, wait || group.ids.length || group.members.length ? { ...group, wait } : null);
   };
 
-  let ws, ping, seen = 0, opens = 0, heard = false, show, told = false;
+  let ws, ping, seen = 0, opens = 0, heard = false, own, used, told = false;
   // an iPhone freezes a hidden page: its connection closes at once, and opens again when the guest comes back
   const frozen = /iP(?:hone|ad|od)/.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && /Mac/.test(navigator.userAgent));
   const stop = () => { clearInterval(ping); const old = ws; ws = null; try { old?.close(); } catch { /* closed */ } };
@@ -40,7 +39,7 @@
     opens += 1;
     seen = Date.now();
     let mine;
-    try { mine = ws = new WebSocket(`${location.origin.replace('http', 'ws')}/api/pager/${encodeURIComponent(slug)}/friend`, waiting.ids); } catch { return; }
+    try { mine = ws = new WebSocket(`${location.origin.replace('http', 'ws')}/api/pager/${encodeURIComponent(slug)}/friend`, [...waiting.ids, own]); } catch { return; }
     ping = setInterval(() => {
       if (document.hidden) return;
       if (!due() || Date.now() - seen > PING * 1.5) { stop(); connect(); } else if (mine.readyState === 1) mine.send('ping');
@@ -48,7 +47,7 @@
     mine.onmessage = event => {
       seen = Date.now();
       heard = true;
-      if (event.data === 'stamped' && !told) stamped();
+      if (event.data !== 'pong' && !told) stamped(event.data);
     };
     mine.onclose = () => { if (ws === mine) { stop(); setTimeout(connect, 2e3 * opens); } };
   };
@@ -61,36 +60,35 @@
     const look = () => document.hidden || busy() || (dataset.intro || 'off') !== 'off' || performance.now() < globalThis.SiteStage || document.querySelector('.cf-overlay') ? setTimeout(look, 400) : resolve();
     look();
   });
-  // the stamp as stamps.js draws it: a gold seal, its scalloped edge a ring of dots, the café's colour and the N
-  const seal = `<svg viewBox="0 0 40 40" width="96" height="96" aria-hidden="true" style="display:block;margin:14px auto 0"><g fill="none" stroke="var(--accent,#c9a24b)" stroke-linecap="round" stroke-linejoin="round">
-<circle cx="20" cy="20" r="17" stroke-width="6" stroke-dasharray="0 3.815" style="fill:var(--accent,#c9a24b)"/><circle cx="20" cy="20" r="14.8" stroke-width=".5" style="fill:var(--primary,#3d0a1c);stroke:color-mix(in srgb,var(--accent,#c9a24b) 55%,#000)"/>
-<path d="M28 4C30 2 31 2 33 2S40 4 40 9V24C40 27 36 31 32 31S27 30 25 28L14 17M13 28C12 30 10 30 8 30S1 27 1 24V9C1 5 4 1 10 1Q14 1 15 4L27 15" transform="translate(11.4 13.3) scale(.417)" stroke-width="3"/></g></svg>`;
-  const stamped = async () => {
+  const stamped = async data => {
     told = true;
     stop();
-    // this phone's own card, read from the server with its own token
-    let own = false;
-    try { if (localStorage.getItem(`nextap:card:${slug}`)) { await window.SiteStamps?.({}); own = !!read(STAMPS)?.news; } } catch { /* it asks the cashier */ }
+    const { cardToken, ...reply } = JSON.parse(data);
     await clear();
     told = false;
-    keep();
-    const cart = document.getElementById('page-cart');
-    if (own && cart && !cart.inert) {
-      show();
-      document.querySelector('.gc[open] [data-gc="close"]')?.click();
-      return window.SiteStamps();
+    try { localStorage.setItem(`nextap:card:${slug}`, cardToken); } catch { /* the film alone */ }
+    // a count kept for another number says nothing of this one
+    if (read(STAMPS)?.t !== cardToken.slice(-8)) write(STAMPS);
+    await window.SiteStamps?.(reply, Date.now());
+    if (!window.SiteStamps?.due) {
+      const line = document.querySelector('.gc[open] .pay-note');
+      if (line) line.textContent = said;
+      return;
     }
-    const line = own ? w.cart : w.ask;
-    show(`${seal}<p class="pay-note" role="status">${line}</p>`, w.title);
-    navigator.vibrate?.(60);
-    if (!matchMedia('(prefers-reduced-motion: reduce)').matches) document.querySelector('.gc[open] svg')?.animate([{ transform: 'scale(1.7)', opacity: 0 }, { transform: 'scale(.92)', opacity: 1, offset: 0.7 }, { transform: 'none' }], { duration: 420, delay: 160, fill: 'backwards', easing: 'cubic-bezier(.3, 0, .3, 1)' });
+    document.querySelector('.gc[open] [data-gc="close"]')?.click();
+    // read once more within minutes, should staff take the stamp back (stamps.js)
+    const kept = read(STAMPS);
+    if (kept) write(STAMPS, { ...kept, d: 1 });
+    keep();
+    used();
   };
 
-  // id: the code that was on screen, none to go on with the one kept. open(html, title) shows it in the group window; open() alone
-  // only says that the code is used up
-  const wait = (id, open) => {
-    if (!slug) return;
-    show = open;
+  // id: the code that was on screen, none to go on with the one kept. me: this phone's own (group-cart.js 'nextap:friend'). done(): the
+  // code is used up
+  const wait = (id, me, done) => {
+    if (!slug || !me) return;
+    own = me.slice(-32);
+    used = done;
     if (id) {
       keep({ at: Date.now(), ids: [id, ...(due() ? waiting.ids : []).filter(one => one !== id)].slice(0, 3) });
       // the kept count is read again within minutes, as after this phone's own order (stamps.js), should no word come

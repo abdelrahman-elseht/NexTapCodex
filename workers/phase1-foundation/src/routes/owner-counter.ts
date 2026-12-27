@@ -280,7 +280,7 @@ router.post(counter + "/orders/:orderId{[0-9a-f-]{36}}/stamp-group", async (cont
   if (denied) return denied;
   const body = await input(context, stampGroupInput);
   const actor = actorOf(context), orderId = context.req.param("orderId") ?? "";
-  return context.json({ groupStamped: await stampGroupLater(context.env.DB, orderBook(context.env, actor.pageId), actor, orderId, orderStampKey(orderId), new Date(), body.group) }, 201);
+  return context.json({ groupStamped: await stampGroupLater(context.env.DB, orderBook(context.env, actor.pageId), loyaltyCardSecret(context.env), actor, orderId, orderStampKey(orderId), new Date(), body.group) }, 201);
 });
 
 // The guest's card token (signed, nothing stored), for a private link to their card.
