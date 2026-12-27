@@ -13,6 +13,8 @@ import { setupCopy } from "./copy";
 import { headerCount, partOf, partsFor, type SetupScreen } from "./flow";
 import { PagePreview } from "./page-preview";
 import { Published } from "./published";
+import { numberToCheck } from "./screens/reach-contacts";
+import { heldKey, readHeld } from "./screens/reach-held";
 import { StepsContext, useSetup, useStepFrame } from "./step";
 
 /** The screen that holds each detail that can be marked unsure. */
@@ -45,9 +47,11 @@ function Ready({ children, preview, onPublished }: Props & { onPublished: () => 
   // nothing marked unsure here: this is only what the page does not hold at all
   const missing = missingWithoutReds(model, emptyStatuses());
   const reds = allRedKeys(fields);
-  const fixes = [...new Set<SetupScreen>([...missing.map((what) => (what === "name" ? "cafe" as const : "reach" as const)), ...reds.map((key) => HOLDS[key])])];
+  // a number that cannot be one, typed and not taken or already on the page, stops publishing too
+  const badNumber = numberToCheck(model, readHeld(typeof localStorage === "undefined" ? null : localStorage, heldKey(businessId, pageId)).typed, locale);
+  const fixes = [...new Set<SetupScreen>([...missing.map((what) => (what === "name" ? "cafe" as const : "reach" as const)), ...reds.map((key) => HOLDS[key]), ...(badNumber ? ["reach" as const] : [])])];
   const fixName = (screen: SetupScreen) => (screen === "cafe" ? t.openName : screen === "hours" ? t.openHours : t.openNumbers);
-  const hint = missing.length ? t.missingBasics : reds.length ? t.checkFirst : draft.publishIssue?.message ?? "";
+  const hint = badNumber ?? (missing.length ? t.missingBasics : reds.length ? t.checkFirst : draft.publishIssue?.message ?? "");
 
   async function publish() {
     if (!(await draft.publish())) return;

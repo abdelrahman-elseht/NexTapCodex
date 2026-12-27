@@ -2,8 +2,8 @@ import { describe, expect, it } from "vitest";
 import type { ProfileModel } from "@/apps/owner/screens/live-editor/profile-model";
 import { emptyStatuses } from "@/apps/owner/screens/onboarding/types";
 import { firstPick, halfSet, longDayLine, restLine, valueOf, weekLine, writeHours } from "@/apps/owner/screens/setup/screens/hours-pick";
-import { branchMissing, heldKey, nothingHeld, readHeld, unfinishedChanges, writeHeld } from "@/apps/owner/screens/setup/screens/reach-held";
-import { addEntries, groupsOf, mainBoxes, numberIn, spaced, statusesAfter, writeAddress, writeMain } from "@/apps/owner/screens/setup/screens/reach-contacts";
+import { branchMissing, heldKey, holdWifi, nothingHeld, readHeld, unfinishedChanges, writeHeld } from "@/apps/owner/screens/setup/screens/reach-held";
+import { addEntries, groupsOf, mainBoxes, numberIn, numberToCheck, spaced, statusesAfter, writeAddress, writeMain } from "@/apps/owner/screens/setup/screens/reach-contacts";
 import { contactEntries, newContactEntry } from "@/workers/phase1-foundation/src/domain/profile-contacts";
 
 const empty = () => ({
@@ -85,7 +85,7 @@ describe("new setup, how people reach you", () => {
   it("reads what is typed, and shows a mobile in three groups of digits", () => {
     expect(numberIn("both", "010 0123 4567")).toEqual({ value: "01001234567" });
     expect(numberIn("both", "  ")).toEqual({ value: "" });
-    for (const short of ["12", "0100", "010012345"]) expect(numberIn("both", short), short).toHaveProperty("problem");
+    for (const short of ["12", "123", "1234", "0100", "010012345"]) expect(numberIn("both", short), short).toHaveProperty("problem");
     // Egypt's hotlines are five digits
     expect(numberIn("both", "19011")).toEqual({ value: "19011" });
     expect(spaced("01001234567")).toBe("010 0123 4567");
@@ -140,5 +140,30 @@ describe("new setup, a branch that is not finished", () => {
     expect(unfinishedChanges(page("Zamalek", "26 July St"), changed)).toEqual([[0, branch("Zamalek", "")]]);
     expect(unfinishedChanges(page("Dokki", "Mossadak St"), changed)).toEqual([]);
     expect(unfinishedChanges(empty(), changed)).toEqual([]);
+  });
+});
+
+describe("new setup, what is too short to publish", () => {
+  const list = (model: ProfileModel) => contactEntries(model).map((entry) => entry.kind);
+
+  it("points to a number typed and not taken, or one already on the page", () => {
+    expect(numberToCheck(empty(), { both: "123" }, "en")).toBe("This number looks too short. Check it.");
+    expect(numberToCheck(writeMain(empty(), "both", "01001234567"), {}, "en")).toBeNull();
+    expect(numberToCheck(writeMain(empty(), "both", "19011"), {}, "en")).toBeNull();
+    expect(numberToCheck(writeMain(empty(), "both", "123"), {}, "en")).toBe("This number looks too short. Check it.");
+    const extra = addEntries(writeMain(empty(), "both", "01001234567"), [newContactEntry("mobile", "123")]);
+    expect(list(extra)).toContain("mobile");
+    expect(numberToCheck(extra, {}, "ar")).toBe("الرقم يبدو ناقصًا. راجعه.");
+    // text typed for a box that is no longer there is not held against the page
+    expect(numberToCheck(writeMain(empty(), "both", "01001234567"), { calls: "12" }, "en")).toBeNull();
+  });
+
+  it("never leaves a network without a password on the page while one is being typed", () => {
+    const open = holdWifi(empty(), { ssid: "Dar El Bon", password: "" });
+    expect(open.wifi).toMatchObject({ ssid: "Dar El Bon" });
+    expect(holdWifi(open, { ssid: "Dar El Bon", password: "abc" }).wifi).toBeUndefined();
+    const locked = holdWifi(empty(), { ssid: "Dar El Bon", password: "12345678" });
+    expect(holdWifi(locked, { ssid: "Dar El Bon", password: "abc" })).toBe(locked);
+    expect(holdWifi(empty(), { ssid: "Dar El Bon", password: "abc" }).wifi).toBeUndefined();
   });
 });

@@ -32,8 +32,9 @@ export const spaced = (value: string): string => {
   return /^01\d{9}$/.test(local) ? `${local.slice(0, 3)} ${local.slice(3, 7)} ${local.slice(7)}` : value;
 };
 
-/** A phone as the add window knows one (recognise.ts): an Egyptian mobile or landline, a hotline that starts with 1, or a full number with its country code. */
-const isPhone = (digits: string): boolean => ["mobile", "landline"].includes(recognise(digits)?.kind ?? "");
+/** A phone as the add window knows one (recognise.ts): an Egyptian mobile or landline, a hotline that starts with 1, or a full number with its
+ *  country code. Under five digits ("123") is too short to be a café's number. */
+const isPhone = (digits: string): boolean => digits.length >= 5 && ["mobile", "landline"].includes(recognise(digits)?.kind ?? "");
 
 /** The number a box's text stands for ("" removes it), or why it is not one. */
 export function numberIn(key: MainKey, text: string): { value: string } | { problem: Problem } {
@@ -52,6 +53,28 @@ export function numberWords(text: string, locale: "en" | "ar"): string {
   const short = plainDigits(text).replace(/\D/g, "").length < 10;
   if (locale === "ar") return short ? "الرقم يبدو ناقصًا. راجعه." : "راجع هذا الرقم.";
   return short ? "This number looks too short. Check it." : "Check this number.";
+}
+
+const PHONE_KINDS: ReadonlySet<ContactEntry["kind"]> = new Set(["mobile", "landline", "whatsapp", "sms"]);
+
+/** What to say about a number on the page that cannot be one; null when it is fine (cash numbers are checked as they are typed). */
+export function entryProblem(entry: ContactEntry, locale: "en" | "ar"): string | null {
+  const value = entry.value.trim();
+  if (!PHONE_KINDS.has(entry.kind) || !value || /^https?:/i.test(value) || isPhone(phoneDigits(value) || "")) return null;
+  return numberWords(value, locale);
+}
+
+/** The first number to check before publishing: typed in a main box and not taken, or already on the page. */
+export function numberToCheck(model: ProfileModel, typed: Partial<Record<MainKey, string>>, locale: "en" | "ar"): string | null {
+  for (const { key } of mainBoxes(model)) {
+    const text = typed[key];
+    if (text !== undefined && "problem" in numberIn(key, text)) return numberWords(text, locale);
+  }
+  for (const entry of contactEntries(model)) {
+    const problem = entryProblem(entry, locale);
+    if (problem) return problem;
+  }
+  return null;
 }
 
 /** A main number typed into its box. A new number for "calls and WhatsApp" is both; a landline is for calls only. */
