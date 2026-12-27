@@ -41,10 +41,12 @@ function ExtraBox({ locale, id, name, extra, varies, free, held, onType, onDone 
   const t = words(locale);
   const [focused, setFocused] = useState(false);
   const saved = extra ? priceWords(extra) : "";
+  // said to be free: the box says the word itself, as a grey hint alone read as an empty box
+  const rest = extra ? plus(locale, extra) : free && !varies && held === undefined ? t("free", "مجانًا") : "";
   const wrong = !focused && held !== undefined && !goodPrice(held);
   return (
     <Input data-extra={id} inputMode="decimal" autoComplete="off" dir="ltr" maxLength={12} aria-label={t(`Extra price of ${name}`, `السعر الإضافي لـ${name}`)} {...(wrong ? { "aria-invalid": true } : {})}
-      value={focused || wrong ? held ?? saved : extra ? plus(locale, extra) : ""}
+      value={focused || wrong ? held ?? saved : rest}
       placeholder={varies ? t("differs", "مختلف") : free ? t("free", "مجانًا") : t("+ price", "+ السعر")}
       className={cn("h-11 w-24 shrink-0 px-2 text-center text-base font-semibold tabular-nums placeholder:font-normal", !extra && !free && held === undefined && "border-dashed")}
       onFocus={() => setFocused(true)} onBlur={() => { setFocused(false); if (held !== undefined) onDone(held); }}

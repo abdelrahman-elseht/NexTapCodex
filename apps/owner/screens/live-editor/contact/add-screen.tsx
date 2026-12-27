@@ -10,7 +10,7 @@ import { plainBox } from "@/apps/owner/number-text";
 import { CONTACT_GROUPS, MAX_CONTACT_ENTRIES, MAX_CONTACT_NAME, MAX_CONTACT_VALUE, contactHref, isLinkKind, isPaymentKind, kindName, newContactEntry, type ContactEntry, type ContactKind } from "@/workers/phase1-foundation/src/domain/profile-contacts";
 import { pick, type Locale } from "../copy";
 import { KindIcon, MainButton, Screen, SwitchLine, useLeaveGuard } from "./parts";
-import { isEgyptMobile, isNumberKind, recognise, valueFor, type Problem, type Recognised } from "./recognise";
+import { isAllZeros, isEgyptMobile, isNumberKind, recognise, valueFor, type Problem, type Recognised } from "./recognise";
 import { MobileHint, SameAsPhone, phoneOf, sameNumber } from "./number-help";
 
 type Use = "calls" | "whatsapp" | "vodafone-cash" | "orange-cash" | "instapay";
@@ -53,6 +53,9 @@ export function AddScreen({ locale, entries, payments, onBack, onAdd, title, num
   const read: Recognised | { problem: Problem } | null = !text.trim() ? null : picked ? valueFor(picked, text) : recognise(text);
   const found = read && !("problem" in read) ? read : null;
   const problem = read && "problem" in read ? read.problem : null;
+  // all zeros is no number: said as soon as it is a number's length, since the dead "Add" button gives no reason
+  const zeros = (!picked || isNumberKind(picked)) && isAllZeros(text);
+  const refused = !found && text.trim() !== "" && (left || (zeros && text.replace(/\D/g, "").length >= 8));
   // A phone or wallet number is used for one or more things; an email or a link is just itself.
   const numbered = found && (found.kind === "mobile" || found.kind === "landline" || found.kind === "whatsapp" || found.kind === "vodafone-cash" || found.kind === "orange-cash" || (found.kind === "instapay" && /^\+?\d+$/.test(found.value))) ? found : null;
   const mobile = numbered ? isEgyptMobile(numbered.value) : false;
@@ -110,13 +113,13 @@ export function AddScreen({ locale, entries, payments, onBack, onAdd, title, num
       <div className="grid gap-2" data-help="editor.fields">
         <Input ref={box} autoFocus dir="auto" autoComplete="off" autoCapitalize="none" enterKeyHint="done" aria-label={placeholder} placeholder={placeholder}
           inputMode={picked && isNumberKind(picked) ? "tel" : "text"} maxLength={MAX_CONTACT_VALUE} className="h-16 rounded-2xl text-center text-lg font-semibold placeholder:text-base placeholder:font-normal"
-          value={text} aria-invalid={Boolean(left && problem)} onChange={(event) => { setText(plainBox(event.currentTarget)); setUses(null); setLeft(false); }}
+          value={text} aria-invalid={Boolean(refused && (problem || zeros))} onChange={(event) => { setText(plainBox(event.currentTarget)); setUses(null); setLeft(false); }}
           onBlur={() => setLeft(true)} onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); setLeft(true); } }} />
         {caption && found && <p className="text-center text-sm text-muted-foreground">{caption}</p>}
         {picked === "mobile" && !found && <MobileHint locale={locale} centred />}
         {!text && phone && <SameAsPhone locale={locale} phone={phone} onPress={() => { setText(phone); setUses(null); }} />}
-        {left && text.trim() && !found && (
-          <p role="alert" className="text-center text-sm text-destructive">{problem ? t(...PROBLEMS[problem]) : t("Type a whole number or link, or pick an icon below.", "اكتب رقمًا أو رابطًا كاملاً، أو اختر أيقونة بالأسفل.")}</p>
+        {refused && (
+          <p role="alert" className="text-center text-sm text-destructive">{zeros ? t("Check this number.", "راجع هذا الرقم.") : problem ? t(...PROBLEMS[problem]) : t("Type a whole number or link, or pick an icon below.", "اكتب رقمًا أو رابطًا كاملاً، أو اختر أيقونة بالأسفل.")}</p>
         )}
         {!text && canPaste && (
           <Button type="button" variant="secondary" size="touch-lg" className="w-full font-semibold" onClick={() => void paste()}>
