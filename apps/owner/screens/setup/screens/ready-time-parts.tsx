@@ -78,7 +78,7 @@ export function Question({ t, name, title, note, chips, chipText, settings, off 
 
 export function LimitsSheet({ t, locale, open, settings, onClose }: { t: ReadyCopy; locale: Lang; open: boolean; settings: ReadySettings; onClose: () => void }) {
   const words = ringCopy[locale];
-  const field = (name: "table" | "gap", title: string, help: string, unit: string, invalid: string) => {
+  const field = (name: "table" | "gap", title: string, help: string, unit: (n: number) => string, invalid: string) => {
     const typed = settings.typed[name];
     const wrong = typed !== undefined && typedValue(name, typed) === null;
     return (
@@ -88,7 +88,7 @@ export function LimitsSheet({ t, locale, open, settings, onClose }: { t: ReadyCo
         <div className="flex items-center gap-2">
           <Input id={`setup-limit-${name}`} inputMode="numeric" autoComplete="off" dir="ltr" aria-invalid={wrong || undefined} className="h-11 w-24 text-base tabular-nums"
             value={typed ?? String(settings.values?.[name] ?? "")} onChange={(event) => settings.type(name, plainDigits(event.target.value))} />
-          <span className="text-muted-foreground">{unit}</span>
+          <span className="text-muted-foreground">{unit(Number(typed ?? settings.values?.[name]))}</span>
         </div>
         {wrong && <p role="alert" className="text-destructive">{invalid}</p>}
       </div>
@@ -99,7 +99,7 @@ export function LimitsSheet({ t, locale, open, settings, onClose }: { t: ReadyCo
   return (
     <SetupSheet open={open} locale={locale} title={t.limits} onClose={leave}>
       <form className="grid gap-4" noValidate onSubmit={(event) => { event.preventDefault(); leave(); }}>
-        {field("table", words.tableWaitingTitle, words.tableWaitingHelp, words.tableWaitingUnit, words.tableWaitingInvalid)}
+        {field("table", words.tableWaitingTitle, words.tableWaitingHelp, () => words.tableWaitingUnit, words.tableWaitingInvalid)}
         {field("gap", words.phoneGapTitle, words.phoneGapHelp, words.phoneGapUnit, words.phoneGapInvalid)}
         <Button type="submit" size="touch-lg" className="w-full text-base font-semibold">{t.done}</Button>
       </form>
