@@ -321,6 +321,38 @@ test("J6b a send that fails puts the order back in New with why, and Try again s
   }
 });
 
+test("J6b a confirm whose reply is lost settles by itself, with no online event", async ({ browser, request }) => {
+  test.slow();
+  pushed = 0;
+  const { cafe, sink, context, page, sent } = await counter(browser, request);
+  try {
+    await order(page, cafe, sink, "8", "Karim");
+    await seeOrders(page);
+    // the request reaches the Worker and only its reply is lost; the check goes to the same address, so it is lost too
+    let cut = true;
+    await page.route(/\/counter\/orders\/[0-9a-f-]{36}$/, async (route) => {
+      if (!cut) return route.fallback();
+      await route.fetch();
+      await route.abort("internetdisconnected");
+    });
+    await press(page, "confirm-order");
+    await tabNamed(page, "Making 1").click();
+    await expect(page.getByTestId("send-failed")).toContainText("Checking this order", { timeout: 10_000 });
+    await tabNamed(page, "New 1").click();
+    await shot(page, SPEC, "02-reply-lost");
+    // the connection works again, and nothing tells the phone
+    cut = false;
+    await expect(tabNamed(page, "Making 1")).toBeVisible({ timeout: 40_000 });
+    await expect(tabNamed(page, "New 0")).toBeVisible();
+    await expect(page.getByTestId("send-failed")).toHaveCount(0);
+    expect(sent.length).toBe(1);
+    await shot(page, SPEC, "02-reply-lost-settled");
+  } finally {
+    await context.close().catch(() => {});
+    await sink.close();
+  }
+});
+
 test("J6b a new order while a number is being typed joins the list and changes nothing on screen", async ({ browser, request }) => {
   test.slow();
   pushed = 0;

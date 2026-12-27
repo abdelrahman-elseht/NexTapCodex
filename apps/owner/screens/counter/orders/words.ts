@@ -68,6 +68,7 @@ export const newCame = (n: number, ar: boolean) => !ar ? `${enCount(n, "new orde
 export function problemText(problem: SendProblem, ar: boolean): string {
   const texts: Record<SendProblem, [string, string]> = {
     unsure: ["Connection lost. Checking this order.", "انقطع الاتصال. جارٍ التحقق من هذا الطلب."],
+    lost: ["Connection lost. Press Try again.", "انقطع الاتصال. اضغط «حاول مرة أخرى»."],
     signed_out: ["Your sign-in ended, so the order is not answered yet.", "انتهى تسجيل دخولك، فلم يتم الرد على الطلب بعد."],
     gone: ["This order can no longer be answered.", "لم يعد من الممكن الرد على هذا الطلب."],
     failed: ["Not saved, so the order is not answered yet.", "لم يُحفظ، فلم يتم الرد على الطلب بعد."],

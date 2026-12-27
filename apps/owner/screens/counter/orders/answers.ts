@@ -48,7 +48,13 @@ export const answers = createHolder<AnswerPayload, ConfirmReply>({
   sent,
 });
 
+/** A check that got no answer is asked again after these waits, for that one order: at most this many more requests for
+ *  each lost reply. Then only an event below or Try again. */
+export const RECHECK_MS = [5_000, 30_000, 120_000];
+
 const asking = new Set<Failed<AnswerPayload>>();
+const waiting = new Set<Failed<AnswerPayload>>();
+const rechecked = new WeakMap<Failed<AnswerPayload>, number>();
 
 /** Settles an answer that got no reply by what the Worker says of its order. */
 function settle(item: Failed<AnswerPayload>, now: OrderNow): void {
@@ -66,14 +72,32 @@ function settle(item: Failed<AnswerPayload>, now: OrderNow): void {
     ...(now.cancelledBy === "staff" ? { staffCancelled: true } : {}) } } });
 }
 
-/** Asks about each answer that got no reply. Run when there is reason to think the connection is back (the phone says so, the
- *  app is looked at, an order arrives), never on a timer. */
+function ask(item: Failed<AnswerPayload>): void {
+  asking.add(item);
+  void checkCalls(item.payload.base).check!(item.id).then((now) => { if (now) settle(item, now); }, () => undefined)
+    .finally(() => { asking.delete(item); askLater(item); });
+}
+
+/** A reply can be lost without the phone ever saying it went offline, so an answer still unsure is asked about again by
+ *  itself, a few times. Then the row stops saying that it is being checked. */
+function askLater(item: Failed<AnswerPayload>): void {
+  if (item.problem !== "unsure" || waiting.has(item) || !answers.get().failed.includes(item)) return;
+  const done = rechecked.get(item) ?? 0;
+  if (done === RECHECK_MS.length) { answers.settle(item, { ok: false, problem: "lost" }); return; }
+  waiting.add(item);
+  setTimeout(() => {
+    waiting.delete(item);
+    // hidden: nothing is sent and the turn is kept, as looking at the app again asks at once
+    if (asking.has(item) || !answers.get().failed.includes(item) || globalThis.document?.visibilityState === "hidden") return;
+    rechecked.set(item, done + 1);
+    ask(item);
+  }, RECHECK_MS[done]);
+}
+
+/** Asks about each answer that got no reply: as it is listed, and when there is reason to think the connection is back (the
+ *  phone says so, the app is looked at, an order arrives). */
 export function checkUnsure(): void {
-  for (const item of answers.get().failed) {
-    if (item.problem !== "unsure" || asking.has(item)) continue;
-    asking.add(item);
-    void checkCalls(item.payload.base).check!(item.id).then((now) => { if (now) settle(item, now); }, () => undefined).finally(() => asking.delete(item));
-  }
+  for (const item of answers.get().failed) if ((item.problem === "unsure" || item.problem === "lost") && !asking.has(item)) ask(item);
 }
 
 /** Confirm or Ignore, held for Undo. False when this order's answer is already on its way. */

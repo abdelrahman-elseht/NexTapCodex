@@ -6,8 +6,8 @@
 export const HOLD_MS = 5000;
 export type HoldAction = "done" | "ignore";
 /** Why an answer is not known to be taken: no reply came (the server may or may not have it, so it is asked), the sign-in
- *  ended, the order is gone, or anything else. */
-export type SendProblem = "unsure" | "signed_out" | "gone" | "failed";
+ *  ended, the order is gone, or anything else. `lost`: no reply, and the asking has stopped. */
+export type SendProblem = "unsure" | "lost" | "signed_out" | "gone" | "failed";
 export type Held<P> = { id: string; action: HoldAction; payload: P };
 export type Failed<P> = Held<P> & { problem: SendProblem };
 export type SendResult<R> = { ok: true; reply: R } | { ok: false; problem: SendProblem };

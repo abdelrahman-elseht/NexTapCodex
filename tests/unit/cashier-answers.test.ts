@@ -3,7 +3,7 @@
 // screen with a signed-in cashier says so on every write.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { showingCashier } from "../../apps/owner/screens/counter/counter-api";
-import { answerOrder, answers, checkUnsure } from "../../apps/owner/screens/counter/orders/answers";
+import { answerOrder, answers, checkUnsure, RECHECK_MS } from "../../apps/owner/screens/counter/orders/answers";
 import { HOLD_MS, type HoldAction } from "../../apps/owner/screens/counter/orders/held-answer";
 import { noticeText, serious } from "../../apps/owner/screens/counter/orders/notice-text";
 import { sessionState } from "../../apps/owner/screens/counter/orders/session";
@@ -51,12 +51,59 @@ describe("an answer that got no reply", () => {
     expect(noticeText(notice(id)!, false)).toBe("Table 4 · Already confirmed by Sara.");
   });
 
-  it("stays unsure while nothing answers, is asked about only when told to, and then says it was not saved", async () => {
+  it("is settled by itself once the server answers again, with no online event and only reads", async () => {
     server = () => "lost";
     const id = await press("done");
-    expect(failed(id)?.problem).toBe("unsure");
+    server = () => order("confirmed", { by: "Sara" });
+    await vi.advanceTimersByTimeAsync(RECHECK_MS[0]!);
+    expect(seen.map((one) => one.action)).toEqual(["done", "check", "check"]);
+    expect(failed(id)).toBeUndefined();
+    expect(marks(id)?.state).toBe("done");
     await vi.advanceTimersByTimeAsync(10 * 60_000);
-    expect(seen.map((one) => one.action)).toEqual(["done", "check"]);
+    expect(seen).toHaveLength(3);
+  });
+
+  it("is asked about at most three more times, spaced out, then stops and says to try again", async () => {
+    server = () => "lost";
+    const id = await press("done");
+    expect(seen).toHaveLength(2);
+    for (const [index, wait] of RECHECK_MS.entries()) {
+      await vi.advanceTimersByTimeAsync(wait - 100);
+      expect(seen).toHaveLength(2 + index);
+      expect(failed(id)?.problem).toBe("unsure");
+      await vi.advanceTimersByTimeAsync(100);
+      expect(seen).toHaveLength(3 + index);
+    }
+    expect(failed(id)?.problem).toBe("lost");
+    await vi.advanceTimersByTimeAsync(60 * 60_000);
+    expect(seen.map((one) => one.action)).toEqual(["done", "check", "check", "check", "check"]);
+    // the app looked at again still asks, once, and Try again is still there to send
+    await askAgain();
+    await vi.advanceTimersByTimeAsync(60 * 60_000);
+    expect(seen).toHaveLength(6);
+    server = () => ({ body: { already: { by: "Sara", guestCancelled: false } } });
+    answers.retry(id);
+    await vi.advanceTimersByTimeAsync(10);
+    expect(failed(id)).toBeUndefined();
+    expect(marks(id)?.state).toBe("done");
+  });
+
+  it("keeps its turns while the app is hidden, sending nothing", async () => {
+    server = () => "lost";
+    const id = await press("done");
+    vi.stubGlobal("document", { visibilityState: "hidden" });
+    await vi.advanceTimersByTimeAsync(10 * 60_000);
+    expect(seen).toHaveLength(2);
+    expect(failed(id)?.problem).toBe("unsure");
+    vi.stubGlobal("document", { visibilityState: "visible" });
+    server = () => order("confirmed", { by: "Sara" });
+    await askAgain();
+    expect(failed(id)).toBeUndefined();
+  });
+
+  it("says it was not saved once the server says the order still waits", async () => {
+    server = () => "lost";
+    const id = await press("done");
     server = () => order("waiting");
     await askAgain();
     expect(failed(id)?.problem).toBe("failed");
