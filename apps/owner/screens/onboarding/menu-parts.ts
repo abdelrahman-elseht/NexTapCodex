@@ -1,6 +1,6 @@
 // Owns joining menu readings made of different photos, for the new setup (use-photo-intake.ts `manual`): a photo added
 // later is read by itself, so only it is paid for. The importer's columns are fixed (onboarding/import-rows.ts), so two
-// readings' rows join as they are; a row printed on both is kept once. Add-ons stay with the pages they were read with.
+// readings' rows join as they are. Add-ons stay with the pages they were read with.
 import type { MenuReading } from "./api";
 
 type AddOn = NonNullable<MenuReading["addOns"]>[number];
@@ -14,33 +14,17 @@ export function joinAddOns<T extends AddOn>(earlier: readonly T[], later: readon
 /** One reading and the photos it was made of, in the order they were sent (`reading.images` is in the same order). */
 export type MenuPart = { ids: string[]; reading: MenuReading };
 
-/** CSV records, a quoted cell's own line breaks kept inside its record. */
-function records(csv: string): string[] {
-  const out: string[] = [""];
-  let quoted = false;
-  for (const char of csv) {
-    if (char === '"') quoted = !quoted;
-    if (char === "\n" && !quoted) out.push("");
-    else out[out.length - 1] += char;
-  }
-  return out.filter((record, index) => index === 0 || record !== "");
-}
-
-const fold = (text: string | undefined) => (text ?? "").trim().toLocaleLowerCase();
-const rowKey = (row: MenuReading["rows"][number]) => [row.values["name EN"], row.values["name AR"], row.values.section, row.values.price].map(fold).join("|");
-
-/** Two readings as one, `later` after `earlier`. */
+/** Two readings as one, `later` after `earlier`. A dish both hold is made one where the menu takes the rows in
+ *  (setup/screens/menu-repeats.ts), so nothing either printed is dropped here. */
 export function mergeMenu(earlier: MenuReading, later: MenuReading): MenuReading {
-  const seen = new Set(earlier.rows.map(rowKey));
-  const fresh = later.rows.map((row) => !seen.has(rowKey(row)));
-  const [head, ...first] = records(earlier.csv);
-  const added = records(later.csv).slice(1).filter((_, index) => fresh[index] !== false);
+  const lines = (csv: string) => csv.replace(/\n+$/, "");
   return {
     ...later,
-    rows: [...earlier.rows, ...later.rows.filter((_, index) => fresh[index])],
+    rows: [...earlier.rows, ...later.rows],
     addOns: joinAddOns(earlier.addOns ?? [], later.addOns ?? []),
     images: [...earlier.images, ...later.images],
-    csv: [head, ...first, ...added].join("\n"),
+    // the heading line once; a quoted cell's own line breaks stay where they are
+    csv: [lines(earlier.csv), ...lines(later.csv).split("\n").slice(1)].join("\n"),
   };
 }
 
