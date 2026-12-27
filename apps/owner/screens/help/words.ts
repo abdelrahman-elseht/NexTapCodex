@@ -8,11 +8,11 @@ const en = {
   wrong: "What can go wrong", tip: "Tip: ", video: "Watch video", devices: "On your phone or computer", loading: "Loading",
 };
 const ar: typeof en = {
-  title: "محتاج مساعدة في إيه؟", search: "دوّر في المساعدة", clear: "امسح البحث", want: "عايز...", allJobs: "شوف كل الحاجات",
-  allScreens: "شوف كل الشاشات", jobsTitle: "كل الحاجات", screensTitle: "كل الشاشات", questions: "أسئلة بتتكرر",
-  questionsAbout: "أسئلة عن {q}", none: "ملقيناش حاجة", gone: "صفحة المساعدة دي مش في باقتك، أو اتنقلت.", contact: contactName.ar, back: "رجوع", next: "اللي بعدها",
-  previous: "اللي قبلها", stepOf: "خطوة {n} من {total}", show: "ورّيني في التطبيق", onCounter: "جرّبها على موبايل الكاشير: دوس «مساعدة» هناك.", counterTitle: "مساعدة", pictures: "شوف الخطوات بالصور",
-  wrong: "خلي بالك", tip: "نصيحة: ", video: "شاهد الفيديو", devices: "على موبايلك أو جهازك", loading: "جارٍ التحميل",
+  title: "كيف يمكننا مساعدتك؟", search: "ابحث في المساعدة", clear: "امسح البحث", want: "أريد أن...", allJobs: "كل المهام",
+  allScreens: "كل الشاشات", jobsTitle: "كل المهام", screensTitle: "كل الشاشات", questions: "أسئلة شائعة",
+  questionsAbout: "أسئلة عن {q}", none: "لا توجد نتائج", gone: "صفحة المساعدة هذه ليست في باقتك، أو نُقلت.", contact: contactName.ar, back: "رجوع", next: "الخطوة التالية",
+  previous: "السابقة", stepOf: "خطوة {n} من {total}", show: "أرني في التطبيق", onCounter: "جرّبها على هاتف الكاشير: اضغط «مساعدة» هناك.", counterTitle: "مساعدة", pictures: "شاهد الخطوات بالصور",
+  wrong: "انتبه", tip: "نصيحة: ", video: "شاهد الفيديو", devices: "على هاتفك أو جهازك", loading: "جارٍ التحميل",
 };
 export const helpWords = { en, ar };
 

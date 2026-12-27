@@ -1,5 +1,6 @@
 // Owns the cashier screen's requests to the Worker's cashier routes (routes/owner-counter.ts). Plain fetch keeps this
 // part small, and keeps error details (the card on too_soon, the time on pin_locked) that the shared owner client drops.
+import { clearDevice, noteDeviceSignedIn } from "../../sign-out/device-data";
 export type CardView = { last3: string; firstName: string | null; stamps: number; stampsNeeded: number; rewardsReady: number;
   rewardsRedeemed: number; nextStampAt: string | null; lastStampEventId: string | null };
 export type Program = { enabled: boolean; stampsNeeded: number; rewardEn: string; rewardAr: string; cooldownMinutes: number; cashierDailyCap: number; undoMinutes: number;
@@ -14,16 +15,19 @@ export type CounterState = { program: Program; label: string | null; pageTitle: 
 export type Lock = { locked: false } | { locked: true; otherAccount: true } | { locked: true; otherAccount?: undefined; businessId: string; pageId: string; label: string | null };
 export type Answer<T> = { ok: true; data: T } | { ok: false; status: number; error: string; body: Record<string, unknown> };
 
-export async function counterCall<T>(path: string, body?: unknown, method = "POST"): Promise<Answer<T>> {
+/** `keepalive` lets a request started as the page is hidden or closed still arrive (a held Confirm or Ignore). */
+export async function counterCall<T>(path: string, body?: unknown, method = "POST", keepalive = false): Promise<Answer<T>> {
   let response: Response;
   try {
     response = await fetch(path, { method: body === undefined ? "GET" : method, credentials: "same-origin",
-      headers: body === undefined ? {} : { "content-type": "application/json" }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
+      headers: body === undefined ? {} : { "content-type": "application/json" }, ...(body === undefined ? {} : { body: JSON.stringify(body) }), ...(keepalive ? { keepalive: true } : {}) });
   } catch {
     return { ok: false, status: 0, error: "offline", body: {} };
   }
   const data = await response.json().catch(() => ({})) as Record<string, unknown>;
-  if (response.ok) return { ok: true, data: data as T };
+  if (response.ok) { noteDeviceSignedIn(); return { ok: true, data: data as T }; }
+  // the cashier screen runs on the owner's sign-in: once that is gone, so is the guests' data here
+  if (response.status === 401 && data.error === "unauthorized") void clearDevice(data.signedOut === true ? "all" : "guests");
   return { ok: false, status: response.status, error: typeof data.error === "string" ? data.error : "request_failed", body: data };
 }
 

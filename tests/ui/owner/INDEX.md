@@ -9,17 +9,28 @@ It excludes Worker route/domain acceptance, shared runtime tests, and cross-role
 - `counter-ring-host.test.tsx`: counter mode screens (paused bar after reopening, full-screen ring with one button, order list after silencing, Arabic words).
 - `feature-gate.test.tsx`: every plan feature locked below its tier and open from it, the same tiers as the Worker, and what FeatureGate shows while loading, locked and open (menu and loyalty screens).
 - `tier-test-fixes.test.tsx`: fixes from the Dec 15 tier test pass (staff phone setup lock, pager screen while the plan loads and on tier 2, the phone Edit button, room under the quick-actions button).
-- `test-pass-fixes.test.tsx`: fixes from the Dec 12 phone test pass (update bar at the bottom, Schedules editor closed on open, plain labels for roles, media, errors, page access and invite results, the action menu listing every menu page, and analytics numbers).
+- `table-count-tier.test.tsx`: the number of tables opens at tier 3 with the pager (card, help topic); waiter sections stay tier 4.
+- `pager-phones.test.tsx`: the connected phones screen's words (tables as people say them, which phone rings, the stop-orders line).
+- `test-pass-fixes.test.tsx`: fixes from the Dec 12 phone test pass (update bar at the bottom, Schedules editor closed on open, plain labels for roles, media, errors, page access and invite results, and the action menu listing every menu page).
+- `presses.test.tsx`: "Page presses" (what people pressed on the page): names, zeros, removed buttons and items, the words that say a press is not a sale, Show all, the plan lock, and where the entry stands (a part of Sales, or the menu for those who cannot reach Sales).
 - `quick-actions-typing.test.ts`: the floating + button hides while a text field, text area or select has focus and returns on blur.
 - `order-text.test.tsx`: long item names wrap whole on the staff order card; a scanned line not on the menu says so (English and Arabic).
 - `quick-actions.test.ts`: the + quick actions follow the screen (own entries per screen, none for the screen itself, pager screens hidden off in-store pages, every pressed control marked on a screen) and the Media library names each photo by the spot it was cropped for.
-- `update-editor.test.tsx`: the announcement editor's "Does this change today's hours?" in both languages and the special date today already has.
 - `order-types-times.test.tsx`: the "Order types and times" window in both languages and the notice before the Publish that starts ordering times.
 - `order-stops.test.tsx`: the Stop orders sheet (nothing chosen for what stops unless the page has one type), the cashier phone's two requests, and where the card is.
 - `schedule-time.test.ts`: schedule date pickers in the page's time zone (Cairo winter and summer, a clock-change day, bad input).
 - `category-photo.test.tsx`: the category chip photo field (picker on each category, EN and AR copy, product-photo library with one crop, remove, save payload).
 - `owner-api.test.ts`: owner API fences, including the business revision for people changes and the one retry after `stale_revision`.
-- `loyalty-settings.test.ts`: Loyalty stamps screen input rules (leading zeros, Arabic digits, number ranges, 4 to 6 digit PINs).
+- `editor-number-boxes.test.tsx`: order charges, checkout offers and card price boxes typed key by key and pasted.
+- `order-page-whole.test.tsx`: a very big order cut short by its notification is read in full once from order history; a whole order asks for nothing; the "more items" line stays when that read cannot be made.
+- `unrung-window.test.tsx`: when the window about an order that rang no phone opens: saved values on screen do not hold it, typing that is not saved does, until the save.
+- `list-cards.test.ts`: how a list screen saves its cards: a new card once complete, move, remove, Undo, a save sent again.
+- `editor-done.test.tsx`: Done in the page editor windows (invalid box, waiting for the save, failure and retry, a late answer).
+- `news-screen.test.tsx`: who may give "Today's news" an end, and who is offered Publish.
+- `news-send.test.tsx`: "Today's news" when a save gets no answer (message, "Try again"), and what it says comes back.
+- `leave-guard.test.ts`: when leaving unsaved typing asks first.
+- `signed-out.test.ts`: signed out with a page open: nothing is sent, when the page is kept, back and forward.
+- `loyalty-settings.test.ts`: Loyalty stamps screen input rules (leading zeros, Arabic digits, number ranges, 4 to 6 digit PINs) and what one press on a card changes.
 - `help-features.test.ts`: what How to use reads for a business (no cart hides orders and stamps; stamps off and no delivery read from settings; a failed read shows the topic).
 - `option-default-removed.test.tsx`: the catalog option editor offers no default choice control (English and Arabic) and keeps selection, Required and the multi-choice limit.
 - `onboarding-autosave.test.ts`: the setup wizard's low-cost auto-save with fake timers: the 2 s debounce sends one request for several edits, an unchanged value sends nothing, the progress body carries only what changed, a step change flushes, a hidden tab and `pagehide` flush with keepalive (under 64 KB), and a 409 reloads instead of overwriting.
@@ -36,4 +47,5 @@ It excludes Worker route/domain acceptance, shared runtime tests, and cross-role
 - `live-editor-save-queue.test.ts`: the live editor on a slow connection: Publish and a second edit wait for the running save and use the revision it returns; Publish stops when the last save failed.
 - `schedule-publish-words.test.tsx`: what Planned changes says after Publish schedule (runs now, later start, page never published), and the state lessons read.
 - `menu-contact.test.tsx`: the link at the bottom of the side menu: Contact NexTap with Help's WhatsApp chat in the owner app (English and Arabic), the email link where an app passes none (the staff app).
-- `loyalty-notice.test.tsx`: where the Loyalty screen puts what an action answered, what Save program says (page waits for Publish, or works now), and the question before turning off the only manager.
+- `loyalty-notice.test.tsx`: what the Loyalty screen answers to a press (Saved with Undo, delete), what a saved rule says (page waits for Publish, or works now), and the question before turning off the only manager.
+- `staff-place-list.test.tsx`: the staff phone list's search and type buttons, in both languages.

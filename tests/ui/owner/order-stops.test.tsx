@@ -14,7 +14,7 @@ vi.mock("@/apps/shared/components/ui/sheet", () => ({ Sheet: () => null, SheetCo
   SheetTitle: (props: { children: unknown }) => createElement("h2", null, props.children as string) }));
 
 const form = (locale: "en" | "ar", types: OrderStopType[]) => renderToStaticMarkup(createElement(StopForm,
-  { locale, types, booking: false, busy: false, error: "", onStop: () => undefined, onClose: () => undefined }));
+  { locale, types, timezone: "Africa/Cairo", booking: false, busy: false, error: "", onStop: () => undefined, onClose: () => undefined }));
 const chosen = (html: string) => [...html.matchAll(/<input[^>]*checked=""[^>]*>/g)].map((match) => /value="([^"]+)"/.exec(match[0])![1]);
 const submit = (html: string) => /<button[^>]*type="submit"[^>]*>(.*?)<\/button>/.exec(html)!;
 
@@ -24,16 +24,16 @@ describe("the Stop orders sheet", () => {
     expect(chosen(html)).toEqual(["30_minutes"]);
     expect(submit(html)[0]).toContain('disabled=""');
     expect(submit(html)[1]).toBe("Choose what to stop");
-    for (const label of ["What stops?", "All orders", "On-site", "Delivery", "Until when?", "30 minutes", "Rest of today", "Until I turn it on"]) expect(html).toContain(label);
+    for (const label of ["What stops?", "All orders", "On-site", "Delivery", "Until when?", "30 minutes", "Rest of today (until 4 AM Cairo time)", "Until I turn it on"]) expect(html).toContain(label);
     expect(html).not.toContain("Pickup");
     const arabic = form("ar", ["dine_in", "delivery", "pickup"]);
-    for (const label of ["إيه اللي هيقف؟", "كل الطلبات", "الطلب داخل المكان", "التوصيل", "الاستلام", "لحد إمتى؟", "30 دقيقة", "باقي النهارده", "لحد ما أشغّلها"]) expect(arabic).toContain(label);
+    for (const label of ["ما الذي تريد إيقافه؟", "كل الطلبات", "الطلب داخل المكان", "التوصيل", "الاستلام", "حتى متى؟", "30 دقيقة", "بقية اليوم (حتى الساعة 4 ص بتوقيت القاهرة)", "حتى أشغّلها"]) expect(arabic).toContain(label);
   });
 
   it("asks nothing about the type when the page offers one, and the button names it", () => {
     const html = form("ar", ["delivery"]);
     expect(html).not.toContain('name="stop-type"');
-    expect(submit(html)[1]).toBe("وقف التوصيل");
+    expect(submit(html)[1]).toBe("إيقاف التوصيل");
     expect(submit(html)[0]).not.toContain('disabled=""');
   });
 });
@@ -70,18 +70,24 @@ describe("the cashier phone's requests", () => {
 
 describe("where Stop orders is", () => {
   const read = (path: string) => readFileSync(`apps/owner/${path}`, "utf8");
-  it("is first on Home for in-store pages, on Pager devices, and on a signed-in cashier's screen", () => {
+  it("is near the top of Home for in-store pages, on Pager devices, and on a signed-in cashier's screen", () => {
     const overview = read("screens/overview.tsx");
-    expect(overview.indexOf("{runsPager && <div")).toBeLessThan(overview.indexOf("<OnboardingHome "));
+    // docs/specs/ui-refactor/HOME_SCREEN.md: the switches follow today's card and come before the setup card and the tiles.
+    expect(overview.indexOf("<OrderStopsCard ")).toBeGreaterThan(overview.indexOf("<HomeToday "));
+    expect(overview.indexOf("<OrderStopsCard ")).toBeLessThan(overview.indexOf("<OnboardingHome "));
     expect(read("screens/pager-devices.tsx")).toContain("<OrderStopsCard ");
-    const cashier = read("screens/counter/cashier-app.tsx");
-    expect(cashier.indexOf("<OrderStopsCard ")).toBeGreaterThan(cashier.indexOf("function StampPanel("));
+    // the cashier phone: only once someone signed in, on More, with a line on Orders while something is stopped
+    expect(read("screens/counter/cashier-app.tsx")).toContain("const work = ready && state!.signedIn");
+    expect(read("screens/counter/cashier-work.tsx")).toContain("<MorePage ");
+    expect(read("screens/counter/more-page.tsx")).toContain("<OrderStopsCard ");
+    expect(read("screens/counter/cashier-work.tsx")).toContain("<StatusLines ");
+    expect(read("screens/counter/status-lines.tsx")).toContain('testId="orders-stopped"');
   });
 
   it("is in How to use, in both languages, for pages that take orders", () => {
     const shown = (store: boolean) => visibleDocs(helpDocs, { plan: null, store, role: "owner", loyaltyOn: null, delivery: null });
     const topic = shown(true).find((doc) => doc.id === "stop-orders")!;
-    expect(topic.title).toEqual({ en: "Stop orders for a while", ar: "وقف الطلبات شوية" });
+    expect(topic.title).toEqual({ en: "Stop orders for a while", ar: "إيقاف الطلبات مؤقتًا" });
     for (const step of topic.steps) expect(step.title.ar).toMatch(/[\u0600-\u06FF]/);
     expect(shown(false).map((doc) => doc.id)).not.toContain("stop-orders");
   });

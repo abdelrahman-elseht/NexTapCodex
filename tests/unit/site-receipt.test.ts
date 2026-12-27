@@ -23,7 +23,7 @@ const tapConfirm = (parts: Record<string, unknown> = {}, heard: string[] = []) =
     JSON, Object, String, Number, Math, crypto, localStorage: { getItem: () => null, setItem: () => undefined }, setTimeout: (run: () => void, ms: number) => timers.push([run, ms]),
     summaryEl: { addEventListener: (_type: string, hear: typeof tap) => { tap = hear; }, querySelector: element },
     detailsEl: { querySelector: (query: string) => query === "#cart-phone" ? null : element() },
-    ITEMS: [{}], SEGMENTS: [{ id: "dine_in" }, { id: "delivery" }], mode: 0, details: { name: "", address: "", building: "", tableNumber: "" }, GUEST_KEY: "guest",
+    ITEMS: [{ options: [] }], SEGMENTS: [{ id: "dine_in" }, { id: "delivery" }], mode: 0, details: { name: "", address: "", building: "", tableNumber: "" }, GUEST_KEY: "guest",
     missingDetails: () => [], say: () => undefined, SitePagerRequest: { endpoint: () => "/api/pager/made-up" }, SITE_RAW: {}, AT_TABLE: true,
     orderBody: () => ({ sig: "s", body: { idempotencyKey: "k" } }), orderAmounts: () => ({ deals: [], totalMinor: 100 }),
     fetch: () => { heard.push("order sent"); return new Promise(() => undefined); },
@@ -56,7 +56,7 @@ describe("the id the receipt takes from the Confirm tap", () => {
     expect(t.slip.innerHTML).toContain('<b class="cf-stamp" role="status">Not sent</b>Show this to your waiter<b class="cf-total">');
     expect(t.attributes.id).toBe("k");
     // kept as not sent
-    expect(t.sentOrders).toEqual([[undefined, { idempotencyKey: "k", expectTotalMinor: 100 }]]);
+    expect(t.sentOrders).toEqual([[undefined, { idempotencyKey: "k", expectTotalMinor: 100 }, undefined, undefined]]);
     t.stamp.textContent = "Not sent"; t.stamp.nextSibling.textContent = "Show this to your waiter";
     t.staffConfirm("another order");
     expect(t.stamp.textContent).toBe("Not sent");
@@ -111,6 +111,11 @@ describe("a table order and a type that is closed or stopped", () => {
     expect(t.asked).toEqual(["/api/pager/cafe?t=1&l=ar"]);
     expect(t.said).toEqual(["", closed.message]);
     expect([t.slip.innerHTML, t.sentOrders, t.checks, t.lost()]).toEqual(["", [], [undefined], "{}"]);
+  });
+
+  it("forgets the id when nothing in the cart can be ordered, and reads nothing more", async () => {
+    const t = await tap(429, { error: "not_orderable", message: "Not sent. Latte is not available now. Remove it from your order." });
+    expect([t.said[1], t.checks, t.lost(), t.asked.length]).toEqual(["Not sent. Latte is not available now. Remove it from your order.", [], "{}", 1]);
   });
 
   it("keeps the id after the network's shared limit, and takes an order the book already has as sent", async () => {

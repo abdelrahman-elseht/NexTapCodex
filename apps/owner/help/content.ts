@@ -18,7 +18,7 @@ export const SCREEN_NAMES: Record<HelpScreen, { en: string; ar: string; short?: 
   overview: { en: "Home", ar: "الرئيسية" },
   share: { en: "Share & QR code", ar: "المشاركة ورمز QR", short: { en: "Share & QR", ar: "المشاركة وQR" } },
   loyalty: { en: "Loyalty stamps", ar: "أختام الولاء", short: { en: "Loyalty", ar: "الولاء" } },
-  pages: { en: "Pages", ar: "الصفحات" },
+  pages: { en: "Your page", ar: "صفحتك" },
   wifi: { en: "Wi-Fi setup", ar: "إعداد Wi-Fi", short: { en: "Wi-Fi", ar: "الواي فاي" } },
   orders: { en: "Orders and cashiers", ar: "الطلبات والكاشير", short: { en: "Orders", ar: "الطلبات" } },
   schedules: { en: "Planned changes", ar: "تغييرات مجدولة" },
@@ -29,12 +29,12 @@ export const SCREEN_NAMES: Record<HelpScreen, { en: string; ar: string; short?: 
 /** Where each screen's picture is taken (scripts/help-shots.mjs): the route, and the marker it starts at when the top
  *  of the screen says too little. `cashier-phone` is the Loyalty screen as tier 3 has it. */
 export const SCREEN_PICTURES: Record<HelpScreen | "cashier-phone", { route: string; from?: Anchor }> = {
-  catalog: { route: "catalog", from: "catalog.publish" },
+  catalog: { route: "catalog" },
   overview: { route: "overview" },
   share: { route: "share", from: "share.qr" },
-  loyalty: { route: "loyalty", from: "loyalty.program" },
+  loyalty: { route: "loyalty" },
   "cashier-phone": { route: "loyalty", from: "loyalty.cashiers" },
-  pages: { route: "pages", from: "pages.view" },
+  pages: { route: "pages", from: "pages.screen" },
   wifi: { route: "wifi" },
   orders: { route: "pager-devices" },
   schedules: { route: "schedules" },

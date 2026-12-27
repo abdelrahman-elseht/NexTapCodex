@@ -58,13 +58,13 @@ describe("staff API boundary", () => {
     });
   });
 
-  it("loads the local action report for the selected inclusive UTC range", async () => {
-    const report = { scope: "business-only-legacy", views: "cloudflare-web-analytics", actions: [{ utcDay: "2026-12-01", whatsapp: 2, phone: 1, directions: 0 }] } as const;
+  it("loads one page's tap report for the selected inclusive days", async () => {
+    const report = { timeZone: "Africa/Cairo", status: "available", countedThrough: null, days: [] } as const;
     const fetcher = vi.fn().mockResolvedValue(new Response(JSON.stringify({ data: report }), { status: 200 }));
     vi.stubGlobal("fetch", fetcher);
 
-    await expect(staffApi.analytics("biz/synthetic", "2026-12-01", "2026-12-07")).resolves.toEqual(report);
-    expect(String(fetcher.mock.calls[0]?.[0])).toContain("/admin/businesses/biz%2Fsynthetic/analytics?fromUtcDay=2026-12-01&throughUtcDay=2026-12-07");
+    await expect(staffApi.tapReport("biz/synthetic", "page 1", "2026-12-01", "2026-12-07")).resolves.toEqual(report);
+    expect(String(fetcher.mock.calls[0]?.[0])).toContain("/admin/businesses/biz%2Fsynthetic/pages/page%201/tracking/report?fromUtcDay=2026-12-01&throughUtcDay=2026-12-07");
   });
 
   it("binds page requests to the selected business and page IDs", async () => {

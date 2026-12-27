@@ -4,18 +4,23 @@ import { findMarked, goTo, marked, reveal, settle } from "./browser.mjs";
 
 /** The button pressed inside a lit list to bring up what the step waits for. */
 const PRESS = {
-  "loyalty.pin-input": /New PIN|رقم جديد/,
-  "loyalty.tables-input": /^(Tables|الطاولات)$/,
-  "collaborators.access": /Manage page access|إدارة صلاحيات/,
+  "collaborators.access": /@/,
   "schedules.form": /New schedule|جدول جديد|^(Edit|تحرير)$/,
   "schedules.confirm": /Cancel schedule|إلغاء الجدول/,
   "leads.confirm": /^(Delete|حذف)/,
-  "field.bundle-title": /Add offer|إضافة عرض|^(Edit|تعديل|تحرير)$/,
+  "offers.form": /^(Edit|تعديل|تحرير)$/,
   "offers.end.confirm": /End offer|إنهاء/,
-  "loyalty.fix-confirm": /^(Save|حفظ)$/,
 };
 /** A lit list whose own row button saves. */
-const PRESS_DONE = { "loyalty.staff": /Turn off|إيقاف/, "loyalty.phones": /Turn off|إيقاف/ };
+const PRESS_DONE = { "loyalty.phones": /Turn off|إيقاف/ };
+/** Screens that save by themselves show Publish only once something changed, so reading these changes something. */
+const CHANGES = {
+  "order.types": (page) => page.locator('[data-help="order.types"] button').last().click(),
+  "wifi.section": async (page) => {
+    await page.locator("#wifi-password").fill("guest-wifi-2026");
+    await page.locator("#wifi-password").press("Tab");
+  },
+};
 /** Taps that open the phone's own questions; nothing later in these lessons needs their answer. */
 const ASKS_THE_PHONE = new Set(["pager.connect", "pager.counter"]);
 const SUCCESS = ["saved", "published", "sent", "offline"];
@@ -91,13 +96,13 @@ async function input(page, anchor, where) {
 
 /** Picks in a list of choices what a later Save needs: the first two. */
 async function choose(page, anchor, where) {
-  const choices = (await findMarked(page, anchor, where)).locator('button[aria-pressed="false"], input[type="checkbox"]:not(:checked)').filter({ visible: true });
+  const choices = (await findMarked(page, anchor, where)).locator('button[aria-pressed="false"]:not([disabled]), input[type="checkbox"]:not(:checked)').filter({ visible: true });
   for (let left = 2; left > 0 && await choices.count(); left -= 1) await choices.first().click();
 }
 
 async function act(page, step, { preview, where }) {
   if (step.via?.over && await shown(page, step.via.anchor)) { await press(page, step.via.anchor, undefined, where); await settle(page); }
-  if (step.kind === "read") return;
+  if (step.kind === "read") return CHANGES[step.anchor]?.(page);
   if (step.kind === "fill") return (await input(page, step.anchor, where)).press("Tab");
   if (step.kind === "see") {
     if (step.gone) {
@@ -110,15 +115,9 @@ async function act(page, step, { preview, where }) {
     if (step.anchor.startsWith("page.")) await tapPart(page, preview, step.anchor, where);
     // Any part opens a window; closing it leaves the part's Move and Hide bar.
     else if (step.anchor === "pages.preview") await tapPart(page, preview, "page.about", where);
-    // Only a category with no products can be deleted: the last one, in the demo data.
-    else if (step.appears === "catalog.category.delete.dialog") await page.locator('[data-help="catalog.category"]').last().getByRole("button", { name: /^(Delete|حذف)$/ }).click();
-    // A style other than the one the page has: its preview brings up the Use button.
-    else if (step.anchor === "template.choices") await page.locator('[data-help="template.choices"] button[data-template][aria-pressed="false"]').first().click();
-    // Save asks first, and only once the count differs from the card's.
-    else if (step.appears === "loyalty.fix-confirm") {
-      await (await findMarked(page, step.anchor, where)).getByRole("button").first().click();
-      await press(page, step.anchor, PRESS[step.appears], where);
-    } else if (step.anchor === "schedules.kind") {
+    // "Use this style" brings up the question that chooses it.
+    else if (step.anchor === "template.choices") await page.locator('[data-help="template.choices"]').getByRole("button", { name: /^(Use this style|استخدم هذا الشكل)$/ }).click();
+    else if (step.anchor === "schedules.kind") {
       await press(page, step.anchor, undefined, where);
       await page.getByRole("menuitem", { name: /^(Offer|عرض)$/ }).click();
     }
@@ -128,8 +127,13 @@ async function act(page, step, { preview, where }) {
     return;
   }
   if (step.kind === "tap") {
-    if (step.anchor === "offers.products" || step.anchor === "schedules.offer") return choose(page, step.anchor, where);
-    if (step.next && step.anchor !== "pages.view.customer") return;
+    if (step.anchor === "offers.products" || step.anchor === "schedules.offer" || step.anchor === "collaborators.access") return choose(page, step.anchor, where);
+    // The offer sheet's Save works only once a kind of offer is chosen: pick percent off and give it a number.
+    if (step.anchor === "catalog.offer") {
+      await page.locator('[data-help="catalog.offer"]').getByRole("radio").nth(1).click();
+      return page.locator('[data-help="catalog.offer.amount"]').fill("20");
+    }
+    if (step.next && step.anchor !== "part.see") return;
     return press(page, step.on ?? step.anchor, undefined, where);
   }
   // The preview's own bar (move a part) is not in the app's markup.
@@ -153,7 +157,9 @@ export async function walk(shoot, page, { lesson, wanted, locale, preview }) {
     const size = onPages ? TALL : PHONE;
     if (page.viewportSize().height !== size.height) { await page.setViewportSize(size); await settle(page); }
     const ringName = step.shot?.ring ?? step.anchor;
-    // The way to the step's own control, as the lesson leads there.
+    // The way to the step's own control, as the lesson leads there: first the list on Pages its row is in.
+    const list = preview.lists[step.via?.anchor ?? ringName] ?? preview.lists[ringName];
+    if (onPages && list && !(await shown(page, ringName)) && await shown(page, list)) { await press(page, list, undefined, where); await settle(page); }
     if (ringName.startsWith("nav.")) await reveal(page, ringName, where);
     else if (step.via && !step.via.over && !ringName.startsWith("page.") && !(await shown(page, ringName))) {
       if (step.via.anchor.startsWith("page.")) await tapPart(page, preview, step.via.anchor, where);

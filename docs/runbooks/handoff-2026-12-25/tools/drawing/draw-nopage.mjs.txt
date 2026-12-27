@@ -1,0 +1,56 @@
+// NexTap staff app, S-3: a café created without its page has no button to add one. Run: node draw-nopage.mjs <out folder>
+// Needs ../loyalty/parts.mjs copied beside it as ./parts.mjs.
+import { group, icon, render, shot } from "./parts.mjs";
+
+const T = {
+  en: {
+    lang: "العربية", actions: "Actions", cafe: "Nile Corner", sub: "Active · Tier 2",
+    none: "This café has no page yet", noneWhy: "Customers have nothing to open.", add: "Add its main page",
+    sheet: "Main page for Nile Corner", type: "Business type", typeV: "Restaurant / café", name: "Page name", addr: "Page address",
+    taken: "That address is used. Choose another.", zone: "Time zone", zoneV: "Africa/Cairo", create: "Create the page", later: "Not now",
+    done: "Page created", page: "Main page", unpub: "Not published yet", open: "Open the page",
+    bp: "Branches &amp; pages", bpWhy: "Add the main page first. Branches come after it.",
+  },
+  ar: {
+    lang: "English", actions: "الإجراءات", cafe: "Nile Corner", sub: "نشط · الفئة 2",
+    none: "هذا المكان بلا صفحة بعد", noneWhy: "لا يوجد ما يفتحه العملاء.", add: "إضافة صفحته الرئيسية",
+    sheet: 'الصفحة الرئيسية لـ <bdi dir="ltr">Nile Corner</bdi>', type: "نوع النشاط", typeV: "مطعم / مقهى", name: "اسم الصفحة", addr: "عنوان الصفحة",
+    taken: "هذا العنوان مستخدم. اختر غيره.", zone: "المنطقة الزمنية", zoneV: '<bdi dir="ltr">Africa/Cairo</bdi>', create: "إنشاء الصفحة", later: "ليس الآن",
+    done: "تم إنشاء الصفحة", page: "الصفحة الرئيسية", unpub: "لم تُنشر بعد", open: "فتح الصفحة",
+    bp: "الفروع والصفحات", bpWhy: "أضف الصفحة الرئيسية أولًا، ثم الفروع.",
+  },
+};
+
+const phone = (l, body, over = "") => `<div class="phone" dir="${l === "ar" ? "rtl" : "ltr"}">
+  <div class="status"><span>9:41</span><span>▮▮▮ 82%</span></div>
+  <div class="top"><span class="flip" style="display:flex">${icon("panel-left", 19)}</span><span class="lang" style="font-weight:600">${T[l].actions}</span></div>
+  <div class="body" style="padding-top:10px"><div style="display:flex;justify-content:flex-end;font-size:14px;margin-bottom:6px">${T[l].lang}</div>${body}</div>${over}</div>`;
+
+const head = (l, title, sub) => `<div style="margin-bottom:18px"><b style="font-size:24px"><bdi>${title}</bdi></b><div style="font-size:14px;color:#666;margin-top:2px">${sub}</div></div>`;
+const none = (l) => `<div style="border-top:1px solid #e8e8e6;padding-top:18px"><b style="font-size:19px">${T[l].none}</b><div style="font-size:14px;color:#666;margin-top:4px">${T[l].noneWhy}</div></div>
+  <div class="btn main mt2">${icon("plus", 18)}${T[l].add}</div>`;
+const fields = (l) => `<label>${T[l].type}</label><div class="box" style="font-weight:400;display:flex;justify-content:space-between">${T[l].typeV}${icon("chevron-down", 18)}</div>
+  <label>${T[l].name}</label><div class="box" style="font-weight:400"><bdi>${T[l].cafe}</bdi></div>
+  <label>${T[l].addr}</label><div class="box" style="font-weight:400;border-color:#b3261e"><bdi dir="ltr">nile-corner</bdi></div>
+  <div style="color:#b3261e;font-size:13px;margin-top:4px">${T[l].taken}</div>
+  <div class="line" style="border-bottom:1px solid #e8e8e6;margin-top:6px"><span style="font-size:15px">${T[l].zone}</span><span style="font-size:14px;color:#666">${T[l].zoneV}</span></div>`;
+const made = (l) => `<div class="line" style="border-top:1px solid #e8e8e6;min-height:74px"><div><b>${T[l].page}</b><small><bdi dir="ltr">/nile-corner-zamalek</bdi> · ${T[l].unpub}</small></div></div>
+  <div class="btn main mt">${T[l].open}</div>`;
+
+const page = (l) => {
+  const a = l === "en";
+  const one = group(a ? "Option 1 (I recommend it): a button on the café's first screen" : "الاختيار 1 (المقترح): زر في أول شاشة للمكان",
+    a ? "Where you land after picking the café. It opens a short form over the screen." : "هي الشاشة التي تظهر عند اختيار المكان. الزر يفتح نموذجًا قصيرًا فوقها.", [
+      shot(a ? "1. The café's screen" : "1. شاشة المكان", phone(l, head(l, T[l].cafe, T[l].sub) + none(l))),
+      shot(a ? "2. After pressing the button" : "2. بعد الضغط على الزر", phone(l, head(l, T[l].cafe, T[l].sub) + none(l),
+        `<div class="shade"><div class="sheet"><h3>${T[l].sheet}</h3>${fields(l)}<div class="btn main mt2">${T[l].create}</div><div class="btn mt">${T[l].later}</div></div></div>`)),
+      shot(a ? "3. Page created" : "3. بعد إنشاء الصفحة", phone(l, head(l, T[l].cafe, T[l].sub) + made(l), `<div class="toast" style="bottom:26px"><div><b>${T[l].done}</b></div></div>`)),
+    ]);
+  const two = group(a ? "Option 2: the form on Branches &amp; pages" : "الاختيار 2: نموذج في «الفروع والصفحات»",
+    a ? "No button on the first screen. You open Branches &amp; pages from the menu and fill it there." : "لا زر في أول شاشة. تفتح «الفروع والصفحات» من القائمة وتملأه هناك.", [
+      shot(a ? "Branches &amp; pages" : "الفروع والصفحات", phone(l, head(l, T[l].bp, T[l].bpWhy) + fields(l) + `<div class="btn main mt2">${T[l].create}</div>`)),
+    ]);
+  return `<div class="row">${one}${two}</div>`;
+};
+
+await render([["nopage-en", "A café left with no page (NexTap staff)", page("en")], ["nopage-ar", "مكان بلا صفحة (فريق NexTap)", page("ar")]], process.argv[2]);

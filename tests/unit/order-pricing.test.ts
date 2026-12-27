@@ -16,7 +16,7 @@ const publicDir = new URL("../../workers/phase1-foundation/public/profile-assets
 const context = createContext({ URL });
 for (const file of ["profile-cart-routing.js", "site/cart-order.js", "site/catalog-data.js"]) runInContext(readFileSync(new URL(file, publicDir), "utf8"), context);
 type Choice = { id: string; label: string; price: number; soldOut: boolean };
-type Group = { label: string; choices: Choice[]; selection: string; max?: number };
+type Group = { label: string; choices: Choice[]; selection: string; max?: number; required?: boolean };
 type Mapped = { PRODUCTS: Array<{ id: string; name: string; price: number; options: Group[]; soldOut?: boolean }>; OFFERS: Array<{ cartProductId?: string; title: string; priceMinor?: number; options?: Group[]; soldOut?: boolean }> };
 const guest = context as unknown as {
   SiteCatalogData: { map(data: unknown, now: number): Mapped };
@@ -83,7 +83,8 @@ describe("server order price", () => {
         const item = items[Math.floor(next() * items.length)]!;
         const chosen = item.options.flatMap((group) => {
           const open = group.choices.filter((choice) => !choice.soldOut);
-          const count = group.selection === "multi" ? Math.floor(next() * ((group.max ?? 1) + 1)) : next() < 0.8 ? 1 : 0;
+          const picks = group.selection === "multi" ? Math.floor(next() * ((group.max ?? 1) + 1)) : next() < 0.8 ? 1 : 0;
+          const count = group.required ? Math.max(1, picks) : picks;   // the window adds nothing with a required group open
           return open.sort(() => next() - 0.5).slice(0, count).map((choice) => ({ name: group.label, value: choice.label, price: choice.price }));
         });
         return { productId: item.id, name: item.name, qty: 1 + Math.floor(next() * 4), chosen,
@@ -126,8 +127,16 @@ describe("server order price", () => {
     expect(priced.lines.map((entry) => [entry.name, entry.problem ?? entry.lineMinor])).toEqual([
       ["tea en", 4800], ["cake en", "sold_out"], ["hidden en", "gone"], ["loose en", "gone"], ["nope (guest)", "gone"], ["tea en", "gone"],
       ["latte en", "sold_out"], ["latte en", "sold_out"], ["latte en", "option"], ["waffle en", 7000]]);
+    // a choice that ran out is named apart from an item that did (the guest's refusal says which)
+    expect(priced.lines.map((entry) => entry.soldChoice).filter(Boolean)).toEqual(["Extras: Syrup", "Extras: cake en"]);
     // tea at its live offer price (24.00), waffle at its full price (its offer ended); pickup: 14% tax only
     expect(priced).toMatchObject({ subtotalMinor: 11800, taxMinor: 1652, totalMinor: 13452, currency: "EGP" });
+  });
+
+  it("marks a line sold at an offer price, a meal offer included, and not one whose offer ended", () => {
+    const line = (id: string) => ({ id, name: id, quantity: 1 });
+    const priced = priceOrder(sourceOf({ deals: [] }), [line("tea"), line("__bundle_offer_0"), line("waffle"), line("cookie")], { mode: "pickup", now: NOW, timeZone: "UTC", language: "en" })!;
+    expect(priced.lines.map((entry) => [entry.lineMinor, entry.offer ?? false])).toEqual([[2400, true], [6000, true], [3500, false], [2000, false]]);
   });
 
   it("takes option lines in either language, cut at 60 characters as the guest's request cuts them", () => {
@@ -136,6 +145,22 @@ describe("server order price", () => {
       { id: "croissant", name: "x", quantity: 1, options: ["Filling: Chocolate"] }, { id: "milk", name: "x", quantity: 1, options: ["Milk: Soy"] }],
     { mode: "pickup", now: NOW, timeZone: "UTC", language: "en" })!;
     expect(priced.lines.map((entry) => entry.lineMinor)).toEqual([6700, 8500, 2500, 4000]);
+  });
+
+  it("ends a choice the request had to cut with …, and still matches one cut at a space", () => {
+    const full = "A very long option group title that goes on and on: and an even longer choice name that passes sixty";
+    const sent = Array.from(full).slice(0, 60).join("");
+    const priced = priceOrder(sourceOf({ deals: [] }), [{ id: "long", name: "x", quantity: 1, options: [sent] }, { id: "latte", name: "x", quantity: 1, options: ["Size: Large"] }],
+      { mode: "pickup", now: NOW, timeZone: "UTC", language: "en" })!;
+    expect(priced.lines.map((entry) => entry.options)).toEqual([[`${Array.from(sent).slice(0, 59).join("").trimEnd()}…`], ["Size: Large"]]);
+    expect(Array.from(priced.lines[0]!.options![0]!).length).toBeLessThanOrEqual(60);
+    // the 60th letter is a space: the order routes trim it off what the guest sends
+    const spaced = product("spaced", 1000, { options: [g("Bread", "خبز", [v("x".repeat(52) + " y and more", "ا", 100)])] });
+    const wire = Array.from(`Bread: ${"x".repeat(52)} y and more`).slice(0, 60).join("");
+    expect(wire.endsWith(" ")).toBe(true);
+    const found = priceOrder(sourceOf({ deals: [], products: [spaced] as never, offers: [], liveOffers: null }), [{ id: "spaced", name: "x", quantity: 1, options: [wire.trim()] }],
+      { mode: "pickup", now: NOW, timeZone: "UTC", language: "en" })!;
+    expect(found.lines[0]).toMatchObject({ lineMinor: 1100, options: [`${wire.trim()}…`] });
   });
 
   it("runs the checkout offers on the café's clock, not the server's", () => {

@@ -8,11 +8,14 @@ import { walk } from "./walk.mjs";
 export async function records(root) {
   const { runnerImport } = await import("vite");
   const load = async (path) => (await runnerImport(join(root, "apps/owner/help", path), { configFile: false, root, logLevel: "error", resolve: { alias: { "@": root } } })).module;
-  const [docs, lessons, names, content, anchors, preview] = await Promise.all(
-    ["topics/docs.ts", "topics/index.ts", "pictures/names.ts", "content.ts", "anchors.ts", "tour/preview.ts"].map(load));
+  const [docs, lessons, names, content, anchors, preview, engine] = await Promise.all(
+    ["topics/docs.ts", "topics/index.ts", "pictures/names.ts", "content.ts", "anchors.ts", "tour/preview.ts", "tour/engine.ts"].map(load));
   return { docs: docs.helpDocs, lessons: lessons.topics, names, screens: content.SCREEN_PICTURES,
-    preview: { sections: anchors.PAGE_SECTIONS, panels: anchors.PREVIEW_PANELS, selector: preview.previewSelector } };
+    preview: { sections: anchors.PAGE_SECTIONS, panels: anchors.PREVIEW_PANELS, selector: preview.previewSelector, lists: engine.ROW_LIST } };
 }
+
+/** Controls whose own step saves, with no Save button after it (the stamp card's switch and rules). */
+const SAVES_AT_ONCE = /^loyalty\.(on|minimum|wait|cap|group)$/;
 
 /** For each lesson picture name, the step it is taken at. Fixed by the lessons alone, so one topic's run agrees with a full run. */
 function sources({ docs, lessons, names }) {
@@ -23,7 +26,8 @@ function sources({ docs, lessons, names }) {
     let saves = 0;
     steps.forEach((step, index) => {
       const name = names.lessonShotName(steps, index);
-      const rank = saves * 100 + index;
+      // Products and Pages show Publish only once something waits, so its picture is taken after a save.
+      const rank = ((step.anchor === "catalog.publish" || step.anchor === "pages.publish") && !saves ? 1000 : saves * 100) + index;
       if (!best.has(name) || rank < best.get(name).rank) best.set(name, { lesson: lessons[doc.lesson], index, rank });
       if (step.kind === "done") saves += 1;
     });
@@ -80,7 +84,7 @@ export function plan(found, only) {
     const steps = byLesson.get(lesson);
     if (!steps) continue;
     // Saves made on the way to its last picture change the demo data.
-    const writes = lesson.steps.slice(0, Math.max(...steps.keys())).some((step) => step.kind === "done");
+    const writes = lesson.steps.slice(0, Math.max(...steps.keys())).some((step) => step.kind === "done" || SAVES_AT_ONCE.test(step.anchor));
     jobs.push({ lesson: id, writes, names: [...steps.values()], phone: { unchosen: id === "page-style" },
       run: (shoot, page, locale) => walk(shoot, page, { lesson, wanted: steps, locale, preview }) });
   }

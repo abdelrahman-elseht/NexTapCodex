@@ -60,7 +60,9 @@ export function TemplateChoices({ locale, selected, disabled = false, onSelect }
   return <><GroupTabs locale={locale} active={group} onChange={setGroup} idPrefix="picker" /><Swatches group={group} selected={selected} idPrefix="picker" onSelect={(template) => { if (!disabled) onSelect(template); }} /></>;
 }
 
-export function OwnerPlanTemplate({ businessId, locale }: { businessId: string; locale: Locale }) {
+export function OwnerPlanTemplate({ businessId, locale, onChoice }: { businessId: string; locale: Locale;
+  /** Told when the plan's answer is in (may the owner still choose?), and after they choose. */
+  onChoice?: (canChoose: boolean, chosenNow: boolean) => void }) {
   const t = copy[locale];
   const [options, setOptions] = useState<Options | null>(null);
   const [selected, setSelected] = useState<SiteTemplate | null>(null);
@@ -82,6 +84,7 @@ export function OwnerPlanTemplate({ businessId, locale }: { businessId: string; 
     ownerBusinessRequest<Options>(businessId, "/profile-palettes", { signal: request.signal }).then((value) => { if (!request.signal.aborted) { setOptions(value); const currentTemplate = siteTemplates.find((item) => item.id === (value.brand.siteTemplateId ?? "classic")); if (currentTemplate) setGroup(currentTemplate.group); } }).catch(() => { if (!request.signal.aborted) setFailed(true); });
     return () => request.abort();
   }, [businessId, attempt]);
+  useEffect(() => { if (options) onChoice?.(Boolean(options.canChooseTemplate), chosen); }, [options?.canChooseTemplate, chosen]);
   async function choose() {
     if (!selected || !options?.canChooseTemplate || savingRef.current) return;
     savingRef.current = true; setSaving(true); setError(undefined);

@@ -47,7 +47,15 @@ test("J7 tier 2 waiter page: a pasted order code is added with its table and lin
   await shot(page, SPEC, "02-order-added");
   expect(await pasteCode(page, code), "the same code again").toBe("This order is already in your list.");
   await expect(openList.locator("[data-id]")).toHaveCount(1);
-  await card.locator('button[data-w="toggle"]').click();
+  // "To cashier" opens the window with the total, the code for the cashier, and Done
+  await card.locator('button[data-w="show"]').click();
+  const inside = page.locator("[data-w-dialog]");
+  await expect(inside).toContainText("Table 7 ·");
+  await expect(inside.locator("canvas")).toBeVisible();
+  await shot(page, SPEC, "02b-to-cashier");
+  await inside.locator('button[data-w="toggle"]').click();
+  // the Done list is folded until it is pressed
+  await page.locator('button[data-w="donelist"]').click();
   await expect(page.locator(`[data-w-list="done"] [data-id="${id}"]`)).toBeVisible();
   await expect(openList.locator("[data-id]")).toHaveCount(0);
   await shot(page, SPEC, "03-order-done");

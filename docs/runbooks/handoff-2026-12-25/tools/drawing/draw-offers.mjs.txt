@@ -1,0 +1,290 @@
+// Offers at checkout (PAGE_EDITOR_SCREEN.md, "Offers at checkout"): the approved screens (old pictures 51 to 53) drawn again
+// from the spec, and the details the spec marks "proposed" or "not drawn". Made-up content only.
+// Run beside loyalty/parts.mjs (imported as ./parts.mjs): node draw-offers.mjs <out folder>
+import { icon, render } from "./parts.mjs";
+
+const ORDER_ICONS = {"moped": "<svg viewBox=\"0 0 20 19.9996\" fill=\"none\" width=\"26\" height=\"26\"><g><path d=\"M0 0.829355V0.414677V0H5.84653V1.26842L5.6151 1.24501C5.48794 1.23184 4.24361 1.14353 2.85018 1.04791C1.45676 0.952782 0.245554 0.86448 0 0.829355Z\" fill=\"currentColor\"/><path d=\"M1.66569 2.97958C1.65741 2.78102 1.66276 2.58881 1.67738 2.55222C1.69882 2.49807 2.13487 2.4888 6.65034 2.51173L6.6747 3.75576L6.32147 3.726C6.13479 3.71007 5.09126 3.62351 2.06599 3.37255L1.68079 3.34059L1.66569 2.97958Z\" fill=\"currentColor\"/><path d=\"M9.06215 0.229314C9.18249 0.172235 9.39101 0.0990564 9.525 0.0663701C9.65898 0.0336837 9.85094 0.00538811 9.95131 0.00343669C10.0517 0.000997413 10.249 0.0234388 10.3898 0.053198C10.5306 0.083445 10.7664 0.164429 10.9135 0.233217C11.0607 0.302492 11.2965 0.475681 11.4373 0.618135C11.5781 0.761076 11.7584 1.01379 11.8392 1.1821C11.9196 1.34992 12.0073 1.62409 12.0341 1.79192C12.0663 1.9934 12.0668 2.20025 12.0346 2.40173C12.0083 2.56956 11.9157 2.8491 11.829 3.02375C11.7418 3.1984 11.5718 3.43989 11.4505 3.56137C11.3291 3.68284 11.0875 3.85262 10.9135 3.93946C10.7235 4.03361 10.4702 4.11313 10.2802 4.13753C10.1062 4.15997 9.83194 4.15997 9.67116 4.13753C9.51038 4.11508 9.23608 4.02581 9.06215 3.93946C8.88821 3.85262 8.6373 3.67162 8.50527 3.53698C8.37323 3.40233 8.20319 3.16035 8.12768 2.99936C8.05216 2.83837 7.96836 2.56956 7.94156 2.40173C7.90843 2.19293 7.90941 1.99291 7.94497 1.76752C7.97762 1.5597 8.06288 1.31382 8.1764 1.10111C8.28505 0.8967 8.45167 0.679117 8.5993 0.548859C8.73328 0.43031 8.94181 0.286881 9.06215 0.229314Z\" fill=\"currentColor\"/><path d=\"M13.5216 5.01361C13.6166 4.63113 13.7038 4.2911 13.7155 4.25743C13.7315 4.21109 13.9883 4.19645 15.81 4.19596L16.665 7.63583L16.6626 9.17258H18.3191V10.8313L17.2828 10.8557L17.5932 11.0996C17.7637 11.2338 18.057 11.4972 18.2451 11.6855C18.4331 11.8738 18.6962 12.17 18.8297 12.3441C18.9632 12.5183 19.1586 12.8037 19.2638 12.9779C19.3691 13.152 19.5191 13.4486 19.5966 13.6365C19.6745 13.8243 19.7817 14.1536 19.8353 14.3682C19.8977 14.6185 19.9449 15.0259 20 16.247L14.7625 16.2465L13.5201 18.735L7.94153 18.7345L7.12935 16.2709L0 16.2465L0.016078 15.161C0.0302071 14.2233 0.0457978 14.0389 0.130085 13.8072C0.183678 13.6599 0.284044 13.4403 0.353228 13.3194C0.422412 13.1984 0.597808 12.9788 0.742996 12.8315C0.888672 12.6842 1.13715 12.4939 1.29549 12.4095C1.45384 12.3246 1.70426 12.2202 1.8514 12.1773C2.08331 12.1095 2.48283 12.0987 7.50305 12.0997L9.14348 17.0514L12.4726 17.0758L13.4412 15.1366C14.0438 13.9297 14.4653 13.0222 14.5579 12.7339C14.6392 12.4788 14.7542 12.0509 14.8127 11.7826C14.8994 11.3874 14.9233 11.0933 14.9574 9.17258L12.8867 9.16916L10.7186 7.99685C9.52594 7.35239 8.53398 6.82063 8.51352 6.81575C8.49306 6.81038 8.1408 7.33336 6.98465 9.14819L9.59805 9.17258L10.6772 12.429C11.2706 14.2199 11.7637 15.7128 11.7734 15.7464C11.7866 15.7938 11.5917 15.8074 10.0365 15.8074L8.3961 10.8557L0 10.8313V5.02581H5.01827L5.01632 9.14819L6.45798 6.87966C7.25067 5.63221 7.92546 4.61893 7.95713 4.6282C7.98879 4.63747 9.20926 5.29022 13.3252 7.51241L14.3362 7.51289C14.8921 7.51338 15.3471 7.50314 15.3471 7.48948C15.3471 7.47582 15.2541 7.10212 14.933 5.85223L14.1413 5.8537C13.4694 5.85516 13.3496 5.84394 13.3496 5.78198C13.3496 5.74198 13.427 5.39609 13.5216 5.01361Z\" fill=\"currentColor\"/><path d=\"M1.34256 18.1228C1.30066 17.9618 1.26607 17.7589 1.26607 17.6716L1.26656 17.513H6.23611V17.6716C6.23611 17.7589 6.19762 17.9731 6.15036 18.1472C6.10261 18.3214 5.98763 18.5926 5.89409 18.7497C5.80103 18.9068 5.59299 19.16 5.43221 19.3122C5.27143 19.4644 5.00834 19.6518 4.84756 19.7279C4.68678 19.8045 4.41248 19.8967 4.23855 19.9333C4.06461 19.9694 3.84537 19.9996 3.75133 19.9996C3.65779 19.9996 3.43855 19.9694 3.26412 19.9333C3.09019 19.8967 2.81589 19.8045 2.65511 19.7284C2.49287 19.6513 2.22198 19.4562 2.0461 19.2903C1.86875 19.1225 1.6612 18.8639 1.57399 18.7029C1.48873 18.5448 1.38446 18.2838 1.34256 18.1228Z\" fill=\"currentColor\"/><path d=\"M14.7469 19.0498L15.1289 18.2814L15.5109 17.513H19.1474L19.1172 17.7691C19.1001 17.9101 19.0451 18.1463 18.9944 18.2936C18.9433 18.4409 18.8312 18.6795 18.7445 18.8234C18.6577 18.9668 18.4663 19.1947 18.3191 19.3288C18.172 19.463 17.8977 19.6464 17.7101 19.7362C17.5143 19.8303 17.2132 19.925 17.0037 19.9586C16.7342 20.0016 16.5554 20.0035 16.3216 19.965C16.1476 19.9362 15.8841 19.8669 15.7369 19.8103C15.5898 19.7537 15.3481 19.6176 15.201 19.5074C15.0538 19.3971 14.8911 19.2493 14.7469 19.0498Z\" fill=\"currentColor\"/></g></svg>", "knife": "<svg viewBox=\"0 0 13.8004 21.6\" fill=\"none\" width=\"26\" height=\"26\"><g><path d=\"M11.7364 0.0612015C9.14438 1.338 7.80038 3.1332 7.80038 5.4072C7.80038 7.5912 9.04478 9.0684 11.4004 9.7644V12C11.4004 12.1591 11.4636 12.3117 11.5761 12.4243C11.6886 12.5368 11.8412 12.6 12.0004 12.6C12.1595 12.6 12.3121 12.5368 12.4246 12.4243C12.5372 12.3117 12.6004 12.1591 12.6004 12V0.600002C12.6004 0.498136 12.5744 0.397948 12.525 0.308877C12.4756 0.219806 12.4043 0.144786 12.3179 0.0908836C12.2314 0.0369816 12.1327 0.00597318 12.031 0.000780252C11.9292 -0.00441268 11.8279 0.0163808 11.7364 0.0612015ZM9.00038 5.4072C9.00038 3.8856 9.78038 2.6304 11.4004 1.6176V8.5056C9.76358 7.9332 9.00038 6.9204 9.00038 5.4072Z\" fill-rule=\"evenodd\" clip-rule=\"evenodd\" fill=\"currentColor\"/><path d=\"M10.2004 13.8V19.8C10.2004 20.2774 10.39 20.7352 10.7276 21.0728C11.0652 21.4104 11.523 21.6 12.0004 21.6C12.4778 21.6 12.9356 21.4104 13.2732 21.0728C13.6107 20.7352 13.8004 20.2774 13.8004 19.8V13.8C13.8004 13.3226 13.6107 12.8648 13.2732 12.5272C12.9356 12.1896 12.4778 12 12.0004 12C11.523 12 11.0652 12.1896 10.7276 12.5272C10.39 12.8648 10.2004 13.3226 10.2004 13.8ZM12.0004 20.4C11.8412 20.4 11.6886 20.3368 11.5761 20.2243C11.4636 20.1117 11.4004 19.9591 11.4004 19.8V13.8C11.4004 13.6409 11.4636 13.4883 11.5761 13.3757C11.6886 13.2632 11.8412 13.2 12.0004 13.2C12.1595 13.2 12.3121 13.2632 12.4246 13.3757C12.5372 13.4883 12.6004 13.6409 12.6004 13.8V19.8C12.6004 19.9591 12.5372 20.1117 12.4246 20.2243C12.3121 20.3368 12.1595 20.4 12.0004 20.4Z\" fill-rule=\"evenodd\" clip-rule=\"evenodd\" fill=\"currentColor\"/><path d=\"M0.038779 1.77C0.0427186 1.69121 0.0621393 1.61396 0.0959319 1.54268C0.129725 1.47139 0.177227 1.40745 0.235728 1.35452C0.294229 1.30159 0.362582 1.26071 0.436885 1.23419C0.511188 1.20768 0.589986 1.19606 0.668779 1.2C0.747572 1.20394 0.824817 1.22336 0.896105 1.25715C0.967393 1.29095 1.03133 1.33845 1.08426 1.39695C1.13719 1.45545 1.17807 1.5238 1.20459 1.59811C1.2311 1.67241 1.24272 1.75121 1.23878 1.83C1.13798 3.8364 1.24238 5.202 1.52318 5.8788C1.74278 6.4092 2.17598 6.6396 2.96558 6.5952C3.12201 6.59005 3.27427 6.64623 3.38986 6.75176C3.50545 6.85729 3.57523 7.00381 3.58431 7.16007C3.59339 7.31632 3.54105 7.46994 3.43846 7.58815C3.33588 7.70635 3.19116 7.7798 3.03518 7.7928C1.76558 7.8648 0.843979 7.374 0.414379 6.3396C0.0459787 5.4516 -0.069221 3.9444 0.038779 1.77Z\" fill=\"currentColor\"/><path d=\"M5.96078 1.77C5.95986 1.68926 5.94265 1.60953 5.91019 1.5356C5.87773 1.46167 5.83068 1.39505 5.77185 1.33973C5.71303 1.28441 5.64365 1.24154 5.56786 1.21368C5.49207 1.18581 5.41144 1.17353 5.3308 1.17758C5.25015 1.18162 5.17115 1.20189 5.09853 1.23719C5.0259 1.27249 4.96115 1.32208 4.90815 1.383C4.85515 1.44392 4.815 1.51491 4.79008 1.59172C4.76517 1.66853 4.75602 1.74957 4.76318 1.83C4.86278 3.8364 4.75838 5.202 4.47758 5.8788C4.25798 6.4092 3.82478 6.6396 3.03518 6.5952C2.87875 6.59005 2.72649 6.64623 2.6109 6.75176C2.49531 6.85729 2.42553 7.00381 2.41645 7.16007C2.40737 7.31632 2.4597 7.46994 2.56229 7.58815C2.66488 7.70635 2.8096 7.77979 2.96558 7.7928C4.23518 7.8648 5.15678 7.374 5.58638 6.3396C5.95478 5.4516 6.06998 3.9444 5.96078 1.77Z\" fill=\"currentColor\"/><path d=\"M2.40038 1.8C2.40038 1.64087 2.46359 1.48826 2.57611 1.37574C2.68864 1.26322 2.84125 1.2 3.00038 1.2C3.15951 1.2 3.31212 1.26322 3.42464 1.37574C3.53716 1.48826 3.60038 1.64087 3.60038 1.8V12.6C3.60038 12.7591 3.53716 12.9117 3.42464 13.0243C3.31212 13.1368 3.15951 13.2 3.00038 13.2C2.84125 13.2 2.68864 13.1368 2.57611 13.0243C2.46359 12.9117 2.40038 12.7591 2.40038 12.6V1.8Z\" fill=\"currentColor\"/><path d=\"M1.20038 13.8V19.8C1.20038 20.2774 1.39002 20.7352 1.72759 21.0728C2.06515 21.4104 2.52299 21.6 3.00038 21.6C3.47777 21.6 3.93561 21.4104 4.27317 21.0728C4.61074 20.7352 4.80038 20.2774 4.80038 19.8V13.8C4.80038 13.3226 4.61074 12.8648 4.27317 12.5272C3.93561 12.1896 3.47777 12 3.00038 12C2.52299 12 2.06515 12.1896 1.72759 12.5272C1.39002 12.8648 1.20038 13.3226 1.20038 13.8ZM3.00038 20.4C2.84125 20.4 2.68864 20.3368 2.57612 20.2243C2.46359 20.1117 2.40038 19.9591 2.40038 19.8V13.8C2.40038 13.6409 2.46359 13.4883 2.57612 13.3757C2.68864 13.2632 2.84125 13.2 3.00038 13.2C3.15951 13.2 3.31212 13.2632 3.42464 13.3757C3.53716 13.4883 3.60038 13.6409 3.60038 13.8V19.8C3.60038 19.9591 3.53716 20.1117 3.42464 20.2243C3.31212 20.3368 3.15951 20.4 3.00038 20.4Z\" fill-rule=\"evenodd\" clip-rule=\"evenodd\" fill=\"currentColor\"/></g></svg>", "bag": "<svg viewBox=\"0 0 19.6648 22\" fill=\"none\" width=\"26\" height=\"26\"><path d=\"M1.80941 8.84C1.84964 8.33881 2.07716 7.87115 2.44669 7.53017C2.81621 7.18918 3.3006 6.9999 3.80341 7H15.8614C16.3642 6.9999 16.8486 7.18918 17.2181 7.53017C17.5877 7.87115 17.8152 8.33881 17.8554 8.84L18.6584 18.84C18.6805 19.1152 18.6454 19.392 18.5552 19.6529C18.4651 19.9139 18.3219 20.1533 18.1347 20.3562C17.9475 20.5592 17.7203 20.7211 17.4674 20.8319C17.2146 20.9427 16.9415 20.9999 16.6654 21H2.99941C2.72333 20.9999 2.45026 20.9427 2.19739 20.8319C1.94452 20.7211 1.71732 20.5592 1.53011 20.3562C1.34289 20.1533 1.19971 19.9139 1.10958 19.6529C1.01945 19.392 0.984324 19.1152 1.00641 18.84L1.80941 8.84ZM13.8324 10V5C13.8324 3.93913 13.411 2.92172 12.6608 2.17157C11.9107 1.42143 10.8933 1 9.83241 1C8.77154 1 7.75413 1.42143 7.00398 2.17157C6.25384 2.92172 5.83241 3.93913 5.83241 5V10\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke=\"currentColor\"/></svg>"};
+
+const css = `<style>
+.phone .body{padding:0 16px 16px;display:flex;flex-direction:column}
+.body>*{flex:none}
+.bk{width:44px;height:44px;border-radius:10px;background:#f4f4f4;display:flex;align-items:center;justify-content:center;margin:12px 0 12px}
+.phone h4{font-size:25px;line-height:1.25;font-weight:700;margin-bottom:12px}
+.sp{flex:1!important}
+.save{height:56px;border-radius:10px;background:#171717;color:#fff;display:flex;align-items:center;justify-content:center;gap:8px;font-weight:600;font-size:17px}
+.save.off{background:#f4f4f4;color:#9a9a9a}
+.cl{display:flex;justify-content:space-between;align-items:center;gap:8px;min-height:48px;border-top:1px solid #e6e6e4;font-size:15.5px;line-height:1.35}
+.cl b{font-weight:600}
+.cl svg{flex:none}
+.lines{margin-bottom:6px}
+.orow{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:11px 0;border-bottom:1px solid #e8e8e6;min-height:68px}
+.orow b{display:block;font-size:17px;font-weight:600}
+.orow small{display:block;font-size:13.5px;color:#666;margin-top:2px;line-height:1.4}
+.sw{width:48px;height:29px;border-radius:15px;background:#d5d5d3;position:relative;flex:none}
+.sw i{position:absolute;top:3px;inset-inline-start:3px;width:23px;height:23px;border-radius:50%;background:#fff}
+.sw.on{background:#171717}.sw.on i{inset-inline-start:22px}
+.bill{border:1px solid #e6e6e4;border-radius:14px;box-shadow:0 3px 12px rgba(0,0,0,.08);padding:8px 8px 6px;margin-bottom:14px}
+.bill .h{font-size:13px;font-weight:600;color:#666;padding:2px 8px 6px;border-bottom:1px dashed #ddd}
+.bill div:not(.h){display:flex;justify-content:space-between;padding:6px 8px;font-size:15px}
+.bill .lit{background:#fff3c4;border-radius:8px;font-weight:600}
+.bill .tot{font-weight:700;font-size:17px;border-top:1px dashed #ddd;margin-top:2px;padding-top:8px!important}
+.lb{font-size:14.5px;font-weight:600;margin:0 0 6px}
+.bx{height:50px;border:2px solid #c9c9c7;border-radius:12px;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:0 14px;font-size:17px;font-weight:600}
+.bx svg{flex:none}
+.bx.big{height:62px;font-size:30px;font-weight:700;flex:1}
+.bx.ph{font-weight:400;color:#8a8a8a}
+.f{margin-bottom:12px}
+.two{display:flex;gap:10px}.two>*{flex:1;min-width:0}
+.unit{display:flex;flex-direction:column;gap:6px;width:92px;justify-content:center}
+.unit span{height:28px;border-radius:14px;background:#f4f4f4;display:flex;align-items:center;justify-content:center;font-weight:600;font-size:15px}
+.unit .on{background:#171717;color:#fff}
+.ht{font-size:13.5px;color:#666;line-height:1.45;margin-top:5px}
+.card{display:flex;gap:12px;align-items:center;border:2px solid #e6e6e4;border-radius:14px;padding:12px 14px;margin-bottom:10px}
+.card.on{border-color:#171717}
+.card b{display:block;font-size:17px;font-weight:600}
+.card small{display:block;font-size:14px;color:#666;margin-top:1px}
+.card>.t{flex:1}
+.radio{width:28px;height:28px;border-radius:50%;border:2px solid #c9c9c7;display:flex;align-items:center;justify-content:center;flex:none}
+.radio.on{border-color:#171717;background:#171717;color:#fff}
+.days{display:flex;gap:4px}.days span{flex:1;height:40px;border-radius:9px;background:#f4f4f4;display:flex;align-items:center;justify-content:center;font-size:12.5px}
+.days .on{background:#171717;color:#fff;font-weight:600}
+.sum{background:#f4f4f4;border-radius:12px;padding:11px 14px;font-size:14.5px;line-height:1.5}
+.search{height:44px;border:1px solid #d6d6d4;border-radius:10px;display:flex;align-items:center;gap:8px;padding:0 12px;color:#8a8a8a;font-size:15px;margin-bottom:10px}
+.chips{display:flex;gap:8px;margin-bottom:4px}
+.chips span{height:40px;border-radius:10px;background:#f4f4f4;display:flex;align-items:center;padding:0 14px;font-size:14px;font-weight:600}
+.it{display:flex;gap:12px;align-items:center;min-height:62px;border-bottom:1px solid #e8e8e6}
+.it .pic{width:46px;height:46px;border-radius:10px;display:flex;align-items:center;justify-content:center;background:#efe7dd;color:#5b4632;flex:none}
+.it b{display:block;font-size:15px;font-weight:600}.it small{display:block;font-size:13px;color:#666}
+.it .t{flex:1}
+.it .radio{width:26px;height:26px}
+.p{outline:2px dashed #e07800;outline-offset:3px;border-radius:6px}
+span.p{outline-offset:2px}
+.tag{display:inline-block;border:2px dashed #e07800;border-radius:8px;padding:1px 9px;font-size:13px;color:#a85a00;margin-inline-end:8px}
+.warn{display:block;margin-top:6px;font-size:13px;line-height:1.45;color:#8a5200}
+.del{height:44px;display:flex;align-items:center;justify-content:center;gap:8px;color:#b3261e;font-weight:600;font-size:15.5px;margin-top:6px}
+.empty2{padding:40px 8px 26px;text-align:center}.empty2 b{display:block;font-size:19px;margin-bottom:8px}.empty2 span{font-size:15px;color:#444;line-height:1.6}
+.how{display:flex;align-items:center;gap:14px;border:2px solid #171717;background:#f7f7f5;border-radius:14px;padding:8px 14px;margin-bottom:10px;font-size:17px;font-weight:600}
+.how.no{border-color:#e6e6e4;background:#fff}
+.how .ic{width:48px;height:48px;border-radius:12px;background:#171717;color:#fff;display:flex;align-items:center;justify-content:center}
+.how.no .ic{background:#f4f4f4;color:#111}
+.how .t{flex:1}
+.how .c{width:30px;height:30px;border-radius:50%;background:#187a3e;color:#fff;display:flex;align-items:center;justify-content:center}
+.how.no .c{background:#fff;border:2px solid #c9c9c7}
+.sheetbox{margin-bottom:34px}
+.seg3{display:flex;gap:6px;margin-bottom:12px}.seg3 span{flex:1;height:46px;border-radius:10px;background:#f4f4f4;display:flex;align-items:center;justify-content:center;font-size:14.5px}.seg3 .on{background:#171717;color:#fff;font-weight:600}
+.gh{font-size:13.5px;color:#666;padding:12px 0 4px;border-bottom:1px solid #e8e8e6}
+</style>`;
+
+const T = {
+  en: {
+    cur: "EGP", money: (n) => `${n} EGP`, minus: (n) => `−${n} EGP`,
+    q: "What do guests get when they order?", add: "New offer", two: "Two money-off offers on one order:", both: "Guest gets both",
+    pct: "10% off", fd: "Free delivery", b2: "Buy 2, get 1 free", pick20: "20 EGP off pick-up", happy: "Happy hour, 20% off", half: "Second coffee half price", opening: "Opening week, 15% off",
+    onNow: "On now", off: "Off", notNow: "Not on now", ended: "Ended on 10 Dec",
+    from300: "orders of 300 EGP or more", from200: "orders of 200 EGP or more", hrs: "Sat to Thu, 3:00 PM to 5:00 PM", hrs2: "Sun to Thu, 3:00 PM to 5:00 PM",
+    shared: "Latte is also in “Buy 2, get 1 free”. That one goes first, this one gets only what is left.",
+    howOff: "How much do they get off?", ex350: "Example: an order of 350", food: "Food", tenOff: "10% off", before: "Total before tax",
+    fromL: "On orders from", emptyEvery: "Leave empty for every order.",
+    when: "When:", always: "All the time", types: "Order types:", all: "All", name: "Name guests see:", save: "Save offer", del: "Delete this offer",
+    whenQ: "When is it on?", alwaysSub: "Every day, day and night", some: "Only some days or hours", someSub: "For example Friday, 3 to 5 PM",
+    days: "Days", dayNames: ["Sat", "Sun", "Mon", "Tue", "Wed", "Thu", "Fri"], hours: "Hours", fromH: "From", toH: "To", h1: "3:00 PM", h2: "5:00 PM",
+    first: "First day", last: "Last day", now: "Right away", none: "No end", sum: "<b>Saturday to Thursday</b>, from <b>3:00 PM to 5:00 PM</b>, Cairo time.", done: "Done",
+    which: "Which one?", ready: [["Buy 2, get 1 free", "3 coffees, pay for 2"], ["Buy one, get another item free", "Buy a coffee, get a free cookie"], ["Second one at half price", "2 coffees of 70: pay 105"], ["Percent off some items", "20% off: a coffee of 70 is 56"], ["Free gift from an order size", "Spend 400, get a free cookie"]],
+    ex3: "Example: 3 coffees of 70", oneFree: "1 coffee free", buy: "They buy", getFree: "They get free", onItems: "On which items", allCoffee: "All Coffee (4 items)",
+    itemsQ: "On which items?", search: "Search your menu", allOf: (c) => `+ All of ${c}`, coffee: "Coffee", bakery: "Bakery", use: "Use these 4 items", tabs: ["Whole menu", "Categories", "Items"], wholeText: "<b>All 24 items.</b> Items you add later join by themselves.", useWhole: "Use the whole menu", cold: "Cold drinks", breakfast: "Breakfast", count: (n) => `${n} items`, catNote: "New items in a chosen category join by themselves.", useCats: "Use 2 categories", use3: "Use these 3 items", twoCats: "Coffee and Bakery (9 items)",
+    latte: "Latte", capp: "Cappuccino", flat: "Flat white", mocha: "Mocha", cookie: "Cookie", croissant: "Croissant",
+    fdQ: "Free delivery from how much?", ex250: "Example: a delivery order of 250", delivery: "Delivery price", fdLine: "Free delivery", emptyDel: "Leave empty for every delivery order.",
+    exLC: "Example: a latte and a cookie", cookieFree: "Cookie free", buys: "They buy one of", gets: "They get one free of",
+    ex2: "Example: 2 coffees of 70", halfLine: "Second one half price", getAt: "They get", offL: "Percent off", oneMore: "1 more",
+    halfTitle: "Second one at half price", otherTitle: "Buy one, get another free", pctTitle: "Percent off some items", ex70: "Example: a coffee of 70", twentyOff: "20% off",
+    giftTitle: "Free gift from an order size", exGift: "Example: 360 of food and a cookie", giftNote: "The guest adds the cookie, and it costs nothing.", giftName: "Free cookie", after: "Count 400 after other discounts",
+    deleted: "Offer deleted", undo: "Undo",
+    noTitle: "No offers yet", noText: "For example: a guest who spends 300 EGP gets 10% off.",
+    full: "You have 20 offers, the most there can be. Delete one to add another.",
+    orderQ: "How do people get their order?", orderNow: "Now: delivery, and at a table.", del1: "Delivery", table: "At a table", pickup: "Pick up",
+    l1: "Delivery price:", v1: "20 EGP", l2: "Tax:", v2: "14%", l3: "Table service:", v3: "None", l4: "Order times:", v4: "While you are open", offersL: "Offers at checkout:", offersV: "3 on",
+  },
+  ar: {
+    cur: "ج.م", money: (n) => `${n} ج.م`, minus: (n) => `<bdi dir="ltr">−</bdi>${n} ج.م`,
+    q: "على ماذا يحصل العميل عند الطلب؟", add: "عرض جديد", two: "عرضا خصم على طلب واحد:", both: "يحصل على الاثنين",
+    pct: "خصم 10%", fd: "توصيل مجاني", b2: "اشترِ 2 وخذ 1 مجانًا", pick20: "خصم 20 ج.م على الاستلام", happy: "ساعة الخصم، 20%", half: "القهوة الثانية بنصف السعر", opening: "أسبوع الافتتاح، خصم 15%",
+    onNow: "يعمل الآن", off: "متوقف", notNow: "لا يعمل الآن", ended: "انتهى في 10 ديسمبر",
+    from300: "للطلبات من 300 ج.م", from200: "للطلبات من 200 ج.م", hrs: "السبت إلى الخميس، 3:00 م إلى 5:00 م", hrs2: "الأحد إلى الخميس، 3:00 م إلى 5:00 م",
+    shared: "اللاتيه أيضًا في «اشترِ 2 وخذ 1 مجانًا». ذلك العرض يُطبَّق أولًا، وهذا يأخذ ما يتبقى فقط.",
+    howOff: "كم يكون الخصم؟", ex350: "مثال: طلب بمبلغ 350", food: "المنتجات", tenOff: "خصم 10%", before: "الإجمالي قبل الضريبة",
+    fromL: "للطلبات من", emptyEvery: "اتركها فارغة ليشمل كل الطلبات.",
+    when: "متى:", always: "طوال الوقت", types: "أنواع الطلب:", all: "الكل", name: "الاسم الذي يراه العميل:", save: "حفظ العرض", del: "حذف هذا العرض",
+    whenQ: "متى يعمل العرض؟", alwaysSub: "كل يوم، ليلًا ونهارًا", some: "أيام أو ساعات معينة فقط", someSub: "مثال: الجمعة من 3 إلى 5 م",
+    days: "الأيام", dayNames: ["سبت", "أحد", "اثنين", "ثلاثاء", "أربعاء", "خميس", "جمعة"], hours: "الساعات", fromH: "من", toH: "إلى", h1: "3:00 م", h2: "5:00 م",
+    first: "أول يوم", last: "آخر يوم", now: "فورًا", none: "بدون نهاية", sum: "من <b>السبت إلى الخميس</b>، من <b>3:00 م إلى 5:00 م</b>، بتوقيت القاهرة.", done: "تم",
+    which: "أي عرض؟", ready: [["اشترِ 2 وخذ 1 مجانًا", "3 قهوة، تدفع ثمن 2"], ["اشترِ واحدًا وخذ منتجًا آخر مجانًا", "اشترِ قهوة وخذ كوكيز مجانًا"], ["الثاني بنصف السعر", "2 قهوة بسعر 70: تدفع 105"], ["خصم نسبة على منتجات", "خصم 20%: قهوة بسعر 70 تصبح 56"], ["هدية مجانية من مبلغ معين", "اطلب بمبلغ 400 وخذ كوكيز مجانًا"]],
+    ex3: "مثال: 3 قهوة بسعر 70", oneFree: "قهوة واحدة مجانًا", buy: "يشتري", getFree: "يأخذ مجانًا", onItems: "على أي منتجات", allCoffee: "كل القهوة (4 أصناف)",
+    itemsQ: "على أي منتجات؟", search: "ابحث في قائمتك", allOf: (c) => `+ كل ${c}`, coffee: "القهوة", bakery: "المخبوزات", use: "استخدم هذه الأصناف الـ4", tabs: ["كل القائمة", "فئات", "أصناف"], wholeText: "<b>كل الأصناف الـ24.</b> وما تضيفه لاحقًا ينضم تلقائيًا.", useWhole: "استخدم كل القائمة", cold: "مشروبات باردة", breakfast: "الفطار", count: (n) => (n > 10 ? `${n} صنفًا` : `${n} أصناف`), catNote: "أي صنف جديد في فئة مختارة ينضم تلقائيًا.", useCats: "استخدم الفئتين", use3: "استخدم هذه الأصناف الـ3", twoCats: "القهوة والمخبوزات (9 أصناف)",
+    latte: "لاتيه", capp: "كابتشينو", flat: "فلات وايت", mocha: "موكا", cookie: "كوكيز", croissant: "كرواسون",
+    fdQ: "التوصيل مجاني من أي مبلغ؟", ex250: "مثال: طلب توصيل بمبلغ 250", delivery: "سعر التوصيل", fdLine: "توصيل مجاني", emptyDel: "اتركها فارغة ليشمل كل طلبات التوصيل.",
+    exLC: "مثال: لاتيه وكوكيز", cookieFree: "الكوكيز مجانًا", buys: "يشتري واحدًا من", gets: "يأخذ واحدًا مجانًا من",
+    ex2: "مثال: 2 قهوة بسعر 70", halfLine: "الثاني بنصف السعر", getAt: "يأخذ", offL: "نسبة الخصم", oneMore: "1 إضافي",
+    halfTitle: "الثاني بنصف السعر", otherTitle: "اشترِ واحدًا وخذ آخر مجانًا", pctTitle: "خصم نسبة على منتجات", ex70: "مثال: قهوة بسعر 70", twentyOff: "خصم 20%",
+    giftTitle: "هدية مجانية من مبلغ معين", exGift: "مثال: منتجات بمبلغ 360 وكوكيز", giftNote: "يضيف العميل الكوكيز، ويكون سعرها صفرًا.", giftName: "كوكيز مجانًا", after: "احسب الـ400 بعد الخصومات الأخرى",
+    deleted: "تم حذف العرض", undo: "تراجع",
+    noTitle: "لا توجد عروض بعد", noText: "مثال: العميل الذي يطلب بمبلغ 300 ج.م يحصل على خصم 10%.",
+    full: "لديك 20 عرضًا، وهذا أقصى عدد. احذف عرضًا لتضيف غيره.",
+    orderQ: "كيف يستلم العملاء طلباتهم؟", orderNow: "الآن: توصيل، وعلى الطاولة.", del1: "توصيل", table: "على الطاولة", pickup: "استلام من المكان",
+    l1: "سعر التوصيل:", v1: "20 ج.م", l2: "الضريبة:", v2: "14%", l3: "خدمة الطاولة:", v3: "لا يوجد", l4: "مواعيد الطلب:", v4: "أثناء مواعيد العمل", offersL: "عروض الطلب:", offersV: "3 تعمل",
+  },
+};
+
+const chev = () => `<span class="flip" style="display:flex">${icon("chevron-right", 18)}</span>`;
+const back = () => `<div class="bk"><span class="flip" style="display:flex">${icon("chevron-left", 22)}</span></div>`;
+const phone = (l, body, over = "") => `<div class="phone" dir="${l === "ar" ? "rtl" : "ltr"}"><div class="status"><span>9:41</span><span>▮▮▮ 82%</span></div><div class="body">${body}</div>${over}</div>`;
+const shot = (caption, inner, proposal = false) => `<div><div class="cap">${proposal ? '<span class="tag">Proposal</span>' : ""}${caption}</div>${inner}</div>`;
+const closed = (label, value, cls = "") => `<div class="cl ${cls}"><span>${label} <b>${value}</b></span>${chev()}</div>`;
+const sw = (on) => `<span class="sw ${on ? "on" : ""}"><i></i></span>`;
+const orow = (name, state, on, extra = "") => `<div class="orow"><div><b>${name}</b><small><span class="p">${state}</span></small>${extra}</div>${sw(on)}</div>`;
+const addBtn = (t, cls = "") => `<div class="save ${cls}" style="margin:16px 0 10px">${icon("plus", 19)}${t.add}</div>`;
+const bill = (t, head, rows, total) => `<div class="bill"><div class="h">${head}</div>${rows.map(([a, b, lit]) => `<div class="${lit ? "lit" : ""}"><span>${a}</span><span>${b}</span></div>`).join("")}<div class="tot"><span>${t.before}</span><span>${t.money(total)}</span></div></div>`;
+const box = (label, value, end = icon("pencil", 18), cls = "") => `<div class="f"><div class="lb">${label}</div><div class="bx ${cls}"><span>${value}</span>${end}</div></div>`;
+const radio = (on) => `<span class="radio ${on ? "on" : ""}">${on ? icon("check", 17) : ""}</span>`;
+
+const list = (l) => { const t = T[l]; return `${back()}<h4>${t.q}</h4>
+  ${orow(t.pct, `${t.onNow} · ${t.from300}`, true)}${orow(t.fd, `${t.onNow} · ${t.from200}`, true)}
+  ${orow(t.b2, `${t.notNow} · ${t.hrs}`, true)}${orow(t.pick20, t.off, false)}
+  ${addBtn(t)}<div class="lines">${closed(t.two, t.both)}</div>`; };
+
+const bignum = (l, value, on = true) => `<div class="f"><div class="two" style="gap:10px"><div class="bx big" style="flex:1"><span>${value}</span>${icon("pencil", 20)}</div><div class="unit" style="flex:none"><span class="${on ? "on" : ""}">%</span><span class="${on ? "" : "on"}">${T[l].cur}</span></div></div></div>`;
+
+const moneyOff = (l, { del = false } = {}) => { const t = T[l]; return `${back()}<h4>${t.howOff}</h4>
+  ${bill(t, t.ex350, [[t.food, t.money(350)], [t.tenOff, t.minus(35), true]], 315)}
+  ${bignum(l, "10")}
+  ${box(t.fromL, t.money(300))}${del ? "" : `<div class="ht" style="margin:-6px 0 8px">${t.emptyEvery}</div>`}
+  <span class="sp"></span>
+  <div class="lines">${closed(t.when, t.always)}${closed(t.types, t.all)}${closed(t.name, t.pct)}</div>
+  <div class="save">${t.save}</div>${del ? `<div class="del p">${icon("trash-2", 18)}${t.del}</div>` : ""}`; };
+
+const when = (l) => { const t = T[l]; return `${back()}<h4>${t.whenQ}</h4>
+  <div class="card">${radio(false)}<div class="t"><b>${t.always}</b><small>${t.alwaysSub}</small></div></div>
+  <div class="card on">${radio(true)}<div class="t"><b>${t.some}</b><small>${t.someSub}</small></div></div>
+  <div class="lb" style="margin-top:6px">${t.days}</div><div class="days f">${t.dayNames.map((d, i) => `<span class="${i < 6 ? "on" : ""}">${d}</span>`).join("")}</div>
+  <div class="two">${box(t.fromH, t.h1)}${box(t.toH, t.h2)}</div>
+  <div class="two">${box(t.first, t.now, icon("calendar", 18))}${box(t.last, t.none, icon("calendar", 18))}</div>
+  <div class="sum">${t.sum}</div><span class="sp"></span><div class="save">${t.done}</div>`; };
+
+const which = (l) => { const t = T[l]; return `${back()}<h4>${t.which}</h4>${t.ready.map(([a, b]) => `<div class="card"><div class="t"><b>${a}</b><small>${b}</small></div>${chev()}</div>`).join("")}`; };
+
+const itemLines = (t, name, extra = "") => `<span class="sp"></span><div class="lines">${closed(t.when, t.always)}${extra}${closed(t.name, name)}</div><div class="save">${t.save}</div>`;
+
+const buy2 = (l) => { const t = T[l]; return `${back()}<h4>${t.b2}</h4>
+  ${bill(t, t.ex3, [[t.food, t.money(210)], [t.oneFree, t.minus(70), true]], 140)}
+  <div class="two">${box(t.buy, "2")}${box(t.getFree, "1")}</div>
+  ${box(t.onItems, t.allCoffee, chev())}
+  ${itemLines(t, t.b2, closed(t.types, t.all))}`; };
+
+const seg3 = (t, on) => `<div class="seg3 p">${t.tabs.map((name, i) => `<span class="${i === on ? "on" : ""}">${name}</span>`).join("")}</div>`;
+const itemRow = (t, ic, name, price, on) => `<div class="it"><span class="pic">${icon(ic, 22)}</span><div class="t"><b>${name}</b><small>${t.money(price)}</small></div>${radio(on)}</div>`;
+const items = (l) => { const t = T[l]; return `${back()}<h4>${t.itemsQ}</h4>${seg3(t, 2)}<div class="search">${icon("search", 17)}${t.search}</div>
+  <div class="gh">${t.coffee}</div>${itemRow(t, "coffee", t.latte, 75, true)}${itemRow(t, "coffee", t.capp, 70, false)}${itemRow(t, "coffee", t.flat, 80, false)}${itemRow(t, "coffee", t.mocha, 85, true)}
+  <div class="gh">${t.bakery}</div>${itemRow(t, "cookie", t.cookie, 40, true)}${itemRow(t, "croissant", t.croissant, 55, false)}
+  <span class="sp"></span><div class="save">${t.use3}</div>`; };
+const wholeMenu = (l) => { const t = T[l]; return `${back()}<h4>${t.itemsQ}</h4>${seg3(t, 0)}<div class="sum">${t.wholeText}</div><span class="sp"></span><div class="save">${t.useWhole}</div>`; };
+const cats = (l) => { const t = T[l]; const row = (ic, name, n, on) => `<div class="it"><span class="pic">${icon(ic, 22)}</span><div class="t"><b>${name}</b><small>${t.count(n)}</small></div>${radio(on)}</div>`;
+  return `${back()}<h4>${t.itemsQ}</h4>${seg3(t, 1)}${row("coffee", t.coffee, 4, true)}${row("cup-soda", t.cold, 6, false)}${row("croissant", t.bakery, 5, true)}${row("egg-fried", t.breakfast, 9, false)}
+  <div class="ht" style="margin-top:12px">${t.catNote}</div><span class="sp"></span><div class="save">${t.useCats}</div>`; };
+const chosen = (l) => { const t = T[l]; return `${back()}<h4>${t.pctTitle}</h4>
+  ${bill(t, t.ex70, [[t.capp, t.money(70)], [t.twentyOff, t.minus(14), true]], 56)}
+  ${box(t.offL, "20%", icon("pencil", 20), "big")}${box(t.onItems, t.twoCats, chev())}
+  ${itemLines(t, t.twentyOff, closed(t.types, t.all))}`; };
+
+/* proposals */
+const states = (l) => { const t = T[l]; return `${back()}<h4>${t.q}</h4>
+  ${orow(t.b2, t.onNow, true)}
+  ${orow(t.half, t.onNow, true, `<small class="warn p">${t.shared}</small>`)}
+  ${orow(t.happy, `${t.notNow} · ${t.hrs2}`, true)}${orow(t.pick20, t.off, false)}${orow(t.opening, t.ended, true)}
+  ${addBtn(t)}<div class="lines">${closed(t.two, t.both)}</div>`; };
+
+const afterDelete = (l) => { const t = T[l]; return phone(l, `${back()}<h4>${t.q}</h4>
+  ${orow(t.fd, `${t.onNow} · ${t.from200}`, true)}${orow(t.b2, `${t.notNow} · ${t.hrs}`, true)}${orow(t.pick20, t.off, false)}
+  ${addBtn(t)}<div class="lines">${closed(t.two, t.both)}</div>`,
+  `<div class="toast p" style="bottom:24px"><div><b>${t.deleted}</b><span>${t.pct}</span></div><u>${t.undo}</u></div>`); };
+
+const empty = (l) => { const t = T[l]; return `${back()}<h4>${t.q}</h4><div class="empty2 p"><b>${t.noTitle}</b><span>${t.noText}</span></div>${addBtn(t)}`; };
+
+const full = (l) => { const t = T[l]; return `${back()}<h4>${t.q}</h4>
+  ${orow(t.pct, `${t.onNow} · ${t.from300}`, true)}${orow(t.fd, `${t.onNow} · ${t.from200}`, true)}${orow(t.b2, t.onNow, true)}${orow(t.happy, `${t.notNow} · ${t.hrs2}`, true)}${orow(t.pick20, t.off, false)}${orow(t.half, t.off, false)}
+  <span class="sp"></span><div class="sum p" style="margin-bottom:10px">${t.full}</div><div class="save off">${icon("plus", 19)}${t.add}</div>`; };
+
+const ordering = (l) => { const t = T[l]; const how = (ic, name, on) => `<div class="how ${on ? "" : "no"}"><span class="ic">${ORDER_ICONS[ic]}</span><span class="t">${name}</span><span class="c">${on ? icon("check", 18) : ""}</span></div>`;
+  return `${back()}<h4>${t.orderQ}</h4><p style="font-size:15px;color:#333;margin:-4px 0 12px">${t.orderNow}</p>
+  ${how("moped", t.del1, true)}${how("knife", t.table, true)}${how("bag", t.pickup, false)}
+  <span class="sp"></span><div class="lines">${closed(t.l1, t.v1)}${closed(t.l2, t.v2)}${closed(t.l3, t.v3)}${closed(t.l4, t.v4)}${closed(t.offersL, t.offersV, "p")}</div><div class="save">${t.done}</div>`; };
+
+const freeDelivery = (l) => { const t = T[l]; return `${back()}<h4>${t.fdQ}</h4>
+  ${bill(t, t.ex250, [[t.food, t.money(250)], [t.delivery, t.money(20)], [t.fdLine, t.minus(20), true]], 250)}
+  ${box(t.fromL, t.money(200), icon("pencil", 20), "big")}<div class="ht" style="margin-top:-4px">${t.emptyDel}</div>
+  ${itemLines(t, t.fd)}`; };
+
+const other = (l) => { const t = T[l]; return `${back()}<h4>${t.otherTitle}</h4>
+  ${bill(t, t.exLC, [[t.latte, t.money(75)], [t.cookie, t.money(40)], [t.cookieFree, t.minus(40), true]], 75)}
+  ${box(t.buys, t.allCoffee, chev())}${box(t.gets, t.cookie, chev())}
+  ${itemLines(t, t.b2.replace("2", "1"), closed(t.types, t.all))}`; };
+
+const halfPrice = (l) => { const t = T[l]; return `${back()}<h4>${t.halfTitle}</h4>
+  ${bill(t, t.ex2, [[t.food, t.money(140)], [t.halfLine, t.minus(35), true]], 105)}
+  <div class="two">${box(t.buy, "1")}${box(t.getAt, t.oneMore)}</div>
+  ${box(t.offL, "50%")}${box(t.onItems, t.allCoffee, chev())}
+  ${itemLines(t, t.halfTitle, closed(t.types, t.all))}`; };
+
+const pctItems = (l) => { const t = T[l]; return `${back()}<h4>${t.pctTitle}</h4>
+  ${bill(t, t.ex70, [[t.capp, t.money(70)], [t.twentyOff, t.minus(14), true]], 56)}
+  ${box(t.offL, "20%", icon("pencil", 20), "big")}${box(t.onItems, t.allCoffee, chev())}
+  ${itemLines(t, t.twentyOff, closed(t.types, t.all))}`; };
+
+const gift = (l) => { const t = T[l]; return `${back()}<h4>${t.giftTitle}</h4>
+  ${bill(t, t.exGift, [[t.food, t.money(360)], [t.cookie, t.money(40)], [t.cookieFree, t.minus(40), true]], 360)}
+  ${box(t.getFree, t.cookie, chev())}<div class="ht" style="margin:-7px 0 10px">${t.giftNote}</div>
+  ${box(t.fromL, t.money(400))}
+  <div class="cl p" style="border:0;min-height:36px"><span>${t.after}</span>${sw(false)}</div>
+  ${itemLines(t, t.giftName, closed(t.types, t.all))}`; };
+
+const approved = (l) => `${css}<p class="why">Drawn again from the spec. <span class="tag">Orange dashed</span> marks a new detail that is only my proposal.</p><div class="row wrap">
+  ${shot("1. Your offers", phone(l, list(l)))}
+  ${shot("2. Money off", phone(l, moneyOff(l)))}
+  ${shot("3. Pressed “When”", phone(l, when(l)))}
+  ${shot("4. Free or cheaper items (picture 58)", phone(l, which(l)))}
+  ${shot("5. Picked “Buy 2, get 1 free”", phone(l, buy2(l)))}
+  ${shot("6. Pressed “On which items”", phone(l, items(l)))}
+</div>`;
+
+const details = (l) => `${css}<p class="why">Not in your approved pictures. <span class="tag">Orange dashed</span> is the new part.</p><div class="row wrap">
+  ${shot("State under each name, shared items", phone(l, states(l)), true)}
+  ${shot("Delete: bottom of an offer", phone(l, moneyOff(l, { del: true })), true)}
+  ${shot("After delete", afterDelete(l), true)}
+  ${shot("No offers yet", phone(l, empty(l)), true)}
+  ${shot("20 offers already", phone(l, full(l)), true)}
+  ${shot("Where you open it: Ordering", phone(l, ordering(l)), true)}
+</div>`;
+
+const cards = (l) => `${css}<p class="why">The same card, with only the boxes each offer needs. These cards were not drawn before.</p><div class="row wrap">
+  ${shot("Free delivery", phone(l, freeDelivery(l)), true)}
+  ${shot("Buy one, get another free", phone(l, other(l)), true)}
+  ${shot("Second one at half price", phone(l, halfPrice(l)), true)}
+  ${shot("Percent off some items", phone(l, pctItems(l)), true)}
+  ${shot("Free gift from an order size", phone(l, gift(l)), true)}
+</div>`;
+
+const which4 = (l) => `${css}<p class="why">Three ways to choose. The same screen is used in every offer about items, and in “Make your own”. <span class="tag">Orange dashed</span> is new.</p><div class="row wrap" style="width:1672px">
+  ${shot("Whole menu", phone(l, wholeMenu(l)))}
+  ${shot("One or more whole categories", phone(l, cats(l)))}
+  ${shot("Single items", phone(l, items(l)))}
+  ${shot("Back on the offer", phone(l, chosen(l)))}
+</div>`;
+
+const out = process.argv[2] ?? ".";
+const pages = [];
+for (const l of ["en", "ar"]) {
+  const lang = l === "ar" ? " (Arabic)" : "";
+  pages.push([`offers-1-screens-${l}`, `Offers at checkout${lang}`, approved(l)]);
+  pages.push([`offers-2-new-details-${l}`, `New details: my proposals${lang}`, details(l)]);
+  pages.push([`offers-3-other-cards-${l}`, `The other offer cards: my proposals${lang}`, cards(l)]);
+  pages.push([`offers-4-which-items-${l}`, `On which items?${lang}`, which4(l)]);
+}
+await render(pages, out);

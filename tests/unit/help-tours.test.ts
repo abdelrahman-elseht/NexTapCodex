@@ -13,7 +13,8 @@ const begin = (present: string[]) => run(initialState, seen("loyalty", present),
 
 describe("page tours", () => {
   it("has one for every screen in the side menu, of 3 to 7 parts with about 12 words each", () => {
-    const menu = navGroups("b", "p", "en", true).flatMap((group) => group.items.map((item) => `tour-${item.id}`));
+    // a page that takes orders has no "Page presses" entry (it is a part of Sales), so both menus are read
+    const menu = [...new Set([true, false].flatMap((store) => navGroups("b", "p", "en", store).flatMap((group) => group.items.map((item) => `tour-${item.id}`))))];
     expect(tours.map((tour) => tour.id).sort()).toEqual(menu.sort());
     for (const tour of tours) {
       expect(tour.steps.length, tour.id).toBeGreaterThanOrEqual(3);

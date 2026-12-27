@@ -1,9 +1,22 @@
 // Owns the owner's offer builder model: the editable draft of a checkout offer (conditions and a reward), turning it into the
 // stored OrderDeal (or the reason it is not complete), the ready-made shortcuts that fill a new draft, and the plain sentence
-// that says what an offer does. Excludes the screen (order-deals-editor.tsx), validation and the "on now" rule (Worker
+// that says what an offer does. Excludes the screens (../checkout-offers/), validation and the "on now" rule (Worker
 // domain/order-deals.ts) and the cart math (public site cart-order.js).
-import { validateOrderDeals, type OrderDeal, type OrderDealKind, type OrderDealMode } from "@/workers/phase1-foundation/src/domain/order-deals";
+import { MAX_DEAL_PRODUCTS, validateOrderDeals, type OrderDeal, type OrderDealKind, type OrderDealMode } from "@/workers/phase1-foundation/src/domain/order-deals";
+import { readHundredths, readWhole } from "@/apps/owner/number-text";
+import { wallTime } from "@/apps/shared/clock";
 import { pick, type Locale } from "../copy";
+
+export type ItemScope = "items" | "categories" | "all";
+/** One side of an item offer: what must be bought, or what is given. */
+export type ItemSide = { scope: ItemScope; ids: string[]; categoryIds: string[] };
+export const boughtSide = (draft: DealDraft): ItemSide => ({ scope: draft.scope, ids: draft.productIds, categoryIds: draft.categoryIds });
+export const givenSide = (draft: DealDraft): ItemSide => ({ scope: draft.freeScope, ids: draft.freeIds, categoryIds: draft.freeCategoryIds });
+export const sideChosen = (side: ItemSide) => side.scope === "all" || (side.scope === "categories" ? side.categoryIds : side.ids).length > 0;
+type MenuProduct = { id: string; categoryIds?: readonly string[] | undefined };
+/** The item ids a side stands for on this menu. */
+export const sideMembers = (side: ItemSide, menu: readonly MenuProduct[]): string[] => side.scope === "items" ? side.ids
+  : menu.filter((product) => side.scope === "all" || product.categoryIds?.some((id) => side.categoryIds.includes(id))).map((product) => product.id);
 
 /** What the owner types; numbers and times stay text until the offer is complete. */
 export type DealDraft = {
@@ -15,6 +28,9 @@ export type DealDraft = {
   productIds: string[]; buy: string; get: string;
   /** buy_get: give other items (freeIds) instead of more of the same; free or a percent off. */
   other: boolean; freeIds: string[]; free: boolean; pct: string;
+  /** buy_get: how the items bought and the items given are said: one by one (productIds, freeIds), the whole menu or
+   * categories. Only the choice in use is saved. */
+  scope: ItemScope; categoryIds: string[]; freeScope: ItemScope; freeCategoryIds: string[];
   /** order_off: a percent or an amount off the whole order. */
   offBy: "pct" | "amount"; off: string;
 };
@@ -41,6 +57,7 @@ export const SHORTCUT_LABELS: Record<Shortcut, [string, string]> = {
 const BLANK: Omit<DealDraft, "id"> = {
   kind: "buy_get", on: true, name: "", from: "", to: "", days: [], hourFrom: "", hourTo: "", modes: [], min: "", minAfter: false,
   productIds: [], buy: "1", get: "1", other: false, freeIds: [], free: true, pct: "", offBy: "pct", off: "",
+  scope: "items", categoryIds: [], freeScope: "items", freeCategoryIds: [],
 };
 
 /** A new draft filled by a shortcut; the owner then picks items and changes any value. */
@@ -63,6 +80,12 @@ export function draftFromShortcut(shortcut: Shortcut, id: string): DealDraft {
 }
 
 const toTime = (minute: number) => `${String(Math.floor(minute / 60)).padStart(2, "0")}:${String(minute % 60).padStart(2, "0")}`;
+
+/** A happy hour on one week day between two hours (0 to 24), as Sales asks for it: the percent is left for the owner. */
+export function dayDraft(start: { weekday: number; from: number; to: number }, id: string): DealDraft {
+  return { ...draftFromShortcut("happy_hour", id), days: [String(start.weekday)],
+    hourFrom: toTime(start.from * 60), hourTo: toTime(start.to % 24 * 60), off: "" };
+}
 const fromTime = (text: string) => {
   const match = /^([01]\d|2[0-3]):([0-5]\d)$/.exec(text);
   return match ? Number(match[1]) * 60 + Number(match[2]) : null;
@@ -74,18 +97,45 @@ export function draftOf(deal: OrderDeal): DealDraft {
     days: (deal.days ?? []).map(String), hourFrom: deal.hours ? toTime(deal.hours[0]) : "", hourTo: deal.hours ? toTime(deal.hours[1]) : "",
     modes: deal.modes ?? [], min: deal.minSubtotalMinor ? String(deal.minSubtotalMinor / 100) : "", minAfter: Boolean(deal.minAfterOffers),
     productIds: deal.productIds ?? [], buy: String(deal.buy ?? 1), get: String(deal.get ?? 1),
-    other: Boolean(deal.freeIds), freeIds: deal.freeIds ?? [], free: deal.kind !== "buy_get" || !deal.pct,
+    other: Boolean(deal.freeIds || deal.freeAllItems || deal.freeCategoryIds), freeIds: deal.freeIds ?? [], free: deal.kind !== "buy_get" || !deal.pct,
+    scope: deal.allItems ? "all" : deal.categoryIds ? "categories" : "items", categoryIds: deal.categoryIds ?? [],
+    freeScope: deal.freeAllItems ? "all" : deal.freeCategoryIds ? "categories" : "items", freeCategoryIds: deal.freeCategoryIds ?? [],
     pct: deal.kind === "buy_get" && deal.pct ? String(deal.pct) : "",
     offBy: deal.kind === "order_off" && deal.amountMinor ? "amount" : "pct",
     off: deal.kind === "order_off" ? (deal.amountMinor ? String(deal.amountMinor / 100) : String(deal.pct ?? "")) : "",
   };
 }
 
+/** The largest minimum or amount off the Worker takes (domain/order-deals.ts). */
+const MAX_MINOR = 100_000_000;
+export type DealNumber = "min" | "buy" | "get" | "pct" | "off";
+
+/** The number boxes of the draft that do not hold a usable number, each with its reason. Only the boxes on screen count. */
+export function dealNumberProblems(draft: DealDraft, locale: Locale): Partial<Record<DealNumber, string>> {
+  const say = (en: string, ar: string) => pick(locale, en, ar);
+  const problems: Partial<Record<DealNumber, string>> = {};
+  const whole = (text: string, from: number, to: number) => { const value = readWhole(text); return typeof value === "number" && value >= from && value <= to; };
+  const amount = (text: string) => { const value = readHundredths(text); return typeof value === "number" && value > 0 && value <= MAX_MINOR; };
+  if (draft.min.trim() && !amount(draft.min)) problems.min = say("Enter a minimum order above 0, or leave it empty.", "أدخل حدًا أدنى أكبر من 0، أو اتركه فارغًا.");
+  if (draft.kind === "buy_get") {
+    const buys = readWhole(draft.buy) !== 0;
+    if (!whole(draft.buy, 0, 9)) problems.buy = say("Buy must be 0 to 9.", "الشراء يجب أن يكون من 0 إلى 9.");
+    if (!whole(draft.get, buys ? 1 : 0, 9)) problems.get = say(buys ? "Get must be 1 to 9." : "Get must be 0 to 9 (0 means every one).", buys ? "المجاني يجب أن يكون من 1 إلى 9." : "العدد يجب أن يكون من 0 إلى 9 (0 يعني الكل).");
+    if (!draft.free && !whole(draft.pct, 1, 99)) problems.pct = say("Enter a percent from 1 to 99, or choose Free.", "أدخل نسبة من 1 إلى 99، أو اختر مجانًا.");
+  }
+  if (draft.kind === "order_off") {
+    if (draft.offBy === "pct" ? !whole(draft.off, 1, 90) : !amount(draft.off)) problems.off = draft.offBy === "pct"
+      ? say("Enter a percent from 1 to 90.", "أدخل نسبة من 1 إلى 90.") : say("Enter an amount above 0.", "أدخل مبلغًا أكبر من 0.");
+  }
+  return problems;
+}
+
 /** The stored offer, or the reason it is not complete yet. */
 export function dealOf(draft: DealDraft, locale: Locale): OrderDeal | string {
   const say = (en: string, ar: string) => pick(locale, en, ar);
-  const min = draft.min.trim() === "" ? undefined : Math.round(Number(draft.min) * 100);
-  if (min !== undefined && !(Number.isFinite(min) && min > 0)) return say("Enter a minimum order above 0, or leave it empty.", "أدخل حدًا أدنى أكبر من 0، أو اتركه فارغًا.");
+  const problem = Object.values(dealNumberProblems(draft, locale))[0];
+  if (problem) return problem;
+  const min = draft.min.trim() ? readHundredths(draft.min)! : undefined;
   if (draft.from && draft.to && draft.from > draft.to) return say("The last day must come after the first day.", "يجب أن يأتي آخر يوم بعد أول يوم.");
   const start = fromTime(draft.hourFrom), end = fromTime(draft.hourTo);
   if ((draft.hourFrom || draft.hourTo) && (start === null || end === null || start === end)) return say("Enter both times, and make them different, or leave both empty.", "أدخل الوقتين مختلفين، أو اتركهما فارغين.");
@@ -100,28 +150,24 @@ export function dealOf(draft: DealDraft, locale: Locale): OrderDeal | string {
     ...(min !== undefined ? { minSubtotalMinor: min } : {}),
   };
   if (draft.kind === "buy_get") {
-    const buy = Number(draft.buy), get = Number(draft.get);
-    if (!Number.isInteger(buy) || buy < 0 || buy > 9) return say("Buy must be 0 to 9.", "الشراء يجب أن يكون من 0 إلى 9.");
-    if (!Number.isInteger(get) || get < (buy ? 1 : 0) || get > 9) return say(buy ? "Get must be 1 to 9." : "Get must be 0 to 9 (0 means every one).", buy ? "المجاني يجب أن يكون من 1 إلى 9." : "العدد يجب أن يكون من 0 إلى 9 (0 يعني الكل).");
-    if (!draft.productIds.length) return say("Pick at least one item.", "اختر منتجًا واحدًا على الأقل.");
+    const buy = readWhole(draft.buy)!, get = readWhole(draft.get)!;
+    const bought = boughtSide(draft), given = givenSide(draft);
+    if (!sideChosen(bought)) return say("Pick at least one item.", "اختر منتجًا واحدًا على الأقل.");
     const other = draft.other && buy > 0;
-    if (other && !draft.freeIds.length) return say("Pick the items they get.", "اختر المنتجات التي يحصلون عليها.");
-    if (other && draft.freeIds.some((pid) => draft.productIds.includes(pid))) return say("An item can't be both bought and given.", "لا يمكن أن يكون المنتج للشراء وللهدية معًا.");
-    const pct = draft.free ? undefined : Number(draft.pct);
-    if (pct !== undefined && !(Number.isInteger(pct) && pct >= 1 && pct <= 99)) return say("Enter a percent from 1 to 99, or choose Free.", "أدخل نسبة من 1 إلى 99، أو اختر مجانًا.");
-    Object.assign(deal, { productIds: draft.productIds, ...(other ? { freeIds: draft.freeIds } : {}), buy, get, ...(pct ? { pct } : {}),
-      ...(min !== undefined && draft.minAfter ? { minAfterOffers: true } : {}) });
+    if (other && !sideChosen(given)) return say("Pick the items they get.", "اختر المنتجات التي يحصلون عليها.");
+    const same = (a: string[], b: string[]) => a.some((id) => b.includes(id));
+    if (other && bought.scope === given.scope && (bought.scope === "all" || same(bought.scope === "items" ? bought.ids : bought.categoryIds,
+      given.scope === "items" ? given.ids : given.categoryIds))) return say("An item can't be both bought and given.", "لا يمكن أن يكون المنتج للشراء وللهدية معًا.");
+    if ([bought, ...(other ? [given] : [])].some((side) => side.scope !== "all" && (side.scope === "items" ? side.ids : side.categoryIds).length > MAX_DEAL_PRODUCTS))
+      return say(`Pick up to ${MAX_DEAL_PRODUCTS} items, or whole categories.`, `اختر حتى ${MAX_DEAL_PRODUCTS} منتجًا، أو فئات كاملة.`);
+    const pct = draft.free ? undefined : readWhole(draft.pct)!;
+    Object.assign(deal, bought.scope === "all" ? { allItems: true } : bought.scope === "categories" ? { categoryIds: bought.categoryIds } : { productIds: bought.ids },
+      !other ? {} : given.scope === "all" ? { freeAllItems: true } : given.scope === "categories" ? { freeCategoryIds: given.categoryIds } : { freeIds: given.ids },
+      { buy, get, ...(pct ? { pct } : {}), ...(min !== undefined && draft.minAfter ? { minAfterOffers: true } : {}) });
   }
   if (draft.kind === "order_off") {
-    const value = Number(draft.off);
-    if (draft.offBy === "pct") {
-      if (!(Number.isInteger(value) && value >= 1 && value <= 90)) return say("Enter a percent from 1 to 90.", "أدخل نسبة من 1 إلى 90.");
-      deal.pct = value;
-    } else {
-      const minor = Math.round(value * 100);
-      if (!(Number.isFinite(minor) && minor > 0)) return say("Enter an amount above 0.", "أدخل مبلغًا أكبر من 0.");
-      deal.amountMinor = minor;
-    }
+    if (draft.offBy === "pct") deal.pct = readWhole(draft.off)!;
+    else deal.amountMinor = readHundredths(draft.off)!;
   }
   return deal;
 }
@@ -131,12 +177,14 @@ const MODE_NAMES: Record<OrderDealMode, [string, string]> = { dine_in: ["on-site
 
 /** One plain sentence on what the offer gives and when, e.g. "Buy 2 of Latte or Mocha, get 1 more free · orders of 150 EGP or more · Fri, Sat". The minimum counts
  * its own amount ("150 EGP or more"): the cart applies it at exactly 150 (job 7 "over 200").. */
-export function dealSentence(draft: DealDraft, locale: Locale, itemName: (id: string) => string, unit: string): string {
+export function dealSentence(draft: DealDraft, locale: Locale, itemName: (id: string) => string, unit: string, categoryName: (id: string) => string = () => ""): string {
   const say = (en: string, ar: string) => pick(locale, en, ar);
-  const list = (ids: string[]) => {
-    const names = ids.slice(0, 2).map(itemName);
+  const list = (side: ItemSide) => {
+    if (side.scope === "all") return say("any item", "أي منتج");
+    const ids = side.scope === "categories" ? side.categoryIds : side.ids;
+    const names = ids.slice(0, 2).map(side.scope === "categories" ? categoryName : itemName).filter(Boolean);
     const more = ids.length - names.length;
-    return names.join(say(" or ", " أو ")) + (more > 0 ? say(` (+${more} more)`, ` (+${more} أخرى)`) : "") || say("the items you pick", "المنتجات التي تختارها");
+    return names.join(say(" or ", " أو ")) + (more > 0 && names.length ? say(` (+${more} more)`, ` (+${more} أخرى)`) : "") || say("the items you pick", "المنتجات التي تختارها");
   };
   let reward: string;
   if (draft.kind === "free_delivery") reward = say("Free delivery", "توصيل مجاني");
@@ -144,14 +192,14 @@ export function dealSentence(draft: DealDraft, locale: Locale, itemName: (id: st
     reward = draft.offBy === "pct" ? say(`${draft.off || "…"}% off the order`, `خصم ${draft.off || "…"}% على الطلب`) : say(`${draft.off || "…"} ${unit} off the order`, `خصم ${draft.off || "…"} ${unit} على الطلب`);
   } else {
     const deal = draft.free ? say("free", "مجانًا") : say(`at ${draft.pct || "…"}% off`, `بخصم ${draft.pct || "…"}%`);
-    const buy = Number(draft.buy) || 0;
+    const buy = readWhole(draft.buy) || 0;
     if (!buy) {
-      reward = Number(draft.get) ? say(`${draft.get} × ${list(draft.productIds)} ${deal}`, `${draft.get} × ${list(draft.productIds)} ${deal}`)
-        : say(`${list(draft.productIds)} ${deal}`, `${list(draft.productIds)} ${deal}`);
+      reward = readWhole(draft.get) ? say(`${draft.get} × ${list(boughtSide(draft))} ${deal}`, `${draft.get} × ${list(boughtSide(draft))} ${deal}`)
+        : say(`${list(boughtSide(draft))} ${deal}`, `${list(boughtSide(draft))} ${deal}`);
     } else if (draft.other) {
-      reward = say(`Buy ${buy} of ${list(draft.productIds)}, get ${draft.get} of ${list(draft.freeIds)} ${deal}`, `اشترِ ${buy} من ${list(draft.productIds)} واحصل على ${draft.get} من ${list(draft.freeIds)} ${deal}`);
+      reward = say(`Buy ${buy} of ${list(boughtSide(draft))}, get ${draft.get} of ${list(givenSide(draft))} ${deal}`, `اشترِ ${buy} من ${list(boughtSide(draft))} واحصل على ${draft.get} من ${list(givenSide(draft))} ${deal}`);
     } else {
-      reward = say(`Buy ${buy} of ${list(draft.productIds)}, get ${draft.get} more ${deal}`, `اشترِ ${buy} من ${list(draft.productIds)} واحصل على ${draft.get} إضافي ${deal}`);
+      reward = say(`Buy ${buy} of ${list(boughtSide(draft))}, get ${draft.get} more ${deal}`, `اشترِ ${buy} من ${list(boughtSide(draft))} واحصل على ${draft.get} إضافي ${deal}`);
     }
   }
   const sep = say(", ", "، ");
@@ -160,7 +208,7 @@ export function dealSentence(draft: DealDraft, locale: Locale, itemName: (id: st
       + (draft.kind === "buy_get" && draft.minAfter ? say(" after other discounts", " بعد الخصومات الأخرى") : "") : "",
     draft.modes.length && draft.modes.length < 3 ? draft.modes.map((mode) => pick(locale, ...MODE_NAMES[mode])).join(sep) + say(" only", " فقط") : "",
     draft.days.length && draft.days.length < 7 ? ["6", "0", "1", "2", "3", "4", "5"].filter((day) => draft.days.includes(day)).map((day) => pick(locale, ...DAY_NAMES[day]!)).join(sep) : "",
-    draft.hourFrom && draft.hourTo ? say(`${draft.hourFrom} to ${draft.hourTo}`, `من ${draft.hourFrom} إلى ${draft.hourTo}`) : "",
+    draft.hourFrom && draft.hourTo ? say(`${wallTime(draft.hourFrom, locale)} to ${wallTime(draft.hourTo, locale)}`, `من ${wallTime(draft.hourFrom, locale)} إلى ${wallTime(draft.hourTo, locale)}`) : "",
     draft.from || draft.to ? `${draft.from || "…"} → ${draft.to || "…"}` : "",
   ].filter(Boolean);
   return [reward, ...conditions].join(" · ");
@@ -171,8 +219,8 @@ export function dealSentence(draft: DealDraft, locale: Locale, itemName: (id: st
  * those counting their minimum after other discounts last (domain/order-deals.ts minAfterOffersLast), and each takes the
  * units it uses, so the later one only gets what is left when both are on together. Keyed by the later offer's id: the
  * first offer it shares items with, and the shared item ids. */
-export function sharedItemOffers(drafts: readonly DealDraft[]): Map<string, { first: DealDraft; itemIds: string[] }> {
-  const items = (draft: DealDraft) => new Set([...draft.productIds, ...(draft.other && draft.buy !== "0" ? draft.freeIds : [])]);
+export function sharedItemOffers(drafts: readonly DealDraft[], menu: readonly MenuProduct[] = []): Map<string, { first: DealDraft; itemIds: string[] }> {
+  const items = (draft: DealDraft) => new Set([...sideMembers(boughtSide(draft), menu), ...(draft.other && readWhole(draft.buy) !== 0 ? sideMembers(givenSide(draft), menu) : [])]);
   const after = (draft: DealDraft) => Boolean(draft.min && draft.minAfter);
   const live = drafts.filter((draft) => draft.on && draft.kind === "buy_get");
   const order = [...live.filter((draft) => !after(draft)), ...live.filter(after)];

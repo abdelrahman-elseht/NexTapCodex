@@ -13,6 +13,13 @@ export function withFrameGuard(response: Response): Response {
 
 const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
 
+/** A WebSocket opening is a GET, which the cross-site write guard lets through: staff connections require the app's own Origin. */
+export function hasOwnOrigin(request: Request): boolean {
+  const origin = request.headers.get("origin");
+  if (!origin) return false;
+  try { return new URL(origin).host === new URL(request.url).host; } catch { return false; }
+}
+
 /** True when a write to the staff or owner app comes from another site's page. Browsers send Sec-Fetch-Site on every
  * request; an older one without it still sends Origin on a cross-site write. A request with neither (a script, a test)
  * carries no visitor's cookie by accident, so it is let through to the usual sign-in checks. */

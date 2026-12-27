@@ -1,0 +1,62 @@
+// Cashier phone picker with many businesses (G-4). Run: copy this file and ../loyalty/parts.mjs to a scratch folder, then
+//   NODE_PATH=<folder with playwright> CHROMIUM=/opt/pw-browsers/chromium node draw-picker.mjs <out folder> <folder with today-picker-{en,ar}.png>
+import { readFileSync } from "node:fs";
+import { chevron, icon, line, render, shot } from "./parts.mjs";
+
+const [out, shots] = process.argv.slice(2);
+const T = {
+  en: {
+    ask: "Which business is this staff phone for?", search: "Search by name", typed: "maadi", typedNo: "gleem",
+    all: ["Beit El Kahwa", "Dokki Waffle House", "Downtown Shawarma", "Garden City Tea House", "Heliopolis Brunch", "Koshary Corner", "Nile View Cafe", "Northside Coffee", "Northside Coffee Maadi", "Port Said Fish"],
+    found: ["Northside Coffee Maadi", "Sunset Juice Maadi"], none: "Nothing called “gleem”.", show: "Show all",
+    hint: "Type part of the name.",
+  },
+  ar: {
+    ask: "لأي نشاط هذا الهاتف؟", search: "ابحث بالاسم", typed: "المعادي", typedNo: "جليم",
+    all: ["أسماك بورسعيد", "بيت القهوة", "ركن الكشري", "شاورما وسط البلد", "شاي جاردن سيتي", "عصائر الغروب", "فطار مصر الجديدة", "قهوة الشمال", "قهوة الشمال المعادي", "كافيه النيل"],
+    found: ["قهوة الشمال المعادي", "عصائر المعادي"], none: "لا يوجد نشاط باسم «جليم».", show: "عرض الكل",
+    hint: "اكتب جزءًا من الاسم.",
+  },
+};
+
+const css = `<style>
+.ask{text-wrap:balance;font-size:21px;font-weight:700;text-align:center;margin:18px 8px 16px;line-height:1.4}
+.find{height:52px;border-radius:10px;background:#f4f4f4;display:flex;align-items:center;gap:10px;padding:0 14px;font-size:16px;color:#8a8a8a;margin-bottom:6px}
+.find.on{background:#fff;border:2px solid #171717;color:#0d0d0d;font-weight:600}
+.find .x{margin-inline-start:auto;color:#555;display:flex}
+.find b{display:inline-block;width:2px;height:22px;background:#171717}
+.none{text-align:center;font-size:15px;color:#333;margin:28px 0 14px}
+.today{width:390px;height:844px;border:1px solid #d4d4d2;border-radius:30px;overflow:hidden;display:block}
+</style>`;
+
+const frame = (l, body) => `<div class="phone" dir="${l === "ar" ? "rtl" : "ltr"}">
+  <div class="status"><span>9:41</span><span>▮▮▮ 82%</span></div>
+  <div class="body">${body}</div></div>`;
+const find = (t, text) => text
+  ? `<div class="find on">${icon("search", 18)}<span>${text}</span><b></b><span class="x">${icon("x", 20)}</span></div>`
+  : `<div class="find">${icon("search", 18)}<span>${t.search}</span></div>`;
+const rows = (names) => names.map((n) => line(`<bdi>${n}</bdi>`, "", chevron())).join("");
+
+const list = (l) => frame(l, `<p class="ask">${T[l].ask}</p>${find(T[l])}${rows(T[l].all)}`);
+const typing = (l) => frame(l, `<p class="ask">${T[l].ask}</p>${find(T[l], T[l].typed)}${rows(T[l].found)}`);
+const nothing = (l) => frame(l, `<p class="ask">${T[l].ask}</p>${find(T[l], T[l].typedNo)}<p class="none">${T[l].none}</p><div class="btn">${T[l].show}</div>`);
+const only = (l) => frame(l, `<p class="ask">${T[l].ask}</p>${find(T[l])}<p class="hint" style="text-align:center">${T[l].hint}</p>`);
+const today = (l) => `<img class="today" src="data:image/png;base64,${readFileSync(`${shots}/today-picker-${l}.png`).toString("base64")}">`;
+
+const one = (l) => css + `<div class="row">
+  ${shot("A search box above the list", list(l))}
+  ${shot("Typing keeps only the matches", typing(l))}
+  ${shot("No match", nothing(l))}
+  </div>`;
+const two = (l) => css + `<div class="row">
+  ${shot("Today: a long list, no search", today(l))}
+  ${shot("Option 2: search only, no list", only(l))}
+  ${shot("The names appear as you type", typing(l))}
+  </div>`;
+
+await render([
+  ["picker-1-search-and-list-en", "Option 1: the list, with search on top", one("en")],
+  ["picker-1-search-and-list-ar", "Option 1: the list, with search on top (Arabic)", one("ar")],
+  ["picker-2-search-only-en", "Today, and option 2: search only", two("en")],
+  ["picker-2-search-only-ar", "Today, and option 2: search only (Arabic)", two("ar")],
+], out);

@@ -45,6 +45,16 @@ export function normalizePhone(raw: string): string | null {
   return /^\d{7,15}$/.test(digits) ? digits : null;
 }
 
+/** normalizePhone for a number that may start a stamp card. An Egyptian local number (01...) is 11 digits, so a shorter
+ * or longer one is a typo that would put stamps on a card of its own. So is one still starting 201 or 200: the country code
+ * before a mobile with a digit missing or too many (a whole one is already 01...). Orders are still taken with such a
+ * number, and an old card under one can still be found, moved and deleted: those use normalizePhone. */
+export function cardPhone(raw: string): string | null {
+  const phone = normalizePhone(raw);
+  if (!phone || /^20[01]/.test(phone)) return null;
+  return phone.startsWith("01") && phone.length !== 11 ? null : phone;
+}
+
 /** The key that signs phone hashes. Local runs without a secret use a fixed demo key; elsewhere it must be configured. */
 export function loyaltyPhoneSecret(env: { APP_ENV: string; LOYALTY_PHONE_KEY?: string }): string {
   if (env.LOYALTY_PHONE_KEY && env.LOYALTY_PHONE_KEY.length >= 32) return env.LOYALTY_PHONE_KEY;

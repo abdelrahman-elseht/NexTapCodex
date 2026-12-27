@@ -5,7 +5,7 @@ import type { PublishedCatalog } from "./domain/catalog";
 
 export interface ProfileTemplate {
   id: string;
-  renderProfile(model: BusinessProfileViewModel, options?: { editor?: boolean; catalog?: PublishedCatalog | null; publicPageSlug?: string | null; pageUrl?: string | null; version?: boolean; siteTemplateId?: string | null }): string;
+  renderProfile(model: BusinessProfileViewModel, options?: { editor?: boolean; catalog?: PublishedCatalog | null; publicPageSlug?: string | null; pageUrl?: string | null; version?: boolean; siteTemplateId?: string | null; asGuests?: boolean }): string;
 }
 
 const templates: Readonly<Record<string, ProfileTemplate>> = {

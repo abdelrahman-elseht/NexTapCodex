@@ -23,7 +23,7 @@ import { SoldOutSwitch } from "./sold-out-switch";
 import { SizeChartEditor, sizeChartProblem } from "./size-chart-editor";
 import type { SizeChart } from "@/workers/phase1-foundation/src/domain/size-chart";
 import { productTagsFrom, withProductTags, type ProductTag } from "./product-tags";
-import { decimalText } from "@/apps/owner/number-text";
+import { plainDigits, priceHint, priceProblem } from "@/apps/owner/number-text";
 import { removeFreshUploads, unusedFreshUploads } from "../fresh-uploads";
 
 type Props = { ctx: EditorContext; item: string | null; context: SelectContext | null; onSaved: () => void; onCancel: () => void };
@@ -63,6 +63,8 @@ export function productDeleteWarning(productId: string, products: ReadonlyArray<
 export function CatalogProductsEditor({ ctx, item, context, onSaved, onCancel }: Props) {
   const { locale } = ctx;
   const unit = currencyLabel(ctx.currency, locale);
+  // Offer times are the café's, whatever zone the owner's phone is in, as on the offer card and the product page.
+  const timeZone = ctx.timeZone || "Africa/Cairo";
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [productId] = useState(() => item ?? crypto.randomUUID());
@@ -91,7 +93,7 @@ export function CatalogProductsEditor({ ctx, item, context, onSaved, onCancel }:
         const existing = item ? catalog.products.find((product) => product.id === item) ?? null : null;
         const product = existing ?? blankProduct(productId, context?.category, catalog.categories);
         const existingOffer = offers.find((entry) => entry.draft.productIds.includes(product.id)) ?? null;
-        const choice = choiceFrom(existingOffer, product.priceMinor);
+        const choice = choiceFrom(existingOffer, product.priceMinor, timeZone);
         setLoaded({ catalog, offers });
         setTitle(product.title[locale]);
         setOtherTitle(product.title[locale === "en" ? "ar" : "en"] ?? "");
@@ -126,7 +128,7 @@ export function CatalogProductsEditor({ ctx, item, context, onSaved, onCancel }:
     const categoryError = categorySelectionError(categoryIds, locale);
     if (categoryError) return refuse(categoryError);
     const priceMinor = parseCatalogPriceMinor(priceText);
-    if (priceMinor === undefined) return refuse(pick(locale, "Enter a price such as 150 or 12.50.", "أدخل سعرًا مثل 150 أو 12.50."));
+    if (priceMinor === undefined) return refuse(priceHint(locale));
     const prepError = prepProblem(prepTyped, locale);
     if (prepError) return refuse(prepError);
     const productOptions = optionsFrom(options, locale);
@@ -137,7 +139,7 @@ export function CatalogProductsEditor({ ctx, item, context, onSaved, onCancel }:
     let offerWindow: Partial<OfferWindow> = {};
     try {
       offerDraft = draftFromChoice(offer, [productId], priceMinor, locale);
-      if (offerDraft) offerWindow = windowFromChoice(offer, new Date(), locale);
+      if (offerDraft) offerWindow = windowFromChoice(offer, new Date(), locale, timeZone);
     } catch (reason) {
       return refuse(asError(reason).message);
     }
@@ -220,8 +222,8 @@ export function CatalogProductsEditor({ ctx, item, context, onSaved, onCancel }:
         <Field id="product-description" label={pick(locale, "Description", "الوصف")} hint={pick(locale, "Optional. Shown when a customer opens the product.", "اختياري. يظهر عندما يفتح العميل المنتج.")}>
           <AutoTextarea id="product-description" rows={3} maxLength={DESCRIPTION_MAX} value={description} onChange={(event) => setDescription(event.target.value)} />
         </Field>
-        <Field id="product-price" label={pick(locale, `Price (${unit})`, `السعر (${unit})`)} hint={pick(locale, "Leave empty to hide the price.", "اتركه فارغًا لإخفاء السعر.")}>
-          <Input id="product-price" inputMode="decimal" value={priceText} onChange={(event) => setPriceText(decimalText(event.target.value))} className="min-h-11 text-lg tabular-nums" />
+        <Field id="product-price" label={pick(locale, `Price (${unit})`, `السعر (${unit})`)} hint={pick(locale, "Leave empty to hide the price.", "اتركه فارغًا لإخفاء السعر.")} {...(priceProblem(priceText, locale) ? { error: priceProblem(priceText, locale)! } : {})}>
+          <Input id="product-price" inputMode="decimal" value={priceText} aria-invalid={Boolean(priceProblem(priceText, locale))} onChange={(event) => setPriceText(plainDigits(event.target.value))} className="min-h-11 text-lg tabular-nums" />
         </Field>
         <PrepTimeField id="product-ready-in" locale={locale} details={existing?.details} typed={prepTyped} onType={setPrepTyped} />
         <Chips
@@ -236,14 +238,14 @@ export function CatalogProductsEditor({ ctx, item, context, onSaved, onCancel }:
           <SizeChartEditor locale={locale} chart={sizeChart} onChange={setSizeChart} shared={chartShared} onShared={setChartShared} />
         )}
         <OptionGroupsEditor locale={locale} groups={options} setGroups={setOptions} items={catalog.products} excludeId={productId} photoCtx={ctx} />
-        <OfferFields locale={locale} unit={unit} value={offer} onChange={setOffer} dates />
+        <OfferFields locale={locale} unit={unit} value={offer} onChange={setOffer} timeZone={timeZone} />
         <SwitchRow checked={visible} onCheckedChange={setVisible} label={pick(locale, "Show on the page", "إظهار في الصفحة")} />
-        {!isNew && <SoldOutSwitch businessId={ctx.businessId} pageId={ctx.pageId} productId={productId} until={existing?.soldOutUntilUtc} locale={locale} />}
-        {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+        {!isNew && <SoldOutSwitch brief businessId={ctx.businessId} pageId={ctx.pageId} productId={productId} until={existing?.soldOutUntilUtc} locale={locale} />}
       </div>
       <EditorFooter
         locale={locale}
         error={null}
+        failure={error ? { message: error } : null}
         canDelete={!isNew}
         onCancel={onCancel}
         onDone={save}

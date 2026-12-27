@@ -6,20 +6,21 @@ import { Button } from "@/apps/shared/components/ui/button";
 import { Input } from "@/apps/shared/components/ui/input";
 import { READY_BUFFER_MAX, READY_BUFFER_MIN } from "@/workers/phase1-foundation/src/domain/late-order";
 import { ownerPath, ownerRequest } from "../api";
+import { plainDigits, readWhole } from "../number-text";
 import { DefaultReadyChoice } from "./default-ready-choice";
+import { SettingLine, type LineState } from "../setting-line";
 
 const copy = {
-  ar: { title: "دقائق إضافية لعدّاد التجهيز", help: "تُضاف إلى أطول وقت «جاهز خلال» بين أصناف الطلب. يرى العميل الوقت بعد التأكيد.", unit: "دقيقة", save: "حفظ", saved: "تم الحفظ", invalid: "اكتب رقمًا من 0 إلى 60.", failed: "لم يُحفظ. حاول مرة أخرى." },
-  en: { title: "Extra minutes for the ready countdown", help: "Added to the longest ‘Ready in’ time in the order. The guest sees the minutes left after you confirm.", unit: "minutes", save: "Save", saved: "Saved", invalid: "Type a number from 0 to 60.", failed: "Not saved. Try again." },
+  ar: { line: "وقت التجهيز", title: "دقائق إضافية لعدّاد التجهيز", help: "تُضاف إلى أطول وقت «جاهز خلال» بين أصناف الطلب. يرى العميل الوقت بعد التأكيد.", unit: "دقيقة", save: "حفظ", saved: "تم الحفظ", invalid: "اكتب رقمًا من 0 إلى 60.", failed: "لم يُحفظ. حاول مرة أخرى." },
+  en: { line: "Ready time", title: "Extra minutes for the ready countdown", help: "Added to the longest ‘Ready in’ time in the order. The guest sees the minutes left after you confirm.", unit: "minutes", save: "Save", saved: "Saved", invalid: "Type a number from 0 to 60.", failed: "Not saved. Try again." },
 };
 
 const parseBuffer = (typed: string): number | null => {
-  if (!/^\d{1,2}$/.test(typed.trim())) return null;
-  const value = Number(typed);
-  return value >= READY_BUFFER_MIN && value <= READY_BUFFER_MAX ? value : null;
+  const value = readWhole(typed);
+  return typeof value === "number" && value >= READY_BUFFER_MIN && value <= READY_BUFFER_MAX ? value : null;
 };
 
-export function ReadyBufferChoice({ locale, businessId, pageId }: { locale: "en" | "ar"; businessId: string; pageId: string }) {
+export function ReadyBufferChoice({ locale, businessId, pageId, line }: { locale: "en" | "ar"; businessId: string; pageId: string; line: LineState }) {
   const t = copy[locale];
   const path = ownerPath(businessId, pageId, "/ready-buffer");
   const [saved, setSaved] = useState<number | null>(null);
@@ -47,16 +48,18 @@ export function ReadyBufferChoice({ locale, businessId, pageId }: { locale: "en"
       setSaved(minutes); setState("saved");
     } catch { setState("failed"); }
   };
+  const unit = locale === "en" ? "min" : saved >= 3 && saved <= 10 ? "دقائق" : "دقيقة";
   return (
-    <>
-      <form className="grid gap-2 border-t pt-3 text-sm" data-testid="ready-buffer-choice" onSubmit={(event) => { event.preventDefault(); void save(); }}>
+    <SettingLine id="ready" name={t.line} value={<span><bdi dir="ltr">+{saved}</bdi> {unit}</span>} {...line}>
+    <div className="grid gap-3">
+      <form className="grid gap-2 text-sm" data-testid="ready-buffer-choice" data-busy={minutes !== saved ? "" : undefined} onSubmit={(event) => { event.preventDefault(); void save(); }}>
         <label htmlFor="ready-buffer" className="font-medium">{t.title}</label>
         <p className="text-muted-foreground">{t.help}</p>
         <div className="flex flex-wrap items-center gap-2">
-          <Input id="ready-buffer" type="number" inputMode="numeric" min={READY_BUFFER_MIN} max={READY_BUFFER_MAX} step={1} dir="ltr" aria-label={t.title}
-            className="h-11 w-24 text-base tabular-nums" value={typed} onChange={(event) => { setTyped(event.target.value); setState("idle"); }} />
+          <Input id="ready-buffer" inputMode="numeric" autoComplete="off" dir="ltr" aria-label={t.title}
+            className="h-11 w-24 text-base tabular-nums" value={typed} onChange={(event) => { setTyped(plainDigits(event.target.value)); setState("idle"); }} />
           <span className="text-muted-foreground">{t.unit}</span>
-          <Button type="submit" size="touch" variant="secondary" disabled={state === "busy" || minutes === saved}>{t.save}</Button>
+          <Button type="submit" size="touch" variant={minutes === saved ? "secondary" : "default"} disabled={state === "busy" || minutes === saved}>{t.save}</Button>
           {state === "saved" && <span role="status" className="text-muted-foreground">{t.saved}</span>}
         </div>
         {state === "invalid" && <p role="alert" className="text-destructive">{t.invalid}</p>}
@@ -64,6 +67,7 @@ export function ReadyBufferChoice({ locale, businessId, pageId }: { locale: "en"
       </form>
       {untimed !== null && <DefaultReadyChoice key={path} locale={locale} initial={untimed}
         onSave={async (defaultMinutes) => { try { await put({ defaultMinutes }); return true; } catch { return false; } }} />}
-    </>
+    </div>
+    </SettingLine>
   );
 }

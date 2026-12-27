@@ -1,17 +1,15 @@
 // Covers the owner's "Ready in ... minutes" field: the reading and writing of the stored fact (domain/prep-time.ts), what both item
 // editors save from it, and that the Products screen shows the time once, in its field. Excludes the guest page and the countdown.
-import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
-import { ProductCard } from "@/apps/owner/screens/catalog/product-card";
+import { productPageHtml } from "./product-page-html";
 import { duplicateProduct, saveCatalogDraftRequest, type CatalogDetails, type CatalogProduct } from "@/apps/owner/screens/catalog/catalog-model";
-import { prepProblem, typedPrep, withTypedPrep } from "@/apps/owner/screens/live-editor/editors/prep-time-field";
+import { PrepTimeField, prepProblem, withTypedPrep } from "@/apps/owner/screens/live-editor/editors/prep-time-field";
 import { validateDetails } from "@/workers/phase1-foundation/src/domain/catalog-validation";
 import { hasPrepRoom, prepFact, prepMinutesOf, prepWordsOf, withPrepMinutes } from "@/workers/phase1-foundation/src/domain/prep-time";
 
 const readyIn = (en?: string, ar?: string): CatalogDetails => ({ facts: [{ label: { en: "Ready in", ar: "جاهز خلال" }, value: { ...(en ? { en } : {}), ...(ar ? { ar } : {}) } }] });
 const own = (count: number) => Array.from({ length: count }, (_, at) => ({ label: { en: `Fact ${at}`, ar: `معلومة ${at}` }, value: { en: "yes", ar: "نعم" } }));
 const item = (details?: CatalogDetails): CatalogProduct => ({ id: "p1", productCode: "tea", title: { en: "Tea", ar: "شاي" }, options: [], priceMinor: 500, visible: true, priceVisible: true, ...(details ? { details } : {}) });
-const card = (details: CatalogDetails | undefined, locale: "en" | "ar" = "en") => renderToStaticMarkup(<ProductCard businessId="b1" pageId="p1" product={item(details)} index={0} count={1} categories={[]} fields={[]} optionGroups={[]} locale={locale} errors={{}} saving={false} onChange={vi.fn()} onSave={vi.fn()} onDuplicate={vi.fn()} onDelete={vi.fn()} onMove={vi.fn()} />);
 /** The details a save sends for an item, after both editors' last step (withTypedPrep). */
 async function saved(details: CatalogDetails, typed: string | null) {
   const put = vi.fn<(path: string, body: unknown) => Promise<unknown>>(async () => ({}));
@@ -68,31 +66,53 @@ describe("saving the field", () => {
 });
 
 describe("typing", () => {
-  it.each([["10", "10"], ["١٠", "10"], ["۱۰", "10"], ["", ""], ["999", "999"], ["1000", null], ["10.5", null], ["1 0", null], ["ten", null]])("takes %j as %j", (input, kept) => {
-    expect(typedPrep(input)).toBe(kept);
+  /** The box after `text`, one key at a time: the field's own change handler on what it shows. */
+  function typeKeys(text: string): string {
+    let typed: string | null = null;
+    for (const key of text) {
+      const stack: unknown[] = [PrepTimeField({ id: "t", locale: "en", details: {}, typed, onType: (next) => { typed = next; } })];
+      while (stack.length) {
+        const node = stack.pop() as { props?: Record<string, unknown> } | unknown[] | null;
+        if (Array.isArray(node)) { stack.push(...node); continue; }
+        if (!node?.props) continue;
+        if (node.props.id === "t") (node.props.onChange as (event: unknown) => void)({ target: { value: `${typed ?? ""}${key}` } });
+        stack.push(node.props.children);
+      }
+    }
+    return typed ?? "";
+  }
+
+  it.each([["2.5", "2.5"], ["٢٫٥", "2.5"], ["1000", "1000"]])("keeps every key of %j, and does not save it", (keys, box) => {
+    expect(typeKeys(keys)).toBe(box);
+    expect(prepProblem(typeKeys(keys), "en")).toContain("from 1 to 999");
   });
 
-  it("refuses only a zero at save time", () => {
-    expect(prepProblem("0", "en")).toContain("from 1 to 999");
-    expect(prepProblem("", "en")).toBeNull();
-    expect(prepProblem(null, "en")).toBeNull();
-    expect(prepProblem("7", "en")).toBeNull();
+  it.each(["10", "١٠", "۱۰", "999", "007", ""])("takes %j", (input) => {
+    expect(prepProblem(typeKeys(input), "en")).toBeNull();
+  });
+
+  it.each(["0", "2,5", "1 0", "ten", "-3"])("refuses %j instead of saving another number", (input) => {
+    expect(prepProblem(input, "en")).toContain("from 1 to 999");
+  });
+
+  it("has nothing to say about an untouched or empty box", () => {
+    expect([prepProblem(null, "en"), prepProblem("", "en")]).toEqual([null, null]);
   });
 });
 
 describe("the Products screen", () => {
   it.each([["en", "Ready in (optional)"], ["ar", "جاهز خلال (اختياري)"]] as const)("shows the time once, in its labelled field (%s)", (locale, label) => {
-    const html = card({ facts: [prepFact(10), own(1)[0]!] }, locale);
+    const html = productPageHtml(item({ facts: [prepFact(10), own(1)[0]!] }), locale);
     expect(html).toContain(`<label for="p1-ready-in" class="text-sm font-medium">${label}</label>`);
     expect(html).toMatch(/id="p1-ready-in"[^>]*value="10"|value="10"[^>]*id="p1-ready-in"/);
     // the free list holds the other fact only
-    expect(html.match(locale === "en" ? />Fact label</g : />عنوان المعلومة</g)).toHaveLength(1);
+    expect(html.match(locale === "en" ? />Answer</g : />القيمة</g)).toHaveLength(1);
     expect(html).not.toContain('value="Ready in"');
     expect(html).not.toContain('value="جاهز خلال"');
   });
 
   it("says why the field is closed on an item with 6 facts of its own", () => {
-    const html = card({ facts: own(6) });
+    const html = productPageHtml(item({ facts: own(6) }));
     expect(html).toContain("already has 6 facts");
     expect(html).toMatch(/<input[^>]*id="p1-ready-in"[^>]*disabled=""|<input[^>]*disabled=""[^>]*id="p1-ready-in"/);
   });

@@ -27,6 +27,13 @@ describe("staff plain wording", () => {
     expect(`${line.action} ${line.detail}`).not.toMatch(/[._]/);
   });
 
+  it("names what changed when a write was recorded under its request id", () => {
+    const id = "5f3e5fda-b9ee-4aad-a06e-53d32e3e7ff6";
+    expect(auditActionLabel(id, "en", "business_page")).toBe("Page changed");
+    expect(auditActionLabel(id, "ar", "business_page")).toBe("تغيير: الصفحة");
+    expect(activityLine({ operation: id, entityType: "something_new", outcome: "succeeded" }, "en").action).toBe("Change");
+  });
+
   it("labels plan tier automatic republishing in both languages", () => {
     expect(auditActionLabel("publication.plan_tier_republish", "en")).toBe("Page republished for the plan change");
     expect(auditActionLabel("publication.plan_tier_republish", "ar")).toBe("أُعيد نشر الصفحة بسبب تغيير الخطة");

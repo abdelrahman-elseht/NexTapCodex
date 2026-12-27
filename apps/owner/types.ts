@@ -13,6 +13,14 @@ export type Draft = {
   draftRevision: number;
   direction: "ltr" | "rtl";
   sections: Section[];
+  /** The live publication's version; null before the first publish. */
+  publishedRevision?: number | null;
+  /** Saved changes (or a page never published) that customers do not see yet; absent from an older Worker. */
+  unpublishedChanges?: boolean;
+  /** The page's own news as last published; null when it had none, absent before the first publish or from an older Worker. */
+  publishedUpdate?: unknown;
+  /** The café's time zone, which times on the page run on. */
+  timezone?: string;
 };
 export type Lead = {
   id: string;
@@ -45,16 +53,23 @@ export type DiscoveryPage = {
   pageKind: string;
   /** True when the pager runs on this page: every branch, or the main page while the business has no branches. */
   operatesInStore?: boolean;
+  /** A team member's grants on this page (absent for the owner). */
+  capabilities?: string[];
   title: string;
   slug: string;
+  /** The page's business type (restaurant, pharmacy, ...), for the staff phone list. */
+  businessTypePresetId?: string | null;
 };
 export type DiscoveryBusiness = {
   businessId: string;
   name: string;
   membershipKind: "owner" | "staff";
-  fences?: { grantRevision: number; serviceRevision: number };
+  fences?: { grantRevision: number; serviceRevision: number; pageGrantRevisions?: Record<string, number> };
   pages: DiscoveryPage[];
 };
 
+
+/** Who is signed in here, from `/owner/discovery`. `name` is what they typed about themselves, if anything. */
+export type Me = { name: string | null; email: string };
 
 export type ContextProps = { businessId: string; pageId: string; locale: "en" | "ar" };

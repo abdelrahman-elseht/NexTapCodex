@@ -5,17 +5,20 @@ import { Hono, type Context } from "hono";
 import { getCookie, setCookie } from "hono/cookie";
 import { z } from "zod";
 import type { AppVariables, Env } from "../env";
-import { pagerBackground, sendPager } from "../domain/pager-push";
+import { formatPagerPayload, pagerBackground, sendPager, type PagerMessage } from "../domain/pager-push";
+import { holdUnrung } from "../domain/order-held";
+import { orderRecord } from "../domain/order-records";
 import { verifiedOfferLines } from "../domain/order-deals";
 import { isBookingType } from "../domain/business-type-wording";
 import { closedOrder } from "../domain/order-closed";
-import { orderPrepMinutes, priceOrder, pricingSource, PRICING_PATHS, stampTotalMinor } from "../domain/order-pricing";
+import { cardStanding } from "../domain/loyalty-standing";
+import { orderPrepMinutes, priceOrder, type PricedLine, pricingSource, PRICING_PATHS, stampTotalMinor } from "../domain/order-pricing";
 import { readyInMinutes } from "../domain/late-order";
 import { operatingPageCondition } from "../domain/operating-pages";
 import { canonicalTableNumber, tableNumberWithin } from "../domain/pager-tables";
 import { addressKey, deviceKey, pageOfSlug, repeatKey } from "../domain/pager-order-guard";
 import { orderBook, type OrderClaim } from "../domain/order-book";
-import { loyaltyCardSecret, loyaltyPhoneSecret, normalizePhone, phoneKey } from "../domain/loyalty-keys";
+import { cardPhone, loyaltyCardSecret, loyaltyPhoneSecret, normalizePhone, phoneKey } from "../domain/loyalty-keys";
 import { guestCard, isCardToken, groupMembersJson, MAX_GROUP_MEMBERS, orderCardToken, type GroupMemberClaim } from "../domain/loyalty-guest";
 import { guestStatus, isWinCode } from "../domain/loyalty-win";
 import { tierHasFeature } from "../domain/entitlements";
@@ -33,13 +36,19 @@ export async function wifiLeadLimited(context: Context<App>): Promise<boolean> {
 const router = new Hono<App>();
 const deviceCookie = "nx_pager";
 const oneLine = /^[^\p{Cc}]+$/u;
+/** The order body's size limit: just above the biggest order the page can send (40 lines, each with an 80 character name
+ * and 8 choices of 60, a full delivery form and 30 group members, in the widest characters: about 101,500 bytes). */
+export const ORDER_BODY_MAX_BYTES = 104 * 1024;
+/** A line's name or choice. The page cuts these by characters (pager-request.js), so an emoji counts as one here too,
+ * although it is two of a string's units. */
+const lineText = (max: number) => z.string().trim().min(1).max(max * 2).refine((value) => [...value].length <= max);
 // mode: a table order (dine_in, the default) or a delivery or pickup order, which staff see like a table order while the
 // guest also sends the WhatsApp copy. A delivery or pickup order needs the guest's WhatsApp number (phone) and has no table.
 const schema = z.object({
   idempotencyKey: z.string().uuid(),
   mode: z.enum(["dine_in", "delivery", "pickup"]).default("dine_in"),
   tableNumber: z.string().max(40).transform(canonicalTableNumber).pipe(z.string().min(1).max(12).regex(/^[A-Za-z0-9-]+$/)).optional(),
-  // The guest's name: one line, only passed on in the push (never stored; a loyalty card may keep the first name).
+  // The guest's name: one line, passed on in the push and kept on the order's record (domain/order-records.ts).
   // Required for table and pickup orders; the delivery form has no name field.
   customerName: z.string().trim().max(40).refine((value) => value === "" || oneLine.test(value)).optional(),
   // The guest's WhatsApp number: passed on in the push for staff to reach them, and used (as a keyed hash) for stamps.
@@ -59,15 +68,15 @@ const schema = z.object({
   offers: z.array(z.string().regex(/^[a-z0-9-]{1,24}$/)).max(10).optional(),
   // Each line's item id (the product, or __bundle_offer_N for a bundle) lets the server price the order from the published
   // page (domain/order-pricing.ts); the name stays for staff when the item has left the menu, and for older servers.
-  items: z.array(z.object({ id: z.string().min(1).max(64).optional(), name: z.string().trim().min(1).max(80), quantity: z.number().int().min(1).max(99),
-    options: z.array(z.string().trim().min(1).max(60)).max(8).optional() }).strict()).min(1).max(40),
+  items: z.array(z.object({ id: z.string().min(1).max(64).optional(), name: lineText(80), quantity: z.number().int().min(1).max(99),
+    options: z.array(lineText(60)).max(8).optional() }).strict()).min(1).max(40),
   // A group order (table orders only): the other guests at the table who sent their items to this phone by QR
   // (group-cart.js) with a WhatsApp number. Never shown to staff; used only for stamps when the owner chose "members".
   members: z.array(z.object({ phone: z.string().max(40), name: z.string().trim().max(40).refine((value) => value === "" || oneLine.test(value)).optional() }).strict())
     .max(MAX_GROUP_MEMBERS).optional(),
   // The total the guest's cart showed, in minor units (site/cart.js). A priced order whose server total differs, or that has
-  // a line the page no longer offers, is refused with 409 prices_changed and the server's lines; without it (a guest page
-  // from before) the order goes on as before.
+  // a line the page no longer offers, is refused (429 with words for a sold-out line, else 409 prices_changed and the
+  // server's lines); without it (a guest page from before) the order goes on as before.
   expectTotalMinor: z.number().int().min(0).max(1e9).optional(),
 }).strict().superRefine((order, ctx) => {
   if (order.mode === "dine_in" && !order.tableNumber) ctx.addIssue({ code: "custom", path: ["tableNumber"], message: "required" });
@@ -86,11 +95,11 @@ router.post("/api/pager/:slug", async (c) => {
   const ip = c.req.header("CF-Connecting-IP") ?? "unknown";
   if (!c.env.PAGER_PHONE_LIMITER || !c.env.PAGER_ORDER_IP_LIMITER || !c.env.PAGER_ORDER_PAGE_LIMITER || !c.env.PAGER_DEDUPE_LIMITER) return c.json({ error: "staff_unavailable" }, 503);
   // Reject declared oversize bodies before reading them; the byte check below still covers chunked bodies.
-  if (Number(c.req.header("Content-Length") ?? 0) > 8192) return c.json({ error: "invalid_request" }, 400);
+  if (Number(c.req.header("Content-Length") ?? 0) > ORDER_BODY_MAX_BYTES) return c.json({ error: "invalid_request" }, 400);
   let body: unknown;
   try {
     const raw = await c.req.text();
-    if (new TextEncoder().encode(raw).length > 8192) return c.json({ error: "invalid_request" }, 400);
+    if (new TextEncoder().encode(raw).length > ORDER_BODY_MAX_BYTES) return c.json({ error: "invalid_request" }, 400);
     body = JSON.parse(raw);
   } catch { return c.json({ error: "invalid_request" }, 400); }
   const parsed = schema.safeParse(body);
@@ -124,7 +133,7 @@ router.post("/api/pager/:slug", async (c) => {
   // An unpriced order with offers reads the page's checkout offers instead: the published ones, or the draft's on the demo
   // page that takes orders before it is published (the demo page reads both, as it may have no published page yet).
   // The published ordering plan and the running stops come in the same read (domain/order-closed.ts).
-  const page = await c.env.DB.prepare(`SELECT p.id AS pageId,p.business_id AS businessId,b.plan_tier AS planTier,ps.table_count AS tableCount,cs.ring_remote AS ringRemote,lp.enabled AS loyaltyOn,lp.group_stamps AS groupStamps,
+  const page = await c.env.DB.prepare(`SELECT p.id AS pageId,p.business_id AS businessId,b.plan_tier AS planTier,ps.table_count AS tableCount,cs.ring_remote AS ringRemote,lp.enabled AS loyaltyOn,lp.group_stamps AS groupStamps,lp.stamps_needed AS stampsNeeded,
       bcs.table_waiting_max AS tableWaitingMax,bcs.phone_gap_minutes AS phoneGapMinutes,bcs.ready_buffer_minutes AS readyBuffer,bcs.default_ready_minutes AS defaultReady,p.timezone AS timezone,p.language AS language,
       CASE WHEN ?4=1 THEN json_extract(pp.snapshot_json,${PRICING_PATHS.map((path) => `'${path}'`).join(",")}) END AS pricing,
       json_extract(pp.snapshot_json,'$.profile.orderPlan') AS orderPlan,json_extract(pp.snapshot_json,'$.profile.language') AS shownLanguage,os.stops_json AS stops,
@@ -138,7 +147,7 @@ router.post("/api/pager/:slug", async (c) => {
     LEFT JOIN loyalty_programs lp ON lp.business_id=p.business_id LEFT JOIN business_counter_settings bcs ON bcs.business_id=p.business_id
     LEFT JOIN page_publications pp ON pp.id=p.published_publication_id LEFT JOIN page_order_stops os ON os.page_id=p.id
     WHERE s.slug=?1 AND ${operatingPageCondition("p")} AND (p.published_publication_id IS NOT NULL OR ?2=1) AND p.deleted_at IS NULL
-      AND p.availability_state='available' AND b.status='active'`).bind(slug, demoPage ? 1 : 0, order.offers?.length ? 1 : 0, wantsPrice ? 1 : 0).first<{ pageId: string; businessId: string; planTier: string | null; tableCount: number | null; ringRemote: number | null; loyaltyOn: number | null; groupStamps: string | null;
+      AND p.availability_state='available' AND b.status='active'`).bind(slug, demoPage ? 1 : 0, order.offers?.length ? 1 : 0, wantsPrice ? 1 : 0).first<{ pageId: string; businessId: string; planTier: string | null; tableCount: number | null; ringRemote: number | null; loyaltyOn: number | null; groupStamps: string | null; stampsNeeded: number | null;
       tableWaitingMax: number | null; phoneGapMinutes: number | null; readyBuffer: number | null; defaultReady: number | null; timezone: string | null; language: string | null; pricing: string | null; deals: string | null; orderPlan: string | null; shownLanguage: string | null; stops: string | null; presetId: string | null }>();
   if (!page) return c.json({ error: "not_found" }, 404);
   // Live orders to the cashier are tier 3 and up; a tier 2 page's cart never calls this route (it shows the waiter's order
@@ -179,11 +188,23 @@ router.post("/api/pager/:slug", async (c) => {
   // since (Job 8 items 1 and 2). When the guest's total is not the server's, or a line can no longer be ordered, nothing is
   // written and no phone rings: the guest's page shows the server's lines and totals and asks for Confirm again (with a new
   // idempotency key, as this one wrote nothing).
+  // A line that sold out is answered with words that name it instead, and the cart is kept for the guest to remove it: the
+  // page shows them as they are and reads nothing more.
   if (priced && totals && order.expectTotalMinor !== undefined && (priced.totalMinor !== order.expectTotalMinor || priced.lines.some((line) => line.problem))) {
+    // With every line refused, the page would drop them all and hide its own message with the empty cart. Answer with words
+    // it shows and keep the cart; nothing else is read for them.
+    const [first] = priced.lines, said = asked === "ar" || asked === "en" ? asked : language;
+    const soldOut = soldOutWords(priced.lines, order.items, said);
+    if (soldOut) return c.json({ error: "not_orderable", message: soldOut }, 429);
+    if (first && priced.lines.every((line) => line.problem)) return c.json({ error: "not_orderable", message: notOrderable(first, said) }, 429);
     return c.json({ error: "prices_changed", lines: priced.lines, totals }, 409);
   }
-  if (!c.env.VAPID_PUBLIC_KEY || !c.env.VAPID_PRIVATE_KEY || !c.env.VAPID_SUBJECT) {
-    console.error("pager_not_configured"); return c.json({ error: "staff_unavailable" }, 503);
+  const push = c.env.VAPID_PUBLIC_KEY && c.env.VAPID_PRIVATE_KEY && c.env.VAPID_SUBJECT
+    ? { publicKey: c.env.VAPID_PUBLIC_KEY, privateKey: c.env.VAPID_PRIVATE_KEY, subject: c.env.VAPID_SUBJECT } : null;
+  // With no way to ring, the order can still wait in the page's order book; without that object nothing is written.
+  if (!push) {
+    console.error("pager_not_configured");
+    if (!c.env.ORDER_BOOK) return c.json({ error: "staff_unavailable" }, 503);
   }
   // One order per phone every few minutes and a cap on waiting orders per table, both the owner's per-business settings
   // (default 2 minutes and 3 orders; domain/order-limits.ts, domain/pager-order-guard.ts). The phone is known by a random
@@ -204,38 +225,52 @@ router.post("/api/pager/:slug", async (c) => {
   // With a number and loyalty on, the order's claim (for the one-tap stamp) rides on the order's own row and the guest's
   // phone gets its private card token (domain/loyalty-guest.ts). Without the loyalty secret the order still goes, without stamps.
   const claim = phone && page.loyaltyOn === 1 ? await orderClaim(c.env, { businessId: page.businessId, phone, name: order.customerName ?? "" }) : null;
+  // For staff: how that customer's card stands before this order, free items taken included (owner, 2026-12-26). One row
+  // read; when it fails the order goes without it.
+  const card = claim && page.stampsNeeded ? await cardStanding(c.env.DB, page.businessId, claim.key, page.stampsNeeded).catch(() => null) : null;
   // The guest's countdown after a confirm, from the menu already read for the prices. With no item time, or an unpriced order
   // (no menu read, so no time known), the café's default time.
   const readyIn = readyInMinutes(source ? orderPrepMinutes(source, order.items) : null, page.readyBuffer, page.defaultReady);
+  const group = members.length;
+  // What the order says, the same for the staff's push and for the record on its row (domain/order-records.ts).
+  const content = { ...(remote ? { mode: order.mode as "delivery" | "pickup" } : { tableNumber: order.tableNumber! }),
+    ...(order.customerName ? { customerName: order.customerName } : {}), ...(phone ? { phone } : {}), ...(order.details ? { details: order.details } : {}),
+    ...(order.mode === "delivery" && order.building ? { building: order.building } : {}),
+    ...(order.mode === "delivery" && order.instructions ? { instructions: order.instructions } : {}),
+    ...(claim ? { stamp: true } : {}), ...(card ? { card } : {}), ...(group ? { groupStamps: group } : {}),
+    // A table order with no number, with loyalty on: staff can type the guest's number on its card to stamp it.
+    ...(!remote && !claim && page.loyaltyOn === 1 ? { stampByPhone: true } : {}), ...(order.note ? { note: order.note } : {}), ...(offers.length ? { offers } : {}),
+    ...(priced && totals ? { offerMinors: priced.offers.map((offer) => offer.minor), prices: totals } : {}),
+    items: priced ? priced.lines.map((line) => ({ name: line.name, quantity: line.quantity, ...(line.options ? { options: line.options } : {}),
+      ...(line.lineMinor !== undefined ? { minor: line.lineMinor } : {}), ...(line.problem ? { problem: line.problem } : {}), ...(line.offer ? { offer: true } : {}) }))
+      : order.items.map((i) => ({ name: i.name, quantity: i.quantity, ...(i.options ? { options: i.options } : {}),
+        // a page from before lines carried item ids: nothing could be priced or checked, and staff are told on each line
+        ...(wantsPrice ? {} : { problem: "unchecked" as const }) })) };
   const orders = orderBook(c.env, page.pageId);
   const guard = await orders.guard({ readyInMinutes: readyIn, groupMembers: groupMembersJson(members), table: guardTable, device: await deviceKey(page.pageId, phoneId, ip), address: await addressKey(page.pageId, ip), newDevice,
     repeatKey: await repeatKey(page.pageId, guardTable, order.items), orderId, limits: { tableWaitingMax: page.tableWaitingMax, phoneGapMinutes: page.phoneGapMinutes },
-    claim, timeZone: page.timezone, stampTotalMinor: priced ? stampTotalMinor(priced) : null });
+    claim, timeZone: page.timezone, stampTotalMinor: priced ? stampTotalMinor(priced) : null, record: orderRecord({ ...content, readyInMinutes: readyIn }, priced?.detail) });
   if (!guard.ok) {
-    if (guard.reason === "known") return c.json({ accepted: true, orderId, already: true }, 202);
+    if (guard.reason === "known") return c.json({ accepted: true, orderId, already: true, ...(guard.unrung ? { unrung: true } : {}) }, 202);
     // The guest page shows `message` through its copy table (Arabic in site-copy.ts), with n in minutes.
-    const message = guard.reason === "table" ? "This table already has orders waiting. Please ask a staff member." : "You just sent an order. You can send another in {n} min.";
+    // Pickup and delivery orders are counted by phone number, so their guest has no table to speak of.
+    const waiting = remote ? "You already have orders waiting. Please contact us before you send another." : "This table already has orders waiting. Please ask a staff member.";
+    const message = guard.reason === "table" ? waiting : "You just sent an order. You can send another in {n} min.";
     return c.json({ error: "order_limit", reason: guard.reason, retryAfterSeconds: guard.retryAfterSeconds, n: Math.ceil(guard.retryAfterSeconds / 60), message },
       429, { "Retry-After": String(guard.retryAfterSeconds) });
   }
   const cardToken = claim ? await orderCardToken(loyaltyCardSecret(c.env), page.businessId, claim.key) : null;
-  const group = members.length;
-  const result = await sendPager(c.env.DB, page.pageId, { businessId: page.businessId, pageId: page.pageId, orderId: guard.orderId, ...(guard.flagged ? { flagged: true } : {}), ...(guard.repeat ? { repeat: true } : {}), ...(readyIn ? { readyInMinutes: readyIn } : {}),
-    ...(remote ? { mode: order.mode as "delivery" | "pickup" } : { tableNumber: order.tableNumber! }),
-    ...(order.customerName ? { customerName: order.customerName } : {}), ...(phone ? { phone } : {}), ...(order.details ? { details: order.details } : {}),
-    ...(order.mode === "delivery" && order.building ? { building: order.building } : {}),
-    ...(order.mode === "delivery" && order.instructions ? { instructions: order.instructions } : {}), ...(remote && page.ringRemote === 0 ? { counterQuiet: true } : {}),
-    ...(cardToken ? { stamp: true } : {}), ...(group ? { groupStamps: group } : {}),
-    // A table order with no number, with loyalty on: staff can type the guest's number on its card to stamp it.
-    ...(!remote && !cardToken && page.loyaltyOn === 1 ? { stampByPhone: true } : {}), ...(order.note ? { note: order.note } : {}), ...(offers.length ? { offers } : {}),
-    ...(priced && totals ? { offerMinors: priced.offers.map((offer) => offer.minor), prices: totals } : {}),
-    items: priced ? priced.lines.map((line) => ({ name: line.name, quantity: line.quantity, ...(line.options ? { options: line.options } : {}),
-      ...(line.lineMinor !== undefined ? { minor: line.lineMinor } : {}), ...(line.problem ? { problem: line.problem } : {}) }))
-      : order.items.map((i) => ({ name: i.name, quantity: i.quantity, ...(i.options ? { options: i.options } : {}) })) },
-  { publicKey: c.env.VAPID_PUBLIC_KEY, privateKey: c.env.VAPID_PRIVATE_KEY, subject: c.env.VAPID_SUBJECT }, fetch, table, pagerBackground(() => c.executionCtx));
+  const message: PagerMessage = { businessId: page.businessId, pageId: page.pageId, orderId: guard.orderId, ...(guard.flagged ? { flagged: true } : {}), ...(guard.repeat ? { repeat: true } : {}), ...(readyIn ? { readyInMinutes: readyIn } : {}),
+    ...(remote && page.ringRemote === 0 ? { counterQuiet: true } : {}), ...content };
+  const result = push ? await sendPager(c.env.DB, page.pageId, message, push, fetch, table, pagerBackground(() => c.executionCtx)) : { delivered: 0 };
   // orderId lets the guest's page ask whether staff confirmed it (POST /api/pager/:slug/status) and cancel it. A priced
   // order also returns the server's lines and totals, which the guest's receipt shows.
-  if (result.delivered) return c.json({ accepted: true, orderId: guard.orderId, ...(cardToken ? { cardToken } : {}), ...(priced && totals ? { lines: priced.lines, totals } : {}) }, 202);
+  const accepted = { accepted: true, orderId: guard.orderId, ...(cardToken ? { cardToken } : {}), ...(priced && totals ? { lines: priced.lines, totals } : {}) };
+  if (result.delivered) return c.json(accepted, 202);
+  // No phone was rung: the order stays waiting and its content is held for the staff's screens (domain/order-held.ts).
+  const held = await holdUnrung(c.env, page.pageId, guard.orderId, new TextDecoder().decode(formatPagerPayload(message)))
+    .catch(() => { console.error("order_hold_failed"); return false; });
+  if (held) return c.json({ ...accepted, unrung: true }, 202);
   await orders.release(guard.orderId);
   return c.json({ error: "staff_unavailable" }, 503);
 });
@@ -247,14 +282,32 @@ router.post("/api/pager/:slug", async (c) => {
  * rings. Anyone else's copy of the id, an order still on its way, or one that never went through answers 429 as before.
  * Retries count only on their own key ("replay:", 6 a minute per order id), so a flood of one id stays a few reads.
  */
+/** "Sold out: ..." for the lines that ran out, each named as the guest's own cart sent it (so in the guest's language);
+ * null when none did. `lines` and `items` are in the same order. */
+function soldOutWords(lines: PricedLine[], items: Array<{ name: string }>, language: "en" | "ar"): string | null {
+  const names = [...new Set(lines.flatMap((line, at) => line.problem !== "sold_out" ? []
+    : [line.soldChoice ? `${items[at]!.name} (${line.soldChoice})` : items[at]!.name]))];
+  if (!names.length) return null;
+  if (language === "ar") return `نفد: ${names.join("، ")}. احذف ما نفد من طلبك ثم اضغط تأكيد مرة أخرى.`;
+  return `Sold out: ${names.join(", ")}. Remove ${names.length > 1 ? "them" : "it"} from your order, then confirm again.`;
+}
+
+/** Why an order with no line that can be taken was not sent, in the guest page's language. */
+function notOrderable(line: { name: string; problem?: string }, language: "en" | "ar"): string {
+  if (line.problem === "option") return language === "ar" ? `لم يُرسل الطلب. اختيارات «${line.name}» تغيّرت: حدّث الصفحة، ثم احذفه وأضفه من جديد، أو اسأل فريق العمل.`
+    : `Not sent. The choices for ${line.name} need picking again: reload the page, remove it and add it again, or ask the staff.`;
+  return language === "ar" ? `لم يُرسل الطلب. «${line.name}» غير متاح الآن، احذفه من طلبك.` : `Not sent. ${line.name} is not available now. Remove it from your order.`;
+}
+
 async function orderRetry(c: Context<App>, input: { slug: string; ip: string; orderId: string; phone: string | null }): Promise<Response> {
   const refused = () => c.json({ error: "rate_limited", retryAfterSeconds: 60 }, 429, { "Retry-After": "60" });
   if (!(await c.env.PAGER_PHONE_LIMITER!.limit({ key: `replay:${input.orderId}` })).success) return refused();
   const pageId = await pageOfSlug(c.env.DB, input.slug);
   if (!pageId) return refused();
   const by = input.phone ? { device: await deviceKey(pageId, input.phone, input.ip) } : { address: await addressKey(pageId, input.ip) };
-  if (!(await orderBook(c.env, pageId).sentBy(input.orderId, by))) return refused();
-  return c.json({ accepted: true, orderId: input.orderId, already: true }, 202);
+  const sent = await orderBook(c.env, pageId).sentBy(input.orderId, by);
+  if (!sent) return refused();
+  return c.json({ accepted: true, orderId: input.orderId, already: true, ...(sent === "unrung" ? { unrung: true } : {}) }, 202);
 }
 
 const orderRef = z.object({ orderId: z.string().regex(/^[0-9a-f-]{36}$/) }).strict();
@@ -335,6 +388,7 @@ router.post("/api/pager/:slug/cancel", async (c) => {
 /** The order's claim for the one-tap stamp: the keyed phone hash, its last 3 digits and the first name. Null when the
  * loyalty secret is missing. */
 export async function orderClaim(env: Env, input: { businessId: string; phone: string; name: string }): Promise<OrderClaim | null> {
+  if (!cardPhone(input.phone)) return null;
   let secret: string;
   try { secret = loyaltyPhoneSecret(env); } catch { return null; }
   const firstName = input.name.trim().split(/\s+/)[0]?.slice(0, 40) || null;
@@ -354,7 +408,7 @@ async function groupClaims(env: Env, input: { businessId: string; owner: string 
   const seen = new Set(input.owner ? [input.owner] : []);
   const members: GroupMemberClaim[] = [];
   for (const member of input.members) {
-    const phone = normalizePhone(member.phone);
+    const phone = cardPhone(member.phone);
     if (!phone || seen.has(phone) || members.length >= Math.min(room, MAX_GROUP_MEMBERS)) continue;
     seen.add(phone);
     const firstName = (member.name ?? "").split(/\s+/)[0]?.slice(0, 40) || null;

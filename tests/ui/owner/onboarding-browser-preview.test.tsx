@@ -3,9 +3,9 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { normalizeProfileModel } from "@/apps/owner/screens/live-editor/profile-normalize";
-import { LANGUAGE_HASH, needsNewContext } from "@/apps/owner/screens/onboarding/browser-preview";
+import { LANGUAGE_HASH, languageSwitchHash, needsNewContext } from "@/apps/owner/screens/onboarding/browser-preview";
 import { frameContent, pageSrc, ScaledSiteFrame, SiteFrame } from "@/apps/owner/screens/onboarding/site-frame";
-import type { PreviewContext } from "@/workers/phase1-foundation/src/domain/preview-page";
+import { previewPageHtml, type PreviewContext } from "@/workers/phase1-foundation/src/domain/preview-page";
 
 const target = { businessId: "b1", pageId: "p1" };
 const context = (media: string[]) => ({ media: Object.fromEntries(media.map((id) => [id, {}])) }) as unknown as PreviewContext;
@@ -47,6 +47,20 @@ describe("setup preview drawn in the browser", () => {
     expect(needsNewContext(withLogo, context(["logo-1"]))).toBe(false);
     expect(needsNewContext(withLogo, context([]))).toBe(true);
     expect(needsNewContext(withLogo, context([]), new Set(["logo-1"]))).toBe(false);
+  });
+
+  it("opens the drawn page in the wizard's language, with the page's own switch still leading to the other one", () => {
+    const content = { language: "en", direction: "ltr", businessName: "Morning Bun", languageSwitch: true, i18n: { ar: { businessName: "مورنينج بن" } } } as never;
+    const facts = { pageId: "p1", templateId: "profile-default", language: "en", planTier: "tier3", presetId: null, brand: { paletteId: "default", logoAssetId: null, coverAssetId: null, siteTemplateId: null },
+      classicPalette: null, wifiFields: [], loyalty: null, catalogEnabled: false, catalog: null, media: {}, basePath: "/owner/businesses/b1/pages/p1" } as PreviewContext;
+    const draw = (viewer: string | null, lang: string | null = null) => previewPageHtml(content, facts, { customer: true, viewer, lang, languageSwitchHref: languageSwitchHash })!;
+    expect(draw(null)).toContain('<html lang="en"');
+    expect(draw("ar")).toContain('<html lang="ar"');
+    expect(draw("ar")).toContain("مورنينج بن");
+    expect(draw("ar")).toContain(`${LANGUAGE_HASH}en`);
+    expect(draw("ar", "en")).toContain('<html lang="en"');
+    expect(draw("ar", "en")).toContain(`href="${LANGUAGE_HASH}"`);
+    expect(pageSrc({ ...target, viewer: "ar" })).toContain("viewer=ar");
   });
 
   it("keeps the language switch inside the drawn page", () => {

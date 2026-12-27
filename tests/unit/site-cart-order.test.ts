@@ -183,7 +183,7 @@ describe("cart order helpers", () => {
     expect(helpers.optionsFromKey("honey-oat-latte|Oat milk|Iced", products)).toEqual({
       productId: "honey-oat-latte", options: [{ name: "Milk", value: "Oat milk" }, { name: "Temperature", value: "Iced" }],
     });
-    expect(helpers.itemFromLine(honeyLine, products)).toMatchObject({ key: "honey-oat-latte|Oat milk|Iced", desc: "Oat milk · Iced", price: 5.8, photo: "/photo.png", qty: 2 });
+    expect(helpers.itemFromLine(honeyLine, products)).toMatchObject({ key: "honey-oat-latte|MilkOat milk|TemperatureIced", price: 5.8, photo: "/photo.png", qty: 2 });
   });
 
   it("stores the cart in the old runtime's format and reads it back within a week", () => {
@@ -216,7 +216,7 @@ describe("cart order helpers", () => {
     const arabic = helpers.itemFromLine(line!, [honeyOatAr]);
     expect(arabic.name).toBe("لاتيه الشوفان بالعسل");
     expect(arabic.options.map(({ name, value }) => [name, value])).toEqual([["الحليب", "حليب الشوفان"], ["الحرارة", "مثلج"]]);
-    expect(arabic.key).toBe("honey-oat-latte|حليب الشوفان|مثلج");
+    expect(arabic.key).toBe("honey-oat-latte|الحليبحليب الشوفان|الحرارةمثلج");
     expect(helpers.isValidLine({ ...arabic, productId: "honey-oat-latte" } as Line, [honeyOatAr])).toBe(true);
     // back on the English page, the same line (now saved in Arabic) reads in English again
     const back = helpers.itemFromLine(helpers.fromStored(JSON.parse(JSON.stringify(helpers.toStored([{ ...arabic, productId: "honey-oat-latte" }], now))), now)![0]!, [honeyOatEn]);

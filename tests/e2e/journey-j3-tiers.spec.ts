@@ -22,7 +22,7 @@ test.beforeAll(() => { evidenceDir(SPEC); });
 async function expectCashierOnlyScreen(page: Page): Promise<void> {
   const main = page.getByTestId("owner-main");
   await expect(main).toHaveAttribute("data-page", "owner-loyalty", { timeout: 20_000 });
-  await expect(main.getByRole("heading", { name: "Cashier phone" })).toBeVisible({ timeout: 20_000 });
+  await expect(main.getByRole("heading", { name: "Cashier phone", exact: true })).toBeVisible({ timeout: 20_000 });
   await expect(main).toContainText("Loyalty stamps come with tier 4");
   await expect(main.getByRole("region", { name: "Program" })).toHaveCount(0);
 }

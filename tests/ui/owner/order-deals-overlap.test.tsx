@@ -1,8 +1,9 @@
-// Two checkout item offers on the same item: the later offer's card says which one the cart applies first (job 7:
-// overlapping item offers dropped silently).
+// Two checkout item offers on the same item: the later offer's row says which one goes first (job 7: overlapping item
+// offers dropped silently).
 import { renderToStaticMarkup } from "react-dom/server";
+import { MemoryRouter } from "react-router-dom";
 import { describe, expect, it } from "vitest";
-import { OrderDealsEditor } from "@/apps/owner/screens/live-editor/editors/order-deals-editor";
+import { CheckoutOffersScreen } from "@/apps/owner/screens/live-editor/checkout-offers/offers-screen";
 import { normalizeProfileModel } from "@/apps/owner/screens/live-editor/profile-normalize";
 import type { OrderDeal } from "@/workers/phase1-foundation/src/domain/order-deals";
 
@@ -11,21 +12,25 @@ const latte: OrderDeal = { id: "latte", kind: "buy_get", on: true, name: "Latte 
 
 function render(locale: "en" | "ar", deals: OrderDeal[]) {
   const model = { ...normalizeProfileModel({}, locale === "ar" ? "rtl" : "ltr"), orderDeals: deals };
-  return renderToStaticMarkup(<OrderDealsEditor ctx={{ businessId: "b", pageId: "p", locale }} model={model} index={0} onChange={() => undefined} />);
+  return renderToStaticMarkup(
+    <MemoryRouter>
+      <CheckoutOffersScreen ctx={{ businessId: "b", pageId: "p", locale, presetId: null }} model={model} update={async () => true}
+        onSaved={() => undefined} onBack={() => undefined} troubled={false} bar={() => null} />
+    </MemoryRouter>,
+  );
 }
 
 describe("checkout offers that share items", () => {
   it("warns on the later offer only, in English and Arabic", () => {
     const en = render("en", [happy, latte]);
-    expect(en.match(/which the cart applies first/g)).toHaveLength(1);
-    expect(en).toContain("also in “Happy hour”, which the cart applies first. When both are on together, this offer only gets what that one leaves.");
-    expect(en.indexOf("Latte week")).toBeLessThan(en.indexOf("which the cart applies first"));
-    const ar = render("ar", [happy, latte]);
-    expect(ar).toContain("ضمن عرض «Happy hour» أيضًا، والسلة تطبّقه أولًا.");
+    expect(en.match(/That one goes first/g)).toHaveLength(1);
+    expect(en).toContain("is also in “Happy hour”. That one goes first, this one gets only what is left.");
+    expect(en.indexOf("Latte week")).toBeLessThan(en.indexOf("That one goes first"));
+    expect(render("ar", [happy, latte])).toContain("موجود أيضًا في «Happy hour»");
   });
 
   it("says nothing when the offers share no item or one is off", () => {
-    expect(render("en", [happy, { ...latte, productIds: ["mocha"] }])).not.toContain("applies first");
-    expect(render("en", [happy, { ...latte, on: false }])).not.toContain("applies first");
+    expect(render("en", [happy, { ...latte, productIds: ["mocha"] }])).not.toContain("goes first");
+    expect(render("en", [happy, { ...latte, on: false }])).not.toContain("goes first");
   });
 });

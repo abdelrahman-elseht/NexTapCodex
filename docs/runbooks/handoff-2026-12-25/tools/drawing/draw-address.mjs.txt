@@ -1,0 +1,54 @@
+// NexTap staff app, S-1: deciding an owner's request for a new web address. Run: node draw-address.mjs <out folder>
+// Needs ../loyalty/parts.mjs copied beside it as ./parts.mjs.
+import { group, icon, render, shot } from "./parts.mjs";
+
+const T = {
+  en: {
+    lang: "العربية", actions: "Actions", title: "New address requests", old: "Decide a URL request", sub: "Each decision needs a reason.",
+    waiting: "Waiting since 24 Dec", why: "Owner's reason: We moved to Zamalek", approve: "Approve", reject: "Reject",
+    ask: "Change Nile Corner's address?", effect: "The new address starts working now. The old one keeps working too. The owner sees your reason.",
+    reason: "Your reason", typed: "Matches the new branch sign", yes: "Approve the address", no: "Not now",
+    select: "Select request", approveR: "Approve request", rejectR: "Reject request", dreason: "Decision reason", chosen: "Selected request: Nile Corner",
+  },
+  ar: {
+    lang: "English", actions: "الإجراءات", title: "طلبات العنوان الجديد", old: "قرار طلب الرابط", sub: "اكتب سبباً لكل قرار.",
+    waiting: "بانتظار القرار منذ 24 ديسمبر", why: "سبب المالك: انتقلنا إلى الزمالك", approve: "موافقة", reject: "رفض",
+    ask: 'تغيير عنوان <bdi dir="ltr">Nile Corner</bdi>؟', effect: "يعمل العنوان الجديد الآن، ويظل القديم يعمل أيضًا. يرى صاحب المكان سببك.",
+    reason: "سببك", typed: "يطابق لافتة الفرع الجديدة", yes: "الموافقة على العنوان", no: "ليس الآن",
+    select: "اختيار الطلب", approveR: "موافقة", rejectR: "رفض", dreason: "سبب القرار", chosen: 'الطلب المحدد: <bdi dir="ltr">Nile Corner</bdi>',
+  },
+};
+
+const phone = (l, body, over = "") => `<div class="phone" dir="${l === "ar" ? "rtl" : "ltr"}">
+  <div class="status"><span>9:41</span><span>▮▮▮ 82%</span></div>
+  <div class="top"><span class="flip" style="display:flex">${icon("panel-left", 19)}</span><span class="lang" style="font-weight:600">${T[l].actions}</span></div>
+  <div class="body" style="padding-top:10px"><div style="display:flex;justify-content:flex-end;font-size:14px;margin-bottom:6px">${T[l].lang}</div>${body}</div>${over}</div>`;
+
+const head = (title, sub = "") => `<div style="margin-bottom:14px"><b style="font-size:22px">${title}</b>${sub ? `<div style="font-size:14px;color:#666;margin-top:2px">${sub}</div>` : ""}</div>`;
+const request = (l) => `<div style="border-top:1px solid #e8e8e6;padding-top:14px"><b style="font-size:17px"><bdi>Nile Corner</bdi></b>
+  <div style="font-size:15px;margin-top:4px" dir="ltr">/nile-corner → <b>/nile-corner-zamalek</b></div>
+  <div style="font-size:13px;color:#666;margin-top:4px">${T[l].waiting}</div><div style="font-size:14px;color:#444;margin-top:2px">${T[l].why}</div></div>`;
+const two = (l, a, b) => `<div style="display:flex;gap:8px;margin-top:12px"><span class="btn main" style="flex:1">${a}</span><span class="btn" style="flex:1">${b}</span></div>`;
+const reasonBox = (label, value) => `<label>${label}</label><div class="box" style="font-weight:400">${value}</div>`;
+const sheet = (l) => `<div class="shade"><div class="sheet"><h3>${T[l].ask}</h3>
+  <div style="font-size:16px;margin-bottom:6px" dir="ltr">/nile-corner → <b>/nile-corner-zamalek</b></div>
+  <p>${T[l].effect}</p>${reasonBox(T[l].reason, T[l].typed)}<div class="btn main mt2">${T[l].yes}</div><div class="btn mt">${T[l].no}</div></div></div>`;
+const select = (l) => `<span class="btn small mt" style="display:inline-block">${T[l].select}</span>`;
+const form = (l) => `<div style="border-top:1px solid #e8e8e6;margin-top:16px;padding-top:12px"><b style="font-size:15px">${T[l].chosen}</b>${reasonBox(T[l].dreason, T[l].typed)}${two(l, T[l].approveR, T[l].rejectR)}</div>`;
+
+const page = (l) => {
+  const a = l === "en";
+  const one = group(a ? "Option 1 (I recommend it): Approve and Reject on each request" : "الاختيار 1 (المقترح): موافقة ورفض على كل طلب",
+    a ? "A press opens a question with both addresses and what happens. Reject asks the same way." : "الضغط يفتح سؤالًا فيه العنوانان وما سيحدث. الرفض يسأل بالطريقة نفسها.", [
+      shot(a ? "1. The requests" : "1. الطلبات", phone(l, head(T[l].title) + request(l) + two(l, T[l].approve, T[l].reject))),
+      shot(a ? "2. After pressing Approve" : "2. بعد الضغط على موافقة", phone(l, head(T[l].title) + request(l) + two(l, T[l].approve, T[l].reject), sheet(l))),
+    ]);
+  const second = group(a ? "Option 2: today's steps, plus the question" : "الاختيار 2: خطوات اليوم ومعها السؤال",
+    a ? "Select the request, write the reason, press, then confirm." : "تختار الطلب وتكتب السبب وتضغط ثم تؤكد.", [
+      shot(a ? "1. After Select request" : "1. بعد اختيار الطلب", phone(l, head(T[l].old, T[l].sub) + request(l) + select(l) + form(l))),
+      shot(a ? "2. After pressing Approve" : "2. بعد الضغط على موافقة", phone(l, head(T[l].old, T[l].sub) + request(l), sheet(l).replace(reasonBox(T[l].reason, T[l].typed), ""))),
+    ]);
+  return `<div class="row">${one}${second}</div>`;
+};
+
+await render([["address-en", "A request for a new web address (NexTap staff)", page("en")], ["address-ar", "طلب عنوان جديد (فريق NexTap)", page("ar")]], process.argv[2]);

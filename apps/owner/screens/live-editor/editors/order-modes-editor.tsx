@@ -1,7 +1,7 @@
 // Owns "Order types and times": loading the page's order types and ordering times, holding the owner's changes and saving
 // both in one draft write (PUT /order-modes, which also moves the profile draft revision). At least one type stays on.
 // Excludes what is drawn (order-types-form.tsx), the working out (order-times-model.ts), order charges
-// (order-charges-editor.tsx) and the preset itself.
+// (../ordering) and the preset itself.
 import { useEffect, useState } from "react";
 import { OwnerConflictError, ownerGet, ownerPut } from "@/apps/owner/api";
 import { asError } from "@/apps/owner/ui";
@@ -82,7 +82,7 @@ export function OrderModesEditor({ ctx, onDraftRevision, onSaved, onCancel, onOp
       return true;
     } catch (reason) {
       setError(reason instanceof OwnerConflictError
-        ? pick(locale, "The page changed in another tab. Close and open this again.", "الصفحة اتغيرت في تبويب تاني. اقفل ده وافتحه تاني.")
+        ? pick(locale, "The page changed in another tab. Close and open this again.", "تغيّرت الصفحة في تبويب آخر. أغلق هذا ثم افتحه مرة أخرى.")
         : asError(reason).message);
       return false;
     } finally {
@@ -98,11 +98,10 @@ export function OrderModesEditor({ ctx, onDraftRevision, onSaved, onCancel, onOp
           <OrderTypesForm locale={locale} data={loaded} selected={selected} forms={forms} stops={stops} now={now} lastOn={lastOn} onTurn={turn}
             onTimes={(mode, patch) => setForms((current) => ({ ...current, [mode]: { ...(current[mode] ?? typeTimes(undefined)), ...patch } }))}
             onOpenHours={onOpenHours} />
-          {error && <p role="alert" className="pt-3 text-sm text-destructive">{error}</p>}
         </div>
       </div>
-      <EditorFooter locale={locale} canDelete={false} onCancel={onCancel} onDone={() => (saving ? undefined : save())} onDelete={() => undefined}
-        error={toSave ? null : pick(locale, `Minutes are a number from 0 to ${MAX_BUFFER}.`, `الدقايق رقم من 0 لـ ${MAX_BUFFER}.`)} />
+      <EditorFooter locale={locale} failure={error ? { message: error } : null} canDelete={false} onCancel={onCancel} onDone={() => (saving ? undefined : save())} onDelete={() => undefined}
+        error={toSave ? null : pick(locale, `Minutes are a number from 0 to ${MAX_BUFFER}.`, `الدقائق رقم من 0 إلى ${MAX_BUFFER}.`)} />
     </>
   );
 }

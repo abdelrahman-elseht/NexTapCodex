@@ -5,7 +5,7 @@ import { Check, EyeOff, Loader2, RotateCw } from "lucide-react";
 import { Button } from "@/apps/shared/components/ui/button";
 import { cn } from "@/apps/shared/utils";
 import { OwnerConflictError } from "../../api";
-import { toCatalogPayload, type CatalogDraft, type Locale } from "./catalog-model";
+import { tidy, toCatalogPayload, type CatalogDraft, type Locale } from "./catalog-model";
 
 /** The shortest time the spinner shows, so a quick save is still seen (owner, 2026-12-23). */
 export const MIN_SAVING_MS = 400;
@@ -17,21 +17,22 @@ type Save = (refused: (reason: string) => void) => Promise<boolean>;
 
 type Stored = CatalogDraft & { revision: number };
 
-const blank = (value: unknown) => value === undefined || value === null || value === "" || (typeof value === "object" && !Object.keys(value).length);
-const tidy = (value: unknown): unknown => Array.isArray(value) ? value.map(tidy)
-  : value && typeof value === "object" ? Object.fromEntries(Object.entries(value).map(([key, item]) => [key, tidy(item)] as const)
-    .filter(([, item]) => !blank(item)).sort(([a], [b]) => a.localeCompare(b)))
-  : value;
+/** The stored draft holds someone else's change, so nothing was written; `stored` is what it holds now (merge-draft.ts). */
+export class ChangedElsewhere<T extends Stored = Stored> extends Error {
+  constructor(readonly stored: T) { super("catalog_changed_elsewhere"); }
+}
+
 /** What a save of this draft would store, so that the Worker's filled-in defaults and key order do not count. */
-const content = (draft: CatalogDraft) => JSON.stringify(tidy(toCatalogPayload(draft)));
+export const content = (draft: CatalogDraft) => JSON.stringify(tidy(toCatalogPayload(draft)));
 
 /**
  * Sends the whole draft. A revision refusal can be the owner's own doing (a save that arrived but whose answer was lost),
  * so the stored draft is read: the same as sent is saved; the same as an earlier unanswered save is sent over again on
- * its revision; anything else is someone else's change and is left alone. `unanswered` lives as long as the loaded draft.
+ * its revision; anything else is someone else's change: nothing is written (ChangedElsewhere). `unanswered` lives as
+ * long as the loaded draft.
  */
-export async function sendDraft<T extends Stored>({ draft, revision, unanswered, changedElsewhere, put, read }: {
-  draft: CatalogDraft; revision: number; unanswered: Set<string>; changedElsewhere: string;
+export async function sendDraft<T extends Stored>({ draft, revision, unanswered, put, read }: {
+  draft: CatalogDraft; revision: number; unanswered: Set<string>;
   put: (revision: number) => Promise<T>; read: () => Promise<T>;
 }): Promise<T> {
   const sent = content(draft);
@@ -46,10 +47,25 @@ export async function sendDraft<T extends Stored>({ draft, revision, unanswered,
       const held = content(stored);
       if (held === sent) { unanswered.clear(); return stored; }
       if (stored.revision === from) throw error;
-      if (!unanswered.has(held)) throw new Error(changedElsewhere);
+      if (!unanswered.has(held)) { unanswered.clear(); throw new ChangedElsewhere(stored); }
       from = stored.revision;
     }
   }
+}
+
+/**
+ * A save's answer names each photo without its type (only reading the menu adds it), and a photo with no type is not
+ * drawn: the types known on screen are put back.
+ */
+export function keepPhotoTypes<T extends Stored>(saved: T, ...shown: CatalogDraft[]): T {
+  const types = new Map(shown.flatMap((draft) => [...draft.products, ...draft.categories])
+    .flatMap((item) => item.imageAssetId && item.imageContentType ? [[item.imageAssetId, item.imageContentType] as const] : []));
+  const typed = <I extends CatalogDraft["products"][number] | CatalogDraft["categories"][number]>(item: I): I => {
+    const type = item.imageAssetId ? types.get(item.imageAssetId) : undefined;
+    return type && !item.imageContentType ? { ...item, imageContentType: type } : item;
+  };
+  const photoTypes = Object.assign({}, ...shown.map((draft) => draft.photoTypes), saved.photoTypes) as NonNullable<CatalogDraft["photoTypes"]>;
+  return { ...saved, categories: saved.categories.map(typed), products: saved.products.map(typed), ...(Object.keys(photoTypes).length ? { photoTypes } : {}) };
 }
 
 /**
@@ -126,15 +142,15 @@ export function SaveChanges({ state, locale, disabled, onSave }: Props) {
       disabled={disabled || status === "saving"} focusableWhenDisabled={status === "saving"}
       aria-label={status === "saving" ? text("Saving…", "جارٍ الحفظ…") : undefined} onClick={onSave}>
       {status === "saving" ? <Loader2 aria-hidden="true" className="size-5 motion-safe:animate-spin" />
-        : status === "saved" ? <><Check aria-hidden="true" />{text("Saved", "اتحفظ")}</>
-        : failed ? <><RotateCw aria-hidden="true" />{text("Not saved. Try again", "متحفظش. حاول تاني")}</>
+        : status === "saved" ? <><Check aria-hidden="true" />{text("Saved", "تم الحفظ")}</>
+        : failed ? <><RotateCw aria-hidden="true" />{text("Not saved. Try again", "لم يُحفظ. حاول مرة أخرى")}</>
         : text("Save changes", "حفظ التغييرات")}
     </Button>
     {/* The only announcement of a product's save: the page's own notice stays empty for it. */}
     <p aria-live="polite" aria-atomic="true" className={cn("min-h-15 text-center text-sm leading-5 min-[360px]:min-h-10", failed ? "text-destructive" : "text-muted-foreground")}>
-      {state?.status === "saved" && <span className="sr-only">{text("Saved.", "اتحفظ.")} </span>}
-      {onlyYou && <><EyeOff aria-hidden="true" className="me-1.5 inline size-4 align-text-bottom" />{text("Only you see it until you publish", "انت بس اللي شايفه لحد ما تنشر")}</>}
-      {state?.status === "failed" && <><span className="sr-only">{text("Not saved.", "متحفظش.")} </span>{state.reason}</>}
+      {state?.status === "saved" && <span className="sr-only">{text("Saved.", "تم الحفظ.")} </span>}
+      {onlyYou && <><EyeOff aria-hidden="true" className="me-1.5 inline size-4 align-text-bottom" />{text("Only you see it until you publish", "لا يراه غيرك حتى تنشر")}</>}
+      {state?.status === "failed" && <><span className="sr-only">{text("Not saved.", "لم يُحفظ.")} </span>{state.reason}</>}
     </p>
   </div>;
 }

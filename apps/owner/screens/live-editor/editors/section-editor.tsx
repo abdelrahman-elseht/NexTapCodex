@@ -4,17 +4,11 @@ import { pick, type Locale } from "../copy";
 import { AboutEditor } from "./about-editor";
 import { BranchEditor } from "./branch-editor";
 import { CardItemEditor } from "./card-item-editor";
-import { ContactEditor } from "./contact-editor";
 import { FaqEditor } from "./faq-editor";
-import { GalleryEditor } from "./gallery-editor";
 import { HeroEditor } from "./hero-editor";
 import { HoursEditor } from "./hours-editor";
-import { PaymentsEditor } from "./payments-editor";
 import { ReviewEditor } from "./review-editor";
-import { SocialEditor } from "./social-editor";
 import type { EditorProps } from "./types";
-import { UpdateEditor } from "./update-editor";
-import { OrderChargesEditor } from "./order-charges-editor";
 import { FooterLogoEditor } from "./footer-logo-editor";
 import { isExternalSection } from "./external-editor";
 import { VisitorMessagesEditor } from "./visitor-messages-editor";
@@ -35,7 +29,7 @@ export function sectionTitle(section: string, locale: Locale, isNew: boolean): s
     "catalog-categories": ["Categories", "الفئات"],
     "catalog-offers": ["Offers", "العروض"],
     "catalog-import": ["Import catalog", "استيراد الكتالوج"],
-    "order-charges": ["Charges and offers", "الرسوم والعروض"],
+    "order-charges": ["Offers at checkout", "العروض عند الطلب"],
     "visitor-messages": ["Button messages", "رسائل الأزرار"],
     "page-labels": ["Button and title text", "نصوص الأزرار والعناوين"],
     "order-modes": ["Order types and times", "أنواع الطلب ومواعيدها"],
@@ -79,13 +73,14 @@ export function listTitle(section: string, locale: Locale): string {
   return pair ? pick(locale, pair[0], pair[1]) : sectionTitle(section, locale, false);
 }
 
-/** The section's editor, with the second-language button above it when the page has the language switch on. */
-export function SectionEditor({ section, ...props }: EditorProps & { section: string }) {
+/** The section's editor, with the second-language button above it when the page has the language switch on. A screen that
+ * shows the second language itself passes `translate={false}`. */
+export function SectionEditor({ section, translate = true, ...props }: EditorProps & { section: string; translate?: boolean }) {
   const body = sectionBody(section, props);
   if (!body) return null;
   return (
     <>
-      <TranslateButton section={section} {...props} />
+      {translate && <TranslateButton section={section} {...props} />}
       {body}
     </>
   );
@@ -95,19 +90,12 @@ function sectionBody(section: string, props: EditorProps) {
   switch (section) {
     case "profile-hero": return <HeroEditor {...props} />;
     case "profile-footer": return <FooterLogoEditor {...props} />;
-    case "add-contact": return <ContactEditor {...props} section="add-contact" />;
-    case "contact-actions": return <ContactEditor {...props} section="contact-actions" />;
-    case "update": return <UpdateEditor {...props} />;
     case "services": return <CardItemEditor {...props} section="services" />;
     case "reviews": return <ReviewEditor {...props} />;
     case "about": return <AboutEditor {...props} />;
-    case "gallery": return <GalleryEditor {...props} />;
-    case "social-links": return <SocialEditor {...props} />;
     case "opening-hours": return <HoursEditor {...props} />;
     case "branches": return <BranchEditor {...props} />;
     case "faq": return <FaqEditor {...props} />;
-    case "payment-options": return <PaymentsEditor {...props} />;
-    case "order-charges": return <OrderChargesEditor {...props} />;
     case "visitor-messages": return <VisitorMessagesEditor {...props} />;
     case "page-labels": return <PageLabelsEditor {...props} />;
     default:

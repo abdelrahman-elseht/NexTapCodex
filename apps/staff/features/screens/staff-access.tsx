@@ -79,6 +79,7 @@ export function StaffList({ staff, viewer, search, onSearch, locale, pending, on
       </label>
       <p className="text-sm text-muted-foreground">{ar ? `${activeCount} نشط من ${staff.length}` : `${activeCount} active of ${staff.length}`}</p>
     </div>
+    <p className="text-xs text-muted-foreground">{ar ? "لتغيير دور: اختر الدور الجديد، ثم اضغط «حفظ الدور»." : "To change a role, choose the new one, then press Save role."}</p>
     {rows.length === 0
       ? <EmptyState title={ar ? "لا نتائج" : "No matches"} description={ar ? "لا يوجد موظف بهذا الاسم أو الدور." : "No staff member matches that name or role."} action={<Button type="button" variant="outline" onClick={() => onSearch("")}>{ar ? "مسح البحث" : "Clear search"}</Button>} />
       : rows.map((record) => <StaffRow key={record.subject} record={record} limits={rowLimits(record, staff, viewer)} locale={locale} pending={pending} onChange={onChange} />)}

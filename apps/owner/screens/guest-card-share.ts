@@ -4,6 +4,11 @@
 // (`<page>/free#t=<token>`, a page that only shows the cashier a QR of the token) once a free item is ready. Staff press
 // send in WhatsApp themselves; nothing here sends a message.
 
+/** The free item's name inside a sentence: "a free coffee", not "A free coffee". */
+export const inSentence = (reward: string) => reward.trim().replace(/^(An?|Free|The)\b/, (word) => word.toLowerCase());
+/** The name without its article, for "the free coffee" and "Your free coffee is ready". */
+export const bareName = (reward: string) => inSentence(reward).replace(/^(a|an|the) /, "");
+
 /** The number in the form wa.me wants (country code, no +), or null when the country is unknown. The Worker stores
  * Egyptian mobiles as 01xxxxxxxxx and other international numbers as digits without the +. */
 export function whatsappNumber(phone: string): string | null {
@@ -99,8 +104,8 @@ export function countMessage(input: CountMessage): string {
   }
   return [
     `${name ? `Hi ${name}` : "Hi"}, thank you${place ? ` from ${place}` : ""}!`,
-    input.rewardsReady > 0 ? `Your ${reward || "reward"} is ready. Show this message on your next visit.`
-      : `This is your stamp ${input.stamps} of ${input.stampsNeeded}. ${left} more to get${reward ? `: ${reward}` : " your reward"}.`,
+    input.rewardsReady > 0 ? `Your ${reward ? bareName(reward) : "reward"} is ready. Show this message on your next visit.`
+      : `This is your stamp ${input.stamps} of ${input.stampsNeeded}. ${left} more to get${reward ? `: ${inSentence(reward)}` : " your reward"}.`,
     input.rewardsReady > 0 && input.freeLink ? `Your free item code for the cashier: ${input.freeLink}` : "",
     input.link ? `Your card: ${input.link}` : "",
   ].filter(Boolean).join("\n");

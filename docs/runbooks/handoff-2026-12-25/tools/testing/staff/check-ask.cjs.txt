@@ -1,0 +1,50 @@
+const { chromium } = require('playwright');
+const W = 'http://127.0.0.1:8787', h = { 'x-local-test-staff': 'test-admin', 'content-type': 'application/json' };
+const call = async (m, u, b) => { const r = await fetch(W + u, { method: m, headers: h, body: b && JSON.stringify(b) }); const t = await r.text(); if (!r.ok) console.log(m, u, r.status, t.slice(0, 200)); try { return JSON.parse(t); } catch { return {}; } };
+(async () => {
+  for (let i = 0; i < 90; i += 1) { try { if ((await fetch(W + '/b/synthetic-profile')).status === 200) break; } catch {} await new Promise((r) => setTimeout(r, 2000)); }
+  const biz = '/admin/businesses/biz-test-001', page = biz + '/pages/page-test-001';
+  const b = await chromium.launch();
+  for (const locale of ['en', 'ar']) {
+    const en = locale === 'en', n = Date.now() % 100000;
+    // A draft planned change next week, a colour set and two new cards.
+    for (const x of await call('GET', page + '/schedules')) if (x.state !== 'cancelled' && x.state !== 'completed') await call('POST', `${page}/schedules/${x.id}/cancel`, { expectedRevision: x.revision, expectedGeneration: x.generation, idempotencyKey: crypto.randomUUID() });
+    const start = Date.now() + 7 * 864e5;
+    await call('PUT', `${page}/schedules/ask-${n}`, { kind: 'availability_override', expectedRevision: 0, expectedGeneration: 0, timezone: 'Africa/Cairo', allDay: false, draft: { state: 'closed' }, startsAtUtc: new Date(start).toISOString(), endsAtUtc: new Date(start + 36e5).toISOString(), idempotencyKey: crypto.randomUUID() });
+    await call('POST', '/admin/profile-palettes', { nameEn: `Terracotta ${n}`, nameAr: `تيراكوتا ${n}`, primaryColor: '#6b1f4a', secondaryColor: '#e3a1c4' });
+    await call('POST', biz + '/manufacturing/batches', { quantity: 1, idempotencyKey: crypto.randomUUID() });
+    const c = await b.newContext({ viewport: { width: 390, height: 844 } });
+    await c.addInitScript((l) => localStorage.setItem('nextap-staff-locale', l), locale);
+    const p = await c.newPage(); const errors = []; p.on('pageerror', (e) => errors.push(e.message));
+    const d = p.getByRole('dialog');
+    const ask = async (button, label) => { await button.click(); await d.waitFor(); await p.waitForTimeout(400); console.log(label, (await d.innerText()).replace(/\n+/g, ' | ')); await p.screenshot({ path: `/tmp/s3/t-${locale}-${label}.png` }); };
+    const no = async () => { await d.getByRole('button').last().click(); await d.waitFor({ state: 'hidden' }); };
+    const yes = async () => { await d.getByRole('button').first().click(); await d.waitFor({ state: 'hidden' }); await p.waitForTimeout(1500); };
+    try {
+      // Planned change
+      await p.goto('http://127.0.0.1:4193/business/biz-test-001/schedules');
+      await p.locator('#staff-page-selector').click({ timeout: 60000 }); await p.getByRole('option').first().click();
+      await p.locator('form').first().locator('button[type=submit]').click();
+      const publish = p.getByRole('button', { name: en ? 'Publish schedule' : 'نشر الجدول' }).first(); await publish.waitFor({ timeout: 20000 });
+      const state = async () => (await call('GET', page + '/schedules')).find((x) => x.id === `ask-${n}`).state;
+      await ask(publish, 'plan'); await no(); console.log(' after not now:', await state());
+      await publish.click(); await d.waitFor(); await yes(); console.log(' after yes:', await state());
+      // Colour set
+      await p.goto('http://127.0.0.1:4193/palettes');
+      const row = p.locator('li').filter({ hasText: en ? `Terracotta ${n}` : `تيراكوتا ${n}` }); await row.waitFor({ timeout: 30000 });
+      const status = async () => { const r = await call('GET', '/admin/profile-palettes'); return (r.palettes || r).find((x) => x.nameEn === `Terracotta ${n}`)?.status; };
+      await ask(row.getByRole('button', { name: en ? 'Archive' : 'أرشفة' }), 'colours'); await no(); console.log(' after not now:', await status());
+      await row.getByRole('button', { name: en ? 'Archive' : 'أرشفة' }).click(); await d.waitFor(); await yes(); console.log(' after yes:', await status());
+      // Card
+      await p.goto('http://127.0.0.1:4193/business/biz-test-001/cards');
+      const manage = p.getByRole('button', { name: en ? 'Manage' : 'إدارة', exact: true }).first(); await manage.waitFor({ timeout: 30000 }); await manage.click();
+      await p.locator('#staff-card-page-id').fill('page-test-001'); await p.locator('#staff-card-reason').fill('New stand');
+      const assign = p.getByRole('button', { name: en ? 'Assign card' : 'إسناد البطاقة' });
+      await ask(assign, 'card'); await no(); console.log(' after not now: form kept', await p.locator('#staff-card-reason').inputValue());
+      await assign.click(); await d.waitFor(); await yes(); console.log(' after yes:', (await p.locator('main p[role=status], main p[role=alert]').allInnerTexts()).join(' / '));
+    } catch (e) { console.log('STOP', e.message.split('\n')[0]); await p.screenshot({ path: `/tmp/s3/t-${locale}-stop.png` }); }
+    console.log(locale, 'errors', errors);
+    await c.close();
+  }
+  await b.close();
+})();

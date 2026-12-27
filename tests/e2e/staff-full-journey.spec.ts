@@ -62,9 +62,11 @@ test("staff creates a business, previews and publishes its page, searches media,
   const businessName = `Journey ${crypto.randomUUID()}`;
   const slug = `journey-${crypto.randomUUID().slice(0, 8)}`;
   await page.getByLabel("Business name").fill(businessName);
-  await page.getByLabel("Page title").fill("Main page");
-  await page.getByLabel("Page slug").fill(slug);
-  await page.getByLabel("Business timezone").fill("Africa/Cairo");
+  await page.locator("#new-business-type").selectOption({ index: 1 });
+  await page.getByLabel("Page name").fill("Main page");
+  await page.getByLabel("Page address").fill(slug);
+  await page.locator("#new-business summary").click();
+  await page.locator("#new-business-timezone").fill("Africa/Cairo");
   await page.getByLabel("Owner email (optional)").fill("journey-owner@example.test");
 
   const createButton = page.getByRole("button", { name: "Create business and page" });
@@ -91,6 +93,7 @@ test("staff creates a business, previews and publishes its page, searches media,
   expect(invitationHeaders[1]?.key).toBe(invitationHeaders[0]?.key);
   expect(invitationHeaders.map(({ revision }) => revision)).toEqual(["1", "1"]);
 
+  await page.getByLabel("Back to businesses").click();
   const directorySearch = page.locator("#staff-business-search");
   await directorySearch.fill(businessName);
   const businessLink = page.getByRole("link", { name: new RegExp(businessName) });
@@ -110,7 +113,8 @@ test("staff creates a business, previews and publishes its page, searches media,
   const pageId = mainPage!.pageId;
 
   await page.goto(`${staffOrigin}/business/${createdBusinessId}/profile?pageId=${encodeURIComponent(pageId)}`);
-  await expect(page.getByText(pageId, { exact: true })).toBeVisible();
+  // The screen names the page by its address, not its ID; the preview link below carries the ID.
+  await expect(page.getByRole("definition").filter({ hasText: new RegExp(`^${slug}$`) })).toBeVisible();
   // Base UI's `render` prop outputs an anchor, but its accessible role can vary
   // with the rendered primitive. Identify the preview action by its contract URL.
   const previewLink = page.locator(`a[href="/local/preview/${pageId}"]`);
@@ -124,16 +128,16 @@ test("staff creates a business, previews and publishes its page, searches media,
   const previewPage = await preview;
   await expect(previewPage).toHaveURL(new RegExp(`/local/preview/${pageId}$`));
   await expect(previewPage.getByRole("heading", { level: 1, name: businessName })).toBeVisible();
-  await expect(previewPage.locator("main")).toContainText("Consultation");
+  await expect(previewPage.locator("main.screen")).toContainText("Consultation"); // the catalog and cart layers are <main> too
   await previewPage.close();
 
   await page.getByRole("button", { name: "Publish saved draft" }).click();
-  await expect(page.getByRole("status").filter({ hasText: "Publish request accepted" })).toBeVisible({ timeout: 15_000 });
-  await expect(page.getByText("Publication version").locator(".." )).not.toContainText("0");
+  await expect(page.getByRole("status").filter({ hasText: "Customers see the new version now." })).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByText("Published version").locator(".." )).not.toContainText("0");
 
   await page.goto(`${staffOrigin}/business/${createdBusinessId}/media`);
   await page.getByRole("combobox", { name: "Upload target page" }).click();
-  await page.getByRole("option", { name: new RegExp(`Main page · ${pageId}`) }).click();
+  await page.getByRole("option", { name: /^Main page · \// }).click();
   await page.getByRole("button", { name: "Set upload page" }).click();
   await expect(page.getByLabel("Search this business's media")).toBeVisible();
   const searchValue = `journey-${crypto.randomUUID()}`;

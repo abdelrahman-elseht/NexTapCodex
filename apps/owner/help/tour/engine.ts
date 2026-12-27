@@ -2,7 +2,7 @@
 // browser. It never taps, types or saves anything; it only follows what the owner does, as reported by the host.
 import { PAGE_SECTIONS, type Anchor, type PageSection, type PreviewPanel } from "../anchors";
 import type { Lack, Step, Topic } from "../types";
-import { detourWords } from "./words";
+import { detourWords, wrongBoxWords } from "./words";
 
 export type Topics = Readonly<Record<string, Topic>>;
 
@@ -24,7 +24,14 @@ export interface World {
   preview?: "loading" | "ready" | "customer";
   /** The tab the preview shows. */
   panel?: PreviewPanel;
+  /** The page marks a box wrong (`aria-invalid`), and whether it takes a number. */
+  wrong?: { number: boolean };
+  /** What a button reads while the save it reports has failed. */
+  labels?: Readonly<Record<string, string>>;
 }
+
+/** Stands for that box where a step names a marker: it has none of its own (dom.ts `locate`). */
+export const WRONG_BOX = "[wrong]";
 
 export type Status = "idle" | "ready" | "running" | "paused" | "missing" | "done";
 
@@ -47,8 +54,11 @@ export interface State {
   waiting: boolean;
   /** A page tour: the owner pressed Next or Back, so the tour no longer starts again from the first part there is. */
   moved?: boolean;
-  /** `offline`: published, but the page itself never was, so guests see nothing yet. `later`: the owner said "Not yet". */
-  outcome: "saved" | "published" | "sent" | "offline" | "later" | null;
+  /** A save failed on a marked box and the lesson went to it: once fixed it asks for the save again, not for the reason. */
+  fixing?: boolean;
+  /** `offline`: published, but the page itself never was, so guests see nothing yet. `later`: the owner said "Not yet".
+   *  `other`: saved by someone who may not publish. */
+  outcome: "saved" | "published" | "sent" | "offline" | "later" | "other" | null;
   /** Lessons to return to after one offered for a missing thing. */
   stack: readonly string[];
   world: World;
@@ -78,17 +88,36 @@ export const initialState: State = {
 const has = (world: World, anchor: Anchor | undefined) => anchor !== undefined && world.present.includes(anchor);
 const inPreview = (anchor: Anchor | undefined) => anchor?.startsWith("page.") === true;
 
-/** The way to a part of the preview that is out of sight: back from Customer view, or to the tab it is on. */
+/** The list on Pages each row is in; a row not named here is on the first screen. */
+export const ROW_LIST: Partial<Record<Anchor, "part.more" | "part.contact" | "part.look">> = {
+  "part.contact-actions": "part.contact", "part.social-links": "part.contact",
+  "part.profile-hero": "part.more", "part.add-contact": "part.more", "part.about": "part.more", "part.services": "part.more",
+  "part.reviews": "part.more", "part.branches": "part.more", "part.faq": "part.more", "part.payment-options": "part.more",
+  "part.profile-footer": "part.more", "part.wifi": "part.more", "part.catalog-products": "part.more",
+  "part.catalog-offers": "part.more", "part.catalog-import": "part.more", "part.order-modes": "part.more",
+  "part.look": "part.more", "part.move": "part.more",
+  "part.style": "part.look", "part.timezone": "part.look", "pages.labels": "part.look", "pages.messages": "part.look",
+};
+const isRow = (anchor: Anchor) => anchor.startsWith("part.") || anchor === "pages.labels" || anchor === "pages.messages";
+
+/** The way to a part that is out of sight: to the list its row is in (or back to the first screen), back from Customer
+ *  view, or to the preview's tab it is on. */
 function detour(world: World, anchor: Anchor): { anchor: Anchor; say: Step["say"] } | null {
-  if (!inPreview(anchor) || has(world, anchor)) return null;
-  if (world.preview === "customer") return { anchor: "pages.view.edit", say: detourWords.edit };
+  if (has(world, anchor)) return null;
+  if (isRow(anchor) && world.screen === "pages") {
+    // a list inside a list: the nearest one on screen is the next tap
+    for (let list = ROW_LIST[anchor]; list; list = ROW_LIST[list]) if (has(world, list)) return { anchor: list, say: detourWords[list] };
+    return anchor !== "part.back" && has(world, "part.back") ? { anchor: "part.back", say: detourWords.back } : null;
+  }
+  if (!inPreview(anchor)) return null;
+  if (world.preview === "customer") return { anchor: "part.back", say: detourWords.back };
   const panel: PreviewPanel | undefined = PAGE_SECTIONS[anchor.split(".")[1] as PageSection];
   return panel && world.panel && panel !== world.panel ? { anchor: `page.tab.${panel}`, say: detourWords.tab } : null;
 }
 
 /** A step's control or goal the preview cannot answer for yet, or one the owner only has to be led back to. */
 const unknown = (world: World, anchor: Anchor | undefined) =>
-  inPreview(anchor) && (world.preview === "loading" || detour(world, anchor!) !== null);
+  anchor !== undefined && ((inPreview(anchor) && world.preview === "loading") || detour(world, anchor) !== null);
 const stateOf = (world: World, step: Step | undefined) => (step?.kind === "done" ? world.states[step.anchor] ?? "idle" : null);
 /** The `done` control is saving, or has said something new since the lesson came to it. */
 const answers = (now: string | null, seen: string | null) => now !== null && (BUSY.has(now) || (SUCCESS.has(now) && now !== seen));
@@ -100,11 +129,18 @@ function unfinished(state: State, topic: Topic) {
   return next?.kind === "done" && state.world.off?.includes(next.anchor) === true;
 }
 
+/** Tapped, but what the step asked for is not there yet (`Step.until`). */
+const held = (state: State, step: Step | undefined) => step?.until !== undefined && !has(state.world, step.until);
+
 /** A publish step can wait: only after this lesson saved something, and not while it publishes or shows why it failed. */
 function canWait(state: State, step: Step | undefined) {
   const now = stateOf(state.world, step);
   return Boolean(step?.later) && state.checkpoint > 0 && now !== null && !BUSY.has(now) && now !== "failed";
 }
+
+/** The save that failed and left a box marked wrong, whichever step the lesson is on. */
+const stoppedSave = (world: World, topic: Topic) =>
+  world.wrong ? topic.steps.findIndex((step) => stateOf(world, step) === "failed") : -1;
 
 /** Moves to a step, remembering what its control said on arrival. */
 function at(state: State, topic: Topic, step: number): State {
@@ -138,6 +174,10 @@ function settle(start: State, topics: Topics): State {
   if (!topic || state.status !== "running") return state;
   if (topic.tour) return settleTour(state, topic);
   const world = state.world;
+  // A box stopped the save: the lesson waits on that save, showing the box, whichever step it was on.
+  const stopped = stoppedSave(world, topic);
+  if (stopped >= 0) return { ...(stopped === state.step ? state : at(state, topic, stopped)), seen: "failed", jump: null, fixing: true };
+  if (state.fixing && stateOf(world, topic.steps[state.step]) !== "failed") state = { ...state, fixing: false };
   // A job that removed the last thing (the last counter phone, the last waiting invitation) is done, not missing.
   const lack = [topic.missing ?? []].flat().find((one) => has(world, one.when));
   if (lack && !answers(stateOf(world, topic.steps[state.step]), state.seen)) return { ...state, status: "missing", lack };
@@ -145,8 +185,13 @@ function settle(start: State, topics: Topics): State {
     const jump = state.jump === null ? undefined : topic.steps[state.jump];
     if (jump && world.screen === jump.screen && has(world, jump.anchor)) { state = { ...at(state, topic, state.jump!), jump: null }; continue; }
     const step = topic.steps[state.step]!;
+    // Someone who may not publish has no button to press: what they changed is saved, and someone else publishes it.
+    if (step.or && has(world, step.or) && (!step.screen || world.screen === step.screen)) {
+      return { ...state, status: "done", outcome: "other", filled: null, jump: null };
+    }
     // The typed value is lost with the screen, so it has to be typed again after coming back.
     if (step.screen && world.screen !== step.screen) return { ...state, status: "paused", filled: null };
+    if (step.lack && has(world, step.lack.when) && !answers(stateOf(world, step), state.seen)) return { ...state, status: "missing", lack: step.lack };
     // A preview that is reloading says nothing yet about what is on it.
     if (world.preview === "loading" && (inPreview(step.anchor) || inPreview(step.appears))) return state;
     if (step.gone) {
@@ -160,8 +205,10 @@ function settle(start: State, topics: Topics): State {
     }
     const now = stateOf(world, step);
     // Done closes its window while it saves, or after it: the answer still counts.
-    // A step that leads to a screen is never sent back: its menu is on every screen, so no earlier step opens it.
-    if (!step.opens && !has(world, step.anchor) && !answers(now, state.seen) && !state.waiting && !unknown(world, step.anchor)) {
+    // A step that leads to a screen is never sent back: its menu is on every screen, so no earlier step opens it. Nor
+    // is one that holds.
+    const lit = step.light ?? step.anchor;
+    if (!step.opens && !step.holds && !has(world, lit) && !answers(now, state.seen) && !state.waiting && !unknown(world, lit)) {
       // Back to the earliest step that opens what this one needs (the product was closed, the list reloaded).
       const earlier = topic.steps.findIndex((one, index) => index < state.step && one.kind === "see" && one.appears !== undefined
         && !has(world, one.appears) && !unknown(world, one.appears));
@@ -169,7 +216,7 @@ function settle(start: State, topics: Topics): State {
     }
     // Counted only once the control that makes a new one is on screen, so a list still loading is not "new".
     if (step.fresh && state.before === null && has(world, step.anchor)) state = { ...state, before: listed };
-    if (step.kind === "fill" && state.filled?.step === state.step && state.filled.item === world.item && has(world, step.anchor)) { state = advance(state, topic); continue; }
+    if (step.kind === "fill" && state.filled?.step === state.step && state.filled.item === world.item && (has(world, step.anchor) || step.holds)) { state = advance(state, topic); continue; }
     if (now !== null) {
       if (SUCCESS.has(now) && now !== state.seen) {
         state = advance({ ...state, checkpoint: state.step + 1, filled: null, outcome: now as State["outcome"] }, topic);
@@ -218,7 +265,7 @@ export function reduce(state: State, event: Event, topics: Topics): State {
         const after = partsOf(topic, state.world).find((index) => index > state.step);
         return after === undefined ? { ...initialState, world: state.world } : { ...at(state, topic, after), moved: true };
       }
-      if (!running || !topic || (step?.kind !== "read" && !state.waiting) || unfinished(state, topic)) return state;
+      if (!running || !topic || (step?.kind !== "read" && !state.waiting) || held(state, step) || unfinished(state, topic)) return state;
       return settle(advance(state, topic), topics);
     case "later":
       // The step stays where it is, unticked.
@@ -251,31 +298,37 @@ export function view(state: State, topics: Topics) {
   const step = topic?.steps[state.step];
   if (!topic || !step) return null;
   const { world } = state;
-  const after = state.waiting ? step.next : undefined;
+  const after = state.waiting && !held(state, step) ? step.next : undefined;
   const via = step.via && (step.via.over ? has(world, step.via.anchor) : !has(world, step.anchor)) ? step.via : undefined;
   // A via that is a part of the preview can be on another tab or behind Customer view, so it has a way of its own.
-  const hidden = detour(world, step.anchor) ?? (via && ((via.over ? null : detour(world, via.anchor)) ?? via));
+  const lit = step.light ?? step.anchor;
+  const asked = step.ask && has(world, step.ask.anchor) ? step.ask : undefined;
+  const hidden = asked ?? detour(world, lit) ?? (via && ((via.over ? null : detour(world, via.anchor)) ?? via));
   const loading = arriving(world, step)
     // The preview's own box too: lit after the preview loaded, it is scrolled to where it ends up.
     || (world.preview === "loading" && (inPreview(step.anchor) || step.anchor === "pages.preview"));
   const now = stateOf(world, step);
   const busy = now !== null && BUSY.has(now) ? step.busy : undefined;
-  const failed = now === "failed" ? step.failed : undefined;
+  const wrong = now === "failed" && !topic.tour ? world.wrong : undefined;
+  // Once the box is fixed the step asks for the save again, in its own words.
+  const failed = wrong ? wrongBoxWords(wrong.number, world.labels?.[step.anchor]).say : now === "failed" && !state.fixing ? step.failed : undefined;
   return {
     topic, step,
+    wrong: Boolean(wrong),
     parts: topic.tour ? partsOf(topic, world) : [],
-    anchor: loading ? null : hidden ? hidden.anchor : step.anchor,
+    anchor: wrong ? WRONG_BOX : loading ? null : hidden ? hidden.anchor : lit,
     say: after ?? failed ?? (busy ? busy.say : hidden ? hidden.say : step.say),
     note: after || failed ? undefined : busy ? busy.note : step.note && (state.value === null && step.noteNoValue ? step.noteNoValue : step.note),
     unseen: Boolean(busy ? busy.unseen : step.unseen),
     // The small line belongs to the step's own control, not to the way there.
     fine: after || busy || failed || hidden ? undefined : step.fine,
-    short: busy ? busy.short : step.short,
+    short: wrong ? wrongBoxWords(wrong.number).short : busy ? busy.short : step.short,
     busy: Boolean(busy),
     failed: Boolean(failed),
-    later: canWait(state, step),
+    // Not beside a question of the app's own: a tap outside it would close it.
+    later: !asked && canWait(state, step),
     /** The bubble carries a Next button: the tap counted, or there is only something to look at, and the owner says when
      *  to go on. Not while the Done that follows is switched off. */
-    next: (state.waiting || (step.kind === "read" && !topic.tour)) && !unfinished(state, topic),
+    next: (state.waiting || (step.kind === "read" && !topic.tour)) && !held(state, step) && !unfinished(state, topic),
   };
 }

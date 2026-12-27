@@ -8,10 +8,13 @@ import { authenticateOwner, resolveOwnerClaims } from "../security/identity";
 import { localOwnerDemo } from "../security/identity";
 import { redeemOwnerInvitation } from "../security/invitations";
 import type { AppVariables, Env } from "../env";
-import { pageTapReport } from "../domain/taps";
+import { pageTapReport, startOfDayIn } from "../domain/taps";
+import { dayIn } from "../domain/order-book";
+import type { D1Database } from "@cloudflare/workers-types";
 import { getOwnerWifiForm, saveOwnerWifiForm, ownerTrackingOptions } from "../domain/owner-features";
 import { DomainError } from "../domain/errors";
 import { updateSection } from "../domain/drafts";
+import { storedOrderModesPart } from "../domain/order-modes";
 import { getOwnerDraftPage, listOwnerBusinessPages, reorderOwnerSections, setOwnerSectionEnabled } from "../domain/owner-pages";
 import { publishPage } from "../domain/publication";
 import { quoteCsvCell } from "./csv";
@@ -23,11 +26,13 @@ import telegramRoutes from "./owner-telegram";
 import onboardingRoutes from "./owner-onboarding";
 import scheduleRoutes from "./owner-schedules";
 import pagerRoutes from "./owner-pager";
+import orderHistoryRoutes from "./owner-order-history";
 import loyaltyRoutes from "./owner-loyalty";
 import counterRoutes from "./owner-counter";
 import mediaRoutes from "./owner-media";
 import orderHoursRoutes from "./owner-order-hours";
-import { input, identifier, revision, authorizeOwnerRoute, authorizeOwnerPreview, isBusinessOwner } from "./owner-route-helpers";
+import orderLiveStaffRoutes from "./order-live-staff";
+import { input, identifier, revision, afterPrints, authorizeOwnerRoute, authorizeOwnerPreview, isBusinessOwner } from "./owner-route-helpers";
 import { chooseOwnerPalette, listProfilePalettes } from "../domain/palettes";
 import { chooseOwnerSiteTemplate } from "../domain/site-template-choice";
 import { listBusinessTypePresets } from "../domain/profile-presentation";
@@ -52,7 +57,9 @@ const utcDay = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine((value) => {
 }, "invalid_utc_day");
 const leadFilterSchema = z.object({ search: z.string().max(100).optional(), formId: identifier.optional(),
   fromUtcDay: utcDay.optional(), throughUtcDay: utcDay.optional() }).strict();
-const leadQuerySchema = leadFilterSchema.extend({ limit: z.coerce.number().int().min(1).max(100).default(50) });
+// lastDays: the last N days on the café's own calendar, for a screen that does not know the café's day yet.
+const leadQuerySchema = leadFilterSchema.extend({ limit: z.coerce.number().int().min(1).max(100).default(50),
+  lastDays: z.coerce.number().int().min(1).max(7).optional() });
 export function scope(context: APIContext) { return { businessId: context.req.param("businessId") ?? "", pageId: context.req.param("pageId") ?? "", actorId: context.get("actor").subject }; }
 const router = new Hono<App>();
 router.use("/owner/businesses/:businessId/*", async (context, next) => {
@@ -63,12 +70,14 @@ router.route("/", catalogRoutes);
 router.route("/", collaboratorsRoutes);
 router.route("/", scheduleRoutes);
 router.route("/", pagerRoutes);
+router.route("/", orderHistoryRoutes);
 router.route("/", loyaltyRoutes);
 router.route("/", counterRoutes);
 router.route("/", mediaRoutes);
 router.route("/", telegramRoutes);
 router.route("/", onboardingRoutes);
 router.route("/", orderHoursRoutes);
+router.route("/", orderLiveStaffRoutes);
 
 router.get("/owner/businesses/:businessId/plan-usage", async (context) => {
   context.header("cache-control", "private, no-store");
@@ -174,7 +183,7 @@ router.get("/owner/discovery", authenticateOwner, async (context) => {
       .bind(localOwnerDemo.businessId, localOwnerDemo.pageId)
       .first<{ name: string; title: string; slug: string; pageKind: string; operates: number }>();
     if (!row) return context.json({ error: "local_owner_demo_unavailable" }, 503);
-    return context.json({ isLocalDemoOwner: true, displayName: await getOwnerDisplayName(context.env.DB, actor.identityId), businesses: [{ businessId: localOwnerDemo.businessId, name: row.name,
+    return context.json({ isLocalDemoOwner: true, email: actor.email, displayName: await getOwnerDisplayName(context.env.DB, actor.identityId), businesses: [{ businessId: localOwnerDemo.businessId, name: row.name,
       membershipKind: "owner", pages: [{ pageId: localOwnerDemo.pageId, pageKind: row.pageKind, title: row.title, slug: row.slug, operatesInStore: row.operates === 1 }] }] });
   }
   const listed = await listOwnerBusinessPages(context.env.DB, {
@@ -184,7 +193,8 @@ router.get("/owner/discovery", authenticateOwner, async (context) => {
   const lock = context.get("counterLock");
   const businesses = lock ? listed.filter((business) => business.businessId === lock.businessId)
     .map((business) => ({ ...business, pages: business.pages.filter((page) => page.pageId === lock.pageId) })) : listed;
-  return context.json({ isLocalDemoOwner: false, displayName: await getOwnerDisplayName(context.env.DB, actor.identityId), businesses });
+  // The email lets the app tell, after signing in again, whether the same person came back (the owner app's signed-out cover).
+  return context.json({ isLocalDemoOwner: false, email: actor.email, displayName: await getOwnerDisplayName(context.env.DB, actor.identityId), businesses });
 });
 
 router.get(owner + "/draft", async (context) => {
@@ -232,7 +242,8 @@ router.get(owner + "/preview", async (context) => {
   if (!getProfileTemplate(source.context.templateId)) return context.json({ error: "unknown_template" }, 422);
   try {
     // ?template=<id>: the same draft in another page style, for the setup wizard's style cards and full-screen preview; nothing is saved.
-    const html = previewPageHtml(source.content, source.context, { customer, lang: context.req.query("lang") ?? null, template: context.req.query("template") ?? null });
+    // ?real=1: the live editor's page, pressable, showing only what guests would see.
+    const html = previewPageHtml(source.content, source.context, { customer, asGuests: context.req.query("real") === "1", lang: context.req.query("lang") ?? null, template: context.req.query("template") ?? null, viewer: context.req.query("viewer") ?? null });
     if (html === null) return context.json({ error: "unknown_template" }, 422);
     return context.html(html, 200, { "cache-control": "private, no-store" });
   } catch {
@@ -256,10 +267,12 @@ router.get(owner + "/preview/context", async (context) => {
 router.put(owner + "/sections/:sectionKind", async (context) => {
   const denied = await authorizeOwnerRoute(context, "page:edit");
   if (denied) return denied;
-  const body = await input(context, z.object({ expectedRevision: revision, content: z.unknown() }).strict());
+  const body = await input(context, z.object({ expectedRevision: revision, content: z.unknown(), after: afterPrints }).strict());
   const result = await updateSection(context.env.DB, { businessId: context.req.param("businessId") ?? "",
     pageId: context.req.param("pageId") ?? "", sectionKind: context.req.param("sectionKind") ?? "",
-    content: body.content, expectedRevision: body.expectedRevision, actorId: context.get("ownerActor")!.identityId,
+    content: body.content, expectedRevision: body.expectedRevision, after: body.after, actorId: context.get("ownerActor")!.identityId,
+    // the order types screen writes into the same draft, so a phone leaving with both unanswered names that write too
+    ...(context.req.param("sectionKind") === "profile-view" ? { alsoPrinted: storedOrderModesPart } : {}),
     // a collaborator can edit the page but not where guests send money or the fees on an order
     ownerOnlyFieldsLocked: !await isBusinessOwner(context) });
   return context.json({ revision: result });
@@ -315,6 +328,7 @@ router.put(owner + "/wifi-form", async (context) => {
   const body = await input(context, z.object({ expectedRevision: z.number().int().nonnegative(), enabled: z.boolean(),
     retentionDays: z.number().int().min(1).max(7), fields: z.array(z.object({ name: z.string().regex(/^[a-z][a-z0-9_]{0,39}$/),
       type: z.enum(["text", "email", "phone", "number"]), required: z.boolean(), label: z.string().trim().min(1).max(80) }).strict()).max(20),
+    after: afterPrints,
   }).strict());
   return context.json(await saveOwnerWifiForm(context.env.DB, { identityId: ownerActor.identityId, issuer: ownerActor.issuer,
     subject: ownerActor.subject, businessId: context.req.param("businessId") ?? "", pageId: context.req.param("pageId") ?? "", ...body }));
@@ -343,7 +357,10 @@ router.get(owner + "/leads", async (context) => {
   if (denied) return denied;
   const query = leadQuerySchema.parse(context.req.query());
   const pageId = context.req.param("pageId") ?? "";
-  const filter = resolveLeadFilter(query, new Date());
+  const page = await leadPage(context.env.DB, pageId);
+  const now = new Date();
+  const days = query.lastDays && !query.fromUtcDay && !query.throughUtcDay ? lastDaysIn(query.lastDays, now, page.timeZone) : null;
+  const filter = resolveLeadFilter(days ? { ...query, fromUtcDay: days.from, throughUtcDay: days.through } : query, now, page.timeZone);
   const where = ["page_id=?", "expires_at>?", ...filter.clauses];
   const bindings: unknown[] = [pageId, new Date().toISOString(), ...filter.bindings];
   if (query.search) {
@@ -356,10 +373,10 @@ router.get(owner + "/leads", async (context) => {
     .all<{ id: string; formId: string; valuesJson: string; createdAt: string; expiresAt: string }>();
   const leads = (rows.results ?? []).map((row) => ({ id: row.id, formId: row.formId,
     values: JSON.parse(row.valuesJson) as Record<string, string>, createdAt: row.createdAt, expiresAt: row.expiresAt }));
-  const form = await context.env.DB.prepare("SELECT id FROM wifi_forms WHERE page_id=?").bind(pageId).first<{ id: string }>();
   await auditOwnerLeadAccess(context, "wifi_lead.search", { count: leads.length, searched: Boolean(query.search),
     filteredByForm: Boolean(query.formId), filteredByDate: Boolean(query.fromUtcDay) });
-  return context.json({ pageId, sources: form ? [{ formId: form.id, label: "Wi-Fi form" }] : [], leads });
+  return context.json({ pageId, sources: page.formId ? [{ formId: page.formId, label: "Wi-Fi form" }] : [], leads,
+    timeZone: page.timeZone, today: dayIn(now.getTime(), page.timeZone), ...(days ? { days } : {}) });
 });
 
 router.get(owner + "/leads.csv", async (context) => {
@@ -367,7 +384,8 @@ router.get(owner + "/leads.csv", async (context) => {
   if (denied) return denied;
   const query = leadFilterSchema.parse(context.req.query());
   const pageId = context.req.param("pageId") ?? "";
-  const filter = resolveLeadFilter(query, new Date());
+  const page = await leadPage(context.env.DB, pageId);
+  const filter = resolveLeadFilter(query, new Date(), page.timeZone);
   const where = ["page_id=?", "expires_at>?", ...filter.clauses];
   const bindings: unknown[] = [pageId, new Date().toISOString(), ...filter.bindings];
   if (query.search) {
@@ -379,9 +397,7 @@ router.get(owner + "/leads.csv", async (context) => {
     .bind(...bindings).all<{ id: string; valuesJson: string; createdAt: string }>();
   const fields = [...new Set((rows.results ?? []).flatMap((row) => Object.keys(JSON.parse(row.valuesJson) as object)))];
   // Column headings are the labels the owner gave each field (field keys are generated ids); a removed field keeps its key.
-  const form = await context.env.DB.prepare("SELECT fields_json AS fieldsJson FROM wifi_forms WHERE page_id=?").bind(pageId)
-    .first<{ fieldsJson: string }>();
-  const labelByKey = new Map((form ? JSON.parse(form.fieldsJson) as Array<{ name: string; label: string }> : [])
+  const labelByKey = new Map((page.fieldsJson ? JSON.parse(page.fieldsJson) as Array<{ name: string; label: string }> : [])
     .map((field) => [field.name, field.label.trim() || field.name]));
   const csv = [["id", "created_at", ...fields.map((field) => labelByKey.get(field) ?? field)].map(quoteCsvCell).join(","), ...(rows.results ?? []).map((row) => {
     const values = JSON.parse(row.valuesJson) as Record<string, string>;
@@ -413,7 +429,22 @@ router.delete(owner + "/leads/:leadId", async (context) => {
   return context.body(null, 204);
 });
 
-function resolveLeadFilter(query: { formId?: string | undefined; fromUtcDay?: string | undefined; throughUtcDay?: string | undefined }, now: Date): { clauses: string[]; bindings: string[] } {
+/** The page's Wi-Fi form, if any, with the café's time zone: one read for both. */
+async function leadPage(db: D1Database, pageId: string): Promise<{ formId: string | null; fieldsJson: string | null; timeZone: string }> {
+  const row = await db.prepare("SELECT p.timezone AS timeZone, f.id AS formId, f.fields_json AS fieldsJson FROM business_pages p LEFT JOIN wifi_forms f ON f.page_id=p.id WHERE p.id=?")
+    .bind(pageId).first<{ timeZone: string | null; formId: string | null; fieldsJson: string | null }>();
+  return { formId: row?.formId ?? null, fieldsJson: row?.fieldsJson ?? null, timeZone: row?.timeZone || "Africa/Cairo" };
+}
+
+/** The last `count` days ending today on the café's calendar. */
+function lastDaysIn(count: number, now: Date, timeZone: string): { from: string; through: string } {
+  const through = dayIn(now.getTime(), timeZone);
+  return { from: new Date(Date.parse(`${through}T00:00:00.000Z`) - (count - 1) * 86400000).toISOString().slice(0, 10), through };
+}
+
+// The days are the café's own calendar days (the parameter names are older than that). One day of slack each side lets a
+// phone in another time zone ask for its own last seven days; nothing outside the form's retention is kept anyway.
+function resolveLeadFilter(query: { formId?: string | undefined; fromUtcDay?: string | undefined; throughUtcDay?: string | undefined }, now: Date, timeZone: string): { clauses: string[]; bindings: string[] } {
   const clauses: string[] = [];
   const bindings: string[] = [];
   if (query.formId) { clauses.push("form_id=?"); bindings.push(query.formId); }
@@ -422,11 +453,12 @@ function resolveLeadFilter(query: { formId?: string | undefined; fromUtcDay?: st
     const from = new Date(`${query.fromUtcDay}T00:00:00.000Z`);
     const through = new Date(`${query.throughUtcDay}T00:00:00.000Z`);
     const days = Math.floor((through.getTime() - from.getTime()) / 86400000) + 1;
-    const today = new Date(`${now.toISOString().slice(0, 10)}T00:00:00.000Z`);
-    const earliest = new Date(today.getTime() - 6 * 86400000);
-    if (days < 1 || days > 7 || through > today || from < earliest) throw new DomainError("invalid_lead_date_range", 400);
+    const today = new Date(`${dayIn(now.getTime(), timeZone)}T00:00:00.000Z`);
+    const earliest = new Date(today.getTime() - 7 * 86400000), latest = new Date(today.getTime() + 86400000);
+    if (!(days >= 1 && days <= 7) || through > latest || from < earliest) throw new DomainError("invalid_lead_date_range", 400);
     clauses.push("created_at>=?", "created_at<?");
-    bindings.push(from.toISOString(), new Date(through.getTime() + 86400000).toISOString());
+    const next = new Date(through.getTime() + 86400000).toISOString().slice(0, 10);
+    bindings.push(new Date(startOfDayIn(query.fromUtcDay, timeZone)).toISOString(), new Date(startOfDayIn(next, timeZone)).toISOString());
   }
   return { clauses, bindings };
 }

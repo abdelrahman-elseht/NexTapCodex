@@ -4,6 +4,7 @@ import { DomainError } from "./errors";
 import { COUNTED_IMAGE_SQL, UNCOUNTED_IMAGE_KEYS, assertImageLimit, getEntitlements } from "./entitlements";
 import { validateProfileQuickActions, type QuickActionsPerRow } from "./profile-quick-actions";
 import { validateVodafoneCashNumber } from "./profile-vodafone-cash";
+import { validateProfileContacts, withStoredPayments } from "./profile-contacts";
 import { validateProfileVisitorSettings } from "./profile-visitor-settings";
 import { validateOrderCharges } from "./order-charges";
 import { validateOrderDeals, validateOrderDealsBestOnly } from "./order-deals";
@@ -12,11 +13,28 @@ import { validateProfileContentFields, validateProfileRatings, validateProfileSo
 import { validateProfileTranslations } from "./profile-translations";
 import { validateProfileLabels } from "./profile-labels";
 import { validateProfileCtas } from "./profile-cta";
+import { contentPrint } from "./content-print";
 
-export async function updateSection(
-  db: D1Database,
-  input: { pageId: string; businessId: string; sectionKind: string; content: unknown; expectedRevision: number; actorId: string; ownerOnlyFieldsLocked?: boolean },
-): Promise<number> {
+type SectionUpdate = { pageId: string; businessId: string; sectionKind: string; content: unknown; expectedRevision: number; actorId: string; ownerOnlyFieldsLocked?: boolean; after?: string[] | undefined;
+  /** The part of the stored content the `after` prints were taken of; the whole of it when not given. */
+  printed?: ((stored: Record<string, unknown>) => unknown) | undefined;
+  /** A second part an `after` print may have been taken of: what another of this phone's writes leaves stored. */
+  alsoPrinted?: ((stored: Record<string, unknown>) => unknown) | undefined };
+
+/** `after`: prints of the same phone's saves, sent from `expectedRevision`, that had not answered when this one left (the
+ *  page was closing). This one is taken whether they landed or not, and still refused when the page was saved by anyone else. */
+export async function updateSection(db: D1Database, input: SectionUpdate): Promise<number> {
+  // One of the earlier saves may land between this one's read and its write: read again, once for each.
+  for (let again = input.after?.length ?? 0; ; again -= 1) {
+    try {
+      return await writeSection(db, input);
+    } catch (error) {
+      if (again <= 0 || !(error instanceof DomainError) || error.status !== 409) throw error;
+    }
+  }
+}
+
+async function writeSection(db: D1Database, input: SectionUpdate): Promise<number> {
   if (input.sectionKind === "profile-view") {
     if (!input.content || typeof input.content !== "object" || Array.isArray(input.content)) throw new DomainError("invalid_profile_view", 422);
     validateProfileSectionLists(input.content as { sectionOrder?: unknown; hiddenSections?: unknown });
@@ -25,6 +43,7 @@ export async function updateSection(
     validateProfileSocialHandles(input.content);
     validateProfileContentFields(input.content);
     validateVodafoneCashNumber(input.content);
+    validateProfileContacts(input.content);
     validateProfileVisitorSettings(input.content);
     validateProfileTranslations(input.content);
     validateProfileLabels(input.content);
@@ -38,10 +57,18 @@ export async function updateSection(
   const page = await db.prepare("SELECT draft_revision FROM business_pages WHERE id = ? AND business_id = ? AND deleted_at IS NULL")
     .bind(input.pageId, input.businessId).first<{ draft_revision: number }>();
   if (!page) throw new DomainError("page_not_found", 404);
-  if (page.draft_revision !== input.expectedRevision) throw new DomainError("revision_conflict", 409);
+  const ahead = page.draft_revision - input.expectedRevision;
+  if (ahead !== 0 && !(ahead > 0 && ahead <= (input.after?.length ?? 0))) throw new DomainError("revision_conflict", 409);
   const section = await db.prepare("SELECT content_json FROM page_sections WHERE page_id = ? AND section_kind = ?")
     .bind(input.pageId, input.sectionKind).first<{ content_json: string }>();
   if (!section) throw new DomainError("section_not_found", 404);
+  if (ahead > 0) {
+    // What is stored must be one of those earlier saves, or someone else saved.
+    const stored = JSON.parse(section.content_json) as Record<string, unknown>;
+    const known = [input.printed ? input.printed(stored) : stored, ...(input.alsoPrinted ? [input.alsoPrinted(stored)] : [])];
+    if (!known.some((part) => input.after!.includes(contentPrint(part)))) throw new DomainError("revision_conflict", 409);
+    input = { ...input, expectedRevision: page.draft_revision };
+  }
   if (input.ownerOnlyFieldsLocked && input.sectionKind === "profile-view") input = { ...input, content: withStoredOwnerFields(input.content, section.content_json) };
 
   const now = new Date().toISOString();
@@ -84,7 +111,7 @@ function withStoredOwnerFields(content: unknown, storedJson: string): unknown {
   for (const field of OWNER_ONLY_PROFILE_FIELDS) {
     if (field in stored) next[field] = stored[field]; else delete next[field];
   }
-  return next;
+  return withStoredPayments(next, stored);
 }
 
 export async function setQuickActionsPerRow(db: D1Database, input: {
@@ -122,6 +149,7 @@ export async function createSection(
     validateProfileRatings(input.content);
     validateProfileSocialHandles(input.content);
     validateProfileContentFields(input.content);
+    validateProfileContacts(input.content);
     validateProfileTranslations(input.content);
     validateProfileLabels(input.content);
     validateProfileCtas(input.content);

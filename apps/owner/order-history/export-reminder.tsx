@@ -5,13 +5,14 @@ import type { KeptOrder } from "./store";
 import { Button } from "@/apps/shared/components/ui/button";
 import { countKeptSince, listKeptOrders } from "./store";
 import { buildOrderCsv, localStamp } from "./csv";
-import { whereOpenSafe, dismissReminder, lastExportAt, markExported, prefersShare, reminderDue, remindedToday, saveCsv } from "./safety";
+import { cafeZone, whereOpenSafe, dismissReminder, lastExportAt, markExported, prefersShare, reminderDue, remindedToday, saveCsv } from "./safety";
+import { arCount, enCount } from "@/apps/shared/plural";
 
 const words = {
-  en: { body: (n: number, device: string) => `${n} ${n === 1 ? `order on this ${device} isn't` : `orders on this ${device} aren't`} downloaded yet. They are saved only on this ${device} and can be lost.`,
-    save: "Download CSV", later: "Later", done: "Saved. Keep the file somewhere safe." },
-  ar: { body: (n: number, device: string) => `${n} طلب على هذا ${device} لم يتم تنزيلها بعد. هي محفوظة على هذا ${device} فقط وقد تُفقد.`,
-    save: "تنزيل CSV", later: "لاحقًا", done: "تم الحفظ. احتفظ بالملف في مكان آمن." },
+  en: { body: (n: number, device: string) => `${enCount(n, "order")} on this ${device} ${n === 1 ? "isn't" : "aren't"} downloaded yet.`,
+    save: "Download orders", later: "Later", done: "Saved. Keep the file somewhere safe." },
+  ar: { body: (n: number, device: string) => `لم يتم تنزيل ${arCount(n, ["طلب واحد", "طلبين", "طلبات", "طلبًا"])} على هذا ${device} بعد.`,
+    save: "تنزيل الطلبات", later: "لاحقًا", done: "تم الحفظ. احتفظ بالملف في مكان آمن." },
 };
 
 export default function ExportReminder({ pageId, locale }: { pageId: string; locale: "en" | "ar" }) {
@@ -35,7 +36,7 @@ export default function ExportReminder({ pageId, locale }: { pageId: string; loc
   const later = () => { dismissReminder(pageId); setWaiting([]); };
   const save = async () => {
     const now = Date.now();
-    const file = new File([buildOrderCsv(waiting, locale)], `orders-${localStamp(now).slice(0, 10)}.csv`, { type: "text/csv;charset=utf-8" });
+    const file = new File([buildOrderCsv(waiting, locale)], `orders-${localStamp(now, cafeZone(pageId)).slice(0, 10)}.csv`, { type: "text/csv;charset=utf-8" });
     if (!(await saveCsv(file, prefersShare()))) return;
     // Up to the newest order in the file, so an order that came while the bar was open waits for the next download.
     markExported(pageId, waiting.reduce((newest, order) => Math.max(newest, order.receivedAt), 0));

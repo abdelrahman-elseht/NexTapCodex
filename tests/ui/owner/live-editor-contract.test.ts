@@ -82,7 +82,8 @@ describe("live editor catalog forms", () => {
   it("builds a fixed-price bundle draft from title, description, products and bundle price", () => {
     expect(bundleDraftFrom({ title: " Morning pair ", description: "Coffee and pastry", productIds: ["coffee", "pastry"], price: "125.50" }, "en"))
       .toEqual({ title: "Morning pair", description: "Coffee and pastry", productIds: ["coffee", "pastry"], discount: { type: "price", value: 12_550 }, badge: null });
-    expect(() => bundleDraftFrom({ title: "", description: "", productIds: ["coffee"], price: "10" }, "en")).toThrow("Enter an offer title.");
+    expect(() => bundleDraftFrom({ title: "", description: "", productIds: ["coffee"], price: "10" }, "en")).toThrow("Type the offer name.");
+    expect(bundleDraftFrom({ title: "", titleAr: " عرض الصبح ", description: "", productIds: ["coffee"], price: "10" }, "ar")).toMatchObject({ title: "عرض الصبح", titleAr: "عرض الصبح" });
     expect(() => bundleDraftFrom({ title: "Offer", description: "", productIds: [], price: "10" }, "en")).toThrow();
   });
 
@@ -90,7 +91,7 @@ describe("live editor catalog forms", () => {
     const draft = bundleDraftFrom({
       title: "Family box", description: "", productIds: ["coffee", "pastry"], price: "17.50", badge: "combo", stickerText: { en: "COMBO", ar: "كومبو" },
       tags: ["combo"], readyMinutes: "10",
-      groups: [{ id: "drink", name: "Choose your drink", otherName: "", values: [{ value: "Latte", other: "" }, { value: "Iced latte", other: "" }] }],
+      options: [{ id: "drink", title: { en: "Choose your drink" }, values: [{ en: "Latte" }, { en: "Iced latte" }] }],
     }, "en");
     expect(draft.details).toEqual({
       tags: [{ en: "Combo", ar: "كومبو" }],
@@ -100,7 +101,7 @@ describe("live editor catalog forms", () => {
   });
 
   it("keeps a bundle without tags, ready time or option groups as before", () => {
-    const draft = bundleDraftFrom({ title: "Morning pair", description: "", productIds: ["coffee"], price: "10", tags: [], readyMinutes: " ", groups: [] }, "en");
+    const draft = bundleDraftFrom({ title: "Morning pair", description: "", productIds: ["coffee"], price: "10", tags: [], readyMinutes: " ", options: [] }, "en");
     expect(draft).not.toHaveProperty("details");
     expect(draft).not.toHaveProperty("options");
   });
@@ -109,7 +110,7 @@ describe("live editor catalog forms", () => {
     const base = { title: "Family box", description: "", productIds: ["coffee"], price: "10" };
     expect(() => bundleDraftFrom({ ...base, readyMinutes: "0" }, "en")).toThrow("from 1 to 999");
     expect(() => bundleDraftFrom({ ...base, readyMinutes: "1000" }, "en")).toThrow("from 1 to 999");
-    expect(() => bundleDraftFrom({ ...base, groups: [{ id: "drink", name: "Drink", otherName: "", values: [] }] }, "en")).toThrow("Each option needs a name");
+    expect(() => bundleDraftFrom({ ...base, options: [{ id: "drink", title: { en: "Drink" }, values: [] }] }, "en")).toThrow("Each option needs a name");
   });
 
   it("keeps bundle text inside the offer card's three lines", () => {

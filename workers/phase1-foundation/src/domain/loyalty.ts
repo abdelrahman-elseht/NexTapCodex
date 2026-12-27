@@ -80,7 +80,7 @@ export function localDay(at: Date, timezone: string): string {
   catch { return at.toISOString().slice(0, 10); }
 }
 
-async function pageTimezone(db: D1Database, pageId: string): Promise<string> {
+export async function pageTimezone(db: D1Database, pageId: string): Promise<string> {
   const row = await db.prepare("SELECT timezone FROM business_pages WHERE id=?").bind(pageId).first<{ timezone: string }>();
   return row?.timezone ?? "Africa/Cairo";
 }
@@ -114,10 +114,11 @@ export async function lookupCard(db: D1Database, businessId: string, key: string
 }
 
 /** Owner correction; the card update and its privacy-safe audit record commit together. */
-export async function setStampCount(db: D1Database, input: { businessId: string; key: string; stamps: number; actor: string; role?: "owner" | "collaborator" }, now: Date): Promise<{ before: number; after: number; rewardsReady: number }> {
+export async function setStampCount(db: D1Database, input: { businessId: string; key: string; stamps: number; from?: number | undefined; actor: string; role?: "owner" | "collaborator" }, now: Date): Promise<{ before: number; after: number; rewardsReady: number }> {
   const program = await getProgram(db, input.businessId);
   const card = await cardRow(db, input.businessId, input.key);
   if (!card) throw new DomainError("card_not_found", 404);
+  if (input.from !== undefined && input.from !== card.stamps) throw new DomainError("card_changed", 409);
   if (!Number.isInteger(input.stamps) || input.stamps < 0 || input.stamps > program.stampsNeeded * 10) throw new DomainError("invalid_stamps", 400);
   const at = now.toISOString();
   const auditId = crypto.randomUUID();

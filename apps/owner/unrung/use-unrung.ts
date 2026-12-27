@@ -1,0 +1,63 @@
+// Keeps this app's list of orders that rang no phone in step with the Worker, over the live connection (live.ts): each order
+// whose content arrives is saved on this phone (keep.ts). Only the cashier's app answers, "saved", once it is: the Worker
+// then lets the content go. Used by cashier.tsx and owner.tsx.
+import { useCallback, useEffect, useRef, useState } from "react";
+import { KEPT_CHANGED } from "../order-history/changed";
+import { cleanPagerOrder } from "../screens/pager-order";
+import { keepHeldOrder } from "./keep";
+import { askAccess, connectLive, socketUrl, type Live } from "./live";
+import { hello, NOTHING, put, readStaffMessage, remove, type Unrung } from "./state";
+
+export function useUnrung({ path, role, active, onStale, onGone }: {
+  /** The route and its query, read at each connect. */ path: () => string;
+  role: "cashier" | "owner";
+  /** Signed in, on a plan and page that takes orders. */ active: boolean;
+  /** The fences in the address are old: they are read again. */ onStale?: () => void;
+  /** Orders answered elsewhere (`cancelled`: by the customer). */ onGone?: (ids: string[], cancelled: boolean) => void;
+}): { unrung: Unrung } {
+  const [unrung, setUnrung] = useState<Unrung>(NOTHING);
+  const current = useRef(unrung);
+  const live = useRef<Live | null>(null);
+  const calls = useRef({ path, onStale, onGone });
+  calls.current = { path, onStale, onGone };
+  const change = useCallback((next: (state: Unrung) => Unrung) => { current.current = next(current.current); setUnrung(current.current); }, []);
+
+  useEffect(() => {
+    if (!active) return;
+    let stopped = false;
+    const onMessage = (data: unknown) => {
+      const message = readStaffMessage(data);
+      if (!message) return;
+      const now = Date.now();
+      if (message.type === "hello") {
+        const next = hello(current.current, message, now);
+        change(() => next.state);
+        if (next.gone.length) calls.current.onGone?.(next.gone, false);
+      } else if (message.type === "answered") {
+        change((state) => remove(state, message.id));
+        calls.current.onGone?.([message.id], message.cancelled);
+      } else {
+        const id = message.id;
+        const known = current.current.waiting.find((one) => one.id === id);
+        change((state) => put(state, id, now - message.age, known?.order ? {} : { pending: true, failed: false }));
+        void keepHeldOrder(message.order).then((kept) => {
+          if (stopped || !current.current.waiting.some((one) => one.id === id)) return;
+          if (!kept) { change((state) => put(state, id, now, { pending: false, failed: true })); return; }
+          change((state) => put(state, id, now, { pending: false, failed: false, order: cleanPagerOrder(kept.order) }));
+          if (role === "cashier") live.current?.send(`saved ${id}`);
+          window.dispatchEvent(new Event(KEPT_CHANGED));
+        });
+      }
+    };
+    const mayConnect = async () => {
+      const may = await askAccess(calls.current.path());
+      if (may !== "stale") return may;
+      calls.current.onStale?.();
+      return undefined;
+    };
+    live.current = connectLive({ url: () => socketUrl(calls.current.path()), onMessage, mayConnect });
+    return () => { stopped = true; live.current?.close(); live.current = null; change(() => NOTHING); };
+  }, [active, role, change]);
+
+  return { unrung };
+}

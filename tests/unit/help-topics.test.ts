@@ -27,7 +27,8 @@ function sentences(value: unknown): Array<{ en: string; ar: string }> {
 
 describe("help topics", () => {
   const app = sources("apps/owner") + sources("apps/shared");
-  const menu = navGroups("b", "p", "en", true).flatMap((group) => group.items.map((item) => `nav.${item.id}`));
+  // both menus: a page that takes orders has no "Page presses" entry, it is a part of Sales
+  const menu = [...new Set([true, false].flatMap((store) => navGroups("b", "p", "en", store).flatMap((group) => group.items.map((item) => `nav.${item.id}`))))];
   /** `page.*` is found in the preview's markup (tests/ui/owner/help-preview.test.ts); `field.*` and `photo.*` are made
    *  from a field's id and a photo picker's slot. */
   const marked = (anchor: string) => {
@@ -36,7 +37,9 @@ describe("help topics", () => {
     if (kind === "page") return name in PAGE_SECTIONS || /^page\.(toolbar(\.(up|down|hide))?|tab\.(home|catalog|cart))$/.test(anchor);
     if (kind === "field") return app.includes("data-help={`field.${id}`}") && app.includes(`id="${name}"`);
     if (kind === "photo") return app.includes("data-help={`photo.${slot}`}") && app.includes(`slot="${name}"`);
-    return [`data-help="${anchor}"`, `help="${anchor}"`, `help: "${anchor}"`].some((written) => app.includes(written));
+    // or chosen between two on one line: data-help={off ? "share.off" : "share.locked"}
+    return [`data-help="${anchor}"`, `help="${anchor}"`, `help: "${anchor}"`].some((written) => app.includes(written))
+      || new RegExp(`data-help=\\{[^\\n]*"${anchor.replaceAll(".", "\\.")}"`).test(app);
   };
 
   it("lists exactly the side menu's screens as menu markers", () => {
@@ -50,7 +53,7 @@ describe("help topics", () => {
   it("names only markers that are on the owner app", () => {
     const used = [
       ...Object.values(topics).flatMap((topic) => [
-        ...topic.steps.flatMap((step) => [step.anchor, step.on, step.appears, step.via?.anchor, step.shot?.ring]),
+        ...topic.steps.flatMap((step) => [step.anchor, step.light, step.on, step.appears, step.via?.anchor, step.shot?.ring, step.ask?.anchor, step.lack?.when]),
         ...[topic.missing ?? []].flat().map((lack) => lack.when),
       ]),
       ...helpDocs.flatMap((doc) => doc.steps.flatMap((step) => [step.shot?.ring, ...(step.shot?.open ?? [])])),
@@ -78,7 +81,8 @@ describe("help topics", () => {
 
   // A lesson that needs notifications cannot go on where the phone does not give them: it says what to do there instead.
   it.each([["pager", "pager"], ["counter-ring", "counter"]])("%s tells an iPhone tab and a blocked phone what to do, with a document this phone can open", (id, marker) => {
-    const lacks = [topics[id]!.missing ?? []].flat();
+    // Only what the phone itself refuses; a plan that rings one phone has its own words and no document.
+    const lacks = [topics[id]!.missing ?? []].flat().filter((lack) => lack.when !== "pager.one-phone");
     expect(lacks.map((lack) => [lack.when, lack.doc])).toEqual([[`${marker}.ios`, "install"], [`${marker}.blocked`, "allow-notifications"]]);
     for (const lack of lacks) {
       const doc = helpDocs.find((one) => one.id === lack.doc);
@@ -103,8 +107,8 @@ describe("help topics", () => {
   });
 
   it("quotes the app's own button names", () => {
-    const [, , , save, publish] = topics["change-price"]!.steps;
-    for (const [step, en, ar] of [[save!, "Save changes", "حفظ التغييرات"], [publish!, "Publish products", "نشر المنتجات"]] as const) {
+    const [, , save, publish] = topics["change-price"]!.steps;
+    for (const [step, en, ar] of [[save!, "Save changes", "حفظ التغييرات"], [publish!, "Publish changes", "نشر التغييرات"]] as const) {
       expect(step.say.en).toContain(en);
       expect(step.say.ar).toContain(`«${ar}»`);
       expect(app).toContain(`"${en}"`);

@@ -22,21 +22,39 @@ export interface Step {
   /** Help pictures only (scripts/help-shots.mjs): the control to ring when it is not `anchor` (one row of a lit list),
    *  and what is typed into a `fill` step before its picture (`Words`: each language's pictures type their own). */
   shot?: { ring?: Anchor; value?: string | Words };
+  /** Lit instead of `anchor`, which stays the control the step follows: the whole list, so any row's button can be used.
+   *  With `data-help-item` on those buttons the one tapped is followed. */
+  light?: Anchor;
+  /** The lit area is a whole screen: while the bubble shows, the screen ends above it, so it covers no button. */
+  room?: true;
   /** `tap`: the control that counts, when it differs from the lit one (any item of a lit list). */
   on?: Anchor;
   /** `see`: the marker whose arrival completes the step. A step whose marker is already there is skipped. */
   appears?: Anchor;
+  /** The step also ends, as saved and not published, when this is on screen: what the app says to someone who may not
+   *  publish, where the button would be. */
+  or?: Anchor;
   /** `see`: only a NEW `appears` counts (a new product, category, cashier or offer). `appears` is one of ITEM_ANCHORS. */
   fresh?: true;
+  /** Stays on this step while its control is away, with `via` saying what to do: never sent back to an earlier one (a
+   *  Save that shows only after a change, a Publish that waits for a delete's Undo). On a `fill` step the value also
+   *  counts when its box closed as it was left. */
+  holds?: true;
   /** `see`, without `appears`: done when the lit control is gone (the owner closed its window). */
   gone?: true;
   /** `tap`: what happens next cannot be seen (a share sheet, print, a download, a photo picker, the browser's own
    *  question), or the owner picks several in the lit part. The tap counts, then these words and a Next button. No step
    *  or ending may claim it was finished. */
   next?: Words;
+  /** `tap` with `next`: the Next button and its words wait for this marker too (a date still to be chosen). */
+  until?: Anchor;
   /** Lit instead while `anchor` is not on screen (the closed side menu, a window not opened yet). `over`: lit while the
    *  via itself is on screen, for a window that covers `anchor` (its X, before the Publish button behind it). */
   via?: { anchor: Anchor; say: Words; over?: true };
+  /** Lit while it is on screen: a question the app puts up before the control does its work, answered inside it. */
+  ask?: { anchor: Anchor; say: Words };
+  /** Nothing to work on, seen only at this step: the lesson ends on its sheet, as `Topic.missing` does at any step. */
+  lack?: Lack;
   /** The screen (route segment) this step happens on; leaving it pauses the lesson. */
   screen?: string;
   /** The screen this step leads to; while it loads nothing is lit. */
@@ -140,6 +158,8 @@ export interface HelpDoc {
   /** Everyday words people type, both languages (help/search.ts). */
   words: Words;
   need?: Need;
+  /** Listed under its screen, but does not by itself put that screen forward on Help home. */
+  aside?: true;
   /** Shown in Help on the cashier phone too, to whoever can do it there; its `lesson`, if any, runs only there.
    *  `stamps`: stamps are on. `manager`: the signed-in person is a manager. `camera`: the phone can scan codes. */
   counter?: { stamps?: true; manager?: true; camera?: true };

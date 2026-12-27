@@ -11,7 +11,17 @@ export type PreviewSectionState = { id: string; sample: boolean };
 export type BridgeMessage =
   | { type: "nextap-editor:ready"; panel: PreviewPanel | null; sections: PreviewSectionState[] }
   | { type: "nextap-editor:select"; section: string; item: number | string | null; action: "edit" | "add"; rect: PreviewRect; context: SelectContext | null }
-  | { type: "nextap-editor:section"; section: string; action: "hide" | "show" | "move-up" | "move-down" };
+  /** `past`: for a move, the part it moves past (the next one the owner can see in that direction). */
+  | { type: "nextap-editor:section"; section: string; action: "hide" | "show" | "move-up" | "move-down"; past?: string }
+  /** Another tab of the page's bottom bar is open. */
+  | { type: "nextap-editor:panel"; panel: PreviewPanel };
+
+/** What the owner app posts to the preview: a tab to open again after a reload, the parts' order and which are hidden, or
+ *  "nothing is pressed any more". */
+export type PreviewCommand =
+  | { type: "nextap-editor:panel"; panel: PreviewPanel }
+  | { type: "nextap-editor:arrange"; order: string[]; hidden: string[] }
+  | { type: "nextap-editor:unpick" };
 
 const SECTION_ACTIONS = ["hide", "show", "move-up", "move-down"] as const;
 const PANELS = ["home", "catalog", "cart"] as const;
@@ -43,6 +53,10 @@ export function parseBridgeMessage(data: unknown): BridgeMessage | null {
       : [];
     return { type: "nextap-editor:ready", panel: panelOf(data.panel), sections };
   }
+  if (data.type === "nextap-editor:panel") {
+    const panel = panelOf(data.panel);
+    return panel ? { type: "nextap-editor:panel", panel } : null;
+  }
   if (typeof data.section !== "string" || data.section.length === 0) return null;
   if (data.type === "nextap-editor:select") {
     const item = data.item;
@@ -54,7 +68,8 @@ export function parseBridgeMessage(data: unknown): BridgeMessage | null {
   }
   if (data.type === "nextap-editor:section") {
     if (!(SECTION_ACTIONS as readonly unknown[]).includes(data.action)) return null;
-    return { type: "nextap-editor:section", section: data.section, action: data.action as (typeof SECTION_ACTIONS)[number] };
+    const past = typeof data.past === "string" && data.past.length > 0 ? { past: data.past } : {};
+    return { type: "nextap-editor:section", section: data.section, action: data.action as (typeof SECTION_ACTIONS)[number], ...past };
   }
   return null;
 }

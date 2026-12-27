@@ -27,9 +27,11 @@ test("business setup retries a partially failed owner invitation without recreat
   await page.getByRole("button", { name: "New business" }).click();
 
   await page.getByLabel("Business name").fill(`Invitation Setup ${Date.now()}`);
-  await page.getByLabel("Page title").fill("Main page");
-  await page.getByLabel("Page slug").fill(`invite-setup-${Math.random().toString(36).slice(2, 9)}`);
-  await page.getByLabel("Business timezone").fill("Africa/Cairo");
+  await page.locator("#new-business-type").selectOption({ index: 1 });
+  await page.getByLabel("Page name").fill("Main page");
+  await page.getByLabel("Page address").fill(`invite-setup-${Math.random().toString(36).slice(2, 9)}`);
+  await page.locator("#new-business summary").click();
+  await page.locator("#new-business-timezone").fill("Africa/Cairo");
   await page.getByLabel("Owner email (optional)").fill("owner@example.test");
   await page.getByRole("button", { name: "Create business and page" }).click();
 

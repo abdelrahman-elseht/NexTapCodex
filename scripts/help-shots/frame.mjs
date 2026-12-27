@@ -85,7 +85,8 @@ function compose({ element, area: given, size, ring }) {
       for (let found = through(); found.length && b > r.t + 90; found = through()) b = Math.min(...found.map((line) => line.t)) - 6;
       r = { ...r, b };
     }
-    target = { l: Math.max(r.l - 5, left + 3), t: r.t - 5, r: Math.min(r.r + 5, left + size.width - 3), b: r.b + 5 };
+    // Kept inside the screen: a tab of the bottom bar sits a few pixels from its edge.
+    target = { l: Math.max(r.l - 5, left + 3), t: r.t - 5, r: Math.min(r.r + 5, left + size.width - 3), b: Math.min(r.b + 5, view.height - 3) };
     ideal = Math.round((target.t + target.b - size.height) / 2);
   } else {
     ideal = Math.round(box(element).t - 12);

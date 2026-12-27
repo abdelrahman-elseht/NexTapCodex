@@ -1,0 +1,40 @@
+const root = ".";
+const { buildApp, startApp } = await import(root + "/scripts/help-shots/app.mjs");
+const { launch, openPhone, appStyle, settle, goTo } = await import(root + "/scripts/help-shots/browser.mjs");
+const build = await buildApp(root);
+const out = "/tmp/shots";
+try {
+  for (const locale of ["en", "ar"]) {
+    const app = await startApp(root, { build, locale });
+    const browser = await launch();
+    try {
+      const page = await openPhone(browser, { origin: app.origin, locale, style: await appStyle(root) });
+      page.on("pageerror", (e) => console.log("pageerror", e.message));
+      await goTo(page, "pager-devices");
+      await page.getByTestId("waiter-link").waitFor();
+      await page.locator("#setting-waiter").click();
+      await page.getByTestId("waiter-link").locator("img").waitFor();
+      await settle(page);
+      await page.getByTestId("waiter-link").screenshot({ path: `${out}/link-${locale}.png` });
+      const link = await page.getByTestId("waiter-link").locator("p[dir=ltr]").textContent();
+      // the waiter's own page: add an order by pasting a code, open it, see the words by Done
+      const context = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2 });
+      const waiter = await context.newPage();
+      waiter.on("pageerror", (e) => console.log("pageerror", e.message));
+      const path = new URL(link).pathname;
+      const res = await waiter.goto(app.origin + path);
+      console.log(path, res.status());
+      await waiter.evaluate(async () => {
+        const data = JSON.parse(document.querySelector("#nextap-site-data").textContent);
+        const raw = data.catalog.products[0].title; const title = typeof raw === "string" ? raw : Array.isArray(raw) ? raw[0] : raw[document.documentElement.lang] ?? raw.en;
+        const json = JSON.stringify({ i: crypto.randomUUID(), t: "4", l: [[title, 2, []]], a: Math.round(Date.now() / 6e4) });
+        const code = "NXO1:j" + btoa(String.fromCharCode(...new TextEncoder().encode(json))).replaceAll("+", "-").replaceAll("/", "_").replaceAll("=", "");
+        return window.SiteWaiterPage.take(code);
+      }).then(async (note) => { console.log("take:", note, (await waiter.locator("body").innerText()).slice(0, 300), await waiter.locator("[data-w]").evaluateAll((all) => all.map((one) => one.dataset.w).join())); });
+      await waiter.reload();
+      await waiter.locator('[data-w="show"]').first().click();
+      await waiter.waitForTimeout(1500);
+      await waiter.screenshot({ path: `${out}/done-${locale}.png` });
+    } finally { await browser.close(); await app.stop(); }
+  }
+} finally { await build.remove(); }

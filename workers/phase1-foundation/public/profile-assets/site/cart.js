@@ -189,6 +189,7 @@
       delivery: [
         { key: 'address', input: 'cart-address', ok: v => v.trim().length >= 3, message: 'Enter your delivery address' },
         { key: 'building', input: 'cart-building', ok: v => v.trim().length > 0, message: 'Enter your building, floor and apartment' },
+        { key: 'name', input: 'cart-name', ok: v => v.trim().length > 0, message: 'Enter your name' },
       ],
       pickup: [
         { key: 'pickupAt', input: 'cart-pickup', ok: v => (BOOKING && !v) || (v.length > 0 && !pickupPassed(v)), message: 'Choose a pickup time',
@@ -212,11 +213,11 @@
     };
     const syncConfirm = () => {
       const button = summaryEl.querySelector('.cart-confirm');
-      const hint = summaryEl.querySelector('.cart-confirm-hint');
       if (!button) return;
       const incomplete = missingDetails().length > 0;
-      button.setAttribute('aria-disabled', incomplete);
-      if (hint) hint.hidden = !incomplete;
+      // also dimmed while a line is sold out (a tap says which); the hint under the button is only about the details
+      button.setAttribute('aria-disabled', incomplete || !!ITEMS.find(it => it.out));
+      button.nextElementSibling.hidden = !incomplete;
     };
 
     // what the phone may offer to fill in for each field (its saved name and address), with fitting keyboard hints
@@ -247,7 +248,7 @@
         <div class="cart-head"><span class="slot"><svg class="ico ico-moped" aria-hidden="true"><use href="#site-icon-moped"/></svg></span><p class="cart-card-title">${esc(T.deliveryTitle)}</p></div>
         ${field('address', 'location')}
         ${field('building', 'building')}
-        ${field('name', 'user').replace('</label>', ` <span class="cart-small">${SiteCopy.t('(optional)')}</span></label>`)}
+        ${field('name', 'user')}
         ${field('instructions', 'note')}
       </section>`;
       return `
@@ -336,8 +337,7 @@
       if (ITEMS.length && JSON.stringify(orderAmounts(mode)) !== priced) paintOrder();
       const input = document.getElementById('cart-pickup');
       if (!input) return;
-      const min = pickupMin();
-      if (input.min !== min) input.min = min;
+      input.min = pickupMin();
       syncConfirm();
     };
     setInterval(refreshPickup, 30000);
@@ -350,7 +350,7 @@
       input.min = pickupMin();
       // a pickup row half under the navbar moves up into view as its picker opens
       const row = input.parentElement;
-      window.SiteGlide?.reveal(detailsEl.closest('.page'), () => { const r = row.getBoundingClientRect(); return { top: r.top, bottom: r.bottom }; });
+      window.SiteGlide?.reveal(detailsEl.closest('.page'), () => { return row.getBoundingClientRect(); });
       if (e.target === input) return;
       input.focus({ preventScroll: true });   // so closing the picker blurs it and the chevron flips back
       try { input.showPicker(); } catch { /* the focus opens it */ }
@@ -526,8 +526,8 @@
         const product = PRODUCTS.find(candidate => candidate.id === item.productId);
         item.showOptions = product?.enhanced;   // truthy when the item window has rich options
         // out: the line's item is sold out (catalog-data.js, or menu-refresh.js on an open page, then Cart.sync); never stored,
-        // cleared by the next restore once the item is back. The line stays out of the total (validItems) and out of the
-        // order sent and the waiter code (pager-request.js body); menu-refresh.js writes "Sold out" after its name.
+        // cleared by the next restore once the item is back. The line stays out of the total (validItems), and Confirm is dimmed
+        // and only says which item is sold out until the line is removed; menu-refresh.js writes "Sold out" after its name.
         item.out = product?.soldOut;
         item.options = item.options.map(option => {
           const choice = product?.options.find(group => group.label === option.name)?.choices.find(candidate => candidate.label === option.value);
@@ -601,12 +601,12 @@
     cartPage.addEventListener('input', codeAhead);
     // the order that just went, for Order again: its lines without sold-out ones (not sent), over the one before it
     const keepLast = () => { try { if (ITEMS.length) localStorage.setItem(LAST_KEY, JSON.stringify(SiteCartOrder.toStored(ITEMS.filter(it => !it.out), Date.now()))); } catch { /* storage is optional */ } };
-    const keepSentOrder = (id, body, bill) => {
+    const keepSentOrder = (id, body, bill, unrung) => {
       // no pager: the waiter took it from this phone's code, so it went too
       if (id || !SitePagerRequest.endpoint(SITE_RAW)) keepLast();
       if (!id) return;
       lost = {};   // it went (also by a waiter's scan of its code): the same items again are a new order
-      const keep = bill => localStorage.setItem(SENT_KEY, JSON.stringify([...[].concat(JSON.parse(localStorage.getItem(SENT_KEY) || '[]')), { id, at: Date.now(), bill, body: { ...body, idempotencyKey: undefined } }]));
+      const keep = bill => localStorage.setItem(SENT_KEY, JSON.stringify([...[].concat(JSON.parse(localStorage.getItem(SENT_KEY) || '[]')), { id, at: Date.now(), bill, unrung, body: { ...body, idempotencyKey: undefined } }]));
       // a full phone keeps the order without its receipt's lines
       try { try { keep(bill || lastBill); } catch { keep(); } } catch { /* storage is optional */ }
       ITEMS.length = 0; saveCart(); paintOrder(); sentOrders(); window.SiteGroupCart?.done(id);
@@ -626,6 +626,7 @@
         title: SiteCopy.t('Show this to your waiter'),
         text: SiteCopy.t('This receipt lists everything you ordered. Show it to the waiter or any staff member so they know what to bring.'),
         thanks: SiteCopy.t('Request sent. Staff will be with you soon.'),
+        unrung: SiteCopy.t('Order sent. Please tell your waiter too.'),   // sent, but no staff phone rang
       },
       whatsapp: {
         title: SiteCopy.t('What happens next'),
@@ -677,7 +678,7 @@
     // the delivery address as the details card shows it: its first two values (address, building / floor / apartment)
     const addressText = () => [details.address, details.building].map(v => v.trim()).filter(Boolean).join(SiteCopy.t(', '));
     // paid: the server's total for a sent table order (its 202 answer), shown in place of this page's own sum
-    const showConfirmReceipt = (pagerSent = false, paid) => {
+    const showConfirmReceipt = (pagerSent = false, paid, unrung = false) => {
       receipt?.close();
       lastBill = undefined;
       const modeId = SEGMENTS[mode].id, viaWA = modeId !== 'dine_in', t = SiteCopy.t;
@@ -708,7 +709,7 @@
         sums: [[t('Subtotal'), money(r2(lines.reduce((s, v) => s + v, 0)))], ...dealRows(rows, false), ...feeRows('Service fees', rows.service),
           rows.tax && [t('Taxes'), minor(rows.tax.minor), `(${rows.tax.percent}%)`], ...feeRows('Delivery Fees', rows.deliveryFee), ...dealRows(rows, true)].filter(Boolean),
         totalLabel: t('Total'), total: minor(paid ?? computed.totalMinor), title: text.title, text: viaWA ? text.steps : pagerSent && text.text,
-        note: pagerSent ? CF.onsite.thanks : CF.onsite.title, aside: !viaWA && !pagerSent && text.text,
+        note: pagerSent ? (unrung ? CF.onsite.unrung : CF.onsite.thanks) : CF.onsite.title, aside: !viaWA && !pagerSent && text.text,
         done: CF.doneLabel, code: t('Order code'), onCode: !viaWA && codeBody && (() => { codeBody.unsent = !pagerSent && lastBill; window.SiteWaiterCode?.(codeBody); }),
         wa: waUrl, before: text.countdownBefore, after: text.countdownAfter, cancel: text.cancelLabel, open: text.openLabel, seconds: CF.redirectSeconds,
         // A pickup time can pass while the receipt counts down: then nothing is sent, and the cart asks for a later time.
@@ -749,6 +750,10 @@
       if (!button) return;
       window.SitePaperSound?.();   // inside the tap, before anything is awaited: an iPhone lets the printing be heard only then
       if (button.disabled) return;
+      // an order line carries 8 choices at most (pager-request.js, the order route): a 9th is never dropped without a word
+      const it = ITEMS.find(it => it.options[8]); if (it) return say(SiteCopy.t('Choose up to {max}', { max: 8 }) + ': ' + it.name);
+      // a sold-out line is never left off an order without a word: nothing is sent until the guest removes it
+      const gone = ITEMS.find(it => it.out); if (gone) return say(SiteCopy.t('Sold out') + ': ' + gone.name);
       // 40 lines at most in one order (the order route's limit): more is refused here with a line, never cut (job 7 item 7)
       if (ITEMS.length > 40) { say(SiteCopy.t('An order can have up to 40 different items. Remove some and send them as a second order.')); return; }
       const missing = missingDetails();
@@ -767,8 +772,7 @@
         ['name', 'address', 'building'].forEach(key => { if (details[key].trim()) latest[key] = details[key].trim(); });
         localStorage.setItem(GUEST_KEY, JSON.stringify(latest));
       } catch { /* storage is optional */ }
-      const isOnsite = SEGMENTS[mode].id === 'dine_in';
-      if (isOnsite) {
+      if (SEGMENTS[mode].id === 'dine_in') {
         say('');
         const input = detailsEl.querySelector('#table-number');
         const error = detailsEl.querySelector('#table-number-error');
@@ -785,7 +789,7 @@
           return;
         }
         button.disabled = true;
-        let saved, body, paid;   // saved: the id of an order the server took; paid: its total by the server
+        let saved, body, paid, unrung;   // saved: the id of an order the server took; paid: its total by the server; unrung: no staff phone rang
         try {
           // an unsent code is kept: ask first. The café has it: its card is up and the cart changed, so this tap sends nothing
           // (nothing kept: nothing is awaited, and the order leaves inside this tap as before)
@@ -812,9 +816,10 @@
               // order_limit: the server names the English line (Arabic comes from SiteCopy) and its minutes as n.
               // rate_limited (the network's shared limit): count the server's wait down here, no more requests
               if (reply.error === 'rate_limited') { startNetworkWait(Math.ceil(Number(reply.retryAfterSeconds)) || 60); return; }
-              // closed or stopped (domain/order-closed.ts): nothing was saved, so the next Confirm takes a fresh id, and
-              // the page reads the running stops at once
-              if (reply.closed) { lost = {}; window.SiteMenuCheck?.(); }
+              // closed or stopped (domain/order-closed.ts), or nothing in the cart can be ordered: nothing was saved, so
+              // the next Confirm takes a fresh id (an order limit, which counts its minutes in n, keeps it). Only closed
+              // or stopped reads the running stops at once
+              if (reply.message && !reply.n) { lost = {}; reply.closed && window.SiteMenuCheck?.(); }
               say(SiteCopy.t(reply.message || 'Please wait a moment and try again', reply));
               return;
             }
@@ -852,6 +857,7 @@
               lost = {};   // not saved: the same order keeps its id, so a waiter's scan of its code and a later tap stay one order
               saved = reply.orderId || body.idempotencyKey;   // an answer cut short still names this order: one id, one card (job 7 item 9)
               paid = reply.totals?.totalMinor;
+              unrung = !!reply.unrung || (reply.accepted && !reply.already ? false : undefined);   // false only when a phone rang: the waiter's code says so
               if (phoneText) SitePhone.remember(phoneText, reply);   // the number for next time, and the private card token
             }
           }
@@ -862,9 +868,9 @@
         // so a waiter's scan of an order that did arrive adds nothing twice, and one that did not (weak internet) reaches staff
         codeBody = body;
         if (window.SiteWaiterCode?.ahead) window.SiteWaiterCode(body, 'ready');   // drawn ahead in idle time, never opened
-        showConfirmReceipt(saved, paid);
+        showConfirmReceipt(saved, paid, unrung);
         if (body) receipt?.host.setAttribute('id', saved || body.idempotencyKey);   // staff's confirm finds it by its id, sent or not (sent-order.js)
-        keepSentOrder(saved, body);
+        keepSentOrder(saved, body, undefined, unrung);
         return;
       }
       codeBody = null;
@@ -897,11 +903,7 @@
       const finish = () => { if (!finished) { finished = true; done(); } };
       row.classList.add('is-vanishing');
       scatterDust(row, 10, 0, 24, 24, 16);
-      row.addEventListener('transitionend', function onEnd(ev) {
-        if (ev.target !== row || ev.propertyName !== 'height') return;
-        row.removeEventListener('transitionend', onEnd);
-        finish();
-      });
+      row.addEventListener('transitionend', ev => { if (ev.target === row && ev.propertyName === 'height') finish(); });
       setTimeout(finish, 800);   // fallback if the transition never fires
     };
 
@@ -950,8 +952,7 @@
       const item = ITEMS[Number(row.dataset.index)];
       if (!item || row.classList.contains('is-vanishing')) return;   // already going
       if (row === openRow) openRow = null;
-      const lastOne = ITEMS.length === 1;
-      if (lastOne) vaporizeSections();   // the order sections dissolve together with the last row
+      if (ITEMS.length === 1) vaporizeSections();   // the order sections dissolve together with the last row
       vaporizeRow(row, () => {
         capNoteKey = null;
         ITEMS.splice(ITEMS.indexOf(item), 1);

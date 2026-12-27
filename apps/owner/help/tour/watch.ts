@@ -3,13 +3,15 @@
 // until two agree.
 import { useEffect, useRef, useState } from "react";
 import type { World } from "./engine";
-import { HELP_ROOT, locate, placeOf, readWorld, topDialog } from "./dom";
+import { HELP_ROOT, locate, placeOf, readWorld, topDialog, wrongBox } from "./dom";
 import type { Box } from "./place";
 import { CUSTOMER_FRAME, EDIT_FRAME, litBox, watchFrame } from "./preview";
 
 export interface Measure {
   /** The lit control, if it is on screen. */
   target: Box | null;
+  /** The bar of buttons the control sits in (`data-help-keep`): the bubble covers none of it. */
+  keep?: Box;
   /** The page's own dialog is on top and the control is not in it. */
   aside: boolean;
   /** Any dialog or sheet of the page is open (closing one hands focus back to its button). */
@@ -41,6 +43,8 @@ export function usePageWatch({ active, screen, anchor, item, onWorld, onFrameTap
   const modal = useRef<HTMLElement | null>(null);
   const wanted = useRef({ screen, anchor, onWorld, onFrameTap, onFrameKey });
   wanted.current = { screen, anchor, onWorld, onFrameTap, onFrameKey };
+  /** The box the page marks wrong, if one is on screen. */
+  const marked = useRef<HTMLElement | null>(null);
   const schedule = useRef<() => void>(() => undefined);
   const last = useRef({ world: "", measure: "" });
 
@@ -66,9 +70,10 @@ export function usePageWatch({ active, screen, anchor, item, onWorld, onFrameTap
       const { screen: now, anchor: lit, onWorld: report } = wanted.current;
       const viewport = window.visualViewport;
       const width = document.documentElement.clientWidth || window.innerWidth;
-      const world = readWorld(document, now, item.current, width);
+      marked.current = wrongBox(document, marked.current, width);
+      const world = readWorld(document, now, item.current, width, marked.current);
       item.current = world.item;
-      const at = lit ? locate(document, lit, world.item, width) : null;
+      const at = lit ? locate(document, lit, world.item, width, marked.current) : null;
       const found = at?.element ?? null;
       element.current = found;
       frameOf.current = at?.frame ?? null;
@@ -79,10 +84,12 @@ export function usePageWatch({ active, screen, anchor, item, onWorld, onFrameTap
       modal.current = dialog?.tagName === "DIALOG" ? dialog as HTMLElement : null;
       const spot = at ? placeOf(at.element, at.frame) : null;
       const box = spot && (spot.visible ? litBox(spot.full, spot.visible) : spot.full);
+      const around = at && !at.frame ? found?.closest("[data-help-keep]")?.getBoundingClientRect() : undefined;
       const viewTop = Math.round(viewport?.offsetTop ?? 0);
       const viewBottom = Math.round(viewport ? viewTop + viewport.height : window.innerHeight);
       const next: Measure = {
         target: box ? { top: Math.round(box.top), left: Math.round(box.left), width: Math.round(box.width), height: Math.round(box.height) } : null,
+        ...(around ? { keep: { top: Math.round(around.top), left: Math.round(around.left), width: Math.round(around.width), height: Math.round(around.height) } } : {}),
         aside: Boolean(dialog && !(found && dialog.contains(found))),
         dialog: Boolean(dialog),
         modal: Boolean(modal.current),
@@ -104,7 +111,7 @@ export function usePageWatch({ active, screen, anchor, item, onWorld, onFrameTap
     });
     changes.observe(document.body, { childList: true, subtree: true, attributes: true, characterData: true });
     const passive = { capture: true, passive: true } as const;
-    const events = ["scroll", "resize", "transitionend", "animationend", "toggle"];
+    const events = ["scroll", "resize", "transitionend", "animationend", "toggle", "focusin", "focusout"];
     events.forEach((name) => window.addEventListener(name, again, passive));
     window.visualViewport?.addEventListener("resize", again);
     window.visualViewport?.addEventListener("scroll", again);

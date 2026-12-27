@@ -46,7 +46,7 @@ describe("scanned order code: line count and name length", () => {
     expect(await readOrderCode(nxo1(Array.from({ length: 45 }, () => ["Tea", 1, []])))).toEqual({ tooMany: 45 });
     const forty = await readOrderCode(nxo1(Array.from({ length: 40 }, () => ["Tea", 1, []])));
     expect(forty && typeof forty === "object" && "items" in forty ? forty.items : []).toHaveLength(40);
-    expect(source).toContain("This code has ${count} items; only ${MAX_CODE_LINES} can be sent. Ask the guest to send a second order.");
+    expect(source).toContain("This code has ${count} items; only ${MAX_CODE_LINES} can be sent. Ask the customer to send a second order.");
     expect(source).toContain("في هذا الكود ${count} صنفًا، ويمكن إرسال ${MAX_CODE_LINES} فقط. اطلب من العميل أن يرسل طلبًا ثانيًا.");
   });
 

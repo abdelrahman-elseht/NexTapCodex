@@ -1,4 +1,5 @@
 /** Staff presentation controls for palettes, page business-type presets and quick actions. */
+import { ConfirmSheet } from "./screens/confirm-sheet";
 import { useState, type FormEvent } from "react";
 import { Copy, Archive, Pencil } from "lucide-react";
 import { EmptyState } from "@/apps/shared/data-state";
@@ -9,6 +10,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { QuickActionsSelect } from "@/apps/shared/quick-actions-select";
 import { readablePalette } from "@/workers/phase1-foundation/src/domain/palette-colors";
 import { PaletteCreator } from "./palette-creator";
+import { NoRight, useAllowed } from "./staff-rights";
 import { staffApi, type StaffBusinessTypePreset, type StaffPage, type StaffPalette } from "./staff-api";
 import { AsyncRegion as Region, failed, useRequest } from "./staff-state";
 
@@ -32,7 +34,8 @@ export function PalettesScreen({ locale }: { locale: "en" | "ar" }) {
   return <div className="grid gap-6">
     <div className="grid gap-1"><h1 className="text-2xl font-semibold tracking-tight">{ar ? "لوحات الألوان" : "Color palettes"}</h1><p className="text-sm text-muted-foreground">{ar ? "قوالب الألوان التي يعيّنها فريق NexTap، ويختار منها صاحب النشاط مرة واحدة في أي خطة أثناء بناء صفحته؛ بعدها تغيّرها أنت من محرر العلامة. التصميم ثابت؛ يتغير اللونان الأساسي والثانوي فقط." : "Color templates NexTap staff assign and owners pick from once, on any tier, while building their page; after that you change it in the brand editor. The design stays fixed; only the primary and secondary colors change."}</p></div>
     <div className="grid gap-4 xl:grid-cols-[2fr_1fr]">
-      <Card><CardHeader><CardTitle>{ar ? "اللوحات" : "Palettes"}</CardTitle></CardHeader><CardContent>
+      <Card><CardHeader><CardTitle>{ar ? "اللوحات" : "Palettes"}</CardTitle></CardHeader><CardContent className="grid gap-3">
+        <NoRight right="palettes:manage" does={["change colour sets", "بتغيير لوحات الألوان"]} locale={locale} />
         <Region state={palettes.state} retry={palettes.reload} empty={<EmptyState title={ar ? "لا توجد لوحات" : "No palettes yet"} description={ar ? "أنشئ أول لوحة." : "Create the first palette."} />}>
           {(data) => <ul className="grid gap-2">{data.palettes.map((palette) => <PaletteRow key={palette.id} palette={palette} locale={locale} onEdit={() => setEditing(palette)} onChanged={palettes.reload} />)}</ul>}
         </Region>
@@ -47,8 +50,10 @@ export function PalettesScreen({ locale }: { locale: "en" | "ar" }) {
 
 function PaletteRow({ palette, locale, onEdit, onChanged }: { palette: StaffPalette; locale: "en" | "ar"; onEdit: () => void; onChanged: () => void }) {
   const ar = locale === "ar";
+  const canManage = useAllowed("palettes:manage");
   const [status, setStatus] = useState("");
   const name = ar ? palette.nameAr : palette.nameEn;
+  const [archiving, setArchiving] = useState(false);
   // a palette saved before the contrast check is shown to guests as its readable version (domain/palette-colors.ts)
   const fixed = readablePalette(palette.primaryColor, palette.secondaryColor);
   const readable = fixed.unchanged ? null : fixed;
@@ -60,12 +65,16 @@ function PaletteRow({ palette, locale, onEdit, onChanged }: { palette: StaffPale
       {readable && <Badge variant="outline">{ar ? `تظهر للزوار ${readable.primary} / ${readable.accent} لتُقرأ` : `Guests see ${readable.primary} / ${readable.accent} so text reads`}</Badge>}
       {palette.status === "archived" && <Badge variant="outline">{ar ? "مؤرشفة" : "Archived"}</Badge>}
       <div className="ms-auto flex gap-1">
-        <Button type="button" size="sm" variant="ghost" onClick={onEdit}><Pencil aria-hidden="true" />{ar ? "تعديل" : "Edit"}</Button>
-        <Button type="button" size="sm" variant="ghost" onClick={() => run(() => staffApi.clonePalette(palette.id, { nameEn: `${palette.nameEn} copy`, nameAr: `${palette.nameAr} نسخة` }), ar ? "تم النسخ." : "Palette cloned.")}><Copy aria-hidden="true" />{ar ? "نسخ" : "Clone"}</Button>
-        {palette.status === "active" && palette.id !== "default" && <Button type="button" size="sm" variant="ghost" onClick={() => run(() => staffApi.archivePalette(palette.id, palette.revision), ar ? "تمت الأرشفة." : "Palette archived.")}><Archive aria-hidden="true" />{ar ? "أرشفة" : "Archive"}</Button>}
+        <Button type="button" size="sm" variant="ghost" disabled={!canManage} onClick={onEdit}><Pencil aria-hidden="true" />{ar ? "تعديل" : "Edit"}</Button>
+        <Button type="button" size="sm" variant="ghost" disabled={!canManage} onClick={() => run(() => staffApi.clonePalette(palette.id, { nameEn: `${palette.nameEn} copy`, nameAr: `${palette.nameAr} نسخة` }), ar ? "تم النسخ." : "Palette cloned.")}><Copy aria-hidden="true" />{ar ? "نسخ" : "Clone"}</Button>
+        {palette.status === "active" && palette.id !== "default" && <Button type="button" size="sm" variant="ghost" disabled={!canManage} onClick={() => setArchiving(true)}><Archive aria-hidden="true" />{ar ? "أرشفة" : "Archive"}</Button>}
       </div>
     </div>
     {status && <p role="status" className="text-sm text-muted-foreground">{status}</p>}
+    <ConfirmSheet open={archiving} locale={locale} destructive title={ar ? <>أرشفة «<bdi>{name}</bdi>»؟</> : <>Archive “<bdi>{name}</bdi>”?</>} confirm={ar ? "أرشفة الألوان" : "Archive the colours"}
+      onClose={() => setArchiving(false)} onConfirm={() => void run(() => staffApi.archivePalette(palette.id, palette.revision), ar ? "تمت الأرشفة." : "Palette archived.")}>
+      <p>{ar ? "لا يمكن اختيارها أو نسخها أو استرجاعها بعد ذلك. تحتفظ الصفحات التي تستخدمها بألوانها." : "It can't be picked again, copied or brought back. Pages that use it keep their colours."}</p>
+    </ConfirmSheet>
   </li>;
 }
 
@@ -96,6 +105,7 @@ export function BusinessTypeControl({ businessId, page, locale, status, onStatus
   const presets = useRequest((signal) => staffApi.businessTypePresets(signal), "business-type-presets");
   const current = page.businessTypePresetId ?? "general";
   const [presetId, setPresetId] = useState(current);
+  const canEdit = useAllowed("edit");
   const [pending, setPending] = useState(false);
   async function save(event: FormEvent) {
     event.preventDefault(); setPending(true); onStatus("");
@@ -107,10 +117,11 @@ export function BusinessTypeControl({ businessId, page, locale, status, onStatus
     <Region state={presets.state} retry={presets.reload} empty={<EmptyState title={ar ? "لا توجد أنواع" : "No business types"} />}>
       {(data) => { const selected = data.presets.find((preset) => preset.id === presetId); return <form className="grid gap-3" onSubmit={save}>
         <label className="grid gap-1.5 text-sm font-medium" htmlFor="business-type-select">{ar ? "النوع" : "Type"}
-          <Select value={presetId} onValueChange={(next) => setPresetId(next ?? current)}><SelectTrigger id="business-type-select" className="w-full sm:w-72"><SelectValue /></SelectTrigger><SelectContent>{data.presets.map((preset) => <SelectItem key={preset.id} value={preset.id}>{presetNames[preset.id]?.[locale] ?? preset.id}</SelectItem>)}</SelectContent></Select>
+          <Select items={data.presets.map((preset) => ({ value: preset.id, label: presetNames[preset.id]?.[locale] ?? preset.id }))} value={presetId} onValueChange={(next) => setPresetId(next ?? current)}><SelectTrigger id="business-type-select" className="w-full sm:w-72"><SelectValue /></SelectTrigger><SelectContent>{data.presets.map((preset) => <SelectItem key={preset.id} value={preset.id}>{presetNames[preset.id]?.[locale] ?? preset.id}</SelectItem>)}</SelectContent></Select>
         </label>
         {selected && <PresetSummary preset={selected} locale={locale} />}
-        <div className="flex flex-wrap items-center gap-3"><Button type="submit" disabled={pending || presetId === current}>{pending ? (ar ? "جارٍ الحفظ…" : "Saving…") : (ar ? "حفظ نوع النشاط" : "Save business type")}</Button>{status && <p role="status" className="text-sm text-muted-foreground">{status}</p>}</div>
+        <div className="flex flex-wrap items-center gap-3"><Button type="submit" disabled={!canEdit || pending || presetId === current}>{pending ? (ar ? "جارٍ الحفظ…" : "Saving…") : (ar ? "حفظ نوع النشاط" : "Save business type")}</Button>{status && <p role="status" className="text-sm text-muted-foreground">{status}</p>}</div>
+        <NoRight right="edit" does={["change the business type", "بتغيير نوع النشاط"]} locale={locale} />
       </form>; }}
     </Region>
   </section>;
@@ -120,6 +131,7 @@ export function QuickActionsControl({ businessId, page, locale, onSaved }: {
   businessId: string; page: StaffPage & { quickActionsPerRow: number }; locale: "en" | "ar"; onSaved: () => void;
 }) {
   const ar = locale === "ar";
+  const canEdit = useAllowed("edit");
   const [columns, setColumns] = useState(page.quickActionsPerRow);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
@@ -141,11 +153,12 @@ export function QuickActionsControl({ businessId, page, locale, onSaved }: {
   return <form className="grid gap-3 border-t pt-4" onSubmit={save}>
     <QuickActionsSelect columns={columns} locale={locale} onChange={setColumns} disabled={pending} />
     <div className="flex flex-wrap items-center gap-3">
-      <Button type="submit" disabled={pending || columns === page.quickActionsPerRow}>
+      <Button type="submit" disabled={!canEdit || pending || columns === page.quickActionsPerRow}>
         {pending ? (ar ? "جارٍ الحفظ…" : "Saving…") : (ar ? "حفظ تخطيط الإجراءات السريعة" : "Save quick action layout")}
       </Button>
       {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
     </div>
+    <NoRight right="edit" does={["change the layout", "بتغيير التخطيط"]} locale={locale} />
   </form>;
 }
 

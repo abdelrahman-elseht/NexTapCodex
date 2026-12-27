@@ -1,20 +1,21 @@
-// Order types and charges: both are parts of the cart tab of the page preview, saved to the draft and published with it.
-// Changing the currency converts nothing, which is said before the change.
+// Order types, charges and checkout offers: all on the Ordering screen under Everything else on Your page, saved to the draft and
+// published with it. Changing the currency converts nothing, which is said before the change.
 import type { Topic } from "../types";
-import { goPages, look, openPart, publishPage, published, saveWindow } from "./steps";
+import { done, fillAndSave, goPages, onlyYou, openPart, publishPage, published, step, w } from "./steps";
+
+const ordering = openPart("order-modes", "order.types", w("Open Ordering", "افتح «الطلب»"), w("Tap Ordering.", "اضغط «الطلب»."));
 
 export const orderTypes: Topic = {
   id: "order-types",
-  title: { en: "Choose how guests get their order", ar: "اختيار طريقة استلام الطلب" },
+  title: w("Choose how guests get their order", "اختيار طريقة استلام الطلب"),
   steps: [
     goPages(),
-    { ...openPart("order-modes", "order.types", { en: "Open order types", ar: "افتح أنواع الطلب" },
-      { en: "Tap Edit on the box where guests choose pickup or delivery.", ar: "دوس «تعديل» على المربع اللي العميل بيختار منه طريقة الاستلام." }),
-      line: { en: "It is under the cart icon, at the bottom of your page.", ar: "هتلاقيه في السلة، تحت في صفحتك." } },
-    look("order.types", { en: "Turn types on or off", ar: "شغّل أو وقّف الأنواع" },
-      { en: "Choose when each type takes orders, or Off, then tap Next.", ar: "اختار كل نوع بياخد طلبات إمتى، أو «مقفول»، وبعدين دوس «التالي»." },
-      { careful: { en: "Keep at least one on. Some business types offer only some of them.", ar: "لازم واحد على الأقل يفضل شغال. بعض أنواع النشاط فيها بعضهم بس." } }),
-    saveWindow,
+    { ...ordering, line: w("It is under Everything else.", "تجده في «كل الباقي».") },
+    fillAndSave("question.screen", w("Turn types on or off", "شغّل الأنواع أو أوقفها"),
+      w("Tap a card to turn it on or off, then Done.", "اضغط على البطاقة لتشغيلها أو إيقافها، ثم «تم»."), {
+        line: w("When each type takes orders is under Order times.", "مواعيد كل نوع في «مواعيد الطلب»."),
+        careful: w("Keep at least one on. Some business types offer only some of them.", "أبقِ نوعًا واحدًا على الأقل. بعض الأنشطة لا تتوفر لها كل الأنواع."),
+      }),
     publishPage(),
   ],
   done: published,
@@ -22,22 +23,52 @@ export const orderTypes: Topic = {
 
 export const orderCharges: Topic = {
   id: "order-charges",
-  title: { en: "Delivery fee, tax, service and currency", ar: "التوصيل والضريبة والخدمة والعملة" },
+  title: w("Delivery price, tax, table service and currency", "سعر التوصيل والضريبة والخدمة والعملة"),
   steps: [
     goPages(),
-    openPart("order-charges", "field.page-currency", { en: "Open the totals", ar: "افتح الإجمالي" },
-      { en: "Tap Edit at the top of the totals box.", ar: "دوس «تعديل» فوق في مربع الإجمالي." }),
-    look("field.page-currency", { en: "Currency", ar: "العملة" },
-      { en: "Choose your Currency, then tap Next.", ar: "اختار «العملة»، وبعدين دوس «التالي»." },
-      {
-        fine: { en: "A new currency does not convert prices: 100 stays 100.", ar: "تغيير العملة مش بيحوّل الأسعار: ١٠٠ بتفضل ١٠٠." },
-        careful: { en: "A new currency changes every price's currency on your page, not its number. Check your prices, and amounts written in offer names.", ar: "العملة الجديدة بتتحط على كل أسعار صفحتك من غير ما الأرقام تتغير. راجع أسعارك، والمبالغ المكتوبة في أسامي العروض." },
-      }),
-    look("order.charges", { en: "Tax, service and delivery", ar: "الضريبة والخدمة والتوصيل" },
-      { en: "Set your tax and fees, then tap Next.", ar: "حدد الضريبة والرسوم، وبعدين دوس «التالي»." },
-      { line: { en: "Leave a box empty if you do not charge it.", ar: "سيب الخانة فاضية لو مش بتاخدها." } }),
-    saveWindow,
+    ordering,
+    step("see", "ordering.tax", w("Open Tax", "افتح «الضريبة»"), w("Tap Tax.", "اضغط «الضريبة»."), {
+      appears: "order.charges", light: "question.screen", room: true, screen: "pages",
+      line: w("Delivery price and Table service open the same way.", "تفتح «سعر التوصيل» و«خدمة الطاولة» بالطريقة نفسها."),
+    }),
+    fillAndSave("question.screen", w("Answer and save", "أجب واحفظ"), w("Choose your answer, then tap Done.", "اختر إجابتك، ثم اضغط «تم»."), {
+      line: w("The bill on top shows what a guest pays.", "الفاتورة في الأعلى توضح ما سيدفعه العميل."),
+      fine: w("Wrong currency? Tap Currency at the bottom.", "العملة خاطئة؟ اضغط «العملة» في الأسفل."),
+      careful: w("A new currency changes every price's currency, not its number. Check your prices and offer names.", "العملة الجديدة تغيّر عملة كل الأسعار دون تغيير الأرقام. راجع أسعارك وأسماء العروض."),
+    }),
+    // The answer goes back to Ordering, which has no Publish: its own Done leads out.
+    step("see", "editor.done", w("Close Ordering", "أغلق «الطلب»"), w("Tap Done again.", "اضغط «تم» مرة أخرى."), { appears: "part.order-modes", screen: "pages" }),
     publishPage(),
+  ],
+  done: published,
+};
+
+export const checkoutOffer: Topic = {
+  id: "checkout-offer",
+  title: w("Give money off at checkout", "خصم على الطلب عند الدفع"),
+  missing: {
+    when: "offers.full", offer: "",
+    title: w("You have the most offers there can be", "وصلت لأكبر عدد من العروض"),
+    body: w("Delete one, then start this again.", "احذف عرضًا، ثم ابدأ من جديد."),
+    action: w("Done", "تم"),
+  },
+  steps: [
+    goPages(),
+    { ...ordering, line: w("It is under Everything else.", "تجده في «كل الباقي».") },
+    step("see", "ordering.offers", w("Open the offers", "افتح العروض"), w("Tap Offers at checkout.", "اضغط «العروض عند الطلب»."),
+      { appears: "offers.new", screen: "pages" }),
+    step("see", "offers.new", w("Start an offer", "ابدأ عرضًا"), w("Tap New offer.", "اضغط «عرض جديد»."), { appears: "offers.money", screen: "pages" }),
+    step("see", "offers.money", w("Choose money off", "اختر الخصم"), w("Tap Money off the order.", "اضغط «خصم على الطلب»."), {
+      appears: "offers.editor", screen: "pages",
+      line: w("Free delivery and free items are made the same way.", "التوصيل المجاني والمنتجات المجانية تُضاف بالطريقة نفسها."),
+    }),
+    done("offers.save", "pages", w("Set it and save", "حدده واحفظ"), w("Set how much off, then tap Save offer.", "حدد قيمة الخصم، ثم اضغط «حفظ العرض»."), {
+      light: "offers.editor", room: true, shot: { ring: "offers.save" }, ...onlyYou,
+      fine: w("For big orders only? Fill On orders from.", "للطلبات الكبيرة فقط؟ املأ «على الطلبات من»."),
+      line: w("The bill on top shows what a customer pays.", "الفاتورة في الأعلى توضح ما سيدفعه العميل."),
+      careful: w("Another money-off offer may add up with it. The screen asks what should happen.", "قد يجتمع مع خصم آخر. تسألك الشاشة ماذا يحدث."),
+    }),
+    publishPage({ holds: true }),
   ],
   done: published,
 };

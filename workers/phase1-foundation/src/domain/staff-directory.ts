@@ -44,7 +44,7 @@ export async function getStaffBusinessOverview(
   const pages = await db.prepare(`SELECT p.id AS pageId,p.parent_page_id AS parentPageId,p.page_kind AS pageKind,
       p.title,p.slug,p.template_id AS templateId,p.availability_state AS availabilityState,
       p.draft_revision AS draftRevision,p.revision,p.archived_at AS archivedAt,p.publication_version AS publicationVersion,
-      p.published_publication_id AS publishedPublicationId,p.updated_at AS updatedAt,
+      p.published_publication_id AS publishedPublicationId,p.updated_at AS updatedAt,p.timezone,
       CASE WHEN p.published_publication_id IS NOT NULL AND EXISTS (SELECT 1 FROM page_sections s WHERE s.page_id=p.id AND s.section_kind='profile-view'
         AND CASE WHEN s.published_content_json IS NOT NULL THEN s.content_json!=s.published_content_json
           ELSE COALESCE((SELECT json_extract(pp.snapshot_json,'$.draftRevision') FROM page_publications pp WHERE pp.id=p.published_publication_id),-1)!=p.draft_revision END)

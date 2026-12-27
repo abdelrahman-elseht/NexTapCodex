@@ -1,0 +1,53 @@
+import { writeFileSync } from "node:fs";
+import { renderSitePage } from "../NexTapCodex/workers/phase1-foundation/src/profile-ui/site/render-site-page";
+const a = (name: string, alt = "") => ({ src: `/profile-assets/site/assets/${name}.avif`, alt });
+const icon = (n: string) => `/profile-assets/site/assets/icon-${n}.svg`;
+export const base = (ar: boolean): any => ({
+  language: ar ? "ar" : "en", direction: ar ? "rtl" : "ltr",
+  brandName: ar ? "دار البن" : "Dar El Bon", businessName: ar ? "دار البن" : "Dar El Bon",
+  logo: { src: "/darelbon-logo.svg", alt: "" }, cover: a("espresso-bar-window"),
+  location: ar ? "المعادي، شارع 9" : "Maadi, Road 9",
+  openStatus: ar ? "مفتوح الآن · حتى 1:00 ص" : "Open now · until 1:00 AM", rating: "4.8",
+  contact: { phone: "01001234567", whatsapp: "https://wa.me/201001234567" },
+  actions: { directions: "https://maps.google.com/?q=Road+9+Maadi", catalogHref: "/x" },
+  update: { label: "", age: "", message: ar ? "الكرواسون خارج من الفرن الساعة 8 صباحًا." : "Croissants are out of the oven at 8 AM." },
+  services: [
+    { id: "catering", title: ar ? "ضيافة المناسبات" : "Catering for events", description: ar ? "قهوة ومخبوزات ليومك." : "Coffee and pastry for your day.",
+      points: ar ? ["باريستا وماكينة إسبريسو", "مخبوزات من فرننا", "حتى 50 ضيفًا"] : ["A barista and espresso bar", "Pastries from our oven", "Up to 50 guests"], price: ar ? "2500 جنيه" : "2500 EGP",
+      actionLabel: ar ? "اسأل عن الضيافة" : "Ask about catering", image: a("catering-service") },
+    { id: "table", title: ar ? "احجز طاولة" : "Book a table", description: ar ? "الركن الهادئ لأصدقائك." : "The quiet corner for your friends.",
+      points: ar ? ["حتى 12 شخصًا", "احجز قبلها بيوم"] : ["Up to 12 people", "Book a day before"], image: a("events-service") },
+    { id: "beans", title: ar ? "بن للبيت" : "Beans to take home", description: ar ? "نحمّصه كل أسبوع." : "Roasted every week.",
+      points: ar ? ["250 جم أو كيلو", "نطحنه لك"] : ["250 g or 1 kg", "Ground for you"], price: ar ? "180 جنيه" : "180 EGP", image: a("pour-over-gallery") },
+  ],
+  testimonials: ar
+    ? [{ quote: "أحسن فلات وايت في المعادي.", author: "منى س.", rating: "5.0", note: "زبونة من 2023" }, { quote: "الكرواسون بالبيستاشيو لا يُقاوم.", author: "كريم ع.", rating: "5.0", note: "" }]
+    : [{ quote: "The best flat white in Maadi.", author: "MONA S.", rating: "5.0", note: "A regular since 2023" }, { quote: "The pistachio croissant is hard to resist.", author: "KARIM A.", rating: "5.0", note: "" }],
+  about: ar ? { heading: "عن دار البن", body: "مقهى ومخبز صغير في شارع 9.\n\nنحمّص البن كل أسبوع ونخبز الكرواسون كل صباح." }
+    : { heading: "About Dar El Bon", body: "A small café and bakery on Road 9.\n\nWe roast our beans every week and bake the croissants every morning." },
+  gallery: [a("espresso-bar-gallery"), a("croissant-gallery"), a("latte-art-gallery"), a("events-gallery")],
+  labels: { footerWord: ar ? "دار البن" : "DAR EL BON" },
+  socialLinks: [
+    { label: "Instagram", href: "https://www.instagram.com/darelbon/", icon: icon("instagram"), handle: "@darelbon" },
+    { label: "TikTok", href: "https://www.tiktok.com/@darelbon", icon: icon("tiktok"), handle: "@darelbon" },
+    { label: "Facebook", href: "https://www.facebook.com/darelbon", icon: icon("facebook"), handle: "Dar El Bon" },
+  ],
+  openingWeek: { timezone: "Africa/Cairo", intervals: [0,1,2,3,4,5,6].map((weekday) => ({ weekday, startMinute: 480, endMinute: 1500, allDay: false })) },
+  openingHours: [{ day: ar ? "كل يوم" : "EVERY DAY", hours: ar ? "8:00 ص — 1:00 ص" : "8:00 AM — 1:00 AM" }],
+  branches: [{ name: ar ? "شارع 9" : "Road 9", address: ar ? "12 شارع 9، المعادي" : "12 Road 9, Maadi", directionsHref: "https://maps.google.com/?q=Road+9+Maadi", image: a("morning-bun-gallery") }],
+  faqs: ar
+    ? [{ question: "هل لديكم توصيل؟", answer: "نعم، داخل المعادي. سعر التوصيل 20 جنيهًا." }, { question: "هل يوجد واي فاي؟", answer: "نعم، مجانًا لكل ضيوفنا." }, { question: "هل أستطيع حجز طاولة؟", answer: "نعم، راسلنا على واتساب." }, { question: "هل لديكم حليب نباتي؟", answer: "نعم، لبن الشوفان واللوز." }]
+    : [{ question: "Do you deliver?", answer: "Yes, in Maadi. Delivery is 20 EGP." }, { question: "Is there Wi-Fi?", answer: "Yes, free for every guest." }, { question: "Can I book a table?", answer: "Yes, send us a WhatsApp." }, { question: "Do you have plant milk?", answer: "Yes, oat and almond." }],
+  payments: [{ src: icon("instapay"), alt: "InstaPay" }, { src: icon("vodafone"), alt: "Vodafone Cash" }],
+  vodafoneCash: { number: "01001234567" },
+  wifi: { slug: "dar-el-bon", skipEnabled: true, ssid: "DarElBon-Guest", password: "coffee2026", fields: [] },
+  footerLogo: { src: "/profile-assets/site/assets/logo.svg", alt: "NexTap" },
+  footerText: ar ? "نراكم في شارع 9" : "See you on Road 9",
+  navigation: { homeHref: "#", catalogHref: "#", cartHref: "#" },
+});
+for (const ar of [false, true]) {
+  for (const t of ["classic", "espresso", "olive", "ember", "cobalt"]) {
+    try { writeFileSync(`www/${t}-${ar ? "ar" : "en"}.html`, renderSitePage(base(ar), { siteTemplateId: t })); }
+    catch (e) { console.log(t, String(e).slice(0, 100)); }
+  }
+}

@@ -7,6 +7,9 @@ import { defaultFooterWord } from "../../domain/profile-labels";
 import { publicMarks, sectionAttrs, type EditorMarks } from "./site-editor-marks";
 import { pageCopy } from "./site-copy";
 import { analyticsAttr, siteIconSrc } from "./site-profile-helpers";
+import { contactEntries, contactHref, hasContactList, isPaymentKind, kindName } from "../../domain/profile-contacts";
+import { contactIconSvg } from "../../domain/profile-contact-icons";
+import { hasSomethingToSave } from "./site-saved-contact";
 
 const actionGlyphs = {
   share: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="M8.6 13.5l6.8 4M15.4 6.5l-6.8 4"/></svg>',
@@ -27,9 +30,26 @@ function footerAction(href: string, glyph: string, label: string, attrs = ""): s
   return `<li><a href="${href}" class="footer-action"${attrs}>${glyph}<span>${escapeHtml(label)}</span></a></li>`;
 }
 
+// WhatsApp in the footer's line style (its sprite mark has colors of its own).
+const whatsappGlyph = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 21l1.65-4.95A9 9 0 1 1 7.95 19.35z"/><path d="M9 10a.5.5 0 0 0 1 0V9a.5.5 0 0 0-1 0v1a5 5 0 0 0 5 5h1a.5.5 0 0 0 0-1h-1a.5.5 0 0 0 0 1"/></svg>';
+
+/** The icons the owner chose for the bottom of the page, once there is a list of numbers and links. */
+function footerEntries(model: BusinessProfileViewModel): string[] {
+  const language = model.language === "ar" ? "ar" : "en";
+  return contactEntries(model).flatMap((entry) => {
+    const href = contactHref(entry);
+    if (!entry.footer || !href || isPaymentKind(entry.kind)) return [];
+    const platform = socialPlatform({ href, icon: entry.kind });
+    const drawn = contactIconSvg(entry.kind);
+    const glyph = entry.kind === "whatsapp" ? whatsappGlyph : socialGlyphs[entry.kind]
+      ?? drawn.replace("<svg ", drawn.includes('fill="currentColor"') ? '<svg class="ico-fill" ' : "<svg ");
+    return [`<li><a href="${safeHref(href)}" aria-label="${escapeHtml(entry.name?.trim() || kindName(entry.kind, language))}" class="footer-social"${analyticsAttr(model.analyticsActions, `social:${platform}`)}>${glyph}</a></li>`];
+  });
+}
+
 /** Social icons from the owner's links; a link with neither a built-in glyph nor an icon file is left out. */
 function footerSocials(model: BusinessProfileViewModel, copy: (key: string) => string): string {
-  const items = model.socialLinks.flatMap((link) => {
+  const items = hasContactList(model) ? footerEntries(model) : model.socialLinks.flatMap((link) => {
     const platform = socialPlatform({ href: link.href, icon: link.label });
     const icon = siteIconSrc(link.icon);
     const glyph = socialGlyphs[platform] ?? (icon ? `<img src="${escapeHtml(icon)}" alt="">` : "");
@@ -39,7 +59,25 @@ function footerSocials(model: BusinessProfileViewModel, copy: (key: string) => s
   return items.length ? `<ul aria-label="${copy("Social links")}" class="footer-socials">${items.join("")}</ul>` : "";
 }
 
-export function renderSiteFrame(model: BusinessProfileViewModel): string {
+const latinBox = "0 0 1000 152";
+
+/**
+ * The wordmark's drawing box, in units of its 1000 width: the baseline is at 150. Latin capitals stand on it and fill the box.
+ * Arabic reaches far below it (ج، ي، a kasra) and above it (أ, a shadda), and .footer-word clips at its edge for the reveal, so an
+ * Arabic word gets a taller box, by what its own letters need, and its footer grows with it (.footer-tall).
+ * `stacked`: a face that piles joined letters upwards (بيت العجمي).
+ */
+function wordmarkBox(word: string, stacked: boolean): string {
+  if (!/[\u0600-\u06FF]/.test(word)) return latinBox;
+  // that face's letters are tall even alone (ك), and ج ح خ م after a joined letter lift everything before them
+  const above = stacked && /[ئبت-خس-غف-نهيپچکگی][\u064B-\u065F]*[ج-خمچ]/.test(word) ? 270 : /[\u064B\u064C\u064E\u064F\u0651-\u0654]/.test(word) ? 170 : stacked ? 110 : 45;
+  // ر ز و descend wherever they are; ج ع م ي and their kind only at the end of a word
+  // a kasra under a letter that already hangs low, or a kasratan, goes lowest
+  const below = /\u064D|[ئج-خرزعغيچی]\u0651?\u0650/.test(word) ? 180 : /[\u0650\u064Dإرزژوؤ]|[ئج-خعغمىيچی](?![\u064B-\u065F]*[\u0621-\u064Aپچژکگی])/.test(word) ? 125 : 80;
+  return `0 ${-above} 1000 ${above + 150 + below}`;
+}
+
+export function renderSiteFrame(model: BusinessProfileViewModel, stacked = false): string {
   const copy = pageCopy(model);
   // The wordmark is the owner's footer word (labels.footerWord) when set, else one word of the business name
   // (domain/profile-labels.ts defaultFooterWord). Arabic letters, or a word too long to letter-space, are stretched
@@ -49,6 +87,8 @@ export function renderSiteFrame(model: BusinessProfileViewModel): string {
   const stretched = /[\u0600-\u06FF]/.test(word) || word.length > 9;
   const wordmark = escapeHtml(word);
   const vcard = model.contact.vcard?.trim();
+  const note = model.footerText?.trim();
+  const box = wordmarkBox(word, stacked);
   return [
     '<!-- The gradient for the footer wordmark, written once (every footer copy points at it). -->',
     '<svg width="0" height="0" focusable="false" aria-hidden="true" style="position:absolute">',
@@ -61,21 +101,25 @@ export function renderSiteFrame(model: BusinessProfileViewModel): string {
     '</svg>',
     '<!-- The footer, written once. Every page with a [data-footer] slot gets a copy of it. -->',
     '<template id="footer-tpl">',
-    '  <footer class="footer">',
+    `  <footer class="footer${box === latinBox ? "" : " footer-tall"}">`,
     '    <div class="footer-top" data-reveal>',
     `      <ul class="footer-actions" aria-label="${escapeHtml(copy("Profile"))}">`,
     `        ${footerAction("#", actionGlyphs.share, copy("Share profile"), ` data-share-profile data-copied="${escapeHtml(copy("Link copied"))}"`)}`,
-    `        ${footerAction(vcard ? safeHref(vcard) : "#", actionGlyphs.save, copy("Save contact"), vcard ? analyticsAttr(model.analyticsActions, "vcard") : "")}`,
+    // an older page's card file, else shell.js does what "Add to contacts" does (the owner's list is newer than any file);
+    // nothing to save, no link
+    vcard && !hasContactList(model) ? `        ${footerAction(safeHref(vcard), actionGlyphs.save, copy("Save contact"), analyticsAttr(model.analyticsActions, "vcard"))}`
+      : hasSomethingToSave(model) ? `        ${footerAction("#", actionGlyphs.save, copy("Save contact"), ` data-save-contact${vcard ? analyticsAttr(model.analyticsActions, "vcard") : ""}`)}` : "",
     `        ${footerAction(safeHref(model.actions.directions), actionGlyphs.directions, copy("Get directions"))}`,
     "      </ul>",
     `      ${footerSocials(model, copy)}`,
     "    </div>",
     `    <p aria-hidden="true" class="footer-word" data-reveal>`,
-    '      <svg viewBox="0 0 1000 152" focusable="false">',
+    `      <svg viewBox="${box}" focusable="false">`,
     `        <text transform="translate(0 150) scale(1 1.26)" textLength="1000" lengthAdjust="${stretched ? "spacingAndGlyphs" : "spacing"}">${wordmark}</text>`,
     "      </svg>",
     "    </p>",
     '    <div class="footer-bottom" data-reveal>',
+    note ? `      <p dir="auto" class="footer-text">${escapeHtml(note)}</p>` : "",
     '      <div class="footer-meta">',
     `        <p class="footer-notice">© ${new Date().getFullYear()}</p>`,
     `        <p class="footer-powered">${escapeHtml(copy("Powered by"))} <svg class="footer-powered-logo" width="104" height="11" viewBox="0 0 104 11" preserveAspectRatio="none" data-asset-icon="nextap-logo" role="img" aria-label="NexTap"></svg></p>`,

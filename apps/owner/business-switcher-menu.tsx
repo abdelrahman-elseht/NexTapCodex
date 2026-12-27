@@ -12,7 +12,7 @@ import {
 } from "@/apps/shared/components/ui/dropdown-menu";
 import type { DeferredMenuProps } from "@/apps/shared/deferred-menu";
 import { pathFor, roleLabel } from "./ui";
-import { signOutOwner } from "./session";
+import { useSignOut } from "./sign-out/use-sign-out";
 import {
   businessSwitcherButton,
   businessSwitcherLabel,
@@ -26,15 +26,18 @@ export default function BusinessSwitcherMenu({
   locale,
   showRetry,
   onRetry,
+  heading,
+  pageName,
   defaultOpen,
 }: BusinessSwitcherProps & DeferredMenuProps) {
   const navigate = useNavigate();
-  return (
+  const { signOut, sheet } = useSignOut(locale);
+  return (<>
     <DropdownMenu defaultOpen={defaultOpen}>
-      <DropdownMenuTrigger render={businessSwitcherButton(locale)}>
-        {businessSwitcherLabel(activeName, locale)}
+      <DropdownMenuTrigger render={businessSwitcherButton(locale, heading)}>
+        {businessSwitcherLabel(activeName, locale, pageName)}
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end">
+      <DropdownMenuContent align={heading ? "start" : "end"} className="min-w-64">
         <DropdownMenuGroup>
           <DropdownMenuLabel>
             {locale === "en" ? "Accessible businesses" : "الأنشطة المتاحة"}
@@ -79,11 +82,12 @@ export default function BusinessSwitcherMenu({
           </DropdownMenuItem>
         )}
         <DropdownMenuSeparator />
-        <DropdownMenuItem onClick={() => void signOutOwner()}>
+        <DropdownMenuItem onClick={signOut}>
           <LogOut aria-hidden="true" />
           {locale === "en" ? "Sign out" : "تسجيل الخروج"}
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
-  );
+    {sheet}
+  </>);
 }

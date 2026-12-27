@@ -12,6 +12,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem,
 
 
 import type { ContextProps, Lead } from "../types";
+import { dateClockTime, zoneWords } from "@/apps/shared/clock";
 import { Input } from "@/apps/shared/components/ui/input";
 
 export default function Leads({ businessId, pageId, locale }: ContextProps) {
@@ -23,33 +24,24 @@ export default function Leads({ businessId, pageId, locale }: ContextProps) {
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
   const [formId, setFormId] = useState("");
-  const [fromDay, setFromDay] = useState(() => {
-    const day = new Date();
-    day.setUTCDate(day.getUTCDate() - 6);
-    return day.toISOString().slice(0, 10);
-  });
-  const [throughDay, setThroughDay] = useState(() =>
-    new Date().toISOString().slice(0, 10),
-  );
+  // The days are the café's, not the phone's: empty until the first read names them.
+  const [fromDay, setFromDay] = useState("");
+  const [throughDay, setThroughDay] = useState("");
+  const [cafe, setCafe] = useState<{ timeZone: string; today: string }>();
   const [pending, setPending] = useState("");
   const [fieldLabels, setFieldLabels] = useState<Record<string, string>>({});
   const [notice, setNotice] = useState("");
   const [deleteState, setDeleteState] = useState("idle"); // told to lessons (help/)
   function queryString() {
-    const params = new URLSearchParams({
-      limit: "100",
-      fromUtcDay: fromDay,
-      throughUtcDay: throughDay,
-    });
+    const params = new URLSearchParams(fromDay && throughDay
+      ? { limit: "100", fromUtcDay: fromDay, throughUtcDay: throughDay }
+      : { limit: "100", lastDays: "7" });
     if (search) params.set("search", search);
     if (formId) params.set("formId", formId);
     return params.toString();
   }
   function exportQueryString() {
-    const params = new URLSearchParams({
-      fromUtcDay: fromDay,
-      throughUtcDay: throughDay,
-    });
+    const params = new URLSearchParams(fromDay && throughDay ? { fromUtcDay: fromDay, throughUtcDay: throughDay } : {});
     if (search) params.set("search", search);
     if (formId) params.set("formId", formId);
     return params.toString();
@@ -62,12 +54,17 @@ export default function Leads({ businessId, pageId, locale }: ContextProps) {
         ownerGet<{
           sources: Array<{ formId: string; label: string }>;
           leads: Lead[];
+          timeZone: string;
+          today: string;
+          days?: { from: string; through: string };
         }>(businessId, pageId, `/leads?${query}`),
         // Field labels for the owner; leads are stored by generated field keys. Without the form the keys are shown.
         ownerGet<{ fields: Array<{ name: string; label: string }> }>(businessId, pageId, "/wifi-form").catch(() => ({ fields: [] })),
       ]);
       setSources(result.sources);
       setLeads(result.leads);
+      setCafe({ timeZone: result.timeZone, today: result.today });
+      if (result.days) { setFromDay(result.days.from); setThroughDay(result.days.through); }
       setFieldLabels(Object.fromEntries(form.fields.map((field) => [field.name, field.label.trim() || field.name])));
     } catch (e) {
       setError(asError(e));
@@ -166,31 +163,23 @@ export default function Leads({ businessId, pageId, locale }: ContextProps) {
           </DropdownMenu>
         </div>
         <label className="grid gap-1 text-sm">
-          {locale === "en" ? "From (UTC)" : "من (التوقيت العالمي UTC)"}
+          {locale === "en" ? "From" : "من"}
           <Input
             type="date"
-            aria-label={
-              locale === "en"
-                ? "From date UTC"
-                : "تاريخ البداية بالتوقيت العالمي"
-            }
+            aria-label={locale === "en" ? "From date" : "تاريخ البداية"}
             value={fromDay}
             max={throughDay}
             onChange={(e) => setFromDay(e.target.value)}
           />
         </label>
         <label className="grid gap-1 text-sm">
-          {locale === "en" ? "Through (UTC)" : "إلى (التوقيت العالمي UTC)"}
+          {locale === "en" ? "Through" : "إلى"}
           <Input
             type="date"
-            aria-label={
-              locale === "en"
-                ? "Through date UTC"
-                : "تاريخ النهاية بالتوقيت العالمي"
-            }
+            aria-label={locale === "en" ? "Through date" : "تاريخ النهاية"}
             value={throughDay}
             min={fromDay}
-            max={new Date().toISOString().slice(0, 10)}
+            max={cafe?.today}
             onChange={(e) => setThroughDay(e.target.value)}
           />
         </label>
@@ -213,8 +202,9 @@ export default function Leads({ businessId, pageId, locale }: ContextProps) {
         </Button>
         <p className="text-xs text-muted-foreground sm:col-span-2 xl:col-span-5">
           {locale === "en"
-            ? "Pick up to seven days (dates are in UTC). Only visitors of this page are listed."
-            : "اختر حتى سبعة أيام (التواريخ بالتوقيت العالمي UTC). تظهر هنا زيارات هذه الصفحة فقط."}
+            ? "Pick up to seven days. Only visitors of this page are listed."
+            : "اختر حتى سبعة أيام. تظهر هنا زيارات هذه الصفحة فقط."}
+          {cafe && ` ${locale === "en" ? `Days and times are ${zoneWords(cafe.timeZone, "en")}.` : `الأيام والأوقات ${zoneWords(cafe.timeZone, "ar")}.`}`}
         </p>
       </div>
       {notice && (
@@ -249,8 +239,8 @@ export default function Leads({ businessId, pageId, locale }: ContextProps) {
           /></div>
         ) : (
           <div className="overflow-x-auto" data-help="leads.list">
-            <div className="min-w-[36rem]">
-              <div className="grid grid-cols-[minmax(0,1fr)_12rem_8rem] gap-3 border-b pb-2 text-xs font-medium text-muted-foreground">
+            <div>
+              <div className="hidden grid-cols-[minmax(0,1fr)_12rem_8rem] gap-3 border-b pb-2 text-xs font-medium text-muted-foreground sm:grid">
                 <span>
                   {locale === "en" ? "Submitted fields" : "الحقول المرسلة"}
                 </span>
@@ -260,7 +250,7 @@ export default function Leads({ businessId, pageId, locale }: ContextProps) {
               {leads.map((lead) => (
                 <div
                   key={lead.id}
-                  className="grid grid-cols-[minmax(0,1fr)_12rem_8rem] gap-3 border-b py-3 text-sm"
+                  className="grid gap-2 border-b py-3 text-sm sm:grid-cols-[minmax(0,1fr)_12rem_8rem] sm:gap-3"
                 >
                   <div className="grid gap-1">
                     {Object.entries(lead.values).map(([key, value]) => (
@@ -271,19 +261,20 @@ export default function Leads({ businessId, pageId, locale }: ContextProps) {
                     ))}
                   </div>
                   <span className="text-xs text-muted-foreground">
-                    {new Date(lead.createdAt).toLocaleString(locale)}
+                    {dateClockTime(lead.createdAt, locale, { day: "numeric", month: "short" }, cafe?.timeZone)}
                   </span>
                   <Button
                     type="button"
                     variant="outline"
                     size="sm"
+                    className="justify-self-start"
                     onClick={() => { setDeleteState("idle"); setPending(lead.id); }}
                   >
                     {locale === "en" ? "Delete" : "حذف"}
                   </Button>
                   {pending === lead.id && (
                     <div
-                      className="col-span-3 flex flex-wrap items-center gap-2 bg-muted p-3"
+                      className="flex flex-wrap items-center gap-2 bg-muted p-3 sm:col-span-3"
                       role="alert"
                     >
                       <span className="text-sm">

@@ -8,3 +8,4 @@ Parent: [live page editor index](../INDEX.md). This folder owns how the owner wr
 - `section-dictionaries.ts` (lazy, with the panel): one English/Arabic word list per section plus common words, the keyword order, and suggestions: an exact match in the section's list, then `../editors/catalog-translation.ts` (catalog glossary, then Chrome's free on-device Translator when the browser has it). No paid service, no network call of our own.
 
 Tests: `tests/unit/owner-translations.test.ts` (fields, writes, the Worker accepting and rendering what the owner writes, keywords both ways, suggestions, button and panel markup).
+- `language-view.tsx`: the languages a screen offers, the English | العربية switch and the page as one language's guests get it (About, name and location, lists).

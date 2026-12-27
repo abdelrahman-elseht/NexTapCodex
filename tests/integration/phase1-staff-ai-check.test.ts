@@ -330,7 +330,7 @@ describe("staff AI check", () => {
       expect(suggested.result.addOns[0]!.group.values).toEqual([{ ar: "كول سلو" }, { ar: "بطاطس" }]);
       expect(suggested.result.addOns[0]).toMatchObject({ applyTo: ["0"], tooBig: ["1"] });
       expect(suggested.html).toContain('type="radio" name="addon:c0"');
-      expect(suggested.html).toContain("مقترح، مش على المنيو بتاعك");
+      expect(suggested.html).toContain("مقترح، غير موجود في قائمتك");
       expect(suggested.html).not.toContain(evil);
       expect(suggested.html).toContain("&lt;img");
       const finished = await (await post({ kind: "menufinish", language: "ar", payload: JSON.stringify({ addOns: [{ categoryKey: "c0", title: "إضافات", names: ["كول سلو", evil] }], descriptions: [{ itemKey: "0", text: "ساندوتش شاورما" }] }) })).json() as { html: string; result: { rejected: unknown[]; addOns: unknown[]; descriptions: unknown[] } };

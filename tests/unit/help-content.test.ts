@@ -21,19 +21,20 @@ const byId = (context: HelpContext, id: string) => visibleDocs(helpDocs, context
 
 // The guest page lessons (help/topics/docs-page-lessons.ts). `page-style` is the owner's own job, like `people`.
 const PAGE_LESSONS = ["page-name", "page-logo", "page-cover", "page-hours", "page-special-day", "page-contact", "page-links", "page-gallery", "page-service",
-  "page-question", "page-payments", "page-branch", "page-button-texts", "page-move-section", "page-style", "page-guest-view", "page-publish", "page-delete-photo"];
+  "page-question", "page-payments", "page-branch", "page-button-texts", "page-move-section", "page-style", "page-guest-view", "page-publish", "page-delete-photo",
+  "page-news", "page-about", "page-review"];
 // The owner's own screens (help/topics/docs-owner.ts): planned changes, sharing, Wi-Fi, and the short ones.
 const OWNER_DOCS = ["planned-changes", "planned-edit", "planned-cancel", "share-link", "share", "page-link", "wifi", "wifi-details", "signups", "signup-delete",
   "my-plan", "switch-page", "language", "sign-out", "app-update"];
 const TIER_1 = [...PAGE_LESSONS, ...OWNER_DOCS, "edit", "install", "undo", "people", "member-access", "invite-again", "missing-button", "old-page"];
-const TIER_2 = ["change-price", "sold-out", "order-times", "order-types", "order-charges", "whatsapp-messages", "missing-item", "old-price",
+const TIER_2 = ["change-price", "sold-out", "order-times", "order-types", "order-charges", "checkout-offer", "whatsapp-messages", "missing-item", "old-price",
   "add-product", "product-words", "product-photo", "hide-product", "delete-product", "move-product", "copy-product", "order-products",
-  "product-choices", "sold-out-choice", "product-details", "add-category", "rename-category", "move-category", "delete-category",
-  "publish-products", "make-offer", "change-offer", "plan-offer", "end-offer"];
-const TIER_3 = ["stats", "stop-orders", "new-order", "ring", "allow-notifications", "ready", "pager", "history", "cashiers", "cashier-mode", "change-pin", "cashier-off", "counter-phone-off", "pin", "cashier-prices", "no-ring", "old-orders",
-  "fake-order", "cancel-order", "counter-ring", "counter-sign-out", "counter-leave"];
+  "product-choices", "sold-out-choice", "waiter-link", "product-details", "add-category", "rename-category", "move-category", "delete-category",
+  "publish-products", "make-offer", "change-offer", "plan-offer", "end-offer", "product-offer", "ready-time"];
+const TIER_3 = ["stats", "stop-orders", "first-day", "red-screen", "new-order", "ring", "allow-notifications", "ready", "pager", "sold-out-counter", "history", "sales", "cashiers", "cashier-mode", "change-pin", "cashier-off", "counter-phone-off", "pin", "cashier-prices", "no-ring", "order-waiting", "old-orders",
+  "fake-order", "cancel-order", "counter-ring", "counter-sign-out", "counter-leave", "table-count"];
 const TIER_4 = ["stamp", "counter-stamp", "free-code", "undo-stamp", "new-guest", "counter-name", "loyalty-setup", "free-item", "minimum-order", "stamp-limits", "group-stamps", "fix-stamps", "remove-guest", "stamps-off",
-  "waiter-tables", "table-count", "no-stamp"];
+  "waiter-tables", "no-stamp"];
 const same = (a: readonly string[], b: readonly string[]) => expect([...a].sort()).toEqual([...b].sort());
 
 /** Every `{ en, ar }` sentence pair in a value. A step's picture holds file addresses, not words (help-pictures.test.ts). */
@@ -123,8 +124,10 @@ describe("who sees what", () => {
       ["aiOnboarding", /setup assistant|مساعد التجهيز/i],
     ];
     // Below tier 4 the cashier phone is set up on the screen the menu calls Loyalty stamps, so that name is true there.
-    const screenName = ["Open Loyalty stamps", "افتح «أختام الولاء»", "Without stamps, the screen that opens is called Cashier phone.", "من غير أختام، الشاشة اللي بتفتح اسمها «هاتف الكاشير».",
-      "The owner can also tap Turn off next to the phone, in Loyalty stamps.", "والمالك يقدر كمان يدوس «إيقاف» جنب الموبايل من «أختام الولاء»."];
+    const screenName = ["Open Loyalty stamps", "افتح «أختام الولاء»", "Without stamps, the screen that opens is called Cashier phone.", "بدون أختام، يكون اسم الشاشة التي تفتح «هاتف الكاشير».",
+      "The owner can also tap Turn off next to the phone, in Loyalty stamps.", "ويمكن للمالك أيضًا ضغط «إيقاف» بجانب الهاتف، من «أختام الولاء».",
+      // The menu has Pager devices wherever the page serves in store, from the Menu plan: its waiter page line is there.
+      "Tap Pager devices.", "اضغط «أجهزة الاستدعاء»."];
     const shown = (doc: HelpDoc) => pairs([doc.title, doc.job, doc.answer, doc.steps.map((one) => [one.title, one.line, one.careful, one.tips, one.platforms])]);
     const wrong = [1, 2, 3, 4].flatMap((tier) => visibleDocs(helpDocs, at(tier)).flatMap((doc) => shown(doc).flatMap(({ en, ar }) =>
       [en, ar].flatMap((text) => named.filter(([feature, word]) => tier < defaultFeatureTiers[feature] && !screenName.includes(text) && word.test(text))
@@ -189,6 +192,14 @@ describe("Help search", () => {
     expect(search(helpDocs, "price").map((doc) => doc.id)).toEqual(expect.arrayContaining(["old-price", "cashier-prices"]));
     expect(first("how to print my qr")).toBe("share");
     expect(first("فلوس")).toBe("change-price");
+  });
+
+  it("reads \"why\" as people say it", () => {
+    const found = (query: string) => search(helpDocs, query).map((doc) => doc.id);
+    expect(found("لماذا").length).toBeGreaterThan(3);
+    expect(found("ليه")).toEqual(found("لماذا"));
+    expect(found("ليش")).toEqual(found("لماذا"));
+    expect(found("ليش الهاتف لا يرن")).toEqual(found("لماذا الهاتف لا يرن"));
   });
 
   // What two owners typed, and the topic that has to lead (tier 4 unless said).

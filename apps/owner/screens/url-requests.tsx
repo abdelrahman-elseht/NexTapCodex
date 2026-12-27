@@ -9,9 +9,26 @@ import { labels, asError, PageHeader, Frame } from "../ui";
 import type { ContextProps } from "../types";
 import { Input } from "@/apps/shared/components/ui/input";
 import { Textarea } from "@/apps/shared/components/ui/textarea";
+import { dateClockTime, zoneWords } from "@/apps/shared/clock";
+import { absoluteProfileUrl } from "@/apps/shared/qr/profile-qr-files";
+
+type LinkRequest = { id: string; proposedSlug: string; reason: string; status: string; decisionReason: string | null; createdAt: string;
+  timeZone: string | null; newUrl: string | null };
+const STATUS: Record<string, { en: string; ar: string }> = {
+  pending: { en: "Waiting for NexTap", ar: "بانتظار NexTap" },
+  approved: { en: "Approved", ar: "تمت الموافقة" },
+  rejected: { en: "Not approved", ar: "لم تتم الموافقة" },
+};
+
+/** "Sent 26 Dec, 8:05 PM Cairo time", on the café's clock. */
+function sentAt(row: LinkRequest, locale: "en" | "ar"): string {
+  const zone = row.timeZone || "Africa/Cairo";
+  const when = `${dateClockTime(row.createdAt, locale, { day: "numeric", month: "short" }, zone)} ${zoneWords(zone, locale)}`;
+  return locale === "en" ? `Sent ${when}` : `أُرسل ${when}`;
+}
 
 export default function UrlRequests({ businessId, pageId, locale }: ContextProps) {
-  const [rows, setRows] = useState<Array<Record<string, string>>>([]);
+  const [rows, setRows] = useState<LinkRequest[]>([]);
   const [error, setError] = useState<Error | null>(null);
   const [loading, setLoading] = useState(true);
   const [slug, setSlug] = useState("");
@@ -27,7 +44,7 @@ export default function UrlRequests({ businessId, pageId, locale }: ContextProps
     try {
       setRows(
         (
-          await ownerGet<{ requests: Array<Record<string, string>> }>(
+          await ownerGet<{ requests: LinkRequest[] }>(
             businessId,
             pageId,
             "/slug-change-requests",
@@ -56,8 +73,8 @@ export default function UrlRequests({ businessId, pageId, locale }: ContextProps
       });
       setNotice(
         locale === "en"
-          ? "URL change request sent."
-          : "تم إرسال طلب تغيير الرابط.",
+          ? "Request sent."
+          : "تم إرسال الطلب.",
       );
       setSendState("sent");
       setSlug("");
@@ -67,7 +84,7 @@ export default function UrlRequests({ businessId, pageId, locale }: ContextProps
       setSendState("failed");
       setSubmitError(e instanceof OwnerConflictError && e.code === "slug_reserved"
         ? locale === "en"
-          ? "That URL name is already used by a NexTap page or kept as a redirect. Choose a different name."
+          ? "That link name is already used on NexTap. Choose a different name."
           : "اسم الرابط هذا مستخدم بالفعل لصفحة على NexTap أو محجوز كتحويل. اختر اسماً آخر."
         : asError(e).message);
     } finally {
@@ -80,8 +97,8 @@ export default function UrlRequests({ businessId, pageId, locale }: ContextProps
         title={labels[locale].requests}
         description={
           locale === "en"
-            ? "Ask for a new web address for your page. Your current link keeps working until NexTap approves it."
-            : "اطلب عنواناً جديداً لصفحتك. يبقى رابطك الحالي يعمل حتى توافق NexTap."
+            ? "Ask for a new web address for your page. Your old link keeps working, also after the change."
+            : "اطلب عنواناً جديداً لصفحتك. يظل رابطك القديم يعمل، حتى بعد التغيير."
         }
       />
       <div className="grid gap-4 xl:grid-cols-2">
@@ -111,8 +128,8 @@ export default function UrlRequests({ businessId, pageId, locale }: ContextProps
             </label>
             <p className="text-xs text-muted-foreground">
               {locale === "en"
-                ? "The request does not rename the page or deactivate its existing URL."
-                : "لا يغير الطلب اسم الصفحة أو يعطل الرابط الحالي."}
+                ? "Nothing changes until NexTap approves."
+                : "لا يتغير شيء حتى توافق NexTap."}
             </p>
             <Button
               type="submit"
@@ -144,11 +161,11 @@ export default function UrlRequests({ businessId, pageId, locale }: ContextProps
             />
           ) : !rows.length ? (
             <EmptyState
-              title={locale === "en" ? "No URL requests" : "لا توجد طلبات رابط"}
+              title={locale === "en" ? "No requests yet" : "لا توجد طلبات بعد"}
               description={
                 locale === "en"
-                  ? "Your existing page URL remains unchanged."
-                  : "يظل رابط صفحتك الحالي كما هو."
+                  ? "Your page link has not changed."
+                  : "لم يتغير رابط صفحتك."
               }
             />
           ) : (
@@ -157,14 +174,22 @@ export default function UrlRequests({ businessId, pageId, locale }: ContextProps
                 <div key={row.id} className="grid gap-1 border-b pb-3">
                   <div className="flex flex-wrap justify-between gap-2">
                     <span className="font-medium">{row.proposedSlug}</span>
-                    <Badge variant="secondary">{row.status}</Badge>
+                    <Badge variant="secondary">{STATUS[row.status]?.[locale] ?? row.status}</Badge>
                   </div>
                   <p className="text-sm text-muted-foreground">{row.reason}</p>
                   {row.decisionReason && (
                     <p className="text-sm">{row.decisionReason}</p>
                   )}
-                  <time className="text-xs text-muted-foreground">
-                    {row.createdAt}
+                  {row.newUrl && (
+                    <p className="text-sm">
+                      {locale === "en" ? "Your new address:" : "عنوانك الجديد:"}
+                      <a className="block break-all font-medium underline underline-offset-4 rtl:text-right" dir="ltr" href={absoluteProfileUrl(row.newUrl)} target="_blank" rel="noreferrer">
+                        {absoluteProfileUrl(row.newUrl)}
+                      </a>
+                    </p>
+                  )}
+                  <time className="text-xs text-muted-foreground" dateTime={row.createdAt}>
+                    {sentAt(row, locale)}
                   </time>
                 </div>
               ))}

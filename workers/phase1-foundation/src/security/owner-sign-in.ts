@@ -105,21 +105,24 @@ export async function checkSignInCode(
   const expiresAt = new Date(Date.parse(now) + OWNER_SESSION_DAYS * 86_400_000).toISOString();
   await db.batch([
     db.prepare("DELETE FROM owner_sign_in_codes WHERE email_key=? AND code_digest=?").bind(input.emailKey, row.code_digest),
-    db.prepare("DELETE FROM owner_sessions WHERE email_key=? AND (expires_at<=? OR revoked_at IS NOT NULL)").bind(input.emailKey, now),
+    // a signed-out session stays until its date, so its phone is still told why when it next asks
+    db.prepare("DELETE FROM owner_sessions WHERE email_key=? AND expires_at<=?").bind(input.emailKey, now),
     db.prepare(`INSERT INTO owner_sessions (token_digest,issuer,subject,verified_email,email_key,created_at,expires_at)
       VALUES (?,?,?,?,?,?,?)`).bind(await sha256Hex(sessionToken), claims.issuer, claims.subject, claims.email, claims.emailKey, now, expiresAt),
   ]);
   return { status: "signed_in", claims, sessionToken, expiresAt };
 }
 
-/** The claims of a live session cookie, or null. A session with under OWNER_SESSION_RENEW_DAYS left is renewed to 30 days. */
-export async function ownerSessionClaims(db: D1Database, token: string | undefined, now = new Date()): Promise<VerifiedOwnerClaims | null> {
+/** The claims of a live session cookie, or null. A session with under OWNER_SESSION_RENEW_DAYS left is renewed to 30 days.
+ * `onSignedOut`: the session was ended by a sign-out, not by age, so the app can clear that phone fully. */
+export async function ownerSessionClaims(db: D1Database, token: string | undefined, now = new Date(), onSignedOut?: () => void): Promise<VerifiedOwnerClaims | null> {
   if (!token || !/^[A-Za-z0-9_-]{43}$/.test(token)) return null;
   const digest = await sha256Hex(token);
-  const row = await db.prepare(`SELECT issuer,subject,verified_email,email_key,expires_at FROM owner_sessions
-    WHERE token_digest=? AND revoked_at IS NULL AND expires_at>?`).bind(digest, now.toISOString())
-    .first<{ issuer: string; subject: string; verified_email: string; email_key: string; expires_at: string }>();
+  const row = await db.prepare("SELECT issuer,subject,verified_email,email_key,expires_at,revoked_at FROM owner_sessions WHERE token_digest=?")
+    .bind(digest).first<{ issuer: string; subject: string; verified_email: string; email_key: string; expires_at: string; revoked_at: string | null }>();
   if (!row) return null;
+  if (row.revoked_at) { onSignedOut?.(); return null; }
+  if (row.expires_at <= now.toISOString()) return null;
   const renewBefore = new Date(now.getTime() + OWNER_SESSION_RENEW_DAYS * 86_400_000).toISOString();
   if (row.expires_at < renewBefore) {
     // Guarded on the old expiry, so parallel requests renew once and a sign-out in between stays.
@@ -134,6 +137,16 @@ export async function revokeOwnerSession(db: D1Database, token: string | undefin
   if (!token || !/^[A-Za-z0-9_-]{43}$/.test(token)) return;
   await db.prepare("UPDATE owner_sessions SET revoked_at=? WHERE token_digest=? AND revoked_at IS NULL")
     .bind(now.toISOString(), await sha256Hex(token)).run();
+}
+
+/** "Lost a phone?": ends every other session of the address this cookie signed in with, cashier phones included (they run
+ *  on such a session). False when the cookie is not a live session, and then nothing is ended. */
+export async function revokeOtherOwnerSessions(db: D1Database, token: string | undefined, now = new Date()): Promise<boolean> {
+  const claims = await ownerSessionClaims(db, token, now);
+  if (!claims || !token) return false;
+  await db.prepare("UPDATE owner_sessions SET revoked_at=? WHERE email_key=? AND token_digest<>? AND revoked_at IS NULL")
+    .bind(now.toISOString(), claims.emailKey, await sha256Hex(token)).run();
+  return true;
 }
 
 /** An address may get a code when it has an active owner identity or an open invitation. */

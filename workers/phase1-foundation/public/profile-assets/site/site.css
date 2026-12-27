@@ -361,6 +361,8 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
   .pay svg { width: clamp(14px, 14cqi, 24px); height: auto; flex: 0 0 auto; }
   .pay span { font-size: clamp(9px, 5.8cqi, 10px); }
   button.pay { border: 0; font-family: inherit; text-align: center; cursor: pointer; }
+  .pay-rows .pay { flex: 1 0 calc(100% / 3 - var(--space-2)); }
+  .social svg.s-icon { color: var(--accent); }
 
   .contacts-btn {
     position: absolute;
@@ -699,6 +701,7 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
     background: rgb(var(--g-base));
     color: var(--white);
   }
+  .offer-img[src=""] { visibility: hidden; }
   .offer-img {
     position: absolute;
     top: 0;
@@ -989,28 +992,32 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
   /* ---------- Discount: round gold sticker, struck old price, gold new price, savings line ---------- */
   .deal-badge {
     position: absolute; left: var(--space-2); top: var(--space-2); z-index: 2; pointer-events: none;
-    width: 44px; height: 44px; border-radius: 50%;
-    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px;
+    /* a circle that grows with its words (an owner types up to 16 characters), so they never leave the sticker */
+    min-width: 44px; max-width: calc(100% - 2 * var(--space-2)); aspect-ratio: 1; padding: 10px; border-radius: 50%;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; text-align: center;
     background: var(--accent); color: var(--primary);
     transform: rotate(-12deg);
     box-shadow: 0 3px 8px rgba(0, 0, 0, 0.35);
-    outline: 1.5px dashed var(--primary); outline-offset: -5px;
+    outline: 1.5px dashed var(--primary); outline-offset: -4px;
     font: 600 8px/1 'Poppins', sans-serif; letter-spacing: 0.05em;
   }
+  .deal-badge span { max-width: 5.2em; line-height: 1.1; overflow-wrap: anywhere; text-wrap: balance; }
   .deal-badge b { font: 600 14px/1 'Poppins', sans-serif; letter-spacing: 0; }
-  .offer-deal-badge { left: auto; right: var(--space-3); top: var(--space-3); width: 52px; height: 52px; }
+  .offer-deal-badge { left: auto; right: var(--space-3); top: var(--space-3); min-width: 52px; }
 
   /* other badge kinds (picked on the badge page): family, limited, new, combo. Sticker stays round. */
   .deal-kind { position: absolute; left: var(--space-2); top: var(--space-2); z-index: 2; pointer-events: none; }
+  .b-family, .b-limited, .b-new { max-width: calc(100% - 2 * var(--space-2) - 4px); overflow-wrap: anywhere; text-align: center; }
   .deal-kind.custom-sticker { width: 56px; height: 56px; object-fit: contain; }
   .b-family { padding: 5px 9px; border-radius: var(--radius-inner); background: var(--primary); border: 1.5px solid var(--accent); text-align: center; color: var(--white); font: 600 8px/1.2 'Poppins', sans-serif; letter-spacing: 0.08em; }
   .b-family b { display: block; color: var(--accent); font: 600 13px/1.1 'Poppins', sans-serif; letter-spacing: 0; }
   .b-limited { top: 12px; padding: var(--space-1) var(--space-2); border: 2px solid var(--accent); border-radius: var(--radius-xs); color: var(--accent); background: rgb(var(--tint-deep) / 45%); transform: rotate(-6deg); font: 600 9px/1 'Poppins', sans-serif; letter-spacing: 0.14em; }
   .b-new { display: flex; border-radius: var(--radius-sm); overflow: hidden; font: 600 8px/1 'Open Sans', sans-serif; }
   .b-new span { padding: var(--space-1) var(--space-15); }
+  .b-new .o { display: flex; align-items: center; white-space: nowrap; }
   .b-new .n { background: var(--white); color: var(--primary); }
   .b-new .o { background: var(--accent); color: var(--primary); font-family: 'Poppins', sans-serif; }
-  .b-combo { left: auto; right: -36px; top: 22px; width: 140px; padding: var(--space-1) 0; text-align: center; transform: rotate(45deg); background: var(--primary); color: var(--accent); font: 600 9px/1 'Open Sans', sans-serif; letter-spacing: 0.1em; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35); }
+  .b-combo { left: auto; right: -44px; top: 32px; width: 170px; padding: 3px 38px; overflow-wrap: anywhere; text-wrap: balance; text-align: center; transform: rotate(45deg); background: var(--primary); color: var(--accent); font: 600 9px/1.2 'Open Sans', sans-serif; letter-spacing: 0.1em; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35); }
   .offer-deal-badge b { font-size: 17px; }
   /* product card: new price sits top-right like the plain price, in gold; the old price is struck through under the name */
   .product-price.deal-now { color: var(--accent); font: 600 var(--fs-body)/1.2 'Poppins', sans-serif; }
@@ -1048,6 +1055,7 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
      clipped), so its page scrolls 3453px, not 3467px. Pull the home footer's flow box up by the same 14px. Longer content
      still grows the canvas, because the footer stays last in the flow. */
   .footer-host { margin-bottom: -14px; }
+  .footer-tall { height: auto; }   /* an Arabic footer word needs a taller box than the Latin one (site-profile-frame.ts) */
   /* the actions and the social icons share one line */
   .footer-top { display: flex; flex-direction: row; justify-content: space-between; align-items: center; gap: var(--space-2); }
   /* profile actions: icon beside a text link, in one row */
@@ -1080,6 +1088,9 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
   @media (hover: hover) { .footer-social:hover { background: var(--accent); color: var(--primary); } }
   .footer-social:active { transform: scale(0.98); }   /* the page's light link press, without a transition */
   .footer-social img { width: 13px; height: 13px; }
+  .footer-social svg.ico-fill { fill: currentColor; stroke: none; }
+  .footer-top, .footer-socials { flex-wrap: wrap; }
+  .footer-text { font: 400 var(--fs-caption)/1.5 'Open Sans', sans-serif; color: var(--white); text-align: center; overflow-wrap: anywhere; }
   @media (prefers-reduced-motion: reduce) { .footer-social:active { transform: none; } }
   /* the wordmark: two lines, stretched to the full width with textLength, so no JS measures it */
   .footer-word { margin-top: 14px; overflow: clip; pointer-events: none; user-select: none; }
@@ -1290,7 +1301,7 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
   }
   /* the keywords sit right under the name and price, at the start side, with no rule under the description (owner) */
   .sheet-info .sheet-details { margin-top: calc(-1 * var(--space-1)); }
-  .sheet-name, .pay-title { color: var(--black); font: 600 var(--fs-price)/normal 'Poppins', sans-serif; }
+  .sheet-name, .pay-title, .pay-head span { color: var(--black); font: 600 var(--fs-price)/normal 'Poppins', sans-serif; }
   .sheet-desc, .pay-desc { color: var(--small-txt); font: 400 var(--fs-body)/normal 'Open Sans', sans-serif; }
 
   /* ---------- Option groups: a compact block. Header (name, Required/Optional pill, helper line), then the choices.
@@ -1969,6 +1980,13 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
 .quick { position: relative; height: 71px; background: var(--secondary); }
 .qa-row { position: absolute; inset-inline-start: 16px; top: -23px; width: 358px; height: 78px; }
 .contacts-band + .quick .qa-row { top: 0; }
+/* Quick buttons: five to a row, and every row fills the width (a sixth takes a whole row of its own). The raw
+   comparison page keeps the prototype's placed tiles above. */
+.quick-flow { height: auto; }
+.qa-row.qa-flow { position: relative; inset-inline-start: auto; display: flex; flex-wrap: wrap; gap: var(--space-1); width: auto; height: auto; margin: 0 var(--space-4); padding: 11.5px 0 4.5px; }
+.qa-flow .qa { position: relative; top: 0; flex: 1 0 calc(20% - var(--space-1)); min-width: 0; }
+.qa-flow .qa .qa-label { width: 100%; overflow: hidden; text-overflow: ellipsis; }
+.qa-flow .qa .qa-icon { left: calc(50% - 12px); color: var(--primary); }
 .raw-abs .screen { height: 3153px; }
 .raw-abs .band { position: absolute; left: 0; margin: 0; }
 .raw-abs #payment-band { margin-top: 0; }

@@ -25,7 +25,8 @@ export interface SiteTemplate {
   touches: SiteTemplateTouches;
   latin: SiteTemplateLatinFont | null;
   // Null: the Arabic page has no heading face of its own, so all its Arabic text, headings too, is the body face (classic; `candy`, `chefgreen` and `sweetshop` by owner decision).
-  arabic: { file: string; sizeAdjust: number } | null;
+  // `stacked`: the face piles joined letters upwards, so the footer word needs more room (site-profile-frame.ts).
+  arabic: { file: string; sizeAdjust: number; stacked?: true } | null;
   // The same Latin file again for buttons and labels, at its own size-adjust (10 templates); `uiPlain` keeps those labels in the page's plain face instead.
   ui?: { sizeAdjust: number; ascent: number; descent: number };
   uiPlain?: boolean;

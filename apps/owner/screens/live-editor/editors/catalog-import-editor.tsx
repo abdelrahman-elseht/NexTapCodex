@@ -18,6 +18,7 @@ import { buildXlsx } from "./xlsx-writer";
 import { SpreadsheetReadError } from "./xlsx-zip";
 import type { EditorContext } from "./photo-picker";
 import { pick } from "../copy";
+import { arCount, enCount } from "@/apps/shared/plural";
 
 /**
  * `initialRead`: rows already read from menu photos, shown in the same preview as a chosen spreadsheet, with their sizes and options, unsure marks and the menu's add-on groups
@@ -109,18 +110,18 @@ export function CatalogImportEditor({ ctx, onSaved, onCancel, initialCsv, initia
     setRows(remaining);
     if (run.failure) {
       setMessage(pick(ctx.locale,
-        `${run.saved.length} products imported. ${run.pending.length} rows were not saved and stay in the list: ${run.failure}`,
-        `تم استيراد ${run.saved.length} منتج. لم يُحفظ ${run.pending.length} صف وما زال في القائمة: ${run.failure}`));
+        `${enCount(run.saved.length, "product")} imported. ${enCount(run.pending.length, "row")} ${run.pending.length === 1 ? "was not saved and stays" : "were not saved and stay"} in the list: ${run.failure}`,
+        `تم استيراد ${arCount(run.saved.length, ["منتج واحد", "منتجين", "منتجات", "منتجًا"])}. لم يتم حفظ ${arCount(run.pending.length, ["صف واحد", "صفين", "صفوف", "صفًا"])}، وما زالت في القائمة: ${run.failure}`));
       return;
     }
     // Rows that were not valid stay in the list, so the owner sees what was left out instead of moving on without it.
     if (remaining.length) {
       setMessage(pick(ctx.locale,
-        `${run.saved.length} products imported. ${remaining.length} rows need fixing and were not imported.`,
-        `تم استيراد ${run.saved.length} منتج. ${remaining.length} صف يحتاج إلى إصلاح ولم يُستورد.`));
+        `${enCount(run.saved.length, "product")} imported. ${enCount(remaining.length, "row")} ${remaining.length === 1 ? "needs fixing and was" : "need fixing and were"} not imported.`,
+        `تم استيراد ${arCount(run.saved.length, ["منتج واحد", "منتجين", "منتجات", "منتجًا"])}. لم يتم استيراد ${arCount(remaining.length, ["صف واحد", "صفين", "صفوف", "صفًا"])} لحاجتها إلى إصلاح.`));
       return;
     }
-    setMessage(pick(ctx.locale, `${run.saved.length} products imported.`, `تم استيراد ${run.saved.length} منتج.`));
+    setMessage(pick(ctx.locale, `${enCount(run.saved.length, "product")} imported.`, `تم استيراد ${arCount(run.saved.length, ["منتج واحد", "منتجين", "منتجات", "منتجًا"])}.`));
     onSaved();
   }
 
@@ -160,9 +161,9 @@ export function CatalogImportEditor({ ctx, onSaved, onCancel, initialCsv, initia
       }
       const unassigned = photos.length - assigned.length;
       const parts = [
-        uploads.length ? pick(ctx.locale, `${uploads.length} product photos added.`, `تمت إضافة ${uploads.length} صورة منتج.`) : "",
+        uploads.length ? pick(ctx.locale, `${enCount(uploads.length, "product photo")} added.`, `تمت إضافة ${arCount(uploads.length, ["صورة منتج واحدة", "صورتي منتج", "صور منتجات", "صورة منتج"])}.`) : "",
         failed.length ? pick(ctx.locale, `Could not upload: ${failed.join(", ")}. Try them again.`, `تعذر رفع: ${failed.join("، ")}. حاول مرة أخرى.`) : "",
-        unassigned ? pick(ctx.locale, `${unassigned} photos still need a product.`, `${unassigned} صور ما زالت تحتاج إلى منتج.`) : "",
+        unassigned ? pick(ctx.locale, `${enCount(unassigned, "photo")} still ${unassigned === 1 ? "needs" : "need"} a product.`, `${arCount(unassigned, ["صورة واحدة", "صورتان", "صور", "صورة"])} دون منتج بعد.`) : "",
       ].filter(Boolean);
       setMessage(parts.join(" "));
     } catch (error) {
@@ -193,8 +194,8 @@ export function CatalogImportEditor({ ctx, onSaved, onCancel, initialCsv, initia
     const items = rows.reduce((sum, row) => sum + (row.addOnsAttached > 0 ? 1 : 0), 0);
     const left = unattachedAddOns(rows, read.addOns).length;
     return [
-      items ? pick(ctx.locale, `${read.addOns.length - left} add-on groups from the menu's extras go on ${items} items.`, `${read.addOns.length - left} مجموعة إضافات من قسم الإضافات تُضاف إلى ${items} صنف.`) : "",
-      left ? pick(ctx.locale, `${left} add-on groups match no item and are left out.`, `${left} مجموعة إضافات لا تطابق أي صنف وتُترك.`) : "",
+      items ? pick(ctx.locale, `${enCount(read.addOns.length - left, "add-on group")} from the menu's extras ${read.addOns.length - left === 1 ? "goes" : "go"} on ${enCount(items, "item")}.`, `سيتم إضافة ${arCount(read.addOns.length - left, ["مجموعة إضافات واحدة", "مجموعتي إضافات", "مجموعات إضافات", "مجموعة إضافات"])} من قسم الإضافات إلى ${arCount(items, ["صنف واحد", "صنفين", "أصناف", "صنفًا"])}.`) : "",
+      left ? pick(ctx.locale, `${enCount(left, "add-on group")} ${left === 1 ? "matches no item and is" : "match no item and are"} left out.`, `سيتم ترك ${arCount(left, ["مجموعة إضافات واحدة", "مجموعتي إضافات", "مجموعات إضافات", "مجموعة إضافات"])} لعدم مطابقتها أي صنف.`) : "",
     ].filter(Boolean).join(" ");
   };
   const addOnNote = addOnsNote();
@@ -248,7 +249,7 @@ export function CatalogImportEditor({ ctx, onSaved, onCancel, initialCsv, initia
       </li>)}</ul>}
       {photos.length > 0 && <div className="flex justify-end">
         <Button type="button" disabled={busy || assignedCount === 0} onClick={() => void uploadPhotos()}>
-          {pick(ctx.locale, `Upload ${assignedCount} photos`, `رفع ${assignedCount} صور`)}
+          {pick(ctx.locale, `Upload ${enCount(assignedCount, "photo")}`, `رفع ${arCount(assignedCount, ["صورة واحدة", "صورتين", "صور", "صورة"])}`)}
         </Button>
       </div>}
     </section>

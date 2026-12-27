@@ -1,6 +1,6 @@
 // Owns the Wi-Fi QR as an SVG, drawn in the owner's browser from the Wi-Fi payload in NexTap's default gold look
 // (apps/shared/qr/branded-qr.ts draws it; the Wi-Fi QR never takes a business's staff-set profile QR style).
-// Excludes saving (wifi-form-editor.tsx), publication (publication.ts writes the file) and the customer page (windows.js).
+// Excludes saving (../wifi/use-wifi.ts), publication (publication.ts writes the file) and the customer page (windows.js).
 import { buildWifiPayload } from "@/workers/phase1-foundation/src/domain/wifi-payload";
 import { LOGO_MAX_VERSION, qrSymbol, renderBrandedQrSvg, type QrSymbol } from "@/apps/shared/qr/branded-qr";
 

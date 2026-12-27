@@ -1,9 +1,12 @@
 // Owns owner endpoint paths, revision fences and typed transport; excludes identity issuance and Worker policy.
 import { ApiRequestError, createApiClient } from "@/apps/shared/api-client";
+import { isAccessOff, noteAccessList, noteRefusedSave } from "./access-off/store";
 import { noteCounterLocked } from "./counter-mode";
-import { noteOwnerAnswer } from "./session";
+import { isSignedOut, noteOwnerAnswer, noteOwnerEmail, noteOwnerSave, ownerSignIns } from "./session";
+import { noteDeviceSignedIn } from "./sign-out/device-data";
 import { hasOwnerErrorText, ownerErrorText } from "./error-text";
 import { batchingFetch, requestTally } from "./api-batch";
+import { SAVED_EVENT } from "./saved";
 
 export class OwnerAccessError extends Error {
   /** `code` carries the Worker error code, such as `catalog_not_entitled`, when screens need to tell denials apart. */
@@ -33,12 +36,17 @@ const FENCE_DEFAULTS = new Map<string, string>([
   ["x-owner-page-publish-module-revision", "1"],
   ["x-owner-schedule-page-publish-module-revision", "1"],
   ["x-owner-wifi-form-module-revision", "1"],
+  // schedules opened by the Offers switch, which belongs to the catalog module
+  ["x-owner-offers-module-revision", "1"],
 ]);
 const VALID_REVISION = /^(0|[1-9]\d*)$/;
 /** Fence values per business, learned from that business's own responses, so one business never sends another's fences. */
 const fencesByBusiness = new Map<string, Map<string, string>>();
 /** Fences from responses that name no business (discovery, sent only when the owner has one business). Used when a business has none of its own. */
 const sharedFences = new Map<string, string>();
+/** A collaborator's page fence, keyed by business and page: two pages of one business can differ. */
+const pageFences = new Map<string, string>();
+const PAGE_FENCE = "x-owner-page-grant-revision";
 /** Module revisions keyed by business and module id. */
 const moduleRevisions = new Map<string, string>();
 
@@ -55,10 +63,21 @@ function businessIdOf(path: string): string | undefined {
   return match?.[1] ? decodeURIComponent(match[1]) : undefined;
 }
 
-function fenceValues(businessId: string | undefined): Map<string, string> {
+function pageIdOf(path: string): string | undefined {
+  const match = /\/owner\/businesses\/[^/]+\/pages\/([^/?]+)/.exec(path);
+  return match?.[1] ? decodeURIComponent(match[1]) : undefined;
+}
+
+function pageKey(businessId: string | undefined, pageId: string): string {
+  return `${businessId ?? ""}|${pageId}`;
+}
+
+function fenceValues(businessId: string | undefined, pageId?: string): Map<string, string> {
   const values = new Map(FENCE_DEFAULTS);
   sharedFences.forEach((value, name) => values.set(name, value));
   if (businessId !== undefined) fencesByBusiness.get(businessId)?.forEach((value, name) => values.set(name, value));
+  const pageFence = pageId === undefined ? undefined : pageFences.get(pageKey(businessId, pageId));
+  if (pageFence !== undefined) values.set(PAGE_FENCE, pageFence);
   return values;
 }
 
@@ -70,9 +89,12 @@ function learnFences(input: RequestInfo | URL, response: Response) {
     target = fencesByBusiness.get(businessId) ?? new Map<string, string>();
     fencesByBusiness.set(businessId, target);
   }
+  const pageId = pageIdOf(pathOf(input));
   for (const name of FENCE_DEFAULTS.keys()) {
     const value = response.headers.get(name);
-    if (value && VALID_REVISION.test(value)) target.set(name, value);
+    if (!value || !VALID_REVISION.test(value)) continue;
+    if (name === PAGE_FENCE && pageId !== undefined) pageFences.set(pageKey(businessId, pageId), value);
+    else target.set(name, value);
   }
   const businessGrant = response.headers.get("x-owner-business-grant-revision");
   if (businessId !== undefined && businessGrant && VALID_REVISION.test(businessGrant)) businessGrantRevisions.set(businessId, businessGrant);
@@ -90,20 +112,21 @@ export function expectedBusinessGrantRevision(businessId: string | undefined): s
 }
 
 /** Stores each business's grant and service fences from the discovery body, so an owner of several businesses sends current values. */
-export function learnDiscoveryFences(businesses: ReadonlyArray<{ businessId: string; fences?: { grantRevision: number; serviceRevision: number } }>) {
+export function learnDiscoveryFences(businesses: ReadonlyArray<{ businessId: string; fences?: { grantRevision: number; serviceRevision: number; pageGrantRevisions?: Record<string, number> } }>) {
   for (const business of businesses) {
     if (!business.fences) continue;
     const target = fencesByBusiness.get(business.businessId) ?? new Map<string, string>();
     fencesByBusiness.set(business.businessId, target);
     target.set("x-owner-grant-revision", String(business.fences.grantRevision));
     target.set("x-owner-service-revision", String(business.fences.serviceRevision));
+    for (const [pageId, value] of Object.entries(business.fences.pageGrantRevisions ?? {})) pageFences.set(pageKey(business.businessId, pageId), String(value));
   }
 }
 
 /** Sets the fence headers for one request from its business's stored values. */
 function applyFences(headers: Headers, path: string) {
   const businessId = businessIdOf(path);
-  fenceValues(businessId).forEach((value, name) => headers.set(name, value));
+  fenceValues(businessId, pageIdOf(path)).forEach((value, name) => headers.set(name, value));
   const moduleId = ownerModuleForPath(path);
   if (moduleId) headers.set("x-owner-module-revision", moduleRevisions.get(moduleKey(businessId, moduleId)) ?? "1");
 }
@@ -149,11 +172,21 @@ if (typeof window !== "undefined" && import.meta.env?.DEV) (window as unknown as
 
 const api = createApiClient({
   fetcher: async (input, init) => {
+    const method = init?.method ?? "GET", sentIn = ownerSignIns();
+    // While signed out nothing is sent: what was typed must not leave by itself, nor on the session of someone who has
+    // since signed in from another tab. Each request is answered as the Worker would answer it.
+    if (isSignedOut()) {
+      noteOwnerAnswer(401, { error: "unauthorized" }, sentIn, method);
+      lastFailureBody = { error: "unauthorized" };
+      return Response.json(lastFailureBody, { status: 401 });
+    }
+    if (method !== "GET") noteOwnerSave();
     const response = await send(input, init);
     lastFailureBody = response.ok ? null : await response.clone().json().catch(() => null);
     learnFences(input, response);
     noteCounterLocked(response.status);
-    noteOwnerAnswer(response.status, lastFailureBody);
+    noteOwnerAnswer(response.status, lastFailureBody, sentIn, method);
+    if (response.ok && !isSignedOut()) noteDeviceSignedIn();
     return response;
   },
 });
@@ -212,21 +245,33 @@ async function sendOwnerRequest<T>(
       response = await requestWithCurrentFences();
     } catch (error) {
       if (!(error instanceof ApiRequestError) || error.status !== 403 || error.code !== "stale_revision" || path === "/owner/discovery") throw error;
-      const refreshed = await api.request<{ businesses?: unknown }>("/owner/discovery");
+      const refreshed = await api.request<{ businesses?: unknown; email?: unknown }>("/owner/discovery");
       const businesses = "data" in refreshed ? refreshed.data?.businesses : undefined;
       if (Array.isArray(businesses)) learnDiscoveryFences(businesses as Parameters<typeof learnDiscoveryFences>[0]);
+      if ("data" in refreshed) noteAccessList(refreshed.data?.email, businesses);
       retried = true;
       response = await requestWithCurrentFences();
     }
     if (!("data" in response)) throw new Error(response.message);
     if (path === "/owner/discovery") {
+      noteOwnerEmail((response.data as { email?: unknown } | null)?.email);
       const businesses = (response.data as { businesses?: unknown } | null)?.businesses;
       if (Array.isArray(businesses)) learnDiscoveryFences(businesses as Parameters<typeof learnDiscoveryFences>[0]);
+      noteAccessList((response.data as { email?: unknown } | null)?.email, businesses);
     }
+    if ((init.method ?? "GET") !== "GET" && typeof window !== "undefined") window.dispatchEvent(new Event(SAVED_EVENT));
     return response.data;
   } catch (error) {
     if (error instanceof ApiRequestError && error.status === 403) {
-      throw new OwnerAccessError(403, ownerErrorText(error.code === "stale_revision" || error.code === "feature_not_entitled" ? error.code : "forbidden", ""), error.code);
+      const businessId = businessIdOf(path), pageId = /\/pages\/([^/?]+)/.exec(path)?.[1];
+      if (businessId && pageId && isAccessOff(businessId, decodeURIComponent(pageId))) {
+        const saving = (init.method ?? "GET") !== "GET";
+        if (saving) noteRefusedSave(businessId, decodeURIComponent(pageId));
+        // One code, so no screen words it its own way. The bar already says why (access-off/cover.tsx): a refused save
+        // only says what became of it.
+        throw new OwnerAccessError(403, ownerErrorText(saving ? "access_off_save" : "access_off", ""), "access_off");
+      }
+      throw new OwnerAccessError(403, ownerErrorText(error.code === "stale_revision" || error.code === "feature_not_entitled" || error.code.startsWith("needs_publish_") ? error.code : "forbidden", ""), error.code);
     }
     if (error instanceof ApiRequestError && error.status === 401) {
       throw new OwnerAccessError(401, ownerErrorText("unauthorized", ""));
@@ -352,6 +397,6 @@ export async function ownerRaw(
 }
 
 /** Current fence value for one business (or the shared value when the business has none yet). */
-export function currentRevision(name: string, businessId?: string): string {
-  return fenceValues(businessId).get(name) ?? "1";
+export function currentRevision(name: string, businessId?: string, pageId?: string): string {
+  return fenceValues(businessId, pageId).get(name) ?? "1";
 }

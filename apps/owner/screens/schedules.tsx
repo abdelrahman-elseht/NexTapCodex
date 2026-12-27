@@ -6,15 +6,17 @@ import { EmptyState, LoadingState, ErrorState } from "@/apps/shared/data-state";
 import { Button } from "@/apps/shared/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/apps/shared/components/ui/dropdown-menu";
 import { Badge } from "@/apps/shared/components/ui/badge";
-import { ownerGet, ownerPost, ownerPut } from "../api";
+import { ownerGet, ownerPost, ownerPut, ownerRequestErrorCode } from "../api";
 import { labels, asError, PageHeader, Frame } from "../ui";
 import { PublishingLabel, publishUnconfirmed, publishUnconfirmedText, slowPublishText, useSlowPublish } from "../publish-feedback";
 import { utcToLocalInput, localInputToUtc, utcOffsetAt } from "@/apps/owner/schedule-time";
+import { zoneWords } from "@/apps/shared/clock";
 import type { ContextProps, Schedule } from "../types";
 import { Input } from "@/apps/shared/components/ui/input";
 import { OwnerScheduleDraftFields, emptyScheduleDraft, ownerScheduleDraft, readOwnerScheduleFields, type OwnerScheduleKind } from "@/apps/owner/schedule-editor";
 import { ownerScheduleSaveEnvelope } from "@/apps/owner/schedule-envelope";
 import { validateOfferDraft } from "@/apps/shared/offer-fields";
+import { LeaveGuard } from "../leave-guard";
 import { announcementOverlap, scheduleIsClosed, scheduleKindLabel, schedulePublishOutcome, scheduleRefusalText, scheduleSaveProblem, scheduleStateLabel, scheduleWhenLabel } from "@/apps/owner/schedule-labels";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/apps/shared/components/ui/alert-dialog";
 
@@ -39,13 +41,14 @@ export default function Schedules({ businessId, pageId, locale }: ContextProps) 
   const [editorOpen, setEditorOpen] = useState(false);
   const [kind, setKind] = useState<OwnerScheduleKind>("weekly_hours");
   const [timezone, setTimezone] = useState("Africa/Cairo");
+  const [cafeZone, setCafeZone] = useState("Africa/Cairo");
   const [allDay, setAllDay] = useState(false);
   const [selectedUtcOffset, setSelectedUtcOffset] = useState("");
   // Owners pick dates and times in the page's time zone; the API gets UTC instants.
   const [startLocal, setStartLocal] = useState("");
   const [endLocal, setEndLocal] = useState("");
   const [draft, setDraft] = useState<unknown>([]);
-  const [products, setProducts] = useState<Array<{ id: string; title: string }>>([]);
+  const [products, setProducts] = useState<Array<{ id: string; title: { en?: string; ar?: string } }>>([]);
   const [busy, setBusy] = useState(false);
   // For the lessons: what Save draft and Publish schedule last did.
   const [saveState, setSaveState] = useState("idle");
@@ -63,12 +66,13 @@ export default function Schedules({ businessId, pageId, locale }: ContextProps) 
     setLoading(true);
     setError(null);
     try {
-      const result = await ownerGet<{ schedules: Schedule[] }>(
+      const result = await ownerGet<{ schedules: Schedule[]; timezone?: string }>(
         businessId,
         pageId,
         "/schedules",
       );
       setItems(result.schedules);
+      setCafeZone(result.timezone || "Africa/Cairo");
       return result.schedules;
     } catch (e) {
       setError(asError(e));
@@ -82,7 +86,7 @@ export default function Schedules({ businessId, pageId, locale }: ContextProps) 
   useEffect(() => {
     let active = true;
     void ownerGet<{ products: Array<{ id: string; title: { en?: string; ar?: string } }> }>(businessId, pageId, "/catalog").then((result) => {
-      if (active) setProducts(result.products.map((product) => ({ id: product.id, title: product.title.en || product.title.ar || product.id })));
+      if (active) setProducts(result.products);
     }).catch(() => {
       // No catalog (404) or no catalog entitlement: the offer form shows its empty-catalog notice.
       if (active) setProducts([]);
@@ -94,18 +98,31 @@ export default function Schedules({ businessId, pageId, locale }: ContextProps) 
     setSelected(schedule ?? null);
     const nextKind = schedule?.kind ?? "weekly_hours";
     setKind(nextKind);
-    setTimezone(schedule?.timezone ?? "Africa/Cairo");
+    // weekly hours mean what their own zone says; dates are moments, shown on the café's clock
+    const zone = schedule?.kind === "weekly_hours" ? schedule.timezone : cafeZone;
+    setTimezone(zone);
     setAllDay(schedule?.allDay ?? false);
     setSelectedUtcOffset(schedule?.selectedUtcOffset ?? "");
-    setStartLocal(utcToLocalInput(schedule?.startsAtUtc, schedule?.timezone ?? "Africa/Cairo"));
-    setEndLocal(utcToLocalInput(schedule?.endsAtUtc, schedule?.timezone ?? "Africa/Cairo"));
+    setStartLocal(utcToLocalInput(schedule?.startsAtUtc, zone));
+    setEndLocal(utcToLocalInput(schedule?.endsAtUtc, zone));
     setDraft(schedule?.draft ?? emptyScheduleDraft(nextKind));
+    setKept({
+      fields: JSON.stringify([schedule?.allDay ?? false, zone, utcToLocalInput(schedule?.startsAtUtc, zone), utcToLocalInput(schedule?.endsAtUtc, zone)]),
+      draft: schedule ? JSON.stringify(schedule.draft ?? emptyScheduleDraft(nextKind)) : null,
+    });
     setNotice(""); setFormNotice(""); setShowResult(false);
   }
+  // What the editor held when it was opened or last saved; leaving the screen with anything else asks first
+  // (leave-guard.tsx). A new schedule's draft (null) is compared with the empty one of the type now chosen.
+  const [kept, setKept] = useState<{ fields: string; draft: string | null }>({ fields: "", draft: null });
+  const fields = JSON.stringify([allDay, timezone, startLocal, endLocal]);
+  const unsaved = () => editorOpen && (fields !== kept.fields || JSON.stringify(draft) !== (kept.draft ?? JSON.stringify(emptyScheduleDraft(kind))));
   const startsAtUtc = localInputToUtc(startLocal, timezone);
   const endsAtUtc = localInputToUtc(endLocal, timezone);
   const saveProblem = scheduleSaveProblem({ kind, startsAtUtc, endsAtUtc, draft }, locale);
   const overlapWarning = kind === "announcement" ? announcementOverlap(items, { ...(selected ? { id: selected.id } : {}), startsAtUtc, endsAtUtc }, locale) : "";
+  // What Save draft waits for, besides a request on its way.
+  const incomplete = !timezone.trim() || Boolean(saveProblem) || (kind === "offer" && validateOfferDraft(draft).length > 0);
   async function save() {
     if (saveProblem) { setFormNotice(saveProblem); return; }
     if (kind === "offer" && validateOfferDraft(draft).length) { setFormNotice(locale === "en" ? "Fix the offer fields before saving." : "أصلح حقول العرض قبل الحفظ."); return; }
@@ -135,6 +152,7 @@ export default function Schedules({ businessId, pageId, locale }: ContextProps) 
         }),
       );
       setSelected(saved);
+      setKept({ fields, draft: JSON.stringify(draft) });
       setDraftIdempotencyKey("");
       setSaveState("saved");
       setFormNotice(
@@ -167,14 +185,15 @@ export default function Schedules({ businessId, pageId, locale }: ContextProps) 
         },
       );
       // Weekly hours answer the publication, null for a page never published; the others say whether the page is online.
-      const outcome = schedulePublishOutcome({ startsLater: result?.state === "scheduled",
+      const discount = selected.kind === "offer" ? (selected.draft as { discount?: { type?: string } } | null)?.discount?.type : undefined;
+      const outcome = schedulePublishOutcome({ startsLater: result?.state === "scheduled", onItems: discount === "percent" || discount === "fixed",
         pagePublished: selected.kind === "weekly_hours" ? result?.publication !== null : result?.pagePublished === true }, locale);
       setPublishState(outcome.state);
       setFormNotice(outcome.notice);
       await load();
     } catch (e) {
       // With no answer it may have been published, so that is said instead of a failure.
-      setFormNotice(publishUnconfirmed(e) ? publishUnconfirmedText(locale) : scheduleRefusalText(e, locale));
+      setFormNotice(publishUnconfirmed(e) ? publishUnconfirmedText(locale, ownerRequestErrorCode(e) === "offline") : scheduleRefusalText(e, locale));
       setPublishState("failed");
       // The schedule may be saved as published although the page was not updated: take the list's new numbers, so that
       // tapping again is not a conflict.
@@ -217,11 +236,14 @@ export default function Schedules({ businessId, pageId, locale }: ContextProps) 
       setBusy(false);
     }
   }
-  const draftFields = <OwnerScheduleDraftFields kind={kind} value={draft} onChange={setDraft} locale={locale} allDay={allDay} products={products} disabled={busy} />;
+  // The offer form's product names, in the language the owner reads.
+  const offerProducts = products.map(({ id, title }) => ({ id, title: (locale === "ar" ? title.ar || title.en : title.en || title.ar) || id }));
+  const draftFields = <OwnerScheduleDraftFields kind={kind} value={draft} onChange={setDraft} locale={locale} allDay={allDay} products={offerProducts} disabled={busy} />;
   // With the editor closed there are no buttons to say it beside, so it is said at the top. Never in both places.
   const topNotice = notice || (editorOpen ? "" : formNotice);
   return (
     <div data-testid="owner-main" data-page="owner-schedules">
+      <LeaveGuard locale={locale} unsaved={unsaved} />
       <PageHeader
         title={labels[locale].schedules}
         data-help="tour.schedules.about"
@@ -284,7 +306,7 @@ export default function Schedules({ businessId, pageId, locale }: ContextProps) 
                     {scheduleKindLabel(item.kind, locale)}
                   </p>
                   <p className="text-xs text-muted-foreground">
-                    {scheduleWhenLabel(item, locale)}
+                    {scheduleWhenLabel({ ...item, timezone: cafeZone }, locale)}
                   </p>
                 </div>
                 <Badge variant="secondary">{scheduleStateLabel(item.state, locale, item.onPage)}</Badge>
@@ -375,6 +397,8 @@ export default function Schedules({ businessId, pageId, locale }: ContextProps) 
           </div>
           {kind !== "weekly_hours" && (
             <div data-help="schedules.times" className="grid gap-3 sm:grid-cols-2">
+              {/* The offer lesson waits here for a start date. */}
+              {startLocal && <span className="sr-only m-0" data-help="schedules.starts-set" />}
               <label className="grid gap-1 text-sm">
                 {locale === "en" ? "Starts" : "يبدأ"}
                 <Input
@@ -393,7 +417,7 @@ export default function Schedules({ businessId, pageId, locale }: ContextProps) 
                 />
               </label>
               <p className="text-xs text-muted-foreground sm:col-span-2">
-                {locale === "en" ? `Times are in ${timezone}.` : `الأوقات بتوقيت ${timezone}.`}
+                {locale === "en" ? `Times are ${zoneWords(timezone, locale)}.` : `الأوقات ${zoneWords(timezone, locale)}.`}
               </p>
             </div>
           )}
@@ -415,49 +439,54 @@ export default function Schedules({ businessId, pageId, locale }: ContextProps) 
               ? "Saving checks the times and time zone. Nothing changes on your page until you publish."
               : "الحفظ يتحقق من الأوقات والمنطقة الزمنية. لا يتغير شيء في صفحتك حتى تنشر."}
           </p>
-          {saveProblem && (
-            <p className="text-sm text-muted-foreground" data-testid="schedule-save-problem">{saveProblem}</p>
-          )}
-          {overlapWarning && (
-            <p className="text-sm text-amber-700 dark:text-amber-400" data-testid="schedule-overlap">{overlapWarning}</p>
-          )}
-          {formNotice && <p ref={showResult ? scrollToResult : undefined} role="status" aria-live="polite" className="text-sm">{formNotice}</p>}
-          <div className="flex flex-wrap gap-2">
-            <Button
-              type="button"
-              size="touch"
-              data-help="schedules.save"
-              disabled={busy || !timezone.trim() || Boolean(saveProblem) || (kind === "offer" && validateOfferDraft(draft).length > 0)}
-              onClick={() => void save()}
-            >
-              {locale === "en" ? "Save draft" : "حفظ المسودة"}
-            </Button>
-            {selected && (
+          {/* The planned-change lessons show Next only once nothing is missing. */}
+          {!incomplete && <span className="sr-only m-0" data-help="schedules.ready" />}
+          {/* One block, so the lesson's "Save draft" step lights the buttons and what they answer, not the whole long form. */}
+          <div data-help="schedules.actions" className="grid gap-3">
+            {saveProblem && (
+              <p className="text-sm text-muted-foreground" data-testid="schedule-save-problem">{saveProblem}</p>
+            )}
+            {overlapWarning && (
+              <p className="text-sm text-amber-700 dark:text-amber-400" data-testid="schedule-overlap">{overlapWarning}</p>
+            )}
+            {formNotice && <p ref={showResult ? scrollToResult : undefined} role="status" aria-live="polite" className="text-sm">{formNotice}</p>}
+            <div className="flex flex-wrap gap-2">
               <Button
                 type="button"
                 size="touch"
-                variant="outline"
-                data-help="schedules.publish"
-                data-help-state={publishState}
-                disabled={busy || scheduleIsClosed(selected.state)}
-                onClick={() => void publish()}
-                aria-busy={publishing}
+                data-help="schedules.save"
+                disabled={busy || incomplete}
+                onClick={() => void save()}
               >
-                {publishing ? <PublishingLabel locale={locale} /> : locale === "en" ? "Publish schedule" : "نشر الجدول"}
+                {locale === "en" ? "Save draft" : "حفظ المسودة"}
               </Button>
-            )}
-            <Button
-              type="button"
-              size="touch"
-              variant="ghost"
-              onClick={() => {
-                setSelected(null);
-                setNotice(""); setFormNotice("");
-                setEditorOpen(false);
-              }}
-            >
-              {locale === "en" ? "Close editor" : "إغلاق المحرر"}
-            </Button>
+              {selected && (
+                <Button
+                  type="button"
+                  size="touch"
+                  variant="outline"
+                  data-help="schedules.publish"
+                  data-help-state={publishState}
+                  disabled={busy || scheduleIsClosed(selected.state)}
+                  onClick={() => void publish()}
+                  aria-busy={publishing}
+                >
+                  {publishing ? <PublishingLabel locale={locale} /> : locale === "en" ? "Publish schedule" : "نشر الجدول"}
+                </Button>
+              )}
+              <Button
+                type="button"
+                size="touch"
+                variant="ghost"
+                onClick={() => {
+                  setSelected(null);
+                  setNotice(""); setFormNotice("");
+                  setEditorOpen(false);
+                }}
+              >
+                {locale === "en" ? "Close editor" : "إغلاق المحرر"}
+              </Button>
+            </div>
           </div>
           {slowPublish && <p role="status" className="text-sm">{slowPublishText(locale)}</p>}
         </div>

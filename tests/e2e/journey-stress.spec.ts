@@ -6,6 +6,7 @@ import { expect, test } from "@playwright/test";
 import {
   CARD_PHOTOS, createCafe, evidenceDir, hasHorizontalScroll, isPhoneProject, MOBILE, menuDraft, openOwner, ownerApi, ownerRoute, record, republish, saveCatalog, shot, staffApi, uid, uploadPhoto, WORKER,
 } from "./journey-helpers";
+import { typeNewProduct } from "./add-product";
 import { armRing, counterApi, createLiveCafe, createStaff, deliverToCounter, lockCounterPhone, openCounterPhone, setLoyalty, signInCashier } from "./journey-cashier";
 import { cartBadge, openGuest, openItem, sendGuestOrder, stampText, tab, waitReady } from "./journey-guest";
 import { waitForPushes } from "./journey-push";
@@ -35,16 +36,12 @@ test("S-a 100 products in 12 categories: 20 added in the owner screen, the edito
   await openOwner(page, ownerRoute(cafe, "catalog"));
   const main = page.getByTestId("owner-main");
   await expect(main).toHaveAttribute("data-page", "owner-catalog", { timeout: 30_000 });
-  const form = main.getByRole("form", { name: "Add product" });
   const uiTimes: number[] = [];
   for (let index = 1; index <= 20; index += 1) {
     const started = Date.now();
-    await form.getByLabel("Product code").fill(`UI-STRESS-${String(index).padStart(2, "0")}`);
-    await form.getByLabel("English title").fill(`Owner added ${index}`);
-    await form.getByLabel("Arabic title").fill(`صنف المالك ${index}`);
-    await form.getByLabel("Price (optional)").fill("12.50");
+    const form = await typeNewProduct(page, { en: `Owner added ${index}`, ar: `صنف المالك ${index}`, price: "12.50" });
     const savedResponse = page.waitForResponse((response) => new URL(response.url()).pathname.endsWith("/catalog") && response.request().method() === "PUT");
-    await page.getByRole("button", { name: "Add product" }).click();
+    await form.getByRole("button", { name: "Add and close" }).click();
     expect((await savedResponse).ok(), `owner screen add ${index}`).toBeTruthy();
     await expect(main.getByText(`Owner added ${index}`, { exact: true })).toBeVisible();
     uiTimes.push(Date.now() - started);
@@ -170,16 +167,30 @@ test("S-b 30 orders in under a minute from separate guest devices: every accepte
     const { context, page } = await openCounterPhone(browser, cafe, lock.token, { ring: true, clock: true });
     try {
       await signInCashier(page, staff.cashierName, staff.cashierPin);
-      await expect(page.getByRole("button", { name: "Sign out" })).toBeVisible({ timeout: 15_000 });
+      await expect(page.getByRole("tab", { name: "New 0", exact: true })).toBeVisible({ timeout: 15_000 });
       for (const push of delivered.slice(0, 10)) await deliverToCounter(page, cafe, push.payload);
       await armRing(page);
-      await expect(page.getByTestId("counter-ring-list")).toBeVisible({ timeout: 15_000 });
+      // the ring covers the list: the oldest is open, three lines and how many more; "Later" leaves them all in New
+      await expect(page.getByTestId("ring-order")).toHaveCount(1);
+      await expect(page.getByTestId("ring-line")).toHaveCount(3);
+      await expect(page.getByTestId("ring-more")).toContainText("+6 more orders");
+      await page.waitForTimeout(500);
+      await page.getByTestId("ring-later").click();
+      await expect(page.getByRole("tab", { name: "New 10", exact: true })).toBeVisible({ timeout: 15_000 });
       await expect(page.getByTestId("late-badge")).toHaveCount(0);
       await page.clock.fastForward(5 * 60_000 + 5_000);
       await expect(page.getByTestId("late-badge")).toHaveCount(10, { timeout: 15_000 });
-      await deliverToCounter(page, cafe, delivered[10]!.payload);
-      await expect(page.locator('[data-testid="counter-ring-list"] > li')).toHaveCount(11, { timeout: 10_000 });
-      await expect(page.getByTestId("late-badge")).toHaveCount(10);
+      // it arrives now by the screen's clock, which is five minutes ahead of this machine's
+      await deliverToCounter(page, cafe, delivered[10]!.payload, await page.evaluate(() => Date.now()));
+      // one order is open and the rest are rows
+      await expect(page.getByRole("tab", { name: "New 11", exact: true })).toBeVisible({ timeout: 10_000 });
+      await expect(page.getByTestId("open-order")).toHaveCount(1);
+      await expect(page.getByTestId("order-row")).toHaveCount(10);
+      await expect(page.locator("#orders-panel").getByTestId("late-badge")).toHaveCount(10);
+      // the red screen is up again with the oldest, late, order open
+      await expect(page.getByTestId("ring-order").getByTestId("late-badge")).toHaveCount(1);
+      await page.waitForTimeout(500);
+      await page.getByTestId("ring-later").click(); // the new order rang: back to the list for the picture
       await shot(page, SPEC, "s-b-late-badges-10-of-11");
       record(SPEC, "s-b-late-badges", { orders: 11, late: 10 });
     } finally {
@@ -327,32 +338,29 @@ test("S-e two owner tabs on one catalog: the second save is told the page change
     const mainTwo = two.getByTestId("owner-main");
     await expect(mainOne).toHaveAttribute("data-page", "owner-catalog", { timeout: 30_000 });
     await expect(mainTwo).toHaveAttribute("data-page", "owner-catalog", { timeout: 30_000 });
-    const add = async (page: typeof one, code: string, title: string) => {
-      const form = page.getByTestId("owner-main").getByRole("form", { name: "Add product" });
-      await form.getByLabel("Product code").fill(code);
-      await form.getByLabel("English title").fill(title);
-      await form.getByLabel("Arabic title").fill("صنف");
+    const add = async (page: typeof one, title: string) => {
+      const form = await typeNewProduct(page, { en: title, ar: "صنف" });
       const response = page.waitForResponse((reply) => new URL(reply.url()).pathname.endsWith("/catalog") && reply.request().method() === "PUT");
-      await page.getByRole("button", { name: "Add product" }).click();
+      await form.getByRole("button", { name: "Add and close" }).click();
       return (await response).status();
     };
-    const first = await add(one, "TAB-ONE", "Added in tab one");
+    const first = await add(one, "Added in tab one");
     expect(first).toBeLessThan(300);
-    const second = await add(two, "TAB-TWO", "Added in tab two");
-    // The catalog screen answers a save in a status line (catalog/index.tsx); an alert would do too. Wait for whichever shows:
-    // innerText() on an alert that never comes waits for the whole test timeout.
-    const said = mainTwo.getByRole("alert").or(mainTwo.getByRole("status")).first();
+    const second = await add(two, "Added in tab two");
+    // A refused add says why in its window; one that went through is said in a status line on the list. Wait for whichever
+    // shows: innerText() on a line that never comes waits for the whole test timeout.
+    const said = two.locator('[data-help="catalog.add-product.message"]').or(mainTwo.getByRole("status")).first();
     await expect(said, "the second tab shows what became of its save").toBeVisible();
     const message = (await said.innerText()).trim();
     await shot(two, SPEC, "s-e-01-second-tab-after-save");
-    const catalog = await ownerApi(request, cafe).get<{ products: Array<{ productCode: string }> }>("/catalog");
-    const codes = catalog.json.products.map((product) => product.productCode);
-    record(SPEC, "s-e-two-tabs", { firstStatus: first, secondStatus: second, message, codes });
-    expect(codes, "the first tab's product is never lost").toContain("TAB-ONE");
+    const catalog = await ownerApi(request, cafe).get<{ products: Array<{ title: { en?: string } }> }>("/catalog");
+    const names = catalog.json.products.map((product) => product.title.en);
+    record(SPEC, "s-e-two-tabs", { firstStatus: first, secondStatus: second, message, names });
+    expect(names, "the first tab's product is never lost").toContain("Added in tab one");
     if (second >= 300) {
       expect(second, "a stale save is a conflict, not a server error").toBe(409);
       expect(message.length, "the second tab says what happened").toBeGreaterThan(0);
-    } else expect(codes, "if the stale save went through it kept both products").toContain("TAB-TWO");
+    } else expect(names, "if the stale save went through it kept both products").toContain("Added in tab two");
     await context.close();
 
     // two counter phones answer the same order

@@ -12,7 +12,6 @@ import { publishCatalogArtifact, rollbackCatalogArtifact } from "../domain/catal
 import {
   cancelSchedule, createScheduleJob, listSchedules, publishSchedule, saveScheduleDraft,
 } from "../domain/schedules";
-import { getDailyAnalytics } from "../domain/analytics";
 import { submitWifiLead } from "../domain/owner-features";
 import { createManufacturingBatch, exportManufacturingBatch } from "../domain/manufacturing";
 import { deletePrivateMedia, uploadPrivateMedia } from "../domain/media";
@@ -25,6 +24,7 @@ import ownerRouter, { input, identifier, mediaAssetId, revision, scope } from ".
 import { ownerDiscoveryFenceHeaders } from "./owner-discovery-fences";
 import ownerProfileSettingsRouter from "./owner-profile-settings";
 import ownerShareRouter from "./owner-share";
+import ownerHomeRouter from "./owner-home";
 import ownerLateOrdersRouter from "./owner-late-orders";
 import staffAdminRouter from "./staff-admin";
 import staffTrackingRouter from "./staff-tracking";
@@ -81,6 +81,7 @@ app.use("/owner/discovery", ownerDiscoveryFenceHeaders);
 app.route('/', ownerRouter);
 app.route('/', ownerProfileSettingsRouter);
 app.route('/', ownerShareRouter);
+app.route('/', ownerHomeRouter);
 app.route('/', ownerLateOrdersRouter);
 
 app.post("/api/wifi-forms/:formId/leads", async (context) => {
@@ -355,13 +356,6 @@ app.get(batches + "/:batchId/export.zip", async (context) => {
     "content-disposition": `attachment; filename="${result.batch.batchCode.replace(/[^a-z0-9_-]/gi, "_")}.zip"`,
     "cache-control": "private, no-store",
   } });
-});
-
-app.get(business + "/analytics", async (context) => {
-  const denied = requireCapability(context, "read");
-  if (denied) return denied;
-  const query = z.object({ fromUtcDay: z.string(), throughUtcDay: z.string() }).parse(context.req.query());
-  return context.json({ scope: "business-only-legacy", views: "cloudflare-web-analytics", actions: await getDailyAnalytics(context.env.DB, { ...query, ...scope(context) }) });
 });
 
 app.get("/local/live/c/:token", async (context) => {

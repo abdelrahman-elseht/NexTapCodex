@@ -344,6 +344,10 @@ describe("Phase 2 staff routes", () => {
     expect(first.nextAfter).toBe(first.cards[1]?.serial);
     expect(first.cards.every((card) => card.batchCode === batch.batchCode)).toBe(true);
     expect(JSON.stringify(first)).not.toContain("token");
+    // The staff list shows "<first eight of the batch>-0002" for a long serial, so typing that must find the card.
+    const short = `${batch.batchCode.slice(6, 14)}-0002`;
+    const found = await app.request(`/admin/businesses/staff-biz/cards?search=${short}`, { headers: adminHeaders }, env);
+    expect((await found.json() as { cards: Array<{ serial: string }> }).cards.map((card) => card.serial)).toEqual([`${batch.batchCode}-0002`]);
     const secondPage = await app.request(`/admin/businesses/staff-biz/cards?after=${encodeURIComponent(first.nextAfter ?? "")}&limit=2`, { headers: adminHeaders }, env);
     const second = await secondPage.json() as { cards: Array<{ serial: string }>; nextAfter: string | null };
     expect(second.cards).toHaveLength(1);
@@ -395,6 +399,14 @@ describe("Phase 2 staff routes", () => {
       headers: { ...adminHeaders, "x-local-test-staff": "staff-editor" },
     }, env);
     expect(noRead.status).toBe(200);
+  });
+
+  it("tells a signed-in staff member their own role and rights, and refuses anyone else", async () => {
+    const as = (subject: string) => app.request("/admin/me", { headers: { ...adminHeaders, "x-local-test-staff": subject } }, env);
+    expect(await (await as("staff-editor")).json()).toEqual({ role: "editor", capabilities: ["read", "edit", "media"], addressRequests: false });
+    await env.DB.prepare("INSERT INTO staff_slug_capabilities(subject,granted_by,granted_at) VALUES ('staff-admin','staff-admin','2026-12-01T00:00:00Z')").run();
+    expect(await (await as("staff-admin")).json()).toMatchObject({ role: "administrator", addressRequests: true });
+    expect((await as("nobody")).status).toBeGreaterThanOrEqual(401);
   });
 
   it("restricts staff access administration and atomically fences audited role changes", async () => {

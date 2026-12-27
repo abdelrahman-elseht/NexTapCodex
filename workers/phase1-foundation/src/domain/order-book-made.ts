@@ -56,6 +56,24 @@ export async function marks(sql: OrderSql, pageId: string, sinceMs: number): Pro
     cancelled: rows.filter((row) => Number(row.off) === 1).map((row) => row.id) };
 }
 
+/** What a staff order card shows of an order it opens, the same facts its buttons and the late-minutes read already tell that
+ * phone: `by`, who confirmed it (as Confirm's "already" answer names them); `stamped`, its stamp was given. */
+export type StaffView = { state: "waiting" | "confirmed" | "ignored" | "cancelled"; by?: string; cancelledBy?: "guest" | "staff";
+  stamped?: true; ready?: true; received?: true };
+
+export async function staffView(sql: OrderSql, pageId: string, orderId: string): Promise<StaffView | null> {
+  const row = (await sql.all<{ state: string; off: number; staff: number | null; by: string | null; ready: number | null; got: number | null; stamped: string | null }>(
+    `SELECT state,guest_cancelled AS off,staff_cancelled_at AS staff,closed_by AS "by",ready_at AS ready,guest_got_at AS got,claim_stamped_at AS stamped
+    FROM order_book WHERE id=? AND page_id=? AND state<>'blocked'`, orderId, pageId))[0];
+  if (!row) return null;
+  if (row.state === "ignored") return { state: "ignored" };
+  if (row.state !== "done") return { state: "waiting" };
+  if (Number(row.off) === 1) return { state: "cancelled", cancelledBy: "guest" };
+  if (row.staff) return { state: "cancelled", cancelledBy: "staff" };
+  return { state: "confirmed", by: row.by ?? "", ...(row.stamped ? { stamped: true as const } : {}), ...(row.ready ? { ready: true as const } : {}),
+    ...(row.got ? { received: true as const } : {}) };
+}
+
 /** Keeps the guest's subscription on its order until it is ready. From the phone that sent the order (its device key); an order a
  * waiter scanned in from whoever holds its id, as for `received`. */
 export async function savePush(sql: OrderSql, pageId: string, orderId: string, device: string, push: string): Promise<boolean> {

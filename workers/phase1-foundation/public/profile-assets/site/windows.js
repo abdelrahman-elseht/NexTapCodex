@@ -1,5 +1,5 @@
 /* Payment and Wi-Fi windows (the same morphing dialog as the item window).
-   Vodafone Cash builds the USSD code from the amount. Wi-Fi asks for the details the business chooses (page.wifi.fields),
+   A mobile wallet (Vodafone Cash, Orange Cash) builds its USSD code from the amount. Wi-Fi asks for the details the business chooses (page.wifi.fields),
    posts them to the Wi-Fi lead endpoint, then flips to the QR code and the network details.
    Each window is removed when the page has no data for it, so the scripts never look up missing sections. */
 (() => {
@@ -38,32 +38,27 @@
   const dataBlock = document.getElementById("nextap-site-data");
   const page = (dataBlock && (globalThis.__nextapSiteData ??= JSON.parse(dataBlock.textContent)).page) || {};   // parsed once per page
 
-  // ---------- Vodafone Cash ----------
-  const vfDlg = document.getElementById("vf-sheet");
-  const VF_NUMBER = page.vodafoneCash || "";
-  if (!VF_NUMBER) {
-    if (vfDlg) vfDlg.remove();
-  } else {
-    const vfAmount = document.getElementById("vf-amount");
-    const vfCode = document.getElementById("vf-code");
-    const vfDial = document.getElementById("vf-dial");
-    const vfCopy = document.getElementById("vf-copy");
+  const latinDigits = (v) => v.replace(/[\u0660-\u0669\u06f0-\u06f9]/g, (d) => String(d.charCodeAt(0) & 15));
 
-    const vfUpdate = () => {
-      const digits = vfAmount.value.replace(/\D/g, "").slice(0, 5);
-      vfAmount.value = digits;
-      const amount = parseInt(digits, 10);
-      const ok = amount >= 1;
-      vfCode.textContent = ok ? `*9*7*${VF_NUMBER}*${amount}#` : `*9*7*${VF_NUMBER}*…#`;
-      vfCode.classList.toggle("is-empty", !ok);
-      vfDial.disabled = !ok;
-      vfCopy.disabled = !ok;
+  // ---------- Wallets ----------
+  // One window per wallet, its dial code up to the amount in data-ussd (site-wallet-window.ts).
+  document.querySelectorAll("[data-ussd]").forEach((dlg) => {
+    const [amount, code, dial, copy] = dlg.querySelectorAll("input,.pay-code,.pay-btn");
+    const update = () => {
+      const digits = latinDigits(amount.value).replace(/\D/g, "").slice(0, 5);
+      amount.value = digits;
+      const ok = digits > 0;
+      code.textContent = dlg.dataset.ussd + (ok ? +digits : "…") + "#";
+      code.classList.toggle("is-empty", !ok);
+      dial.disabled = copy.disabled = !ok;
     };
-    vfAmount.addEventListener("input", vfUpdate);
-    vfDial.addEventListener("click", () => { window.location.href = "tel:" + encodeURIComponent(vfCode.textContent); });
-    vfCopy.addEventListener("click", () => copyText(vfCode.textContent, vfCopy));
-    vfUpdate();
-  }
+    amount.oninput = update;
+    dial.onclick = () => { location.href = "tel:" + encodeURIComponent(code.textContent); };
+    copy.onclick = () => copyText(code.textContent, copy);
+    update();
+  });
+  // A payment with an account and no link is copied by a tap.
+  document.querySelectorAll("[data-copy]").forEach((tile) => { tile.onclick = () => copyText(tile.dataset.copy, tile.lastChild); });
 
   // ---------- Wi-Fi ----------
   const wifiDlg = document.getElementById("wifi-sheet");
@@ -77,7 +72,6 @@
   // a phone is 11 digits starting with 01 (Arabic-Indic digits, spaces and +20 are accepted and tidied), an email has a name,
   // an @ and a domain, an Instagram field takes an instagram.com link or @username and sends the link. The server checks the same.
   const isInstagramField = (f) => /insta/i.test(f.name + " " + f.label);
-  const latinDigits = (v) => v.replace(/[\u0660-\u0669\u06f0-\u06f9]/g, (d) => String(d.charCodeAt(0) & 15));
   const tidyPhone = (v) => {
     const d = latinDigits(v).replace(/[\s().-]/g, "").replace(/^(?:\+|00)20(?=1)/, "0");
     return /^01\d{9}$/.test(d) ? d : null;

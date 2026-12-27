@@ -5,7 +5,6 @@ import { getPlatformProxy } from "wrangler";
 import type { PlatformProxy } from "wrangler";
 import type { D1Database } from "@cloudflare/workers-types";
 import { getCatalog, getPublishedCatalog, publishCatalog, saveCatalog, saveCatalogCustomField, saveCatalogOptionGroup, type CatalogProductInput } from "../../workers/phase1-foundation/src/domain/catalog";
-import { getDailyAnalytics, recordProfileAction } from "../../workers/phase1-foundation/src/domain/analytics";
 import { configureBranchCatalog } from "../../workers/phase1-foundation/src/domain/branch-catalogs";
 import { claimDueScheduleWork, finishScheduleTransition, publishSchedule, saveScheduleDraft } from "../../workers/phase1-foundation/src/domain/schedules";
 
@@ -80,13 +79,6 @@ describe("phase 1 domain services against the real local D1 binding", () => {
     await saveCatalog(db, { businessId: "b1", pageId: "pg1", expectedRevision: 2, updatedAt: "2026-06-02",
       products: [catalogProduct("private-edit", "Private edit")] });
     expect(await getPublishedCatalog(db, { businessId: "b1", pageId: "pg1" })).toEqual(publicSnapshot);
-  });
-
-  it("records and reports only the canonical business-level daily action aggregate", async () => {
-    await recordProfileAction(db, { businessId: "b1", action: "whatsapp", occurredAt: "2026-05-01T23:30:00-02:00" });
-    await recordProfileAction(db, { businessId: "b1", action: "whatsapp", occurredAt: "2026-05-02T02:30:00Z" });
-    expect(await getDailyAnalytics(db, { businessId: "b1", fromUtcDay: "2026-05-02", throughUtcDay: "2026-05-02" }))
-      .toEqual([{ utcDay: "2026-05-02", whatsapp: 2, phone: 0, directions: 0 }]);
   });
 
   it("publishes revision-fenced schedule work and claims each due transition once", async () => {

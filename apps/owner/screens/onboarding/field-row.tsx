@@ -16,16 +16,17 @@ type Props = {
   /** Show the ok tag only for text the AI filled; a value the owner typed needs no tag. */
   fromPhotos?: boolean; placeholder?: string; confirmLabel: string; index?: number | undefined; inputMode?: "tel" | "text";
   onChange: (value: string) => void; onConfirm: () => void;
+  /** The status as plain coloured words, not a pill (the page step's screens). */ plainTag?: boolean;
 };
 
-export function FieldRow({ id, label, value, status, tags, fromPhotos = false, placeholder, confirmLabel, index, inputMode = "text", onChange, onConfirm }: Props) {
+export function FieldRow({ id, label, value, status, tags, fromPhotos = false, placeholder, confirmLabel, index, inputMode = "text", onChange, onConfirm, plainTag = false }: Props) {
   const look = LOOK[status];
   const tag = status === "ok" ? (fromPhotos ? tags.ok : "") : tags[status];
   return (
     <div className={`grid gap-1.5 ${index !== undefined ? "ob-fill" : ""}`} style={index !== undefined ? ({ "--ob-i": index } as React.CSSProperties) : undefined} data-field-status={status}>
       <div className="flex min-h-6 items-center justify-between gap-2">
         <label htmlFor={id} className="text-sm font-semibold">{label}</label>
-        {tag && <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${look.tag}`}>{tag}</span>}
+        {tag && <span className={plainTag ? `text-xs font-semibold ${status === "unsure" ? "text-red-800" : status === "empty" ? "text-amber-800" : "text-muted-foreground"}` : `rounded-full px-2 py-0.5 text-xs font-semibold ${look.tag}`}>{tag}</span>}
       </div>
       <div className="flex gap-2">
         <Input id={id} dir="auto" inputMode={inputMode} value={value} placeholder={placeholder} aria-invalid={status === "unsure"}

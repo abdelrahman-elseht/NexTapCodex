@@ -1,0 +1,23 @@
+import { writeFileSync } from "node:fs";
+import { renderSitePage } from "../NexTapCodex/workers/phase1-foundation/src/profile-ui/site/render-site-page";
+import { base } from "./model";
+
+const t = (en: string, ar: string) => ({ en, ar });
+const catalog: any = {
+  pageId: "p", revision: 1,
+  categories: [{ id: "coffee", title: t("Coffee", "قهوة"), position: 0, imageAssetId: "flat-white-card" }, { id: "bakery", title: t("Bakery", "مخبوزات"), position: 1, imageAssetId: "croissant-card" }],
+  products: [["flat", "Flat white", "فلات وايت", 95, "flat-white-card"], ["capp", "Cappuccino", "كابتشينو", 90, "latte-art-card"], ["croissant", "Butter croissant", "كرواسون بالزبدة", 52, "croissant-card"]].map(([id, en, ar, price, img], position) => ({
+    id, productCode: id, title: { en, ar }, options: [], position, statusLabels: {}, imageAssetId: img, categoryIds: [id === "croissant" ? "bakery" : "coffee"], priceMinor: (price as number) * 100,
+  })),
+};
+const charges = { onsite: { taxPercent: 14 }, delivery: { taxPercent: 14, deliveryFeeMinor: 2000 }, pickup: { taxPercent: 14 } };
+const cases: Record<string, any> = {
+  bill: { orderCharges: charges },
+  offer: { orderCharges: charges, orderDeals: [{ id: "d2", kind: "buy_get", on: true, buy: 2, get: 1, categoryIds: ["coffee"] }, { id: "d1", kind: "order_off", on: true, pct: 10, minSubtotalMinor: 20000 }] },
+  ten: { orderCharges: charges, orderDeals: [{ id: "d1", kind: "order_off", on: true, pct: 10, minSubtotalMinor: 20000 }] },
+  stamp: { orderCharges: charges, loyalty: { line: t("Collect 8 stamps, get a free coffee", "اجمع 8 أختام واحصل على قهوة مجانية") } },
+};
+// the bill picture is a delivery order: that page offers delivery only
+const only = (name: string, html: string) => (name === "bill" ? html.replace(/\{"id":"dine_in","label":\{[^}]*\}\},/, "").replace(/,\{"id":"pickup","label":\{[^}]*\}\}/, "") : html);
+for (const [name, extra] of Object.entries(cases)) for (const ar of [false, true])
+  writeFileSync(`www/cart-${name}-${ar ? "ar" : "en"}.html`, only(name, renderSitePage({ ...base(ar), ...extra }, { siteTemplateId: "classic", catalog, publicPageSlug: "dar-el-bon" })));

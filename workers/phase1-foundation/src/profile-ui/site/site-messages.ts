@@ -23,11 +23,14 @@ export const SITE_MESSAGE_DEFAULTS: Readonly<Record<SiteCopyLanguage, Readonly<R
   },
 };
 
-/** Every message part for the page: the owner's text where it is set and not blank, else the language's default. */
+/** Every message part for the page: the owner's text where it is set and not blank, else the language's default. The pickup
+ *  time label leaves with the language's comma: cart-order.js writes the time right after it. */
 export function siteMessages(language: SiteCopyLanguage, owner: VisitorMessages | undefined): Record<VisitorMessageKey, string> {
   const defaults = SITE_MESSAGE_DEFAULTS[language];
-  return Object.fromEntries(VISITOR_MESSAGE_KEYS.map((key) => {
+  const messages = Object.fromEntries(VISITOR_MESSAGE_KEYS.map((key) => {
     const text = owner?.[key]?.trim();
     return [key, text ? text : defaults[key]];
   })) as Record<VisitorMessageKey, string>;
+  messages.pickupLabel = `${messages.pickupLabel.replace(/[,،]$/, "")}${language === "ar" ? "،" : ","}`;
+  return messages;
 }

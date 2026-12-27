@@ -5,6 +5,7 @@ import { Star } from "lucide-react";
 import { Textarea } from "@/apps/shared/components/ui/textarea";
 import { cn } from "@/apps/shared/utils";
 import { pick, type Locale } from "../copy";
+import { arCount } from "@/apps/shared/plural";
 
 export function Switch({ checked, onCheckedChange, label }: { checked: boolean; onCheckedChange: (next: boolean) => void; label: string }) {
   return (
@@ -115,7 +116,7 @@ export function StarPicker({ value, onChange, locale }: { value: number; onChang
             type="button"
             role="radio"
             aria-checked={stars === value}
-            aria-label={pick(locale, `${stars} star${stars === 1 ? "" : "s"}`, `${stars} نجوم`)}
+            aria-label={pick(locale, `${stars} star${stars === 1 ? "" : "s"}`, arCount(stars, ["نجمة واحدة", "نجمتان", "نجوم", "نجمة"]))}
             onClick={() => onChange(stars)}
             className="flex size-11 items-center justify-center rounded-lg outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
           >

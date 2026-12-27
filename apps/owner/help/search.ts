@@ -12,6 +12,8 @@ export function words(text: string): string[] {
     .replace(/[٠-٩۰-۹]/g, (digit) => String(digit.charCodeAt(0) % 16))
     .replace(/[’']/g, "")
     .split(/[^a-z0-9ء-ي]+/)
+    // "Why" as people say it, so it finds the questions, which ask it the formal way.
+    .map((word) => (/^و?(?:ليه|ليش)$/.test(word) ? "لماذا" : word))
     // "ال" with "و", "ب" or "ل" before it; after "ل" the alef is not written ("للطلب").
     .map((word) => word.replace(/^(?:(?:و|ب|ل)?ال|و?لل)(?=.{2})/, ""))
     .filter(Boolean);

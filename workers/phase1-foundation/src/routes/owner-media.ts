@@ -1,9 +1,10 @@
-// Owns the owner's private photo routes for one page: list assets, upload (multipart photo + companion + share + preview, or raw bytes; several photos at once
+// Owns the owner's private photo routes for one page: list assets (or with `?counted`, the ones the plan's limit counts), upload (multipart photo + companion + share + preview, or raw bytes; several photos at once
 // at `/media/batch`) and delete.
 // Excludes storage rules and slot limits (domain/media.ts, domain/media-slots.ts), authorization helpers (owner-route-helpers.ts) and
 // the draft/preview media read (owner.ts). Mounted from owner.ts under its /owner/businesses/:businessId auth middleware.
 import { Hono, type Context } from "hono";
 import type { AppVariables, Env } from "../env";
+import { countedPagePhotos } from "../domain/counted-photos";
 import { DomainError } from "../domain/errors";
 import { deletePrivateMedia, ON_LIVE_PAGE_SQL, uploadOwnerPhoto, uploadPrivateMedia } from "../domain/media";
 import { OWNER_PHOTO_MAX_BYTES, SHARE_IMAGE_MAX_BYTES } from "../domain/media-slots";
@@ -16,9 +17,17 @@ const router = new Hono<App>();
 router.get(owner + "/media", async (context) => {
   const denied = await authorizeOwnerRoute(context, "page:read");
   if (denied) return denied;
+  // `?counted` (Plan & usage, over the photo limit) answers only the photos the limit counts, with where each is used.
+  if (context.req.query("counted") !== undefined) {
+    return context.json({ photos: await countedPagePhotos(context.env.DB, context.req.param("businessId") ?? "", context.req.param("pageId") ?? "") });
+  }
   const rows = await context.env.DB.prepare(`SELECT m.id,m.content_type AS contentType,m.byte_length AS byteLength,m.sha256,
     (SELECT rendition_asset_id FROM media_asset_renditions WHERE media_asset_id=m.id) AS companionAssetId,
     m.width,m.height,m.created_at AS createdAt,(SELECT COUNT(*) FROM page_media_references r WHERE r.media_asset_id=m.id)+(SELECT COUNT(*) FROM business_brand_settings b WHERE b.business_id=m.business_id AND (b.logo_media_asset_id=m.id OR b.cover_media_asset_id=m.id)) AS referencesCount,
+    COALESCE((SELECT p.title_json FROM page_media_references r CROSS JOIN catalog_products p ON p.id=substr(r.reference_key,9) AND p.page_id=r.page_id
+        WHERE r.page_id=m.page_id AND r.media_asset_id=m.id AND r.reference_key LIKE 'catalog:%' ORDER BY p.position LIMIT 1),
+      (SELECT c.title_json FROM page_media_references r CROSS JOIN catalog_categories c ON c.id=substr(r.reference_key,18) AND c.page_id=r.page_id
+        WHERE r.page_id=m.page_id AND r.media_asset_id=m.id AND r.reference_key LIKE 'catalog:category:%' ORDER BY c.position LIMIT 1)) AS itemTitle,
     ${ON_LIVE_PAGE_SQL} AS onLivePage
     FROM media_assets m WHERE m.business_id=? AND m.page_id=? AND m.privacy='private' AND m.deleted_at IS NULL
       AND NOT EXISTS (SELECT 1 FROM media_asset_renditions r WHERE r.rendition_asset_id=m.id)

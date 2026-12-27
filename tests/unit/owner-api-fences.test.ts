@@ -64,3 +64,21 @@ describe("first page request waits for discovery (Dec 15 test run: GET draft 403
     expect(calls[1]?.headers.get("x-owner-service-revision")).toBe("3");
   });
 });
+
+describe("a team member's page fence", () => {
+  it("is learned per page from discovery and sent with that page's requests", async () => {
+    const calls: Headers[] = [];
+    vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = new URL(typeof input === "string" ? input : input instanceof URL ? input.href : input.url);
+      if (url.pathname === "/owner/discovery") return Response.json({ data: { businesses: [
+        { businessId: "cafe", fences: { grantRevision: 4, serviceRevision: 1, pageGrantRevisions: { main: 3, branch: 1 } } }] } });
+      calls.push(new Headers(init?.headers));
+      return Response.json({ data: {} });
+    });
+    const { ownerRequest } = await import("@/apps/owner/api");
+    await ownerRequest("/owner/discovery");
+    await ownerRequest("/owner/businesses/cafe/pages/main/draft");
+    await ownerRequest("/owner/businesses/cafe/pages/branch/draft");
+    expect(calls.map((headers) => headers.get("x-owner-page-grant-revision"))).toEqual(["3", "1"]);
+  });
+});

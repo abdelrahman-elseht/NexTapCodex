@@ -2,11 +2,11 @@
 // going back, pausing, failure, a missing item with its offered lesson, stop and resume. Events in, state out.
 import { describe, expect, it } from "vitest";
 import { changePrice } from "@/apps/owner/help/topics/menu";
-import { initialState, reduce, view, type Event, type State, type Topics, type World } from "@/apps/owner/help/tour/engine";
+import { initialState, reduce, view, WRONG_BOX, type Event, type State, type Topics, type World } from "@/apps/owner/help/tour/engine";
 import type { Step, Topic } from "@/apps/owner/help/types";
 
 const words = (en: string) => ({ en, ar: en });
-const step = (patch: Partial<Step> & Pick<Step, "kind" | "anchor">): Step => ({ title: words("t"), short: words("s"), say: words("say"), ...patch });
+const step = (patch: Omit<Partial<Step>, "kind" | "anchor"> & Pick<Step, "kind" | "anchor">): Step => ({ title: words("t"), short: words("s"), say: words("say"), ...patch });
 const addProduct: Topic = { id: "add-product", title: words("Add"), steps: [step({ kind: "tap", anchor: "catalog.list", on: "catalog.product.open" })] };
 const risky: Topic = { id: "delete", title: words("Delete"), steps: [step({ kind: "tap", anchor: "catalog.product.save", risky: { title: words("Delete {item}?"), lose: words("lost"), keep: words("keep") } })] };
 const tour: Topic = { id: "tour-catalog", tour: true, title: words("Tour"), steps: [step({ kind: "read", anchor: "catalog.publish" }), step({ kind: "read", anchor: "catalog.list" })] };
@@ -16,7 +16,9 @@ const run = (state: State, ...events: Event[]) => events.reduce((current, event)
 const world = (screen: string, present: string[] = [], states: Record<string, string> = {}, item: string | null = null): Event =>
   ({ type: "world", world: { screen, present, states, item } satisfies World });
 const home = world("overview", ["nav.menu"]);
-const list = world("catalog", ["catalog.list", "catalog.publish"]);
+const list = world("catalog", ["catalog.list", "catalog.publish", "catalog.product.price"]);
+// The list with no price box in sight, as on a product's own page or while the list loads again.
+const bare = world("catalog", ["catalog.list", "catalog.publish"]);
 const open = (states: Record<string, string> = {}, item = "p1") =>
   world("catalog", ["catalog.list", "catalog.publish", "catalog.product.price", "catalog.product.save"], states, item);
 const fill: Event = { type: "fill", anchor: "catalog.product.price", value: "5" };
@@ -25,9 +27,9 @@ const atSave = () => run(started(), list, open(), fill);
 const atPublish = () => run(atSave(), open({ "catalog.product.save": "saving" }), open({ "catalog.product.save": "saved" }));
 
 describe("change a price", () => {
-  it("lights the menu button while the menu is closed, then Products, and moves on when the list appears", () => {
+  it("lights the menu (More on a phone) while Products is not on screen, then Products, and moves on when the list appears", () => {
     let state = started();
-    expect(view(state, topics)).toMatchObject({ anchor: "nav.menu", say: { en: "Tap the menu button." } });
+    expect(view(state, topics)).toMatchObject({ anchor: "nav.menu", say: { en: "Tap More." } });
     state = run(state, world("overview", ["nav.menu", "nav.catalog"]));
     expect(view(state, topics)).toMatchObject({ anchor: "nav.catalog", say: { en: "Tap Products." } });
     state = run(state, world("catalog", []));
@@ -37,30 +39,30 @@ describe("change a price", () => {
 
   it("skips the menu steps when the owner is already on Products", () => {
     expect(started(list)).toMatchObject({ status: "running", step: 1 });
-    expect(started(open())).toMatchObject({ status: "running", step: 2 });
+    expect(started(open())).toMatchObject({ status: "running", step: 1 });
   });
 
-  it("keeps the typed value for the later words, and returns to Open a product when it is closed", () => {
+  it("keeps the typed value for the later words, and returns to the price box when it is out of sight", () => {
     const save = atSave();
-    expect(save).toMatchObject({ step: 3, value: "5" });
-    expect(run(save, list).step).toBe(1);
+    expect(save).toMatchObject({ step: 2, value: "5" });
+    expect(run(save, bare).step).toBe(2);
     // the same product again: the typed price is still in it
-    expect(run(save, list, open()).step).toBe(3);
-    // another product: its price has not been typed
-    expect(run(save, list, open({}, "p2")).step).toBe(2);
+    expect(run(save, bare, open()).step).toBe(2);
+    // one Save covers every price on the list, so another product's row changes nothing
+    expect(run(save, bare, open({}, "p2")).step).toBe(2);
   });
 
   it("counts a save only when the button changes to saved, and shows the wait meanwhile", () => {
     const stale = run(started(open({ "catalog.product.save": "saved" })), fill);
-    expect(stale.step).toBe(3);
+    expect(stale.step).toBe(2);
     const busy = run(stale, open({ "catalog.product.save": "saving" }));
     expect(view(busy, topics)).toMatchObject({ busy: true, say: { en: "Wait a moment." } });
-    expect(run(busy, open({ "catalog.product.save": "saved" }))).toMatchObject({ step: 4, checkpoint: 4, outcome: "saved" });
+    expect(run(busy, open({ "catalog.product.save": "saved" }))).toMatchObject({ step: 3, checkpoint: 3, outcome: "saved" });
   });
 
   it("keeps the step on failure and says it instead of the instruction", () => {
     const failed = run(atSave(), open({ "catalog.product.save": "saving" }), open({ "catalog.product.save": "failed" }));
-    expect(failed).toMatchObject({ status: "running", step: 3, checkpoint: 0 });
+    expect(failed).toMatchObject({ status: "running", step: 2, checkpoint: 0 });
     expect(view(failed, topics)).toMatchObject({ failed: true, say: { en: "Not saved. Read why, then try again." } });
   });
 
@@ -83,19 +85,19 @@ describe("change a price", () => {
 describe("left midway", () => {
   it("pauses when the owner leaves the screen, and the unsaved price is typed again", () => {
     const paused = run(atSave(), home);
-    expect(paused).toMatchObject({ status: "paused", step: 3, filled: null });
+    expect(paused).toMatchObject({ status: "paused", step: 2, filled: null });
     const back = run(paused, { type: "continue" });
     expect(back).toMatchObject({ status: "running", step: 0 });
-    expect(run(back, list, open()).step).toBe(2);
+    expect(run(back, list, open()).step).toBe(1);
   });
 
   it("returns to publishing after a reload when the price was already saved", () => {
-    const restored = run(initialState, { type: "restore", topicId: "change-price", step: 4, checkpoint: 4 }, home);
-    expect(restored).toMatchObject({ status: "paused", step: 4 });
+    const restored = run(initialState, { type: "restore", topicId: "change-price", step: 3, checkpoint: 3 }, home);
+    expect(restored).toMatchObject({ status: "paused", step: 3 });
     const back = run(restored, { type: "continue" });
     expect(back.step).toBe(0);
-    expect(run(back, list).step).toBe(4);
-    expect(view(run(back, list), topics)?.note).toEqual(changePrice.steps[4]!.noteNoValue);
+    expect(run(back, list).step).toBe(3);
+    expect(view(run(back, list), topics)?.note).toEqual(changePrice.steps[3]!.noteNoValue);
   });
 
   it("ignores a saved place that no longer exists", () => {
@@ -188,7 +190,7 @@ describe("publish now, or not yet", () => {
   it("asks at the publish step, only after a save and only while nothing is going on", () => {
     expect(offered(atSave())).toBe(false);
     expect(offered(atPublish())).toBe(true);
-    expect(view(atPublish(), topics)!.say.en).toBe("Publish now? Tap Publish products.");
+    expect(view(atPublish(), topics)!.say.en).toBe("Publish now? Tap Publish changes.");
     for (const state of ["publishing", "failed"]) {
       const busy = run(atPublish(), open({ "catalog.publish": "publishing" }), ...(state === "failed" ? [open({ "catalog.publish": "failed" })] : []));
       expect(offered(busy), state).toBe(false);
@@ -198,14 +200,14 @@ describe("publish now, or not yet", () => {
 
   it("ends the lesson without publishing, on the publish step, with nothing left to continue", () => {
     const done = run(atPublish(), later);
-    expect(done).toMatchObject({ status: "done", outcome: "later", step: 4 });
-    expect(run(done, list, open({ "catalog.publish": "published" }))).toMatchObject({ status: "done", outcome: "later", step: 4 });
+    expect(done).toMatchObject({ status: "done", outcome: "later", step: 3 });
+    expect(run(done, list, open({ "catalog.publish": "published" }))).toMatchObject({ status: "done", outcome: "later", step: 3 });
     expect(run(done, { type: "continue" })).toBe(done);
     expect(run(done, { type: "finish" })).toMatchObject({ status: "idle", topicId: null });
   });
 
   it("is still offered after a reload, because the save came before it", () => {
-    const back = run(initialState, open(), { type: "restore", topicId: "change-price", step: 4, checkpoint: 4 }, { type: "continue" });
+    const back = run(initialState, open(), { type: "restore", topicId: "change-price", step: 3, checkpoint: 3 }, { type: "continue" });
     expect(run(back, later)).toMatchObject({ status: "done", outcome: "later" });
   });
 
@@ -233,3 +235,77 @@ describe("a window that is filled in, then saved", () => {
     expect(send(ready, { type: "next" }).step).toBe(1);
   });
 });
+
+describe("a tap that waits for something (Step.until)", () => {
+  const dates: Topics = { dates: { id: "dates", title: words("Dates"), steps: [
+    step({ kind: "tap", anchor: "schedules.times", until: "schedules.starts-set", next: words("Set Ends too.") }),
+    step({ kind: "read", anchor: "schedules.form" }),
+  ] } };
+  const send = (state: State, event: Event) => reduce(state, event, dates);
+  const times = (...present: string[]) => world("schedules", ["schedules.times", "schedules.form", ...present]);
+
+  it("keeps its own words, with no Next, until the date is chosen", () => {
+    const tapped = [times(), { type: "open", topicId: "dates" } as Event, { type: "start" } as Event, { type: "tap", anchor: "schedules.times" } as Event].reduce(send, initialState);
+    expect(view(tapped, dates)).toMatchObject({ next: false, say: { en: "say" } });
+    expect(send(tapped, { type: "next" }).step).toBe(0);
+    const chosen = send(tapped, times("schedules.starts-set"));
+    expect(view(chosen, dates)).toMatchObject({ next: true, say: { en: "Set Ends too." } });
+    expect(send(chosen, { type: "next" }).step).toBe(1);
+  });
+});
+
+describe("a save stopped by a box the page marks wrong (K-2)", () => {
+  const set: Topic = { id: "set", title: words("Set"), steps: [
+    step({ kind: "tap", anchor: "catalog.add-product.price", screen: "catalog", next: words("next") }),
+    step({ kind: "done", anchor: "catalog.add-product.save", screen: "catalog", say: words("Tap Add and close."), failed: words("Read why.") }),
+  ] };
+  const only: Topics = { set };
+  const page = (save: string, wrong = false) => ({ type: "world", world: { screen: "catalog", item: null, present: ["catalog.add-product.price", "catalog.add-product.save"],
+    states: { "catalog.add-product.save": save }, ...(wrong ? { wrong: { number: true }, labels: { "catalog.add-product.save": "Add and close" } } : {}) } satisfies World }) as Event;
+  const go = (state: State, ...events: Event[]) => events.reduce((current, event) => reduce(current, event, only), state);
+  const begun = () => go(initialState, page("idle"), { type: "open", topicId: "set" }, { type: "start" });
+
+  it("goes from any step to the save, lights the box and names the button", () => {
+    const state = go(begun(), page("failed", true));
+    expect(state.step).toBe(1);
+    expect(view(state, only)).toMatchObject({ anchor: WRONG_BOX, failed: true, wrong: true,
+      say: { en: "Not saved. Fix this number, then press Add and close.", ar: "لم يتم الحفظ. صحّح هذا الرقم، ثم اضغط «Add and close»." },
+      short: { en: "Fix the number", ar: "صحّح الرقم" } });
+  });
+
+  it("asks for the save again once the box is fixed, and ends when it saves", () => {
+    const fixed = go(begun(), page("failed", true), page("failed"));
+    expect(view(fixed, only)).toMatchObject({ anchor: "catalog.add-product.save", failed: false, say: { en: "Tap Add and close." } });
+    expect(go(fixed, page("saving"), page("saved"))).toMatchObject({ status: "done", outcome: "saved" });
+  });
+
+  it("keeps the reason on the save button when no box is marked, also after a box was fixed", () => {
+    expect(view(go(begun(), { type: "tap", anchor: "catalog.add-product.price" }, { type: "next" }, page("saving"), page("failed")), only))
+      .toMatchObject({ anchor: "catalog.add-product.save", failed: true, say: { en: "Read why." } });
+    const again = go(begun(), page("failed", true), page("failed"), page("saving"), page("failed"));
+    expect(view(again, only)).toMatchObject({ anchor: "catalog.add-product.save", failed: true, say: { en: "Read why." } });
+  });
+});
+
+describe("a publish step", () => {
+  const nothing = { when: "catalog.empty", offer: "", title: words("Nothing new"), body: words("b"), action: words("Done") } as const;
+  const lesson: Topics = { live: { id: "live", title: words("t"), steps: [
+    step({ kind: "see", anchor: "catalog.list", appears: "catalog.publish" }),
+    step({ kind: "done", anchor: "catalog.publish", lack: nothing, later: words("later"), ask: { anchor: "catalog.category", say: words("read first") } }),
+  ] } };
+  const begin = (present: string[]) => [world("catalog", present), { type: "open", topicId: "live" } as Event, { type: "start" } as Event]
+    .reduce((current, event) => reduce(current, event, lesson), initialState);
+
+  it("ends on its sheet when there is nothing to publish, only once the lesson has reached it", () => {
+    expect(begin(["catalog.empty"])).toMatchObject({ status: "running", step: 0 });
+    expect(begin(["catalog.publish", "catalog.empty"])).toMatchObject({ status: "missing", lack: { title: { en: "Nothing new" } } });
+  });
+
+  it("lights the app's own question while it is up, and offers no \"Not yet\" beside it", () => {
+    const state = { ...begin(["catalog.publish"]), checkpoint: 1 };
+    expect(view(state, lesson)).toMatchObject({ anchor: "catalog.publish", say: { en: "say" }, later: true });
+    const asked = reduce(state, world("catalog", ["catalog.publish", "catalog.category"]), lesson);
+    expect(view(asked, lesson)).toMatchObject({ anchor: "catalog.category", say: { en: "read first" }, later: false });
+  });
+});
+

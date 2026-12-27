@@ -27,7 +27,7 @@ const weekdayOfRow = (index: number) => (index + 1) % 7;
 
 /** The café's time zone: the one saved with the hours, else this device's, else Cairo. */
 export function timezoneOf(model: ProfileModel): string {
-  const saved = model.openingWeek?.timezone;
+  const saved = model.openingWeek?.timezone || model.cafeTimeZone;
   if (saved) return saved;
   try {
     return Intl.DateTimeFormat().resolvedOptions().timeZone || DEFAULT_TIMEZONE;

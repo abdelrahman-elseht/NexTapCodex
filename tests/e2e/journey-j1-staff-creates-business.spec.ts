@@ -43,6 +43,7 @@ async function fillSetupForm(page: Page, values: { name: string; slug: string; t
   await page.locator("#new-business-type").selectOption(values.type);
   await page.locator("#new-main-page-title").fill(values.title);
   await page.locator("#new-main-page-slug").fill(values.slug);
+  await page.locator("#new-business summary").click();
   await page.locator("#new-business-timezone").fill("Africa/Cairo");
   await page.locator("#new-owner-email").fill(values.email);
 }
@@ -69,6 +70,7 @@ test("J1 staff creates a business in English, sets its plan, sends the invitatio
   expect(seen.pageBodies[0]).toMatchObject({ slug, language: "en", templateId: "profile-default", businessTypePresetId: "restaurant" });
 
   // Suspected bug: the new café does not show in the directory list until a reload. Measured, not assumed.
+  await page.getByLabel("Back to businesses").click();
   const link = page.getByRole("link", { name: new RegExp(name) });
   const appeared = await link.waitFor({ state: "visible", timeout: 8_000 }).then(() => true, () => false);
   await shot(page, SPEC, "03-directory-without-reload");
@@ -109,6 +111,7 @@ test("J1 staff creates a business with an Arabic name and the form is readable r
   await page.locator("#new-business-type").selectOption("restaurant");
   await page.locator("#new-main-page-title").fill("الصفحة الرئيسية");
   await page.locator("#new-main-page-slug").fill(slug);
+  await page.locator("#new-business summary").click();
   await page.locator("#new-business-timezone").fill("Africa/Cairo");
   await shot(page, SPEC, "05-form-filled-ar-rtl");
   await submit(page).click();
@@ -133,7 +136,7 @@ test("J1 a page address that is already taken is refused with a clear message an
   await prepareStaffPage(page, `Second ${id}`, "x");
   await fillSetupForm(page, { name: `Second ${id}`, slug, type: "restaurant", title: "Main page", email: "" });
   await submit(page).click();
-  await expect(page.locator("#new-business").getByRole("status")).toContainText("page address is taken or not valid", { timeout: 20_000 });
+  await expect(page.locator("#new-business").getByRole("status")).toContainText(/business was created; only its page is missing\. That page address is taken or not valid/i, { timeout: 20_000 });
   await shot(page, SPEC, "07-slug-taken");
   const count = await page.request.get(`${WORKER}/admin/businesses?search=${encodeURIComponent(`Second ${id}`)}`, { headers: { "x-local-test-staff": "test-admin" } });
   const body = await count.json() as { businesses: Array<{ name: string }> };

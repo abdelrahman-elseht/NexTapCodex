@@ -73,7 +73,7 @@ const words = {
 
 /** Sits at the bottom, never over the header's menu button; its Later button hides it (it covered the guest cart in tests). On phones it stays above the round quick-actions button
  * (bottom 1rem, 3.5rem tall, shown below md); from md up that button is hidden, so the bar sits at the bottom edge. */
-export const UPDATE_BAR_CLASS = "fixed inset-x-3 bottom-[calc(5rem+env(safe-area-inset-bottom))] z-50 mx-auto flex max-w-md items-center gap-3 rounded-lg border bg-background p-3 text-sm shadow-lg md:bottom-[calc(0.75rem+env(safe-area-inset-bottom))]";
+export const UPDATE_BAR_CLASS = "fixed inset-x-3 bottom-[calc(var(--nx-bar,env(safe-area-inset-bottom))+0.75rem)] z-50 mx-auto flex max-w-md items-center gap-3 rounded-lg border bg-background p-3 text-sm shadow-lg md:bottom-[calc(0.75rem+env(safe-area-inset-bottom))]";
 
 export function AppUpdateBanner({ locale }: { locale: "en" | "ar" }) {
   const [updates, setUpdates] = useState<OwnerAppUpdates | null>(null);
@@ -94,7 +94,8 @@ export function AppUpdateBanner({ locale }: { locale: "en" | "ar" }) {
     const later = () => { timer = setTimeout(start, REGISTER_DELAY_MS); };
     if (document.readyState === "complete") later(); else window.addEventListener("load", later, { once: true });
     // A lazy screen whose file is gone (an update while this app was open): offer the reload instead of a broken screen.
-    const onPreloadError = () => setReady(true);
+    // Offline, a file that could not load says nothing about a new version.
+    const onPreloadError = () => { if (navigator.onLine !== false) setReady(true); };
     window.addEventListener("vite:preloadError", onPreloadError);
     return () => {
       cancelled = true;

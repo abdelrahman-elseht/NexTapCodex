@@ -16,12 +16,14 @@ import { updateBusinessDetails, setBusinessArchived } from "../domain/staff-life
 import presentationRoutes from "./staff-presentation";
 import qrRoutes from "./staff-qr";
 import aiCheckRoutes from "./staff-ai-check";
+import meRoutes from "./staff-me";
 
 type App = { Bindings: Env; Variables: AppVariables };
 const router = new Hono<App>();
 router.route("/", presentationRoutes);
 router.route("/", qrRoutes);
 router.route("/", aiCheckRoutes);
+router.route("/", meRoutes);
 const business = "/admin/businesses/:businessId";
 const page = business + "/pages/:pageId";
 
@@ -271,7 +273,8 @@ router.get(business + "/slug-change-requests", async (context) => {
   // Page title, current address and draft revision let staff read and decide a request without raw ids.
   const rows = await context.env.DB.prepare(`SELECT r.id,r.page_id AS pageId,r.requester_id AS requesterId,r.proposed_slug AS proposedSlug,
     r.reason,r.status,r.decision_actor_id AS decisionActorId,r.decision_reason AS decisionReason,r.created_at AS createdAt,r.decided_at AS decidedAt,
-    p.title AS pageTitle,p.slug AS currentSlug,p.draft_revision AS pageRevision
+    p.title AS pageTitle,p.slug AS currentSlug,p.draft_revision AS pageRevision,
+    (p.published_publication_id IS NOT NULL AND p.availability_state='available') AS pageLive
     FROM slug_change_requests r LEFT JOIN business_pages p ON p.id=r.page_id AND p.business_id=r.business_id
     WHERE r.business_id=? ORDER BY r.created_at DESC`)
     .bind(context.req.param("businessId")).all();

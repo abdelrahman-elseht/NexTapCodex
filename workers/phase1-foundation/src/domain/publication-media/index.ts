@@ -164,9 +164,10 @@ export function transformProfileMedia(
 /** Content type of the business's private draft or original media assets, keyed by asset id. */
 export async function mediaContentTypes(db: D1Database, businessId: string, ids: string[]): Promise<Map<string, "image/avif" | "image/webp">> {
   if (!ids.length) return new Map();
-  const rows = await db.prepare(`SELECT id, content_type FROM media_assets WHERE business_id = ? AND id IN (${ids.map(() => "?").join(",")})
+  // The ids travel as one value: a menu can have more photos than the 100 values D1 takes in one query.
+  const rows = await db.prepare(`SELECT id, content_type FROM media_assets WHERE business_id = ? AND id IN (SELECT value FROM json_each(?))
     AND privacy = 'private' AND media_role IN ('original','draft') AND deleted_at IS NULL`)
-    .bind(businessId, ...ids).all<{ id: string; content_type: "image/avif" | "image/webp" }>();
+    .bind(businessId, JSON.stringify(ids)).all<{ id: string; content_type: "image/avif" | "image/webp" }>();
   return new Map((rows.results ?? []).map((row) => [row.id, row.content_type]));
 }
 

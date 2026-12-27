@@ -12,6 +12,9 @@ export type OrderCharges = {
 
 const FLAT_AMOUNT_MAX_MINOR = 100_000_000;
 
+/** At most two decimals. 1.1 * 100 is 110.00000000000001, so the product is compared with a tolerance, not exactly. */
+export const hasTwoDecimals = (value: number) => Math.abs(Math.round(value * 100) - value * 100) < 1e-6;
+
 export function validateOrderCharges(value: unknown): asserts value is OrderCharges | undefined {
   if (value === undefined) return;
   const fail = () => { throw new DomainError("invalid_request", 400); };
@@ -29,7 +32,7 @@ export function validateOrderCharges(value: unknown): asserts value is OrderChar
     for (const [key, amount] of Object.entries(charges)) {
       if (key === "deliveryFeeMinor" || key === "serviceFeeMinor") {
         if (!Number.isInteger(amount) || (amount as number) <= 0 || (amount as number) > FLAT_AMOUNT_MAX_MINOR) return fail();
-      } else if (typeof amount !== "number" || !Number.isFinite(amount) || amount <= 0 || amount > 100 || Math.round(amount * 100) !== amount * 100) return fail();
+      } else if (typeof amount !== "number" || !Number.isFinite(amount) || amount <= 0 || amount > 100 || !hasTwoDecimals(amount)) return fail();
     }
   }
 }

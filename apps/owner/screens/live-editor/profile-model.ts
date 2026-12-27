@@ -1,6 +1,7 @@
 // Owns the owner app's local mirror of the profile-view section content and the editor section ids.
 // Excludes Worker rendering, validation rules (those live in profile-section-editor.tsx), and API transport.
 // Mirrors workers/phase1-foundation/src/profile-ui/profile-view-model.ts BusinessProfileViewModel; keep field names in sync.
+import type { ContactEntry } from "@/workers/phase1-foundation/src/domain/profile-contacts";
 import type { OrderDeal } from "@/workers/phase1-foundation/src/domain/order-deals";
 import type { ProfileCta } from "@/workers/phase1-foundation/src/domain/profile-cta";
 import type { ProfileLabels } from "@/workers/phase1-foundation/src/domain/profile-labels";
@@ -75,6 +76,8 @@ export type ProfileModel = {
   openingHours: ProfileHours[];
   /** The week the page works "Open now" out from (editors/hours-model.ts writes it with openingHours); weekday 0 is Sunday. */
   openingWeek?: OpeningWeek | undefined;
+  /** The time zone the owner picked (editors/hours-days.ts pickTimezone); their publish moves the page's clock to it. */
+  cafeTimeZone?: string | undefined;
   /** Special dates that replace a day's hours, YYYY-MM-DD inclusive; no hours means closed all day. */
   openingExceptions?: OpeningException[] | undefined;
   branches: ProfileBranch[];
@@ -83,11 +86,17 @@ export type ProfileModel = {
   vodafoneCash?: { number: string } | undefined;
   paymentDetailsNote?: string | undefined;
   footerLogo: ProfileImage;
+  /** Every number and link with where each shows (contact/; Worker: domain/profile-contacts.ts). */
+  contactEntries?: ContactEntry[] | undefined;
+  /** What else "Add to contacts" saves (contact/saved-contact-screen.tsx). */
+  savedContact?: { hours?: boolean; description?: boolean; note?: string; i18n?: Partial<Record<"en" | "ar", { note?: string }>> } | undefined;
+  /** The owner's own line at the bottom of the page. */
+  footerText?: string | undefined;
   sectionOrder?: string[];
   hiddenSections?: string[];
   /** Page currency code (EGP, SAR, ...); editors/currency.ts reads it, EGP when unset. */
   currency?: string | undefined;
-  /** Owner-made checkout offers (editors/order-deals-editor.tsx); mirror of the Worker's OrderDeal list. */
+  /** Owner-made checkout offers (checkout-offers/); mirror of the Worker's OrderDeal list. */
   orderDeals?: OrderDeal[] | undefined;
   /** True when the owner unticked "whole-order discounts add up": only the biggest one applies. */
   orderDealsBestOnly?: boolean | undefined;

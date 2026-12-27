@@ -35,13 +35,19 @@ const MIGRATIONS: readonly (readonly string[])[] = [
   ["ALTER TABLE order_book ADD COLUMN stamp_note TEXT"],
   // 4: after the confirm (owner, Dec 20 and 22; domain/order-book-made.ts). ready_in_minutes: the guest's countdown from the confirm
   // (NULL: none); ready_at: when staff marked it ready; guest_push: the guest's Web Push subscription as JSON, gone with the row;
-  // staff_cancelled_at, _by: staff cancelled the confirmed order. The row stays 'done', so it keeps its place in the nightly totals.
+  // staff_cancelled_at, _by: staff cancelled the confirmed order. The row stays 'done', so the day's orders still count it (as cancelled, not confirmed).
   ["ALTER TABLE order_book ADD COLUMN ready_in_minutes INTEGER", "ALTER TABLE order_book ADD COLUMN ready_at INTEGER",
     "ALTER TABLE order_book ADD COLUMN guest_push TEXT", "ALTER TABLE order_book ADD COLUMN staff_cancelled_at INTEGER",
     "ALTER TABLE order_book ADD COLUMN staff_cancelled_by TEXT"],
   // 5: guest_got_at: the guest tapped "I got it", whether or not staff marked the order ready (ready_at is staff's alone).
   // scanned: 1 on an order a waiter's scan brought in, whose device_key is the staff phone's, not the guest's.
   ["ALTER TABLE order_book ADD COLUMN guest_got_at INTEGER", "ALTER TABLE order_book ADD COLUMN scanned INTEGER"],
+  // 6: an order that rang no phone (domain/order-held.ts): what the push would have carried, apart from the order's row, until a
+  // phone has it (content NULL from then) or it is answered, 24 hours at most. Only the Durable Object writes it.
+  ["CREATE TABLE IF NOT EXISTS order_held (id TEXT PRIMARY KEY, at INTEGER NOT NULL, content TEXT)"],
+  // 7: what was ordered and by whom, for the café's history (domain/order-records.ts). On the order's own row, so it costs no
+  // extra row written; the nightly run copies it to D1's day packs, and it goes with the row.
+  ["ALTER TABLE order_book ADD COLUMN record TEXT"],
 ];
 export const ORDER_BOOK_SCHEMA_VERSION = MIGRATIONS.length;
 

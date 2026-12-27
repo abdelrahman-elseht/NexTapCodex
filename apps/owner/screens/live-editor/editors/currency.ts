@@ -7,6 +7,7 @@ import {
   isPageCurrency,
   type PageCurrency,
 } from "@/workers/phase1-foundation/src/domain/profile-visitor-settings";
+import { readHundredths } from "@/apps/owner/number-text";
 import type { Locale } from "../copy";
 import type { ProfileModel } from "../profile-model";
 
@@ -45,8 +46,8 @@ export function cardPriceAmount(price: string | undefined): string {
 
 /** The typed amount as a stored card price in the page currency; empty or not a number stores nothing. */
 export function cardPrice(raw: string, currency: PageCurrency): string {
-  const amount = Number(raw);
-  return raw && Number.isFinite(amount) ? `${amount.toFixed(2)} ${currency}` : "";
+  const minor = readHundredths(raw);
+  return typeof minor === "number" ? `${(minor / 100).toFixed(2)} ${currency}` : "";
 }
 
 /** Sets the profile currency and moves every card price to it. Amounts stay the same; there is no conversion. */

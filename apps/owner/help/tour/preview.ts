@@ -128,10 +128,11 @@ export function frameRect(frame: HTMLIFrameElement) {
   return { box, scale: box.width / (frame.contentWindow?.innerWidth || box.width || 1) };
 }
 
-/** What the preview shows: its frame, less its bottom navigation for anything that is not in it. */
+/** What the preview shows: its frame, less its bottom navigation for anything that is not in it (nor in the part's
+ *  toolbar, which covers that navigation). */
 export function frameVisible(frame: HTMLIFrameElement, element: Element): Visible {
   const { box, scale } = frameRect(frame);
-  const tabs = element.closest(".tabbar") ? null : frame.contentDocument?.querySelector(".tabbar")?.getBoundingClientRect();
+  const tabs = element.closest(".tabbar, .nextap-editor-toolbar") ? null : frame.contentDocument?.querySelector(".tabbar")?.getBoundingClientRect();
   return { top: box.top, left: box.left, right: box.right, bottom: tabs?.height ? Math.min(box.bottom, box.top + tabs.top * scale) : box.bottom };
 }
 
@@ -142,6 +143,8 @@ export function readPreview(root: ParentNode, shown: (element: Element) => boole
   if (!frame) return null;
   const customer = root.querySelector(CUSTOMER_FRAME);
   if (customer && shown(customer)) return { frame, doc: null, state: "customer" as const };
+  // Kept loaded behind the Pages lists, out of sight: nothing in it can be pointed at.
+  if (!shown(frame)) return null;
   const doc = frame.contentDocument;
   if (!doc || doc.readyState !== "complete" || !doc.querySelector(".nextap-editor-toolbar")) return { frame, doc: null, state: "loading" as const };
   const tab = Number(doc.querySelector(".tab[aria-current=page]")?.getAttribute("data-index") ?? 0);

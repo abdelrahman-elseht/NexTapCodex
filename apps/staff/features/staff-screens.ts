@@ -4,12 +4,12 @@ import type { StaffLocale } from "./staff-labels";
 type Copy = { title: string; subtitle: string };
 const SCREENS: Record<string, { en: Copy; ar: Copy }> = {
   analytics: {
-    en: { title: "Analytics", subtitle: "Daily taps on the page buttons." },
+    en: { title: "Analytics", subtitle: "Daily presses on the page buttons and menu items." },
     ar: { title: "التحليلات", subtitle: "عدد الضغطات اليومية على أزرار الصفحة." },
   },
   grants: {
-    en: { title: "Owner grants", subtitle: "Review owner invitation status for this business." },
-    ar: { title: "صلاحيات المالكين", subtitle: "راجع حالة دعوات المالكين لهذا النشاط." },
+    en: { title: "Owner invitations", subtitle: "Review owner invitation status for this business." },
+    ar: { title: "دعوات المالكين", subtitle: "راجع حالة دعوات المالكين لهذا النشاط." },
   },
   media: {
     en: { title: "Media library", subtitle: "Search this business's photos and see which page each one belongs to." },
@@ -36,8 +36,8 @@ const SCREENS: Record<string, { en: Copy; ar: Copy }> = {
     ar: { title: "الدعم والاسترداد", subtitle: "عمليات النشر غير المكتملة وإصلاحات الكتالوج." },
   },
   "slug-review": {
-    en: { title: "URL review", subtitle: "Review owner URL requests and record a staff decision." },
-    ar: { title: "مراجعة الروابط", subtitle: "راجع طلبات المالكين لتغيير الرابط وسجّل قرار الفريق." },
+    en: { title: "New address requests", subtitle: "Approve or reject each new web address." },
+    ar: { title: "طلبات العنوان الجديد", subtitle: "الموافقة على كل عنوان ويب جديد أو رفضه." },
   },
   access: {
     en: { title: "Staff access", subtitle: "Staff members and what each one can do." },

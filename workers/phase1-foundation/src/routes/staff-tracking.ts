@@ -92,7 +92,7 @@ router.get(page + "/tracking/report", async (context) => {
   if (denied) return denied;
   const range = z.object({ fromUtcDay: z.string(), throughUtcDay: z.string() }).parse(context.req.query());
   const report = await pageTapReport(context.env.DB, { businessId: context.req.param("businessId") ?? "",
-    pageId: context.req.param("pageId") ?? "", fromDay: range.fromUtcDay, throughDay: range.throughUtcDay });
+    pageId: context.req.param("pageId") ?? "", fromDay: range.fromUtcDay, throughDay: range.throughUtcDay, byDay: true });
   return report ? context.json(report) : context.notFound();
 });
 

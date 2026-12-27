@@ -1,6 +1,6 @@
 // Finds markers on the page, and parts of the Pages preview, and reads what the engine needs from them. Reads only;
 // `reveal` and `focusControl` scroll to a control and focus it.
-import type { World } from "./engine";
+import { WRONG_BOX, type World } from "./engine";
 import { scrollDelta, type Area, type Box } from "./place";
 import { frameRect, frameVisible, onScreen, partBox, pillOf, previewParts, previewPresent, readPreview, slideIn, type Visible } from "./preview";
 
@@ -22,18 +22,36 @@ export function findAnchor(root: ParentNode, anchor: string, item: string | null
   return (item ? shown.find((element) => itemOf(element) === item) : undefined) ?? shown[0] ?? null;
 }
 
-/** The control a step lights: a marker on the page, or a part of the preview with the frame it is in. */
-export function locate(root: ParentNode, anchor: string, item: string | null, viewportWidth: number): { element: HTMLElement; frame: HTMLIFrameElement | null } | null {
+/** The first box on screen the page marks wrong. `held`, the one found last time, stays while the owner is still in it,
+ *  so the lesson does not move away at the first letter that clears the mark. */
+export function wrongBox(root: ParentNode, held: HTMLElement | null, viewportWidth: number): HTMLElement | null {
+  if (held?.isConnected && held.ownerDocument.activeElement === held) return held;
+  return Array.from(root.querySelectorAll<HTMLElement>('[aria-invalid="true"]'))
+    .find((box) => !box.closest(`[${HELP_ROOT}]`) && isShown(box, viewportWidth)) ?? null;
+}
+
+/** The box with its label and its own error line: the nearest ancestor that is its label, holds it, or holds the error. */
+function fieldOf(box: HTMLElement): HTMLElement {
+  for (let node: HTMLElement | null = box, up = 0; node && up < 3 && !node.matches('dialog, [role="dialog"]'); node = node.parentElement, up++) {
+    if (node.tagName === "LABEL" || (box.id && node.querySelector(`label[for="${box.id}"]`)) || node.querySelector(':scope > [role="alert"]')) return node;
+  }
+  return box;
+}
+
+/** The control a step lights: a marker on the page, the wrong box, or a part of the preview with the frame it is in. */
+export function locate(root: ParentNode, anchor: string, item: string | null, viewportWidth: number, wrong: HTMLElement | null = null): { element: HTMLElement; frame: HTMLIFrameElement | null } | null {
+  if (anchor === WRONG_BOX) return wrong && { element: fieldOf(wrong), frame: null };
   if (!anchor.startsWith("page.")) {
-    const element = findAnchor(root, anchor, item, viewportWidth);
-    return element && { element, frame: null };
+    const found = findAnchor(root, anchor, item, viewportWidth);
+    // A box marked wrong is lit with its error line, so the bubble never sits on what has to be read.
+    return found && { element: found.getAttribute("aria-invalid") === "true" ? fieldOf(found) : found, frame: null };
   }
   const preview = readPreview(root, (frame) => isShown(frame, viewportWidth));
   const element = preview?.doc && previewParts(preview.doc, anchor)[0];
   return element ? { element, frame: preview.frame } : null;
 }
 
-export function readWorld(root: ParentNode, screen: string, item: string | null, viewportWidth: number): World {
+export function readWorld(root: ParentNode, screen: string, item: string | null, viewportWidth: number, wrong: HTMLElement | null = null): World {
   const present = new Set<string>();
   const items: Record<string, string[]> = {};
   const off: string[] = [];
@@ -45,11 +63,14 @@ export function readWorld(root: ParentNode, screen: string, item: string | null,
     if (!present.has(anchor) && isShown(element, viewportWidth)) present.add(anchor);
   }
   const states: Record<string, string> = {};
+  const labels: Record<string, string> = {};
   let opened = item;
   for (const anchor of present) {
     const element = findAnchor(root, anchor, item, viewportWidth)!;
     const state = element.getAttribute("data-help-state");
     if (state) states[anchor] = state;
+    const label = state === "failed" && element.tagName === "BUTTON" ? element.textContent?.trim() : "";
+    if (label) labels[anchor] = label;
     // The product whose price is on screen is the one being worked on.
     if (anchor === "catalog.product.price") opened = itemOf(element) ?? opened;
   }
@@ -61,6 +82,8 @@ export function readWorld(root: ParentNode, screen: string, item: string | null,
   if (preview?.doc) previewPresent(preview.doc).forEach((anchor) => present.add(anchor));
   return {
     screen, present: [...present].sort(), states, item: opened, items, ...(off.length ? { off } : {}),
+    ...(wrong ? { wrong: { number: /^(numeric|decimal)$/.test(wrong.getAttribute("inputmode") ?? "") || wrong.getAttribute("type") === "number" } } : {}),
+    ...(Object.keys(labels).length ? { labels } : {}),
     ...(preview ? { preview: preview.state } : {}), ...(preview?.panel ? { panel: preview.panel } : {}),
   };
 }

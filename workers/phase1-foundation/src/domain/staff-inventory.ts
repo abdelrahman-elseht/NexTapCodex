@@ -16,10 +16,11 @@ export async function listStaffCards(db: D1Database, filter: StaffCardInventoryF
       p.title AS assignedPageTitle,c.revision,b.id AS batchId,b.batch_code AS batchCode,c.created_at AS createdAt
     FROM cards c JOIN card_batches b ON b.id=c.batch_id
     LEFT JOIN business_pages p ON p.id=c.assigned_page_id AND p.business_id=b.business_id AND p.deleted_at IS NULL
-    WHERE b.business_id=? AND (?='' OR instr(lower(c.serial),lower(?))>0 OR instr(lower(b.batch_code),lower(?))>0)
+    WHERE b.business_id=? AND (?='' OR instr(lower(c.serial),lower(?))>0 OR instr(lower(b.batch_code),lower(?))>0
+        OR instr(lower(substr(b.batch_code,7,8)||substr(c.serial,-5)),lower(?))>0)
       AND (? IS NULL OR c.state=?) AND (? IS NULL OR c.assigned_page_id=?) AND (? IS NULL OR c.serial>?)
     ORDER BY c.serial LIMIT ?`)
-    .bind(filter.businessId, filter.search, filter.search, filter.search,
+    .bind(filter.businessId, filter.search, filter.search, filter.search, filter.search,
       filter.state ?? null, filter.state ?? null, filter.pageId ?? null, filter.pageId ?? null,
       filter.after ?? null, filter.after ?? null, filter.limit + 1)
     .all<{ cardId: string; serial: string; state: CardState; assignedPageId: string | null;

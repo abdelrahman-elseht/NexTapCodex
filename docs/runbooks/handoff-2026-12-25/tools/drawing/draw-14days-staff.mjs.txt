@@ -1,0 +1,66 @@
+// Loyalty, the last 14 days with staff visible without scrolling (L-7, option 1 picked). Run: node draw-14days-staff.mjs <out folder>
+import { back, chevron, group, icon, pageTitle, phone, render, shot, tabs } from "./parts.mjs";
+
+const T = {
+  en: {
+    ask: "Is a customer asking about their stamps?", find: "Find", title: "Last 14 days", total: "86 stamps · 9 free items",
+    cards: "34 customers have a card.", cols: ["Day", "Stamps", "Free"], staff: "By staff", undone: "1 undone",
+    flag: "Check these stamps", flagText: "Sara gave Omar (number ends 123) 7 stamps in 7 days. Thursday 24 December.",
+    days: ["Today", "Yesterday", "Wed 23 Dec", "Tue 22 Dec", "Mon 21 Dec", "Sun 20 Dec", "Sat 19 Dec", "Fri 18 Dec", "Thu 17 Dec", "Wed 16 Dec", "Tue 15 Dec", "Mon 14 Dec", "Sun 13 Dec", "Sat 12 Dec"],
+    people: [["Sara", "48 stamps · 5 free · 1 undone"], ["Ali", "27 stamps · 3 free"], ["Mona", "11 stamps · 1 free"]],
+    head: "Last 14 days: staff without scrolling", who: "Staff", all: "All", undoneCol: "Undone", segStaff: "By staff", segDays: "By day",
+    t1: "A. Staff first, days under it (my pick)", w1: "No press needed. Staff and the total are on the first screen. Scroll only for older days.",
+    t2: "B. A switch: staff or days", w2: "Shorter. But the days are one press away.",
+    s1a: "Customers tab", s1b: "Scrolled down", s2a: "Customers tab", s2b: "After a press on “By day”",
+  },
+  ar: {
+    ask: "هل يسأل عميل عن أختامه؟", find: "بحث", title: "آخر 14 يومًا", total: "86 ختمًا · 9 هدايا",
+    cards: "34 عميلًا لديهم بطاقة.", cols: ["اليوم", "الأختام", "الهدايا"], staff: "حسب الموظف", undone: "1 ملغى",
+    flag: "راجع هذه الأختام", flagText: "سارة أعطت عمر (رقمه ينتهي بـ <bdi dir=\"ltr\">123</bdi>) 7 أختام في 7 أيام. الخميس 24 ديسمبر.",
+    days: ["اليوم", "أمس", "الأربعاء 23 ديسمبر", "الثلاثاء 22 ديسمبر", "الاثنين 21 ديسمبر", "الأحد 20 ديسمبر", "السبت 19 ديسمبر", "الجمعة 18 ديسمبر", "الخميس 17 ديسمبر", "الأربعاء 16 ديسمبر", "الثلاثاء 15 ديسمبر", "الاثنين 14 ديسمبر", "الأحد 13 ديسمبر", "السبت 12 ديسمبر"],
+    people: [["سارة", "48 ختمًا · 5 هدايا · 1 ملغى"], ["علي", "27 ختمًا · 3 هدايا"], ["منى", "11 ختمًا · 1 هدية"]],
+    head: "آخر 14 يومًا: الموظفين بدون تمرير", who: "الموظف", all: "الكل", undoneCol: "ملغاة", segStaff: "حسب الموظف", segDays: "حسب اليوم",
+    t1: "أ. الموظفين أولًا ثم الأيام (أرشّحه)", w1: "بدون أي ضغطة. الموظفين والإجمالي في أول شاشة. التمرير للأيام الأقدم فقط.",
+    t2: "ب. مفتاح: الموظفين أو الأيام", w2: "أقصر. لكن الأيام تحتاج ضغطة.",
+    s1a: "تبويب العملاء", s1b: "بعد التمرير", s2a: "تبويب العملاء", s2b: "بعد الضغط على «حسب اليوم»",
+  },
+};
+const STAMPS = [6, 11, 7, 5, 8, 0, 9, 12, 10, 6, 4, 0, 8, 0];
+const FREE = [1, 2, 0, 1, 1, 0, 1, 1, 1, 0, 1, 0, 0, 0];
+const UNDONE = 7;
+
+const find = (l) => `<div style="font-size:14px;font-weight:600;margin-bottom:8px">${T[l].ask}</div>
+  <div class="box ph" style="justify-content:flex-start"><bdi dir="ltr">01x xxxx xxxx</bdi></div><div class="btn off mt">${T[l].find}</div>`;
+const flag = (l) => `<div style="background:#fdf3d8;border-radius:12px;padding:11px 14px;margin-top:14px">
+  <p style="display:flex;gap:8px;align-items:center;font-weight:600;font-size:15px;color:#6b4a00">${icon("triangle-alert", 18)}${T[l].flag}</p>
+  <p style="font-size:14px;line-height:1.55;margin-top:4px">${T[l].flagText}</p></div>`;
+const cols = "display:grid;grid-template-columns:1fr 62px 50px 58px;align-items:center;border-bottom:1px solid #eee";
+const num = (v, bold) => `<span style="text-align:center;font-weight:${bold ? 600 : 400}">${v || (bold ? 0 : "–")}</span>`;
+const header = (l, first) => `<div style="${cols};height:26px;font-size:13px;color:#666"><span>${first}</span>${[T[l].cols[1], T[l].cols[2], T[l].undoneCol].map((c) => `<span style="text-align:center">${c}</span>`).join("")}</div>`;
+const row = (name, s, f, u, { h = 28, quiet = false, total = false } = {}) => `<div style="${cols};height:${h}px;font-size:14px${quiet ? ";color:#8a8a8a" : ""}${total ? ";font-weight:600;border-bottom:none;background:#f4f4f4;border-radius:8px" : ""}">
+  <span style="${total ? "padding-inline-start:10px" : ""}">${name}</span><span style="text-align:center;font-weight:${quiet ? 400 : 600}">${s}</span>${num(f, total)}${num(u, total)}</div>`;
+const STAFF = [[48, 5, 1], [27, 3, 0], [11, 1, 0]];
+const staffTable = (l) => header(l, T[l].who) + T[l].people.map(([name], i) => row(`<b style="font-weight:600">${name}</b>`, ...STAFF[i], { h: 32 })).join("") + row(T[l].all, 86, 9, 1, { h: 32, total: true });
+const dayTable = (l, from, to) => header(l, T[l].cols[0]) + T[l].days.slice(from, to).map((day, k) => {
+  const i = from + k;
+  return row(day, STAMPS[i], FREE[i], i === UNDONE ? 1 : 0, { quiet: STAMPS[i] === 0 });
+}).join("");
+const cards = (l) => `<p class="hint" style="margin-top:14px">${T[l].cards}</p>`;
+const heading = (l) => `<div style="margin:16px 0 4px"><b style="font-size:18px">${T[l].title}</b></div>`;
+const head = (l) => `${pageTitle(l)}${tabs(l, 0)}${find(l)}${flag(l)}${heading(l)}`;
+
+// A: staff table first, the days under it.
+const aTop = (l) => `${head(l)}${staffTable(l)}<div style="height:14px"></div>${dayTable(l, 0, 1)}`;
+const aDown = (l) => `${dayTable(l, 1, 14)}${cards(l)}`;
+// B: one switch, Staff or Days.
+const seg = (l, on) => `<div class="seg" style="margin:6px 0 10px">${[T[l].segStaff, T[l].segDays].map((t, i) => `<span class="${i === on ? "on" : ""}" style="height:40px">${t}</span>`).join("")}</div>`;
+const bStaff = (l) => `${head(l)}${seg(l, 0)}${staffTable(l)}${cards(l)}`;
+const bDays = (l) => `${head(l)}${seg(l, 1)}${dayTable(l, 0, 5)}`;
+
+const options = (l) => `<div class="row">
+  ${group(T[l].t1, T[l].w1, [shot(T[l].s1a, phone(l, aTop(l))), shot(T[l].s1b, phone(l, aDown(l), { shop: false }))])}
+  ${group(T[l].t2, T[l].w2, [shot(T[l].s2a, phone(l, bStaff(l))), shot(T[l].s2b, phone(l, bDays(l)))])}
+</div>`;
+
+const out = process.argv[2] ?? ".";
+await render([["last-14-days-staff-en", T.en.head, options("en")], ["last-14-days-staff-ar", T.ar.head, options("ar")]], out);

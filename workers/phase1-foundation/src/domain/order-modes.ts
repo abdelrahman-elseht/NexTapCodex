@@ -4,6 +4,7 @@
 // zone and whether the live page follows order times yet. Excludes charges and cart markup. Draft writes go through updateSection.
 import type { D1Database } from "@cloudflare/workers-types";
 import { DomainError } from "./errors";
+import { orderModesPart } from "./content-print";
 import { getEntitlements, tierHasFeature } from "./entitlements";
 import { updateSection } from "./drafts";
 import { isBookingType } from "./business-type-wording";
@@ -27,6 +28,9 @@ export interface OwnerOrderModes {
 function storedTimes(value: unknown): OrderTimes {
   try { return parseOrderTimes(value); } catch { return {}; }
 }
+
+/** The order types and times a stored profile holds, spelled as the phone prints them (content-print.ts). */
+export const storedOrderModesPart = (stored: Record<string, unknown>) => orderModesPart(stored.orderModes, storedTimes(stored.orderTimes));
 
 export async function getOwnerOrderModes(db: D1Database, input: { businessId: string; pageId: string }): Promise<OwnerOrderModes> {
   const row = await db.prepare(`SELECT p.draft_revision AS draftRevision, p.business_type_preset_id AS presetId, p.timezone, b.plan_tier AS planTier,
@@ -52,7 +56,7 @@ export async function getOwnerOrderModes(db: D1Database, input: { businessId: st
 /** Saves the order types, and the times when sent, in one draft write. A page of an older app version sends no times and
  *  keeps the stored ones. */
 export async function saveOwnerOrderModes(db: D1Database, input: {
-  businessId: string; pageId: string; actorId: string; expectedRevision: number; orderModes: unknown; orderTimes?: unknown;
+  businessId: string; pageId: string; actorId: string; expectedRevision: number; orderModes: unknown; orderTimes?: unknown; after?: string[] | undefined;
 }): Promise<{ draftRevision: number; orderModes: OrderModeId[]; orderTimes: OrderTimes }> {
   const page = await db.prepare(`SELECT p.business_type_preset_id AS presetId, b.plan_tier AS planTier, s.content_json AS content
     FROM business_pages p JOIN businesses b ON b.id=p.business_id JOIN page_sections s ON s.page_id=p.id AND s.section_kind='profile-view'
@@ -65,6 +69,7 @@ export async function saveOwnerOrderModes(db: D1Database, input: {
   const times = input.orderTimes === undefined ? undefined : parseOrderTimes(input.orderTimes);
   const profile = JSON.parse(page.content) as Record<string, unknown>;
   const draftRevision = await updateSection(db, { businessId: input.businessId, pageId: input.pageId, sectionKind: "profile-view",
-    content: { ...profile, orderModes, ...(times ? { orderTimes: times } : {}) }, expectedRevision: input.expectedRevision, actorId: input.actorId });
+    content: { ...profile, orderModes, ...(times ? { orderTimes: times } : {}) }, expectedRevision: input.expectedRevision, actorId: input.actorId,
+    after: input.after, printed: storedOrderModesPart });
   return { draftRevision, orderModes, orderTimes: times ?? storedTimes(profile.orderTimes) };
 }

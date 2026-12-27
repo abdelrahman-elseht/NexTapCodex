@@ -5,7 +5,8 @@ import { convertV4MiniflareOptions, Miniflare } from "miniflare";
 import app from "../../workers/phase1-foundation/src/index";
 import type { Env } from "../../workers/phase1-foundation/src/env";
 import { pruneLoyaltyEvents } from "../../workers/phase1-foundation/src/domain/loyalty";
-import { d1OrderSql, migrateOrderBook } from "../../workers/phase1-foundation/src/domain/order-book";
+import { d1OrderSql, migrateOrderBook, orderBook } from "../../workers/phase1-foundation/src/domain/order-book";
+import { orderRecord } from "../../workers/phase1-foundation/src/domain/order-records";
 import { pagerPublicKeyCacheBust, sendPager } from "../../workers/phase1-foundation/src/domain/pager-push";
 
 const migrations = resolve("infra/cloudflare/d1/migrations");
@@ -81,6 +82,67 @@ describe("loyalty stamps and cashier mode", () => {
   });
 
   afterEach(async () => miniflare?.dispose());
+
+  it("lets a signed-in cashier read the lines of one order of this page, by its id, while it waits or for a day, and nothing else", async () => {
+    const { cookie, mona, omar } = await lockedPhone();
+    const uid = (n: number) => `00000000-0000-4000-8000-00000000000${n}`;
+    const put = (n: number, pageId = "loyal-branch") => orderBook(env, pageId).guard({ table: String(n), device: `phone-${n}`, orderId: uid(n),
+      record: orderRecord({ tableNumber: String(n), customerName: "Sara", phone: "201012345678", note: "private", items: [{ name: "Latte", quantity: 2, options: ["Milk: Oat"] }] }) });
+    for (const n of [1, 2, 3]) await put(n);
+    await put(4, "loyal-main");
+    const lines = (n: number, as: string | null = cookie, path = counter) => call(`${path}/orders/${uid(n)}/lines`, as ? { cookie: as } : {});
+    const refused = async (response: Response, status: number, error?: string) => {
+      expect(response.status).toBe(status);
+      const body = await response.text();
+      if (error) expect(body).toContain(error);
+      expect(body).not.toContain("Latte");
+    };
+
+    await refused(await lines(1), 401, "cashier_sign_in_required");
+    expect((await call(counter + "/sign-in", { body: { cashierId: mona, pin: "1234" }, cookie })).status).toBe(200);
+    const read = await lines(1);
+    expect(read.status).toBe(200);
+    expect(read.headers.get("cache-control")).toBe("private, no-store");
+    // the lines only: no name, number or note
+    expect(await read.json()).toEqual({ items: [{ n: "Latte", q: 2, o: ["Milk: Oat"] }] });
+
+    await refused(await lines(9), 404);                                   // a guessed number
+    await refused(await lines(4), 404);                                   // another page's order, asked through this one
+    await refused(await lines(4, cookie, "/owner/businesses/loyal-business/pages/loyal-main/counter"), 423, "counter_locked");
+    await refused(await lines(1, cookie, "/owner/businesses/other-business/pages/other-page/counter"), 423, "counter_locked");
+    await refused(await lines(1, null), 403, "counter_required");       // a signed-in owner phone that is not a cashier phone
+    await refused(await lines(1, "x".repeat(40)), 403, "counter_required"); // a made-up cashier cookie
+    await refused(await call(`${counter}/orders/${uid(1)}/lines`, { cookie, headers: { "content-type": "application/json" } }), 401); // signed out of the account
+    await refused(await call(`${counter}/orders/${uid(1)}/lines`, { cookie, headers: headersFor("loyal-other") }), 403); // another person's account
+
+    // sent more than a day ago: readable only while nobody has answered it
+    const aged = Date.now() - 25 * 60 * 60_000;
+    await DB.prepare("UPDATE order_book SET created_at=? WHERE id IN (?,?)").bind(aged, uid(2), uid(3)).run();
+    await orderBook(env, "loyal-branch").mark(uid(3), "done", "Mona");
+    expect((await lines(2)).status).toBe(200);
+    await refused(await lines(3), 404);
+    await orderBook(env, "loyal-branch").mark(uid(1), "done", "Mona");
+    expect((await lines(1)).status).toBe(200);                            // answered today
+
+    // five wrong PINs lock the phone for the next sign-in; signed out, it reads nothing
+    expect((await call(counter + "/sign-out", { body: {}, cookie })).status).toBe(200);
+    await refused(await lines(1), 401, "cashier_sign_in_required");
+    for (let tries = 0; tries < 6; tries++) await call(counter + "/sign-in", { body: { cashierId: mona, pin: "0000" }, cookie });
+    expect((await call(counter + "/sign-in", { body: { cashierId: mona, pin: "1234" }, cookie })).status).not.toBe(200);
+    await refused(await lines(1), 401, "cashier_sign_in_required");
+
+    // a cashier the owner removed, a plan without the cashier phone, and cashier mode turned off
+    await DB.prepare("UPDATE counter_locks SET cashier_id=?").bind(omar).run();
+    expect((await lines(1)).status).toBe(200);
+    await DB.prepare("UPDATE counter_cashiers SET active=0 WHERE id=?").bind(omar).run();
+    await refused(await lines(1), 401, "cashier_sign_in_required");
+    await DB.prepare("UPDATE counter_cashiers SET active=1 WHERE id=?").bind(omar).run();
+    await DB.prepare("UPDATE businesses SET plan_tier='T2'").run();
+    await refused(await lines(1), 403, "feature_not_entitled");
+    await DB.prepare("UPDATE businesses SET plan_tier='T4'").run();
+    await DB.prepare("UPDATE counter_locks SET revoked_at='now'").run();
+    await refused(await lines(1), 403, "counter_required");
+  });
 
   it("keeps loyalty and the staff extras (more cashiers, waiter tables, more phones, late badge, order limits) on tier 4", async () => {
     await DB.prepare("UPDATE businesses SET plan_tier='T3' WHERE id='loyal-business'").run();
@@ -284,6 +346,8 @@ describe("loyalty stamps and cashier mode", () => {
     ]);
     const pagesOf = (body: unknown) => (body as { businesses: Array<{ businessId: string; pages: Array<{ pageId: string }> }> }).businesses
       .flatMap((business) => business.pages.map((p) => `${business.businessId}/${p.pageId}`)).sort();
+    // A cashier phone cannot sign the owner's other phones out, though that route sits outside the owner routes.
+    expect((await call("/owner/sign-out-others", { method: "POST", cookie })).status).toBe(423);
     const lockedView = await call("/owner/discovery", { cookie });
     expect(lockedView.status).toBe(200);
     expect(pagesOf(await json(lockedView))).toEqual(["loyal-business/loyal-branch"]);
@@ -514,6 +578,88 @@ describe("loyalty stamps and cashier mode", () => {
     expect((await call("/owner/businesses/loyal-business/pages/loyal-missing/loyalty/fix-count", { body: { phone, stamps: 4 } })).status).toBe(403);
   });
 
+  it("adds or removes only on the card the screen showed", async () => {
+    const { cookie, mona } = await lockedPhone({ cooldownMinutes: 0 });
+    await call(counter + "/sign-in", { body: { cashierId: mona, pin: "1234" }, cookie });
+    await call(counter + "/stamp", { body: { phone, firstName: "Ali", idempotencyKey: "from-stamp-0001" }, cookie });
+    const stale = await call(settings + "/fix-count", { body: { phone, stamps: 3, from: 0 } });
+    expect(stale.status).toBe(409);
+    expect(await json(stale)).toEqual({ error: "card_changed" });
+    expect((await json(await call(settings + "/guest-card", { body: { phone } }))).stamps).toBe(1);
+    expect(await json(await call(settings + "/fix-count", { body: { phone, stamps: 2, from: 1 } }))).toEqual({ before: 1, after: 2 });
+  });
+
+  describe("moving a card to a new number", () => {
+    const newPhone = "01112223344";
+    type Json = Awaited<ReturnType<typeof json>>;
+    const seenOf = (card: Json) => ({ cardId: card.cardId as string, stamps: card.stamps as number, rewardsRedeemed: card.rewardsRedeemed as number,
+      lastStampAt: card.lastStampAt as string | null });
+    const find = async (number: string) => json(await call(settings + "/guest-card", { body: { phone: number } }));
+    const move = (body: unknown, more: { cookie?: string; headers?: Record<string, string> } = {}) => call(settings + "/move-card", { body, ...more });
+    async function stamped(numbers: Array<[string, number]>) {
+      const { cookie, mona } = await lockedPhone({ cooldownMinutes: 0 });
+      await call(counter + "/sign-in", { body: { cashierId: mona, pin: "1234" }, cookie });
+      let n = 0;
+      for (const [number, count] of numbers) {
+        for (let i = 0; i < count; i += 1) {
+          n += 1;
+          expect((await call(counter + "/stamp", { body: { phone: number, firstName: "Ali", idempotencyKey: `move-stamp-${String(n).padStart(4, "0")}` }, cookie })).status).toBe(201);
+        }
+      }
+      return { cookie };
+    }
+
+    it("moves the card with its history, answers a second press as done, and moves it back for Undo", async () => {
+      await stamped([[phone, 2]]);
+      const card = await find(phone);
+      const moved = await move({ from: phone, to: newPhone, seen: seenOf(card) });
+      expect(moved.status).toBe(200);
+      const answer = await json(moved);
+      expect(answer).toMatchObject({ done: true, merged: false, card: { cardId: card.cardId, stamps: 2, last3: "344", firstName: "Ali" } });
+      expect((await call(settings + "/guest-card", { body: { phone } })).status).toBe(404);
+      expect(await find(newPhone)).toMatchObject({ cardId: card.cardId, stamps: 2 });
+      expect(await json(await move({ from: phone, to: newPhone, seen: seenOf(card) }))).toMatchObject({ done: true, already: true });
+      const audit = await DB.prepare("SELECT actor_id,metadata_json FROM audit_events WHERE operation='loyalty_card_moved'").all<{ actor_id: string; metadata_json: string }>();
+      expect(audit.results).toHaveLength(1);
+      expect(audit.results[0]!.actor_id).toBe("loyal-owner-id");
+      expect(JSON.parse(audit.results[0]!.metadata_json)).toEqual({ from_last3: "678", to_last3: "344", stamps: 2, merged: false });
+      expect(await json(await move({ from: newPhone, to: phone, seen: seenOf(answer.card) }))).toMatchObject({ done: true, card: { last3: "678", stamps: 2 } });
+    });
+
+    it("refuses a card used since the screen showed it, the same number, and anyone but the owner", async () => {
+      const { cookie } = await stamped([[phone, 1]]);
+      const card = await find(phone);
+      const request = { from: phone, to: newPhone, seen: seenOf(card) };
+      expect((await move(request, { cookie })).status).toBe(423);
+      expect((await move(request, { headers: headersFor("stranger") })).status).toBe(403);
+      expect(await json(await move({ ...request, to: phone }))).toEqual({ error: "same_number" });
+      expect((await move({ ...request, to: "hello" })).status).toBe(422);
+      expect((await call(counter + "/stamp", { body: { phone, idempotencyKey: "move-later-0001" }, cookie })).status).toBe(201);
+      const used = await move(request);
+      expect(used.status).toBe(409);
+      expect(await json(used)).toEqual({ error: "card_used" });
+      expect((await find(phone)).stamps).toBe(2);
+    });
+
+    it("asks before adding two cards together, then keeps one with every stamp and its history", async () => {
+      await stamped([[phone, 2], [newPhone, 2]]);
+      const card = await find(phone);
+      const request = { from: phone, to: newPhone, seen: seenOf(card) };
+      const asked = await json(await move(request));
+      expect(asked).toMatchObject({ done: false, total: 4, other: { stamps: 2, last3: "344" } });
+      expect((await find(phone)).stamps).toBe(2);
+      const into = { cardId: asked.other.cardId, stamps: asked.other.stamps, rewardsRedeemed: asked.other.rewardsRedeemed };
+      expect(await json(await move({ ...request, into }))).toMatchObject({ done: true, merged: true, card: { cardId: into.cardId, stamps: 4, rewardsReady: 1 } });
+      expect((await call(settings + "/guest-card", { body: { phone } })).status).toBe(404);
+      expect(await DB.prepare("SELECT COUNT(*) AS n FROM loyalty_cards").first("n")).toBe(1);
+      expect(await DB.prepare("SELECT COUNT(*) AS n FROM loyalty_events WHERE card_id=?").bind(into.cardId).first("n")).toBe(4);
+      const again = await move({ ...request, into });
+      expect(again.status).toBe(409);
+      expect(await json(again)).toEqual({ error: "card_moved" });
+      expect((await find(newPhone)).stamps).toBe(4);
+    });
+  });
+
   it("stops a cashier at the daily cap and refuses everything while the program is off", async () => {
     const { cookie, mona } = await lockedPhone({ cashierDailyCap: 1 });
     await call(counter + "/sign-in", { body: { cashierId: mona, pin: "1234" }, cookie });
@@ -537,6 +683,13 @@ describe("loyalty stamps and cashier mode", () => {
     expect(left.status).toBe(200);
     expect(left.headers.get("set-cookie")).toMatch(/nextap_counter=;/);
     expect((await call(settings + "/settings", { cookie })).status).toBe(200);
+  });
+
+  it("sends the café's time zone with the settings only while someone is locked", async () => {
+    const { cookie, mona } = await lockedPhone();
+    expect(await json(await call(settings + "/settings"))).not.toHaveProperty("timezone");
+    for (let n = 0; n < 5; n += 1) await call(counter + "/sign-in", { body: { cashierId: mona, pin: "0000" }, cookie });
+    expect(await json(await call(settings + "/settings"))).toMatchObject({ timezone: "Africa/Cairo" });
   });
 
   it("counts every wrong PIN sent at the same moment, so a burst never gets past the limit", async () => {
@@ -566,7 +719,8 @@ describe("loyalty stamps and cashier mode", () => {
     const phones = (await json(await call(settings + "/settings"))).phones as Array<{ id: string }>;
     for (const [method, path, body] of [["PUT", "/settings", program], ["POST", "/cashiers", { name: "Sara", role: "manager", pin: "2468" }],
       ["PATCH", "/cashiers/" + mona, { pin: "4321" }], ["DELETE", "/counter-phones/" + phones[0]!.id, undefined],
-      ["POST", "/remove-guest", { phone }], ["POST", "/fix-count", { phone, stamps: 50 }]] as const) {
+      ["POST", "/remove-guest", { phone }], ["POST", "/fix-count", { phone, stamps: 50 }],
+      ["POST", "/move-card", { from: phone, to: "01112223344", seen: { cardId: "x", stamps: 0, rewardsRedeemed: 0, lastStampAt: null } }]] as const) {
       const refused = await call(settings + path, { method, body, headers: collaborator });
       expect(refused.status, path).toBe(403);
       expect(await json(refused)).toEqual({ error: "owner_only" });

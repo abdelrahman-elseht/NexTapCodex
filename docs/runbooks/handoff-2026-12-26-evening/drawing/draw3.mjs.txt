@@ -1,0 +1,220 @@
+// New café setup, part 3 "Orders and people". Run here: node draw3.mjs <out folder>.
+// The bill, offer and stamp pieces are the real guest checkout (sec/sum-*.png, sec/slot-*.png from cart.ts + shot-cart.mjs).
+import { createRequire } from "node:module";
+import { readFileSync } from "node:fs";
+import { icon, sec, photo, phone, render, qr } from "./kit.mjs";
+
+const { chromium } = createRequire(import.meta.url)("playwright");
+const out = process.argv[2] ?? "out";
+const size = (name) => { const b = readFileSync(new URL(`sec/${name}.png`, import.meta.url)); return [b.readUInt32BE(16) / 2, b.readUInt32BE(20) / 2]; };
+const symbols = JSON.parse(readFileSync(new URL("siteicons.json", import.meta.url), "utf8"));
+/** The order type icons the guest page uses. */
+const guest = (name, s = 34) => symbols[name].replace("<svg ", `<svg width="${s}" height="${s}" style="color:currentColor" `).replace(`id="site-icon-${name}"`, "");
+
+const make = (l) => {
+  const ar = l === "ar";
+  const t = (en, a) => (ar ? a : en);
+  const chev = `<span class="flip">${icon("chevron-right", 19)}</span>`;
+  const pen = `<span class="pen">${icon("pencil", 15)}</span>`;
+  const tick = (on) => `<span class="tick ${on ? "on" : ""}">${on ? icon("check", 16) : ""}</span>`;
+  const sw = (on) => `<span class="sw ${on ? "" : "no"}"></span>`;
+  const step = (n) => ({ step: n, of: 7, part: t(`Orders · <b>${n} of 7</b>`, `الطلبات · <b>${n} من 7</b>`) });
+  const head = (h, s) => `<div class="h">${h}</div>${s ? `<div class="s">${s}</div>` : ""}<div class="gap"></div>`;
+  const later = t("Do it later", "لاحقًا");
+  const next = t("Continue", "متابعة");
+  const egp = t("EGP", "جنيه");
+  const row = (lead, title, sub, end = chev, style = "") => `<div class="row" style="${style}">${lead}<div class="t"><b>${title}</b>${sub ? `<small>${sub}</small>` : ""}</div><span class="end">${end}</span></div>`;
+  const ic = (n) => `<span class="ic">${icon(n, 20)}</span>`;
+  const label = (a, b = "", style = "") => `<div class="label" style="${style}"><span>${a}</span><small>${b}</small></div>`;
+  const add = (text, style = "") => `<div class="add" style="${style}">${icon("plus", 18)}${text}</div>`;
+  const chips = (items, on, style = "") => `<div class="chips" style="${style}">${items.map((x, i) => `<span class="chip ${[].concat(on).includes(i) ? "on" : ""}">${x}</span>`).join("")}</div>`;
+  const seg = (items, on) => `<div class="seg">${items.map((x, i) => `<span class="${i === on ? "on" : ""}">${x}</span>`).join("")}</div>`;
+  const input = (small, value, strong = false, extra = "") => `<div class="box ${strong ? "strong" : ""}" style="min-height:48px;padding:4px 12px"><div class="t"><small>${small}</small><b style="font-size:15.5px" dir="auto">${value}</b></div>${extra}</div>`;
+  const note = (text, style = "") => `<div class="note" style="${style}">${icon("info", 17)}<span>${text}</span></div>`;
+  /** A piece of a real guest page picture, cut from y to y+h (css pixels at the width it is drawn). */
+  const shot = (name, w, y, h, extra = "") => { const [sw_] = size(`${name}-${l}`); const k = w / sw_; return `<div class="real" style="width:${w}px;height:${h}px"><img src="${sec(`${name}-${l}`)}" style="width:${w}px;margin-top:${-y}px">${extra}</div>`; };
+  const sheet = (parent, title, inner, btn) => parent.replace(/<\/div>\s*$/, `<div class="shade"><div class="sheet"><h3>${title}<span class="sq">${icon("x", 18)}</span></h3>${inner}${btn ? `<div class="btn main" style="margin-top:14px">${btn}</div>` : ""}</div></div></div>`);
+  const stepper = (v) => `<span style="display:flex;align-items:center;gap:10px"><span class="sq" style="width:36px;height:36px">${icon("minus", 18)}</span><b style="font-size:18px;min-width:22px;text-align:center">${v}</b><span class="sq" style="width:36px;height:36px">${icon("plus", 18)}</span></span>`;
+
+  // 1 · How orders arrive
+  const way = (sym, name, sub, on) => `<div style="border:${on ? "2px solid #171717" : "1px solid #d8d8d6"};border-radius:18px;padding:12px 6px 10px;display:flex;flex-direction:column;align-items:center;gap:6px;position:relative;text-align:center">
+    <span style="position:absolute;top:7px;inset-inline-end:7px">${tick(on)}</span><span style="height:40px;display:flex;align-items:flex-end;margin-top:12px">${guest(sym)}</span><b style="font-size:14.5px">${name}</b><small style="font-size:12px;color:#666;line-height:1.35">${sub}</small></div>`;
+  const ways = () => phone(l, { ...step(1), main: next,
+    body: `${head(t("How do people get their order?", "كيف يستلم العملاء طلباتهم؟"), t("Press every way you offer.", "اضغط على كل طريقة تقدمها."))}
+    <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px">${way("knife", t("At a table", "على الطاولة"), t("They type the table number", "يكتب رقم الطاولة"), true)}${way("moped", t("Delivery", "توصيل"), t("Sent on WhatsApp", "يصلك على واتساب"), true)}${way("bag", t("Pick up", "استلام"), t("They come and take it", "يأتي ليأخذه"), true)}</div>
+    ${label(t("Tables", "الطاولات"))}
+    <div class="box" style="min-height:56px"><div class="t"><b>${t("How many tables?", "كم طاولة لديك؟")}</b></div>${stepper(8)}</div>
+    ${label(t("Delivery", "التوصيل"))}
+    ${input(t("Delivery price", "سعر التوصيل"), `20 ${egp}`, false, pen)}
+    <div style="height:8px"></div>${chips([t("Free delivery", "التوصيل مجانًا")], -1)}
+    ${label(t("When do you take orders?", "متى تستقبل الطلبات؟"))}${seg([t("While open", "أثناء العمل"), t("Day and night", "ليلًا ونهارًا"), t("Chosen times", "مواعيد محددة")], 0)}
+    <div style="height:4px"></div>
+    ${row(ic("clock"), t("Stop a bit before closing", "أوقف قبل الإغلاق بقليل"), t("No", "لا"))}` });
+
+  // 2 · The bill
+  const bill = () => {
+    const h = ar ? 184 : 190;
+    const mark = `<span class="hl" style="left:8px;right:8px;top:${ar ? 101 : 106}px;height:24px"></span>`;
+    return phone(l, { ...step(2), main: t("The bill is right", "الحساب صحيح"), quiet: later,
+      body: `${head(t("What is added to the bill?", "ماذا يُضاف على الحساب؟"), t("A delivery order, as your guest sees it.", "طلب توصيل كما يراه العميل."))}
+      ${shot("sum-bill", 358, 0, h, mark)}
+      ${row(ic("percent"), t("Tax 14%", "ضريبة 14%"), t("Egypt's VAT rate", "ضريبة القيمة المضافة"), sw(true), "margin-top:8px")}
+      ${note(t("Add it only if your business is registered for VAT. Ask your accountant.", "أضفها فقط إذا كان نشاطك مسجلًا في الضريبة، واسأل محاسبك."))}
+      ${row(ic("concierge-bell"), t("Table service", "خدمة الطاولة"), t("None", "لا يوجد"), sw(false))}
+      ${row(ic("list-checks"), t("Which orders pay tax?", "أي الطلبات عليها ضريبة؟"), t("All orders", "كل الطلبات"))}
+      ${row(ic("banknote"), t("Currency", "العملة"), t("Egyptian pound", "الجنيه المصري"))}` });
+  };
+
+  // 3 · Where orders arrive
+  const wa = `<div class="wa" style="margin-top:8px;padding:8px"><div class="bubble" style="font-size:13px;line-height:1.6"><span style="font-weight:600">${t("Delivery · order #4821", "توصيل · طلب رقم 4821")}</span><br>• ${t("Flat white × 1", "فلات وايت × 1")}<br>• ${t("Cappuccino × 1", "كابتشينو × 1")}<br>• ${t("Butter croissant × 1", "كرواسون بالزبدة × 1")}<br><span style="font-weight:600">${t("Total: 290.18 EGP", "الإجمالي: 290.18 جنيه")}</span></div></div>`;
+  const waBox = `<div class="box" style="display:block;padding:10px 12px"><div style="display:flex;gap:10px;align-items:center">${ic("message-circle")}<div class="t"><b>${t("On your page's WhatsApp", "على واتساب صفحتك")}</b><small><bdi dir="ltr">010 0123 4567</bdi></small></div>${pen}</div>${wa}</div>`;
+  const where = () => phone(l, { ...step(3), main: next, quiet: later,
+    body: `${head(t("Where do new orders reach you?", "أين تصلك الطلبات الجديدة؟"))}
+    ${label(t("Delivery and pickup", "التوصيل والاستلام"), "", "margin-top:0")}
+    ${waBox}
+    ${label(t("A phone that rings at the café", "هاتف يرن في المقهى"))}
+    ${row(ic("smartphone"), t("Set up the counter phone", "جهّز هاتف الكاونتر"), t("It rings until someone answers", "يرن حتى يرد أحد"), chev, "min-height:56px")}
+    ${row(ic("bell-ring"), t("Send a test ring", "جرّب الرنين"), t("After the phone is connected", "بعد ربط الهاتف"), chev, "min-height:56px;opacity:.45")}
+    ${label(t("Should delivery and pickup orders ring too?", "هل يرن الهاتف لطلبات التوصيل والاستلام أيضًا؟"))}
+    ${seg([t("Yes, every order", "نعم، كل طلب"), t("Table orders only", "طلبات الطاولات فقط")], 0)}
+    <div class="s" style="font-size:13px">${t("They still come on WhatsApp either way.", "تصلك على واتساب في الحالتين.")}</div>` });
+
+  // 4 · Ready time
+  const mins = (items, on) => chips([...items, t("Other", "غيره")], on);
+  const ready = () => phone(l, { ...step(4), main: t("Use these times", "استخدم هذه الأوقات"), quiet: later,
+    body: `${head(t("When is an order ready?", "متى يجهز الطلب؟"), t("Guests see a countdown after you accept.", "يرى العميل عدًّا تنازليًا بعد قبول الطلب."))}
+    <div style="background:#f4f4f4;border-radius:18px;padding:12px 14px">
+      <div style="display:flex;justify-content:space-between;font-size:14.5px"><span>${t("Flat white", "فلات وايت")}</span><span style="color:#666">10 ${t("min", "د")}</span></div>
+      <div style="display:flex;justify-content:space-between;font-size:14.5px;font-weight:600"><span>${t("Focaccia sandwich", "ساندوتش فوكاتشا")}</span><span>20 ${t("min", "د")}</span></div>
+      <div style="border-top:1px dashed #bbb;margin:8px 0"></div>
+      <div style="display:flex;justify-content:space-between;align-items:center"><span style="font-size:13.5px;color:#555">${t("Longest item + 5 extra", "أطول صنف + 5 دقائق")}</span><b style="font-size:24px">25 ${t("min", "دقيقة")}</b></div>
+    </div>
+    ${label(t("Extra minutes, for busy moments", "دقائق إضافية للازدحام"))}${mins(["0", "5", "10"], 1)}
+    ${label(t("If nothing in the order has a time", "إن لم يكن لأي صنف وقت"))}${chips([`10 ${t("min", "د")}`, `15 ${t("min", "د")}`, `20 ${t("min", "د")}`, t("No countdown", "بدون عدّاد")], 1)}
+    ${label(t("Turn an order red if nobody answers in", "يصبح الطلب أحمر إن لم يرد أحد خلال"))}${mins([`3 ${t("min", "د")}`, `5 ${t("min", "د")}`, `10 ${t("min", "د")}`], 1)}
+    <div style="height:8px"></div>
+    ${row(ic("shield"), t("Limits against fake orders", "حدود ضد الطلبات الوهمية"), t("3 waiting per table · 2 min between orders", "3 طلبات للطاولة · دقيقتان بين طلبين"), chev, "min-height:56px")}` });
+
+  // 5 · Offers
+  const offer = (on, i, name, example) => `<div class="say ${on ? "on" : ""}">${tick(on)}<div class="t"><div class="who" style="font-size:15px"><span>${name}</span></div><p style="font-size:13.5px;color:#555">${example}</p></div>${pen}</div>`;
+  const offers = () => phone(l, { ...step(5), main: t("Add the 2 ticked offers", "أضف العرضين"), quiet: t("No offers for now", "بدون عروض الآن"),
+    body: `${head(t("Give guests an offer?", "تقدّم عرضًا لعملائك؟"), t("It shows on your menu and comes off the bill by itself.", "يظهر في قائمتك ويُخصم من الحساب تلقائيًا."))}
+    ${label(t("Ideas from your menu", "أفكار من قائمتك"), t("Tick any", "اختر ما تريد"), "margin-top:0")}
+    ${offer(true, 0, t("3 coffees, pay for 2", "3 قهوة وادفع ثمن 2"), t("3 flat whites: 285 becomes 190", "3 فلات وايت: 285 تصبح 190"))}
+    ${offer(true, 1, t("10% off orders over 200", "خصم 10% على الطلبات فوق 200"), t("An order of 320 becomes 288", "طلب 320 يصبح 288"))}
+    ${offer(false, 2, t("Free delivery over 300", "توصيل مجاني فوق 300"), t("Delivery of 20 becomes free", "التوصيل 20 يصبح مجانًا"))}
+    ${add(t("Make your own offer", "اعمل عرضك بنفسك"))}
+    ${label(t("If an order gets both", "إذا استحق الطلب العرضين"), t("Guest's bill", "حساب العميل"))}
+    ${seg([t("Give both", "يأخذ الاثنين"), t("Only the bigger one", "الأكبر فقط")], 0)}
+    <div style="height:8px"></div>${shot("sum-offer", 358, ar ? 104 : 108, ar ? 102 : 106)}` });
+
+  // 6 · Stamp card
+  const stamps = (need, got) => `<div style="display:grid;grid-template-columns:repeat(8,1fr);gap:6px">${Array.from({ length: need }, (_, i) => `<span style="aspect-ratio:1;border-radius:50%;display:flex;align-items:center;justify-content:center;${i < got ? "background:#171717;color:#fff" : i === need - 1 ? "border:1.5px dashed #171717" : "border:1.5px dashed #bbb;color:#bbb"}">${icon(i === need - 1 ? "gift" : "coffee", 17)}</span>`).join("")}</div>`;
+  const stampCard = () => phone(l, { ...step(6), main: t("Turn stamps on", "شغّل الأختام"), quiet: t("No stamp card", "بدون بطاقة أختام"),
+    body: `${head(t("Reward your regulars?", "تكافئ عملاءك الدائمين؟"), t("A guest adds their WhatsApp number. Each order is a stamp.", "يكتب العميل رقم واتساب، وكل طلب يضيف ختمًا."))}
+    <div style="background:#f4f4f4;border-radius:18px;padding:12px">${stamps(8, 3)}<div style="text-align:center;font-weight:600;font-size:15px;margin-top:10px">${t("8 stamps = a free coffee", "8 أختام = قهوة مجانية")}</div></div>
+    <div class="box" style="margin-top:10px;min-height:54px"><div class="t"><b>${t("Stamps needed", "عدد الأختام")}</b></div>${stepper(8)}</div>
+    ${label(t("What is free?", "ما المجاني؟"))}${chips([t("A coffee", "قهوة"), t("A croissant", "كرواسون"), t("Something else", "شيء آخر")], 0)}
+    ${label(t("Under the phone box at checkout", "تحت خانة الرقم عند الطلب"))}
+    ${shot("slot", 358, ar ? 96 : 98, 144)}
+    <div style="height:4px"></div>
+    ${row(ic("sliders-horizontal"), t("Rules", "القواعد"), t("30 minutes between stamps", "30 دقيقة بين ختمين"), chev, "min-height:52px")}` });
+
+  // 7 · People
+  const avatar = (ch) => `<span class="ic" style="border-radius:50%;font-weight:600;font-size:15px">${ch}</span>`;
+  const people = () => phone(l, { ...step(7), main: next, quiet: t("Just me for now", "أنا فقط الآن"),
+    body: `${head(t("Who works with you?", "من يعمل معك؟"), t("They never need your password.", "لا يحتاجون كلمة سرّك أبدًا."))}
+    ${label(t("At the counter and tables", "على الكاونتر والطاولات"), t("Name and PIN", "اسم ورقم سري"), "margin-top:0")}
+    ${row(avatar(t("M", "م")), t("Mona", "منى"), t("Manager", "مدير"), pen)}
+    ${row(avatar(t("A", "أ")), t("Ahmed", "أحمد"), t("Cashier", "كاشير"), pen)}
+    ${row(avatar(t("K", "ك")), t("Karim", "كريم"), t("Waiter · tables 1 to 4", "نادل · طاولات 1 إلى 4"), pen)}
+    ${add(t("Add a cashier or waiter", "أضف كاشير أو نادل"))}
+    ${label(t("On their own phone or computer", "من هاتفهم أو جهازهم"), t("By email", "بالإيميل"))}
+    ${row(avatar(t("S", "س")), "sara@example.com", t("Menu only · waiting to join", "القائمة فقط · بانتظار الانضمام"), pen)}
+    ${add(t("Invite a helper", "ادعُ مساعدًا"))}
+    <div style="height:10px"></div>
+    ${note(t("A manager's PIN can leave cashier mode. An admin sees money and guests' numbers. Choose people you trust with money.", "رقم المدير السري يخرج من وضع الكاشير، والمسؤول يرى المبالغ وأرقام العملاء. اختر من تأمنه على المال."))}` });
+
+  // 8 · Check and publish
+  const done = `<span class="done">${icon("circle-check", 24)}</span>`;
+  const todo = `<span style="color:#b4571f;display:flex">${icon("circle-alert", 24)}</span>`;
+  const check = () => phone(l, { part: t("Part 3 of 3", "الجزء 3 من 3"), step: 7, of: 7, main: t("Publish now", "انشر الآن"), quiet: t("See my page first", "شاهد صفحتي أولًا"),
+    body: `${head(t("Your café is ready", "مقهاك جاهز"), t("Check, then publish. You can change anything later.", "راجع ثم انشر. يمكنك تغيير أي شيء لاحقًا."))}
+    <div style="display:flex;gap:8px;justify-content:center;margin-bottom:6px">${["top", "menu-top"].map((n) => { const [w0, h0] = size(`${n}-${l}`); return `<div class="real" style="width:120px;height:128px"><img src="${sec(`${n}-${l}`)}" style="width:120px"></div>`; }).join("")}${`<div class="real" style="width:100px;height:128px;background:#f4f4f4;display:flex;align-items:center;justify-content:center"><img src="${qr()}" style="width:84px;height:84px"></div>`}</div>
+    ${row(done, t("Page", "الصفحة"), t("Name, look, hours, contacts", "الاسم والشكل والمواعيد والأرقام"))}
+    ${row(done, t("Menu", "القائمة"), t("5 sections, 63 items", "5 أقسام، 63 صنفًا"))}
+    ${row(done, t("Orders", "الطلبات"), t("Table, delivery, pick up · tax 14%", "طاولة وتوصيل واستلام · ضريبة 14%"))}
+    ${row(done, t("Offers and stamps", "العروض والأختام"), t("2 offers · 8 stamps = free coffee", "عرضان · 8 أختام = قهوة"))}
+    ${row(done, t("People", "الفريق"), t("3 at the café, 1 helper", "3 في المقهى ومساعد"))}
+    ${label(t("Still to do, any time", "يمكنك عملها في أي وقت"))}
+    ${row(todo, t("Set up the counter phone", "جهّز هاتف الكاونتر"), t("Until then orders do not ring", "حتى تجهّزه لن يرن مع الطلبات"))}
+    ` });
+
+  // 9 · Live
+  const live = () => phone(l, { part: t("Published", "تم النشر"), back: false, main: t("Open my page", "افتح صفحتي"), quiet: t("Go to Home", "إلى الرئيسية"),
+    body: `${head(t("You are live", "صفحتك على الإنترنت"), t("Guests can open your page now.", "يمكن للعملاء فتح صفحتك الآن."))}
+    <div style="background:#f4f4f4;border-radius:20px;padding:16px;display:flex;flex-direction:column;align-items:center;gap:10px">
+      <img src="${qr()}" style="width:150px;height:150px;border-radius:12px;background:#fff;padding:8px">
+      <b style="font-size:15px"><bdi dir="ltr">…/dar-el-bon</bdi></b>
+      <div class="tiles" style="width:100%;--n:2"><div class="add" style="background:#fff">${icon("printer", 17)}${t("Print QR", "اطبع رمز QR")}</div><div class="add" style="background:#fff">${icon("share-2", 17)}${t("Share link", "شارك الرابط")}</div></div>
+    </div>
+    ${label(t("Learn in 2 minutes", "تعلّم في دقيقتين"))}
+    ${row(ic("circle-play"), t("Taking an order", "استقبال طلب"), t("Show me how", "أرني الطريقة"))}
+    ${row(ic("circle-play"), t("Marking an item sold out", "إيقاف صنف نفد"), t("Show me how", "أرني الطريقة"))}
+    ${row(ic("circle-help"), t("All lessons are under Help", "كل الدروس في المساعدة"), "")}` });
+
+  // Windows
+  const connect = () => sheet(where(), t("The counter phone", "هاتف الكاونتر"), `${[[t("Open NexTap on that phone", "افتح NexTap على ذلك الهاتف"), t("Sign in once. On iPhone, add it to the Home Screen first.", "سجّل الدخول مرة. على آيفون أضفه للشاشة الرئيسية أولًا.")], [t("Press Connect this phone", "اضغط «ربط هذا الهاتف»"), t("Then allow notifications.", "ثم اسمح بالإشعارات.")], [t("Make it a cashier phone", "اجعله هاتف كاشير"), t("It shows only orders and stamps. A manager's PIN opens the rest.", "يعرض الطلبات والأختام فقط، ورقم المدير يفتح الباقي.")]].map(([a, b], i) => `<div class="row" style="min-height:62px"><span class="ic" style="border-radius:50%;font-weight:700">${i + 1}</span><div class="t"><b>${a}</b><small>${b}</small></div></div>`).join("")}`, t("This is that phone: connect it", "هذا هو الهاتف: اربطه"));
+  const hoursRow = (days, hours) => row(ic("calendar-days"), days, hours, pen, "min-height:58px");
+  const times = () => sheet(ways(), t("Chosen times", "مواعيد محددة"), `${label(t("For", "لأي طلبات"), "", "margin-top:0")}${chips([t("All ways", "كل الطرق"), t("Delivery", "توصيل"), t("At a table", "الطاولة"), t("Pick up", "استلام")], 1)}
+    <div style="height:8px"></div>${hoursRow(t("Saturday to Thursday", "السبت إلى الخميس"), t("12:00 PM to 10:00 PM", "12:00 م إلى 10:00 م"))}${hoursRow(t("Friday", "الجمعة"), t("2:00 PM to 11:00 PM", "2:00 م إلى 11:00 م"))}
+    <div style="height:8px"></div>${add(t("Different hours for some days", "مواعيد مختلفة لبعض الأيام"))}`, t("Done", "تم"));
+  const service = () => sheet(bill(), t("Table service", "خدمة الطاولة"), `<div class="box" style="min-height:54px"><div class="t"><b>${t("Add it to table orders", "أضفها على طلبات الطاولة")}</b></div>${sw(true)}</div>
+    ${label(t("How much?", "كم؟"))}${seg([t("Percent", "نسبة"), t("One amount", "مبلغ ثابت")], 0)}<div style="height:8px"></div>${input(t("Service", "الخدمة"), "12%", true, pen)}<div style="height:10px"></div>
+    ${note(t("12% is common, not a legal rate. Only licensed tourist places are clearly allowed to charge it.", "12% نسبة شائعة وليست محددة بقانون. المسموح له بوضوح هو المنشآت السياحية المرخصة فقط."))}`, t("Done", "تم"));
+  const editOffer = () => sheet(offers(), t("3 coffees, pay for 2", "3 قهوة وادفع ثمن 2"), `${label(t("Which items count?", "أي أصناف تُحسب؟"), "", "margin-top:0")}${chips([t("All coffee", "كل القهوة"), t("Choose items", "اختر أصنافًا")], 0)}
+    ${label(t("Buy and get", "اشترِ واحصل"))}<div class="tiles">${input(t("Buy", "يشتري"), "2")}${input(t("Free", "مجانًا"), "1")}</div>
+    ${label(t("When", "متى"))}${chips([t("Every day", "كل يوم"), t("Some days", "أيام معينة"), t("Some hours", "ساعات معينة")], 0)}
+    ${label(t("Name guests see", "الاسم الذي يراه العميل"))}${input(t("You can leave ours", "يمكنك ترك اسمنا"), t("3 coffees, pay for 2", "3 قهوة وادفع ثمن 2"), false, pen)}
+    <div style="height:10px"></div>${note(t("Buy 3 flat whites: pay 190, not 285.", "3 فلات وايت: يدفع 190 بدل 285."))}`, t("Save offer", "احفظ العرض"));
+  const own = () => sheet(offers(), t("Make your own offer", "اعمل عرضك"), `${label(t("1. What must the guest do?", "1. ماذا يفعل العميل؟"), "", "margin-top:0")}${chips([t("Nothing", "لا شيء"), t("Spend an amount", "يصرف مبلغًا"), t("Buy some items", "يشتري أصنافًا")], 1)}
+    <div style="height:8px"></div>${input(t("Spend at least", "يصرف على الأقل"), `200 ${egp}`, true, pen)}
+    ${label(t("2. What do they get?", "2. ماذا يحصل؟"))}${chips([t("Money off", "خصم"), t("Free delivery", "توصيل مجاني"), t("Free items", "أصناف مجانية")], 0)}
+    <div style="height:8px"></div>${input(t("Money off", "الخصم"), "10%", false, pen)}
+    <div style="height:10px"></div>${shot("sum-ten", 358, 0, ar ? 185 : 190)}`, t("Save offer", "احفظ العرض"));
+  const rules = () => sheet(stampCard(), t("Stamp card rules", "قواعد بطاقة الأختام"), [[t("Time between two stamps", "الوقت بين ختمين"), t("30 minutes", "30 دقيقة")], [t("Smallest order for a stamp", "أقل طلب للختم"), t("Any order", "أي طلب")], [t("Words under the phone box", "الكلام تحت خانة الرقم"), t("Collect 8 stamps, get a free coffee", "اجمع 8 أختام واحصل على قهوة مجانية")], [t("Friends ordering together", "طلب الأصدقاء معًا"), t("One stamp, for who sends it", "ختم واحد لمن يرسل الطلب")], [t("Cashier limits", "حدود الكاشير"), t("200 stamps a day · 10 minutes to undo", "200 ختم في اليوم · 10 دقائق للتراجع")]].map(([a, b]) => row("", a, b, chev, "min-height:56px")).join(""), t("Done", "تم"));
+  const addCashier = () => sheet(people(), t("Add a cashier or waiter", "أضف كاشير أو نادل"), `${input(t("Name", "الاسم"), t("Karim", "كريم"), true)}
+    ${label(t("Job", "الوظيفة"))}${seg([t("Cashier", "كاشير"), t("Manager", "مدير")], 0)}
+    ${label(t("Tables", "الطاولات"), t("Leave empty for every table", "اتركها فارغة لكل الطاولات"))}${chips(["1", "2", "3", "4", "5", "6", "7", "8"], [0, 1, 2, 3])}
+    <div class="s" style="font-size:13px;margin-top:6px">${t("With tables chosen, they are a waiter and hear only these tables.", "باختيار طاولات يصبح نادلًا ويسمع طلبات طاولاته فقط.")}</div>
+    ${label(t("PIN, 4 to 6 numbers", "رقم سري من 4 إلى 6 أرقام"))}
+    <div style="display:flex;gap:8px;direction:ltr;justify-content:center">${["•", "•", "•", "•", "", ""].map((d) => `<span style="width:44px;height:48px;border-radius:12px;border:${d ? "1.5px solid #171717" : "1.5px dashed #bbb"};display:flex;align-items:center;justify-content:center;font-size:24px">${d}</span>`).join("")}</div>`, t("Add", "أضف"));
+  const invite = () => sheet(people(), t("Invite a helper", "ادعُ مساعدًا"), `${input(t("Their email", "إيميله"), "<bdi>sara@example.com</bdi>", true)}
+    ${label(t("What can they do?", "ماذا يمكنه أن يفعل؟"))}
+    ${[[t("Admin", "مسؤول"), t("Everything, with orders, money and guests' numbers. For a partner or manager.", "كل شيء، ومنه الطلبات والمبالغ وأرقام العملاء. للشريك أو المدير."), false], [t("Menu", "القائمة"), t("Items, prices, offers and photos. No money.", "الأصناف والأسعار والعروض والصور. بدون المبالغ."), true], [t("Look only", "اطلاع فقط"), t("Sees the page. Changes nothing.", "يرى الصفحة ولا يغيّر شيئًا."), false]].map(([a, b, on]) => `<div class="box ${on ? "strong" : ""}" style="margin-bottom:8px;min-height:62px"><div class="t"><b>${a}</b><small>${b}</small></div>${tick(on)}</div>`).join("")}
+    <div class="s" style="font-size:13px">${t("Only you can invite people. You can change this any time.", "أنت فقط من يدعو الناس، ويمكنك التغيير في أي وقت.")}</div>`, t("Send invitation", "أرسل الدعوة"));
+  const smaller = () => phone(l, { ...step(3), main: next, quiet: later,
+    body: `${head(t("Where do new orders reach you?", "أين تصلك الطلبات الجديدة؟"))}
+    ${label(t("Delivery and pickup", "التوصيل والاستلام"), "", "margin-top:0")}
+    ${waBox}
+    ${label(t("Table orders", "طلبات الطاولات"))}
+    ${row(ic("scan-line"), t("Your waiter scans the guest's phone", "النادل يمسح كود طلب العميل"), t("The guest shows their order code", "العميل يعرض كود طلبه"), "", "min-height:60px")}
+    ${row(ic("qr-code"), t("The waiter page", "صفحة النادل"), t("A code and a link for your waiters", "رمز ورابط للنُدُل"), chev, "min-height:60px")}
+    <div style="height:10px"></div>${note(t("A phone that rings for new orders comes with a bigger plan.", "الهاتف الذي يرن للطلبات الجديدة متاح في باقة أكبر."))}` });
+  return { ways, bill, where, ready, offers, stampCard, people, check, live, connect, times, service, editOffer, own, rules, addCashier, invite, smaller };
+};
+
+const pages = [];
+for (const l of ["en", "ar"]) {
+  const s = make(l);
+  const L = l === "en" ? "English" : "Arabic";
+  pages.push({ name: `part3-flow-${l}`, cols: 3, title: `New café setup · part 3, orders and people (${L})`, lead: "Drawings. The bill and the checkout pieces inside them are the real guest page, with a made-up menu.",
+    shots: [["1. Ways to order", "", s.ways()], ["2. The bill", "", s.bill()], ["3. Where orders arrive", "", s.where()], ["4. Ready time", "red and limits: biggest plan", s.ready()], ["5. Offers", "", s.offers()],
+      ["6. Stamp card", "biggest plan", s.stampCard()], ["7. People", "more than 1 cashier: biggest plan", s.people()], ["8. Check, then publish", "", s.check()], ["9. Published", "", s.live()]] });
+  pages.push({ name: `part3-more-${l}`, cols: 3, title: `Part 3: the other views (${L})`, lead: "What opens when you press something, and what changes on a smaller plan. These screens use no AI.",
+    shots: [["Chosen times", "screen 1", s.times()], ["Table service", "screen 2", s.service()], ["Connect a phone", "screen 3", s.connect()], ["Change an offer", "screen 5", s.editOffer()],
+      ["Make your own offer", "screen 5", s.own()], ["Stamp rules", "screen 6", s.rules()], ["Add a cashier or waiter", "screen 7", s.addCashier()], ["Invite a helper", "screen 7", s.invite()],
+      ["A smaller plan", "screen 3", s.smaller()]] });
+}
+const only = process.argv[3];
+await render(chromium, only ? pages.filter((p) => p.name === only) : pages, out);

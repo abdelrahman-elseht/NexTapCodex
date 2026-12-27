@@ -8,6 +8,7 @@ import type * as React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ProfileModel } from "@/apps/owner/screens/live-editor/profile-model";
+import { contentPrint } from "@/workers/phase1-foundation/src/domain/content-print";
 import { useProfileDraft } from "@/apps/owner/screens/live-editor/use-profile-draft";
 
 const held = vi.hoisted(() => [] as unknown[]);
@@ -19,7 +20,7 @@ vi.mock("react", async (original) => ({
   },
 }));
 
-type Sent = { method: string; path: string; body: { expectedRevision?: number; expectedDraftRevision?: number } | null };
+type Sent = { method: string; path: string; body: { expectedRevision?: number; expectedDraftRevision?: number; after?: string[] } | null };
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
 const model = (businessName: string) => ({ businessName }) as ProfileModel;
 const settle = () => new Promise((resolve) => setTimeout(resolve, 20));
@@ -118,6 +119,43 @@ describe("live editor save queue on a slow connection", () => {
     waiting.shift()!(broken());
     await expect(result).resolves.toBe(false);
     expect(writes().map((request) => request.method)).toEqual(["PUT"]);
+  });
+
+  const dropped = () => Promise.reject(new TypeError("Failed to fetch"));
+
+  it("sends an edit at once as the page is hidden, naming the save still on its way", async () => {
+    const hook = editor();
+    const first = hook.commit(model("First"));
+    await settle();
+    vi.stubGlobal("document", { visibilityState: "hidden" });
+    const second = hook.commit(model("Second"));
+    await settle();
+    expect(writes().map((request) => request.body)).toEqual([
+      { expectedRevision: 0, content: model("First") },
+      { expectedRevision: 0, content: model("Second"), after: [contentPrint(model("First"))] },
+    ]);
+    // The first one's refusal (the second overtook it) is not a clash: the second carries its change.
+    waiting.shift()!(json({ error: { code: "revision_conflict" } }, 409));
+    waiting.shift()!();
+    await expect(Promise.all([first, second])).resolves.toEqual([true, true]);
+    expect(held).not.toContain("error");
+  });
+
+  it("still names a save whose answer never came: the Worker may have it", async () => {
+    const hook = editor();
+    // A closing page aborts the request's promise; the request itself arrives.
+    vi.stubGlobal("fetch", vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
+      sent.push({ method: "PUT", path: "/sections/profile-view", body: JSON.parse(String(init!.body)) });
+      return sent.length === 1 ? dropped() : json({ revision: 2 });
+    }));
+    await expect(hook.commit(model("First"))).resolves.toBe(false);
+    await expect(hook.commit(model("Second"))).resolves.toBe(true);
+    await expect(hook.commit(model("Third"))).resolves.toBe(true);
+    expect(writes().map((request) => request.body)).toEqual([
+      { expectedRevision: 0, content: model("First") },
+      { expectedRevision: 0, content: model("Second"), after: [contentPrint(model("First"))] },
+      { expectedRevision: 2, content: model("Third") },
+    ]);
   });
 
   it("never publishes, or writes over the other phone, while the owner has not chosen after a clash", async () => {

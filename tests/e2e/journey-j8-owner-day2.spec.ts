@@ -53,7 +53,7 @@ async function keepOrders(page: Page, pageId: string, pushes: Array<Record<strin
   }, { pageId, orders: pushes });
 }
 
-test("J8 order history lists the received orders and the CSV file holds the same rows; the keep-your-orders notice follows the download", async ({ page, request }) => {
+test("J8 order history lists the received orders once each and the CSV file holds the same rows", async ({ page, request }) => {
   test.slow();
   const { cafe, sink } = await createLiveCafe(request, { name: `History Cafe ${uid()}`, menu: 6 });
   try {
@@ -66,13 +66,13 @@ test("J8 order history lists the received orders and the CSV file holds the same
     await page.reload();
     const main = page.getByTestId("owner-main");
     for (const guest of guests) await expect(main).toContainText(guest.name, { timeout: 15_000 });
-    const notice = page.locator('section[aria-labelledby="keep-notice-title"]');
-    await expect(notice).toBeVisible();
-    await expect(notice).toContainText(/Not downloaded on this/);
-    await shot(page, SPEC, "01-order-history-and-notice");
+    // the café's list and the phone's own copy hold the same three orders: each shows once
+    await expect(main).toContainText("3 orders");
+    await expect(main.getByRole("button", { name: /Aya/ })).toHaveCount(1);
+    await shot(page, SPEC, "01-order-history");
 
-    // The app counts a download as "last downloaded" only when it holds every order since the previous one; the default "Today" range does not on a first download, so pick "All kept".
-    await page.getByRole("button", { name: "All kept" }).click();
+    // The app counts a download as "last downloaded" only when it holds every order since the previous one; the default "Today" range does not on a first download, so pick the widest, "45 days".
+    await page.getByRole("button", { name: "45 days", exact: true }).click();
     const downloading = page.waitForEvent("download");
     await page.locator('[data-quick-action="export-csv"]').click();
     const download = await downloading;
@@ -92,7 +92,7 @@ test("J8 order history lists the received orders and the CSV file holds the same
     }
     const formula = body.find((cells) => cells.includes("Carla"))!.find((cell) => cell.includes("SUM(1+1)"));
     expect(formula, "a note that starts with = is quoted with a leading apostrophe").toBe("'=SUM(1+1)");
-    await expect(notice).toContainText(/Last downloaded on this/, { timeout: 10_000 });
+    await expect(main).toContainText(/Last downloaded on this/, { timeout: 10_000 });
     await shot(page, SPEC, "02-after-download");
     record(SPEC, "order-history-csv", { orders: guests.length, csvRows: body.length, file });
   } finally {
@@ -120,10 +120,11 @@ test("J8 the owner changes stamps per free item on the loyalty screen and the gu
     await setLoyalty(request, cafe, { stampsNeeded: 5 });
     await openOwner(page, ownerRoute(cafe, "loyalty"));
     await expect(page.getByTestId("owner-main")).toHaveAttribute("data-page", "owner-loyalty", { timeout: 20_000 });
-    const box = page.locator("#loyalty-stampsNeeded");
-    await expect(box).toHaveValue("5", { timeout: 15_000 });
-    await box.fill("9");
-    await page.getByRole("button", { name: "Save program" }).click();
+    await page.getByRole("tab", { name: "Stamp card" }).click();
+    await expect(page.getByRole("tabpanel")).toContainText("5 stamps = ", { timeout: 15_000 });
+    await page.getByRole("button", { name: "Change" }).click();
+    const more = page.getByRole("button", { name: "One stamp more" });
+    for (let step = 5; step < 9; step += 1) await more.click();
     await expect(page.getByText("Your page changes when you publish.")).toBeVisible({ timeout: 10_000 });
     await shot(page, SPEC, "04-loyalty-saved");
     const saved = await ownerApi(request, cafe).get<{ program: { stampsNeeded: number } }>("/loyalty/settings");
@@ -198,9 +199,11 @@ test("J8 analytics: tier 3 reports its 30 days, tier 2 is told which tier brings
   const report = await ownerApi(request, three).get<{ status: string }>("/tracking/report?lastDays=30");
   expect(report.status, report.text).toBe(200);
   expect(report.json.status).toBe("available");
+  // The old address moves to "Page presses", a part of Sales.
   await openOwner(page, ownerRoute(three, "analytics"));
-  await expect(page.getByTestId("owner-main")).toHaveAttribute("data-page", "owner-analytics", { timeout: 20_000 });
-  await expect(page.getByTestId("owner-main")).toContainText("Last 30 days");
+  await expect(page).toHaveURL(/\/order-history#sales\/presses$/, { timeout: 20_000 });
+  await expect(page.getByTestId("owner-main")).toHaveAttribute("data-page", "owner-order-history", { timeout: 20_000 });
+  await expect(page.getByTestId("owner-presses")).toContainText("Last 30 days", { timeout: 20_000 });
   await shot(page, SPEC, "08-analytics-tier-3");
   const two = await createCafe(request, { tier: 2, menu: 4, name: `Analytics 2 ${uid()}` });
   const locked = await ownerApi(request, two).get<{ status: string; requiredTier?: number }>("/tracking/report?lastDays=30");

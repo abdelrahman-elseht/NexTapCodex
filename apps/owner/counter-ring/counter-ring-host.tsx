@@ -5,21 +5,25 @@
 // shown big with one button to open it (its card has Done, Ignore and Stamp). While an order is open the queue shrinks
 // to a "Next order" button, and the next order slides in once the card closes. Nothing is dropped: Hide only folds the
 // queue into a small button that keeps the count. Orders staff opened and have not confirmed or ignored stay under "Not confirmed" (swipe or tap to answer). Loaded by
-// the workspace only on phones that turned counter mode on (flag.ts).
+// the workspace only on phones that turned counter mode on (flag.ts). This is the owner's own phone; a cashier phone gets
+// cashier-ring.tsx instead, where the waiting orders are the cashier screen's New tab.
 import { useRef, useState, type PointerEvent as ReactPointerEvent, type RefCallback } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { Badge } from "@/apps/shared/components/ui/badge";
 import { Button } from "@/apps/shared/components/ui/button";
+import { clockTime } from "@/apps/shared/clock";
 import { isCounterPhone } from "../counter-mode";
+import { cafeZone } from "../order-history/safety";
 import { OrderKind, OrderLines } from "../screens/order-lines";
 import { readConfirm, stampedText, stampProblem, type ConfirmOutcome, type ConfirmReply, type StampOutcome } from "../screens/order-stamp";
 import { readPagerOrder, type PagerOrder } from "../screens/pager-order";
 import { ringCopy } from "./copy";
 import { isLate, useLateMinutes, useLateTick } from "./late";
 import { LateBadge } from "./late-badge";
-import { armFromTap, dismissOrders, markOrderAnswered, queueOf, retrySound, silence, useCounterRing, type CounterOrder } from "./store";
+import { dismissOrders, markOrderAnswered, queueOf, retrySound, silence, useCounterRing, type CounterOrder } from "./store";
 import { ownerRequest } from "../api";
-import { counterCall } from "../screens/counter/counter-api";
+import CashierRing from "./cashier-ring";
+import { TapGate } from "./tap-gate";
 
 /** The order's details from its `#order=` link (null for a test ring or an order from an older app version). */
 const linesOf = (order: CounterOrder): PagerOrder | null => {
@@ -27,14 +31,14 @@ const linesOf = (order: CounterOrder): PagerOrder | null => {
   return order.url && at >= 0 ? readPagerOrder(order.url.slice(at)) : null;
 };
 
-/** Order history of the order's page, in the owner app (a cashier-mode phone has no history screen). */
+/** Order history of the order's page. */
 const historyOf = (order: CounterOrder | undefined): string | null => {
   const page = order?.url ? /^\/owner\/businesses\/[^/]+\/pages\/[^/#]+\//.exec(order.url)?.[0] : null;
-  return page && !isCounterPhone() ? `${page}order-history` : null;
+  return page ? `${page}order-history` : null;
 };
 
-/** Confirms or ignores an earlier order from the list, through the same route its order card uses (owner app or cashier
- * screen); Confirm stamps the guest's card too, as there. False when the server did not take it (another phone's answer counts). */
+/** Confirms or ignores an earlier order from the list, through the same route its order card uses; Confirm stamps the
+ * guest's card too, as there. False when the server did not take it (another phone's answer counts). */
 async function answerFromList(order: CounterOrder, action: "done" | "ignore"): Promise<false | ConfirmOutcome> {
   const lines = linesOf(order);
   const id = lines?.id;
@@ -42,9 +46,7 @@ async function answerFromList(order: CounterOrder, action: "done" | "ignore"): P
   const page = order.url ? /^\/owner\/businesses\/[^/]+\/pages\/([^/#]+)\//.exec(order.url) : null;
   if (!id || !page) return false;
   const deviceId = localStorage.getItem(`nextap.pager.deviceId.${decodeURIComponent(page[1]!)}`) ?? undefined;
-  const reply = isCounterPhone()
-    ? await counterCall<ConfirmReply>(`${page[0]}counter/orders/${encodeURIComponent(id)}`, { action, stamp }).then((answer) => answer.ok && answer.data)
-    : await ownerRequest<ConfirmReply | undefined>(`${page[0]}pager/orders/${encodeURIComponent(id)}`, { method: "POST", body: JSON.stringify({ action, deviceId, stamp }) }).then((answer) => answer ?? {}, () => false as const);
+  const reply = await ownerRequest<ConfirmReply | undefined>(`${page[0]}pager/orders/${encodeURIComponent(id)}`, { method: "POST", body: JSON.stringify({ action, deviceId, stamp }) }).then((answer) => answer ?? {}, () => false as const);
   if (reply === false) return false;
   markOrderAnswered(id);
   void import("../order-history/store").then((history) => reply.already?.guestCancelled ? history.markKeptFromWorker({ cancelled: [id] })
@@ -148,7 +150,12 @@ function Heading({ order, size, locale, late = false, onRed = false }: { order: 
   );
 }
 
+/** Counter mode on either phone: the cashier screen's ring, or the owner's. */
 export default function CounterRingHost({ locale }: { locale: "en" | "ar" }) {
+  return isCounterPhone() ? <CashierRing locale={locale} /> : <OwnerRing locale={locale} />;
+}
+
+function OwnerRing({ locale }: { locale: "en" | "ar" }) {
   const state = useCounterRing();
   const navigate = useNavigate();
   const location = useLocation();
@@ -175,7 +182,11 @@ export default function CounterRingHost({ locale }: { locale: "en" | "ar" }) {
   useLateTick(everyOrder, minutesOf);
   const lateOf = (order: CounterOrder) => isLate(order, minutesOf(order.url));
   if (!state.wanted) return null;
-  const time = (at: number) => new Date(at).toLocaleTimeString(locale === "ar" ? "ar-EG" : "en-GB", { hour: "2-digit", minute: "2-digit" });
+  // each order's time on its own café's clock: one phone can ring for more than one place
+  const time = (order: CounterOrder) => {
+    const page = order.url ? /\/pages\/([^/#]+)/.exec(order.url)?.[1] : undefined;
+    return clockTime(order.at, locale === "ar" ? "ar" : "en", page ? cafeZone(decodeURIComponent(page)) : undefined);
+  };
   const queue = queueOf(state.orders);
   // An order card is open on the page (it has Done, Ignore and Stamp): the queue steps aside so the card is fully visible.
   const cardOpen = location.hash.startsWith("#order=");
@@ -209,7 +220,7 @@ export default function CounterRingHost({ locale }: { locale: "en" | "ar" }) {
                     <span className="grid size-7 shrink-0 place-items-center rounded-full bg-white text-sm font-bold text-red-700 tabular-nums">{index + 1}</span>
                     <Heading order={order} size="text-xl" locale={locale} late={lateOf(order)} onRed />
                   </span>
-                  <span className="shrink-0 text-sm opacity-80" dir="ltr">{time(order.at)}</span>
+                  <span className="shrink-0 text-sm opacity-80" dir="ltr">{time(order)}</span>
                 </span>
                 <OrderBody order={order} locale={locale} max={3} onRed />
               </li>
@@ -218,7 +229,7 @@ export default function CounterRingHost({ locale }: { locale: "en" | "ar" }) {
         )}
         <button type="button" onClick={() => (single ? open(queue[0]!) : silence())}
           className="mx-auto shrink-0 rounded-full bg-white px-10 py-5 text-2xl font-bold text-red-700 shadow-lg outline-none focus-visible:ring-4 focus-visible:ring-white/70">
-          {single ? t.gotIt : t.showQueue}
+          {!single ? t.showQueue : queue[0]!.url ? t.openOrder : t.stop}
         </button>
         {state.blocked && (
           <button type="button" onClick={() => void retrySound()} className="shrink-0 text-base underline">{t.tapForSound}</button>
@@ -227,19 +238,7 @@ export default function CounterRingHost({ locale }: { locale: "en" | "ar" }) {
     );
   }
 
-  // After the app opens (iPhone reloads it often), the phone can't play the ring until one tap. The whole screen asks for
-  // that tap (owner, Dec 14), so an order is never shown without sound; the tap rings for any order that came before it.
-  if (!state.armed) {
-    return (
-      <button type="button" dir={dir} data-testid="counter-tap-gate" onClick={() => void armFromTap()}
-        className="fixed inset-0 z-[100] flex flex-col items-center justify-center gap-4 bg-amber-100 p-6 text-center text-amber-950 outline-none"
-        style={{ paddingTop: "max(1.5rem, env(safe-area-inset-top))", paddingBottom: "max(1.5rem, env(safe-area-inset-bottom))" }}>
-        <span className="text-3xl font-bold leading-tight">{t.tapAnywhere}</span>
-        {queue.length > 0 && <span className="text-xl font-semibold">{t.waiting(queue.length)}</span>}
-        <span className="max-w-sm text-base">{t.tapWhy}</span>
-      </button>
-    );
-  }
+  if (!state.armed) return <TapGate locale={locale} waiting={queue.length} />;
 
   // A small button at the bottom on the side away from the app's "+" button, so neither covers the other. While it shows, the
   // page gets room at its end so the button never covers an order card's last lines or its buttons (Job 7).
@@ -269,7 +268,7 @@ export default function CounterRingHost({ locale }: { locale: "en" | "ar" }) {
     const history = historyOf(list[0]);
     const heading = shown === "new" ? t.waiting(list.length) : t.earlierTitle;
     const current = shown === "new" && !all ? list[0] : undefined;
-    const openLabel = (order: CounterOrder) => (!order.url ? t.gotIt : linesOf(order)?.stamp ? t.openStamp : t.open);
+    const openLabel = (order: CounterOrder) => (!order.url ? t.removeFromList : linesOf(order)?.stamp ? t.openStamp : t.open);
     const sheet = (
       <div role="region" aria-label={heading} dir={dir} data-testid="counter-sheet"
         className={`fixed inset-x-2 bottom-2 z-[90] flex flex-col overflow-hidden rounded-xl border bg-card shadow-xl ${tall ? "max-h-[85dvh]" : "max-h-[60dvh]"}`}
@@ -286,7 +285,7 @@ export default function CounterRingHost({ locale }: { locale: "en" | "ar" }) {
           <div key={current.tag} ref={slideIn} className="grid min-h-0 gap-3 overflow-y-auto overscroll-contain p-3" data-testid="counter-current">
             <div className="flex items-center justify-between gap-3">
               <Heading order={current} size="text-lg" locale={locale} late={lateOf(current)} />
-              <span className="shrink-0 text-xs text-muted-foreground" dir="ltr">{t.position(1, list.length)} · {time(current.at)}</span>
+              <span className="shrink-0 text-xs text-muted-foreground" dir="ltr">{t.position(1, list.length)} · {time(current)}</span>
             </div>
             <OrderBody order={current} locale={locale} large />
             <Button type="button" size="touch" className="w-full" onClick={() => open(current)}>{openLabel(current)}</Button>
@@ -295,7 +294,7 @@ export default function CounterRingHost({ locale }: { locale: "en" | "ar" }) {
           <ol className="grid min-h-0 gap-2 overflow-y-auto overflow-x-hidden overscroll-contain p-3">
             {shown === "earlier" && <p className="text-xs text-muted-foreground">{t.swipeHelp}</p>}
             {shown === "earlier" ? list.map((order) => (
-              <EarlierRow key={order.tag} order={order} locale={locale} late={lateOf(order)} time={time(order.at)}
+              <EarlierRow key={order.tag} order={order} locale={locale} late={lateOf(order)} time={time(order)}
                 onStamp={(stamp) => tellStamp(order, stamp)} onOpen={() => { setView(null); if (order.url) navigate(order.url); }} />
             )) : list.map((order, index) => (
               <li key={order.tag} className="grid min-w-0 gap-2 rounded-lg bg-muted/60 p-3">
@@ -304,7 +303,7 @@ export default function CounterRingHost({ locale }: { locale: "en" | "ar" }) {
                     {shown === "new" && <span className="grid size-6 shrink-0 place-items-center rounded-full bg-foreground text-xs font-bold text-background tabular-nums">{index + 1}</span>}
                     <Heading order={order} size="text-base" locale={locale} late={lateOf(order)} />
                   </span>
-                  <span className="shrink-0 text-xs text-muted-foreground" dir="ltr">{time(order.at)}</span>
+                  <span className="shrink-0 text-xs text-muted-foreground" dir="ltr">{time(order)}</span>
                 </div>
                 <OrderBody order={order} locale={locale} />
                 <Button type="button" size="touch" className="justify-self-start" onClick={() => {

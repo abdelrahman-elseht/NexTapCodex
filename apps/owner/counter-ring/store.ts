@@ -4,7 +4,8 @@
 // app was hidden (another app in front, screen off) is still in the phone's notification list; when the app is shown
 // again it rings for those (catchUp). Orders staff opened or hid are kept as "handled" on this phone for a while, so
 // they can be opened again (to stamp, for example) and are never counted as new after the app is closed and reopened.
-// An order its guest cancelled (order-history/store.ts, told by a push or the late-minutes read) stops ringing and waiting.
+// An order its guest cancelled (order-history/store.ts, told by a push or the late-minutes read) stops ringing and waiting;
+// one cancelled while it rang is also kept in `calledOff`, so the cashier's red screen can say so.
 // No polling, no server calls. The ring starts in the same task that receives the order (ringer.ts keeps it loaded and
 // warm), so it sounds at the moment the notification appears.
 import { useSyncExternalStore } from "react";
@@ -12,6 +13,7 @@ import { KEPT_CHANGED } from "../order-history/changed";
 import { counterRingWanted, setCounterRingWanted } from "./flag";
 import { Ringer } from "./ringer";
 import { ScreenAwake, type WakeState } from "./wake-lock";
+import { clearedAs } from "../sign-out/device-data";
 
 export const ORDER_MESSAGE = "nextap-pager-order";
 // Room for a busy burst (15 orders at once and more) without dropping the oldest unread order.
@@ -30,6 +32,7 @@ export type CounterState = {
   wanted: boolean;
   /** Sound was unlocked by a tap since this app was opened. */
   armed: boolean;
+  /** An order's ring is up: the red screen shows. The cashier's screen can stay up with the sound stopped (hush). */
   ringing: boolean;
   /** The browser refused to play sound (for example after the app came back from the background); one tap fixes it. */
   blocked: boolean;
@@ -37,6 +40,8 @@ export type CounterState = {
   orders: CounterOrder[];
   /** Orders opened or hidden on this phone in the last HANDLED_MS, newest first. */
   handled: CounterOrder[];
+  /** Cancelled by their guest while this phone rang: the cashier's screen (cashier-ring.tsx) says so until a press. */
+  calledOff: CounterOrder[];
 };
 
 function readHandled(now = Date.now()): CounterOrder[] {
@@ -56,12 +61,13 @@ function readHandled(now = Date.now()): CounterOrder[] {
 }
 
 function saveHandled(list: CounterOrder[]): void {
+  if (clearedAs()) return; // signed out: titles and addresses of guests are not written back
   try { localStorage.setItem(HANDLED_KEY, JSON.stringify(list)); } catch { /* full or private: the list lives until the app closes */ }
 }
 
 const text = (value: unknown, max: number) => (typeof value === "string" ? value.slice(0, max) : "");
 
-let state: CounterState = { wanted: counterRingWanted(), armed: false, ringing: false, blocked: false, wake: "off", orders: [], handled: readHandled() };
+let state: CounterState = { wanted: counterRingWanted(), armed: false, ringing: false, blocked: false, wake: "off", orders: [], handled: readHandled(), calledOff: [] };
 const listeners = new Set<() => void>();
 const update = (next: Partial<CounterState>) => { state = { ...state, ...next }; listeners.forEach((listener) => listener()); };
 
@@ -89,13 +95,37 @@ export function turnCounterRingOff(): void {
   ringer.off();
   awake.release();
   setCounterRingWanted(false);
-  update({ wanted: false, armed: false, ringing: false, blocked: false, orders: [] });
+  update({ wanted: false, armed: false, ringing: false, blocked: false, orders: [], calledOff: [] });
 }
 
 /** A tap on the ringing screen: stops the sound, keeps the orders listed until each is opened or dismissed. */
 export function silence(): void {
   ringer.stop();
-  update({ ringing: false, blocked: false });
+  update({ ringing: false, blocked: false, calledOff: [] });
+}
+
+/** The cashier read that this order was cancelled and pressed on. */
+export function forgetCalledOff(tag: string): void {
+  update({ calledOff: state.calledOff.filter((order) => order.tag !== tag) });
+}
+
+/** A press on the cashier's red screen that leaves it open: the sound stops and the screen stays. */
+export function hush(): void {
+  ringer.stop();
+  update({ blocked: false });
+}
+
+/** Sounds the ring again for orders still on the screen (cashier-ring.tsx, after a quiet while). */
+export async function ringAgain(): Promise<void> {
+  if (state.ringing && state.orders.length) await ring();
+}
+
+/** The window about orders that rang no phone (../unrung/) rings while it is open, where this phone's sound is on and
+ * unlocked. It never stops a new order's own ring. */
+export function soundForUnrung(on: boolean): void {
+  if (state.ringing) return;
+  if (!on) ringer.stop();
+  else if (state.wanted && state.armed) void ringer.start();
 }
 
 /** Moves orders from the new list to the handled list and closes their notifications, so the phone's notification list
@@ -112,6 +142,15 @@ export function dismissOrders(tags: string[]): void {
   if (moved.length) saveHandled(handled);
   update({ orders, handled, ...(orders.length ? {} : { ringing: false, blocked: false }) });
   void closeNotifications(gone);
+}
+
+/** Takes a listed order that has nothing to answer (a test ring, one from an older app) off both lists. */
+export function forgetOrder(tag: string): void {
+  dismissOrders([tag]);
+  const handled = state.handled.filter((order) => order.tag !== tag);
+  if (handled.length === state.handled.length) return;
+  saveHandled(handled);
+  update({ handled });
 }
 
 /** Staff confirmed or ignored this order (its server id ends the notification tag): it stops being Late. */
@@ -134,8 +173,11 @@ async function dropCancelled(): Promise<void> {
   try { off = new Set(await (await import("../order-history/store")).keptByGuest(waiting.map(idOf))); } catch { return; }
   if (!off.size) return;
   off.forEach((id) => markOrderAnswered(id));
-  const listed = state.orders.filter((order) => off.has(idOf(order))).map((order) => order.tag);
-  if (listed.length) dismissOrders(listed);
+  const listed = state.orders.filter((order) => off.has(idOf(order)));
+  if (!listed.length) return;
+  // said on the screen that was ringing for it; set before the order leaves the list, so that screen never closes between
+  if (state.ringing) update({ calledOff: [...state.calledOff.filter((order) => !off.has(idOf(order))), ...listed] });
+  dismissOrders(listed.map((order) => order.tag));
 }
 
 /** After a refused start, a tap here plays the ring (the tap is what the browser asks for). */

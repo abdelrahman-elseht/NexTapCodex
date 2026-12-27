@@ -3,13 +3,14 @@
 import { expect, test, type ConsoleMessage, type Locator, type Page, type Request, type Response } from "@playwright/test";
 import { mkdirSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
+import { keepRecording } from "./journey-helpers";
 import { pickTemplateOnce, proxyLocalWorker } from "./local-worker";
 import { evidenceRoot, samplePhotoFolder } from "../fixtures/photo-samples/paths";
 import { PHOTO_SLOT_PIXELS, photoSlotByteCap, type PhotoSlot } from "../../workers/phase1-foundation/src/domain/media-slots";
 
 const ownerOrigin = "http://127.0.0.1:4194";
 const workerOrigin = "http://127.0.0.1:8787";
-const liveEditorUrl = "http://127.0.0.1:4194/owner/businesses/biz-test-001/pages/page-test-001/pages";
+const liveEditorUrl = "http://127.0.0.1:4194/owner/businesses/biz-test-001/pages/page-test-001/pages?view=edit";
 const customerPreviewUrl = `${workerOrigin}/local/preview/page-test-001`;
 const staffHeaders = { "x-local-test-staff": "test-admin" };
 const ownerIdentity = { "x-local-test-owner": "phase2-owner", "x-local-test-owner-email": "owner@example.test" };
@@ -60,11 +61,12 @@ test.describe("owner cover photo crop and upload", () => {
     await openLiveEditor(page);
     const frame = page.frameLocator('[data-testid="live-editor-preview"]');
     await frame.locator('[data-edit-section="profile-hero"]').first().click();
-    const editor = page.getByRole("dialog").filter({ hasNot: page.locator('[aria-label="Crop photo"]') }).first();
-    await expect(editor.getByText("Cover photo", { exact: true })).toBeVisible();
-    await editor.getByRole("button", { name: /^(Choose photo|Change photo)$/ }).nth(1).click();
+    // The top of the page opens "Name, logo and cover"; the cover's row holds the picker and saves by itself.
+    const identity = page.getByTestId("page-identity");
+    await identity.locator('[data-help="identity.cover"]').click();
+    const coverInput = identity.locator('[data-help="photo.cover"] input[type="file"]');
 
-    const crop = await chooseFile(page, sourceJpeg);
+    const crop = await chooseFile(page, sourceJpeg, coverInput);
     await expectCropFrame(crop, "cover", mobile);
     await collectText(page, seenText);
     await page.screenshot({ path: `${evidenceDir}/${info.project.name}-crop-before.png` });
@@ -114,7 +116,7 @@ test.describe("owner cover photo crop and upload", () => {
     await expect(crop).toBeHidden();
     expect(posts.length, "Escape does not upload").toBe(0);
 
-    const second = await chooseFile(page, sourceJpeg);
+    const second = await chooseFile(page, sourceJpeg, coverInput);
     await second.getByRole("button", { name: "Zoom in" }).click();
     await second.getByRole("button", { name: "Zoom in" }).click();
     await expectCovered(second);
@@ -136,8 +138,10 @@ test.describe("owner cover photo crop and upload", () => {
     expect(asset.companionAssetId ?? null, "no companion for a cover").toBeNull();
     await info.attach("multipart-parts", { body: JSON.stringify(parts), contentType: "application/json" });
 
-    await page.getByRole("button", { name: "Done", exact: true }).click();
-    await expect(page.getByText("Uploading photo…")).toHaveCount(0);
+    // The row's small picture becomes the upload. The second project uploads the same bytes, which the server keeps as
+    // one photo, so there may be nothing new to save: wait for the saved page to hold it, not for a "Saved" mark.
+    await expect(identity.locator('[data-help="identity.cover"] img')).toHaveAttribute("src", new RegExp(asset.id));
+    await expect.poll(async () => (await page.request.get(customerPreviewUrl, { headers: staffHeaders })).text()).toContain(asset.id);
     await collectText(page, seenText);
     for (const text of seenText) expect(text, "owner-visible text").not.toMatch(forbiddenOwnerText);
 
@@ -152,7 +156,7 @@ test.describe("owner cover photo crop and upload", () => {
     if (mobile) {
       mkdirSync(evidenceDir, { recursive: true });
       await page.close();
-      await page.video()?.saveAs(`${evidenceDir}/crop.webm`);
+      await keepRecording(page.video(), `${evidenceDir}/crop.webm`);
     }
   });
 
@@ -216,10 +220,10 @@ async function openLiveEditor(page: Page) {
   await expect(page.getByTestId("owner-main")).toHaveAttribute("data-page", "owner-overview", { timeout: 20_000 });
   await page.goto(liveEditorUrl);
   await expect(page.getByTestId("live-editor-preview")).toBeVisible({ timeout: 20_000 });
-  // The editor drops preview clicks until the saved page model has loaded; the status line appears with it.
-  await expect(page.getByText("Saved privately")).toBeVisible({ timeout: 20_000 });
-  // The preview's editor bridge marks sections with "Edit" pills once it is running; clicks before that are not handled.
-  await expect(page.frameLocator('[data-testid="live-editor-preview"]').locator(".nextap-editor-pill").first()).toBeAttached({ timeout: 20_000 });
+  // The editor drops preview clicks until the saved page model has loaded and the preview's editor bridge (which adds the
+  // bar for a pressed part) is running.
+  await expect(page.getByText("Loading your page")).toHaveCount(0, { timeout: 20_000 });
+  await expect(page.frameLocator('[data-testid="live-editor-preview"]').locator(".nextap-editor-toolbar")).toBeAttached({ timeout: 20_000 });
 }
 
 // Runs the action that starts an upload and returns the media POST's response. When none comes (the photo is still
@@ -285,8 +289,8 @@ async function makeSourceJpeg(page: Page): Promise<FilePayload> {
   return { name: "source-3000x2000.jpg", mimeType: "image/jpeg", buffer: Buffer.from(base64, "base64") };
 }
 
-async function chooseFile(page: Page, file: string | FilePayload): Promise<Locator> {
-  await page.getByLabel("Upload a new photo").setInputFiles(file);
+async function chooseFile(page: Page, file: string | FilePayload, input: Locator = page.getByLabel("Upload a new photo")): Promise<Locator> {
+  await input.setInputFiles(file);
   const crop = page.getByRole("dialog", { name: "Crop photo" });
   await expect(crop).toBeVisible();
   await expect.poll(() => crop.locator('div[style*="aspect-ratio"] img').first().evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0);

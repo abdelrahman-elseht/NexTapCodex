@@ -54,7 +54,7 @@ describe("messages visitors send", () => {
   it("keeps the browser's built-in words equal to the defaults the server sends", () => {
     const helpers = loadCartOrder();
     for (const language of ["en", "ar"] as const) {
-      const words = SITE_MESSAGE_DEFAULTS[language];
+      const words = siteMessages(language, undefined);
       const order = { language, modeId: "delivery", details: "Street 1", orderNo: "NS-1", totalMinor: 1000, currency: "EGP",
         items: [{ name: "Tea", qty: 1, options: [], priceMinor: 1000 }],
         rows: { tax: { percent: 14, minor: 100 }, service: { minor: 50 }, deliveryFee: { minor: 70 } } };
@@ -64,6 +64,15 @@ describe("messages visitors send", () => {
       }
       expect(helpers.detailsText("pickup", language, "", "Fri 5 PM", words)).toBe(helpers.detailsText("pickup", language, "", "Fri 5 PM"));
     }
+  });
+
+  it("writes the pickup time after its label with the language's own comma, once", () => {
+    const { detailsText } = loadCartOrder();
+    const line = (language: "en" | "ar", pickupLabel?: string) => detailsText("pickup", language, "", "Fri 5 PM", siteMessages(language, pickupLabel ? { pickupLabel } : undefined));
+    expect(line("ar")).toBe("استلام، Fri 5 PM");
+    expect(line("en")).toBe("Pickup, Fri 5 PM");
+    expect(line("ar", "ميعادك،")).toBe("ميعادك، Fri 5 PM");
+    expect(line("en", "Ready at,")).toBe("Ready at, Fri 5 PM");
   });
 
   it("uses the owner's wording where it is set and the language default elsewhere", () => {

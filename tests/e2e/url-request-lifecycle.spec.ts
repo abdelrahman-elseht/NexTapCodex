@@ -22,40 +22,30 @@ test("owner URL requests are reviewed, rejected or approved with the former URL 
   await page.getByLabel("New link name").fill(rejectedSlug);
   await page.getByLabel("Reason").fill("The first URL request is a rejection-path acceptance check.");
   await page.getByRole("button", { name: "Send request" }).click();
-  await expect(ownerRequests).toContainText("URL change request sent.");
+  await expect(ownerRequests).toContainText("Request sent.");
   await expect(ownerRequests).toContainText(rejectedSlug);
-  await expect(ownerRequests).toContainText("pending");
+  await expect(ownerRequests).toContainText("Waiting for NexTap");
 
   await page.getByLabel("New link name").fill(approvedSlug);
   await page.getByLabel("Reason").fill("The second URL request is an approval-path acceptance check.");
   await page.getByRole("button", { name: "Send request" }).click();
   await expect(ownerRequests).toContainText(approvedSlug);
 
-  const overviewResponse = await page.request.get(`${workerOrigin}/admin/businesses/biz-test-001/overview`, {
-    headers: { "x-local-test-staff": "test-admin" },
-  });
-  expect(overviewResponse.status()).toBe(200);
-  const overview = await overviewResponse.json() as { pages: Array<{ pageId: string; draftRevision: number }> };
-  const pageRevision = overview.pages.find((entry) => entry.pageId === "page-test-001")?.draftRevision;
-  expect(pageRevision).toEqual(expect.any(Number));
-
   await page.unrouteAll({ behavior: "wait" });
   await proxyLocalWorker(page, { "x-local-test-staff": "test-admin" });
   await page.goto("http://127.0.0.1:4193/business/biz-test-001/slug-review");
   const rejectedRequest = page.locator("li").filter({ hasText: rejectedSlug });
   await expect(rejectedRequest).toBeVisible();
-  await rejectedRequest.getByRole("button", { name: "Select request" }).click();
-  await page.getByLabel("Current page revision").fill(String(pageRevision));
-  await page.getByLabel("Decision reason").fill("Rejected during browser acceptance.");
-  await page.getByRole("button", { name: "Reject request" }).click();
+  await rejectedRequest.getByRole("button", { name: "Reject", exact: true }).click();
+  await page.getByLabel("Your reason").fill("Rejected during browser acceptance.");
+  await page.getByRole("button", { name: "Reject the address" }).click();
   await expect(page.getByRole("status").filter({ hasText: "Request rejected." })).toHaveCount(1);
 
   const approvedRequest = page.locator("li").filter({ hasText: approvedSlug });
   await expect(approvedRequest).toBeVisible();
-  await approvedRequest.getByRole("button", { name: "Select request" }).click();
-  await page.getByLabel("Current page revision").fill(String(pageRevision));
-  await page.getByLabel("Decision reason").fill("Approved during browser acceptance.");
-  await page.getByRole("button", { name: "Approve request" }).click();
+  await approvedRequest.getByRole("button", { name: "Approve", exact: true }).click();
+  await page.getByLabel("Your reason").fill("Approved during browser acceptance.");
+  await page.getByRole("button", { name: "Approve the address" }).click();
   await expect(page.getByRole("status").filter({ hasText: "Request approved." })).toHaveCount(1);
 
   await page.unrouteAll({ behavior: "wait" });
@@ -65,9 +55,9 @@ test("owner URL requests are reviewed, rejected or approved with the former URL 
   await expect(ownerRequests).toContainText(approvedSlug);
   const rejectedStatus = ownerRequests.getByText(rejectedSlug, { exact: true }).locator("xpath=../..");
   const approvedStatus = ownerRequests.getByText(approvedSlug, { exact: true }).locator("xpath=../..");
-  await expect(rejectedStatus).toContainText("rejected");
+  await expect(rejectedStatus).toContainText("Not approved");
   await expect(rejectedStatus).toContainText("Rejected during browser acceptance.");
-  await expect(approvedStatus).toContainText("approved");
+  await expect(approvedStatus).toContainText("Approved");
   await expect(approvedStatus).toContainText("Approved during browser acceptance.");
 
   const formerUrl = await page.request.get(`${workerOrigin}/local/live/b/synthetic-profile`);

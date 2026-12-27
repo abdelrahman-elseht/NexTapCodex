@@ -86,7 +86,16 @@ describe("owner onboarding wizard", () => {
   const state = async () => await (await get(progress)).json() as Record<string, unknown>;
 
   describe("owner display name", () => {
-    it("sets the name trimmed and shows it in discovery, null before", async () => {
+    it("keeps the new setup's position in the resume state, and refuses a screen it does not know", async () => {
+    const setup = { at: "hours", passed: ["page"], later: ["look"] };
+    const put = (resume: unknown) => app.request(progress, { method: "PUT", headers: owner, body: JSON.stringify({ merge: true, resume }) }, env);
+    expect((await put({ setup })).status).toBe(200);
+    const read = await (await app.request(progress, { headers: owner }, env)).json() as { step: string; resume: unknown };
+    expect(read).toMatchObject({ step: "welcome", resume: { setup } });
+    expect((await put({ setup: { ...setup, at: "nowhere" } })).status).toBe(400);
+  });
+
+  it("sets the name trimmed and shows it in discovery, null before", async () => {
       expect((await (await get("/owner/discovery", signedIn)).json() as { displayName: unknown }).displayName).toBeNull();
       const saved = await put("/owner/profile-name", { displayName: "  سارة   أحمد " }, signedIn);
       expect(saved.status).toBe(200);

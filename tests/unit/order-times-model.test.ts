@@ -47,7 +47,7 @@ describe("the line that shows the result on a real day", () => {
   it("puts the buffers on today's hours, in both languages", () => {
     const times: OrderTimes = { delivery: { kind: "hours", open: 30, close: -30 } };
     expect(line(data(), times)).toBe("Delivery today: 9:30 AM to 10:30 PM");
-    expect(line(data(), times, "ar")).toBe("التوصيل النهارده: 9:30 ص إلى 10:30 م");
+    expect(line(data(), times, "ar")).toBe("التوصيل اليوم: 9:30 ص إلى 10:30 م");
     expect(line(data({ hours: hours(week(720, 120)) }), times)).toBe("Delivery today: 12:30 PM to 1:30 AM");
   });
 

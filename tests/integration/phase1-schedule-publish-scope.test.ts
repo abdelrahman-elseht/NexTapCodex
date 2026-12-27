@@ -242,6 +242,23 @@ describe("what a publish carries", () => {
   describe("a live page", () => {
     beforeEach(async () => { await ok(publishPage("baseline")); });
 
+    it("moves the page's clock to the zone the owner picked, at their publish and not before", async () => {
+      const zone = async () => (await DB.prepare("SELECT timezone FROM business_pages WHERE id='sp'").first<{ timezone: string }>())!.timezone;
+      const draft = (path: string, value: string) => DB.prepare(
+        `UPDATE page_sections SET content_json = json_set(content_json, '${path}', ?) WHERE page_id='sp'`).bind(value).run();
+      // Hours in another zone with no pick (a page from before): the clock stays as it was.
+      await draft("$.openingWeek.timezone", "Asia/Dubai");
+      await ok(publishPage("no-pick"));
+      expect(await zone()).toBe("Africa/Cairo");
+      expect((await live()).profile).toMatchObject({ pageTimeZone: "Africa/Cairo", openingWeek: { timezone: "Asia/Dubai" } });
+
+      await draft("$.cafeTimeZone", "Asia/Riyadh");
+      expect(await zone()).toBe("Africa/Cairo");
+      await ok(publishPage("picked"));
+      expect(await zone()).toBe("Asia/Riyadh");
+      expect((await live()).profile).toMatchObject({ pageTimeZone: "Asia/Riyadh", openingWeek: { timezone: "Asia/Riyadh" } });
+    });
+
     it("keeps an unpublished running offer and notice out of every publish the owner did not ask for", async () => {
       await inEditor("mine", "coffee", 10);
       await ownerPlan("note", "announcement", notice("Not yet published notice"), {}, { inEditor: true });
@@ -414,6 +431,158 @@ describe("what a publish carries", () => {
       await cron(startsAtUtc);
       expect((await live()).offers).toEqual({ tea: 20 });
       expect(await stateOf("planned")).toBe("active");
+    });
+  });
+
+  describe("a team member", () => {
+    const PLANNED = ["page:read", "schedule:manage"];
+    const signedIn = { "content-type": "application/json", "x-local-test-owner": "helper-subject", "x-local-test-owner-email": "helper@example.test" };
+    const MENU = ["page:read", "catalog:products_edit", "catalog:taxonomy_edit", "catalog:offers_edit", "media:upload"];
+    let membershipRevision: number;
+
+    beforeEach(async () => {
+      await DB.batch([
+        DB.prepare(`INSERT INTO owner_identities(id,issuer,subject,verified_email,email_key,created_at,updated_at)
+          VALUES ('hi','https://owner.cloudflareaccess.com','helper-subject','helper@example.test','helper@example.test','now','now')`),
+        DB.prepare(`INSERT INTO owner_memberships(id,identity_id,business_id,membership_kind,grant_revision,created_at,updated_at)
+          VALUES ('hm','hi','sb','staff',1,'now','now')`),
+        DB.prepare("INSERT OR REPLACE INTO owner_business_grant_state(business_id,revision,updated_at) VALUES ('sb',1,'now')"),
+      ]);
+      membershipRevision = 1;
+    });
+
+    /** The owner saves the helper's switches with the real request. */
+    async function grant(capabilities: string[]) {
+      const state = await DB.prepare("SELECT revision FROM owner_business_grant_state WHERE business_id='sb'").first<{ revision: number }>();
+      const owners = await DB.prepare("SELECT grant_revision AS r FROM owner_memberships WHERE id='om'").first<{ r: number }>();
+      await ok(call("/owner/businesses/sb/collaborators/hm/grants", "PUT", { pageId: "sp", expectedMembershipRevision: membershipRevision, capabilities },
+        { ...owner, "x-owner-grant-revision": String(owners!.r), "x-expected-grant-revision": String(state!.revision), "idempotency-key": `grant-${membershipRevision}` }));
+      membershipRevision += 1;
+    }
+
+    /** What the app sends for the helper: everything it has from discovery, the rest at its starting values. */
+    async function helper(): Promise<Record<string, string>> {
+      const { businesses } = await ok<{ businesses: Array<{ fences: { grantRevision: number; serviceRevision: number; pageGrantRevisions: Record<string, number> } }> }>(
+        call("/owner/discovery", "GET", undefined, signedIn));
+      const { grantRevision, serviceRevision, pageGrantRevisions } = businesses[0]!.fences;
+      return { ...signedIn, "x-owner-grant-revision": String(grantRevision), "x-owner-service-revision": String(serviceRevision),
+        "x-owner-assignment-revision": "1", "x-owner-module-revision": "1", "x-owner-offers-module-revision": "1",
+        "x-owner-page-publish-module-revision": "1", "x-owner-schedule-page-publish-module-revision": "1",
+        "x-owner-page-grant-revision": String(pageGrantRevisions.sp) };
+    }
+
+    const save = (headers: Record<string, string>, id: string, productId: string, times: { startsAtUtc: string; endsAtUtc: string }, previous?: Saved, kind = "offer") =>
+      call(`${ownerRoot}/schedules/${id}`, "PUT", { kind, expectedRevision: previous?.revision ?? 0, expectedGeneration: previous?.generation ?? 0,
+        timezone: "UTC", allDay: false, draft: kind === "offer" ? offer(productId, 10) : notice("Hi"),
+        idempotencyKey: `h-${id}-${previous?.revision ?? 0}-${times.endsAtUtc}`, ...times }, headers);
+    const publish = (headers: Record<string, string>, id: string, saved: Saved, extra: object = { withPagePublish: true }) =>
+      call(`${ownerRoot}/schedules/${id}/publish`, "POST", { expectedRevision: saved.revision, expectedGeneration: saved.generation,
+        operationId: `h-pub-${id}-${saved.revision}`, idempotencyKey: `h-pub-${id}-${saved.revision}`, ...extra }, headers);
+    const cancel = (headers: Record<string, string>, id: string, saved: Saved) =>
+      call(`${ownerRoot}/schedules/${id}/cancel`, "POST", { expectedRevision: saved.revision, expectedGeneration: saved.generation,
+        idempotencyKey: `h-cancel-${id}-${saved.revision}` }, headers);
+    const refused = async (pending: Response | Promise<Response>, error: string) => expect(await ok(pending, 403)).toEqual({ error });
+
+    it("opens pages with switches that were turned off and on again", async () => {
+      await grant(MENU);
+      await grant(["page:read"]);
+      await grant(MENU);
+      const headers = await helper();
+      expect(headers["x-owner-page-grant-revision"]).toBe("3");
+      for (const path of ["/draft", "/catalog", "/home"]) await ok(call(`${ownerRoot}${path}`, "GET", undefined, headers));
+      // A copy from before the last change is still refused.
+      await refused(call(`${ownerRoot}/draft`, "GET", undefined, { ...headers, "x-owner-page-grant-revision": "2" }), "stale_revision");
+    });
+
+    it("without the Offers switch reaches no offer", async () => {
+      await grant(MENU.filter((one) => one !== "catalog:offers_edit"));
+      const headers = await helper();
+      await refused(call(`${ownerRoot}/schedules`, "GET", undefined, headers), "forbidden");
+      await refused(save(headers, "a", "tea", { startsAtUtc: soon(-60), endsAtUtc: soon(3600) }), "forbidden");
+    });
+
+    it("with the Offers switch sees and saves offers only, and they wait for a Publish", async () => {
+      await grant(MENU);
+      const headers = await helper();
+      await ownerPlan("n", "announcement", notice("Owner"), { startsAtUtc: soon(3600), endsAtUtc: soon(7200) });
+      await refused(save(headers, "x", "tea", { startsAtUtc: soon(3600), endsAtUtc: soon(7200) }, undefined, "announcement"), "forbidden");
+      // A device clock a little ahead still means now.
+      const saved = await ok<Saved>(save(headers, "a", "tea", { startsAtUtc: soon(60), endsAtUtc: soon(3600) }));
+      const before = await pointer();
+      const published = await ok<Saved>(publish(headers, "a", saved));
+      expect(published.state).toBe("active");
+      expect(await pointer()).toBe(before);
+      const { schedules } = await ok<{ schedules: Array<{ id: string }> }>(call(`${ownerRoot}/schedules`, "GET", undefined, headers));
+      expect(schedules.map((item) => item.id)).toEqual(["a"]);
+      const notNotice = (await DB.prepare("SELECT revision, generation FROM page_schedules WHERE id='n'").first<Saved>())!;
+      await refused(cancel(headers, "n", notNotice), "forbidden");
+      await refused(publish(headers, "n", notNotice), "forbidden");
+      // Guests never saw it, so they may end it, with no republish.
+      await ok(cancel(headers, "a", published));
+      expect(await pointer()).toBe(before);
+    });
+
+    it("needs Publish changes for a later start, for an immediate publish, or to end or re-date what guests see", async () => {
+      await grant(MENU);
+      const headers = await helper();
+      await refused(save(headers, "later", "cake", { startsAtUtc: soon(3600), endsAtUtc: soon(7200) }), "needs_publish_later");
+      const endsAtUtc = soon(3600);
+      const shown = await inEditor("a", "tea", 20, endsAtUtc);
+      await ok(publishPage("owner-publish"));
+      const before = await pointer();
+      await refused(cancel(headers, "a", shown), "needs_publish_cancel");
+      await refused(save(headers, "a", "tea", { startsAtUtc: soon(-60), endsAtUtc: soon(120) }, shown), "needs_publish_end");
+      const changed = await ok<Saved>(save(headers, "a", "tea", { startsAtUtc: soon(-60), endsAtUtc }, shown));
+      await refused(publish(headers, "a", changed, {}), "needs_publish_now");
+      await ok(publish(headers, "a", changed));
+      expect(await pointer()).toBe(before);
+      expect((await live()).offers).toEqual({ tea: 20 });
+    });
+
+    it.each([
+      { name: "Offers and Planned changes", switches: [...MENU, "schedule:manage"] },
+      { name: "Planned changes alone", switches: PLANNED },
+    ])("cannot move the end of a published offer or note with $name", async ({ switches }) => {
+      await grant(switches);
+      const headers = await helper();
+      const endsAtUtc = soon(3600);
+      const running = await inEditor("a", "tea", 20, endsAtUtc);
+      const planned = await ownerPlan("n", "announcement", notice("Owner"), { startsAtUtc: soon(3600), endsAtUtc: soon(7200) });
+      await ok(publishPage("owner-publish"));
+      await refused(save(headers, "a", "tea", { startsAtUtc: soon(-60), endsAtUtc: soon(3600 + 2 * 86_400) }, running), "needs_publish_end");
+      await refused(save(headers, "n", "tea", { startsAtUtc: soon(3600), endsAtUtc: soon(9000) }, planned, "announcement"), "needs_publish_end");
+      await ok(publishPage("owner-publish-2"));
+      expect((await DB.prepare("SELECT ends_at_utc AS at FROM page_schedules WHERE id='a'").first<{ at: string }>())!.at).toBe(endsAtUtc);
+    });
+
+    it("says that a saved date change is waiting, when a price change meets one", async () => {
+      await grant(MENU);
+      const headers = await helper();
+      const shown = await inEditor("a", "tea", 20, soon(3600));
+      await ok(publishPage("owner-publish"));
+      const later = soon(7200);
+      // The owner saves a new end and does not publish it.
+      const moved = await ok<Saved>(call(`${ownerRoot}/schedules/a`, "PUT", { kind: "offer", expectedRevision: shown.revision,
+        expectedGeneration: shown.generation, timezone: "UTC", allDay: false, startsAtUtc: soon(-60), endsAtUtc: later,
+        draft: offer("tea", 20), idempotencyKey: "owner-moves-end" }, owner));
+      await refused(save(headers, "a", "tea", { startsAtUtc: soon(-60), endsAtUtc: later }, moved), "needs_publish_dates_waiting");
+    });
+
+    it("says that marking an item sold out needs Publish changes, and marks nothing", async () => {
+      await grant(MENU);
+      const headers = await helper();
+      await refused(call(`${ownerRoot}/catalog/products/cake/sold-out`, "PUT", { soldOut: true, idempotencyKey: "h-sold" }, headers), "needs_publish_sold_out");
+      const { products } = await ok<{ products: Array<{ id: string; soldOutUntilUtc?: string | null }> }>(call(`${ownerRoot}/catalog`, "GET", undefined, owner));
+      expect(products.find((product) => product.id === "cake")?.soldOutUntilUtc ?? null).toBeNull();
+    });
+
+    it("with Publish changes too handles offers fully", async () => {
+      await grant([...MENU, "page:publish"]);
+      const headers = await helper();
+      const saved = await ok<Saved>(save(headers, "later", "cake", { startsAtUtc: soon(3600), endsAtUtc: soon(7200) }));
+      const published = await ok<Saved>(publish(headers, "later", saved, {}));
+      expect(published.state).toBe("scheduled");
+      await ok(cancel(headers, "later", published));
     });
   });
 });

@@ -11,7 +11,7 @@ import { operatingPageCondition } from "../domain/operating-pages";
 import { orderBook } from "../domain/order-book";
 import { requireFeature, tierHasFeature, type PlanFeature } from "../domain/entitlements";
 import { confirmAnswer, confirmStampInput } from "./owner-loyalty";
-import { cancelAnswer, readyAnswer } from "./order-made";
+import { cancelAnswer, checkAnswer, readyAnswer } from "./order-made";
 
 type App = { Bindings: Env; Variables: AppVariables };
 const owner = "/owner/businesses/:businessId/pages/:pageId";
@@ -24,8 +24,8 @@ export const subscriptionInput = z.object({
 /** Owner routes for in-store operations (pager, loyalty): page:edit on an operating page, and, when a feature is named,
  *  a business tier that includes it (403 `feature_not_entitled` with the tier it needs; domain/entitlements.ts). The tier
  *  comes in the same query as the page. */
-export async function branchAccess(context: Context<App>, feature?: PlanFeature): Promise<{ denied: Response } | { planTier: string | null }> {
-  const denied = await authorizeOwnerRoute(context, "page:edit");
+export async function branchAccess(context: Context<App>, feature?: PlanFeature, fences?: (name: string) => string | undefined): Promise<{ denied: Response } | { planTier: string | null }> {
+  const denied = await authorizeOwnerRoute(context, "page:edit", undefined, undefined, fences);
   if (denied) return { denied };
   const page = await context.env.DB.prepare(`SELECT b.plan_tier AS planTier FROM business_pages p JOIN businesses b ON b.id=p.business_id
     WHERE p.id=? AND p.business_id=? AND ${operatingPageCondition("p")} AND p.deleted_at IS NULL AND p.archived_at IS NULL`)
@@ -41,10 +41,10 @@ export async function authorizeBranch(context: Context<App>, feature?: PlanFeatu
 }
 
 router.get(owner + "/pager/subscriptions", async (context) => {
-  const denied = await authorizeBranch(context);
-  if (denied) return denied;
+  const access = await branchAccess(context);
+  if ("denied" in access) return access.denied;
   const pageId = context.req.param("pageId") ?? "";
-  const [subscriptions, tableCount, counterRingRemote] = await Promise.all([listPagerSubscriptions(context.env.DB, pageId), pagerTableCount(context.env.DB, pageId),
+  const [subscriptions, tableCount, counterRingRemote] = await Promise.all([listPagerSubscriptions(context.env.DB, pageId, access.planTier), pagerTableCount(context.env.DB, pageId),
     counterRingsRemote(context.env.DB, pageId)]);
   return context.json({ subscriptions, tableCount, counterRingRemote, vapidPublicKey: context.env.VAPID_PUBLIC_KEY ?? null });
 });
@@ -132,17 +132,18 @@ router.patch(owner + "/pager/subscriptions/:subscriptionId", async (context) => 
 // Staff confirmed a guest order ("done", which frees its table's place and closes the guest's order) or marked it fake
 // ("ignore", which flags the phone's next orders). The first confirm wins: a later one answers 200 with who confirmed it
 // (this phone's label, from deviceId, its pager subscription on this page) or that the guest cancelled it.
-// "ready" tells the guest that a confirmed order is ready (order-made.ts).
+// "ready" tells the guest that a confirmed order is ready, and "check" only reads the order's state (order-made.ts).
 router.post(owner + "/pager/orders/:orderId", async (context) => {
   const access = await branchAccess(context, "cashierRing");
   if ("denied" in access) return access.denied;
   // stamp: Confirm also gives the guest's loyalty stamp when its conditions are met (routes/owner-loyalty.ts confirmAnswer);
   // without it (an older owner app) the order is only confirmed.
-  const body = await input(context, z.object({ action: z.enum(["done", "ignore", "ready"]), deviceId: z.string().regex(/^[A-Za-z0-9_-]{1,100}$/).optional(), stamp: confirmStampInput.optional() }).strict());
+  const body = await input(context, z.object({ action: z.enum(["done", "ignore", "ready", "check"]), deviceId: z.string().regex(/^[A-Za-z0-9_-]{1,100}$/).optional(), stamp: confirmStampInput.optional() }).strict());
   const orderId = context.req.param("orderId") ?? "";
   if (!/^[0-9a-f-]{36}$/.test(orderId)) return context.notFound();
   const pageId = context.req.param("pageId") ?? "";
   if (body.action === "ready") return readyAnswer(context, pageId, orderId);
+  if (body.action === "check") return checkAnswer(context, pageId, orderId);
   const label = body.action === "done" && body.deviceId ? await context.env.DB.prepare("SELECT label FROM pager_push_subscriptions WHERE page_id=? AND id=?")
     .bind(pageId, body.deviceId).first<{ label: string | null }>() : null;
   if (body.action === "done" && body.stamp) {

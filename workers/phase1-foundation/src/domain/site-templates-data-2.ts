@@ -236,7 +236,7 @@ export const siteTemplatesPart2: SiteTemplate[] = [
     },
     "touches": {"strip": "checker", "caps": 1},
     "latin": {"file": "bunday-latin.b8c8308040b5c009.woff2", "sizeAdjust": 0.948, "ascent": 112.4, "descent": 35.3, "capRatio": 0.94},
-    "arabic": {"file": "bunday-arabic.776eaf7ffd4705b6.woff2", "sizeAdjust": 1.15},
+    "arabic": {"file": "bunday-arabic.776eaf7ffd4705b6.woff2", "sizeAdjust": 1.15, "stacked": true},
     "intro": {"scale": 1, "digits": [-0.055, 0.088, 0.143]},
     "contrast": {
       "Text on main colour": 7.25, "Icons/labels on tiles": 7.25, "Headings on page": 6.52,

@@ -103,6 +103,20 @@ describe("owner preview markup", () => {
     expect(renderSiteBands(model, { on: true, samples: new Set(), hidden: new Set() })).toContain('data-edit-hidden="true"');
   });
 
+  it("draws the page to move and hide parts as guests see it, naming what is left empty", () => {
+    const profile = { ...emptyBusiness, about: { body: "Hello" }, services: northsideDemoProfile.services, hiddenSections: ["about"], catalogEnabled: true };
+    const html = renderSitePage(profile, { editor: true, asGuests: true, catalog: null });
+    expect(html).not.toContain("nextap-editor-add-card");
+    expect(html).not.toContain("data-edit-sample=");
+    expect(html).not.toContain("data-edit-sample-catalog");
+    expect(html).toContain('data-edit-section="services" data-edit-movable="true"');
+    expect(html).not.toContain('data-edit-section="faq"');
+    // A hidden part stays on the owner's page, marked, so it can be shown again.
+    expect(html).toContain('data-edit-section="about" data-edit-movable="true" data-edit-hidden="true"');
+    expect(html).toContain('data-edit-real="true"');
+    for (const name of ["faq", "catalog-products"]) expect(html).toMatch(new RegExp(`data-edit-samples="[^"]*\\b${name}\\b`));
+  });
+
   it("adds an add card at the end of each list and the catalog flags for sample catalogs", () => {
     const html = renderSitePage(northsideDemoProfile, { editor: true });
     expect(html).toContain('class="nextap-editor-add-card');

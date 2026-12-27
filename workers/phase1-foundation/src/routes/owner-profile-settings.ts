@@ -3,7 +3,7 @@
 import { Hono } from "hono";
 import { z } from "zod";
 import type { AppVariables, Env } from "../env";
-import { authorizeOwnerRoute, input, revision } from "./owner-route-helpers";
+import { afterPrints as after, authorizeOwnerRoute, input, revision } from "./owner-route-helpers";
 import { getOwnerOrderModes, saveOwnerOrderModes } from "../domain/order-modes";
 import { getOwnerWifiNetwork, saveOwnerWifiNetwork, validateWifiNetwork } from "../domain/wifi-network";
 
@@ -24,11 +24,11 @@ router.put(owner + "/order-modes", async (context) => {
   if (denied) return denied;
   // orderTimes is checked by the domain (parseOrderTimes); an older app version sends none
   const body = await input(context, z.object({ expectedRevision: revision, orderModes: z.array(z.string().max(20)).max(3),
-    orderTimes: z.unknown().optional() }).strict());
+    orderTimes: z.unknown().optional(), after }).strict());
   return context.json(await saveOwnerOrderModes(context.env.DB, {
     businessId: context.req.param("businessId") ?? "", pageId: context.req.param("pageId") ?? "",
     actorId: context.get("ownerActor")!.identityId, expectedRevision: body.expectedRevision, orderModes: body.orderModes,
-    orderTimes: body.orderTimes,
+    orderTimes: body.orderTimes, after: body.after,
   }));
 });
 
@@ -46,11 +46,11 @@ router.put(owner + "/wifi-network", async (context) => {
   if (denied) return denied;
   context.header("cache-control", "private, no-store");
   const body = await input(context, z.object({ expectedRevision: revision, ssid: z.string().max(200),
-    password: z.string().max(200).nullable(), qrSvg: z.string().max(32_000).nullable().optional() }).strict());
+    password: z.string().max(200).nullable(), qrSvg: z.string().max(32_000).nullable().optional(), after }).strict());
   const network = validateWifiNetwork(body);
   return context.json(await saveOwnerWifiNetwork(context.env.DB, {
     businessId: context.req.param("businessId") ?? "", pageId: context.req.param("pageId") ?? "",
-    actorId: context.get("ownerActor")!.identityId, expectedRevision: body.expectedRevision, network,
+    actorId: context.get("ownerActor")!.identityId, expectedRevision: body.expectedRevision, network, after: body.after,
   }).then((saved) => ({ ...saved, ...network })));
 });
 

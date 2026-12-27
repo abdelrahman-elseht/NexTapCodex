@@ -4,8 +4,9 @@
 import { readFileSync } from "node:fs";
 import { runInNewContext } from "node:vm";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { buildOrderCsv, csvCell } from "@/apps/owner/order-history/csv";
+import { buildOrderCsv, csvCell, localStamp } from "@/apps/owner/order-history/csv";
 import type { KeptOrder } from "@/apps/owner/order-history/store";
+import { readPagerOrder } from "@/apps/owner/screens/pager-order";
 
 const swSource = readFileSync(new URL("../../apps/owner/public/pager-sw.js", import.meta.url), "utf8");
 const origin = "https://owner.example";
@@ -60,7 +61,7 @@ function fakeIndexedDb() {
     }
     function objectStore(name: string) {
       const store = stores.get(name)!;
-      const sorted = (field: string) => [...store.rows.entries()].sort((a, b) => Number(a[1][field]) - Number(b[1][field]));
+      const sorted = (field: string) => [...store.rows.entries()].filter(([, row]) => row[field] !== undefined).sort((a, b) => Number(a[1][field]) - Number(b[1][field]));
       return {
         add: (row: Row) => request(() => { store.rows.set(String(row[store.keyPath]), structuredClone(row)); }, () => store.rows.has(String(row[store.keyPath]))),
         put: (row: Row) => request(() => { store.rows.set(String(row[store.keyPath]), structuredClone(row)); }),
@@ -106,26 +107,41 @@ function fakeIndexedDb() {
   };
 }
 
-function loadWorker(indexedDB: unknown, bodies: string[] = []) {
+function loadWorker(indexedDB: unknown, bodies: string[] = [], answer: "ringing" | "off" = "off") {
   const handlers: Record<string, (event: Record<string, unknown>) => void> = {};
-  const notifications: string[] = [], tags: string[] = [], told: unknown[] = [], asked: unknown[] = [];
+  const notifications: string[] = [], tags: string[] = [], told: unknown[] = [], asked: unknown[] = [], opened: string[] = [], datas: unknown[] = [];
   const open = { url: `${origin}/owner/`, visibilityState: "visible", postMessage: (message: { type?: string }, ports?: unknown[]) => {
     if (message.type !== "nextap-pager-order") { told.push(message); return; }
     asked.push(message);
-    (ports?.[0] as MessagePort).postMessage("off");
+    (ports?.[0] as MessagePort).postMessage(answer);
   } };
   const self = {
     addEventListener: (name: string, handler: (event: Record<string, unknown>) => void) => { handlers[name] = handler; },
     location: { origin },
     navigator: { language: "en-GB" },
     indexedDB,
-    registration: { getNotifications: async () => [], showNotification: async (title: string, options?: { body?: string; tag?: string }) => { notifications.push(title); tags.push(options?.tag ?? ""); bodies.push(options?.body ?? ""); } },
-    clients: { matchAll: async () => [open], openWindow: async () => undefined },
+    registration: { getNotifications: async () => [], showNotification: async (title: string, options?: { body?: string; tag?: string; data?: unknown }) => { notifications.push(title); tags.push(options?.tag ?? ""); bodies.push(options?.body ?? ""); datas.push(options?.data); } },
+    clients: { matchAll: async () => (opened.length ? [] : [open]), openWindow: async (url: string) => { opened.push(url); } },
   };
   runInNewContext(swSource, { self, caches: {}, fetch, Request, Response, URL, TextEncoder, btoa, Date, JSON, String, Array, Number, Promise, Set, MessageChannel, setTimeout, clearTimeout,
     IDBKeyRange: keyRange });
   return {
     notifications, tags, told, asked,
+    /** Taps the last notification with no app window open, and returns the address it opens. */
+    tap: async () => {
+      opened.push("");
+      let work: Promise<unknown> = Promise.resolve();
+      handlers.notificationclick!({ notification: { data: datas.at(-1), close: () => undefined }, waitUntil: (promise: Promise<unknown>) => { work = promise; } });
+      await work;
+      return new URL(opened.pop()!);
+    },
+    /** An order that rang no phone, handed over by the open app; resolves what the worker answers. */
+    held: async (payload: unknown) => {
+      let reply: unknown, work: Promise<unknown> = Promise.resolve();
+      handlers.message!({ data: { type: "nextap-held-order", payload }, ports: [{ postMessage: (answer: unknown) => { reply = answer; } }], waitUntil: (promise: Promise<unknown>) => { work = promise; } });
+      await work;
+      return reply as { kept: boolean; cancelled?: boolean; order?: Row; b?: string; p?: string };
+    },
     push: async (payload: unknown) => {
       let work: Promise<unknown> = Promise.resolve();
       handlers.push!({ data: { json: () => payload }, waitUntil: (promise: Promise<unknown>) => { work = promise; } });
@@ -151,6 +167,34 @@ describe("pager orders kept on the phone by the service worker", () => {
     expect(rows).toHaveLength(2);
     expect(rows[0]).toMatchObject({ k: id(1), id: id(1), b: "biz1", p: "page1", table: "4", name: "Mona", note: "No sugar" });
     expect(rows[1]).toMatchObject({ k: id(2), p: "page2", mode: "delivery", phone: "01012345678", details: "12 Nile St", stamp: true });
+  });
+
+  it("tells the open app an order is kept only when nothing rings for it, so a list with the ring off shows it at once", async () => {
+    for (const [answer, told] of [["off", [{ type: "nextap-order-kept" }]], ["ringing", []]] as const) {
+      const idb = fakeIndexedDb(), sw = loadWorker(idb, [], answer);
+      await sw.push(tableOrder);
+      expect(idb.rows()).toHaveLength(1); // kept before the app hears of it
+      expect(sw.told).toEqual(told);
+    }
+  });
+
+  it("keeps an order that rang no phone like a pushed one, once, and shows no notification", async () => {
+    const idb = fakeIndexedDb();
+    const sw = loadWorker(idb);
+    const reply = await sw.held(tableOrder);
+    expect(reply).toMatchObject({ kept: true, cancelled: false, b: "biz1", p: "page1", order: { id: id(1), table: "4", name: "Mona" } });
+    expect(await sw.held(tableOrder)).toMatchObject({ kept: true, cancelled: false });
+    expect(idb.rows()).toHaveLength(1);
+    expect(idb.rows()[0]).toMatchObject({ k: id(1), p: "page1", note: "No sugar", unrung: true });
+    expect(sw.notifications).toEqual([]);
+  });
+
+  it("says a held order was cancelled before, and never says kept when the phone could not save it", async () => {
+    const sw = loadWorker(fakeIndexedDb());
+    await sw.push({ kind: "cancel", o: id(1), b: "biz1", p: "page1", table: "4" });
+    expect(await sw.held(tableOrder)).toMatchObject({ kept: true, cancelled: true });
+    expect(await loadWorker(undefined).held(tableOrder)).toEqual({ kept: false });
+    expect(await loadWorker(fakeIndexedDb()).held({ table: "4" })).toEqual({ kept: false });
   });
 
   it("puts a delivery's address and a pickup's time in the notification, never on a table order", async () => {
@@ -232,6 +276,38 @@ describe("pager orders kept on the phone by the service worker", () => {
   });
 });
 
+describe("signing out clears the orders kept on this phone", () => {
+  const signedOutPhone = async (keepBefore: number | null) => {
+    const idb = fakeIndexedDb(), sw = loadWorker(idb);
+    await sw.push(tableOrder);
+    await sw.push({ ...tableOrder, table: "7", p: "page2", o: id(2), at: Date.now() - 50 * 86_400_000 });
+    vi.stubGlobal("indexedDB", idb);
+    vi.stubGlobal("IDBKeyRange", keyRange);
+    const store = await import("@/apps/owner/order-history/store");
+    expect((await store.listAllKeptOrders()).map((row) => [row.pageId, row.table])).toEqual([["page1", "4"], ["page2", "7"]]);
+    await store.forgetOrders(keepBefore);
+    return { idb, sw, store };
+  };
+
+  it("removes every order, and keeps none that arrives until a sign-in; the alert still shows", async () => {
+    const { idb, sw, store } = await signedOutPhone(null);
+    expect(idb.rows()).toEqual([{ k: "signed-out", stub: true }]);
+    await sw.push({ ...tableOrder, table: "9", o: id(3) });
+    expect(sw.notifications.at(-1)).toBe("Table 9 · Mona");
+    expect(await sw.held({ ...tableOrder, o: id(5) })).toEqual({ kept: false });
+    expect(await store.listAllKeptOrders()).toEqual([]);
+    expect(idb.rows()).toHaveLength(1);
+    await store.keepOrdersAgain();
+    await sw.push({ ...tableOrder, o: id(4) });
+    expect((await store.listAllKeptOrders()).map((row) => row.id)).toEqual([id(4)]);
+  });
+
+  it("keeps only what is older than the given time when the session merely ran out", async () => {
+    const { store } = await signedOutPhone(Date.now() - 44 * 86_400_000);
+    expect((await store.listAllKeptOrders()).map((row) => row.id)).toEqual([id(2)]);
+  });
+});
+
 describe("order history in the owner app", () => {
   it("lists only this page's orders newest first, marks them, and clears only this page", async () => {
     const idb = fakeIndexedDb();
@@ -283,7 +359,7 @@ describe("what the Worker says of the orders this phone confirmed (received)", (
     vi.useRealTimers();
     expect([(await row(id(1))).readyAt, (await row(id(4))).gotAt, (await row(id(4))).readyAt]).toEqual([first, first, undefined]);
     expect((await store.listKeptOrders("page1")).map((one) => one.id).sort()).toEqual([id(1), id(4)]);
-    expect(await store.keptOrderMarks(id(4))).toEqual({ state: "done", gotAt: first });
+    expect(await store.keptOrderMarks(id(4))).toEqual({ state: "done", doneAt: expect.any(Number), gotAt: first });
     await store.markKeptClosed(id(1));
     expect((await row(id(1))).closedAt).toEqual(expect.any(Number));
   });
@@ -316,7 +392,7 @@ describe("a guest's cancel reaches the staff phone", () => {
     await sw.push(cancel);
     expect(await rows()).toMatchObject([{ id: id(1), name: "Mona", state: "cancelled", byGuest: true }]);
     expect(await store.keptOrderMarks(id(1))).toEqual({ state: "cancelled", byGuest: true });
-    expect(sw.told).toEqual([{ type: "nextap-order-marks", cancelled: [id(1)] }]);
+    expect(sw.told).toEqual([{ type: "nextap-order-kept" }, { type: "nextap-order-marks", cancelled: [id(1)] }]);
     expect(sw.notifications.at(-1)).toBe("Table 4: guest cancelled");
   });
 
@@ -329,6 +405,22 @@ describe("a guest's cancel reaches the staff phone", () => {
     expect(sw.notifications).toEqual(["Table 4: guest cancelled", "Table 4: guest cancelled"]);
     expect(sw.tags).toEqual([`nextap-cancel-${id(1)}`, `nextap-cancel-${id(1)}`]);
     expect(await rows()).toMatchObject([{ id: id(1), name: "Mona", items: [{ n: "Latte" }], state: "cancelled", byGuest: true }]);
+  });
+
+  it("opens that order as cancelled from the cancel notice, even when this phone no longer has it", async () => {
+    const at = "/owner/businesses/biz1/pages/page1/pager-devices";
+    const { sw } = await phone();
+    await sw.push(tableOrder);
+    await sw.push(cancel);
+    const url = await sw.tap();
+    expect(url.pathname).toBe(at);
+    expect(readPagerOrder(url.hash)).toMatchObject({ id: id(1), table: "4", name: "Mona", items: [{ n: "Latte" }], cancelled: true });
+    // another phone, or cleared history: still that order, as cancelled
+    const other = loadWorker(fakeIndexedDb());
+    await other.push({ ...cancel, o: id(5), table: "9" });
+    const bare = await other.tap();
+    expect(bare.pathname).toBe(at);
+    expect(readPagerOrder(bare.hash)).toEqual({ id: id(5), table: "9", name: "", items: [], note: "", truncated: 0, receivedAt: 0, cancelled: true });
   });
 
   it("never turns a confirmed order into a guest's cancel, and a staff cancel keeps its own words", async () => {
@@ -452,5 +544,13 @@ describe("keeping the order history safe on the phone", () => {
     safety.dismissReminder("page1", noon);
     expect(safety.remindedToday("page1", noon + 3600_000)).toBe(true);
     expect(safety.remindedToday("page1", noon + 864e5)).toBe(false);
+  });
+});
+
+describe("order times in the download", () => {
+  it("are on the café's clock when its zone is known, whatever zone the phone is on", () => {
+    const at = Date.parse("2026-12-12T22:30:00Z");
+    expect(localStamp(at, "Africa/Cairo")).toBe("2026-12-13 00:30");
+    expect(localStamp(at, "UTC")).toBe("2026-12-12 22:30");
   });
 });

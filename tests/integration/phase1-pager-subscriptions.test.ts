@@ -85,6 +85,19 @@ describe("owner pager subscriptions", () => {
     expect(deletedAgain.status).toBe(204);
   });
 
+  it("marks the phones the plan never rings, by the rule sending uses", async () => {
+    const add = (id: string, createdAt: string) => env.DB.prepare(`INSERT INTO pager_push_subscriptions (id,page_id,endpoint,p256dh,auth,created_at,updated_at)
+      VALUES (?,'pager-branch',?,'key','auth',?,?)`).bind(id, `https://push.example.test/${id}`, createdAt, createdAt).run();
+    await add("b-second", "2026-01-02T00:00:00.000Z");
+    await add("a-third", "2026-01-03T00:00:00.000Z");
+    await add("c-first", "2026-01-01T00:00:00.000Z");
+    const quiet = async () => ((await (await app.request(base, { headers: ownerHeaders }, env)).json()) as { subscriptions: Array<{ id: string; quiet?: boolean }> })
+      .subscriptions.map((phone) => [phone.id, phone.quiet === true]);
+    expect(await quiet()).toEqual([["c-first", false], ["b-second", false], ["a-third", false]]);
+    await env.DB.prepare("UPDATE businesses SET plan_tier='T3' WHERE id='pager-business'").run();
+    expect(await quiet()).toEqual([["c-first", false], ["b-second", true], ["a-third", true]]);
+  });
+
   it("connects phones from tier 3, one phone below tier 4, and waiter sections only on tier 4", async () => {
     const tier = (planTier: string) => env.DB.prepare("UPDATE businesses SET plan_tier=? WHERE id='pager-business'").bind(planTier).run();
     const connect = (device: string) => app.request(base, { method: "POST", headers: ownerHeaders,
@@ -95,7 +108,11 @@ describe("owner pager subscriptions", () => {
     const below = await connect("first");
     expect(below.status).toBe(403);
     expect(await below.json()).toEqual({ error: "feature_not_entitled", feature: "cashierRing", requiredTier: 3 });
+    // the number of tables comes with the pager (owner, Dec 24): refused on tier 2, saved on tier 3
+    const count = () => app.request(base.replace("subscriptions", "settings"), { method: "PUT", headers: ownerHeaders, body: JSON.stringify({ tableCount: 8 }) }, env);
+    expect((await count()).status).toBe(403);
     await tier("T3");
+    expect((await count()).status).toBe(200);
     const first = await connect("first");
     expect(first.status).toBe(201);
     const { id } = await first.json() as { id: string };

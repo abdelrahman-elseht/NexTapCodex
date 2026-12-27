@@ -7,7 +7,8 @@ export const SCREEN_ANCHORS = [
 ] as const;
 
 export const ANCHORS = [
-  /** The button that opens the side menu (apps/shared/app-shell.tsx); on wide screens the menu is already open. */
+  /** What opens the menu: More on a phone's bottom bar (bottom-bar.tsx), the side menu's button on wide screens
+   *  (apps/shared/app-shell.tsx). */
   "nav.menu",
   ...SCREEN_ANCHORS,
   "catalog.list",
@@ -21,33 +22,84 @@ export const ANCHORS = [
   "catalog.publish",
   "catalog.empty",
   "catalog.product.sold-out",
+  /** "Sold out today" for the whole menu (screens/catalog/sold-out-today.tsx): its line, the sheet and its "Sell again" buttons. */
+  "catalog.sold-out-today", "catalog.sold-out.sheet", "catalog.sold-out.again",
+  /** The Products list: its Add button, the search box, a row's Offer and Ready in parts, and the way back from a
+   *  product's page or the add form. */
+  "catalog.add", "catalog.search", "catalog.product.offer", "catalog.product.ready", "catalog.product.ready.input", "catalog.back",
+  /** Only while nothing waits to be published. */
+  "catalog.nothing-waiting",
+  /** The offer sheet of the Products list. `catalog.offer.save` answers with saving | saved | failed. */
+  "catalog.offer", "catalog.offer.shared", "catalog.offer.amount", "catalog.offer.starts", "catalog.offer.ends", "catalog.offer.words", "catalog.offer.save",
   // The Products lessons (help/topics/menu-*.ts).
-  "catalog.add-product.code", "catalog.add-product.price", "catalog.add-product.en", "catalog.add-product.ar", "catalog.add-product.save",
-  /** Only while there is no category. */
-  "catalog.add-product.no-category",
-  "catalog.product.words", "catalog.product.category", "catalog.product.hidden", "catalog.product.details",
-  "catalog.product.options", "catalog.product.options.none", "catalog.product.choice.sold-out",
-  /** Duplicate, the Up/Down row and the delete question answer a lesson with saving | saved | failed (catalog/index.tsx). */
-  "catalog.product.actions", "catalog.product.duplicate", "catalog.product.delete", "catalog.product.delete.confirm",
-  "catalog.categories", "catalog.category.new.en", "catalog.category.new.ar", "catalog.category.new.add",
-  "catalog.category.delete.dialog", "catalog.category.delete.yes",
+  "catalog.add-product.price", "catalog.add-product.en", "catalog.add-product.ar", "catalog.add-product.category", "catalog.add-product.save",
+  "catalog.product.words", "catalog.product.category", "catalog.product.category.list", "catalog.product.hidden", "catalog.product.details",
+  "catalog.product.options", "catalog.product.options.none", "catalog.product.options.add", "catalog.product.group.edit",
+  "catalog.option.ask", "catalog.option.group", "catalog.option.sold-out", "catalog.option.done",
+  "catalog.product.words.sheet", "catalog.product.words.done",
+  /** The Up/Down buttons of "Place in the list", shown once its line is opened. */
+  "catalog.product.place", "catalog.product.place.moves",
+  /** Duplicate, the Up/Down buttons and the delete question answer a lesson with saving | saved | failed (catalog/index.tsx). */
+  "catalog.product.duplicate", "catalog.product.delete", "catalog.product.delete.confirm", "catalog.product.delete.held", "catalog.product.delete.undone",
+  /** `catalog.categories`: the headings on the list. `catalog.category.sheet`: the window of one category.
+   *  `.none`: only while there is no category. */
+  "catalog.categories", "catalog.category.edit", "catalog.category.sheet", "catalog.category.none",
+  "catalog.category.new.en", "catalog.category.new.ar", "catalog.category.place",
+  "catalog.category.delete", "catalog.category.delete.dialog", "catalog.category.delete.yes",
+  /** Both name boxes of a new product and of a category's window. */
+  "catalog.add-product.names", "catalog.category.names",
+  /** Nothing for a lesson to do: the product was hidden before it was opened, it stands alone in its list, or there is no
+   *  other category to move it to. On the list: only one category. In a category's window: nowhere to move its items. */
+  "catalog.product.was-hidden", "catalog.product.place.alone", "catalog.product.category.nowhere", "catalog.category.alone",
+  "catalog.category.delete.nowhere",
   // The offer lessons (help/topics/offers.ts). The delete-like question of End offer answers with saving | saved | failed.
-  "offers.list", "offers.form", "offers.none", "offers.no-products", "offers.end.confirm",
-  "schedules.kind", "schedules.offer", "schedules.times",
+  "offers.list", "offers.form", "offers.none", "offers.none-editable", "offers.no-products", "offers.end.confirm",
+  "schedules.kind", "schedules.offer", "schedules.times", "schedules.starts-set", "schedules.ready", "schedules.actions",
   // Markers below are used by the Help pictures (scripts/help-shots.mjs).
   "share.qr", "share.actions", "share.share", "share.copy", "share.print", "share.png", "share.svg",
-  "pages.view", "pages.view.edit", "pages.view.customer", "pages.publish",
+  "pages.publish",
+  /** The Pages route (screens/live-editor/home/): `pages.screen` is the whole route, then the rows of its first screen and
+   *  lists, and Back. */
+  "pages.screen", "part.back", "part.update", "part.opening-hours", "part.photos", "part.contact", "part.more", "part.see",
+  "part.contact-actions", "part.social-links", "part.profile-hero", "part.add-contact", "part.about",
+  "part.services", "part.reviews", "part.branches", "part.faq", "part.payment-options", "part.profile-footer", "part.wifi",
+  "part.catalog-products", "part.catalog-offers", "part.catalog-import", "part.order-modes",
+  "part.style", "part.timezone", "part.move",
+  /** "Page style and words" (live-editor/look/), under Everything else: the rows above it are on that screen. */
+  "part.look",
+  /** Only while nothing on the page waits to be published. */
+  "pages.live", "pages.publish-times",
   /** `editor.done` answers a lesson with saving | saved | failed, also after its window closed (editors/done-result.tsx). */
   "editor.done", "editor.close", "editor.add",
   /** The fields of the open editor window (each editor's own box). */
   "editor.fields",
+  /** Whole screens, lit while the owner fills them in and presses their one button (Done, Save or Add). */
+  "question.screen", "look.words", "look.messages", "list.screen", "contact.entry", "contact.add",
+  /** The Undo of a screen that saves by itself: there once something was saved on this visit. */
+  "identity.undo",
+  /** Where someone who may not publish reads who has to (home/publish-bar.tsx, news/). */
+  "pages.ask-publisher",
+  /** Today's news is on the page or on its way to guests. */
+  "news.live",
+  /** Nothing to work on: no number yet, a full gallery, no unused photo, a page that is not live or is turned off. */
+  "contact.none", "photos.full", "media.none", "share.locked", "share.off",
+  /** The "You ask" line of the Wi-Fi screen. */
+  "wifi.asked", "wifi.form-switch",
+  /** Name, logo and cover: its picture and rows (live-editor/identity/). */
+  "identity.fields", "identity.name", "identity.logo", "identity.cover",
+  /** Photos: its "Add photos" button (live-editor/photos/). */
+  "photos.add",
   /** The Pages preview's box, the two buttons above it for words no part owns, and the special dates of the hours window. */
   "pages.preview", "pages.labels", "pages.messages", "hours.special",
   /** The one time choice of the page's style (plan-template.tsx): `template.set` says it was made before this visit. */
   "template.choices", "template.use", "template.set",
   /** The photo library screen. */
   "media.screen",
-  "offers.add", "offers.card", "offers.products",
+  /** `offers.products`: the menu to tick in a new offer; `offers.use`: the button that takes the ticked items. */
+  "offers.add", "offers.card", "offers.products", "offers.use",
+  /** "Offers at checkout" (live-editor/checkout-offers/): its line on Ordering, New offer, "Money off the order", the
+   *  offer's screen and its Save offer (which answers with saving | saved | failed), and the list saying it is full. */
+  "ordering.offers", "offers.new", "offers.money", "offers.editor", "offers.save", "offers.full",
   "hours.same", "hours.days",
   "catalog.add-product", "catalog.category", "catalog.category.add", "catalog.categories.save",
   /** `wifi.locked`: the screen says visitor Wi-Fi is not in the plan. */
@@ -57,32 +109,42 @@ export const ANCHORS = [
   "requests.slug", "requests.reason",
   /** `leads.confirm` says saving | saved | failed. */
   "leads.export", "leads.list", "leads.empty", "leads.confirm",
-  "order.types", "order.charges",
+  "order.types", "order.charges", "ordering.tax",
   "collaborators.invite",
   "requests.send",
-  "loyalty.program", "loyalty.on", "loyalty.stamps", "loyalty.reward", "loyalty.minimum", "loyalty.save",
+  "loyalty.screen", "loyalty.tab-customers", "loyalty.tab-card", "loyalty.tab-staff", "loyalty.back",
+  "loyalty.program", "loyalty.on", "loyalty.change", "loyalty.stamps", "loyalty.reward", "loyalty.pick", "loyalty.minimum",
+  "loyalty.rule-wait", "loyalty.rule-minimum", "loyalty.rule-group", "loyalty.rule-limits",
   "loyalty.cashiers", "loyalty.cashier", "loyalty.add-cashier", "loyalty.counter-mode",
   /** `.ios`: an iPhone tab, which gets no notifications. `.blocked`: notifications are blocked. */
   "counter.ios", "counter.blocked", "pager.ios", "pager.blocked",
-  "counter.alerts", "counter.ring", "counter.ring-on", "counter.phone", "counter.stamp", "counter.find", "counter.card",
+  /** The waiter page line on Pager devices (screens/waiter-link.tsx): the line, its QR code and its row of link buttons.
+   *  `waiter-none`: read, and there is no waiter page. `tab-phones` is there only while the other tab is open. */
+  "pager.waiter", "pager.waiter-qr", "pager.waiter-send", "pager.waiter-none", "pager.tab-phones",
+  "counter.nav-orders", "counter.nav-stamps", "counter.nav-more",
+  /** Sold out today on the cashier phone: its row under More, its page, what it says when there is nothing to mark, and the
+   *  item button (`data-help-state` saved once sold out here). */
+  "counter.sold-out", "counter.sold-out.page", "counter.sold-out.unpublished", "counter.sold-out.empty", "counter.sold-out.toggle", "counter.alerts", "counter.ring", "counter.ring-on", "counter.phone", "counter.stamp", "counter.find", "counter.card",
   "counter.new-guest", "counter.name", "counter.name-field", "counter.name-save",
-  "pager.connect", "pager.counter", "pager.test", "pager.connected", "pager.counter-on", "pager.tables", "pager.tables-save", "pager.limits",
-  // Cashiers, cashier mode and stamps (screens/loyalty.tsx). `loyalty.is-on`/`is-off`: whether the box is ticked.
+  "pager.one-phone", "pager.no-tables", "pager.counter-card", "loyalty.no-tables", "loyalty.was-off", "loyalty.customers-off", "loyalty.no-card",
+  "pager.tabs", "pager.tab-settings", "pager.line-counter", "pager.line-tables", "pager.connect", "pager.counter", "pager.test", "pager.connected", "pager.counter-on", "pager.tables", "pager.tables-save", "pager.limits",
+  // Cashiers, cashier mode and stamps (screens/loyalty.tsx, screens/loyalty-parts/). `loyalty.is-on`/`is-off`: whether the
+  // switch is on.
   "loyalty.is-on", "loyalty.is-off", "loyalty.wait", "loyalty.cap", "loyalty.group", "loyalty.new-name", "loyalty.new-role",
-  "loyalty.new-pin", "loyalty.staff", "loyalty.pin-input", "loyalty.pin-save", "loyalty.tables-input", "loyalty.tables-save", "loyalty.no-staff",
-  "loyalty.no-manager", "loyalty.no-phones", "loyalty.phones", "loyalty.remove-phone", "loyalty.remove", "loyalty.remove-confirm",
-  "loyalty.fix-phone", "loyalty.fix-find", "loyalty.fix-card", "loyalty.fix-confirm",
-  "collaborators.email", "collaborators.people", "collaborators.access", "collaborators.access-save", "collaborators.invites",
+  "loyalty.new-pin", "loyalty.staff", "loyalty.pin-input", "loyalty.tables-input", "loyalty.add-open", "loyalty.pin-open", "loyalty.turn-off", "loyalty.counter-on", "loyalty.no-staff",
+  "loyalty.no-manager", "loyalty.no-phones", "loyalty.phones", "loyalty.phone-off", "loyalty.phone-off-confirm", "loyalty.remove", "loyalty.remove-confirm",
+  "loyalty.fix-phone", "loyalty.fix-find", "loyalty.fix-card",
+  "collaborators.open", "collaborators.email", "collaborators.people", "collaborators.access", "collaborators.access-save", "collaborators.invites",
   "collaborators.nobody", "collaborators.no-invites",
   // Parts that only a page tour names (help/topics/tours.ts).
-  "tour.how", "tour.quick", "tour.home.edit", "tour.home.copy", "tour.home.jobs",
-  "tour.orders.save", "tour.orders.clear", "tour.orders.kept", "tour.orders.range", "tour.orders.list",
-  "tour.loyalty.summary", "tour.loyalty.fix", "tour.pager.counter", "tour.pager.tables", "tour.pager.devices",
+  "tour.how", "tour.quick", "tour.home.status", "tour.home.today", "tour.home.orders", "tour.home.copy", "tour.home.jobs",
+  "tour.orders.save", "tour.orders.clear", "tour.orders.range", "tour.orders.list", "tour.orders.view",
+  "tour.loyalty.summary", "tour.loyalty.fix", "tour.pager.tables", "tour.pager.devices",
   "tour.share.branches", "tour.share.link",
   "tour.help.search", "tour.help.screens", "tour.help.jobs", "tour.help.questions", "tour.help.contact",
   "tour.schedules.about", "tour.schedules.list", "tour.media.about", "tour.media.library", "tour.media.delete",
-  "tour.stats.about", "tour.stats.locked", "tour.stats.taps", "tour.stats.hours", "tour.leads.filters", "tour.leads.list",
-  "tour.wifi.keep", "tour.requests.name", "tour.requests.status", "tour.team.people", "tour.team.invites",
+  "tour.stats.about", "tour.stats.locked", "tour.stats.taps", "tour.sales.presses", "tour.leads.filters", "tour.leads.list",
+  "tour.requests.name", "tour.requests.status", "tour.team.people", "tour.team.invites",
   "tour.usage.contact", "tour.usage.plan", "tour.usage.features",
 ] as const;
 

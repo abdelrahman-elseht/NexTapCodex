@@ -12,15 +12,18 @@ export type BusinessSwitcherProps = {
   locale: "en" | "ar";
   showRetry: boolean;
   onRetry: () => void;
+  /** The phone's top bar: the business name as the screen's heading, with the page under it when there is more than one. */
+  heading?: boolean;
+  pageName?: string | undefined;
 };
 
-export function businessSwitcherButton(locale: "en" | "ar") {
+export function businessSwitcherButton(locale: "en" | "ar", heading = false) {
   return (
     <Button
       type="button"
       variant="ghost"
       size="sm"
-      className="min-w-0 shrink"
+      className={heading ? "h-auto min-h-11 max-w-full min-w-0 shrink justify-start px-1.5 text-start text-lg font-semibold" : "min-w-0 shrink"}
       aria-label={locale === "en" ? "Switch business" : "تغيير النشاط التجاري"}
     />
   );
@@ -29,10 +32,14 @@ export function businessSwitcherButton(locale: "en" | "ar") {
 export function businessSwitcherLabel(
   activeName: string | undefined,
   locale: "en" | "ar",
+  pageName?: string,
 ) {
+  const name = activeName ?? (locale === "en" ? "Business" : "النشاط التجاري");
+  if (!pageName) return <span className="truncate">{name}</span>;
   return (
-    <span className="truncate">
-      {activeName ?? (locale === "en" ? "Business" : "النشاط التجاري")}
+    <span className="grid min-w-0 leading-tight">
+      <span className="truncate">{name}</span>
+      <span className="truncate text-xs font-normal text-muted-foreground">{pageName}</span>
     </span>
   );
 }
@@ -41,11 +48,13 @@ export function businessSwitcherLabel(
 export function businessSwitcherTrigger(
   activeName: string | undefined,
   locale: "en" | "ar",
+  heading = false,
+  pageName?: string,
 ) {
   return cloneElement(
-    businessSwitcherButton(locale),
+    businessSwitcherButton(locale, heading),
     undefined,
-    businessSwitcherLabel(activeName, locale),
+    businessSwitcherLabel(activeName, locale, pageName),
   );
 }
 

@@ -4,15 +4,13 @@
 // Anything unreadable accepts the order: a fault here must never lose a cafe's orders.
 // Excludes the route (routes/pager.ts), which never refuses an order the order book already has, and staff routes (a
 // waiter's scan), which never ask.
-import { activeStops } from "./order-stops";
+import { activeStops, BEGUN_BEFORE_MS } from "./order-stops";
 import { siteHoursWords, siteOrderRule, type OrderPlan, type OrderType } from "./order-rule";
 
-/**
- * A delivery or pickup receipt may already be open when the owner stops orders or publishes shorter times: for this long
- * after either, its order is still taken. A table order is sent on the tap, so it meets a stop at once. The 5 minutes
- * after closing are the rule's own (public/profile-assets/site/order-times.js) and are not added here.
- */
-export const BEGUN_BEFORE_MS = 2 * 60_000;
+// A delivery or pickup begun just before is still taken for BEGUN_BEFORE_MS (order-stops.ts). A table order is sent on
+// the tap, so it meets a stop at once. The 5 minutes after closing are the rule's own
+// (public/profile-assets/site/order-times.js) and are not added here.
+export { BEGUN_BEFORE_MS };
 
 /** The 429 body. `order_limit` is what pages already published understand: they show `message` and keep the cart. */
 export interface ClosedOrderAnswer {

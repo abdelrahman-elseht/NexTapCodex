@@ -9,6 +9,7 @@ import { tours } from "../topics/tours";
 import { readWorld, topDialog } from "./dom";
 import { partsOf } from "./engine";
 import { markTourOffered, offeredTours, tourTaken } from "./storage";
+import { arCount, enCount } from "@/apps/shared/plural";
 import "./offer.css";
 
 export interface OfferProps { businessId: string; pageId: string; screen: string; locale: Locale }
@@ -21,6 +22,8 @@ const TAKEN = [
   '[data-help-state="saving"]', '[data-help-state="publishing"]', '[data-help-state="failed"]',
   // A failure the screen reports. The app's quiet notes use the same role (Alert), so those do not count.
   '[role="alert"]:not([data-slot="alert"])', '[role="status"].text-destructive', 'main [data-slot="skeleton"]',
+  // The Products screen's bottom buttons (Save, Publish, "+ Add to this item"): the card would sit on them.
+  '[data-testid="catalog-bar"] button',
 ].join(",");
 
 /** How many parts the tour has here now, or 0 while the screen is not free for the offer. */
@@ -33,8 +36,8 @@ export function offerParts(root: Document, screen: string, width: number): numbe
 }
 
 const words = {
-  en: { say: (n: number) => `New here? See this page in ${n} steps`, show: "Show me", no: "No thanks" },
-  ar: { say: (n: number) => `أول مرة هنا؟ شوف الصفحة دي في ${n === 2 ? "خطوتين" : `${n} خطوات`}`, show: "ورّيني", no: "لا، شكرًا" },
+  en: { say: (n: number) => `New here? See this page in ${enCount(n, "step")}`, show: "Show me", no: "No thanks" },
+  ar: { say: (n: number) => `أول مرة هنا؟ تعرّف على هذه الصفحة في ${arCount(n, ["خطوة واحدة", "خطوتين", "خطوات", "خطوة"])}`, show: "أرني", no: "لا، شكرًا" },
 };
 
 export default function TourOffer({ screen, locale }: OfferProps) {

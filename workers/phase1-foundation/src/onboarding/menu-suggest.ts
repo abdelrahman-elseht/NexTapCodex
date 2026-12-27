@@ -18,7 +18,7 @@ import type { VisionTextModel } from "./models";
 import { ruleAddOns } from "./add-on-rules";
 import { writeOtherLanguage } from "./menu-translate";
 
-export const ADD_ON_NOTE = { en: "Suggested, not on your menu", ar: "مقترح، مش على المنيو بتاعك" } as const;
+export const ADD_ON_NOTE = { en: "Suggested, not on your menu", ar: "مقترح، غير موجود في قائمتك" } as const;
 /** A request names up to the catalog's product limit of items in 30 sections (a read menu can hold more than a catalog's products): the guard is one call, the add-ons are asked in calls of 12 sections (what the writer takes), the descriptions in calls of 40 items. */
 const MAX_CATEGORIES = 30, MAX_GROUPS = 3, MAX_NAMES = 8, MAX_DESCRIPTION = 2000;
 export { MAX_NAMES as ADD_ON_MAX_NAMES };

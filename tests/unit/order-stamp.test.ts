@@ -31,7 +31,7 @@ describe("the stamp Confirm gave", () => {
       expect(stampProblem(reason, true)).toMatch(/[\u0600-\u06ff]/);
       expect(other).not.toContain(stampProblem(reason, true));
     }
-    expect(stampProblem("too_soon", false, "2026-12-22T10:00:00.000Z")).toMatch(/Next stamp from \d{2}:\d{2}\./);
+    expect(stampProblem("too_soon", false, "2026-12-22T10:00:00.000Z")).toMatch(/Next stamp from \d{1,2}:\d{2} [AP]M\./);
     expect(other[0]).toBe("Not stamped. Try again.");
   });
 

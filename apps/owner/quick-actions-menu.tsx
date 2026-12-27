@@ -73,7 +73,7 @@ const byScreen: Record<string, QuickAction[]> = {
     go("order-history", "Order history", "سجل الطلبات", ReceiptText),
   ],
   "order-history": [
-    press("export-csv", "Download CSV", "تنزيل CSV", Download),
+    press("export-csv", "Download orders", "تنزيل الطلبات", Download),
     press("today", "Show today", "عرض اليوم", Sun),
     toPager,
   ],
@@ -127,14 +127,13 @@ export default function QuickActionsMenu({
   pageId,
   locale,
   runsPager,
-  floating = false,
   defaultOpen,
 }: QuickActionsProps & DeferredMenuProps) {
   const navigate = useNavigate();
   const { pathname } = useLocation();
   const pressed = useRef(false);
   const en = locale === "en";
-  const trigger = quickActionsTrigger(locale, floating);
+  const trigger = quickActionsTrigger(locale);
   const actions = screenQuickActions(screenFromPath(pathname), runsPager);
   return (
     <DropdownMenu defaultOpen={defaultOpen} onOpenChange={(open) => { if (open) pressed.current = false; }}>
@@ -143,7 +142,7 @@ export default function QuickActionsMenu({
       </DropdownMenuTrigger>
       <DropdownMenuContent
         align="end"
-        side={floating ? "top" : "bottom"}
+        side="bottom"
         className="min-w-56"
         // After an entry used a control on the screen, focus stays there instead of jumping back to the + button.
         finalFocus={() => !pressed.current}

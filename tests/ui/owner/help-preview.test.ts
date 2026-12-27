@@ -34,7 +34,8 @@ describe("the parts a lesson can name", () => {
 
   it("counts the section toolbar's buttons in the order the bridge builds them", () => {
     const bridge = source("editor/editor-bridge.js");
-    const order = ["primaryLabel(name), ()", "labels.up, ()", "labels.down, ()", "labels[toggle], ()"].map((part) => bridge.indexOf(`toolbarButton(${part}`));
+    const bar = bridge.slice(bridge.indexOf("toolbar.replaceChildren("));
+    const order = ["label", "change", "up", "down", "button(labels.hide", "close"].map((part) => bar.indexOf(part));
     expect(order.every((at) => at > 0)).toBe(true);
     expect([...order].sort((a, b) => a - b)).toEqual(order);
   });

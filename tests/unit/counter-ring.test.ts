@@ -78,6 +78,22 @@ describe("an order the guest cancelled, in counter mode", () => {
     const state = store.getCounterState();
     expect([state.orders, state.ringing]).toEqual([[], false]);
     expect(state.handled.map((order) => typeof order.answeredAt)).toEqual(["number", "number"]);
+    // both were cancelled while it rang: kept for the cashier's screen until it is closed
+    expect(state.calledOff.map((order) => order.tag)).toEqual([`pager-4-1-${first}`, `pager-4-1-${second}`]);
+    store.forgetCalledOff(`pager-4-1-${first}`);
+    expect(store.getCounterState().calledOff.map((order) => order.tag)).toEqual([`pager-4-1-${second}`]);
+    store.silence();
+    expect(store.getCounterState().calledOff).toEqual([]);
+  });
+
+  it("keeps nothing for the red screen when the ring was already closed", async () => {
+    const cancelled = new Set<string>();
+    const { store, mark } = await counter(cancelled);
+    await store.receiveOrder(message(first), () => undefined);
+    store.silence();
+    cancelled.add(first);
+    await mark();
+    expect([store.getCounterState().orders, store.getCounterState().calledOff]).toEqual([[], []]);
   });
 });
 
@@ -205,6 +221,14 @@ describe("pager service worker and counter mode", () => {
     const pickup = await loadWorker([]).push({ table: "", name: "Mona", items: [], m: "pickup", ph: "+20 10", ad: "17:30" });
     expect(pickup.title).toBe("Pickup · Mona");
     expect((pickup.options.data as { order: Record<string, unknown> }).order.phone).toBeUndefined();
+  });
+
+  it("carries the customer's loyalty card (`lc`) into the order card, and drops one that does not read", async () => {
+    const id = "0d4b7c1e-2f3a-4b5c-8d6e-7f8091a2b3c4";
+    const shown = await loadWorker([]).push({ ...payload, o: id, lc: [3, 8, 1, 2] });
+    expect((shown.options.data as { order: Record<string, unknown> }).order.card).toEqual({ stamps: 3, needed: 8, ready: 1, taken: 2 });
+    const broken = await loadWorker([]).push({ ...payload, o: id, lc: [3, 0, 1, 2] });
+    expect((broken.options.data as { order: Record<string, unknown> }).order.card).toBeUndefined();
   });
 
   it("marks a table order for a stamp by typed number (`l`), and never a delivery order", async () => {

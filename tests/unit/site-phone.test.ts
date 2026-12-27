@@ -91,7 +91,7 @@ function harness(options: { mode?: "delivery" | "pickup" | "dine_in"; rules?: bo
     SiteCopy: { t: (key: string) => siteCopy(options.lang ?? "en")(key) },
     __nextapSiteData: { publicPageSlug: "cafe", catalog: { pageId: "p1" }, ...(options.loyalty ? { loyalty: options.loyalty } : {}) },
     SiteCartOrder: { fromStored: (saved: { lines?: unknown[] } | null) => (saved?.lines ?? null) },
-    encodeURIComponent, JSON, Promise, String, Array, Object,
+    encodeURIComponent, JSON, Promise, String, Array, Object, Blob,
   };
   context.globalThis = context;
   createContext(context);
@@ -146,16 +146,15 @@ describe("phone.js helpers", () => {
   it("escapes what the guest typed in the field", () => {
     const html = helpers.fieldHTML('0101"><img src=x>', "");
     expect(html).toContain('value="0101&quot;&gt;&lt;img src=x&gt;"');
-    expect(html).toContain("For your order only");
     expect(html).toContain('type="tel"');
     expect(html).toContain("data-stamps hidden");
   });
 
-  it("builds the staff order: no table, the number in plain digits, one line of details, the name only for pickup", () => {
+  it("builds the staff order: no table, the number in plain digits, one line of details, and the name", () => {
     const lines = [{ productId: "latte", name: "Latte", qty: 2, options: [{ name: "Milk", value: "Oat" }] }];
     const delivery = helpers.orderBody({ mode: "delivery", phone: "٠١٠١٢٣٤٥٦٧٨", name: "Ali", detail: "12 Nile St,\n  Maadi", building: "Building 1,\n floor 3", lines });
     // the street and area, and the building / floor / apartment, go apart so staff read each under its own label
-    expect(delivery).toMatchObject({ mode: "delivery", phone: "01012345678", details: "12 Nile St, Maadi", building: "Building 1, floor 3", customerName: "", items: [{ id: "latte", name: "Latte", quantity: 2, options: ["Milk: Oat"] }] });
+    expect(delivery).toMatchObject({ mode: "delivery", phone: "01012345678", details: "12 Nile St, Maadi", building: "Building 1, floor 3", customerName: "Ali", items: [{ id: "latte", name: "Latte", quantity: 2, options: ["Milk: Oat"] }] });
     expect(delivery.tableNumber).toBeUndefined();
     const pickup = helpers.orderBody({ mode: "pickup", phone: "01012345678", name: "Mona", detail: "7:30 PM", building: "Apt 4", lines });
     expect(pickup).toMatchObject({ customerName: "Mona", details: "7:30 PM" });
@@ -177,21 +176,23 @@ describe("phone.js helpers", () => {
 describe("phone.js notes under the number", () => {
   const line = { en: "Collect 8 stamps, get a free coffee", ar: "اجمع 8 أختام واحصل على قهوة مجانية" };
 
-  it("shows the owner's line then the privacy sentence with loyalty on, in English and Arabic", () => {
+  it("shows the owner's line with loyalty on, in English and Arabic", () => {
     const { helpers } = harness({ rules: false, loyalty: { line } });
-    expect(helpers.noteLines({ line })).toEqual(["Collect 8 stamps, get a free coffee", "We only use your number for this order and your stamps."]);
-    const html = helpers.fieldHTML("", "");
-    expect(html).toContain("Collect 8 stamps, get a free coffee");
-    expect(html).toContain("We only use your number for this order and your stamps.");
+    expect(helpers.noteLines({ line })).toEqual(["Collect 8 stamps, get a free coffee"]);
+    expect(helpers.fieldHTML("", "")).toContain("Collect 8 stamps, get a free coffee");
     const arabic = harness({ rules: false, lang: "ar", loyalty: { line } }).helpers;
-    expect(arabic.noteLines({ line })).toEqual([line.ar, "نستخدم رقمك لهذا الطلب وأختامك فقط."]);
+    expect(arabic.noteLines({ line })).toEqual([line.ar]);
   });
 
-  it("shows only the privacy sentence when the owner turned the line off, and 'For your order only' when loyalty is off", () => {
-    const { helpers } = harness({ rules: false });
-    expect(helpers.noteLines({ line: null })).toEqual(["We only use your number for this order and your stamps."]);
-    expect(helpers.noteLines(null)).toEqual(["For your order only"]);
-    expect(harness({ rules: false, lang: "ar" }).helpers.noteLines(null)).toEqual(["لطلبك فقط"]);
+  it("shows no note when the owner turned the line off or loyalty is off, and says nothing about the number", () => {
+    for (const lang of ["en", "ar"]) {
+      const { helpers } = harness({ rules: false, lang });
+      expect(helpers.noteLines({ line: null })).toEqual([]);
+      expect(helpers.noteLines(null)).toEqual([]);
+      const html = helpers.fieldHTML("", "");
+      expect(html).not.toContain("only");
+      expect(html).not.toContain("فقط");
+    }
   });
 
   it("escapes an owner's line", () => {
@@ -289,6 +290,17 @@ describe("phone.js on checkout", () => {
       body: { mode: "delivery", phone: "01012345678", details: "12 Nile St", building: "Apt 4", instructions: "Gate code 55", note: "No onions, please", items: [{ name: "Latte", quantity: 1 }] } });
     expect(h.store.get("nextap:card:cafe")).toBe("T".repeat(43));
     expect(JSON.parse(h.store.get("nextap:guest")!)).toMatchObject({ phone: "010 1234 5678" });
+  });
+
+  // a browser refuses a keepalive send over 64 KB without sending anything
+  it.each([["Arabic", "ق", true], ["Chinese", "茶", false]])("sends the biggest %s order, keeping it alive past the page only when the browser allows", async (_, letter, keepalive) => {
+    const lines = Array.from({ length: 40 }, () => ({ name: letter.repeat(80), qty: 1, options: Array.from({ length: 8 }, () => ({ name: "n", value: letter.repeat(57) })) }));
+    const h = harness({ store: { "nextap:cart:p1": JSON.stringify({ lines }) } });
+    h.inputs.get("cart-phone")!.value = "01012345678";
+    h.receipt().tap();
+    await h.flush();
+    expect(h.requests).toHaveLength(1);
+    expect(h.requests[0]!.keepalive).toBe(keepalive);
   });
 
   it("hands an order the server saved to the cart, which keeps it on the page until staff confirm it", async () => {
@@ -514,10 +526,10 @@ describe("the cart without phone.js", () => {
 
   it("keeps a saved delivery or pickup order like a table order, and waits for its answer before opening WhatsApp", () => {
     expect(cart).toContain("window.SiteCartSent = keepSentOrder;");
-    expect(cart).toContain("keepSentOrder(saved, body);");
+    expect(cart).toContain("keepSentOrder(saved, body, undefined, unrung);");
     expect(cart).toContain("if (!id) return;");
     // added to the list of waiting orders, so an earlier one stays until staff confirm it
-    expect(cart).toContain("[].concat(JSON.parse(localStorage.getItem(SENT_KEY) || '[]')), { id, at: Date.now(), bill, body: { ...body, idempotencyKey: undefined } }]");
+    expect(cart).toContain("[].concat(JSON.parse(localStorage.getItem(SENT_KEY) || '[]')), { id, at: Date.now(), bill, unrung, body: { ...body, idempotencyKey: undefined } }]");
   });
 
   it("opens WhatsApp once after that answer or 1.5 s, and never for an order refused as closed or stopped", async () => {

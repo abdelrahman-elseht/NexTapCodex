@@ -1,104 +1,103 @@
-import { labels, pathFor, PageHeader, Frame } from "../ui";
-// Owner route screen; route behavior and markup are kept local to this module.
-// Owns owner workspace navigation and route composition; feature APIs and screens live in this module.
-import { useState } from "react";
-import { Link } from "react-router-dom";
-import { type LucideIcon, BellRing, CalendarClock, Check, CircleHelp, FileText, Package, QrCode, ReceiptText, Stamp, Users, Wifi, ArrowUpRight, ChevronRight, Copy } from "lucide-react";
-
+// Owner route screen "Home" (docs/specs/ui-refactor/HOME_SCREEN.md): what is wrong with one button to fix it or "All set",
+// waiting changes, today's orders with the order switches, and a tile for each job. One counts-only read says it all
+// (GET …/home); it leaves in the same batch as the switches' and the setup card's reads, and is asked again only when an
+// order reaches this phone or the app comes back to the screen, never on a timer. No developer facts here.
+import { lazy, Suspense, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { Check, Copy } from "lucide-react";
 import { Button } from "@/apps/shared/components/ui/button";
-
-import type { ContextProps } from "../types";
-import { OnboardingHome } from "./onboarding/home-cards";
+import { ownerGet } from "../api";
+import { useCopyEditingLink } from "../copy-editing-link";
+import type { Access } from "../destinations";
+import { KEPT_CHANGED } from "../order-history/changed";
 import { OrderStopsCard } from "../order-stops/order-stops-card";
 import { ownerStopsSource } from "../order-stops/sources";
+import type { ContextProps } from "../types";
+import { labels, pathFor, ShowPage } from "../ui";
+import { HomeStatus } from "./home/status";
+import type { HomeSummary } from "./home/texts";
+import { HomeTiles } from "./home/tiles";
+import { HomeToday } from "./home/today";
+import { OnboardingHome } from "./onboarding/home-cards";
 
-// `runsPager` is true on a page that takes in-store orders; the daily order work then comes first, so a phone reaches it in one tap.
-// No developer facts here (draft revision, text direction): the home screen is a list of the jobs people come to do.
-export default function Overview({ businessId, pageId, locale, runsPager = false }: ContextProps & { runsPager?: boolean }) {
-  const [copied, setCopied] = useState(false);
-  const t = labels[locale];
-  const en = locale === "en";
-  const links: Array<[string, string, LucideIcon]> = [
-    ...(runsPager
-      ? [
-        [en ? "Order history" : "سجل الطلبات", "order-history", ReceiptText],
-        [en ? "Loyalty stamps" : "أختام الولاء", "loyalty", Stamp],
-        [en ? "Pager devices" : "أجهزة الاستدعاء", "pager-devices", BellRing],
-      ] as Array<[string, string, LucideIcon]>
-      : []),
-    [en ? "Share & QR code" : "المشاركة ورمز QR", "share", QrCode],
-    [t.catalog, "catalog", Package],
-    [t.pages, "pages", FileText],
-    [t.schedules, "schedules", CalendarClock],
-    [t.wifi, "wifi", Wifi],
-    [t.leads, "leads", Users],
-    [en ? "How to use" : "طريقة الاستخدام", "help", CircleHelp],
-  ];
-  return (
-    <div data-testid="owner-main" data-page="owner-overview">
-      <PageHeader
-        title={t.overview}
-        description={en ? "Pick what you want to do." : "اختر ما تريد فعله."}
-        actions={
-          <>
-            <Button
-              nativeButton={false}
-              size="touch"
-              data-help="tour.home.edit"
-              render={<Link to={pathFor(businessId, pageId, "pages")} />}
-            >
-              <ArrowUpRight aria-hidden="true" />
-              {en ? "Edit your page" : "تعديل صفحتك"}
-            </Button>
-            <Button
-              type="button"
-              size="touch"
-              variant="outline"
-              data-quick-action="copy-link"
-              data-help="tour.home.copy"
-              onClick={() => {
-                void navigator.clipboard?.writeText(window.location.origin + pathFor(businessId, pageId, "pages")).then(() => {
-                  setCopied(true);
-                  window.setTimeout(() => setCopied(false), 2000);
-                });
-              }}
-            >
-              {copied ? <Check aria-hidden="true" /> : <Copy aria-hidden="true" />}
-              {copied ? (en ? "Copied" : "تم النسخ") : en ? "Copy the editing link" : "نسخ رابط التعديل"}
-            </Button>
-          </>
-        }
-      />
-      {runsPager && <div className="mb-4 empty:hidden"><OrderStopsCard locale={locale} source={ownerStopsSource(businessId, pageId)} publishHref={pathFor(businessId, pageId, "pages")} /></div>}
-      <OnboardingHome businessId={businessId} pageId={pageId} locale={locale} />
-      <Frame title={en ? "What do you want to do?" : "ماذا تريد أن تفعل؟"}>
-        <div className="grid gap-x-6 sm:grid-cols-2" data-help="tour.home.jobs">
-          {links.map(([label, route, Icon]) => (
-            <FeatureLink key={route} label={label} href={pathFor(businessId, pageId, route)} icon={Icon} />
-          ))}
-        </div>
-      </Frame>
-    </div>
-  );
+const PublishLine = lazy(() => import("./home/publish-line"));
+
+/** Events closer together than this make one read. */
+const QUIET_MS = 15_000;
+
+export function useHomeSummary(businessId: string, pageId: string) {
+  const [state, setState] = useState<{ key: string; summary?: HomeSummary; failed?: true } | null>(null);
+  const key = `${businessId}/${pageId}`;
+  const current = useRef(key);
+  current.current = key;
+  const last = useRef(0);
+  const read = useCallback(async () => {
+    last.current = Date.now();
+    try {
+      const summary = await ownerGet<HomeSummary>(businessId, pageId, "/home");
+      if (current.current === key) setState({ key, summary });
+    } catch {
+      // What was read before stays on screen.
+      if (current.current === key) setState((before) => before?.key === key && before.summary ? before : { key, failed: true });
+    }
+  }, [businessId, pageId, key]);
+  useEffect(() => {
+    void read();
+    let timer: number | undefined;
+    const soon = () => {
+      if (timer !== undefined || document.visibilityState === "hidden") return;
+      timer = window.setTimeout(() => { timer = undefined; void read(); }, Math.max(0, last.current + QUIET_MS - Date.now()));
+    };
+    window.addEventListener(KEPT_CHANGED, soon);
+    window.addEventListener("online", soon);
+    document.addEventListener("visibilitychange", soon);
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener(KEPT_CHANGED, soon);
+      window.removeEventListener("online", soon);
+      document.removeEventListener("visibilitychange", soon);
+    };
+  }, [read]);
+  const mine = state?.key === key ? state : null;
+  return { summary: mine?.summary ?? null, failed: Boolean(mine?.failed), read };
 }
 
-function FeatureLink({
-  label,
-  href,
-  icon: Icon,
-}: {
-  label: string;
-  href: string;
-  icon: LucideIcon;
-}) {
+/** `runsPager` is true on a page that takes in-store orders; `access` is a team member's grants, null for the owner;
+ *  `made` is the list of orders being made, which the workspace owns. */
+export default function Overview({ businessId, pageId, locale, runsPager = false, access = null, made }: ContextProps & { runsPager?: boolean; access?: Access; made?: ReactNode }) {
+  const en = locale === "en";
+  const { summary, failed, read } = useHomeSummary(businessId, pageId);
+  const { copied, copy } = useCopyEditingLink(businessId, pageId);
+  const mayEdit = access === null || access.has("page:edit");
+  const [hadChanges, setHadChanges] = useState("");
+  if (summary?.unpublished && hadChanges !== pageId) setHadChanges(pageId);
   return (
-    <Link
-      to={href}
-      className="flex min-h-14 items-center gap-3 border-b text-base font-medium transition-colors hover:text-primary active:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-    >
-      <Icon aria-hidden="true" className="size-5 text-muted-foreground" />
-      {label}
-      <ChevronRight aria-hidden="true" className="ms-auto size-4 text-muted-foreground rtl:rotate-180" />
-    </Link>
+    <div data-testid="owner-main" data-page="owner-overview" className="mx-auto grid w-full max-w-xl min-w-0 gap-4">
+      <h1 className="sr-only">{labels[locale].overview}</h1>
+      <HomeStatus businessId={businessId} pageId={pageId} locale={locale} summary={summary} failed={failed} mayEdit={mayEdit} onRetry={() => void read()} />
+      {/* Loaded once changes wait, and kept so it can say "Published". */}
+      {summary?.canPublish && (summary.unpublished || hadChanges === pageId) && (
+        <Suspense fallback={null}><PublishLine key={pageId} businessId={businessId} pageId={pageId} locale={locale} draftRevision={summary.draftRevision} waiting={summary.unpublished} onDone={read} /></Suspense>
+      )}
+      {summary?.today && <HomeToday businessId={businessId} pageId={pageId} locale={locale} today={summary.today} />}
+      {/* When the page could not be checked at all, one "Try again" above says it; the reads below would only repeat it. */}
+      {!failed && runsPager && mayEdit && (
+        <div className="empty:hidden" data-help="tour.home.orders">
+          <OrderStopsCard variant="switches" locale={locale} source={ownerStopsSource(businessId, pageId)} publishHref={pathFor(businessId, pageId, "pages")} />
+        </div>
+      )}
+      {made && <div className="empty:hidden [&>details]:mb-0">{made}</div>}
+      {!failed && <div className="empty:hidden [&>div]:mb-0"><OnboardingHome businessId={businessId} pageId={pageId} locale={locale} /></div>}
+      <HomeTiles businessId={businessId} pageId={pageId} locale={locale} runsPager={runsPager} access={access} summary={summary} />
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <ShowPage />
+        {/* A phone has this in More (screens/more.tsx). */}
+        {mayEdit && (
+          <Button type="button" size="sm" variant="outline" className="max-md:hidden" data-quick-action="copy-link" data-help="tour.home.copy" onClick={copy}>
+            {copied ? <Check aria-hidden="true" /> : <Copy aria-hidden="true" />}
+            {copied ? (en ? "Copied" : "تم النسخ") : en ? "Copy the editing link" : "نسخ رابط التعديل"}
+          </Button>
+        )}
+      </div>
+    </div>
   );
 }

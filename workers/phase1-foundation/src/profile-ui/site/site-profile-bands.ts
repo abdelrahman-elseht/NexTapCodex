@@ -4,13 +4,16 @@
 // Excludes the hero and quick actions (site-profile-top.ts) and the footer (site-profile-frame.ts).
 import { branchHref, escapeHtml, safeHref } from "../profile-view-model";
 import type { BusinessProfileViewModel, ProfileImage, ProfileService } from "../profile-view-model";
-import { paymentMethod, socialPlatform } from "../../domain/profile-tracking";
+import { socialPlatform } from "../../domain/profile-tracking";
+import { contactEntries, contactHref, hasContactList, isLinkKind } from "../../domain/profile-contacts";
+import { contactIconSvg } from "../../domain/profile-contact-icons";
 import { analyticsAttr, inlineStart, openStatusParts, paragraphsOf, siteGlyph, siteImageSources, sitePreviewClass, sitePreviewStyle, starCount } from "./site-profile-helpers";
-import { addCard, itemAttr, publicMarks, sectionAttrs, type EditorMarks } from "./site-editor-marks";
+import { addCard, itemAttr, offersAdding, publicMarks, sectionAttrs, type EditorMarks } from "./site-editor-marks";
 import { pageCopy } from "./site-copy";
 import { groupOpeningHours } from "./opening-hours-groups";
 import { openingScheduleData } from "./opening-schedule";
 import { serviceCtaLink } from "./site-cta";
+import { paymentTiles } from "./site-profile-payments";
 
 type Model = BusinessProfileViewModel;
 
@@ -66,7 +69,7 @@ function serviceCard(service: ProfileService, index: number, model: Model, ed: E
 
 function servicesBand(model: Model, ed: EditorMarks): string {
   const copy = pageCopy(model);
-  if (!model.services.length && !ed.on) return "";
+  if (!model.services.length && !offersAdding(ed)) return "";
   const cards = model.services.map((service, index) => serviceCard(service, index, model, ed)).join("");
   return `<section class="band"${sectionAttrs(ed, "services", true)} style="height:302px; background:var(--secondary);"><h2 class="h2 pop-sb">${copy("Services")}</h2><div class="carousel" data-carousel data-dots="services-dots" aria-label="${copy("Services")}">${cards}${addCard(ed, "")}</div><div class="photo-dots services-dots" id="services-dots" aria-hidden="true"></div></section>`;
 }
@@ -101,13 +104,13 @@ function reviewCard(review: Model["testimonials"][number], index: number, ed: Ed
 
 function reviewsBand(model: Model, ed: EditorMarks): string {
   const copy = pageCopy(model);
-  if (!model.testimonials.length && !ed.on) return "";
+  if (!model.testimonials.length && !offersAdding(ed)) return "";
   return `<section class="band"${sectionAttrs(ed, "reviews", true)} style="min-height:252px; padding-bottom:23.7px; background:var(--primary);"${analyticsAttr(model.analyticsActions, "reviews")}><h2 class="h2 pop-md" style="color:var(--white);">${copy("Reviews")}</h2><div class="carousel" data-carousel style="gap:10px;" aria-label="${copy("Reviews")}">${model.testimonials.map((review, index) => reviewCard(review, index, ed)).join("")}${addCard(ed, "")}</div></section>`;
 }
 
 function aboutBand(model: Model, ed: EditorMarks): string {
   const paragraphs = paragraphsOf(model.about.body);
-  if (!paragraphs.length && !ed.on) return "";
+  if (!paragraphs.length && !offersAdding(ed)) return "";
   // Arabic pages default to "عن <name>", English pages to "About <name>".
   const defaultHeading = model.language === "ar" ? `عن ${model.businessName}` : `About ${model.businessName}`;
   const heading = model.about.heading?.trim() || defaultHeading;
@@ -122,7 +125,7 @@ function aboutBand(model: Model, ed: EditorMarks): string {
 // are ready when the window opens. The owner preview keeps plain cards.
 function galleryBand(model: Model, ed: EditorMarks): string {
   const copy = pageCopy(model);
-  if (!model.gallery.length && !ed.on) return "";
+  if (!model.gallery.length && !offersAdding(ed)) return "";
   const cards = model.gallery.map((image, index) => {
     const picture = `<img class="product-photo${sitePreviewClass(image)}"${ed.on ? "" : ' data-part="image"'}${siteImageSources(model.mediaBasePath, image)}${sitePreviewStyle(image)} alt="${escapeHtml(image.alt)}"${ed.on ? "" : ' loading="lazy" decoding="async"'}${!ed.on && index < 2 ? ' fetchpriority="high"' : ""}>`;
     if (ed.on) return `<div class="gallery-card"${itemAttr(ed, index)}>${picture}</div>`;
@@ -135,27 +138,38 @@ function galleryBand(model: Model, ed: EditorMarks): string {
 
 function socialBand(model: Model, ed: EditorMarks): string {
   const copy = pageCopy(model);
-  if (!model.socialLinks.length && !ed.on) return "";
-  const tiles = model.socialLinks.map((link, index) => {
+  // With the owner's list, a link that already has its own button above is not shown a second time here.
+  const stored = hasContactList(model);
+  const links = stored ? contactEntries(model).filter((entry) => isLinkKind(entry.kind)) : [];
+  const buttons = new Set(links.filter((entry) => entry.buttons).map((entry) => contactHref(entry)));
+  const shown = model.socialLinks.map((link, index) => ({ link, index })).filter(({ link }) => !buttons.has(link.href));
+  if (!shown.length && !offersAdding(ed)) return "";
+  const many = shown.length > 4;
+  const tiles = shown.map(({ link, index }) => {
     const platform = socialPlatform({ href: link.href, icon: link.label });
     const icon = ["instagram", "facebook", "tiktok"].includes(platform) ? platform : undefined;
+    const kind = icon ? undefined : links.find((entry) => contactHref(entry) === link.href)?.kind;
     const handle = link.handle?.trim();
     const label = escapeHtml(link.label);
     const name = handle ? `${link.label}: ${handle}` : link.label;
     return [
-      `<a class="social"${itemAttr(ed, index)} href="${safeHref(link.href)}" aria-label="${escapeHtml(name)}"${analyticsAttr(model.analyticsActions, `social:${socialPlatform(link)}`)}>`,
+      `<a class="social"${itemAttr(ed, index)} href="${safeHref(link.href)}" aria-label="${escapeHtml(name)}"${many ? ' style="flex:1 0 calc(25% - 6px)"' : ""}${analyticsAttr(model.analyticsActions, `social:${socialPlatform(link)}`)}>`,
       `<span dir="auto" class="s-label">${label}</span>`,
       handle ? `<span dir="auto" class="s-handle">${escapeHtml(handle)}</span>` : "",
-      icon ? `<svg class="s-icon" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><use href="#site-icon-${icon}"/></svg>` : "",
+      icon ? `<svg class="s-icon" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><use href="#site-icon-${icon}"/></svg>`
+        : kind ? contactIconSvg(kind, "s-icon") : "",
       "</a>",
     ].join("");
   }).join("");
-  return `<section class="band"${sectionAttrs(ed, "social-links", true)} style="height:142px; padding-bottom:24px; background:var(--primary);"><h2 class="h2 pop-sb" style="color:var(--white);">${copy("Social links")}</h2><div style="display:flex; gap:8px; width:358px; height:58px;">${tiles}${addCard(ed, "is-flex-row")}</div></section>`;
+  // More than four links take a second row.
+  const size = many ? "min-height:142px" : "height:142px";
+  const row = many ? "flex-wrap:wrap; width:358px" : "width:358px; height:58px";
+  return `<section class="band"${sectionAttrs(ed, "social-links", true)} style="${size}; padding-bottom:24px; background:var(--primary);"><h2 class="h2 pop-sb" style="color:var(--white);">${copy("Social links")}</h2><div style="display:flex; gap:8px; ${row};">${tiles}${addCard(ed, "is-flex-row")}</div></section>`;
 }
 
 function hoursBand(model: Model, ed: EditorMarks): string {
   const copy = pageCopy(model);
-  if (!model.openingHours.length && !ed.on) return "";
+  if (!model.openingHours.length && !offersAdding(ed)) return "";
   // The top line is the open status with "Open" in front ("Open until 5:00 PM", "مفتوح حتى 5:00 PM"); other statuses show as written.
   const raw = openStatusParts(model.openStatus);
   const until = /^until (.+)$/.exec(raw.detail);
@@ -171,7 +185,7 @@ function hoursBand(model: Model, ed: EditorMarks): string {
 
 function locationsBand(model: Model, ed: EditorMarks): string {
   const copy = pageCopy(model);
-  if (!model.branches.length && !ed.on) return "";
+  if (!model.branches.length && !offersAdding(ed)) return "";
   const cards = model.branches.map((branch, index) => {
     // A tap opens the branch's map or the owner's other link. The owner preview keeps a plain card so taps edit it.
     const href = ed.on ? "" : branchHref(branch);
@@ -196,7 +210,7 @@ const hiddenBand = (id: string) => `<section class="band" id="${id}" hidden></se
 
 function faqBand(model: Model, ed: EditorMarks): string {
   const copy = pageCopy(model);
-  if (!model.faqs.length && !ed.on) return hiddenBand("faq-band");
+  if (!model.faqs.length && !offersAdding(ed)) return hiddenBand("faq-band");
   const items = model.faqs.map((faq, index) => {
     const n = index + 1;
     return [
@@ -212,21 +226,15 @@ function faqBand(model: Model, ed: EditorMarks): string {
   return `<section class="band" id="faq-band"${sectionAttrs(ed, "faq", true)} style="min-height:288px; background:var(--secondary); color:var(--primary);"><h2 class="h2 pop-sb">${copy("FAQs")}</h2><div class="faq" id="faq">${items}${addCard(ed, "")}</div></section>`;
 }
 
-// A "Vodafone Cash" payments entry opens the Vodafone window once a wallet number is set (the same rule as the older renderer).
 function paymentBand(model: Model, ed: EditorMarks): string {
   const copy = pageCopy(model);
-  const methods = model.payments.map((image) => {
-    const tracking = analyticsAttr(model.analyticsActions, `pay:${paymentMethod(image.alt)}`);
-    if (model.vodafoneCash && ["vodafone cash", "فودافون كاش"].includes(image.alt.trim().toLowerCase())) {
-      return `<button class="pay" type="button" data-md-trigger aria-controls="vf-sheet" aria-haspopup="dialog"${tracking}><svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><use href="#site-icon-vodafone"/></svg><span>${copy("Vodafone Cash")}</span></button>`;
-    }
-    const method = paymentMethod(image.alt);
-    // The method is read from the name, which may be Arabic (paymentMethod keeps Latin letters only): both spellings get the icon.
-    const icon = method === "instapay" || /إنستاباي/.test(image.alt) ? "instapay" : method === "vodafone_cash" || /فودافون/.test(image.alt) ? "vodafone" : undefined;
-    return `<div class="pay"${tracking}>${icon ? `<svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><use href="#site-icon-${icon}"/></svg>` : ""}<span dir="auto">${escapeHtml(image.alt)}</span></div>`;
-  });
-  if (!methods.length && !ed.on) return hiddenBand("payment-band");
-  return `<section class="band" id="payment-band"${sectionAttrs(ed, "payment-options", true)} style="height:115px; background:var(--primary);"><h2 class="h2 pop-sb" style="color:var(--white);">${copy("Payment options")}</h2><div style="display:flex; gap:8px; width:358px; height:39px;">${methods.join("")}${addCard(ed, "is-flex-row")}</div></section>`;
+  const methods = paymentTiles(model);
+  if (!methods.length && !offersAdding(ed)) return hiddenBand("payment-band");
+  // More than three ways to pay take more rows.
+  const many = methods.length > 3;
+  const size = many ? "min-height:115px" : "height:115px";
+  const row = many ? "flex-wrap:wrap; width:358px" : "width:358px; height:39px";
+  return `<section class="band${many ? " pay-rows" : ""}" id="payment-band"${sectionAttrs(ed, "payment-options", true)} style="${size}; background:var(--primary);"><h2 class="h2 pop-sb" style="color:var(--white);">${copy("Payment options")}</h2><div style="display:flex; gap:8px; ${row};">${methods.join("")}${addCard(ed, "is-flex-row")}</div></section>`;
 }
 
 // Band builders by the section ids the owner's sectionOrder and hiddenSections use. Default order is the prototype's.

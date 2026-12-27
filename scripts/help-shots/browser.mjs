@@ -58,13 +58,15 @@ export async function openPhone(browser, { origin, locale, style, unchosen = fal
     delete headers.referer;
     try {
       let url = origin + request.url().slice(APP.length);
-      let postData = request.postData() ?? undefined;
+      // A photo upload is not text: its bytes are passed on as they are.
+      let postData = request.postDataBuffer() ?? undefined;
+      const text = postData?.toString("utf8");
       // Reads are bundled into one POST; anything else that is not a GET changes the demo data.
       if (request.method() !== "GET" && !url.endsWith("/owner/batch")) wrote();
-      const leads = url.includes("UtcDay=") || (postData?.includes("UtcDay=") ?? false);
+      const leads = url.includes("UtcDay=") || (text?.includes("UtcDay=") ?? false);
       if (leads) {
         url = swap(url, realDays());
-        postData = postData && swap(postData, realDays());
+        postData = text && swap(text, realDays());
       }
       const response = await route.fetch({ url, headers, ...(postData === undefined ? {} : { postData }) });
       if (!leads && !unchosen) return await route.fulfill({ response });
@@ -133,7 +135,8 @@ export async function settle(page) {
 
 export async function goTo(page, screen) {
   await page.goto(`${APP}${PAGE}/${screen}`);
-  await page.locator('[data-testid="owner-main"], [data-testid="live-editor"], header').first().waitFor();
+  // The editor has no top bar on a phone, so the first match on the page may be the hidden one.
+  await page.locator('[data-testid="owner-main"], [data-testid="live-editor"], header').filter({ visible: true }).first().waitFor();
   // The app loads its spare parts a moment after it first goes idle, and the row above the screen's title then gets 16px
   // shorter: nothing is placed or measured before that (workspace.tsx).
   await page.waitForFunction(() => performance.now() > 2500);
@@ -153,7 +156,7 @@ export async function findMarked(page, anchor, where) {
   return element;
 }
 
-/** A side-menu marker is reached through the menu button on a phone. */
+/** A menu marker that is not on the bottom bar is reached through More on a phone. */
 export async function reveal(page, anchor, where) {
   if (anchor.startsWith("nav.") && anchor !== "nav.menu" && !(await marked(page, anchor).isVisible())) {
     await (await findMarked(page, "nav.menu", where)).click();

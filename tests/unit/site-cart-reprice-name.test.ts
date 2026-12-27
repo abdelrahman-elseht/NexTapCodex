@@ -35,12 +35,14 @@ describe("open cart re-prices at a happy hour edge", () => {
   });
 });
 
-describe("optional name on the delivery form", () => {
-  it("the delivery card has a name field marked optional, and delivery still needs only the address and building", () => {
+describe("name on the delivery form", () => {
+  it("the delivery card has a name field, and delivery needs it with the address and building", () => {
     const delivery = cart.slice(cart.indexOf("T.deliveryTitle"), cart.indexOf("T.pickupTitle"));
-    expect(delivery).toContain("${field('name', 'user').replace('</label>', ` <span class=\"cart-small\">${SiteCopy.t('(optional)')}</span></label>`)}");
-    const required = cart.slice(cart.indexOf("delivery: ["), cart.indexOf("pickup: ["));
-    expect(required).not.toContain("key: 'name'");
+    expect(delivery).toContain("${field('name', 'user')}");
+    expect(delivery).not.toContain("(optional)");
+    const rules = cart.slice(cart.indexOf("const REQUIRED = {"));
+    const required = rules.slice(rules.indexOf("delivery: ["), rules.indexOf("pickup: ["));
+    expect(required).toContain("key: 'name'");
   });
 
   it("a written name is kept for every order type, and the WhatsApp text of a delivery carries it", () => {
@@ -49,5 +51,17 @@ describe("optional name on the delivery form", () => {
     expect(text).toContain("Name: Mona");
     const none = order.orderMessage({ language: "en", modeId: "delivery", details: "12 Nile St", orderNo: "NS-1", items: [], rows: { deals: [] }, totalMinor: 0, currency: "EGP", words: {} });
     expect(none).not.toContain("Name:");
+  });
+});
+
+// The page runs cart.js as a whole, so this reads its wiring; the flow was tried in a browser.
+describe("a line sold out after it is in the cart", () => {
+  it("dims Confirm, and a tap names the item and sends nothing", () => {
+    expect(cart).toContain("button.setAttribute('aria-disabled', incomplete || !!ITEMS.find(it => it.out));");
+    const click = cart.slice(cart.indexOf("summaryEl.addEventListener('click'"));
+    const guard = click.indexOf("const gone = ITEMS.find(it => it.out); if (gone) return say(SiteCopy.t('Sold out') + ': ' + gone.name);");
+    expect(guard).toBeGreaterThan(0);
+    expect(guard).toBeLessThan(click.indexOf("fetch(endpoint"));
+    expect(guard).toBeLessThan(click.indexOf("showConfirmReceipt("));
   });
 });

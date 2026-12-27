@@ -4,6 +4,7 @@
 // An Arabic page (model language "ar") is the same document with dir="rtl", site-rtl.css, Tajawal, and the Arabic copy.
 
 import { siteBodyOverlaysMarkup } from "./site-body-overlays";
+import { wallets, walletWindows } from "./site-wallet-window";
 import { siteBodyProfileRawMarkup } from "./site-body-profile-raw";
 import { sitePreloaderMarkup } from "./site-body-preloader";
 import { sitePageColor } from "./site-page-color";
@@ -20,7 +21,7 @@ import { sitePageData } from "./site-page-data";
 import { siteCartSettings } from "./site-cart-settings";
 import type { PublishedCatalog } from "../../domain/catalog";
 import { withEditorSamples } from "./site-editor-samples";
-import { publicMarks, type EditorMarks } from "./site-editor-marks";
+import { guestAttrs, publicMarks, type EditorMarks } from "./site-editor-marks";
 import { SITE_COPY_AR, localizeStaticMarkup, siteCopy, type SiteCopyLanguage } from "./site-copy";
 import { siteMessages } from "./site-messages";
 import { siteShareMetaTags } from "./site-share-meta";
@@ -198,7 +199,8 @@ export function siteDataForProfile(model: BusinessProfileViewModel, catalog?: Pu
   const ownCopy = labelCopy(model.labels, SCRIPT_LABEL_GROUPS);
   const copy = Object.keys(ownCopy).length ? { ...(language === "ar" ? SITE_COPY_AR : {}), ...ownCopy } : language === "ar" ? SITE_COPY_AR : {};
   const page = sitePageData(model);
-  const settings = siteCartSettings(model);
+  // offers on the whole menu or on categories take their item ids from the menu this page shows
+  const settings = siteCartSettings(model, (catalog === undefined ? base.catalog : catalog)?.products);
   // The waiter page reads table orders only: a page without them (a shop, a salon, on-site switched off) has none, and
   // its pager is answered by the cashier alone; a "general" page keeps it as before types (takesTableOrders).
   const tableOrders = takesTableOrders(model.presentation?.preset.id, settings.orderModes.some((mode) => mode.id === "dine_in"));
@@ -217,28 +219,37 @@ function editorOverlays(overlays: string): string {
 }
 
 /** pageUrl: the page's own absolute https address (its /b/<slug> URL), used for the link preview's og:url and absolute og:image. */
-export function renderSitePage(input: BusinessProfileViewModel, options: { editor?: boolean; siteData?: SiteData; catalog?: PublishedCatalog | null; publicPageSlug?: string | null; scriptBundle?: boolean; pageUrl?: string | null; version?: boolean; siteTemplateId?: string | null } = {}): string {
+export function renderSitePage(input: BusinessProfileViewModel, options: { editor?: boolean; siteData?: SiteData; catalog?: PublishedCatalog | null; publicPageSlug?: string | null; scriptBundle?: boolean; pageUrl?: string | null; version?: boolean; siteTemplateId?: string | null; asGuests?: boolean } = {}): string {
   // The business type's wording (titles, buttons, Book now message) fills what the owner left unset (business-type-wording.ts).
   const presetId = input.presentation?.preset.id;
   const typed = withBusinessTypeWording(input, presetId);
   // The page's own address also fills the {link} placeholder of a Book now message (site-cta.ts).
   const model = options.pageUrl && !typed.pageUrl ? { ...typed, pageUrl: options.pageUrl } : typed;
-  const editor = options.editor === true;
+  const editor = options.editor === true, asGuests = editor && options.asGuests === true;
   const bundle = options.scriptBundle === true && !editor;
   const language: SiteCopyLanguage = model.language === "ar" ? "ar" : "en";
   const copy = siteCopy(language);
   const catalogEnabled = model.catalogEnabled !== false && model.presentation?.preset.sections.catalog !== false;
   const cartEnabled = catalogEnabled && model.presentation?.preset.sections.cart !== false;
-  // The owner preview shows example content for empty sections and an empty catalog; the public page never does.
+  // The owner preview shows examples for empty sections and an empty catalog, never the public page or a preview asGuests.
   const samples = editor ? withEditorSamples(model) : null;
-  const pageModel = samples?.model ?? model;
-  const marks: EditorMarks = samples ? { on: true, samples: samples.sections, hidden: new Set() } : publicMarks;
+  const pageModel = (asGuests ? null : samples?.model) ?? model;
+  const marks: EditorMarks = samples ? { on: true, asGuests, samples: asGuests ? new Set() : samples.sections, hidden: new Set() } : publicMarks;
   const sampleCatalog = editor && catalogEnabled && !(options.catalog?.products.length);
   const catalogLabel = language === "ar" ? `${model.businessName} ${copy("Catalog")}` : `${model.businessName} catalog`;
   const search = businessTypeSearch(presetId, language);
   const overlayCopy = { ...(search ? { [BUILT_IN_SEARCH_PLACEHOLDER]: search } : {}), ...labelCopy(model.labels, SCRIPT_LABEL_GROUPS) };
   let overlays = localizeStaticMarkup(siteBodyOverlaysMarkup, language, overlayCopy).replace('aria-label="Northside Coffee catalog"', `aria-label="${escapeHtml(catalogLabel)}"`);
   if (editor) overlays = editorOverlays(overlays);
+  overlays = walletWindows(overlays, wallets(pageModel));
+  // The form says where the answers go. A sign-up is kept 7 days at most (routes' retentionDays, domain/owner-features.ts),
+  // so the line stays true when the owner picks fewer days without publishing again.
+  if (model.wifi?.formEnabled) {
+    // "{name}" is filled with itself first, so the name can go in escaped and in its own text direction.
+    const words = escapeHtml(copy("Your details go to {name}. NexTap deletes them within 7 days.", { name: "{name}" }))
+      .replace("{name}", () => `<bdi>${escapeHtml(model.businessName)}</bdi>`);
+    overlays = overlays.replace('<div class="wifi-fields" id="wifi-fields"></div>', (fields) => `${fields}\n          <p class="pay-note" id="wifi-privacy">${words}</p>`);
+  }
   if (!catalogEnabled) overlays = overlays.replace('<div class="page" id="page-catalog">', '<div class="page" id="page-catalog" hidden>')
     .replace('<button class="tab" type="button" data-index="1"', '<button class="tab" type="button" hidden data-index="1"');
   if (!cartEnabled) overlays = overlays.replace('<div class="page" id="page-cart">', '<div class="page" id="page-cart" hidden>')
@@ -249,7 +260,7 @@ export function renderSitePage(input: BusinessProfileViewModel, options: { edito
   const palette = template.id !== "classic"
     ? sitePalette({ primary: template.colors.main, secondary: template.colors.accent })
     : sitePalette(model.presentation?.palette);
-  const builtData = options.siteData ?? (sampleCatalog ? siteDataForProfile(pageModel, undefined, options.publicPageSlug ?? null) : siteDataForProfile(pageModel, options.catalog, options.publicPageSlug ?? null));
+  const builtData = options.siteData ?? (sampleCatalog && !asGuests ? siteDataForProfile(pageModel, undefined, options.publicPageSlug ?? null) : siteDataForProfile(pageModel, options.catalog, options.publicPageSlug ?? null));
   // A café on its own palette (owner, Dec 15): the Wi-Fi QR is drawn in its colours, N mark included (data-qr, read by
   // gold-qr-swarm.js), so the page leaves out the stored SVG, which the owner app draws in NexTap's gold.
   let siteData = builtData;
@@ -267,7 +278,7 @@ export function renderSitePage(input: BusinessProfileViewModel, options: { edito
     title: `${escapeHtml(model.businessName)} – ${profileTitle}`,
     ...(editor ? {} : { shareMeta: siteShareMetaTags(model, options.pageUrl) }),
     bodyClass: "",
-    body: renderSiteProfileBody(pageModel, { preloader: !editor, marks, introStyle: template.introStyle }) + overlays
+    body: renderSiteProfileBody(pageModel, { preloader: !editor, marks, introStyle: template.introStyle, stackedArabic: template.stackedArabic }) + overlays
       + tapBeaconScript(pageModel.analyticsPageId, pageModel.analyticsEnabled, editor),
     // A published page carries its menu version, the token of its `/v` file (site-version.ts); previews and demos do not.
     siteData: options.version && !editor ? { ...siteData, v: siteDataVersion(JSON.stringify(siteData)) } : siteData,
@@ -279,7 +290,7 @@ export function renderSitePage(input: BusinessProfileViewModel, options: { edito
     deferScripts: !editor,
     fontSheetInBody: !editor && language !== "ar" && template.id === "classic",
     language, editor,
-    htmlAttrs: sampleCatalog ? ' data-edit-sample-catalog="true"' : "",
+    htmlAttrs: asGuests ? guestAttrs(samples!.sections, sampleCatalog) : sampleCatalog ? ' data-edit-sample-catalog="true"' : "",
     palette,
     templateVars: template.vars,
     templateStyle: template.style + sitePriceStyle(options.siteTemplateId, siteData.currency), templateFonts: template.fontStyle,

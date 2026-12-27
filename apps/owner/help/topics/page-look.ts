@@ -1,28 +1,21 @@
 // Guest page lessons about the whole page: move or hide a part, the one time style, the guest's view, publishing, and
 // deleting a photo nothing uses.
 import type { Topic } from "../types";
-import { closeWindow, goMedia, goPages, onlyYou, published, publishPage, savingDraft, w } from "./steps";
+import { busy, done, goMedia, goPages, onlyYou, published, publishPage, savingDraft, step, w, worksNow } from "./steps";
 
 export const pageMoveSection: Topic = {
   id: "page-move-section",
-  title: { en: "Move or hide a part of your page", ar: "حرّك أو اخفي جزء من صفحتك" },
+  title: w("Move or hide a part of your page", "انقل جزءًا من صفحتك أو أخفِه"),
   steps: [
     goPages(),
-    {
-      kind: "see", anchor: "pages.preview", appears: "editor.close", screen: "pages",
-      title: { en: "Pick the part", ar: "اختار الجزء" }, short: { en: "Pick the part", ar: "اختار الجزء" },
-      say: { en: "Tap the part you want to move or hide.", ar: "دوس على الجزء اللي عايز تحركه أو تخفيه." },
-      fine: { en: "Pick one below your business name.", ar: "اختار جزء تحت اسم نشاطك." },
-    },
-    closeWindow,
-    {
-      kind: "done", anchor: "page.toolbar", screen: "pages",
-      title: { en: "Move it or hide it", ar: "حركه أو اخفيه" }, short: { en: "Move or hide", ar: "حرك أو اخفي" },
-      say: { en: "Tap an arrow to move it, or Hide.", ar: "دوس على سهم عشان تحركه، أو «إخفاء»." },
-      ...onlyYou,
-      line: { en: "A hidden part keeps its words. Show brings it back.", ar: "الجزء المخفي بيفضل كلامه زي ما هو. «إظهار» بيرجعه." },
-      ...savingDraft,
-    },
+    step("see", "part.move", w("Open your page", "افتح صفحتك"), w("Tap Move, hide or edit on the page.", "اضغط «حرّك أو أخفِ أو عدّل من الصفحة»."),
+      { appears: "pages.preview", screen: "pages" }),
+    step("see", "pages.preview", w("Pick the part", "اختر الجزء"), w("Tap the part you want to move or hide.", "اضغط على الجزء الذي تريد نقله أو إخفاءه."),
+      { appears: "page.toolbar", screen: "pages", fine: w("Scroll down to a part such as Services or Reviews.", "مرّر لأسفل إلى جزء مثل «الخدمات» أو «التقييمات».") }),
+    done("page.toolbar", "pages", w("Move it or hide it", "انقله أو أخفِه"),
+      w("Tap Move up, Move down or Hide.", "اضغط «تحريك لأعلى» أو «تحريك لأسفل» أو «إخفاء»."),
+      { ...onlyYou, line: w("A hidden part keeps its words. Show brings it back.", "الجزء المخفي يحتفظ بكلامه. «إظهار» يعيده."), ...savingDraft }),
+    step("tap", "part.back", w("Go back", "ارجع"), w("Tap Back, the arrow.", "اضغط «رجوع»، السهم."), { screen: "pages" }),
     publishPage(),
   ],
   done: published,
@@ -30,78 +23,76 @@ export const pageMoveSection: Topic = {
 
 export const pageStyle: Topic = {
   id: "page-style",
-  title: { en: "Choose your page style", ar: "اختار شكل صفحتك" },
+  title: w("Choose your page style", "اختيار شكل صفحتك"),
   steps: [
     goPages(),
-    {
-      kind: "see", anchor: "template.choices", appears: "template.use", screen: "pages",
-      title: { en: "Look at a style", ar: "شوف شكل" }, short: { en: "Look at a style", ar: "شوف شكل" },
-      say: { en: "Tap a style to look at it.", ar: "دوس على أي شكل عشان تشوفه." },
-    },
-    {
-      kind: "done", anchor: "template.use", screen: "pages",
-      title: { en: "Choose it, once only", ar: "اختاره، مرة واحدة بس" }, short: { en: "Choose it", ar: "اختاره" },
-      say: { en: "If you are sure, tap Use this template.", ar: "لو متأكد، دوس «استخدم هذا القالب»." },
-      careful: { en: "You can choose once. After that, only NexTap can change it.", ar: "تقدر تختار مرة واحدة بس. بعدها NexTap بس يقدر يغيره." },
-      risky: {
-        title: { en: "If you are sure, tap Use this template.", ar: "لو متأكد، دوس «استخدم هذا القالب»." },
-        lose: { en: "After this, only NexTap can change your style.", ar: "بعد كده NexTap بس يقدر يغير الشكل." },
-        keep: { en: "Not sure? Close this window. Your page stays as it is.", ar: "مش متأكد؟ اقفل الشباك. صفحتك هتفضل زي ما هي." },
-      },
-    },
+    step("see", "part.style", w("Open the styles", "افتح الأشكال"), w("Tap Choose your page style.", "اضغط «اختر شكل صفحتك»."),
+      { appears: "template.choices", screen: "pages" }),
+    step("see", "template.choices", w("Look at the styles", "شاهد الأشكال"),
+      w("Pick a style you like, then tap Use this style.", "اختر شكلًا يعجبك، ثم اضغط «استخدم هذا الشكل»."), { appears: "template.use", screen: "pages", room: true }),
+    done("template.use", "pages", w("Choose it, once only", "اختره، مرة واحدة فقط"),
+      w("If you are sure, tap Use this style.", "إذا كنت متأكدًا، اضغط «استخدم هذا الشكل»."), {
+        careful: w("You can choose once. After that, only NexTap can change it.", "يمكنك الاختيار مرة واحدة فقط. بعدها يغيّره NexTap فقط."),
+        risky: {
+          title: w("If you are sure, tap Use this style.", "إذا كنت متأكدًا، اضغط «استخدم هذا الشكل»."),
+          lose: w("After this, only NexTap can change your style.", "بعد هذا، يغيّر NexTap وحده شكل صفحتك."),
+          keep: w("Not sure? Tap Look at others. Your page stays as it is.", "لست متأكدًا؟ اضغط «شاهد أشكالًا أخرى». تبقى صفحتك كما هي."),
+        },
+      }),
     publishPage(),
   ],
   done: published,
   missing: {
     when: "template.set", offer: "",
-    title: { en: "Your style is already chosen", ar: "شكل صفحتك متحدد خلاص" },
-    body: { en: "To change it, contact NexTap.", ar: "لو عايز تغيره، تواصل مع NexTap." },
-    action: { en: "Contact NexTap", ar: "تواصل مع NexTap" },
+    title: w("Your style is already chosen", "شكل صفحتك محدد بالفعل"),
+    body: w("To change it, contact NexTap.", "لتغييره، تواصل مع NexTap."),
+    action: w("Contact NexTap", "تواصل مع NexTap"),
   },
 };
 
 export const pageGuestView: Topic = {
   id: "page-guest-view",
-  title: { en: "See your page as a guest", ar: "شوف صفحتك زي العميل" },
+  title: w("See your page as a guest", "رؤية صفحتك كما يراها العميل"),
   steps: [
     goPages(),
-    {
-      kind: "tap", anchor: "pages.view.customer", screen: "pages",
-      title: { en: "Look as a guest", ar: "شوفها زي العميل" }, short: { en: "Guest view", ar: "عرض العميل" },
-      say: { en: "Tap Customer view, the eye button.", ar: "دوس «عرض العميل»، زرار العين." },
-      next: { en: "Look around, then tap Next.", ar: "لف في الصفحة، وبعدين دوس «التالي»." },
-      line: { en: "It shows your saved changes, even before you publish.", ar: "بيوريك تعديلاتك المحفوظة، حتى قبل النشر." },
-    },
-    {
-      kind: "tap", anchor: "pages.view.edit", screen: "pages",
-      title: { en: "Go back to editing", ar: "ارجع للتعديل" }, short: { en: "Back to editing", ar: "ارجع للتعديل" },
-      say: { en: "Tap Edit, the pencil button.", ar: "دوس «تعديل»، زرار القلم." },
-    },
+    step("tap", "part.see", w("Look as a guest", "شاهدها كالعميل"), w("Tap See my page.", "اضغط «عرض صفحتي»."), {
+      screen: "pages",
+      next: w("Look around, then tap Next.", "تصفّح الصفحة، ثم اضغط «التالي»."),
+      line: w("It shows your saved changes, even before you publish.", "تعرض تعديلاتك المحفوظة، حتى قبل النشر."),
+    }),
+    step("tap", "part.back", w("Go back", "ارجع"), w("Tap Back, the arrow.", "اضغط «رجوع»، السهم."), { screen: "pages" }),
   ],
 };
 
 export const pagePublish: Topic = {
   id: "page-publish",
-  title: { en: "Publish your page", ar: "انشر صفحتك" },
-  steps: [goPages(), publishPage({ say: w("Tap Publish.", "دوس «نشر».") })],
+  title: w("Publish your page", "انشر صفحتك"),
+  steps: [goPages(), publishPage({ say: w("Tap Publish.", "اضغط «نشر».") })],
   done: published,
 };
 
 export const pageDeletePhoto: Topic = {
   id: "page-delete-photo",
-  title: { en: "Delete a photo you do not use", ar: "امسح صورة مش مستخدمة" },
+  title: w("Delete a photo you do not use", "حذف صورة غير مستخدمة"),
   steps: [
     goMedia(),
-    {
-      kind: "read", anchor: "media.screen", screen: "media",
-      title: { en: "Delete the photo", ar: "امسح الصورة" }, short: { en: "Delete it", ar: "امسح" },
-      say: { en: "Tap Delete under the photo, then tap Next.", ar: "دوس «حذف» تحت الصورة، وبعدين دوس «التالي»." },
-      fine: { en: "Only photos your page does not use have Delete.", ar: "«حذف» بيظهر بس للصور اللي مش مستخدمة." },
+    done("tour.media.delete", "media", w("Delete it", "احذف"), w("Tap Delete under a photo, then confirm.", "اضغط «حذف» تحت صورة، ثم أكّد."), {
+      light: "media.screen",
+      busy: busy(w("Deleting it", "جارٍ الحذف"), w("Deleting…", "جارٍ الحذف…")),
+      failed: w("Not deleted. Read why, then try again.", "لم تُحذف. اقرأ السبب ثم حاول مرة أخرى."),
+      fine: w("Only photos your page does not use have Delete.", "يظهر «حذف» للصور غير المستخدمة فقط."),
       risky: {
-        title: { en: "Tap Delete under the photo, then tap Next.", ar: "دوس «حذف» تحت الصورة، وبعدين دوس «التالي»." },
-        lose: { en: "A deleted photo cannot be brought back.", ar: "الصورة الممسوحة مش بترجع." },
-        keep: { en: "To keep it, tap Cancel when the app asks.", ar: "لو عايز تسيبها، دوس «إلغاء» لما يسألك." },
+        title: w("Tap Delete under a photo, then confirm.", "اضغط «حذف» تحت صورة، ثم أكّد."),
+        lose: w("A deleted photo cannot be brought back.", "الصورة المحذوفة لا يمكن استرجاعها."),
+        keep: w("To keep it, tap Cancel when the app asks.", "للاحتفاظ بها، اضغط «إلغاء» عند السؤال."),
       },
-    },
+    }),
   ],
+  done: worksNow(w("The photo is deleted", "تم حذف الصورة")),
+  missing: {
+    when: "media.none", offer: "",
+    title: w("No photo to delete", "لا توجد صورة للحذف"),
+    body: w("Every photo here is used on your page.", "كل الصور هنا مستخدمة في صفحتك."),
+    action: w("Done", "تم"),
+  },
 };

@@ -1,16 +1,24 @@
 // Owns D1 persistence for branch page push subscriptions; excludes push delivery and credential handling.
 import type { D1Database } from "@cloudflare/workers-types";
+import { phonesForTier } from "./pager-push";
 import { clipStoredTables } from "./pager-tables";
 import { requireFeature } from "./entitlements";
 import { DomainError } from "./errors";
 
 // `tables` is the phone's waiter section as ranges ("1-5,8"); null means every table. See pager-tables.ts.
-export type PagerSubscriptionSummary = { id: string; createdAt: string; label: string | null; tables: string | null };
+// `quiet` marks a phone that no order rings (sent only when true).
+export type PagerSubscriptionSummary = { id: string; createdAt: string; label: string | null; tables: string | null; quiet?: true };
 
-export async function listPagerSubscriptions(db: D1Database, pageId: string): Promise<PagerSubscriptionSummary[]> {
-  const rows = await db.prepare(`SELECT id, created_at AS createdAt, label, tables FROM pager_push_subscriptions
-    WHERE page_id=? ORDER BY created_at, id`).bind(pageId).all<PagerSubscriptionSummary>();
-  return rows.results ?? [];
+/** The page's phones, oldest first. `planTier` marks the ones the plan never rings, by the same rule sending uses. */
+export async function listPagerSubscriptions(db: D1Database, pageId: string, planTier?: string | null): Promise<PagerSubscriptionSummary[]> {
+  const rows = (await db.prepare(`SELECT s.id, s.created_at AS createdAt, s.label, s.tables, s.counter_lock_id AS counterLockId, l.revoked_at AS revokedAt
+    FROM pager_push_subscriptions s LEFT JOIN counter_locks l ON l.id=s.counter_lock_id
+    WHERE s.page_id=? ORDER BY s.created_at, s.id`).bind(pageId)
+    .all<PagerSubscriptionSummary & { counterLockId: string | null; revokedAt: string | null }>()).results ?? [];
+  // sendPager reads the phones in id order, which settles a tie between two connected at the same moment
+  const ringing = new Set(phonesForTier(rows.filter((row) => !row.revokedAt).sort((a, b) => a.id < b.id ? -1 : 1)
+    .map((row) => ({ ...row, planTier: planTier ?? null }))).map((row) => row.id));
+  return rows.map(({ id, createdAt, label, tables }) => ({ id, createdAt, label, tables, ...(ringing.has(id) ? {} : { quiet: true as const }) }));
 }
 
 export async function pagerTableCount(db: D1Database, pageId: string): Promise<number | null> {

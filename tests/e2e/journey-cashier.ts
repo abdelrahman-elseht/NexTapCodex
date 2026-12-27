@@ -79,6 +79,9 @@ export async function openCounterPhone(browser: Browser, cafe: Cafe, token: stri
   }, { ring: options.ring ?? true });
   if (options.clock) await context.clock.install({ time: new Date() });
   const page = await context.newPage();
+  // A route cannot touch a WebSocket: the live connection's handshake carries the phone's cookie and identity itself.
+  await context.addCookies([{ name: "nextap_counter", value: token, url: OWNER_APP }]);
+  await page.setExtraHTTPHeaders(ownerIdentity);
   await page.route(/https?:\/\/127\.0\.0\.1:4194\/.*/, async (route) => {
     const request = route.request();
     const source = new URL(request.url());
@@ -120,16 +123,19 @@ export async function signInCashier(page: Page, name: string, pin: string): Prom
 }
 
 /** The payload the Worker pushed, turned into the message the service worker sends the open app (see pager-sw.js). */
-export function ringMessage(cafe: Cafe, push: PushOrder["payload"]): Json {
+export function ringMessage(cafe: Cafe, push: PushOrder["payload"], receivedAt = Date.now()): Json {
   const table = String(push.table ?? "");
   const name = typeof push.name === "string" ? push.name : "";
   const items = Array.isArray(push.items) ? push.items : [];
   const orderId = typeof push.o === "string" ? push.o : "";
   const mode = push.m === "delivery" || push.m === "pickup" ? push.m : "";
   const pr = push.pr && typeof push.pr === "object" ? push.pr as Record<string, number> : null;
-  const order: Json = { table, name, items, note: typeof push.note === "string" ? push.note : "", truncated: 0, receivedAt: Date.now(),
+  const order: Json = { table, name, items, note: typeof push.note === "string" ? push.note : "", truncated: 0, receivedAt,
     ...(orderId ? { id: orderId } : {}), ...(mode ? { mode } : {}),
-    ...(pr ? { prices: { subtotal: pr.s, service: pr.sv || 0, tax: pr.tx || 0, delivery: pr.df || 0, total: pr.t, currency: (push.pr as { c?: string }).c } } : {}) };
+    ...(pr ? { prices: { subtotal: pr.s, service: pr.sv || 0, tax: pr.tx || 0, delivery: pr.df || 0, total: pr.t, currency: (push.pr as { c?: string }).c } } : {}),
+    ...(push.s === 1 ? { stamp: true } : {}), ...(!mode && push.l === 1 ? { stampByPhone: true } : {}),
+    ...(Array.isArray(push.of) ? { offers: push.of, offerMinors: push.om } : {}),
+    ...(Array.isArray(push.lc) ? { card: { stamps: push.lc[0], needed: push.lc[1], ready: push.lc[2], taken: push.lc[3] } } : {}) };
   const bytes = Buffer.from(JSON.stringify(order), "utf8").toString("base64url");
   const url = `/owner/businesses/${cafe.businessId}/pages/${cafe.pageId}/pager-devices#order=${bytes}`;
   const where = mode ? (mode === "delivery" ? "Delivery" : "Pickup") : `Table ${table}`;
@@ -140,8 +146,8 @@ export function ringMessage(cafe: Cafe, push: PushOrder["payload"]): Json {
 }
 
 /** Hands one pushed order to the open counter phone, the way the service worker does. */
-export async function deliverToCounter(page: Page, cafe: Cafe, push: PushOrder["payload"]): Promise<void> {
-  const data = ringMessage(cafe, push);
+export async function deliverToCounter(page: Page, cafe: Cafe, push: PushOrder["payload"], receivedAt?: number): Promise<void> {
+  const data = ringMessage(cafe, push, receivedAt);
   await page.evaluate((message) => { navigator.serviceWorker.dispatchEvent(new MessageEvent("message", { data: message })); }, data);
 }
 

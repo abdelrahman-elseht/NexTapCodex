@@ -27,8 +27,10 @@ test("below tier 3 the owner sees which tier adds tap counts and the page counts
   restoreTier = before.tier;
   await proxyLocalWorker(page, owner);
   await page.goto("http://127.0.0.1:4194/owner/businesses/biz-test-001/pages/page-test-001/analytics");
+  // The old address moves to "Page presses", a part of Sales (docs/specs/ui-refactor/ANALYTICS_SCREEN.md).
+  await expect(page).toHaveURL(/\/order-history#sales\/presses$/, { timeout: 20_000 });
   const main = page.getByTestId("owner-main");
-  await expect(main).toHaveAttribute("data-page", "owner-analytics");
+  await expect(main).toHaveAttribute("data-page", "owner-order-history");
   await expect(main.getByTestId("owner-analytics-not-in-plan")).toContainText("Tap counts come with tier 3", { timeout: 20_000 });
   await expect(main.getByRole("checkbox")).toHaveCount(0);
 

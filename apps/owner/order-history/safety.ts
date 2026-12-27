@@ -40,6 +40,17 @@ export function whereOpen(nav: Navigator & { standalone?: boolean } = navigator,
 /** Where the owner app is, or null when the page can't tell (it then shows the general note). */
 export function whereOpenSafe(): WhereOpen | null { try { return whereOpen(); } catch { return null; } }
 
+const zoneKey = (pageId: string) => `nextap-cafe-zone:${pageId}`;
+/** The café's time zone as this phone last read it (server.ts keeps it), so order times show café time even when nothing can
+ * be asked; undefined before the first read, and the phone's own clock is used then. */
+export const cafeZone = (pageId: string): string | undefined => read(zoneKey(pageId)) ?? undefined;
+export const keepCafeZone = (pageId: string, timeZone: string): void => write(zoneKey(pageId), timeZone);
+
+let shown = "";
+/** The page the screen is about: its order and card times are on that café's clock. */
+export const showCafe = (pageId: string): void => { shown = pageId; };
+export const shownZone = (): string | undefined => shown ? cafeZone(shown) : undefined;
+
 const exportedKey = (pageId: string) => `nextap-orders-exported:${pageId}`;
 const remindedKey = (pageId: string) => `nextap-orders-reminded:${pageId}`;
 const read = (key: string) => { try { return localStorage.getItem(key); } catch { return null; } };

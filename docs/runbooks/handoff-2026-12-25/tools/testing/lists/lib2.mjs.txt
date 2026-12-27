@@ -1,0 +1,17 @@
+import { launch, proxy, OWNER } from "./lib.mjs";
+export const PAGE = `${OWNER}/owner/businesses/biz-test-001/pages/page-test-001/pages`;
+export const results = [];
+export function check(name, ok, detail = "") { results.push({ name, ok: !!ok, detail }); console.log(`${ok ? "PASS" : "FAIL"} | ${name}${detail ? " | " + detail : ""}`); }
+export async function session(opts = {}) {
+  const browser = await launch();
+  const ctx = await browser.newContext({ viewport: opts.viewport ?? { width: 390, height: 844 }, locale: opts.locale ?? "en-US", reducedMotion: opts.reducedMotion ?? "no-preference" });
+  const page = await ctx.newPage();
+  const errors = [];
+  page.on("pageerror", e => errors.push(String(e)));
+  page.on("console", m => { if (m.type() === "error") errors.push("console: " + m.text()); });
+  await proxy(page);
+  return { browser, ctx, page, errors };
+}
+export const buttons = (page) => page.evaluate(() => [...document.querySelectorAll("button")].filter(b=>b.offsetParent).map(b => b.innerText.trim()).filter(Boolean));
+export const bodyText = (page) => page.locator("body").innerText();
+export async function gotoView(page, view) { await page.goto(`${PAGE}?view=${view}`); await page.waitForTimeout(4500); }

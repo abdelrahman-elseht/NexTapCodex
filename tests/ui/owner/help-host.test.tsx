@@ -193,7 +193,7 @@ describe("what the owner reads", () => {
     expect(html).not.toContain('data-state="past"');
   });
 
-  it.each([["en", "Step 3 of 5", "Close the lesson", "Show all steps"], ["ar", "خطوة 3 من 5", "اقفل الدرس", "كل الخطوات"]] as const)("names the bar's ticks and buttons in %s", (locale, step, close, all) => {
+  it.each([["en", "Step 3 of 4", "Close the lesson", "Show all steps"], ["ar", "خطوة 3 من 4", "أغلق الدرس", "كل الخطوات"]] as const)("names the bar's ticks and buttons in %s", (locale, step, close, all) => {
     const html = renderToStaticMarkup(<Bar topic={changePrice} current={2} short="x" locale={locale} thin={false} onExpand={nothing} onClose={nothing} />);
     for (const label of [step, close, all]) expect(html).toContain(`aria-label="${label}"`);
     expect(html.match(/data-state="past"/g)).toHaveLength(2);
@@ -210,19 +210,19 @@ describe("what the owner reads", () => {
     for (const part of ["Delete Tea?", "You lose its price.", "Guests see it until you publish", "To keep it, tap the X below."]) expect(html).toContain(part);
   });
 
-  it.each([["en", "Not yet, I have more changes"], ["ar", "لسه، عندي تعديلات تانية"]] as const)("puts Not yet inside the publish bubble in %s", (locale, label) => {
+  it.each([["en", "Not yet, I have more changes"], ["ar", "ليس بعد، لدي تعديلات أخرى"]] as const)("puts Not yet inside the publish bubble in %s", (locale, label) => {
     const html = renderToStaticMarkup(<Bubble locale={locale} place={null} onGoTo={nothing} onLater={nothing} text={{ say: "Publish now?" }} />);
     expect(html).toContain(`>${label}</button>`);
     expect(renderToStaticMarkup(<Bubble locale={locale} place={null} onGoTo={nothing} text={{ say: "Publish now?" }} />)).not.toContain(label);
   });
 
-  it.each([["en", "Saved. Only you see it", "When you’re ready, tap Publish products."], ["ar", "اتحفظ. انت بس اللي شايفه", "لما تخلص، دوس «نشر المنتجات»."]] as const)(
+  it.each([["en", "Saved. Only you see it", "When you’re ready, tap Publish changes on Products."], ["ar", "تم الحفظ. أنت فقط من يراه", "عندما تكون جاهزًا، اضغط «نشر التغييرات» في «المنتجات»."]] as const)(
     "ends a lesson left unpublished with the publish step unticked, in %s", (locale, title, line) => {
-      const publish = changePrice.steps[4]!;
+      const publish = changePrice.steps[3]!;
       expect(endingTitle(changePrice, "later", "5", locale)).toBe(title);
-      const html = renderToStaticMarkup(<Sheet title={title} steps={changePrice.steps} current={4} unticked line={publish.later![locale]} locale={locale} />);
+      const html = renderToStaticMarkup(<Sheet title={title} steps={changePrice.steps} current={3} unticked line={publish.later![locale]} locale={locale} />);
       expect(html).toContain(line);
-      expect(html.match(/data-state="past"/g)).toHaveLength(4);
+      expect(html.match(/data-state="past"/g)).toHaveLength(3);
       expect(html).not.toContain('data-state="now"');
     });
 
@@ -235,8 +235,8 @@ describe("what the owner reads", () => {
 
 it.each([
   ["offline", "5", "Publish your page first, then guests see it"],
-  ["published", "5", "Guests see 5.00 now"],
-  ["published", null, "Guests see it now"],
+  ["published", "5", "Customers see 5.00 now"],
+  ["published", null, "Customers see it now"],
 ] as const)("titles the Done sheet for a %s ending", (outcome, value, title) => {
   expect(endingTitle(changePrice, outcome, value, "en")).toBe(title);
 });
@@ -255,8 +255,8 @@ describe("the bubble's note", () => {
 
 describe("a lesson with nothing to save", () => {
   it.each([
-    [connectPhone, "This phone rings for new orders", "الموبايل ده بيرن للطلبات الجديدة"],
-    [counterMode, "Counter mode is on. Keep this app open", "وضع الكاونتر شغال. سيب التطبيق مفتوح"],
+    [connectPhone, "This phone rings for new orders", "يرن هذا الهاتف للطلبات الجديدة"],
+    [counterMode, "Counter mode is on. Keep this app open", "وضع الكاونتر يعمل. اترك التطبيق مفتوحًا"],
   ])("ends with what is true now, not with its own name", (lesson, en, ar) => {
     expect(endingTitle(lesson, null, null, "en")).toBe(en);
     expect(endingTitle(lesson, null, null, "ar")).toBe(ar);

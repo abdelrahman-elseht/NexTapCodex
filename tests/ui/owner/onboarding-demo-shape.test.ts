@@ -5,8 +5,9 @@ import { describe, expect, it } from "vitest";
 import { normalizeProfileModel } from "@/apps/owner/screens/live-editor/profile-normalize";
 import { pickAboutOption, readAbout, withAboutOption, writeAbout, type AboutOption } from "@/apps/owner/screens/onboarding/about";
 import {
-  clearHours, DEFAULT_TIMES, emptyWeek, everyDay, hasHours, hasOwnHours, mainTimes, weekOf, withDayOpen, withDayTimes, withMainTimes, withWeek,
+  clearHours, DEFAULT_TIMES, emptyWeek, everyDay, hasHours, weekOf, withWeek,
 } from "@/apps/owner/screens/onboarding/hours-week";
+import { closeDays, groupRows, openDays, WEEK_ORDER } from "@/apps/owner/screens/onboarding/hours-groups";
 import { handleOf, readExtras, writeExtras, writeQuick, readQuick } from "@/apps/owner/screens/onboarding/quick-actions";
 import { finishBody } from "@/apps/owner/screens/onboarding/services";
 import { emptyStatuses, normalizeProgress, FIELD_KEYS } from "@/apps/owner/screens/onboarding/types";
@@ -29,18 +30,15 @@ describe("opening week", () => {
     expect(withWeek({ ...fresh(), openingExceptions: exceptions }, everyDay(DEFAULT_TIMES)).openingExceptions).toEqual(exceptions);
   });
 
-  it("toggles days with the main hours, gives a day its own hours, and moves only the days that follow the main hours", () => {
-    let rows = withDayOpen(emptyWeek(), 5, true, { start: "10:00", end: "00:00" });
-    rows = withDayOpen(rows, 6, true, { start: "10:00", end: "00:00" });
-    rows = withDayOpen(rows, 4, true, { start: "10:00", end: "00:00" });
+  it("opens days together, gives some their own hours, and re-times only the days named", () => {
+    let rows = openDays(emptyWeek(), [5, 6, 4], { start: "10:00", end: "00:00" });
     expect(rows.filter((row) => row.open)).toHaveLength(3);
-    rows = withDayTimes(rows, 4, { start: "14:00" });
-    expect(hasOwnHours(rows)).toBe(true);
-    expect(mainTimes(rows)).toEqual({ start: "10:00", end: "00:00" });
-    rows = withMainTimes(rows, mainTimes(rows), { start: "11:00", end: "01:00" });
+    rows = openDays(rows, [4], { start: "14:00", end: "00:00" });
+    expect(groupRows(rows, WEEK_ORDER.en)).toHaveLength(2);
+    rows = openDays(rows, [5, 6], { start: "11:00", end: "01:00" });
     expect(rows[5]).toEqual({ open: true, start: "11:00", end: "01:00" });
     expect(rows[4]).toEqual({ open: true, start: "14:00", end: "00:00" });
-    expect(withDayOpen(rows, 5, false, DEFAULT_TIMES)[5]).toMatchObject({ open: false });
+    expect(closeDays(rows, [5])[5]).toMatchObject({ open: false });
     const model = withWeek(fresh(), rows);
     expect(weekOf(model)).toEqual(rows.map((row) => (row.open ? row : { ...row, start: "09:00", end: "17:00" })));
   });

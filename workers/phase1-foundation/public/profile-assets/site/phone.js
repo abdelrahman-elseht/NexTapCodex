@@ -32,10 +32,9 @@
   const countText = card => (card && card.state === 'card' && card.stampsNeeded > 0
     ? words.count(card.stamps, card.stampsNeeded) + (card.rewardsReady > 0 ? ` · ${words.ready(ar ? card.rewardAr : card.rewardEn)}` : '') + `. ${words.add}`
     : '');
-  // the notes under the number: with loyalty on, the owner's line (when there is one) and the privacy sentence; otherwise
-  // that the number is for the order only
+  // the note under the number: the owner's loyalty line, when loyalty is on and there is one
   const copy = key => globalThis.SiteCopy.t(key);   // the Arabic of these lines is in the page's copy map (site-copy.ts)
-  const noteLines = program => (program ? [program.line?.[ar ? 'ar' : 'en'], copy('We only use your number for this order and your stamps.')] : [copy('For your order only')]).filter(Boolean);
+  const noteLines = program => [program?.line?.[ar ? 'ar' : 'en']].filter(Boolean);
   // what a saved order leaves on this phone: the number (it fills the field next time), the card token the server answers
   // with, and the kept count marked out of date (three reads left to see this order's stamp)
   const remember = (number, reply) => {
@@ -47,7 +46,7 @@
     write(STAMPS_KEY, { ...(was?.t === t ? was : {}), at: Date.now(), t, d: 3 });   // another number's count is not this guest's
   };
 
-  // the same inset field as the cart's own (cart.js detailsHTML), with the loyalty notes under it; on-site it says optional
+  // the same inset field as the cart's own (cart.js detailsHTML), with the loyalty line under it; on-site it says optional
   const fieldHTML = (value, count, optional = false) => `
         <div class="cart-box cart-box-soft">
           <div class="cart-box-left">
@@ -57,7 +56,7 @@
         </div>`;
 
   // The order for staff phones: the guest's number, what they ordered and where it goes (the WhatsApp message stays the
-  // copy the shop answers). Pickup names the guest; delivery sends the street and area, the building / floor / apartment, its instructions (gate
+  // copy the shop answers). Both name the guest; delivery sends the street and area, the building / floor / apartment, its instructions (gate
   // code, landmark) and the order's special instructions each in their own field, so staff read them apart.
   // the number as the order carries it: digits and a leading +
   const clean = v => digits(v).replace(/[^\d+]/g, '');
@@ -66,7 +65,7 @@
     const extra = mode === 'delivery' ? request.line(instructions, 100) : '';
     const place = mode === 'delivery' ? request.line(building, 100) : '';
     return {
-      ...request.body({ customerName: mode === 'pickup' ? name : '', note, items: lines }),
+      ...request.body({ customerName: name, note, items: lines }),
       tableNumber: undefined, mode, phone: clean(phone), details: detail.replace(/\s+/g, ' ').trim().slice(0, 200),
       ...(place ? { building: place } : {}), ...(extra ? { instructions: extra } : {}),
     };
@@ -139,7 +138,9 @@
       const at = value('cart-pickup');   // the server judges a pickup by its time
       // saved by the server: the order waits on this page until staff confirm it, as a table order does (cart.js SiteCartSent)
       // resolves true when the server refused the order as closed or stopped: cart.js then keeps WhatsApp shut
-      globalThis.SiteOrderSending = fetch(at ? `${endpoint}&at=${at}` : endpoint, { method: 'POST', keepalive: true, headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
+      // keepalive lets the send outlive the page, but a browser refuses it outright past 64 KB: a very big order goes without
+      const json = JSON.stringify(body);
+      globalThis.SiteOrderSending = fetch(at ? `${endpoint}&at=${at}` : endpoint, { method: 'POST', keepalive: new Blob([json]).size < 6e4, headers: { 'content-type': 'application/json' }, body: json })
         .then(response => response.json().then(reply => {
           // nothing was saved: the receipt closes as Cancel closes it, the guest reads why under Confirm with the cart
           // as it was, and the page reads the running stops at once

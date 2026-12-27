@@ -10,7 +10,7 @@ import type { AppVariables, Env } from "../env";
 import { basicStaffIds, checkPin, findLock, linkStaffPhonePush, listCashiers, revokeLock, signInCashier } from "../domain/counter";
 import { upsertPagerSubscription } from "../domain/pager-subscriptions";
 import { subscriptionInput } from "./owner-pager";
-import { cardTokenKey, cardTokenValid, counterTokenHash, loyaltyCardSecret, loyaltyPhoneSecret, normalizePhone, phoneKey } from "../domain/loyalty-keys";
+import { cardPhone, cardTokenKey, cardTokenValid, counterTokenHash, loyaltyCardSecret, loyaltyPhoneSecret, normalizePhone, phoneKey } from "../domain/loyalty-keys";
 import { getProgram, lookupCard, redeemReward, renameCard, stampCard, undoStamp } from "../domain/loyalty";
 import { featureMinimumTier, tierHasFeature } from "../domain/entitlements";
 import { DomainError } from "../domain/errors";
@@ -21,7 +21,7 @@ import { orderBook } from "../domain/order-book";
 import { pagerBackground, pagerPublicKeyCacheBust, sendPager } from "../domain/pager-push";
 import { tableNumberWithin } from "../domain/pager-tables";
 import { orderClaim } from "./pager";
-import { askedMarks, cancelAnswer, readyAnswer } from "./order-made";
+import { askedMarks, cancelAnswer, checkAnswer, readyAnswer } from "./order-made";
 import { claimOrderByPhone, MAX_GROUP_MEMBERS, stampGroupLater, stampOrder } from "../domain/loyalty-guest";
 import { cardLink, confirmAnswer, confirmStampInput, orderStampAnswer, stampGroupInput, undoStampInput } from "./owner-loyalty";
 import { orderStampKey, undoOrderStamp } from "../domain/loyalty-confirm";
@@ -30,6 +30,7 @@ import { getLateMinutes } from "../domain/late-order-settings";
 import { orderCodeProblem } from "../domain/order-code-age";
 import { orderPrepMinutes, pricingSource, PRICING_PATHS, stampTotalMinor } from "../domain/order-pricing";
 import { codeItemIds, priceOrderCode } from "../domain/order-code-pricing";
+import { orderRecord } from "../domain/order-records";
 import { readyInMinutes } from "../domain/late-order";
 
 type App = { Bindings: Env; Variables: AppVariables };
@@ -85,7 +86,7 @@ export async function requireCounter(context: OwnerContext, need: "phone" | "rin
 }
 
 async function cardKey(context: OwnerContext, rawPhone: string): Promise<{ key: string; last3: string }> {
-  const phone = normalizePhone(rawPhone);
+  const phone = cardPhone(rawPhone);
   if (!phone) throw new DomainError("invalid_phone", 422);
   return { key: await phoneKey(loyaltyPhoneSecret(context.env), context.req.param("businessId") ?? "", phone), last3: phone.slice(-3) };
 }
@@ -119,11 +120,12 @@ const actorOf = (context: OwnerContext) => {
 router.post(counter + "/orders/:orderId{[0-9a-f-]{36}}", async (context) => {
   const denied = await requireCounter(context, "phone");
   if (denied) return denied;
-  const body = await input(context, z.object({ action: z.enum(["done", "ignore", "ready"]), stamp: confirmStampInput.optional() }).strict());
+  const body = await input(context, z.object({ action: z.enum(["done", "ignore", "ready", "check"]), stamp: confirmStampInput.optional() }).strict());
   const orderId = context.req.param("orderId") ?? "";
   if (!/^[0-9a-f-]{36}$/.test(orderId)) return context.notFound();
   const lock = context.get("counterLock")!;
   if (body.action === "ready") return readyAnswer(context, lock.pageId, orderId);
+  if (body.action === "check") return checkAnswer(context, lock.pageId, orderId);
   // Confirm with the guest's stamp (routes/owner-loyalty.ts confirmAnswer): the stamp needs a signed-in cashier and tier 4
   if (body.action === "done" && body.stamp) {
     return confirmAnswer(context, orderId, lock.cashierName ?? lock.label ?? "", actorOf(context), body.stamp,
@@ -132,6 +134,17 @@ router.post(counter + "/orders/:orderId{[0-9a-f-]{36}}", async (context) => {
   const result = await orderBook(context.env, lock.pageId).mark(orderId, body.action, lock.cashierName ?? lock.label ?? "");
   if (!result.ok) return context.notFound();
   return "already" in result ? context.json({ already: result.already }) : context.body(null, 204);
+});
+
+// An order too big for one notification arrives with its last lines cut (domain/pager-push.ts). A signed-in cashier reads the
+// lines of that one order, by its id: an order of this phone's own page that still waits or came in the last day. Never a
+// list, and no name, number or address.
+router.get(counter + "/orders/:orderId{[0-9a-f-]{36}}/lines", async (context) => {
+  context.header("cache-control", "private, no-store");
+  const denied = await requireCounter(context, "ring");
+  if (denied) return denied;
+  const items = await orderBook(context.env, context.get("counterLock")!.pageId).lines(context.req.param("orderId") ?? "", Date.now() - 86_400_000);
+  return items ? context.json({ items }) : context.notFound();
 });
 
 // Staff cancel an order of this page that was confirmed, and its stamps go back (as in owner-pager.ts).
@@ -210,20 +223,22 @@ router.post(counter + "/orders/scan", async (context) => {
   const stamp = phone && page.loyaltyOn === 1 ? await orderClaim(env, { businessId: lock.businessId, phone, name: order.customerName ?? "" }) : null;
   // the guest's countdown after a confirm, as on an order the guest sent
   const readyIn = readyInMinutes(source ? orderPrepMinutes(source, codeItemIds(source, order.items, when)) : null, page.readyBuffer, page.defaultReady);
-  const orders = orderBook(env, lock.pageId);
-  const taken = await orders.takeScanned({ readyInMinutes: readyIn, table: order.tableNumber, orderId, device: await deviceKey(lock.pageId, `staff:${lock.id}`, ""), claim: stamp, timeZone: page.timezone,
-    stampTotalMinor: priced ? stampTotalMinor(priced) : null });
-  // A code the guest cancelled stops working: nothing is written or rung, and the waiter is told why.
-  if (taken !== "taken") return context.json(taken === "cancelled" ? { already: true, cancelled: true } : { already: true });
-  const result = await sendPager(env.DB, lock.pageId, { businessId: lock.businessId, pageId: lock.pageId, orderId, tableNumber: order.tableNumber, ...(readyIn ? { readyInMinutes: readyIn } : {}),
+  // What the scanned order says, the same for the staff's push and for the record on its row (domain/order-records.ts).
+  const content = { tableNumber: order.tableNumber,
     ...(order.customerName ? { customerName: order.customerName } : {}), ...(phone ? { phone } : {}), ...(order.note ? { note: order.note } : {}),
-    ...(stamp ? { stamp: true } : !phone && page.loyaltyOn === 1 ? { stampByPhone: true } : {}),
+    ...(stamp ? { stamp: true } : page.loyaltyOn === 1 ? { stampByPhone: true } : {}),
     // the same push as a priced guest order (routes/pager.ts): line prices or flags, the offers with amounts, the totals
     ...(priced && totals ? { ...(priced.offers.length ? { offers: priced.offers.map((offer) => offer.label), offerMinors: priced.offers.map((offer) => offer.minor) } : {}), prices: totals } : {}),
     items: priced ? priced.lines.map((line) => ({ name: line.name, quantity: line.quantity, ...(line.options ? { options: line.options } : {}),
-      ...(line.lineMinor !== undefined ? { minor: line.lineMinor } : {}), ...(line.problem ? { problem: line.problem } : {}) }))
-      : order.items.map((i) => ({ name: i.name, quantity: i.quantity, ...(i.options ? { options: i.options } : {}) })) },
-  { publicKey: env.VAPID_PUBLIC_KEY, privateKey: env.VAPID_PRIVATE_KEY, subject: env.VAPID_SUBJECT }, fetch, table, pagerBackground(() => context.executionCtx));
+      ...(line.lineMinor !== undefined ? { minor: line.lineMinor } : {}), ...(line.problem ? { problem: line.problem } : {}), ...(line.offer ? { offer: true } : {}) }))
+      : order.items.map((i) => ({ name: i.name, quantity: i.quantity, ...(i.options ? { options: i.options } : {}) })) };
+  const orders = orderBook(env, lock.pageId);
+  const taken = await orders.takeScanned({ readyInMinutes: readyIn, table: order.tableNumber, orderId, device: await deviceKey(lock.pageId, `staff:${lock.id}`, ""), claim: stamp, timeZone: page.timezone,
+    stampTotalMinor: priced ? stampTotalMinor(priced) : null, record: orderRecord({ ...content, readyInMinutes: readyIn }, priced?.detail) });
+  // A code the guest cancelled stops working: nothing is written or rung, and the waiter is told why.
+  if (taken !== "taken") return context.json(taken === "cancelled" ? { already: true, cancelled: true } : { already: true });
+  const result = await sendPager(env.DB, lock.pageId, { businessId: lock.businessId, pageId: lock.pageId, orderId, ...(readyIn ? { readyInMinutes: readyIn } : {}), ...content },
+    { publicKey: env.VAPID_PUBLIC_KEY, privateKey: env.VAPID_PRIVATE_KEY, subject: env.VAPID_SUBJECT }, fetch, table, pagerBackground(() => context.executionCtx));
   if (result.delivered) return context.json({ sent: true, ...view }, 201);
   await orders.release(orderId);
   return context.json({ error: "staff_unavailable" }, 503);

@@ -30,20 +30,26 @@ function Thumb({ item, t, onRemove }: { item: PhotoItem; t: OnboardingCopy; onRe
   );
 }
 
-type TileProps = { title: string; multiple?: boolean; items: PhotoItem[]; t: OnboardingCopy; onFiles: (files: File[]) => void; onRemove: (id: string) => void };
+type TileProps = { title: string; use: string; multiple?: boolean; items: PhotoItem[]; t: OnboardingCopy; onFiles: (files: File[]) => void; onRemove: (id: string) => void };
 
-/** One upload tile: its title, an Arabic-labelled add button (the file picker is hidden behind it) and the photos added so far. */
-export function UploadTile({ title, multiple = false, items, t, onFiles, onRemove }: TileProps) {
+/** One upload row, divided from the next: a thumbnail, the title, one quiet line (what the photo is for, or how it went), Add or Change
+ *  (the file picker is hidden behind the button) and, under it, every photo added with its status. */
+export function UploadTile({ title, use, multiple = false, items, t, onFiles, onRemove }: TileProps) {
   const input = useRef<HTMLInputElement>(null);
   const hasAny = items.length > 0;
+  const first = items[0];
   return (
-    <section className="grid gap-3 rounded-xl border bg-card p-3" aria-label={title} data-tile>
+    <section className="grid gap-2 border-b py-3" aria-label={title} data-tile>
       <div className="flex min-h-11 items-center gap-3">
-        <h2 className="flex-1 text-[15px] font-semibold">{title}</h2>
-        {(multiple || !hasAny) && <Button type="button" variant="ghost" size="touch" className="px-3 text-sm font-semibold" onClick={() => input.current?.click()}>{hasAny ? t.uploads.more : t.uploads.add}</Button>}
+        {first?.url ? <img src={first.url} alt="" className="size-11 shrink-0 rounded-full bg-muted object-cover" /> : <span aria-hidden="true" className="size-11 shrink-0 rounded-full bg-muted" />}
+        <div className="grid min-w-0 flex-1 gap-0.5">
+          <h2 className="text-[15px] font-semibold">{title}</h2>
+          <p className="text-[13px] leading-snug text-muted-foreground">{!multiple && first ? t.uploads.state[first.state] : use}</p>
+        </div>
+        <Button type="button" variant="secondary" size="touch" className="shrink-0 rounded-[10px] px-3.5 text-sm font-semibold" onClick={() => input.current?.click()}>{!hasAny ? t.uploads.add : multiple ? t.uploads.more : t.uploads.change}</Button>
         <input ref={input} type="file" accept="image/*" multiple={multiple} className="hidden" tabIndex={-1} onChange={(event) => { onFiles(Array.from(event.target.files ?? [])); event.target.value = ""; }} />
       </div>
-      {hasAny && <ul className="grid gap-2">{items.map((item) => <Thumb key={item.id} item={item} t={t} onRemove={() => onRemove(item.id)} />)}</ul>}
+      {hasAny && <ul className="grid gap-2 ps-14">{items.map((item) => <Thumb key={item.id} item={item} t={t} onRemove={() => onRemove(item.id)} />)}</ul>}
     </section>
   );
 }
@@ -69,12 +75,16 @@ export function WelcomeStep({ t, name, onName, uploads }: { t: OnboardingCopy; n
         <label htmlFor="ob-name" className="text-sm font-semibold">{t.welcome.nameLabel}</label>
         <Input id="ob-name" dir="auto" autoComplete="name" value={name} className="h-12 rounded-[10px] px-3 text-base" onChange={(event) => onName(event.target.value)} />
       </div>
-      <div className="grid gap-3 border-t pt-5">
+      <div className="grid gap-3 pt-1">
         <h2 className="text-lg font-semibold leading-snug">{t.welcome.uploadsTitle}</h2>
-        <UploadTile title={t.uploads.tiles.logo} items={uploads.logo ? [uploads.logo] : []} t={t} onFiles={(files) => uploads.onLogo(files[0])} onRemove={() => uploads.onClear("logo")} />
-        <UploadTile title={t.uploads.tiles.cover} items={uploads.cover ? [uploads.cover] : []} t={t} onFiles={(files) => uploads.onCover(files[0])} onRemove={() => uploads.onClear("cover")} />
-        {uploads.ai && <UploadTile title={t.uploads.tiles.social} multiple items={uploads.social} t={t} onFiles={uploads.onSocial} onRemove={uploads.onRemoveSocial} />}
-        {uploads.ai && <UploadTile title={t.uploads.tiles.menu} multiple items={uploads.menu} t={t} onFiles={uploads.onMenu} onRemove={uploads.onRemoveMenu} />}
+        <div className="grid border-t">
+          {(["logo", "cover"] as const).map((kind) => {
+            const item = uploads[kind];
+            return <UploadTile key={kind} title={t.uploads.tiles[kind]} use={t.uploads.uses[kind]} items={item ? [item] : []} t={t} onFiles={(files) => (kind === "logo" ? uploads.onLogo : uploads.onCover)(files[0])} onRemove={() => uploads.onClear(kind)} />;
+          })}
+          {uploads.ai && <UploadTile title={t.uploads.tiles.social} use={t.uploads.uses.social} multiple items={uploads.social} t={t} onFiles={uploads.onSocial} onRemove={uploads.onRemoveSocial} />}
+          {uploads.ai && <UploadTile title={t.uploads.tiles.menu} use={t.uploads.uses.menu} multiple items={uploads.menu} t={t} onFiles={uploads.onMenu} onRemove={uploads.onRemoveMenu} />}
+        </div>
         {uploads.reading && <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground"><Loader2 aria-hidden="true" className="size-4 motion-safe:animate-spin" />{t.welcome.reading}</p>}
         {failed && !uploads.reading && (
           <p role="status" className="text-sm text-muted-foreground">

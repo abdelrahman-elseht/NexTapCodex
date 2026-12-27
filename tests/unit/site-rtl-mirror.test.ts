@@ -29,9 +29,10 @@ describe("site page RTL mirroring", () => {
     expect(en).toContain(brandBar);
     expect(ar).toContain('dir="auto" class="abs os-sb body-lg site-brand-name" style="right:16px; top:20.5px; width:358px; color:var(--white); text-align:right;"');
     expect(en).toContain('<a class="qa" href="tel:');
-    expect(en).toContain('style="left:0px;" aria-label="Call"');
-    expect(ar).toContain('style="right:0px;" aria-label="اتصال"');
-    expect(ar).toContain('style="right:144px;" aria-label="الاتجاهات"');
+    // the quick row is laid out by the style sheet, so it follows the page's direction with no offsets of its own
+    expect(en).toContain('<div class="qa-row qa-flow"><a class="qa" href="tel:');
+    expect(ar).toContain('aria-label="اتصال"');
+    expect(ar).toContain('aria-label="الاتجاهات"');
   });
 
   // Top picks shows the pick cards only without live offers (the demo has live offers, so its band is the offers carousel).

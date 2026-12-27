@@ -1,0 +1,35 @@
+// NexTap staff app, S-1: the three actions that still act on one press. Run: node draw-ask.mjs <out folder>
+// Needs ../loyalty/parts.mjs copied beside it as ./parts.mjs.
+import { group, icon, render, shot } from "./parts.mjs";
+
+const T = {
+  en: { lang: "العربية", actions: "Actions", no: "Not now",
+    s: ["Planned changes", "Closed · 1 Jan, all day", "Publish schedule", "Publish this planned change?", "Closed on 1 Jan, all day. Customers see it from that day. You can cancel it later.", "Publish it"],
+    p: ["Colour sets", "Terracotta", "Archive", "Archive “Terracotta”?", "It can't be picked again, copied or brought back. Pages that use it keep their colours.", "Archive the colours"],
+    c: ["Cards", "Card 0042 · not used yet", "Assign card", "Point this card at Nile Corner?", "From now, a tap or a scan on this card opens Nile Corner.", "Assign the card"] },
+  ar: { lang: "English", actions: "الإجراءات", no: "ليس الآن",
+    s: ["التغييرات المجدولة", "مغلق · 1 يناير، طوال اليوم", "نشر الجدول", "نشر هذا التغيير المجدول؟", "مغلق يوم 1 يناير طوال اليوم. يراه العملاء بدءًا من ذلك اليوم. يمكنك إلغاؤه لاحقًا.", "نشره"],
+    p: ["مجموعات الألوان", "تيراكوتا", "أرشفة", "أرشفة «تيراكوتا»؟", "لا يمكن اختيارها أو نسخها أو استرجاعها بعد ذلك. تحتفظ الصفحات التي تستخدمها بألوانها.", "أرشفة الألوان"],
+    c: ["البطاقات", '<bdi dir="ltr">0042</bdi> · بطاقة لم تُستخدم بعد', "إسناد البطاقة", 'توجيه هذه البطاقة إلى <bdi dir="ltr">Nile Corner</bdi>؟', 'من الآن، لمس هذه البطاقة أو مسحها يفتح <bdi dir="ltr">Nile Corner</bdi>.', "إسناد البطاقة"] },
+};
+
+const phone = (l, body, over) => `<div class="phone" dir="${l === "ar" ? "rtl" : "ltr"}">
+  <div class="status"><span>9:41</span><span>▮▮▮ 82%</span></div>
+  <div class="top"><span class="flip" style="display:flex">${icon("panel-left", 19)}</span><span class="lang" style="font-weight:600">${T[l].actions}</span></div>
+  <div class="body" style="padding-top:10px"><div style="display:flex;justify-content:flex-end;font-size:14px;margin-bottom:6px">${T[l].lang}</div>${body}</div>${over}</div>`;
+
+const one = (l, [title, row, press, ask, what, yes], danger) => phone(l,
+  `<b style="font-size:22px">${title}</b><div style="border-top:1px solid #e8e8e6;margin-top:14px;padding-top:14px"><b style="font-size:16px">${row}</b><br><span class="btn small mt" style="display:inline-block">${press}</span></div>`,
+  `<div class="shade"><div class="sheet"><h3>${ask}</h3><p>${what}</p><div class="btn ${danger ? "red" : "main"} mt2">${yes}</div><div class="btn mt">${T[l].no}</div></div></div>`);
+
+const page = (l) => {
+  const a = l === "en";
+  return `<div class="row">${group(a ? "The question after each press" : "السؤال بعد كل ضغطة",
+    a ? "Nothing else on these screens changes." : "لا يتغير شيء آخر في هذه الشاشات.", [
+      shot(a ? "1. Publish a planned change" : "1. نشر تغيير مجدول", one(l, T[l].s)),
+      shot(a ? "2. Archive a colour set" : "2. أرشفة مجموعة ألوان", one(l, T[l].p, true)),
+      shot(a ? "3. Assign a card" : "3. إسناد بطاقة", one(l, T[l].c)),
+    ])}</div>`;
+};
+
+await render([["ask-en", "Three actions that act on one press today (NexTap staff)", page("en")], ["ask-ar", "ثلاثة إجراءات تتم اليوم بضغطة واحدة (فريق NexTap)", page("ar")]], process.argv[2]);

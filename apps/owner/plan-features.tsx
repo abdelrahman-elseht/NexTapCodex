@@ -56,11 +56,11 @@ const names: Record<PlanFeature, { en: string; ar: string }> = {
   cart: { en: "The cart", ar: "السلة" },
   offers: { en: "Offers", ar: "العروض" },
   groupOrders: { en: "Group orders", ar: "الطلبات الجماعية" },
-  waiterScan: { en: "The waiter scan page", ar: "صفحة مسح الويتر" },
+  waiterScan: { en: "The waiter scan page", ar: "صفحة المسح للنادل" },
   cashierRing: { en: "Live orders with the cashier ring, on one cashier phone with a cashier PIN", ar: "الطلبات المباشرة مع رنة الكاشير، على هاتف كاشير واحد برقم سري للكاشير" },
   analyticsPack: { en: "Tap counts", ar: "عدّ الضغطات" },
   loyalty: { en: "Loyalty stamps", ar: "أختام الولاء" },
-  staffExtras: { en: "Staff tools (more cashiers and waiters with PINs, waiter sections, more than one phone, order limits, late orders)", ar: "أدوات الفريق (كاشير وويتر أكثر بأرقام سرية، أقسام الويتر، أكثر من هاتف، حدود الطلبات، الطلبات المتأخرة)" },
+  staffExtras: { en: "Staff tools (more cashiers and waiters with PINs, waiter sections, more than one phone, order limits, late orders)", ar: "أدوات الفريق (عدد أكبر من الكاشير والنُدُل بأرقام سرية، أقسام النُدُل، أكثر من هاتف، حدود الطلبات، الطلبات المتأخرة)" },
   aiOnboarding: { en: "The setup assistant that reads your photos", ar: "مساعد التجهيز الذي يقرأ صورك" },
 };
 

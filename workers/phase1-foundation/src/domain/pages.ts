@@ -6,6 +6,7 @@ import { getEntitlements } from "./entitlements";
 import { assertSupportedIanaTimezone } from "./staff-brand";
 import { validateProfileQuickActions } from "./profile-quick-actions";
 import { validateVodafoneCashNumber } from "./profile-vodafone-cash";
+import { validateProfileContacts } from "./profile-contacts";
 import { validateProfileVisitorSettings } from "./profile-visitor-settings";
 import { validateProfileContentFields, validateProfileRatings, validateProfileSocialHandles } from "./profile-validation";
 import { ownerDelegableCapabilities } from "./owner-grants";
@@ -78,6 +79,7 @@ export async function createPage(db: D1Database, input: {
   validateProfileSocialHandles(input.initialProfile);
   validateProfileContentFields(input.initialProfile);
   validateVodafoneCashNumber(input.initialProfile);
+  validateProfileContacts(input.initialProfile);
   validateProfileVisitorSettings(input.initialProfile);
   const initialProfile = JSON.stringify(input.initialProfile);
   const result = await db.batch([
@@ -296,7 +298,12 @@ export async function decideSlugChangeRequest(db: D1Database, input: {
     WHERE r.id=? AND r.business_id=? AND r.status='pending' AND p.deleted_at IS NULL`)
     .bind(input.requestId, input.businessId)
     .first<{ pageId: string; proposedSlug: string; currentSlug: string; draftRevision: number }>();
-  if (!request) throw new DomainError("slug_request_not_found", 404);
+  if (!request) {
+    // Someone else may have answered it since the list was read: say that, not that it vanished.
+    const decided = await db.prepare("SELECT 1 AS found FROM slug_change_requests WHERE id=? AND business_id=? AND status<>'pending'")
+      .bind(input.requestId, input.businessId).first<{ found: number }>();
+    throw decided ? new DomainError("slug_request_conflict", 409) : new DomainError("slug_request_not_found", 404);
+  }
   if (request.draftRevision !== input.expectedRevision) throw new DomainError("revision_conflict", 409);
 
   const proposedSlug = input.decision === "approved" ? normalizeSlug(request.proposedSlug) : null;

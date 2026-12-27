@@ -60,6 +60,14 @@ describe("pager notification text", () => {
     expect(sw.shown[0]!.body).toBe(`1 × ${longName}\n2 × Tea`);
   });
 
+  it("says how many items did not fit, in the phone's language, and nothing when all did", async () => {
+    for (const [language, truncated, last] of [["en-GB", 12, "+12 more items"], ["en-GB", 1, "+1 more item"], ["ar-EG", 12, "المزيد من الأصناف: 12"], ["en-GB", 0, "1 × Tea"]] as const) {
+      const sw = loadWorker(language);
+      await sw.push({ table: "4", items: [{ q: 1, n: "Tea" }], ...(truncated ? { truncated } : {}) });
+      expect(sw.shown[0]!.body.split("\n").at(-1)).toBe(last);
+    }
+  });
+
   it("cuts a long option list at a word with an ellipsis", async () => {
     const sw = loadWorker();
     const options = Array.from({ length: 8 }, (_, at) => `Group ${at}: Choice number ${at}`);

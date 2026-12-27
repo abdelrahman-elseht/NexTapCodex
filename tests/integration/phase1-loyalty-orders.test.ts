@@ -6,7 +6,12 @@ import app from "../../workers/phase1-foundation/src/index";
 import type { Env } from "../../workers/phase1-foundation/src/env";
 import { guardRetentionMs } from "../../workers/phase1-foundation/src/domain/pager-order-guard";
 import { orderBook, type OrderBook } from "../../workers/phase1-foundation/src/domain/order-book";
-import { pagerPublicKeyCacheBust } from "../../workers/phase1-foundation/src/domain/pager-push";
+import { pagerPublicKeyCacheBust, sendPager } from "../../workers/phase1-foundation/src/domain/pager-push";
+
+vi.mock("../../workers/phase1-foundation/src/domain/pager-push", async (original) => {
+  const real: Record<string, unknown> = await original();
+  return { ...real, sendPager: vi.fn(real.sendPager as (...args: unknown[]) => unknown) };
+});
 
 const migrations = resolve("infra/cloudflare/d1/migrations");
 const headersFor = (subject: string) => ({ "content-type": "application/json", "x-local-test-owner": subject,
@@ -107,6 +112,20 @@ describe("loyalty for guest orders and the guest's own card", () => {
   const guestCard = (token: unknown, slug = "loyal-branch") => app.request(`/api/loyalty/card/${slug}`, { method: "POST",
     headers: { "content-type": "application/json" }, body: JSON.stringify({ token }) }, env);
   const orderIdOf = async () => (await DB.prepare("SELECT id FROM order_book ORDER BY created_at DESC LIMIT 1").first<{ id: string }>())!.id;
+
+  it("tells staff how the customer's card stands before an order: stamps, free items ready and free items taken", async () => {
+    const { cookie, mona } = await lockedPhone();   // 3 stamps per free item
+    const told = () => vi.mocked(sendPager).mock.calls.at(-1)![2].card;
+    expect((await order({ tableNumber: "4", customerName: "Ali", phone })).status).toBe(202);
+    expect(told()).toEqual({ stamps: 0, needed: 3, ready: 0, taken: 0 });
+    await call(counter + "/sign-in", { body: { cashierId: mona, pin: "1234" }, cookie });
+    expect((await call(`${counter}/orders/${await orderIdOf()}/stamp`, { body: { idempotencyKey: "order-0001" }, cookie })).status).toBe(201);
+    await DB.prepare("UPDATE loyalty_cards SET stamps=7, rewards_redeemed=2").run();
+    expect((await order({ tableNumber: "5", customerName: "Ali", phone })).status).toBe(202);
+    expect(told()).toEqual({ stamps: 1, needed: 3, ready: 2, taken: 2 });
+    expect((await order({ tableNumber: "6", customerName: "Guest" })).status).toBe(202);
+    expect(told()).toBeUndefined();
+  });
 
   it("takes delivery and pickup orders with a WhatsApp number, rings every phone, and stores no number", async () => {
     // Loyalty off: the order still goes, and no stamp claim or card token is made.
@@ -358,10 +377,42 @@ describe("loyalty for guest orders and the guest's own card", () => {
     expect(await json(without)).toEqual({ accepted: true, orderId: expect.stringMatching(/^[0-9a-f-]{36}$/) });
     expect(await DB.prepare("SELECT COUNT(*) AS n FROM order_book WHERE claim_key IS NOT NULL").first("n")).toBe(1);
     expect((await call(`${counter}/orders/${await orderIdOf()}/stamp`, { body: { idempotencyKey: "number-0003" }, cookie })).status).toBe(404);
+    // One digit short of an Egyptian mobile: the order still goes, but starts no card; staff can type the right number.
+    expect((await order({ tableNumber: "7", customerName: "Omar", phone: "0101234567" })).status).toBe(202);
+    expect(await DB.prepare("SELECT COUNT(*) AS n FROM order_book WHERE claim_key IS NOT NULL").first("n")).toBe(1);
+    const short = await orderIdOf();
+    expect((await call(`${counter}/orders/${short}/stamp`, { body: { idempotencyKey: "number-0004", phone: "0101234567" }, cookie })).status).toBe(422);
+    expect((await call(counter + "/stamp", { body: { phone: "0101234567", idempotencyKey: "number-0005" }, cookie })).status).toBe(422);
+    expect(await DB.prepare("SELECT COUNT(*) AS n FROM loyalty_cards").first("n")).toBe(1);
     // A number that cannot be one is refused before the order is saved.
     const before = await DB.prepare("SELECT COUNT(*) AS n FROM order_book").first("n");
     expect((await order({ tableNumber: "6", customerName: "Omar", phone: "12" })).status).toBe(422);
     expect(await DB.prepare("SELECT COUNT(*) AS n FROM order_book").first("n")).toBe(before);
+  });
+
+  it("tells a staff phone what became of an order it opens, on the owner app and a cashier phone, and changes nothing", async () => {
+    const { cookie, mona } = await lockedPhone();
+    await call(counter + "/sign-in", { body: { cashierId: mona, pin: "1234" }, cookie });
+    expect((await order({ tableNumber: "4", customerName: "Sara" })).status).toBe(202);
+    const id = await orderIdOf();
+    const check = async (cashier: boolean) => {
+      const response = await call(cashier ? `${counter}/orders/${id}` : `${page}/pager/orders/${id}`, { body: { action: "check" }, ...(cashier ? { cookie } : {}) });
+      return response.status === 200 ? (await json(response)).order : response.status;
+    };
+    expect(await check(false)).toEqual({ state: "waiting" });
+    expect(await DB.prepare("SELECT state FROM order_book WHERE id=?").bind(id).first("state")).toBe("waiting");
+    expect((await call(`${counter}/orders/${id}`, { body: { action: "done" }, cookie })).status).toBe(204);
+    expect(await check(false)).toEqual({ state: "confirmed", by: "Mona" });
+    expect(await check(true)).toEqual({ state: "confirmed", by: "Mona" });
+    expect((await call(`${counter}/orders/${id}/cancel`, { body: {}, cookie })).status).toBe(200);
+    expect(await check(true)).toEqual({ state: "cancelled", cancelledBy: "staff" });
+    // the same checks as the order's actions: an unknown order, a person without this page, a tier without the ring
+    expect((await call(`${page}/pager/orders/${crypto.randomUUID()}`, { body: { action: "check" } })).status).toBe(404);
+    expect((await call(`${page}/pager/orders/${id}`, { body: { action: "check" }, headers: headersFor("stranger") })).status).toBe(403);
+    await DB.prepare("UPDATE businesses SET plan_tier='T2' WHERE id='loyal-business'").run();
+    expect(await check(false)).toBe(403);
+    // the owner route asks for the ring's tier; a cashier phone needs only its cookie, as for confirm and cancel
+    expect((await call(`${counter}/orders/${id}`, { body: { action: "check" } })).status).toBe(403);
   });
 
   it("a cancelled order loses its stamp claims, so no tap stamps it, with its number or one staff type", async () => {

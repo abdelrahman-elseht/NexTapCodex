@@ -1,5 +1,6 @@
 // Owns what staff do with an order they confirmed, from the owner app (owner-pager.ts) and a cashier phone (owner-counter.ts), which check
-// who is asking first: mark it ready, which tells the guest, cancel it, which takes back its stamps (domain/order-staff-cancel.ts), or
+// who is asking first: mark it ready, which tells the guest, cancel it, which takes back its stamps (domain/order-staff-cancel.ts), read one order's
+// state as its card opens, or
 // read which of the recent ones are ready, received by the guest or cancelled by them (inside the late-minutes read, owner-late-orders.ts and -counter).
 import type { Context } from "hono";
 import type { AppVariables, Env } from "../env";
@@ -23,6 +24,13 @@ export async function askedMarks(context: StaffContext, pageId: string): Promise
   const age = Number(context.req.query("age") ?? 0);
   if (!(age > 0)) return {};
   return { orders: await orderBook(context.env, pageId).marks(Date.now() - Math.min(age + MARKS_SLACK_MS, MARKS_MAX_MS)) };
+}
+
+/** 200 { order }: the order's present state (domain/order-book-made.ts StaffView), for a card that was just opened; 404 when this
+ * page's book has no such order. Changes nothing. */
+export async function checkAnswer(context: StaffContext, pageId: string, orderId: string): Promise<Response> {
+  const order = await orderBook(context.env, pageId).staffView(orderId);
+  return order ? context.json({ order }) : context.notFound();
 }
 
 /** 200 { ready, told, open }: `told`, the guest's phone has a notification on its way; `open`, their page was on screen in the last

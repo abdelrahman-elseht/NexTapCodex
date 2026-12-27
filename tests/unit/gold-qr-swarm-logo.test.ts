@@ -86,3 +86,40 @@ describe("swarm QR order codes", () => {
     expect(drawn(`NXO2:${"A".repeat(895)}`)).toEqual({ dot: 2.5, across: 93 * 3 - 0.5 });
   });
 });
+
+describe("swarm QR behind the N at rest", () => {
+  /** The dots painted (with any opacity) once the code is at rest, with or without reduced motion. */
+  const painted = (value: string, reduce: boolean) => {
+    const dots: Array<[number, number, number]> = [];
+    let path: Array<[number, number, number]> = [];
+    const state: Record<string | symbol, unknown> = { globalAlpha: 1 };
+    const context = new Proxy(state, {
+      get: (target, key) => key in target ? target[key]
+        : key === "beginPath" ? () => { path = []; }
+        : key === "roundRect" ? (x: number, y: number, side: number) => path.push([x, y, side])
+        : key === "fill" ? (shape?: unknown) => { if (!shape && (target.globalAlpha as number) > 0) dots.push(...path); }
+        : key === "createLinearGradient" ? () => ({ addColorStop() {} })
+        : () => undefined,
+    });
+    const canvas = () => ({ getContext: () => context, style: {}, classList: { add() {}, remove() {} }, setAttribute() {}, removeAttribute() {}, width: 0, height: 0 });
+    const sandbox: Record<string, unknown> = {
+      document: { createElement: canvas }, Path2D: class { roundRect() {} }, requestAnimationFrame: () => 0, cancelAnimationFrame() {},
+      window: { matchMedia: () => ({ matches: reduce }), devicePixelRatio: 1 }, TextEncoder,
+    };
+    sandbox.globalThis = sandbox;
+    runInNewContext(SOURCE, sandbox);
+    (sandbox.GoldQrSwarm as { mountGoldQrSwarm: (canvas: unknown, options: object) => unknown }).mountGoldQrSwarm(canvas(), { value, size: 240, shown: true });
+    return dots;
+  };
+
+  it.each([["a Wi-Fi code", "WIFI:T:WPA;S:Cafe-Guest;P:coffee2026;;", 1], ["an order code", `NXO2:${"A".repeat(300)}`, 0.9]])(
+    "leaves no dot under the N of %s, the same with reduced motion as without", (_name, value, scale) => {
+      // the logo's box: 0.22 of the drawing wide (90% of that for an order code), 322 by 413, in the middle
+      const width = 0.22 * 240 * scale, height = width * (322 / 413);
+      const under = ([x, y, side]: [number, number, number]) => Math.abs(x + side / 2 - 120) < (width + side) / 2 && Math.abs(y + side / 2 - 120) < (height + side) / 2;
+      const moving = painted(value, false), still = painted(value, true);
+      expect(moving.length).toBeGreaterThan(100);
+      expect(still.filter(under)).toEqual([]);
+      expect(still).toEqual(moving);
+    });
+});

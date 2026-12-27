@@ -1,0 +1,11 @@
+import { s3, go, draft, OWN } from "./lib3.mjs";
+const { browser, page } = await s3();
+await go(page, "services");
+const pub = page.getByRole("button", { name: "Publish", exact: true }).first();
+console.log("publish buttons:", await pub.count());
+if (await pub.count()) { await pub.click(); await page.waitForTimeout(5000); }
+const txt = (await page.locator("body").innerText()).replace(/\n+/g," | ").slice(0,120);
+console.log("screen:", txt);
+const d = await draft();
+console.log("top=", d.timezone, "openingWeek=", d.sections[0].content.openingWeek?.timezone, "unpublishedChanges=", d.unpublishedChanges, "publishedRevision=", d.publishedRevision, "draftRevision=", d.draftRevision);
+await browser.close();

@@ -56,7 +56,8 @@ test("J6 owner sets up the counter, a wrong PIN five times locks the cashier out
       // the other person (the manager) is not locked
       await page.getByRole("button", { name: "Back" }).click();
       await signInCashier(page, staff.managerName, staff.managerPin);
-      await expect(page.getByRole("button", { name: "Sign out" })).toBeVisible({ timeout: 10_000 });
+      await page.getByTestId("nav-more").click();
+      await expect(page.getByTestId("more-sign-out")).toContainText(staff.managerName, { timeout: 10_000 });
       await shot(page, SPEC, "04-manager-signed-in");
       await saveVideo(page, SPEC, "j6-wrong-pin");
     } finally {
@@ -78,7 +79,7 @@ test("J6 an order rings the counter, turns Late after the owner's five minutes, 
     const { context, page } = await openCounterPhone(browser, cafe, lock.token, { ring: true, clock: true, video: SPEC });
     try {
       await signInCashier(page, staff.cashierName, staff.cashierPin);
-      await expect(page.getByRole("button", { name: "Sign out" })).toBeVisible({ timeout: 15_000 });
+      await expect(page.getByTestId("cashier-bottom")).toBeVisible({ timeout: 15_000 });
       await shot(page, SPEC, "05-signed-in-waiting-for-orders");
 
       // a guest sends a table order: the Worker pushes it to the sink phone, the sink payload goes to the open counter screen
@@ -100,16 +101,19 @@ test("J6 an order rings the counter, turns Late after the owner's five minutes, 
       await expect(page.getByTestId("late-badge").first()).toHaveText(/Late/);
       await shot(page, SPEC, "07-ring-screen-late");
 
-      // open it and confirm: Confirm order marks it done on the server and the badge goes
-      await ring.getByRole("button", { name: /Got it|Open/ }).click();
-      const confirm = page.getByRole("button", { name: "Confirm order" });
+      // Later leaves it in New; Confirm there marks it done on the server (after the Undo seconds) and the badge goes
+      await ring.getByRole("button", { name: "Later" }).click();
+      const confirm = page.getByRole("button", { name: /^Confirm order/ });
       await expect(confirm).toBeVisible({ timeout: 15_000 });
       await expect(page.getByTestId("late-badge").first()).toBeVisible();
-      await shot(page, SPEC, "08-order-card-late");
-      const marked = page.waitForResponse((response) => /\/counter\/orders\/[0-9a-f-]{36}$/.test(new URL(response.url()).pathname) && response.request().method() === "POST");
+      await shot(page, SPEC, "08-order-open-late");
+      const marked = page.waitForResponse((response) => /\/counter\/orders\/[0-9a-f-]{36}$/.test(new URL(response.url()).pathname) && response.request().postData()?.includes('"done"') === true);
       await confirm.click();
+      await expect(page.getByTestId("undo-bar")).toBeVisible();
+      await page.clock.fastForward(5_500);
       expect((await marked).status()).toBeLessThan(300);
       await expect(page.getByTestId("late-badge")).toHaveCount(0, { timeout: 10_000 });
+      await expect(page.getByRole("tab", { name: "Making 1", exact: true })).toBeVisible();
       await shot(page, SPEC, "09-order-confirmed");
       record(SPEC, "ring-and-late", { orderId: push!.payload.o, lateAfterMinutes: 5, answered: true });
       await saveVideo(page, SPEC, "j6-ring-late-answer");
@@ -132,7 +136,7 @@ test("J6 stamps: add through the cashier screen, the daily cap stops the next gu
     const { context, page } = await openCounterPhone(browser, cafe, lock.token, { ring: false, video: SPEC });
     try {
       await signInCashier(page, staff.cashierName, staff.cashierPin);
-      await expect(page.getByRole("button", { name: "Sign out" })).toBeVisible({ timeout: 15_000 });
+      await page.getByTestId("nav-stamps").click({ timeout: 15_000 });
       const first = phoneNumber();
       await page.getByPlaceholder("01x xxxx xxxx").fill(first);
       await page.getByRole("button", { name: "Add stamp" }).click();

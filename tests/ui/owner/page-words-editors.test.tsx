@@ -80,15 +80,20 @@ describe("Book now target picker", () => {
 
   it("lets a service follow the page, and shows the page's choice", () => {
     const html = render(page("en", { bookNow: { to: "email", address: "book@example.test" } }), "service");
-    expect(html).toContain("Same as page");
-    expect(html).toContain("Uses the page setting: Email.");
+    expect(html).toContain("The same as your other cards.");
+    expect(html).toContain('aria-checked="true" class');
     expect(html).not.toContain('id="t-address"');
   });
 
   it("asks for what each target needs", () => {
     const whatsapp = render(page(), "page");
     expect(whatsapp).toContain("WhatsApp number");
-    expect(whatsapp).toContain('placeholder="201000000002"');
+    // the page's number is used to begin with: shown, not typed, and stored nowhere
+    expect(whatsapp).toContain('aria-label="Use your page&#x27;s number"');
+    expect(whatsapp).toMatch(/<input[^>]*disabled=""[^>]*value="201000000002"/);
+    const own = render(page(), "page", { to: "whatsapp", address: "01199999999" });
+    expect(own).toMatch(/aria-checked="false" aria-label="Use your page&#x27;s number"/);
+    expect(own).toContain('value="01199999999"');
     expect(whatsapp).toContain("+ Price");
     const email = render(page(), "page", { to: "email" });
     expect(email).toContain('id="t-subject"');
@@ -119,10 +124,10 @@ describe("Book now target picker", () => {
   });
 
   it("puts the page default in Button messages and the card's own choice in the service card", () => {
-    expect(renderToStaticMarkup(<VisitorMessagesEditor {...props(page())} />)).toContain("Book now sends the guest to");
-    const card = renderToStaticMarkup(<CardItemEditor {...props(page("en", { services: [{ ...page().services[0], actionLabel: "Reserve" }] }), 0)} section="services" />);
+    expect(renderToStaticMarkup(<VisitorMessagesEditor {...props(page())} />)).toContain("It opens");
+    const card = renderToStaticMarkup(<CardItemEditor part="button" {...props(page("en", { services: [{ ...page().services[0], actionLabel: "Reserve" }] }), 0)} section="services" />);
     expect(card).toContain('value="Reserve"');
-    expect(card).toContain("Same as page");
+    expect(card).toContain("The same as your other cards.");
   });
 
   it("offers a service's own message and email subject for translation", () => {

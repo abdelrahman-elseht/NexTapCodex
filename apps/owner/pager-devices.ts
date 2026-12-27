@@ -4,7 +4,8 @@ import { ownerGet, ownerPost, ownerPath, ownerRequest } from "@/apps/owner/api";
 export type PagerSupport = "ok" | "unsupported" | "ios-needs-home-screen" | "denied";
 
 // `tables` is the phone's waiter section ("1-5,8"); null means it rings for every table.
-export type PagerDevice = { id: string; createdAt: string; label: string | null; tables: string | null; thisDevice: boolean };
+// `quiet` is a phone the Worker never rings: below tier 4 only one phone rings (domain/pager-push.ts phonesForTier).
+export type PagerDevice = { id: string; createdAt: string; label: string | null; tables: string | null; thisDevice: boolean; quiet?: boolean };
 type PagerListResponse = { subscriptions: Array<Omit<PagerDevice, "thisDevice">>; tableCount: number | null; counterRingRemote?: boolean; vapidPublicKey: string | null };
 const storageKey = (pageId: string) => `nextap.pager.deviceId.${pageId}`;
 
@@ -67,11 +68,13 @@ function endpointFor(pageId: string): string | null {
   return id ? id : null;
 }
 
-export async function listPagerDevices(businessId: string, pageId: string): Promise<{ vapidPublicKey: string; tableCount: number | null; counterRingRemote: boolean; devices: PagerDevice[] }> {
+export async function listPagerDevices(businessId: string, pageId: string): Promise<{ vapidPublicKey: string; tableCount: number | null; counterRingRemote: boolean; devices: PagerDevice[]; lost: boolean }> {
   const result = await withPagerApiErrors(() => ownerGet<PagerListResponse>(businessId, pageId, "/pager/subscriptions"));
   const localId = endpointFor(pageId);
   return { vapidPublicKey: result.vapidPublicKey ?? "", tableCount: result.tableCount ?? null, counterRingRemote: result.counterRingRemote !== false,
-    devices: result.subscriptions.map((device) => ({ ...device, label: device.label ?? null, tables: device.tables ?? null, thisDevice: device.id === localId })) };
+    devices: result.subscriptions.map((device) => ({ ...device, label: device.label ?? null, tables: device.tables ?? null, thisDevice: device.id === localId })),
+    // this phone was connected and the server no longer has it: removed from another phone, or the push service gave it up
+    lost: localId !== null && !result.subscriptions.some((device) => device.id === localId) };
 }
 
 /** Sets how many tables the page has (guests can order for 1 to this number); null removes the limit. */
@@ -99,6 +102,16 @@ export async function subscribeThisPhone(vapidPublicKey: string): Promise<{ endp
   const json = subscription.toJSON();
   if (!json.endpoint || !json.keys?.p256dh || !json.keys.auth) throw pagerError("pager_subscription_incomplete", "The browser returned an incomplete push subscription.");
   return { endpoint: json.endpoint, keys: { p256dh: json.keys.p256dh, auth: json.keys.auth } };
+}
+
+/** Whether this browser still holds its push subscription; asks nothing of the server. False means it will not ring. */
+export async function thisPhoneHasPush(): Promise<boolean> {
+  try {
+    const registration = await navigator.serviceWorker.getRegistration("/owner/");
+    return Boolean(await registration?.pushManager.getSubscription());
+  } catch {
+    return true;
+  }
 }
 
 export async function connectThisDevice(businessId: string, pageId: string): Promise<{ id: string }> {

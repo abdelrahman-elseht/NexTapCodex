@@ -9,6 +9,7 @@ import { Button } from "@/apps/shared/components/ui/button";
 import { labels, asError, PageHeader, Frame } from "../ui";
 import type { ContextProps } from "../types";
 import { PHOTO_SLOT_PIXELS } from "@/apps/owner/media-upload";
+import { arCount } from "@/apps/shared/plural";
 
 type LibraryAsset = {
   id: string;
@@ -17,6 +18,8 @@ type LibraryAsset = {
   referencesCount: number;
   width?: number | null;
   height?: number | null;
+  /** The title (JSON by language) of the item or category that uses the photo. */
+  itemTitle?: string | null;
   /** The live page shows it, also when the saved draft no longer does. */
   onLivePage?: number;
 };
@@ -42,17 +45,21 @@ export default function Media({ businessId, pageId, locale }: ContextProps) {
   useEffect(() => {
     void load();
   }, [businessId, pageId]);
-  async function remove(asset: LibraryAsset, index: number) {
+  const [deleteState, setDeleteState] = useState("idle"); // told to lessons (help/)
+  async function remove(asset: LibraryAsset) {
     if (deleting) return;
-    if (!window.confirm(en ? `Delete ${mediaTitle(asset.contentType, index, locale)}? This can't be undone.` : `حذف ${mediaTitle(asset.contentType, index, locale)}؟ لا يمكن التراجع عن ذلك.`)) return;
+    if (!window.confirm(en ? "Delete this photo? This can't be undone." : "حذف هذه الصورة؟ لا يمكن التراجع عن ذلك.")) return;
     setDeleting(asset.id);
+    setDeleteState("saving");
     setNotice("");
     try {
       await ownerRequest<void>(ownerPath(businessId, pageId, `/media/${encodeURIComponent(asset.id)}`), { method: "DELETE" });
       setAssets((current) => current.filter((item) => item.id !== asset.id));
       setNotice(en ? "Photo deleted." : "تم حذف الصورة.");
+      setDeleteState("saved");
     } catch (e) {
       setNotice(asError(e).message);
+      setDeleteState("failed");
     } finally {
       setDeleting("");
     }
@@ -63,8 +70,8 @@ export default function Media({ businessId, pageId, locale }: ContextProps) {
         title={labels[locale].media}
         data-help="tour.media.about"
         description={en
-          ? "Add a photo from where it goes (an item, the cover, the logo) so it gets the right crop. Here you can see your photos and delete the ones you don't use."
-          : "أضف الصورة من مكانها (صنف، الغلاف، الشعار) لتأخذ القص المناسب. هنا ترى صورك وتحذف غير المستخدمة."}
+          ? "Add a photo from where it goes (an item, the cover, the logo) so it gets the right crop. Here you delete unused photos. To delete a used one, first change it where it is used."
+          : "أضف الصورة من مكانها (صنف، الغلاف، الشعار) لتأخذ القص المناسب. هنا تحذف الصور غير المستخدمة. لحذف صورة مستخدمة، غيّرها أولًا من مكانها."}
       />
       {notice && (
         <p role="status" className="mb-3 text-sm">
@@ -85,7 +92,7 @@ export default function Media({ businessId, pageId, locale }: ContextProps) {
           />
         ) : (
           <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-4">
-            {assets.map((asset, index) => {
+            {assets.map((asset) => {
               const thumb = thumbUrl(businessId, pageId, asset);
               return (
                 <li key={asset.id} className="grid content-start gap-1.5" data-media-asset={asset.id}>
@@ -94,11 +101,11 @@ export default function Media({ businessId, pageId, locale }: ContextProps) {
                       ? <img src={thumb} alt="" loading="lazy" decoding="async" className="size-full object-contain" />
                       : <Image aria-hidden="true" className="size-6 text-muted-foreground" />}
                   </div>
-                  <span className="truncate text-sm font-medium">{mediaUse(asset, locale)}</span>
+                  <span dir="auto" className="truncate text-start text-sm font-medium">{mediaName(asset, locale)}</span>
                   <span className="text-xs text-muted-foreground">{mediaDetails(asset, locale)}</span>
                   {asset.referencesCount === 0 && !asset.onLivePage && (
                     <Button type="button" size="sm" variant="outline" className="justify-self-start" data-help="tour.media.delete" disabled={Boolean(deleting)}
-                      onClick={() => void remove(asset, index)}>
+                      onClick={() => void remove(asset)}>
                       <Trash2 aria-hidden="true" />
                       {deleting === asset.id ? (en ? "Deleting…" : "جارٍ الحذف…") : (en ? "Delete" : "حذف")}
                     </Button>
@@ -109,6 +116,9 @@ export default function Media({ businessId, pageId, locale }: ContextProps) {
           </ul>
         )}
       </Frame>
+      {/* For lessons (help/): the pressed button is gone once its photo is deleted, and there may be none to delete. */}
+      <span hidden data-help-report="tour.media.delete" data-help-state={deleteState} />
+      {!loading && !error && !assets.some((asset) => asset.referencesCount === 0 && !asset.onLivePage) && <span className="sr-only" data-help="media.none">{en ? "No unused photo." : "لا توجد صورة غير مستخدمة."}</span>}
     </div>
   );
 }
@@ -140,13 +150,10 @@ export function mediaUse(asset: { width?: number | null; height?: number | null 
   return locale === "en" ? "Older upload (no fixed spot)" : "صورة قديمة (بلا مكان محدد)";
 }
 
-const formats: Record<string, string> = { "image/jpeg": "JPEG", "image/png": "PNG", "image/webp": "WebP", "image/avif": "AVIF", "image/gif": "GIF" };
-
-/** A photo's name in the library: "Photo 3 (WebP)", never its storage id. */
-export function mediaTitle(contentType: string, index: number, locale: "en" | "ar"): string {
-  const format = formats[contentType];
-  const name = locale === "en" ? `Photo ${index + 1}` : `صورة ${index + 1}`;
-  return format ? `${name} (${format})` : name;
+/** A photo's name in the library: the item or category that uses it, else what it is for. */
+export function mediaName(asset: { width?: number | null; height?: number | null; itemTitle?: string | null }, locale: "en" | "ar"): string {
+  const title: { en?: string; ar?: string } = asset.itemTitle ? JSON.parse(asset.itemTitle) : {};
+  return title[locale] || title.en || title.ar || mediaUse(asset, locale);
 }
 
 /** Size and where the photo is used, in plain words. */
@@ -157,6 +164,6 @@ export function mediaDetails(asset: { byteLength: number; referencesCount: numbe
   if (uses === 0 && asset.onLivePage) return `${size} · ${locale === "en" ? "on your live page until you publish" : "تظهر في صفحتك المنشورة حتى تنشر"}`;
   const used = locale === "en"
     ? uses === 0 ? "not used on the page" : uses === 1 ? "used in 1 place" : `used in ${uses} places`
-    : uses === 0 ? "غير مستخدمة في الصفحة" : uses === 1 ? "مستخدمة في مكان واحد" : `مستخدمة في ${uses} أماكن`;
+    : uses === 0 ? "غير مستخدمة في الصفحة" : `مستخدمة في ${arCount(uses, ["مكان واحد", "مكانين", "أماكن", "مكانًا"])}`;
   return `${size} · ${used}`;
 }

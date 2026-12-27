@@ -1,6 +1,6 @@
 // Owns the owner sign-in screen: the owner types their email, NexTap emails a 6-digit code (Worker
 // routes/owner-sign-in.ts), and the right code signs this phone in for 30 days. Shown by the shell (workspace.tsx) whenever
-// the Worker says the app is signed out. Words in English and Arabic; the page direction follows the language.
+// the Worker says the app is signed out: alone when no page was open yet, otherwise over it (signed-out-cover.tsx). Words in English and Arabic; the page direction follows the language.
 import { useEffect, useState, type FormEvent } from "react";
 import { MailCheck } from "lucide-react";
 import { Button } from "@/apps/shared/components/ui/button";
@@ -18,6 +18,8 @@ const words = {
     codeLabel: "Sign-in code", signIn: "Sign in", checking: "Checking…", resend: "Send a new code",
     resendIn: (seconds: number) => `Send a new code in ${seconds} s`, otherEmail: "Use another email",
     switchLanguage: "العربية",
+    againTitle: "Sign in to continue", againBody: "You were signed out. What you typed is still here.",
+    againHelp: "A different email starts the page fresh.",
     errors: {
       email_invalid: "That doesn't look like an email address.", code_wrong: (left: number) => `That code isn't right. ${left} ${left === 1 ? "try" : "tries"} left.`,
       code_expired: "This code has expired or was used too many times. Send a new code.",
@@ -35,6 +37,8 @@ const words = {
     codeLabel: "رمز الدخول", signIn: "تسجيل الدخول", checking: "جارٍ التحقق…", resend: "أرسل رمزًا جديدًا",
     resendIn: (seconds: number) => `يمكنك طلب رمز جديد بعد ${seconds} ث`, otherEmail: "استخدم بريدًا آخر",
     switchLanguage: "English",
+    againTitle: "سجّل الدخول للمتابعة", againBody: "تم تسجيل خروجك. ما كتبته ما زال محفوظًا هنا.",
+    againHelp: "بريد إلكتروني آخر يبدأ الصفحة من جديد.",
     errors: {
       email_invalid: "هذا لا يبدو عنوان بريد إلكتروني.", code_wrong: (left: number) => `الرمز غير صحيح. بقيت ${left} ${left === 1 ? "محاولة" : "محاولات"}.`,
       code_expired: "انتهت صلاحية الرمز أو استُخدم عددًا كبيرًا من المرات. اطلب رمزًا جديدًا.",
@@ -53,10 +57,18 @@ async function post(path: string, body: unknown): Promise<{ ok: boolean; data: R
   return { ok: response.ok, data };
 }
 
-export default function OwnerSignIn({ locale, setLocale, onSignedIn }: { locale: Locale; setLocale: (locale: Locale) => void; onSignedIn: () => void }) {
+type Props = {
+  locale: Locale; setLocale: (locale: Locale) => void;
+  /** Gets the email the Worker signed in. */
+  onSignedIn: (email: unknown) => void;
+  /** Set when the screen covers a page that was open (signed-out-cover.tsx): whose page it is. */
+  againAs?: string;
+};
+
+export default function OwnerSignIn({ locale, setLocale, onSignedIn, againAs }: Props) {
   const t = words[locale];
   const [step, setStep] = useState<"email" | "code">("email");
-  const [email, setEmail] = useState("");
+  const [email, setEmail] = useState(againAs ?? "");
   const [code, setCode] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -103,7 +115,7 @@ export default function OwnerSignIn({ locale, setLocale, onSignedIn }: { locale:
     setError("");
     try {
       const { ok, data } = await post("/owner/sign-in/verify", { email: email.trim(), code: plainDigits(code).replace(/\D/g, "") });
-      if (ok) onSignedIn();
+      if (ok) onSignedIn(data.email);
       else setError(errorText(data));
     } catch {
       setError(t.errors.offline);
@@ -127,18 +139,19 @@ export default function OwnerSignIn({ locale, setLocale, onSignedIn }: { locale:
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
             {step === "code" && <MailCheck aria-hidden="true" />}
-            {step === "email" ? t.title : t.codeTitle}
+            {step !== "email" ? t.codeTitle : againAs ? t.againTitle : t.title}
           </CardTitle>
         </CardHeader>
         <CardContent>
           {step === "email" ? (
             <form className="grid gap-3" onSubmit={(event) => void sendCode(event)}>
+              {againAs && <p className="text-base">{t.againBody}</p>}
               <label className="grid gap-1 text-sm font-medium">
                 {t.emailLabel}
                 <Input type="email" inputMode="email" autoComplete="email" dir="ltr" required value={email}
                   onChange={(event) => setEmail(event.target.value)} />
               </label>
-              <p className="text-sm text-muted-foreground">{t.emailHelp}</p>
+              <p className="text-sm text-muted-foreground">{againAs ? t.againHelp : t.emailHelp}</p>
               {error && <p className="text-sm text-destructive" role="alert">{error}</p>}
               <Button type="submit" size="touch" disabled={busy || !email.trim()}>{busy ? t.sending : t.sendCode}</Button>
             </form>

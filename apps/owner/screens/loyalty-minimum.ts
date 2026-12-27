@@ -1,19 +1,15 @@
 // Owns the owner app's side of the loyalty minimum (Worker: domain/loyalty-minimum.ts): the amount the owner types (in
 // the page's money, up to 2 decimals) to and from minor units, and how the amount reads to staff. No currency sign: the
 // program is per business and the owner types it in their page's money.
-import { typedDigits } from "./counter/counter-api";
+import { readHundredths } from "../number-text";
 
 /** Same bound as the Worker (MAX_MIN_ORDER_MINOR): 1,000,000.00. */
 export const MAX_MIN_ORDER_MINOR = 100_000_000;
 
 /** Minor units from what was typed ("150", "150.5", Arabic digits too); "" is 0 (off). Null when it isn't an amount. */
 export function minorFromTyped(raw: string): number | null {
-  const text = typedDigits(raw).trim().replace(/[٫,]/g, ".");
-  if (text === "") return 0;
-  if (!/^\d{1,7}(\.\d{1,2})?$/.test(text)) return null;
-  const [whole, part = ""] = text.split(".");
-  const minor = Number(whole) * 100 + Number(part.padEnd(2, "0"));
-  return minor <= MAX_MIN_ORDER_MINOR ? minor : null;
+  const minor = readHundredths(raw);
+  return minor === null ? 0 : minor !== undefined && minor <= MAX_MIN_ORDER_MINOR ? minor : null;
 }
 
 /** The saved amount as the box shows it: "150" or "150.50"; "0" when off. */

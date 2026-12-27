@@ -1,0 +1,80 @@
+// The cashier's requests on one order after Confirm, and what each leaves on this phone and in the bottom bar: the stamp
+// steps, Ready, Cancel and the opening check (routes/owner-counter.ts). `followCheck` is what the screen does when the Worker
+// says an order was answered somewhere else. The rules are the Worker's; the same routes as the order card's.
+import { markAnswered, recordCheck } from "../../order-record";
+import { madeCalls, type MadeCalls, type OrderNow } from "../../order-made";
+import { markKeptElsewhere, LIST_MS } from "../../../order-history/store";
+import type { OrderStampStep, StampPagerOrder } from "../../pager-order";
+import { readOrderStamp, type OrderStampAnswer } from "../../guest-card-share";
+import { counterCall, type CardView } from "../counter-api";
+import { notify, record } from "./session";
+import type { Entry } from "./tabs";
+
+export type Place = { base: string; ar: boolean; pageTitle: string; loyalty: boolean; onSignedOut: () => void };
+
+const gone = (status: number, error: string) => status === 401 || error === "counter_required";
+
+export const checkCalls = (base: string): MadeCalls => madeCalls(`${base}/orders`, (path, body) =>
+  counterCall<unknown>(path, body).then((answer) => answer.ok ? { data: answer.data } : { error: answer.error }));
+
+export function orderRequests({ base, ar, pageTitle, loyalty, onSignedOut }: Place, entry: Entry) {
+  const at = (orderId: string, step: string) => `${base}/orders/${encodeURIComponent(orderId)}/${step}`;
+  const onStamp: StampPagerOrder = async (orderId, idempotencyKey, guest) => {
+    const answer = await counterCall<OrderStampAnswer>(at(orderId, "stamp"), { idempotencyKey, ...guest });
+    if (answer.ok) return readOrderStamp(answer.data, ar, pageTitle);
+    if (gone(answer.status, answer.error)) onSignedOut();
+    const card = answer.body.card as CardView | undefined;
+    return { ok: false, error: answer.error, nextStampAt: card?.nextStampAt ?? null };
+  };
+  const onStep: OrderStampStep = async (orderId, step, body) => {
+    const answer = await counterCall<{ groupStamped?: number }>(at(orderId, step), body);
+    if (answer.ok) return { ok: true, groupStamped: answer.data.groupStamped };
+    if (gone(answer.status, answer.error)) onSignedOut();
+    return { ok: false, error: answer.error };
+  };
+  const calls = checkCalls(base);
+  const made: MadeCalls = {
+    check: calls.check!,
+    ready: async (orderId) => {
+      const answer = await calls.ready(orderId);
+      if ("error" in answer) return answer;
+      record(entry.key, entry.order!, { ready: answer, marks: answer.received ? { gotAt: Date.now() } : { readyAt: Date.now() } });
+      if (!answer.received) notify({ key: entry.key, order: entry.order!, kind: "ready", answer });
+      return answer;
+    },
+    cancel: async (orderId) => {
+      const answer = await calls.cancel(orderId);
+      if ("error" in answer) return answer;
+      record(entry.key, entry.order!, { marks: { state: "cancelled" } });
+      notify({ key: entry.key, order: entry.order!, kind: "cancelled", ...answer });
+      return answer;
+    },
+  };
+  return { onStamp: loyalty ? onStamp : undefined, onStep: loyalty ? onStep : undefined, made };
+}
+
+/** The Worker's word on an order this phone still showed as waiting or being made: the row follows it. */
+export function followCheck(entry: Entry, answer: OrderNow, now = Date.now()): void {
+  const { id, order, key } = entry;
+  if (!id || !order || answer.state === "waiting") return;
+  recordCheck(id, answer);
+  markAnswered(id);
+  if (answer.state === "ignored") {
+    record(key, order, { marks: { state: "ignored" } });
+    if (!entry.marks.state && !entry.linked) notify({ key, order, kind: "ignored_elsewhere" });
+  } else if (answer.state === "cancelled") {
+    record(key, order, { marks: { state: "cancelled", ...(answer.cancelledBy === "guest" ? { byGuest: true } : {}) } });
+    if (answer.cancelledBy === "staff" && entry.marks.state !== "cancelled") notify({ key, order, kind: "staff_cancelled" });
+  } else if (entry.marks.state) {
+    // made or collected somewhere else: it moves to Ready
+    if (answer.ready && !entry.marks.readyAt) record(key, order, { marks: { readyAt: now } });
+    if (answer.received && !entry.marks.gotAt) record(key, order, { marks: { gotAt: now } });
+  } else {
+    // confirmed on another phone: nothing was done here, so the row moves (or leaves, when it is long done)
+    const closed = now - entry.at >= LIST_MS && !entry.linked;
+    void markKeptElsewhere(id, entry.at, closed).catch(() => undefined);
+    record(key, order, { marks: { state: "done", doneAt: entry.at, ...(closed ? { closedAt: now } : {}),
+      ...(answer.ready ? { readyAt: now } : {}), ...(answer.received ? { gotAt: now } : {}) } });
+    notify({ key, order, kind: "already", by: answer.by ?? "" });
+  }
+}

@@ -1,0 +1,105 @@
+import { readFileSync } from "node:fs";
+import { icon, shot, render } from "./parts.mjs";
+const uri = (p) => `data:image/png;base64,${readFileSync(p).toString("base64")}`;
+const flip = (name, size) => `<span class="flip" style="display:flex">${icon(name, size)}</span>`;
+const why = (t) => `<p class="why" style="margin-bottom:22px;max-width:1226px">${t}</p>`;
+const wrap = (shots) => `<div class="row wrap">${shots.join("")}</div>`;
+const frame = (l, body, { shop = true, nav = true, over = "" } = {}) => `<div class="phone" dir="${l === "ar" ? "rtl" : "ltr"}">
+<div class="status"><span>9:41</span><span>▮▮▮ 82%</span></div>
+${shop ? `<div class="top"><span><bdi>${shop === true ? "Northside Coffee" : shop}</bdi></span><span class="lang">${l === "en" ? "العربية" : "English"}</span></div>` : ""}
+<div class="body"${shop ? "" : ` style="padding-top:22px"`}>${body}</div>${nav || ""}${over}</div>`;
+const shotImg = (path, alt) => `<img src="${uri(path)}" style="display:block;width:390px;height:844px;border-radius:30px;border:1px solid #d4d4d2;background:#fff" alt="${alt}">`;
+
+// ---- T-4 ----
+const T = {
+  en: { other: "Business", products: "Products", item: "Iced latte", price: "65", cur: "EGP", desc: "Double shot over ice", edit: "Edit", cat: "Category", cold: "Cold drinks", ready: "Ready in", min: "5 min", sold: "Sold out today",
+    add: "Add to this item", errNow: "Not saved. Your access was just updated. Reload and try again.", again: "Not saved. Try again",
+    checkT: "Couldn't check your page", checkL: "Check your internet connection.", tryA: "Try again", how: "How to use", nav: ["Home", "Products", "More"],
+    stopT: "You no longer have access", stopP: "The owner turned off your access to <bdi>Northside Coffee</bdi>. Your last change was not saved.",
+    ask: "Ask the owner", askHint: "Opens WhatsApp with a ready message. You choose who gets it.", check: "Check again", kept: "What you typed is still here if they give it back.",
+    off: "The owner turned off your access. Not saved.", laterT: "You don't have access any more", laterP: "Ask the owner to turn it on again. Your email is <bdi>sara@example.com</bdi>." },
+  ar: { other: "Business", products: "المنتجات", item: "لاتيه مثلج", price: "65", cur: "ج.م", desc: "إسبريسو مزدوج على الثلج", edit: "تعديل", cat: "القسم", cold: "مشروبات باردة", ready: "جاهز خلال", min: "5 دقائق", sold: "نفد اليوم",
+    add: "إضافة إلى هذا المنتج", errNow: "لم يتم الحفظ. تم تحديث صلاحياتك للتو. أعد التحميل وحاول مرة أخرى.", again: "متحفظش. حاول تاني",
+    checkT: "تعذر فحص صفحتك", checkL: "تحقق من اتصالك بالإنترنت.", tryA: "حاول مرة أخرى", how: "طريقة الاستخدام", nav: ["الرئيسية", "المنتجات", "المزيد"],
+    stopT: "لم تعد لديك صلاحية", stopP: "أوقف صاحب النشاط صلاحيتك في <bdi>Northside Coffee</bdi>. لم يتم حفظ آخر تغيير.",
+    ask: "اطلب من صاحب النشاط", askHint: "يفتح واتساب برسالة جاهزة، وأنت تختار من يستلمها.", check: "تحقق مرة أخرى", kept: "ما كتبته يبقى هنا إذا أعاد لك الصلاحية.",
+    off: "أوقف صاحب النشاط صلاحيتك. لم يتم الحفظ.", laterT: "لم تعد لديك صلاحية", laterP: "اطلب من صاحب النشاط تشغيلها مرة أخرى. بريدك <bdi>sara@example.com</bdi>." },
+};
+const helperNav = (l, on) => `<div class="nav">${["house", "package", "ellipsis"].map((n, i) => `<span class="${i === on ? "on" : ""}">${icon(n, 21)}${T[l].nav[i]}</span>`).join("")}</div>`;
+const red = "#b3261e";
+function product(l, mode) {
+  const t = T[l];
+  const row = (a, b) => `<div class="line" style="min-height:48px"><div><b style="font-weight:500">${a}</b></div><span style="color:#666;font-size:15px">${b}</span></div>`;
+  const msg = mode === "today" ? t.errNow : t.off;
+  const button = mode === "today"
+    ? `<div class="btn" style="background:#fff;border:1px solid ${red};color:${red}">${icon("rotate-cw", 18)}${t.again}</div>`
+    : `<div class="btn main">${icon("message-circle", 18)}${t.ask}</div>`;
+  return frame(l, `<div style="display:flex;align-items:center;gap:8px;font-weight:600;margin-bottom:12px">${flip("arrow-left", 18)}${t.products}</div>
+    <div style="height:132px;border-radius:14px;background:#f4f4f4;display:flex;align-items:center;justify-content:center;color:#999;margin-bottom:12px">${icon("cup-soda", 40)}</div>
+    <div style="display:flex;justify-content:space-between;align-items:baseline"><b style="font-size:24px">${t.item}</b><b style="font-size:20px">${t.price} <small style="font-size:13px;font-weight:400">${t.cur}</small></b></div>
+    <div style="color:#666;font-size:15px;margin:4px 0 10px">${t.desc}</div>
+    ${row(t.cat, t.cold)}${row(t.ready, t.min)}${row(t.sold, "○")}
+    <p style="color:${red};font-size:14px;line-height:1.5;text-align:center;margin:14px 4px 10px">${msg}</p>${button}`,
+    { nav: helperNav(l, 1) });
+}
+const todayHome = (l) => { const t = T[l]; return frame(l, `<div style="display:flex;gap:12px;align-items:flex-start;margin:6px 0 16px"><i style="width:12px;height:12px;border-radius:50%;background:${red};margin-top:8px;flex:none"></i><div><b style="font-size:20px">${t.checkT}</b><div style="color:#666;font-size:15px">${t.checkL}</div></div></div>
+  <div class="btn" style="background:#fff;border:1px solid #e2e2e0">${t.tryA}</div>`, { shop: t.other, nav: `<div class="nav">${["house", "ellipsis"].map((n, i) => `<span class="${i === 0 ? "on" : ""}">${icon(n, 21)}${T[l].nav[i === 0 ? 0 : 2]}</span>`).join("")}</div>` }); };
+function cover(l, later) {
+  const t = T[l];
+  return frame(l, `<div style="height:100%;display:flex;flex-direction:column;justify-content:center;text-align:center;padding:0 6px 24px">
+    <div style="width:64px;height:64px;border-radius:20px;background:#f4f4f4;display:flex;align-items:center;justify-content:center;margin:0 auto 20px">${icon("lock", 30)}</div>
+    <h3 style="font-size:24px;margin-bottom:12px">${later ? t.laterT : t.stopT}</h3>
+    <p style="font-size:16px;line-height:1.65;color:#333;margin-bottom:26px">${later ? t.laterP : t.stopP}</p>
+    <div class="btn main" style="height:54px">${icon("message-circle", 18)}${t.ask}</div>
+    <p class="hint">${t.askHint}</p>
+    <div class="btn mt">${t.check}</div>
+    ${later ? "" : `<p class="hint">${t.kept}</p>`}</div>`, { shop: false, nav: "" });
+}
+const t4 = (l) => why("A helper is working on their phone and the owner turns off all their access. Today the app says “reload”, which does not help, and after reloading Home blames the internet. There is no way to reach the owner.")
+  + wrap([
+    shot("Today: the helper presses Save", product(l, "today")),
+    shot("Today: the helper opens the app again", todayHome(l)),
+    `<div style="width:390px"></div>`,
+    shot("1 (recommended): one clear screen", cover(l, false)),
+    shot("2: only better words, same screen", product(l, "words")),
+    shot("1 and 2: opens the app again", cover(l, true)),
+  ]);
+
+// ---- stop line ----
+const stop = (l) => why("The owner stops delivery. For 2 minutes a delivery a customer was already sending can still arrive. The app says so under the open “Stop orders” row, and on Home. It is hidden only if they leave this screen and come back within those 2 minutes.")
+  + wrap([
+    shot("Today: just after you stop", shotImg(`../stop-open-${l}.png`, "open row")),
+    shot("1 (recommended): leave it. Back again, closed", shotImg(`../stop-closed-${l}.png`, "closed row")),
+    shot("2: the line also shows on the closed row", shotImg(`../stop-option-${l}.png`, "line under closed row")),
+  ]);
+
+// ---- today's news ----
+const N = {
+  en: { title: "Today's news", q: "What is new today?", msg: "Fresh pastries are out at 7:30 AM.", today: "Today guests see", open: "Open, 8:00 AM to 6:00 PM", closedQ: "Closed or different hours today?", change: "Change opening hours ›", publish: "Publish" },
+  ar: { title: "خبر اليوم", q: "ما الجديد اليوم؟", msg: "المخبوزات الطازجة متاحة من 7:30 ص.", today: "يرى العملاء اليوم", open: "مفتوح من 8:00 ص إلى 6:00 م", closedQ: "هل أنت مغلق أو بمواعيد مختلفة اليوم؟", change: "تغيير مواعيد العمل ‹", publish: "نشر" },
+};
+function simpleNews(l) {
+  const t = N[l];
+  return frame(l, `<div class="back"><span class="sq"><span class="flip">${icon("chevron-left", 22)}</span></span><b>${t.title}</b></div>
+    <img src="${uri(`bar-${l}.png`)}" style="display:block;width:358px;margin-bottom:18px" alt="">
+    <h3 style="font-size:22px;margin-bottom:12px">${t.q}</h3>
+    <div class="box" style="height:62px;font-size:16px">${t.msg}${icon("pencil", 19)}</div>
+    <div style="position:absolute;left:16px;right:16px;bottom:20px"><div class="note" style="margin-bottom:14px"><small style="color:#666">${t.today}</small><br><b style="font-size:17px">${t.open}</b><br>${t.closedQ}<br><b><u>${t.change}</u></b></div>
+    <div class="btn main" style="height:56px">${t.publish}</div></div>`, { shop: false, nav: "" });
+}
+const news = (l) => why("The owner, often daily, to tell guests something. Today it is a small window with “Label” and “When” (guests never see them) and a second place to change today's hours.")
+  + wrap([
+    shot("1 (recommended): write it", shotImg(`news-1-${l}.png`, "write it")),
+    shot("1: or choose how long guests see it", shotImg(`news-2-${l}.png`, "until we close")),
+    shot("1 and 2: “Change opening hours” (built)", shotImg(`../special-${l}.png`, "opening hours")),
+    shot("2: write and publish, no “how long”", simpleNews(l)),
+  ]);
+
+const pages = [];
+for (const l of ["en", "ar"]) {
+  const ar = l === "ar" ? " (Arabic)" : "";
+  pages.push([`team/helper-access-${l}`, `A helper's access is turned off while they work${ar}`, t4(l)]);
+  pages.push([`team/stop-line-${l}`, `“A delivery can still arrive until…”${ar}`, stop(l)]);
+  pages.push([`page-editor/todays-news-${l}`, `Today's news${ar}`, news(l)]);
+}
+await render(pages, "(owner's files) design");

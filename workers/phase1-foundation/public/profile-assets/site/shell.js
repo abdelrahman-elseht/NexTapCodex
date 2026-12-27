@@ -130,17 +130,17 @@
   })();
 
 
-  // Add to contacts: the tick shows and a contact card (FN and ADR from the business name and location in the data
-  // attributes) downloads as <name>.vcf, e.g. northside-coffee.vcf.
+  // Add to contacts: the tick shows and a contact card downloads as <name>.vcf, e.g. northside-coffee.vcf. The card is
+  // the one written at publish (data-vcard); a page without it gets one from the name, phone and location attributes.
   (() => {
     const button = document.querySelector('.contacts-btn');
     if (!button) return;
     const esc = (text) => text.replace(/[\\;,]/g, (c) => `\\${c}`);
     button.addEventListener('click', () => {
       button.classList.add('is-added');
-      const { vcardName: name = '', vcardPhone: phone = '', vcardAddress: address = '' } = button.dataset;
+      const { vcardName: name = '', vcardPhone: phone = '', vcardAddress: address = '', vcard } = button.dataset;
       const card = ['BEGIN:VCARD', 'VERSION:3.0', `FN:${esc(name)}`, `ORG:${esc(name)}`, phone && `TEL;TYPE=WORK:${esc(phone)}`, address && `ADR;TYPE=WORK:;;${esc(address)};;;;`, 'END:VCARD'];
-      const url = URL.createObjectURL(new Blob([card.filter(Boolean).join('\r\n')], { type: 'text/vcard' }));
+      const url = URL.createObjectURL(new Blob([(vcard || card.filter(Boolean).join('\n')).replace(/\n/g, '\r\n')], { type: 'text/vcard' }));
       const link = Object.assign(document.createElement('a'), { href: url, download: `${name.toLowerCase().replace(/\W+/g, '-').replace(/^-|-$/g, '') || 'contact'}.vcf` });
       document.body.append(link);
       link.click();
@@ -500,6 +500,13 @@
       timer = setTimeout(buildAll, 150);
     }, { passive: true });
   })();
+
+  // Footer "Save contact" on a page with no card file: the same card as "Add to contacts".
+  document.addEventListener('click', (e) => {
+    if (!e.target.closest?.('[data-save-contact]')) return;
+    e.preventDefault();
+    document.querySelector('.contacts-btn')?.click();
+  });
 
   // Footer "Share profile": the share sheet with the page address; without one, the address is copied and the label says so.
   document.addEventListener('click', async (e) => {

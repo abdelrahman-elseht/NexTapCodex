@@ -7,13 +7,13 @@ import { z } from "zod";
 import type { AppVariables, Env } from "../env";
 import { createCashier, createLock, listCashiers, listLocks, revokeLock, updateCashier } from "../domain/counter";
 import { keepWithinPlan, staffOverPlan } from "../domain/staff-plan-keep";
-import { getProgram, lookupCard, loyaltySummary, removeCard, saveProgram, setStampCount, type StampActor } from "../domain/loyalty";
-import { cardRound } from "../domain/loyalty-history";
+import { getProgram, loyaltySummary, pageTimezone, removeCard, saveProgram, setStampCount, type StampActor } from "../domain/loyalty";
+import { guestCardRequest, moveCardRequest } from "./owner-loyalty-move";
 import { claimOrderByPhone, createCardLink, MAX_GROUP_MEMBERS, stampGroupLater, stampOrder } from "../domain/loyalty-guest";
 import { confirmWithStamp, orderStampKey, undoOrderStamp } from "../domain/loyalty-confirm";
 import { orderBook } from "../domain/order-book";
 import { publicPageUrl } from "../domain/public-page-url";
-import { loyaltyCardSecret, loyaltyPhoneSecret, normalizePhone, normalizePin, phoneKey } from "../domain/loyalty-keys";
+import { cardPhone, loyaltyCardSecret, loyaltyPhoneSecret, normalizePhone, normalizePin, phoneKey } from "../domain/loyalty-keys";
 import { DomainError } from "../domain/errors";
 import { MAX_MIN_ORDER_MINOR } from "../domain/loyalty-minimum";
 import { authorizeBranch, branchAccess } from "./owner-pager";
@@ -68,7 +68,9 @@ router.get(owner + "/settings", async (context) => {
   if (denied) return denied;
   const businessId = businessOf(context);
   const [program, cashiers, phones] = await Promise.all([getProgram(context.env.DB, businessId), listCashiers(context.env.DB, businessId), listLocks(context.env.DB, businessId)]);
-  return context.json({ program, cashiers, phones });
+  // The café's time zone only while someone is locked by wrong PINs, to say until when: one more read, then only.
+  const locked = cashiers.some((cashier) => cashier.lockedUntil && Date.parse(cashier.lockedUntil) > Date.now());
+  return context.json({ program, cashiers, phones, ...(locked ? { timezone: await pageTimezone(context.env.DB, context.req.param("pageId") ?? "") } : {}) });
 });
 
 router.put(owner + "/settings", async (context) => {
@@ -179,30 +181,21 @@ router.post(owner + "/remove-guest", async (context) => {
   return removed ? context.json({ removed: true }) : context.json({ error: "card_not_found" }, 404);
 });
 
-router.post(owner + "/guest-card", async (context) => {
-  const denied = await authorizeBranch(context, "loyalty");
-  if (denied) return denied;
-  const body = await input(context, z.object({ phone: z.string().min(1).max(40) }).strict());
-  const phone = normalizePhone(body.phone);
-  if (!phone) throw new DomainError("invalid_phone", 422);
-  const businessId = businessOf(context);
-  const key = await phoneKey(loyaltyPhoneSecret(context.env), businessId, phone);
-  const { card } = await lookupCard(context.env.DB, businessId, key, new Date());
-  if (!card) return context.json({ error: "card_not_found" }, 404);
-  // The latest stamps' dates, who gave the last one, and the free items given in the last 90 days.
-  const round = await cardRound(context.env.DB, businessId, key);
-  return context.json({ stamps: card.stamps, rewardsReady: card.rewardsReady, stampsNeeded: card.stampsNeeded, firstName: card.firstName, last3: card.last3, ...round });
-});
+router.post(owner + "/guest-card", async (context) => (await authorizeBranch(context, "loyalty")) ?? guestCardRequest(context));
+
+// A guest changed number: their card moves to it (domain/loyalty-move.ts). The owner's alone.
+router.post(owner + "/move-card", async (context) => (await authorizeOwnerOnly(context)) ?? moveCardRequest(context));
 
 router.post(owner + "/fix-count", async (context) => {
   const access = await authorizeLoyaltyManager(context);
   if ("denied" in access) return access.denied;
-  const body = await input(context, z.object({ phone: z.string().min(1).max(40), stamps: z.number().int().min(0).max(200) }).strict());
+  // from: the count the screen showed; a card that changed since is refused (card_changed) and left as it is.
+  const body = await input(context, z.object({ phone: z.string().min(1).max(40), stamps: z.number().int().min(0).max(200), from: z.number().int().min(0).optional() }).strict());
   const phone = normalizePhone(body.phone);
   if (!phone) throw new DomainError("invalid_phone", 422);
   const businessId = businessOf(context);
   const result = await setStampCount(context.env.DB, { businessId, key: await phoneKey(loyaltyPhoneSecret(context.env), businessId, phone),
-    stamps: body.stamps, actor: context.get("ownerActor")!.identityId, role: access.role }, new Date());
+    stamps: body.stamps, from: body.from, actor: context.get("ownerActor")!.identityId, role: access.role }, new Date());
   return context.json({ before: result.before, after: result.after });
 });
 
@@ -269,7 +262,7 @@ export const confirmStampInput = z.object({ phone: z.string().min(1).max(40).opt
 
 /** Puts the number staff typed on a table order without one. Throws invalid_phone, or when the loyalty secret is missing. */
 export async function claimTypedNumber(context: OwnerContext, at: { businessId: string; pageId: string }, orderId: string, rawPhone: string, firstName: string | undefined): Promise<void> {
-  const phone = normalizePhone(rawPhone);
+  const phone = cardPhone(rawPhone);
   if (!phone) throw new DomainError("invalid_phone", 422);
   await claimOrderByPhone(context.env.DB, orderBook(context.env, at.pageId), { orderId, businessId: at.businessId, key: await phoneKey(loyaltyPhoneSecret(context.env), at.businessId, phone),
     last3: phone.slice(-3), firstName: firstName?.split(/\s+/)[0]?.slice(0, 40) ?? null }, new Date());

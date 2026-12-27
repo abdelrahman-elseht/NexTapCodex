@@ -97,8 +97,8 @@ describe("waiter page Help", () => {
       const { screens, shape } = walk(view);
       const text = screens.join("\n");
       expect(text).not.toContain("undefined");
-      const buttons = lang === "ar" ? ["تم", "إعادة فتح", "اعرضه على الكاشير", "واتساب للكاشير", "حفظ", "تغيير رقم الكاشير", "إضافة الطلب", "التقط صورة للكود"]
-        : ["Done", "Reopen", "Show to cashier", "WhatsApp cashier", "Save", "Change cashier number", "Add order", "Take a photo of the code"];
+      const buttons = lang === "ar" ? ["تم", "إعادة فتح", "إلى الكاشير", "أرسل على واتساب", "الفاتورة", "حذف", "حفظ", "تغيير رقم الكاشير", "إضافة الطلب", "التقط صورة للكود"]
+        : ["Done", "Reopen", "To cashier", "Send on WhatsApp", "The bill", "Remove", "Save", "Change cashier number", "Add order", "Take a photo of the code"];
       for (const name of [...buttons, view.names.scan]) expect(text, name).toContain(lang === "ar" ? `«${name}»` : name);
       if (lang === "ar") for (const screen of screens) expect(screen).toMatch(/[؀-ۿ]/);
       return shape;

@@ -10,7 +10,7 @@ import { catalogPublishOutcome, CatalogPublishStatus, type CatalogPublishOutcome
 import { ConfirmBody } from "@/apps/owner/screens/onboarding/confirm-sheet";
 import { copyFor } from "@/apps/owner/screens/onboarding/copy";
 import { publishSheet } from "@/apps/owner/screens/onboarding/sheets";
-import { TopBar } from "@/apps/owner/screens/live-editor/top-bar";
+import { PagePublishBar, type PublishBarProps } from "@/apps/owner/screens/live-editor/home/publish-bar";
 import { ApiRequestError } from "@/apps/shared/api-client";
 
 const status = (outcome: CatalogPublishOutcome | null, locale: "en" | "ar" = "en", more: { publishing?: boolean; newerChanges?: boolean } = {}) => renderToStaticMarkup(
@@ -60,11 +60,14 @@ describe("while publishing", () => {
   });
 
   it("disables the page editor's button and says Publishing…", () => {
-    const html = renderToStaticMarkup(<TopBar locale="en" title="Cafe" status="saved" mode="edit" publishing disabled={false} onToggleLocale={() => undefined} onModeChange={() => undefined} onPublish={() => undefined} />);
-    const button = html.match(/<button[^>]*aria-label="Publishing…"[^>]*>/)?.[0];
+    const none = () => undefined;
+    const props: PublishBarProps = { locale: "en", status: "saved", waiting: true, neverPublished: false, savedSection: null, publishing: true, slow: false,
+      publishState: "publishing", issue: null, notice: "", conflict: false, liveUrl: null, onPublish: none, onOpen: none, onKeepMine: none, onTakeLatest: none, onDismiss: none };
+    const html = renderToStaticMarkup(<PagePublishBar {...props} />);
+    const button = html.match(/<button[^>]*data-help="pages.publish"[^>]*>/)?.[0];
     expect(button).toContain('disabled=""');
     expect(button).toContain('aria-busy="true"');
-    expect(html).not.toContain("Publish whole page");
+    expect(html).toContain("Publishing…");
   });
 
   it("shows it inside the setup wizard's publish sheet too, with Cancel off", () => {
@@ -75,7 +78,7 @@ describe("while publishing", () => {
       expect(sheet.actions.every((action) => action.disabled)).toBe(true);
       expect(renderToStaticMarkup(<ConfirmBody {...sheet} />)).toContain("animate-spin");
     }
-    expect(publishSheet(copyFor("ar"), { reds: 0, url: "x", busy: true }, on).slowText).toBe("لسه بننشر. سيب الشاشة دي مفتوحة.");
+    expect(publishSheet(copyFor("ar"), { reds: 0, url: "x", busy: true }, on).slowText).toBe("لا يزال النشر جاريًا. اترك هذه الشاشة مفتوحة.");
   });
 });
 
@@ -83,7 +86,7 @@ describe("when the products publish ends", () => {
   it("says customers see it now, with a link to the live page", async () => {
     const outcome = await answered({ guestPage: "live", publicUrl: "https://nextap.example/b/cafe" });
     expect(status(outcome)).toContain("Published. Your customers see it now.");
-    expect(status(outcome, "ar")).toContain("اتنشر. العملاء شايفينه دلوقتي.");
+    expect(status(outcome, "ar")).toContain("تم النشر. يراه عملاؤك الآن.");
     expect(status(outcome)).toMatch(/href="https:\/\/nextap\.example\/b\/cafe" target="_blank"[^>]*>Open the live page/);
     expect(status(outcome)).not.toContain("not included");
   });
@@ -91,7 +94,7 @@ describe("when the products publish ends", () => {
   it("says when changes on the screen were left out", async () => {
     const outcome = await answered({ guestPage: "live", publicUrl: null });
     expect(status(outcome, "en", { newerChanges: true })).toContain("Your newest changes are not included. Save them, then publish again.");
-    expect(status(outcome, "ar", { newerChanges: true })).toContain("آخر تعديلاتك مش داخلة.");
+    expect(status(outcome, "ar", { newerChanges: true })).toContain("آخر تعديلاتك غير مضمَّنة.");
     expect(status(outcome)).not.toContain("href=");
   });
 
@@ -113,7 +116,7 @@ describe("when the products publish ends", () => {
   it("says it was not published when the Worker refuses, with the reason", async () => {
     const outcome = await refused(new ApiRequestError({ code: "catalog_artifact_write_failed", message: "Something went wrong. Try again." }, 502));
     expect(status(outcome)).toContain("Not published. Something went wrong. Try again. Customers see no change, and your saved products are safe.");
-    expect(status(outcome, "ar")).toContain("متنشرش.");
+    expect(status(outcome, "ar")).toContain("لم يتم النشر.");
     expect((await refused(new OwnerConflictError("revision_conflict"))).kind).toBe("failed");
   });
 
@@ -121,10 +124,12 @@ describe("when the products publish ends", () => {
     const outcome = await refused(new Error("Couldn't reach NexTap."));
     expect(outcome.kind).toBe("unconfirmed");
     const html = status(outcome);
-    expect(html).toContain("may have worked. Check your page, or publish again.");
+    expect(html).toContain("Couldn&#x27;t reach NexTap. Check your internet connection. It may have been published");
     expect(html).not.toContain("Not published");
     expect(html).toContain('href="/owner/businesses/b1/pages/p1/share"');
-    expect(status(outcome, "ar")).toContain("معرفناش نتأكد إنه اتنشر");
+    expect(status(outcome, "ar")).toContain("تعذّر الوصول إلى NexTap");
+    // A server failure with no named answer is not a lost connection.
+    expect(status(await refused(new ApiRequestError({ code: "internal_error", message: "x" }, 500)))).toContain("may have worked. Check your page, or publish again.");
   });
 
   it("counts an answer the Worker did not name as unconfirmed, and a refusal as not", () => {

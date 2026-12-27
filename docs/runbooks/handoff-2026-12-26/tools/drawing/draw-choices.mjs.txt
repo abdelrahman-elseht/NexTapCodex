@@ -1,0 +1,62 @@
+// The two open choices for new café setup. Run: node draw-choices.mjs <out folder>
+import { group, icon, render, shot } from "./parts.mjs";
+import { S, extraCss, frame, parts, words } from "./draw-setup.mjs";
+
+const C = {
+  en: {
+    t1: "Choice 1: when does the page go live?", t2: "Choice 2: where do the small settings go?",
+    o1: "1. Live after the page part (I recommend this)", w1: "The page and its QR code work in minutes. The menu is added after.",
+    o2: "2. One run, publish at the end", w2: "Nothing is live until the menu and orders are done.",
+    q1: "1. A short list on Home, after setup (I recommend this)", e1: "Setup stays short. Each line already has a value and opens when pressed.",
+    q2: "2. One more screen inside setup", e2: "Everything is seen before going live, but setup gets longer.",
+    c1: "After screen 7", c2: "If they stop there: Home", c3: "After screen 6: straight on", c4: "Only at the end", c5: "Home, after going live", c6: "Press a line: the page's own screen", c7: "Before publishing", c8: "Then publish",
+    home: "Home", nav: ["Home", "Orders", "Products", "Your page", "More"], liveNow: "Your page is live", qr: "QR code and link", finish: "Finish setting up", finishSub: "Add your menu. You continue where you stopped.", cont: "Continue",
+    orders: "0 orders", today: "Today",
+    listT: "Finish your page", listS: "3 of 9 looked at",
+    rows: [["Questions and answers", "None yet"], ["Announcement", "Off"], ["Words at the bottom", "NexTap's words"], ["Empty cart words", "“Your cart is empty”"], ["Save contact button", "On"], ["Loyalty stamps", "Off"], ["Time between two stamps", "30 minutes"], ["Extra time on orders", "None"], ["How to use each page", "Short lessons"]],
+    rest: "Anything else?", restS: "These are set for you. Change one only if you want.",
+    qa: "Questions and answers", q: "Do you have oat milk?", a: "Yes, all day.", addQ: "Add a question", doneB: "Done",
+    endT: "Everything is ready", endS: "Publish your page and menu together.", parts3: [["Your page", "Name, hours, style, contact"], ["Menu", "31 items, 1 offer"], ["Orders", "Delivery, at the table, pickup"]], pub: "Publish everything",
+  },
+  ar: {
+    t1: "الاختيار 1: متى تظهر الصفحة على الإنترنت؟", t2: "الاختيار 2: أين توضع الإعدادات الصغيرة؟",
+    o1: "1. النشر بعد جزء الصفحة (أنصح به)", w1: "الصفحة ورمز QR يعملان خلال دقائق، ثم يُضاف المنيو.",
+    o2: "2. خطوات متصلة والنشر في النهاية", w2: "لا شيء على الإنترنت حتى ينتهي المنيو والطلبات.",
+    q1: "1. قائمة قصيرة في الرئيسية بعد الإعداد (أنصح به)", e1: "الإعداد يبقى قصيرًا، وكل سطر له قيمة جاهزة ويُفتح بالضغط.",
+    q2: "2. شاشة إضافية داخل الإعداد", e2: "ترى كل شيء قبل النشر، لكن الإعداد يطول.",
+    c1: "بعد الشاشة 7", c2: "إذا توقف هنا: الرئيسية", c3: "بعد الشاشة 6 يكمل مباشرة", c4: "في النهاية فقط", c5: "الرئيسية بعد النشر", c6: "الضغط على سطر يفتح شاشته", c7: "قبل النشر", c8: "ثم النشر",
+    home: "الرئيسية", nav: ["الرئيسية", "الطلبات", "المنتجات", "صفحتك", "المزيد"], liveNow: "صفحتك على الإنترنت", qr: "رمز QR والرابط", finish: "أكمل الإعداد", finishSub: "أضف المنيو، وتكمل من حيث توقفت.", cont: "متابعة",
+    orders: "لا طلبات", today: "اليوم",
+    listT: "أكمل صفحتك", listS: "3 من 9",
+    rows: [["الأسئلة والأجوبة", "لا يوجد بعد"], ["الإعلان", "متوقف"], ["الكلام أسفل الصفحة", "كلام NexTap"], ["كلام السلة الفارغة", "«سلتك فارغة»"], ["زر حفظ جهة الاتصال", "مفعّل"], ["أختام الولاء", "متوقفة"], ["الوقت بين ختمين", "30 دقيقة"], ["وقت إضافي على الطلبات", "بدون"], ["كيف تستخدم كل صفحة", "دروس قصيرة"]],
+    rest: "هل تريد شيئًا آخر؟", restS: "ضبطناها لك. غيّر ما تريد فقط.",
+    qa: "الأسئلة والأجوبة", q: "هل يوجد لبن شوفان؟", a: "نعم، طوال اليوم.", addQ: "إضافة سؤال", doneB: "تم",
+    endT: "كل شيء جاهز", endS: "انشر الصفحة والمنيو معًا.", parts3: [["صفحتك", "الاسم والمواعيد والشكل والتواصل"], ["المنيو", "31 صنفًا وعرض واحد"], ["الطلبات", "توصيل وفي المكان واستلام"]], pub: "نشر الكل",
+  },
+};
+
+const { row, chev, hero } = parts;
+function home(l, body) {
+  const c = C[l], t = words[l];
+  return `<div class="phone" dir="${l === "ar" ? "rtl" : "ltr"}"><div class="status"><span>9:41</span><span>▮▮▮ 82%</span></div>
+  <div class="top"><span><bdi>${t.cafe}</bdi></span><span class="lang">${t.lang}</span></div><div class="body">${body}</div>
+  <div class="nav">${["house", "receipt-text", "package", "file", "ellipsis"].map((n, i) => `<span class="${i === 0 ? "on" : ""}">${icon(n, 21)}${c.nav[i]}</span>`).join("")}</div></div>`;
+}
+const liveHead = (l) => `<div style="display:flex;gap:10px;align-items:center;margin-bottom:14px"><i style="width:14px;height:14px;border-radius:50%;background:#1d7a3f"></i><b style="font-size:21px">${C[l].liveNow}</b></div>`;
+const homeResume = (l) => { const c = C[l]; return home(l, `${liveHead(l)}
+  <div style="border:2px solid #171717;border-radius:16px;padding:14px"><b style="font-size:18px">${c.finish}</b><div style="font-size:14px;color:#666;margin:4px 0 12px">${c.finishSub}</div><div class="btn main">${c.cont}</div></div>
+  <div style="margin-top:12px">${row(c.qr, `<bdi dir="ltr">${words[l].addr2}</bdi>`, chev)}${row(c.orders, c.today, chev)}</div>`); };
+const list = (l, n) => C[l].rows.slice(0, n).map(([a, b]) => `<div class="line" style="min-height:52px;padding:4px 0"><div><b style="font-size:15px">${a}</b><small style="font-size:13px">${b}</small></div>${chev}</div>`).join("");
+const homeList = (l) => home(l, `${liveHead(l)}<div style="display:flex;justify-content:space-between;align-items:baseline"><b style="font-size:18px">${C[l].listT}</b><small style="color:#666">${C[l].listS}</small></div>${list(l, 9)}`);
+const qaScreen = (l) => { const c = C[l]; return frame(l, { main: c.doneB, body: `<div class="h">${c.qa}</div>
+  <div style="background:#f4f4f4;border-radius:16px;padding:14px;margin-bottom:10px"><div style="display:flex;justify-content:space-between;gap:8px"><b>${c.q}</b>${icon("pencil", 17)}</div><div style="color:#555;margin-top:6px;font-size:15px">${c.a}</div></div>
+  <div class="btn">${icon("plus", 18)}${c.addQ}</div>` }); };
+const restScreen = (l) => frame(l, { main: words[l].continue, body: `<div class="h">${C[l].rest}</div><div class="s">${C[l].restS}</div>${list(l, 8)}` });
+const endScreen = (l) => { const c = C[l]; return frame(l, { main: c.pub, quiet: words[l].later, body: `<div class="h">${c.endT}</div><div class="s">${c.endS}</div>${hero(words[l], 190)}
+  <div style="margin-top:8px">${c.parts3.map(([a, b]) => row(a, b, icon("check", 20))).join("")}</div>` }); };
+
+const pages = ["en", "ar"].flatMap((l) => { const c = C[l]; return [
+  [`choice-1-live-${l}`, c.t1, `${extraCss}<div class="wrap2" style="gap:36px">${group(c.o1, c.w1, [shot(c.c1, S.live(l)), shot(c.c2, homeResume(l))])}${group(c.o2, c.w2, [shot(c.c3, S.menu(l)), shot(c.c4, endScreen(l))])}</div>`],
+  [`choice-2-settings-${l}`, c.t2, `${extraCss}<div class="wrap2" style="gap:36px">${group(c.q1, c.e1, [shot(c.c5, homeList(l)), shot(c.c6, qaScreen(l))])}${group(c.q2, c.e2, [shot(c.c7, restScreen(l)), shot(c.c8, S.ready(l))])}</div>`],
+]; });
+await render(pages, process.argv[2]);

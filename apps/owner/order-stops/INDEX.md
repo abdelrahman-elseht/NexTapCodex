@@ -8,3 +8,5 @@ Parent: [owner application](../INDEX.md). The "Orders now" card: stop one order 
 - `sources.ts`: the owner's request and the cashier phone's.
 
 Rules: below tier 3 the card shows only while a type is still stopped, with no "Stop orders". A live page that does not follow order times yet gets no stop, only the note to publish it once.
+
+`order-stops-card.tsx` with `variant="switches"` is Home's short form: one button per order type.

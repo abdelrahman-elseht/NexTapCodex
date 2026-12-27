@@ -1,6 +1,7 @@
 /** Plain wording for values the staff service returns as codes (audit actions, plan tiers, statuses). Display only. */
 import type { StaffLocale } from "./staff-labels";
 import type { StaffOverview } from "./staff-api";
+import { arCount, enCount } from "@/apps/shared/plural";
 
 type Pair = readonly [en: string, ar: string];
 const pick = (pair: Pair | undefined, locale: StaffLocale) => pair ? pair[locale === "ar" ? 1 : 0] : undefined;
@@ -51,10 +52,53 @@ const ACTIONS: Record<string, Pair> = {
   "schedule.publish": ["Schedule published", "نشر جدول"],
   "wifi_lead.search": ["Wi-Fi leads viewed", "عرض العملاء المحتملين"],
   "wifi_lead.export": ["Wi-Fi leads downloaded", "تنزيل العملاء المحتملين"],
+  "page.archive": ["Page archived", "أرشفة صفحة"],
+  "page.restore": ["Page restored", "استعادة صفحة"],
+  "page.slug.approved": ["Page address approved", "الموافقة على رابط الصفحة"],
+  "page.slug.rejected": ["Page address refused", "رفض رابط الصفحة"],
+  "page.order_stops.stop": ["Ordering stopped", "إيقاف الطلبات"],
+  "page.order_stops.resume": ["Ordering resumed", "استئناف الطلبات"],
+  assigned: ["Card assigned", "ربط بطاقة"], reassigned: ["Card moved to another page", "نقل بطاقة إلى صفحة أخرى"],
+  activated: ["Card turned on", "تفعيل بطاقة"], deactivated: ["Card turned off", "إيقاف بطاقة"],
+  disabled: ["Card disabled", "تعطيل بطاقة"], retired: ["Card retired", "استبعاد بطاقة"],
+  "catalog.product.create": ["Product added", "إضافة منتج"],
+  "catalog.product.update": ["Product edited", "تعديل منتج"],
+  "catalog.product.sold_out": ["Product availability changed", "تغيير توفر منتج"],
+  "catalog.product.undo": ["Product change undone", "التراجع عن تعديل منتج"],
+  "business.palette.owner_choose": ["Owner chose the colours", "اختار المالك الألوان"],
+  "business.site_template.owner_choose": ["Owner chose the page design", "اختار المالك تصميم الصفحة"],
+  "business.qr_style.update": ["QR style changed", "تغيير شكل رمز QR"],
+  loyalty_program_changed: ["Loyalty card changed", "تغيير بطاقة الولاء"],
+  loyalty_stamp_count_corrected: ["Stamp count corrected", "تصحيح عدد الأختام"],
+  "telegram.link": ["Telegram linked", "ربط تيليجرام"],
+  "telegram.unlink": ["Telegram unlinked", "فصل تيليجرام"],
+  "telegram.refused": ["Telegram request refused", "رفض طلب من تيليجرام"],
+  "manufacturing.batch.create": ["Card batch created", "إنشاء دفعة بطاقات"],
+  "owner.issue": ["Owner invitation sent", "إرسال دعوة المالك"],
+  "owner.resend": ["Owner invitation resent", "إعادة إرسال دعوة المالك"],
+  "owner.revoke": ["Owner invitation cancelled", "إلغاء دعوة المالك"],
+  "owner.membership-revoke": ["Owner access removed", "سحب صلاحية المالك"],
+  "owner.recovery": ["Owner account recovery started", "بدء استعادة حساب المالك"],
+  "owner.collaborator-invite": ["Team member invited", "دعوة عضو للفريق"],
+  "owner.collaborator-grants": ["Team member access changed", "تغيير صلاحيات عضو الفريق"],
+  "owner.collaborator-issue": ["Team invitation sent", "إرسال دعوة لعضو"],
+  "owner.collaborator-resend": ["Team invitation resent", "إعادة إرسال دعوة عضو"],
+  "owner.collaborator-revoke": ["Team member removed", "إزالة عضو من الفريق"],
 };
 /** Arabic never falls back to English words: an unknown code reads as a general "activity". */
 const fallback = (code: string, locale: StaffLocale, arabic: string) => locale === "ar" ? arabic : humanizeCode(code);
-export const auditActionLabel = (operation: string, locale: StaffLocale) => pick(ACTIONS[operation], locale) ?? fallback(operation, locale, "نشاط آخر");
+/** Invitation operations carry the business id after the name ("owner.issue.<id>"); the name alone has the words. */
+export const auditActionLabel = (operation: string, locale: StaffLocale, entityType = "") => {
+  const name = /^owner\.(?:issue|resend|revoke|membership-revoke|recovery|collaborator-[a-z]+)(?=\.)/.exec(operation)?.[0] ?? operation;
+  const known = pick(ACTIONS[name], locale);
+  if (known) return known;
+  // Some writes are recorded under their request's id instead of a name: say what was changed, never the id.
+  if (!ID_IN_NAME.test(name)) return fallback(name, locale, "نشاط آخر");
+  const thing = pick(ENTITIES[entityType], locale);
+  if (locale === "ar") return thing ? `تغيير: ${thing}` : "تغيير";
+  return thing ? `${thing} changed` : "Change";
+};
+const ID_IN_NAME = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i;
 
 const ENTITIES: Record<string, Pair> = {
   business: ["Business", "النشاط"], branch: ["Branch", "الفرع"], page: ["Page", "الصفحة"], draft: ["Page draft", "مسودة الصفحة"],
@@ -65,6 +109,8 @@ const ENTITIES: Record<string, Pair> = {
   slug_change_request: ["Page address request", "طلب رابط الصفحة"], staff_identity: ["Staff member", "عضو الفريق"], wifi_form: ["Wi-Fi form", "نموذج الواي فاي"],
   wifi_leads: ["Wi-Fi leads", "العملاء المحتملون"], wifi_lead_access: ["Wi-Fi leads", "العملاء المحتملون"], owner_invitation: ["Owner invitation", "دعوة المالك"],
   owner_membership: ["Owner access", "صلاحية المالك"], owner_recovery: ["Owner account recovery", "استعادة حساب المالك"],
+  catalog_product: ["Product", "المنتج"], catalog_change: ["Product change", "تعديل منتج"], telegram_bot: ["Telegram", "تيليجرام"],
+  loyalty_program: ["Loyalty card", "بطاقة الولاء"], loyalty_card: ["Customer's loyalty card", "بطاقة ولاء العميل"],
 };
 export const auditEntityLabel = (entityType: string, locale: StaffLocale) => pick(ENTITIES[entityType], locale) ?? fallback(entityType, locale, "عنصر");
 
@@ -90,16 +136,18 @@ export function planTierLabel(value: string | number | null | undefined, locale:
 const BUSINESS_STATUS: Record<string, Pair> = { active: ["Active", "نشط"], inactive: ["Inactive", "غير نشط"], archived: ["Archived", "مؤرشف"], deleted: ["Deleted", "محذوف"] };
 export const businessStatusLabel = (status: string, locale: StaffLocale) => pick(BUSINESS_STATUS[status], locale) ?? humanizeCode(status);
 
-const PAGE_AVAILABILITY: Record<string, Pair> = { available: ["Visible", "ظاهرة"], unavailable: ["Hidden", "مخفية"], takedown: ["Taken down", "موقوفة"] };
+const PAGE_AVAILABILITY: Record<string, Pair> = { available: ["Visible", "ظاهرة"], unavailable: ["Hidden", "مخفية"], takedown: ["Turned off", "متوقفة"] };
 export const pageAvailabilityLabel = (state: string, locale: StaffLocale) => pick(PAGE_AVAILABILITY[state], locale) ?? humanizeCode(state);
 
 const CARD_STATE: Record<string, Pair> = { inactive: ["Not in use", "غير مستخدمة"], active: ["Active", "نشطة"], disabled: ["Deactivated", "معطّلة"], retired: ["Retired", "مسحوبة"] };
 /** A card's state as a word, for the card list, its filter and the batch counts. */
 export const cardStateLabel = (state: string, locale: StaffLocale) => pick(CARD_STATE[state], locale) ?? fallback(state, locale, "حالة أخرى");
 
+export const cardsCountLabel = (count: number, locale: StaffLocale) => locale === "ar" ? arCount(count, ["بطاقة واحدة", "بطاقتان", "بطاقات", "بطاقة"]) : enCount(count, "card");
+
 /** The message after a card batch is made: "B-12 created with 25 cards." */
 export function batchCreatedLabel(batchCode: string, quantity: number, locale: StaffLocale): string {
-  return locale === "ar" ? `تم إنشاء الدفعة ${batchCode} وفيها ${quantity} بطاقة.` : `${batchCode} created with ${quantity} cards.`;
+  return locale === "ar" ? `تم إنشاء الدفعة ${batchCode} وفيها ${cardsCountLabel(quantity, "ar")}.` : `${batchCode} created with ${cardsCountLabel(quantity, "en")}.`;
 }
 
 const PAGE_KIND: Record<string, Pair> = { main: ["Main page", "الصفحة الرئيسية"], branch: ["Branch", "فرع"] };
@@ -124,7 +172,7 @@ export function overviewFacts(data: Pick<StaffOverview, "business" | "pages">, l
 
 /** A recent-activity row as words: what happened, then on what and how it ended. Ids stay out (they are in the row's tooltip). */
 export function activityLine(item: { operation: string; entityType: string; outcome: string }, locale: StaffLocale) {
-  return { action: auditActionLabel(item.operation, locale), detail: `${auditEntityLabel(item.entityType, locale)} · ${auditOutcomeLabel(item.outcome, locale)}` };
+  return { action: auditActionLabel(item.operation, locale, item.entityType), detail: `${auditEntityLabel(item.entityType, locale)} · ${auditOutcomeLabel(item.outcome, locale)}` };
 }
 
 /** Shown on a page whose draft is ahead of the published page (the owner saved edits and has not published them). */
@@ -147,17 +195,17 @@ export function photoChoiceLabel(asset: { pageTitle: string; width: number | nul
   return `${asset.pageTitle} · ${size} · ${formatDate(asset.createdAt, locale)}`;
 }
 
-/** The Profile factory page record as labelled facts. Codes (slug, template) stay as they are; states and the language read as words. */
+/** The Profile factory page record as labelled facts. The address stays as it is; the template, states and language read as words. */
 export function pageFacts(record: { title: string; slug: string; templateId: string; language: string; draftRevision: number; publicationVersion: number | null; availabilityState: string; catalogEnabled: boolean }, locale: StaffLocale): Array<[string, string]> {
   const ar = locale === "ar";
   const language = record.language === "ar" ? (ar ? "العربية" : "Arabic") : record.language === "en" ? (ar ? "الإنجليزية" : "English") : record.language;
   return [
     [ar ? "الاسم" : "Name", record.title],
-    [ar ? "الرابط" : "Slug", record.slug],
-    [ar ? "القالب" : "Template", record.templateId],
+    [ar ? "الرابط" : "Page address", record.slug],
+    [ar ? "القالب" : "Template", record.templateId === "profile-default" ? (ar ? "الملف الافتراضي" : "Default profile") : record.templateId],
     [ar ? "اللغة" : "Language", language],
-    [ar ? "إصدار المسودة" : "Draft revision", String(record.draftRevision)],
-    [ar ? "إصدار النشر" : "Publication version", record.publicationVersion == null ? "—" : String(record.publicationVersion)],
+    [ar ? "إصدار المسودة" : "Draft version", String(record.draftRevision)],
+    [ar ? "الإصدار المنشور" : "Published version", record.publicationVersion == null ? "—" : String(record.publicationVersion)],
     [ar ? "الإتاحة" : "Availability", pageAvailabilityLabel(record.availabilityState, locale)],
     [ar ? "الكتالوج" : "Catalog", record.catalogEnabled ? (ar ? "مفعّل" : "Enabled") : (ar ? "غير مفعّل" : "Disabled")],
   ];
@@ -165,3 +213,7 @@ export function pageFacts(record: { title: string; slug: string; templateId: str
 
 /** Said after a palette or brand colour save: guests see the new colours only once the owner publishes again. */
 export const republishNote = (locale: StaffLocale) => locale === "ar" ? "يرى الزوار التغيير بعد النشر التالي من صاحب النشاط." : "Guests see the change after the owner's next publish.";
+
+const LEAD_FIELDS: Record<string, Pair> = { name: ["Name", "الاسم"], phone: ["Phone", "الهاتف"], email: ["Email", "البريد الإلكتروني"] };
+/** A Wi-Fi sign-up field as a word; a café's own field keeps its key, without the code punctuation. */
+export const leadFieldLabel = (key: string, locale: StaffLocale) => pick(LEAD_FIELDS[key.toLowerCase()], locale) ?? humanizeCode(key);

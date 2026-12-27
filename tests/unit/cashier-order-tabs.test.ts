@@ -1,0 +1,97 @@
+// Which tab each order is in on the cashier's Orders page (apps/owner/screens/counter/orders/tabs.ts): one tab at most, from
+// the ring's lists, the phone's order history, what this screen did, the held answers and an order opened from its link.
+import { describe, expect, it } from "vitest";
+import { buildTabs, collect, keyOf, overdue, RECEIVED_MS, type Known } from "../../apps/owner/screens/counter/orders/tabs";
+import type { PagerOrder } from "../../apps/owner/screens/pager-order";
+import type { CounterOrder } from "../../apps/owner/counter-ring/store";
+import type { KeptOrder } from "../../apps/owner/order-history/store";
+
+const NOW = 1_800_000_000_000;
+const HOUR = 3_600_000;
+const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
+const order = (n: number, more: Partial<PagerOrder> = {}): PagerOrder => ({ id: id(n), table: String(n), name: `N${n}`, items: [{ n: "Latte", q: 1 }], note: "", truncated: 0, receivedAt: NOW - (100 - n) * 1000, ...more });
+const link = (value: PagerOrder) => `/owner/businesses/b/pages/p/pager-devices#order=${Buffer.from(JSON.stringify(value), "utf8").toString("base64url")}`;
+const rang = (value: PagerOrder, more: Partial<CounterOrder> = {}): CounterOrder => ({ tag: `pager-${value.table}-1-${value.id}`, title: `Table ${value.table}`, body: "", url: link(value), test: false, at: value.receivedAt, ...more });
+const kept = (value: PagerOrder, more: Partial<KeptOrder> = {}) => ({ ...value, k: value.id!, b: "b", p: "p", ...more }) as unknown as KeptOrder;
+const known = (more: Partial<Known>): Known => ({ ring: [], handled: [], history: [], records: [], held: [], linked: null, ...more });
+const tabs = (more: Partial<Known>, now = NOW) => {
+  const built = buildTabs(collect(known(more)), now);
+  return { new: built.new.map((entry) => entry.key), making: built.making.map((entry) => entry.key), ready: built.ready.map((entry) => entry.key) };
+};
+
+describe("tab placement", () => {
+  it("puts each order in one tab, whichever sources know it", () => {
+    const waiting = order(1), made = order(2), ready = order(3), ignored = order(4), closed = order(5);
+    expect(tabs({
+      ring: [rang(waiting)], handled: [rang(made), rang(ready)],
+      history: [kept(waiting), kept(made, { state: "done", doneAt: NOW - 1000 }), kept(ready, { state: "done", doneAt: NOW - 2000, readyAt: NOW - 500 }),
+        kept(ignored, { state: "ignored" }), kept(closed, { state: "done", closedAt: NOW })],
+    })).toEqual({ new: [id(1)], making: [id(2)], ready: [id(3)] });
+  });
+
+  it("lists New oldest first, keeps quiet orders and those past the ring's lists, and drops what is past its time", () => {
+    // order history has every push: more than the ring's fifty, and the quiet ones that never message the app
+    const many = Array.from({ length: 60 }, (_, n) => kept(order(n + 1)));
+    expect(tabs({ history: [...many].reverse() }).new).toEqual(many.map((row) => row.id));
+    expect(tabs({ history: [kept(order(1, { receivedAt: NOW - 13 * HOUR }))] }).new).toEqual([]);
+    // one still on the ring's list stays however old it is
+    const old = order(2, { receivedAt: NOW - 13 * HOUR });
+    expect(tabs({ ring: [rang(old)] }).new).toEqual([id(2)]);
+    expect(tabs({ history: [kept(order(3), { state: "done", doneAt: NOW - 3 * HOUR })] }).making).toEqual([]);
+  });
+
+  it("keeps a test ring and an order with no id in New", () => {
+    const test: CounterOrder = { tag: "pager-test-1", title: "Test", body: "Test ring", url: null, test: true, at: NOW };
+    expect(tabs({ ring: [test] }).new).toEqual(["pager-test-1"]);
+  });
+
+  it("follows the customer's cancel: the row stays in New until closed", () => {
+    const value = order(1);
+    const cancelled = kept(value, { state: "cancelled", byGuest: true });
+    expect(tabs({ history: [cancelled] })).toEqual({ new: [id(1)], making: [], ready: [] });
+    expect(tabs({ history: [cancelled], records: [{ key: keyOf(value), order: value, marks: { closedAt: NOW } }] }).new).toEqual([]);
+    // staff's cancel after a confirm leaves every list
+    expect(tabs({ history: [kept(value, { state: "cancelled" })] })).toEqual({ new: [], making: [], ready: [] });
+    // a cancel heard by this screen counts before the history's mark catches up
+    expect(tabs({ history: [kept(value, { state: "done", doneAt: NOW })], records: [{ key: keyOf(value), order: value, marks: { state: "cancelled" } }] }).making).toEqual([]);
+  });
+
+  it("follows a held answer: confirmed goes to Making, ignored leaves, and a failed one is back in New with its reason", () => {
+    const value = order(1);
+    const ring = [rang(value)];
+    const held = (action: "done" | "ignore", hold: "held" | "sending" | "failed") => ({ ring, held: [{ id: id(1), action, hold, order: value, ...(hold === "failed" ? { problem: "offline" as const } : {}) }] });
+    expect(tabs(held("done", "held"))).toEqual({ new: [], making: [id(1)], ready: [] });
+    expect(tabs(held("done", "sending")).making).toEqual([id(1)]);
+    expect(tabs(held("ignore", "held"))).toEqual({ new: [], making: [], ready: [] });
+    expect(tabs(held("done", "failed"))).toEqual({ new: [id(1)], making: [], ready: [] });
+    expect(buildTabs(collect(known(held("done", "failed"))), NOW).new[0]).toMatchObject({ hold: "failed", problem: "offline" });
+  });
+
+  it("works with no order history: what this screen did places the order", () => {
+    const value = order(1);
+    const record = (marks: Known["records"][number]["marks"]) => ({ handled: [rang(value, { answeredAt: NOW })], records: [{ key: keyOf(value), order: value, marks }] });
+    expect(tabs(record({ state: "done", doneAt: NOW })).making).toEqual([id(1)]);
+    expect(tabs(record({ state: "done", doneAt: NOW, gotAt: NOW })).ready).toEqual([id(1)]);
+    expect(tabs(record({ state: "done", doneAt: NOW, gotAt: NOW }), NOW + RECEIVED_MS).ready).toEqual([]);
+  });
+
+  it("opens an order from its link in the tab it is in, and shows a closed one again until it is closed after", () => {
+    const value = order(1);
+    const history = [kept(value, { state: "done", doneAt: NOW - 3 * HOUR })];
+    expect(tabs({ history, linked: { order: value, at: NOW } }).making).toEqual([id(1)]);
+    const closedBefore = [kept(value, { state: "done", closedAt: NOW - 1000 })];
+    expect(tabs({ history: closedBefore, linked: { order: value, at: NOW } }).making).toEqual([id(1)]);
+    const closedAfter = [kept(value, { state: "done", closedAt: NOW + 1000 })];
+    expect(tabs({ history: closedAfter, linked: { order: value, at: NOW } }).making).toEqual([]);
+    expect(tabs({ linked: { order: order(2, { cancelled: true }), at: NOW } }).new).toEqual([id(2)]);
+  });
+
+  it("puts the order due first at the top of Making and says how late it is", () => {
+    const slow = order(1, { readyInMinutes: 20 }), quick = order(2, { readyInMinutes: 5 });
+    const history = [kept(slow, { state: "done", doneAt: NOW - 10 * 60_000 }), kept(quick, { state: "done", doneAt: NOW - 60_000 })];
+    const making = buildTabs(collect(known({ history })), NOW).making;
+    expect(making.map((entry) => entry.key)).toEqual([id(2), id(1)]);
+    expect(overdue(making[0]!, NOW)).toBe(-4);
+    expect(overdue(making[1]!, NOW + 14 * 60_000)).toBe(4);
+  });
+});

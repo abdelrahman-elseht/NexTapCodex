@@ -1,7 +1,8 @@
 // Owns "Sold out today": a branch marks an item it has run out of. Stored outside the catalog draft (catalog_sold_out),
 // applied to the catalog wherever the page is built (publication and owner previews) as soldOutUntilUtc on the product.
 // It turns itself off at 04:00 branch time on the next business day: the guest page compares soldOutUntilUtc with the
-// clock, so no job has to clear it. Excludes the republish that makes a change live (route) and page rendering.
+// clock, so no job has to clear it. Also lists the live page's items for the cashier phone. Excludes the republish that
+// makes a change live (route) and page rendering.
 import type { D1Database } from "@cloudflare/workers-types";
 import { DomainError } from "./errors";
 import { getEffectiveCatalogPageId } from "./catalog";
@@ -40,10 +41,15 @@ export function soldOutResetAt(now: Date, timezone: string): string {
   return new Date(zonedTime(date.getUTCFullYear(), date.getUTCMonth() + 1, date.getUTCDate(), BUSINESS_DAY_START_HOUR, zone)).toISOString();
 }
 
-/** Marks or clears one item. Returns when it turns itself off, or null once it is orderable again. */
+/** Marks or clears one item. Returns when it turns itself off, or null once it is orderable again. `liveOnly` (a cashier
+ *  phone): only an item on the cashier's list (liveSoldOutList), so one the owner has hidden is refused like a gone one. */
 export async function setProductSoldOut(db: D1Database, input: {
-  businessId: string; pageId: string; productId: string; soldOut: boolean; now: Date;
+  businessId: string; pageId: string; productId: string; soldOut: boolean; now: Date; liveOnly?: boolean;
 }): Promise<{ soldOutUntilUtc: string | null }> {
+  if (input.liveOnly) {
+    const { products } = await liveSoldOutList(db, input.businessId, input.pageId, input.now);
+    if (!products.some((item) => item.id === input.productId)) throw new DomainError("catalog_product_not_found", 404);
+  }
   const page = await db.prepare("SELECT timezone FROM business_pages WHERE id=? AND business_id=? AND deleted_at IS NULL")
     .bind(input.pageId, input.businessId).first<{ timezone: string | null }>();
   if (!page) throw new DomainError("page_not_found", 404);
@@ -69,6 +75,14 @@ export async function setProductSoldOut(db: D1Database, input: {
   return { soldOutUntilUtc: until };
 }
 
+/** "Sell all again": the listed items (and any that already turned themselves off) in one statement. Only the listed
+ *  ones, so an item a cashier marked after the list was opened stays sold out. */
+export async function clearSoldOut(db: D1Database, input: { businessId: string; pageId: string; productIds: readonly string[]; now: Date }): Promise<void> {
+  await db.prepare(`DELETE FROM catalog_sold_out WHERE page_id=? AND (until_utc<=? OR product_id IN (SELECT value FROM json_each(?)))
+    AND EXISTS (SELECT 1 FROM business_pages WHERE id=catalog_sold_out.page_id AND business_id=? AND deleted_at IS NULL)`)
+    .bind(input.pageId, input.now.toISOString(), JSON.stringify(input.productIds), input.businessId).run();
+}
+
 /** The page's items that are sold out at `now`, with when each turns itself off. */
 export async function loadSoldOut(db: D1Database, pageId: string, now: Date): Promise<Map<string, string>> {
   const rows = await db.prepare("SELECT product_id, until_utc FROM catalog_sold_out WHERE page_id=? AND until_utc>?")
@@ -90,4 +104,27 @@ export function applySoldOut<T extends { products: Array<{ id: string }> }>(cata
 /** Loads and applies in one step, for the places that build a page from a catalog. */
 export async function withSoldOut<T extends { products: Array<{ id: string }> }>(db: D1Database, pageId: string, catalog: T, now = new Date()): Promise<T> {
   return applySoldOut(catalog, await loadSoldOut(db, pageId, now));
+}
+
+type Title = Partial<Record<"en" | "ar", string>>;
+export type SoldOutList = { published: boolean; categories: Array<{ id: string; title: Title }>;
+  products: Array<{ id: string; title: Title; categoryIds: string[]; soldOutUntilUtc?: string }> };
+
+/** What a cashier marks: the items customers see now (the live publication's catalog, so no unpublished draft), each with
+ *  whether it is sold out at `now`. `published` is false for a page that is not published. */
+export async function liveSoldOutList(db: D1Database, businessId: string, pageId: string, now: Date): Promise<SoldOutList> {
+  const row = await db.prepare(`SELECT json_extract(pp.snapshot_json,'$.catalog.categories') AS categories,
+      json_extract(pp.snapshot_json,'$.catalog.products') AS products
+    FROM business_pages p JOIN page_publications pp ON pp.id=p.published_publication_id
+    WHERE p.id=? AND p.business_id=? AND p.deleted_at IS NULL`)
+    .bind(pageId, businessId).first<{ categories: string | null; products: string | null }>();
+  if (!row) return { published: false, categories: [], products: [] };
+  const categories = JSON.parse(row.categories ?? "[]") as SoldOutList["categories"];
+  const products = JSON.parse(row.products ?? "[]") as Array<SoldOutList["products"][number] & { visible?: boolean }>;
+  const soldOut = await loadSoldOut(db, pageId, now);
+  return { published: true, categories: categories.map(({ id, title }) => ({ id, title })),
+    products: products.filter((product) => product.visible !== false).map(({ id, title, categoryIds }) => {
+      const until = soldOut.get(id);
+      return { id, title, categoryIds: categoryIds ?? [], ...(until ? { soldOutUntilUtc: until } : {}) };
+    }) };
 }

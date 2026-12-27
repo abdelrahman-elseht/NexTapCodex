@@ -5,23 +5,27 @@ import type { AppVariables, Env } from "../env";
 import { configureBranchCatalog } from "../domain/branch-catalogs";
 import { mediaContentTypes } from "../domain/publication-media";
 import { publishCatalogArtifact, rollbackCatalogArtifact } from "../domain/catalog-publication";
-import { getCatalog, getDraftCatalogPreview, saveCatalog, saveCatalogCustomField, saveCatalogOptionGroup, type CatalogProductInput } from "../domain/catalog";
+import { getCatalog, getDraftCatalogPreview, productImageIds, saveCatalog, saveCatalogCustomField, saveCatalogOptionGroup, type CatalogProductInput } from "../domain/catalog";
 import { getBusinessEntitlements } from "../domain/entitlements";
 import { CATALOG_PRODUCT_LIMIT } from "../domain/catalog-limits";
 import { assertCatalogProductCount } from "../domain/catalog-validation";
 import { applyOfferEffectsToCatalog, loadLiveOfferEffects } from "../domain/schedule-effects";
-import { loadSoldOut, applySoldOut, setProductSoldOut, withSoldOut } from "../domain/catalog-sold-out";
+import { loadSoldOut, applySoldOut, withSoldOut } from "../domain/catalog-sold-out";
 import { republishLivePage } from "../domain/schedule-republish";
 import { publicPageUrl } from "../domain/public-page-url";
+import { canonicalProfileUrl } from "../domain/qr-share";
 import { assertSlugRequestable, normalizeSlug } from "../domain/pages";
 import { DomainError } from "../domain/errors";
 import { addCatalogItem, editCatalogItem, type CatalogItemChange } from "../domain/catalog-item-edit";
 import { missingLanguageCount } from "../domain/localized-text";
-import { authorizeOwnerPreview, authorizeOwnerRoute, identifier, input, mediaAssetId, revision, type OwnerContext } from "./owner-route-helpers";
+import soldOutRoutes from "./owner-sold-out";
+import { authorizeOwnerPreview, authorizeOwnerRoute, identifier, input, mediaAssetId, requireCatalogEntitlement, revision } from "./owner-route-helpers";
 
 type App = { Bindings: Env; Variables: AppVariables };
 const owner = "/owner/businesses/:businessId/pages/:pageId";
 const router = new Hono<App>();
+// "Sold out today", for the owner app and for a cashier phone (routes/owner-sold-out.ts).
+router.route("/", soldOutRoutes);
 
 /** Each product and category carries the stored type of its photo; the editor needs it to show the photo before the photo library list loads. */
 async function withImageContentTypes<T extends { imageAssetId?: string | null }>(db: Env["DB"], businessId: string, products: T[]) {
@@ -29,11 +33,6 @@ async function withImageContentTypes<T extends { imageAssetId?: string | null }>
   const types = await mediaContentTypes(db, businessId, ids);
   return products.map((product) => (product.imageAssetId && types.has(product.imageAssetId)
     ? { ...product, imageContentType: types.get(product.imageAssetId) } : product));
-}
-
-async function requireCatalogEntitlement(context: OwnerContext) {
-  const entitlements = await getBusinessEntitlements(context.env.DB, context.req.param("businessId") ?? "");
-  if (entitlements.catalog) return entitlements; else throw new DomainError("catalog_not_entitled", 403);
 }
 
 router.post(owner + "/slug-change-requests", async (context) => {
@@ -63,10 +62,14 @@ router.get(owner + "/slug-change-requests", async (context) => {
   const denied = await authorizeOwnerRoute(context, "page:read");
   if (denied) return denied;
   const rows = await context.env.DB.prepare(`SELECT id,page_id AS pageId,requester_id AS requesterId,proposed_slug AS proposedSlug,
-    reason,status,decision_reason AS decisionReason,created_at AS createdAt,decided_at AS decidedAt
+    reason,status,decision_reason AS decisionReason,created_at AS createdAt,decided_at AS decidedAt,
+    (SELECT slug FROM business_pages WHERE id=slug_change_requests.page_id) AS currentSlug,
+    (SELECT timezone FROM business_pages WHERE id=slug_change_requests.page_id) AS timeZone
     FROM slug_change_requests WHERE business_id=? AND page_id=? ORDER BY created_at DESC`)
-    .bind(context.req.param("businessId"), context.req.param("pageId")).all();
-  return context.json({ requests: rows.results ?? [] });
+    .bind(context.req.param("businessId"), context.req.param("pageId")).all<{ proposedSlug: string; status: string; currentSlug: string; timeZone: string | null }>();
+  // The new address, on the approved request whose name the page has now.
+  return context.json({ requests: (rows.results ?? []).map(({ currentSlug, ...row }) => ({ ...row,
+    newUrl: row.status === "approved" && row.proposedSlug === currentSlug ? canonicalProfileUrl(context.env, currentSlug) : null })) });
 });
 
 /** Menu items guests can see, and categories, with no name in each language, for the owner's guest-language choice (none without a menu).
@@ -136,8 +139,11 @@ router.get(owner + "/catalog", async (context) => {
   // soldOutUntilUtc on items sold out today, so the owner's switches show their state; PUT /catalog ignores it.
   const live = applySoldOut(catalog, await loadSoldOut(context.env.DB, context.req.param("pageId") ?? "", new Date()));
   const businessId = context.req.param("businessId") ?? "";
+  // The types of the extra and choice photos too, so the product page can show them without asking for the library.
+  const others = [...new Set(live.products.flatMap((product) => productImageIds(product).filter((id) => id !== product.imageAssetId)))];
   return context.json({ ...live, categories: await withImageContentTypes(context.env.DB, businessId, live.categories),
-    products: await withImageContentTypes(context.env.DB, businessId, live.products) });
+    products: await withImageContentTypes(context.env.DB, businessId, live.products),
+    ...(others.length ? { photoTypes: Object.fromEntries(await mediaContentTypes(context.env.DB, businessId, others)) } : {}) });
 });
 
 /** Draft catalog for the owner page editor's catalog panel; same JSON shape as the published artifact, read-only. */
@@ -224,30 +230,6 @@ router.post(owner + "/catalog/products", async (context) => {
     expectedRevision, actorId: context.get("ownerActor")!.identityId, source: "owner_app", now: new Date() });
   return context.json({ revision: result.catalog.revision, publishedRevision: result.catalog.publishedRevision,
     product: result.catalog.products.find((product) => product.id === result.productId) }, 201);
-});
-
-/** "Sold out today" for one item: live at once (the live page is republished) and off again at 04:00 branch time. It is not
- *  part of the catalog draft, so unpublished menu edits stay unpublished. A failed republish keeps the change; the page
- *  shows it on its next publish, and the answer says so (publishError). */
-router.put(owner + "/catalog/products/:productId/sold-out", async (context) => {
-  const denied = await authorizeOwnerRoute(context, "catalog:products_edit");
-  if (denied) return denied;
-  await requireCatalogEntitlement(context);
-  const pagePublishDenied = await authorizeOwnerRoute(context, "page:publish", "page-publish");
-  if (pagePublishDenied) return pagePublishDenied;
-  const body = await input(context, z.object({ soldOut: z.boolean(), idempotencyKey: identifier }).strict());
-  const businessId = context.req.param("businessId") ?? "";
-  const pageId = context.req.param("pageId") ?? "";
-  const result = await setProductSoldOut(context.env.DB, { businessId, pageId, productId: context.req.param("productId") ?? "",
-    soldOut: body.soldOut, now: new Date() });
-  try {
-    const publication = await republishLivePage(context.env, { businessId, pageId, actorId: context.get("ownerActor")!.identityId,
-      idempotencyKey: body.idempotencyKey }, "sold-out-republish");
-    return context.json({ ...result, live: publication !== null });
-  } catch (error) {
-    if (!(error instanceof DomainError)) throw error;
-    return context.json({ ...result, live: false, publishError: error.code });
-  }
 });
 
 router.put(owner + "/catalog/branch-mode", async (context) => {

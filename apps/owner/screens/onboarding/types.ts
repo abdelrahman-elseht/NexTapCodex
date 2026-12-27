@@ -1,5 +1,6 @@
 // Owns the onboarding wizard's shared types: steps, field keys and statuses, and the Worker's progress and reading shapes.
 // Excludes requests (api.ts) and the pure field rules (fields.ts).
+import type { SetupPart, SetupScreen } from "@/workers/phase1-foundation/src/domain/setup-screens";
 import type { AboutOption } from "./about";
 
 export type Locale = "en" | "ar";
@@ -19,6 +20,9 @@ export const GROUPS = [
 export type GroupId = (typeof GROUPS)[number]["id"];
 /** The steps the top bar counts (welcome, the final preview, publish and done sit outside it). */
 export type StepperStep = (typeof GROUPS)[number]["steps"][number];
+/** The screens inside the `page` step, in order (page-screens.ts). */
+export const PAGE_SCREENS = ["name", "hours", "style"] as const;
+export type PageScreen = (typeof PAGE_SCREENS)[number];
 /** A preview of the page as built so far: the owner looks, then carries on. It has nothing to fill, so it is never skipped. */
 export const CHECKPOINTS = ["home_check", "catalog_check", "final_check"] as const satisfies readonly Step[];
 export const isCheckpoint = (step: Step): boolean => (CHECKPOINTS as readonly Step[]).includes(step);
@@ -34,8 +38,9 @@ export type TextFieldKey = "nameAr" | "nameEn" | "area" | "hours" | "phone" | "w
 /** One upload tile's photo as kept across a reload: its name and status only (the photo stays on the owner's phone). */
 export type ResumePhoto = { name: string; state: "used" | "unusable" | "ready" | "failed"; reason?: "unreadable" | "unrelated" | "nothing" | "logoPicked" | "coverPicked"; rows?: number };
 export type ResumePhotos = { logo?: ResumePhoto; cover?: ResumePhoto; social?: ResumePhoto[]; menu?: ResumePhoto[] };
+export type SetupPosition = { at: SetupScreen; passed: SetupPart[]; later: SetupScreen[] };
 /** What the wizard keeps of its view across a reload (the Worker's `resume`, migration 0054): the style being looked at, the fields found in photos, the hours text the AI read that is not a week, and the photos' names and statuses. */
-export type Resume = { template?: string; found?: TextFieldKey[]; hoursHint?: string; photos?: ResumePhotos };
+export type Resume = { /** The new setup's position (screens/setup/flow.ts). */ setup?: SetupPosition; template?: string; found?: TextFieldKey[]; hoursHint?: string; photos?: ResumePhotos; /** The open screen of the `page` step (left out on its first). */ screen?: PageScreen; /** The `page` step's screens the owner skipped. */ unfinished?: PageScreen[] };
 
 export type Progress = {
   step: Step;

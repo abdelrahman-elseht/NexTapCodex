@@ -57,7 +57,7 @@ export function HelpHome({ docs, all: every, context, locale, base, onBack, head
   const questions = docs.filter((doc) => doc.answer);
   const sure = topics.filter((doc) => certain(doc.need, context));
   const order = SCREEN_ORDER[sure.some((doc) => doc.screen === "catalog") ? "menu" : "page"];
-  const featured = order.filter((screen) => sure.some((doc) => doc.screen === screen)).slice(0, 4);
+  const featured = order.filter((screen) => sure.some((doc) => doc.screen === screen && !doc.aside)).slice(0, 4);
   const screens = order.filter((screen) => topics.some((doc) => doc.screen === screen));
   const jobs = JOB_ORDER.flatMap((id) => sure.filter((doc) => doc.id === id)).slice(0, 6);
   const picked = screens.find((screen) => screen === params.get("screen"));

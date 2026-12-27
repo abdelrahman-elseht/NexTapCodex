@@ -172,7 +172,9 @@ describe("Phase 1 security route boundaries", () => {
     expect(response.status).toBe(200);
     expect(await response.json()).toMatchObject({ businessId: "security-business", pageId: "security-page",
       trackingSource: "nextap-tap-counter", status: "available", countedThrough: "2026-11-04",
-      report: { actions: [{ action: "phone", count: 5 }, { action: "directions", count: 0 }, { action: "catalog", count: 0 }], products: [] } });
+      report: { actions: [{ action: "phone", count: 5 }, { action: "directions", count: 0 }, { action: "catalog", count: 0 }], products: [] },
+      // day by day for the staff screen: only days with taps, inside the range
+      days: [{ day: "2026-11-03", counts: [{ key: "action:phone", count: 2 }] }, { day: "2026-11-04", counts: [{ key: "action:phone", count: 3 }] }] });
   });
 
   it("reports missing public delivery settings: production answers 503, staging stays 200 until its hostname exists", async () => {

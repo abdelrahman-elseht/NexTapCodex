@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { convertV4MiniflareOptions, Miniflare } from "miniflare";
 import app from "../../workers/phase1-foundation/src/index";
 import type { Env } from "../../workers/phase1-foundation/src/env";
+import { ORDER_BODY_MAX_BYTES } from "../../workers/phase1-foundation/src/routes/pager";
 import { orderBook, type OrderBook } from "../../workers/phase1-foundation/src/domain/order-book";
 import type * as PagerPush from "../../workers/phase1-foundation/src/domain/pager-push";
 type PagerPushModule = typeof PagerPush;
@@ -96,6 +97,48 @@ describe("guest pager submission", () => {
   const newPhone = () => ({ cookie: `nx_pager=${crypto.randomUUID()}` });
   const submit = (body: unknown = goodBody) => app.request(submitUrl, { method: "POST", headers: { "content-type": "application/json", "cf-connecting-ip": "192.0.2.10", ...newPhone() }, body: JSON.stringify(body) }, env);
 
+  // Taking a helper's orders away does not know which phone is theirs (a phone is not tied to a person), so the owner
+  // removes it in the same step (apps/owner/screens/team/remove-phones.tsx). This is what that removal must do.
+  it("sends a helper's phone nothing once their order access is taken away and the owner removes it", async () => {
+    const helper = { ...ownerHeaders, "x-local-test-owner": "pager-collab", "x-local-test-owner-email": "pager-collab@example.test" };
+    const grants = "/owner/businesses/pager-business/collaborators/pager-collab-member/grants";
+    let fences: Record<string, string> = ownerHeaders;
+    const save = async (capabilities: string[], membershipRevision: number) => {
+      const state = await env.DB.prepare("SELECT revision FROM owner_business_grant_state WHERE business_id='pager-business'").first<{ revision: number }>();
+      const response = await app.request(grants, { method: "PUT", headers: { ...fences, "x-expected-grant-revision": String(state!.revision), "idempotency-key": crypto.randomUUID() },
+        body: JSON.stringify({ pageId: "pager-branch", expectedMembershipRevision: membershipRevision, capabilities }) }, env);
+      expect(response.status).toBe(200);
+      fences = { ...fences, "x-owner-grant-revision": response.headers.get("x-owner-grant-revision")! };
+    };
+    // A helper's request carries the revisions their membership and grants have now.
+    const asHelper = async () => ({ ...helper,
+      "x-owner-grant-revision": String((await env.DB.prepare("SELECT grant_revision AS r FROM owner_memberships WHERE id='pager-collab-member'").first<{ r: number }>())!.r),
+      "x-owner-page-grant-revision": String((await env.DB.prepare("SELECT MAX(revision) AS r FROM owner_page_grants WHERE membership_id='pager-collab-member'").first<{ r: number }>())!.r) });
+    const connect = async (headers: Record<string, string>, name: string) => app.request(`${ownerBase}/subscriptions`, { method: "POST", headers,
+      body: JSON.stringify({ endpoint: `https://push.example.test/${name}`, keys: { p256dh: receiverPublic, auth: authSecret } }) }, env);
+    const rung = () => fetchMock.mock.calls.map(([url]) => String(url).split("/").pop()).sort();
+
+    expect((await connect(ownerHeaders, "owner-phone")).status).toBe(201);
+    await save(["page:read", "page:edit"], 1);
+    const connected = await connect(await asHelper(), "helper-phone");
+    expect(connected.status).toBe(201);
+    const { id } = await connected.json() as { id: string };
+    expect((await submit()).status).toBe(202);
+    expect(rung()).toEqual(["helper-phone", "owner-phone"]);
+
+    await save([], 2);
+    expect((await app.request(`${ownerBase}/subscriptions/${id}`, { method: "DELETE", headers: fences }, env)).status).toBe(204);
+    fetchMock.mockClear();
+    expect((await submit({ ...goodBody, idempotencyKey: "22222222-2222-4222-8222-222222222222", tableNumber: "A4" })).status).toBe(202);
+    expect(rung()).toEqual(["owner-phone"]);
+    // Nor can the helper connect it again, or open the live connection that hears of orders which rang no phone.
+    expect((await connect(await asHelper(), "helper-phone")).status).toBe(403);
+    const now = await asHelper();
+    // A live connection names its revisions in the address.
+    const live = `${ownerBase}/live?g=${now["x-owner-grant-revision"]}&s=1&a=1&m=1&pg=${now["x-owner-page-grant-revision"]}`;
+    expect((await app.request(live, { headers: { ...helper, upgrade: "websocket", origin: "http://localhost" } }, env)).status).toBe(403);
+  });
+
   it("returns 202 when delivered and when one of several devices fails", async () => {
     await addSubscription("s1");
     expect((await submit()).status).toBe(202);
@@ -147,7 +190,8 @@ describe("guest pager submission", () => {
       : (Reflect.get(target, name) as unknown) }) };
     const response = await submit();
     expect(response.status).toBe(429); expect(response.headers.get("Retry-After")).toBe("60");
-    expect(queries.filter((query) => !/order_book/.test(query))).toEqual(["SELECT page_id AS pageId FROM slug_registry WHERE slug=?"]);
+    // (without the ORDER_BOOK binding the order book is D1, and its tables are made on first use)
+    expect(queries.filter((query) => !/order_book|order_held/.test(query))).toEqual(["SELECT page_id AS pageId FROM slug_registry WHERE slug=?"]);
     expect(queries.some((query) => /FROM order_book WHERE id=/.test(query))).toBe(true);
   });
 
@@ -166,10 +210,45 @@ describe("guest pager submission", () => {
     [{ ...goodBody, customerName: "x".repeat(41) }], [{ ...goodBody, customerName: "Ahmed\nTable 9" }],
   ])("rejects malformed submit bodies", async (body) => { expect((await submit(body)).status).toBe(400); });
 
-  it("rejects bodies larger than 8 KiB", async () => {
-    const response = await app.request(submitUrl, { method: "POST", headers: { "content-type": "application/json" },
-      body: JSON.stringify({ ...goodBody, note: "x".repeat(9000) }) }, env);
-    expect(response.status).toBe(400);
+  // The biggest order the customer page can send (pager-request.js cuts by characters): 40 lines, each an 80 character name
+  // and 8 choices of 60, a full delivery form and a full group. Arabic takes 2 bytes a letter, an emoji 4.
+  const biggestOrder = (letter: string) => {
+    const text = (length: number) => letter.repeat(length);
+    return { idempotencyKey: "55555555-5555-4555-8555-555555555555", mode: "delivery", customerName: text(40), phone: "01012345678",
+      details: "x".repeat(200), building: "x".repeat(100), instructions: "x".repeat(100), note: "x".repeat(100),
+      offers: Array.from({ length: 10 }, (_, index) => `offer-${index}`.padEnd(24, "x")),
+      items: Array.from({ length: 40 }, () => ({ id: "i".repeat(64), name: text(80), quantity: 99, options: Array<string>(8).fill(text(60)) })),
+      members: Array.from({ length: 30 }, () => ({ phone: "01012345678", name: text(40) })) };
+  };
+
+  it.each([["Arabic", "ق"], ["Chinese", "茶"]])("takes the biggest %s order the page allows, and its push still fits", async (_, letter) => {
+    await addSubscription("s1");
+    const order = biggestOrder(letter);
+    expect((await submit(order)).status).toBe(202);
+    const push = await import("../../workers/phase1-foundation/src/domain/pager-push");
+    const { formatPagerPayload } = await vi.importActual<PagerPushModule>("../../workers/phase1-foundation/src/domain/pager-push");
+    const message = vi.mocked(push.sendPager).mock.calls.at(-1)![2];
+    expect(message.items).toHaveLength(40);
+    expect(message.items![39]!.options).toHaveLength(8);
+    expect(formatPagerPayload(message).length).toBeLessThanOrEqual(3993);
+  });
+
+  it("counts a line's name and choices in characters, as the page cuts them, so emoji are not refused", async () => {
+    await addSubscription("s1");
+    const body = (name: number, choice: number) => ({ ...goodBody, items: [{ name: "☕".concat("🍋".repeat(name - 1)), quantity: 1, options: ["🍋".repeat(choice)] }] });
+    expect((await submit(body(80, 60))).status).toBe(202);
+    expect((await submit({ ...body(81, 60), idempotencyKey: "55555555-5555-4555-8555-555555555551" })).status).toBe(400);
+    expect((await submit({ ...body(80, 61), idempotencyKey: "55555555-5555-4555-8555-555555555552" })).status).toBe(400);
+  });
+
+  it("refuses a body over the limit, declared or not", async () => {
+    await addSubscription("s1");
+    const send = (body: string, headers: Record<string, string> = {}) => app.request(submitUrl, { method: "POST", headers: { "content-type": "application/json", ...newPhone(), ...headers }, body }, env);
+    const fits = JSON.stringify(goodBody);
+    const padded = fits + " ".repeat(ORDER_BODY_MAX_BYTES - new TextEncoder().encode(fits).length);
+    expect((await send(padded)).status).toBe(202);
+    expect((await send(`${padded} `)).status).toBe(400);
+    expect((await send(fits, { "content-length": String(ORDER_BODY_MAX_BYTES + 1) })).status).toBe(400);
   });
 
   const submitTo = (slug: string) => app.request(`/api/pager/${slug}`, { method: "POST", headers: { "content-type": "application/json", ...newPhone() }, body: JSON.stringify(goodBody) }, env);
@@ -260,6 +339,15 @@ describe("guest pager submission", () => {
       expect((await submit(tableBody("10", "a3333333-3333-4333-8333-333333333333"))).status).toBe(202);
       expect((await owner("/settings", "PUT", { tableCount: null })).status).toBe(200);
       expect((await submit(tableBody("A3", "a4444444-4444-4444-8444-444444444444"))).status).toBe(202);
+    });
+
+    it("holds guests to a count saved on tier 3", async () => {
+      await env.DB.prepare("UPDATE businesses SET plan_tier='T3' WHERE id='pager-business'").run();
+      await addSubscription("s1");
+      expect((await owner("/settings", "PUT", { tableCount: 6 })).status).toBe(200);
+      const outside = await submit(tableBody("7", "a5555555-5555-4555-8555-555555555555"));
+      expect(await outside.json()).toEqual({ error: "table_out_of_range", tableCount: 6 });
+      expect((await submit(tableBody("6", "a6666666-6666-4666-8666-666666666666"))).status).toBe(202);
     });
 
     it("reads 05 and Arabic digits as the same table, for the count, the waiting limit and the waiter's section", async () => {
@@ -353,6 +441,14 @@ describe("guest pager submission", () => {
       expect((await submit(delivery({ instructions: "x".repeat(101) }))).status).toBe(400);
     });
 
+    it("tells a delivery guest with too many waiting orders about their orders, not about a table", async () => {
+      await addSubscription("s1");
+      await env.DB.prepare("INSERT OR REPLACE INTO business_counter_settings (business_id, table_waiting_max, phone_gap_minutes, updated_at) SELECT business_id, 1, 0, '2026-01-01T00:00:00Z' FROM business_pages LIMIT 1").run();
+      expect((await submit(delivery())).status).toBe(202);
+      const second = await submit(delivery({ items: [{ name: "Coffee", quantity: 1 }] }));
+      expect(await second.json()).toMatchObject({ reason: "table", message: "You already have orders waiting. Please contact us before you send another." });
+    });
+
     it("sends staff only the published offers that are live today, named by the server", async () => {
       await addSubscription("s1");
       const orderDeals = [{ id: "bogo", kind: "buy_get", on: true, buy: 1, get: 1, productIds: ["p1"] }, { id: "fd", kind: "free_delivery", on: true },
@@ -397,9 +493,10 @@ describe("guest pager submission", () => {
       const payload = JSON.parse(new TextDecoder().decode(formatPagerPayload((await sent()).at(-1)!)));
       expect(payload).toMatchObject({ items: [{ n: "Mint tea", q: 2, p: 6000 }, { n: "Latte", p: 6500 }, { n: "Waffle", p: 3500 }, { n: "Cake", x: "sold_out" }, { n: "Latte", x: "option" }],
         of: ["Discount 10%"], om: [1600], pr: { s: 16000, tx: 2016, df: 2500, t: 18916, c: "EGP" } });
-      // a guest page from before server pricing (no item ids) still sends its order as before: the names it sent, no prices
-      expect((await submit(delivery({ items: [{ name: "Tea (old name)", quantity: 2 }] }))).status).toBe(202);
-      expect((await sent()).at(-1)).toMatchObject({ items: [{ name: "Tea (old name)", quantity: 2 }] });
+      // a guest page from before server pricing (no item ids) still sends its order: the names it sent, no prices, and each
+      // line marked as not checked, also when another line has its id
+      expect((await submit(delivery({ items: [{ name: "Tea (old name)", quantity: 2 }, { id: "tea", name: "Mint tea", quantity: 1 }] }))).status).toBe(202);
+      expect((await sent()).at(-1)).toMatchObject({ items: [{ name: "Tea (old name)", quantity: 2, problem: "unchecked" }, { name: "Mint tea", problem: "unchecked" }] });
       expect((await sent()).at(-1)).not.toHaveProperty("prices");
       // an item id longer than any the menu uses is refused
       expect((await submit(delivery({ items: [{ id: "x".repeat(65), name: "Tea", quantity: 1 }] }))).status).toBe(400);
@@ -443,15 +540,31 @@ describe("guest pager submission", () => {
       await publish([tea, { ...croissant, soldOutUntilUtc: at(1) }]);
       const soldOut = order(6000);
       const flagged = await submit(soldOut);
-      expect(flagged.status).toBe(409);
-      expect(await flagged.json()).toMatchObject({ error: "prices_changed", lines: [{ name: "Mint tea", lineMinor: 6000 }, { name: "Croissant", problem: "sold_out" }], totals: { totalMinor: 6000 } });
+      expect(flagged.status).toBe(429);
+      // answered with words that name it, so the guest knows what to remove (the guest page shows them and keeps the cart)
+      expect(await flagged.json()).toEqual({ error: "not_orderable", message: "Sold out: Croissant. Remove it from your order, then confirm again." });
       expect(await book.state(soldOut.idempotencyKey)).toBeNull();
       expect(await pushes()).toBe(rung);
 
-      // the guest confirms again with the server's lines (a fresh id): sent at the server's total
+      // the guest removes it and confirms again (a fresh id): sent at the server's total
       const again = await submit({ ...order(6000), items: items.slice(0, 1) });
       expect(again.status).toBe(202);
       expect(await again.json()).toMatchObject({ totals: { totalMinor: 6000 } });
+      expect(await pushes()).toBe(rung + 1);
+
+      // the only line cannot be taken: the page would empty the cart and hide its own message, so the answer carries words
+      // it shows with the cart kept, in the page's language
+      const only = { ...order(3200), items: items.slice(1) };
+      const kept = await submit(only);
+      expect(kept.status).toBe(429);
+      expect(await kept.json()).toEqual({ error: "not_orderable", message: "Sold out: Croissant. Remove it from your order, then confirm again." });
+      expect(await book.state(only.idempotencyKey)).toBeNull();
+      const arabic = await app.request(`${submitUrl}?l=ar`, { method: "POST", headers: { "content-type": "application/json", "cf-connecting-ip": "192.0.2.10", ...newPhone() }, body: JSON.stringify({ ...only, idempotencyKey: crypto.randomUUID() }) }, env);
+      expect(await arabic.json()).toMatchObject({ message: "نفد: Croissant. احذف ما نفد من طلبك ثم اضغط تأكيد مرة أخرى." });
+      // the name is the one the guest's cart sent, so a guest reading the other language gets it in that language
+      const named = await app.request(`${submitUrl}?l=ar`, { method: "POST", headers: { "content-type": "application/json", "cf-connecting-ip": "192.0.2.10", ...newPhone() },
+        body: JSON.stringify({ ...order(6000), items: [items[0], { ...items[1], name: "كرواسون" }] }) }, env);
+      expect(await named.json()).toMatchObject({ message: "نفد: كرواسون. احذف ما نفد من طلبك ثم اضغط تأكيد مرة أخرى." });
       expect(await pushes()).toBe(rung + 1);
 
       // a guest page from before (no expectTotalMinor) keeps today's behaviour: sent, the sold-out line flagged for staff

@@ -1,0 +1,32 @@
+import { s3, go, pv, OWN } from "./lib3.mjs";
+const [lang, leave] = process.argv.slice(2);
+const S = process.env.STAMP;
+const v = () => String(Math.floor(Math.random()*900)+100);
+const cards = {
+  service: { view: "services", row: /Svc|Desc \d/, boxes: [[/^Price|^السعر/, (x)=>x, "price"], [/Short description|وصف قصير/, (x)=>"Desc " + x, "desc"]] },
+  review: { view: "reviews", row: /Rev quote|Quote \d/, boxes: [[/What the customer said|ما قاله/, (x)=>"Quote " + x, "quote"], [/Customer name|اسم العميل/, (x)=>"Name " + x, "name"]] },
+  faq: { view: "faq", row: /FAQ q|^Q \d|FAQ a/, boxes: [[/^Question|^السؤال/, (x)=>"Q " + x, "question"], [/^Answer|^الإجابة|^الجواب/, (x)=>"A " + x, "answer"]] },
+  location: { view: "branches", row: /Loc \d|Loc /, boxes: [[/^Name|^الاسم/, (x)=>"Loc " + x, "name"], [/^Address|^العنوان/, (x)=>"Addr " + x, "address"]] },
+};
+for (const [key, c] of Object.entries(cards)) {
+  const { browser, page } = await s3({ ar: lang === "ar" });
+  await go(page, c.view);
+  await page.getByText(c.row).first().click().catch(async () => page.getByText(new RegExp("Svc|Rev|FAQ|Loc", "i")).first().click()); await page.waitForTimeout(1200);
+  const tag = v();
+  const typed = [];
+  for (const [re, fmt, name] of c.boxes) {
+    const box = page.getByLabel(re).first();
+    const val = fmt(tag);
+    await box.fill(val).catch(e => console.log("fill err", key, name, String(e).slice(0,80)));
+    typed.push([name, val]);
+  }
+  if (leave === "blur") await page.locator("textarea:visible, input:visible").last().blur().catch(()=>{});
+  if (leave === "inapp") await page.getByRole("button", { name: /^(Back|رجوع)$/ }).first().click().catch(()=>{});
+  else if (leave === "full") await page.goBack().catch(()=>{});
+  await page.waitForTimeout(2800);
+  await browser.close();
+  const d = await pv(); const sv = d.services.find(s=>s.title?.startsWith("Svc")) ;
+  const store = { service: JSON.stringify(d.services[0]||{}), review: JSON.stringify(d.testimonials[0]||{}), faq: JSON.stringify(d.faqs[0]||{}), location: JSON.stringify(d.branches[0]||{}) }[key];
+  const ok = typed.every(([name, val]) => store.includes(val));
+  console.log(`${ok ? "PASS" : "FAIL"} | ${lang} | ${leave} | ${key} | typed ${typed.map(t=>t[1]).join(" / ")} | ${ok ? "all kept" : "store: " + store.slice(0,160)}`);
+}

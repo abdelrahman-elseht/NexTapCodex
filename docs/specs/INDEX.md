@@ -12,4 +12,6 @@ Important files: `NEXTAP_LANDING_DELIVERY_AND_SUPABASE_EXIT_PRD.md`, `NEXTAP_PHA
 
 - [Help, lessons and page tours](HELP_AND_LESSONS_SPEC.md) — the owner's decisions, screens, job list, build rules and slices of the Help center, guided lessons and page tours; build in progress.
 
+- [UI refactor of the main pages](ui-refactor/INDEX.md) — every page and state of the owner, cashier, waiter and staff apps, the full task list, missing and misleading screens, and the proposed order; reading finished, no design approved yet.
+
 Navigation: Parent [docs index](../INDEX.md).

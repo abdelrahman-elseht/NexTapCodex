@@ -1,0 +1,26 @@
+// The words of one notice about an order (session.ts), for the cashier's bottom bar and the red ringing screen.
+import { cancelledText, readyText } from "../../order-made";
+import { stampedText, stampProblem } from "../../order-stamp";
+import { customerWords } from "../../order-words";
+import type { ShownNotice } from "./session";
+import { placeName } from "./words";
+
+export function noticeText(notice: ShownNotice, ar: boolean): string {
+  const place = placeName(notice.order, ar ? "ar" : "en");
+  const say = (text: string) => `${place} · ${customerWords(text)}`;
+  switch (notice.kind) {
+    case "already": return say(ar ? `تم تأكيده بالفعل${notice.by ? ` بواسطة ${notice.by}` : ""}.` : `Already confirmed${notice.by ? ` by ${notice.by}` : ""}.`);
+    case "ignored_elsewhere": return say(ar ? "تم تجاهله من هاتف آخر." : "Ignored on another phone.");
+    case "guest_cancelled": return say(ar ? "ألغى العميل هذا الطلب." : "The customer cancelled this order.");
+    case "staff_cancelled": return say(ar ? "ألغى الموظفون هذا الطلب." : "Staff cancelled this order.");
+    case "no_stamp": return say(`${ar ? "تم التأكيد بدون ختم." : "Confirmed, no stamp."} ${stampProblem(notice.error, ar, notice.nextStampAt)}`);
+    case "stamped": return say(stampedText(notice.card, ar));
+    // the order says the rest; here only what needs doing
+    case "ready": return say(notice.answer.open || notice.answer.told ? readyText(notice.answer, ar, notice.order)
+      : ar ? "جاهز، لكن لم يصل تنبيه للعميل." : "Ready, but the customer was not told.");
+    case "cancelled": return say(cancelledText(notice, ar));
+  }
+}
+/** A notice that needs someone to look. */
+export const serious = (notice: ShownNotice) => notice.kind === "no_stamp" || notice.kind === "guest_cancelled" || notice.kind === "staff_cancelled"
+  || (notice.kind === "ready" && !notice.answer.open && !notice.answer.told);

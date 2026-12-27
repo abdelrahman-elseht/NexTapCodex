@@ -1,5 +1,6 @@
 // Owns the owner app's delivery and pickup order card data and the guest-card share helpers (WhatsApp number, count
 // message, private card address); excludes the Worker routes (tests/integration/phase1-loyalty-orders.test.ts).
+import { orderSteps } from "@/apps/owner/screens/order-steps";
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { readPagerOrder } from "../../apps/owner/screens/pager-order";
@@ -61,6 +62,11 @@ describe("guest card sharing", () => {
     expect(countMessage({ ar: true, stamps: 8, stampsNeeded: 8, rewardsReady: 1, reward: "مشروب مجاني" }))
       .toBe("أهلًا، شكرًا لك!\nهديتك جاهزة: مشروب مجاني. اعرض هذه الرسالة في زيارتك القادمة.");
   });
+  it("reads the free item inside the sentence, whatever the owner named it", () => {
+    const message = (reward: string, rewardsReady: number) => countMessage({ ar: false, stamps: 1, stampsNeeded: 8, rewardsReady, reward });
+    expect(message("A free Espresso", 0)).toContain("7 more to get: a free Espresso.");
+    expect(message("A free Espresso", 1)).toContain("Your free Espresso is ready.");
+  });
   it("reads a number typed with Arabic digits", () => {
     expect(latinDigits("٠١٠ ١٢٣ ٤٥٦٧٨")).toBe("010 123 45678");
     expect(latinDigits("۰۹۱۲")).toBe("0912");
@@ -89,15 +95,15 @@ describe("order card layout", () => {
     const { renderToStaticMarkup } = await import("react-dom/server");
     const { createElement } = await import("react");
     const { MemoryRouter } = await import("react-router-dom");
-    const { PagerOrderCard } = await import("../../apps/owner/screens/pager-order");
+    const { OrderPage } = await import("../../apps/owner/screens/order-page");
     const hash = encode({ table: "", name: "Ali", items: [{ n: "Tea", q: 1 }], id, mode: "delivery", phone: "01012345678", details: "12 Nile St", stamp: true, receivedAt: 1 });
     const html = (onStamp?: () => Promise<never>) => renderToStaticMarkup(createElement(MemoryRouter, { initialEntries: [`/x${hash}`] },
-      createElement(PagerOrderCard, { locale: "en", onMark: async () => ({}), ...(onStamp ? { onStamp } : {}) })));
+      createElement(OrderPage, { locale: "en", onMark: async () => ({}), ...(onStamp ? { onStamp } : {}) })));
     const shown = html(async () => { throw new Error("not called"); });
     expect(shown).toContain("Delivery · Ali");
     expect(shown).toContain('href="https://wa.me/201012345678"');
     expect(shown).toContain('Delivery address: </span><span dir="auto">12 Nile St</span>');
-    expect(shown).toContain("Confirm also adds this number&#x27;s loyalty stamp.");
+    expect(shown).toMatch(/Confirm also adds 1 stamp to <bdi dir="ltr">010•••678</);
     // one button for both (owner, Dec 22): the separate Stamp button shows only after a confirm that gave no stamp
     expect(shown).toContain(">Confirm order<");
     expect(shown).not.toContain("Stamp loyalty card");
@@ -108,9 +114,9 @@ describe("order card layout", () => {
     const { renderToStaticMarkup } = await import("react-dom/server");
     const { createElement } = await import("react");
     const { MemoryRouter } = await import("react-router-dom");
-    const { PagerOrderCard } = await import("../../apps/owner/screens/pager-order");
+    const { OrderPage } = await import("../../apps/owner/screens/order-page");
     const render = (order: Record<string, unknown>, locale: "en" | "ar" = "en", stamp = true) => renderToStaticMarkup(createElement(MemoryRouter, { initialEntries: [`/x${encode(order)}`] },
-      createElement(PagerOrderCard, { locale, onMark: async () => ({}), ...(stamp ? { onStamp: async () => ({ ok: false as const, error: "offline" }) } : {}) })));
+      createElement(OrderPage, { locale, onMark: async () => ({}), ...(stamp ? { onStamp: async () => ({ ok: false as const, error: "offline" }) } : {}) })));
     const table = { table: "4", name: "Sara", items: [{ n: "Tea", q: 1 }], id, stampByPhone: true, receivedAt: 1 };
     const shown = render(table);
     expect(shown).toContain("Loyalty card: guest&#x27;s WhatsApp number");
@@ -142,12 +148,21 @@ describe("stamp count after the owner changes the stamps needed", () => {
 describe("a guest-cancelled order on the staff card", () => {
   // The card's state comes from taps (no DOM here), so this reads the rule in its source (owner, Dec 13: staff could
   // still press Stamp on a cancelled order and were told "No connection")
-  const source = readFileSync(new URL("../../apps/owner/screens/pager-order.tsx", import.meta.url), "utf8");
+  const read = (name: string) => readFileSync(new URL(`../../apps/owner/screens/${name}`, import.meta.url), "utf8");
   it("offers no stamp once the order is known cancelled, and a cancelled answer shows the cancelled note", () => {
-    expect(source).toContain("const cancelled = Boolean(already?.guestCancelled || already?.staffCancelled || staffCancelled);");
-    expect(source).toContain("{canStamp && !cancelled && !stamped && typing && (");
-    expect(source).toContain("{canStamp && !cancelled && order.groupStamps && groupDone === null");
-    expect(source).toContain("{again && !stamped && !typing && !cancelled && (");
-    expect(source).toContain('if (answer.error === "order_cancelled") { setAlready({ by: "", guestCancelled: true }); return; }');
+    const kept = { done: false, stamped: false, ignored: false, staffCancelled: false, made: false };
+    const here = { confirmed: false, stamped: false, undone: false, stampError: false, cancelled: false };
+    const facts = { ar: false, already: null, now: null, kept, here, canStamp: true, ownNumber: true };
+    expect(orderSteps(facts)).toMatchObject({ cancelled: false, main: "confirm" });
+    const guest = { cancelled: true, main: null, ignore: false, offerStamp: false, status: expect.stringContaining("The guest cancelled this order") };
+    expect(orderSteps({ ...facts, already: { by: "", guestCancelled: true } })).toMatchObject(guest);
+    expect(orderSteps({ ...facts, now: { state: "cancelled", cancelledBy: "guest" } })).toMatchObject(guest);
+    expect(orderSteps({ ...facts, kept: { ...kept, done: true, staffCancelled: true } })).toMatchObject({ cancelled: true, main: null, offerStamp: false });
+    // the number box, the group cards and the stamp retry all go with it
+    const parts = read("order-card-parts.tsx");
+    for (const part of ["canStamp && !cancelled && !stamped && !stampedBefore && typing", "canStamp && !cancelled && order?.groupStamps", "!stamped && !typing && !cancelled && ("]) expect(parts).toContain(part);
+    // and the card draws those three from there, not its own
+    for (const part of ["<GroupStamps card={card}", "<LoyaltyNumberForm card={card}", "<StampRetry card={card} />"]) expect(read("order-page.tsx")).toContain(part);
+    expect(read("order-card-state.ts")).toContain('if (answer.error === "order_cancelled") { setAlready({ by: "", guestCancelled: true }); return; }');
   });
 });

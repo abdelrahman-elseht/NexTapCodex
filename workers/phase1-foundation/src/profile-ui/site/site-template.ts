@@ -26,6 +26,8 @@ export interface SiteTemplateMarkup {
   /** Preloads of the template's own fonts, replacing the page's default ones. */
   preloads: string[];
   colors: { main: string; accent: string };
+  /** The Arabic heading face piles joined letters upwards, so the footer word needs more room (site-profile-frame.ts). */
+  stackedArabic?: boolean;
 }
 
 const path = "/profile-assets/fonts/templates/";
@@ -112,7 +114,7 @@ export function siteTemplateMarkup(id?: string | null, language: SiteTemplateLan
     ? [body && preload(body.latin.files[400]), template.latin && preload(template.latin.file), body && preload(body.latin.files[600])]
     : [template.latin && preload(template.latin.file), template.arabic && preload(template.arabic.file), body && preload(body.arabic.files[400]), body && preload(body.arabic.files[600])];
   return {
-    id: template.id, vars, colors,
+    id: template.id, vars, colors, stackedArabic: language === "ar" && template.arabic?.stacked === true,
     fontStyle: `<style>${fontFaces(template, language)}</style>`,
     introStyle: `<style>${introCss(template, language)}</style>`,
     style: `<style>${css}</style>`,
