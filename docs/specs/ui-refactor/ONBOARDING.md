@@ -51,7 +51,7 @@ Status is one of: not started, in progress, done (with its commit). "Done" means
 | L | Ways to order and the bill | `ways`, `bill` | 3 | done (`0b21c4bb`); walked locally by the builder, English and Arabic, at 390 and 320 px, with a menu saved through the Worker; separate test not done |
 | M | Where orders arrive, and ready time | `arrive`, `ready-time` | 4 | done (the commit "build the new setup's order arrival and ready time screens"); walked locally by the builder, English and Arabic, at 390 and 320 px; not tried on a real phone; separate test done, its four finds fixed, not yet retested |
 | N | Offers and the stamp card | `offers`, `stamps` | 4 | done (the commit "build the new setup's offers and stamp card screens"); walked locally by the builder, English and Arabic, at 390 and 320 px, with a menu saved through the Worker; not tried on a real phone; separate test not done |
-| O | Your team, the last checkpoint and lessons after publishing | `people`, `orders-ready`, `live-lessons` | 4 | not started |
+| O | Your team, the last checkpoint and lessons after publishing | `people`, `orders-ready`, `live-lessons` | 4 | done (the commit "build the new setup's team screen, last checkpoint and first lessons"); walked locally by the builder, English and Arabic, at 390 and 320 px; a helper's role is chosen after they join (see "Open for the owner"); not tried on a real phone or with a real email; separate test not done |
 | P | Switch over from today's setup | none | 5 | not started |
 
 Pieces of one wave can run at the same time: each changes only its own screen files and the files it adds beside them (at most four build sessions at once). B and D show what piece A reads, G shows the menu A reads, H to K work on the menu saved by G (a menu made any other way will do while G is not done).
@@ -107,6 +107,7 @@ Paths are under `apps/owner/screens/` unless they start with another folder. The
 1. Menu photos: the drawing says 25, the reader takes 20 today. Five more cost about half a US cent per new café, once. Kept at 20 until the owner says yes.
 2. "Another way" under "Write your own way" asks the reader again, so it costs one more call each press. Left out until the owner says yes.
 3. Not answered: whether "the background of the services" meant the back of a service card (drawn) or its colour.
+4. The drawing picks a helper's role while inviting them. An invitation holds no role (that needs a new database column), so the setup says what each role can do at invite time and the owner chooses once the helper has joined, as the Team screen does.
 
 ## Part 1, your page (approved)
 
