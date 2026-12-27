@@ -30,6 +30,20 @@ describe("new setup, menu from a reading", () => {
     expect(takeReading(first.draft, read, "en", new Set(first.keys)).added).toEqual([]);
   });
 
+  it("makes one item of a dish printed on two pages, and marks two different prices to check", () => {
+    const milk = (name: string) => ({ id: "read-1", title: { en: "Milk" }, selection: "single" as const, values: [{ label: { en: name } }] });
+    const read = { rows: [
+      row("Coffee", "Flat white", "95", { options: [milk("Oat")] }), row("Coffee", "Latte", "90"), row("Cold", "Latte", "90"),
+      row("Coffee", "flat white", "95", { options: [milk("Almond")] }), row("Coffee", "Latte", "100"),
+    ] };
+    const result = takeReading(empty(), read, "en", new Set());
+    expect(result.draft.products.map((product) => [product.title.en, product.priceMinor])).toEqual([["Flat white", 9500], ["Latte", 9000], ["Latte", 9000]]);
+    expect(result.draft.products[0]!.options.map((group) => group.values.map((value) => (value as { label: { en: string } }).label.en))).toEqual([["Oat", "Almond"]]);
+    expect(result.unsure).toEqual({ [result.draft.products[1]!.id]: ["price"] });
+    expect(accepted(result.draft)).not.toThrow();
+    expect(takeReading(result.draft, read, "en", new Set(result.keys)).added).toEqual([]);
+  });
+
   it("names the pages that gave no items", () => {
     expect(unreadPages([{ status: "menu_read", rows: 4 }, { status: "not_clear", rows: 0 }, { status: "not_menu", rows: 0 }])).toEqual([2]);
   });
