@@ -71,5 +71,7 @@ export function useLookColours(): { logo: string[]; posts: string[] } {
     return () => { current = false; };
   }, [url]);
 
-  return { logo: read.url === url && read.colours.length ? read.colours : logoColours, posts: socialCount ? posts : [] };
+  // a logo taken off the page gives no colours; the reading's own stand in only while the page's logo cannot be read
+  const has = Boolean(model.logo?.mediaAssetId || model.logo?.src);
+  return { logo: !has ? [] : read.url === url && read.colours.length ? read.colours : logoColours, posts: socialCount ? posts : [] };
 }

@@ -20,6 +20,8 @@ type DemoModule = typeof import("./demo-page");
 
 type Props = {
   t: OnboardingCopy; locale: Locale; target: FrameTarget; nonce: number; draw?: ((options?: DrawOptions) => string | null) | null; waiting?: boolean;
+  /** Changes the drawn demo before it is shown (the new setup takes the page's opening off it). */
+  tidy?: (html: string) => string;
   demo: DemoFacts; ids: readonly string[]; index: number; listLabel: string; onIndex: (index: number) => void; onClose: () => void; /** Left out for a style already chosen. */ onChoose?: (id: string) => void;
 };
 
@@ -38,7 +40,7 @@ function drawDemo(module: DemoModule, facts: DemoInput): string | null {
   try { return module.demoPageHtml(facts); } catch { return null; }
 }
 
-export function StylePreview({ t, locale, target, nonce, draw = null, waiting = false, demo, ids, index, listLabel, onIndex, onClose, onChoose }: Props) {
+export function StylePreview({ t, locale, target, nonce, draw = null, waiting = false, tidy, demo, ids, index, listLabel, onIndex, onClose, onChoose }: Props) {
   const id = ids[index] ?? ids[0]!;
   const template = siteTemplate(id);
   const demoModule = useDemoModule();
@@ -75,7 +77,8 @@ export function StylePreview({ t, locale, target, nonce, draw = null, waiting = 
   // the demo once its code and the page's facts are here; the owner's own page when either cannot be had
   const module = demoModule === "failed" || unguarded ? null : demoModule;
   const loading = waiting || demoModule === null;
-  const html = !loading && module && demo ? drawDemo(module, { ...demo, template: id }) : null;
+  const drawn = !loading && module && demo ? drawDemo(module, { ...demo, template: id }) : null;
+  const html = drawn !== null && tidy ? tidy(drawn) : drawn;
   const own = !loading && html === null;
   return (
     <div role="dialog" aria-modal="true" aria-label={t.styles.previewTitle} dir={rtl ? "rtl" : "ltr"} data-testid="style-preview" className="fixed inset-0 z-50 mx-auto flex max-w-xl flex-col bg-background">

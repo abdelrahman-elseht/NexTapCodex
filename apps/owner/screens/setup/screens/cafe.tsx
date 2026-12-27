@@ -14,7 +14,7 @@ import { statusOf } from "../../onboarding/fields";
 import { useReading, useUploads } from "../reading";
 import { useSetup, useStepFrame } from "../step";
 import { nameValue, typeName, type NameKey } from "./cafe-name";
-import { Box, PhotoChoice, PhotoLead, Row } from "./cafe-parts";
+import { Box, PhotoChoice, PhotoLead, Row, type Removed } from "./cafe-parts";
 import { useLookColours } from "./use-look-colours";
 
 type RowId = "name" | "place" | "photos" | "rating";
@@ -48,6 +48,7 @@ export default function Screen() {
   const [rating, setRating] = useState<string | null>(null);
   const [hint, setHint] = useState("");
   const [sending, setSending] = useState({ logo: false, cover: false });
+  const [removed, setRemoved] = useState<Removed>({});
   const isRead = reading.socialBusy;
   // rows only for what photos filled: boxes being typed in never turn into rows under the fingers
   const found = (["nameAr", "nameEn", "area"] as const).some((key) => reading.found.includes(key));
@@ -116,7 +117,7 @@ export default function Screen() {
   const photosRow = !isRead && (
     <Row id="photos" lead={<PhotoLead />} title={t("Logo and cover", "الشعار والغلاف")} sub={uploading || onItsWay ? t("Uploading", "جارٍ الرفع") : undefined}
       open={open === "photos" && !uploading} stays={onItsWay} onPress={() => press("photos")}>
-      <PhotoChoice onSending={(slot, value) => setSending((now) => (now[slot] === value ? now : { ...now, [slot]: value }))} />
+      <PhotoChoice removed={removed} onRemoved={setRemoved} onSending={(slot, value) => setSending((now) => (now[slot] === value ? now : { ...now, [slot]: value }))} />
     </Row>
   );
   const ratingRow = (

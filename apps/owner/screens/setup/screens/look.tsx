@@ -19,7 +19,9 @@ import { StylePreview } from "../../onboarding/template-preview";
 import { useReading } from "../reading";
 import { useSetup, useStepFrame } from "../step";
 import { firstStyles, logoDots, OTHER_COLOURS, postDots, stylesNear, type Dot } from "./look-colours";
+import { withoutIntro } from "./look-quiet";
 import { useKept, useLookColours } from "./use-look-colours";
+import "./look.css";
 
 /** `from`: the dot pressed, "all" for every style, "" before any press. */
 type Picked = { style: string; from: string; colours: string[] };
@@ -53,7 +55,10 @@ export default function Screen() {
   const browser = useBrowserPreview({ active: true, model, businessId, pageId });
   const drawRef = useRef(browser.draw);
   drawRef.current = browser.draw;
-  const draw = useCallback((options?: DrawOptions) => drawRef.current({ viewer: locale, ...options }), [locale]);
+  const draw = useCallback((options?: DrawOptions) => {
+    const html = drawRef.current({ viewer: locale, ...options });
+    return html === null ? null : withoutIntro(html);
+  }, [locale]);
   const target = { businessId, pageId, viewer: locale };
   const frames = { t: words, target, nonce: 0, ready: true, draw: browser.ready ? draw : null, waiting: browser.pending };
   const [full, setFull] = useState<number | null>(null);
@@ -95,7 +100,7 @@ export default function Screen() {
   const name = (locale !== model.language && translatedText(model, { id: "businessName", spot: [], field: "businessName", label: ["", ""] }, locale)) || model.businessName;
 
   return (
-    <div className="grid gap-2">
+    <div className="grid gap-2" data-look-frames>
       <div className="grid gap-1">
         <h1 className="text-2xl font-semibold">{fixed ? words.page.fixedStyle : t("Which look is yours?", "أي شكل يشبهك؟")}</h1>
         <p className="text-sm text-muted-foreground">
@@ -154,7 +159,7 @@ export default function Screen() {
           { label: t("Look at others", "شاهد أشكالًا أخرى"), variant: "outline", disabled: choice.busy, onPress: () => setAsking(false) },
         ]} />
       {full !== null && (
-        <StylePreview t={{ ...words, styles: { ...words.styles, use: t("Use this look", "استخدم هذا الشكل") } }} locale={locale} target={target} nonce={0} draw={browser.ready ? draw : null} waiting={browser.pending} ids={ids} index={full} listLabel={t("Looks", "الأشكال")}
+        <StylePreview t={{ ...words, styles: { ...words.styles, use: t("Use this look", "استخدم هذا الشكل") } }} locale={locale} target={target} nonce={0} draw={browser.ready ? draw : null} waiting={browser.pending} tidy={withoutIntro} ids={ids} index={full} listLabel={t("Looks", "الأشكال")}
           demo={browser.context ? { model, context: browser.context, language: locale, name, area: model.location ?? "", fallbackName: words.styles.demoName } : null}
           onIndex={setFull} onClose={() => setFull(null)}
           {...(fixed ? {} : { onChoose: (style: string) => { keep({ ...picked, style }); setFull(null); choice.clearError(); setAsking(true); } })} />
