@@ -9,6 +9,7 @@ import { DomainError } from "./errors";
 import { getProgram, stampCard, type LoyaltyCardView, type StampActor } from "./loyalty";
 import { requireMinimum } from "./loyalty-minimum";
 import { stampGroupCards } from "./loyalty-group-stamps";
+import { friendNews } from "./loyalty-friend-news";
 import { cardToken, cardTokenKey, cardTokenValid } from "./loyalty-keys";
 import { cardTarget } from "./loyalty-target";
 import { stampRefusal, stampSingleOrder } from "./loyalty-order-stamp";
@@ -102,7 +103,7 @@ export async function stampOrder(db: D1Database, orders: OrderBookApi, secret: s
     requireMinimum(await getProgram(db, actor.businessId), taken.totalMinor, meetsMinimum);
     // the group guests' cards asked with it (`group`) first, taken off the order's row as they
     // are stamped, so a second tap never stamps one twice
-    groupStamped = await stampGroupClaims(db, orders, actor, orderId, idempotencyKey, now, group);
+    groupStamped = await stampGroupClaims(db, orders, secret, actor, orderId, idempotencyKey, now, group);
     result = await stampCard(db, actor, { key: claim.key, last3: claim.last3, idempotencyKey, minimumChecked: true, ...(claim.firstName ? { firstName: claim.firstName } : {}) }, now);
   } catch (error) {
     await orders.handBack(orderId, at);
@@ -125,13 +126,13 @@ export async function stampOrder(db: D1Database, orders: OrderBookApi, secret: s
  * table, at most MAX_GROUP_MEMBERS) leave the row, and go back to it when their stamps could not be written. The caller
  * holds the order's own claim, so no other tap runs this at the same time. Returns the cards stamped.
  */
-async function stampGroupClaims(db: D1Database, orders: OrderBookApi, actor: StampActor, orderId: string, idempotencyKey: string, now: Date, group: number): Promise<number> {
+async function stampGroupClaims(db: D1Database, orders: OrderBookApi, secret: string, actor: StampActor, orderId: string, idempotencyKey: string, now: Date, group: number): Promise<number> {
   const limit = Math.min(Math.max(0, Math.trunc(group)), MAX_GROUP_MEMBERS);
   if (limit === 0) return 0;
-  return stampTakenGroup(db, orders, actor, orderId, idempotencyKey, now, await orders.takeGroup(orderId, limit));
+  return stampTakenGroup(db, orders, secret, actor, orderId, idempotencyKey, now, await orders.takeGroup(orderId, limit));
 }
 
-async function stampTakenGroup(db: D1Database, orders: OrderBookApi, actor: StampActor, orderId: string, idempotencyKey: string, now: Date, taken: unknown[]): Promise<number> {
+async function stampTakenGroup(db: D1Database, orders: OrderBookApi, secret: string, actor: StampActor, orderId: string, idempotencyKey: string, now: Date, taken: unknown[]): Promise<number> {
   const claims = storedMembers(JSON.stringify(taken));
   if (!claims.length) return 0;
   let stamped: string[];
@@ -142,9 +143,14 @@ async function stampTakenGroup(db: D1Database, orders: OrderBookApi, actor: Stam
     await orders.putBackGroup(orderId, taken);
     throw error;
   }
-  // The stamps are written: their guests' phones hear it. That never undoes or delays a stamp, so a failure is only logged.
-  const codes = claims.flatMap(([, key, , , code]) => code && stamped.includes(key) && FRIEND_CODE.test(code) ? [code] : []);
-  if (codes.length) await orders.friendsStamped(orderId, codes).catch((error: unknown) => console.error("friends_not_told", error instanceof Error ? error.name : "unknown"));
+  // The stamps are written: their guests' phones hear it. That never undoes a stamp, so a failure is only logged.
+  const told = claims.flatMap(([, key, , , code]) => code && stamped.includes(key) && FRIEND_CODE.test(code) ? [{ key, code }] : []);
+  if (told.length) {
+    try {
+      const news = await friendNews(db, secret, actor.businessId, told.map(({ key }) => key));
+      await orders.friendsStamped(orderId, told.flatMap(({ key, code }) => news.has(key) ? [{ code, news: news.get(key)! }] : []));
+    } catch (error) { console.error("friends_not_told", error instanceof Error ? error.name : "unknown"); }
+  }
   return stamped.length;
 }
 
@@ -152,10 +158,10 @@ async function stampTakenGroup(db: D1Database, orders: OrderBookApi, actor: Stam
  * The group guests stamped after Confirm stamped only the order's own card (staff had lowered the count, or an older app sent none).
  * Once per order: the guests not counted then can never be stamped. already_stamped when they were stamped before.
  */
-export async function stampGroupLater(db: D1Database, orders: OrderBookApi, actor: StampActor, orderId: string, idempotencyKey: string, now: Date, group: number): Promise<number> {
+export async function stampGroupLater(db: D1Database, orders: OrderBookApi, secret: string, actor: StampActor, orderId: string, idempotencyKey: string, now: Date, group: number): Promise<number> {
   const taken = await orders.closeGroup(orderId, Math.min(Math.max(0, Math.trunc(group)), MAX_GROUP_MEMBERS));
   if (!taken.length) throw new DomainError("already_stamped", 409);
-  return stampTakenGroup(db, orders, actor, orderId, idempotencyKey, now, taken);
+  return stampTakenGroup(db, orders, secret, actor, orderId, idempotencyKey, now, taken);
 }
 
 /** The card token of an existing card, for the WhatsApp message with the count. Reads one row, writes nothing. */

@@ -11,7 +11,7 @@ import { d1OrderSql, migrateOrderBook, type OrderSql } from "./order-book-schema
 import { orderLimitsOrDefault } from "./order-limits";
 import type { StampNote } from "./loyalty-win";
 import * as made from "./order-book-made";
-import { friendsStamped } from "./order-book-friends";
+import { friendsStamped, type StampedFriend } from "./order-book-friends";
 import { writeRow } from "./order-book-row";
 import { writeDays, type DayTotals } from "./order-book-nightly";
 import { HISTORY_COLUMNS, recordText, savedOrder, type HistoryRow, type OrderRecord, type OrderSale, type SavedOrder } from "./order-records";
@@ -81,8 +81,8 @@ export interface OrderBookApi {
   takeGroup(orderId: string, limit: number): Promise<unknown[]>;
   closeGroup(orderId: string, limit: number): Promise<unknown[]>;
   putBackGroup(orderId: string, members: unknown[]): Promise<void>;
-  /** The group guests whose stamps were written, by the ids of their codes: their phones hear it (order-book-friends.ts). */
-  friendsStamped(orderId: string, codes: string[]): Promise<void>;
+  /** The group guests whose stamps were written, by the codes they showed: their phones get the news (order-book-friends.ts). */
+  friendsStamped(orderId: string, friends: StampedFriend[]): Promise<void>;
   ready(orderId: string, now?: number): Promise<made.ReadyResult>;
   received(orderId: string, device: string, now?: number): Promise<made.ReceivedAnswer>;
   marks(sinceMs: number): Promise<made.OrderMarks>;
@@ -349,7 +349,7 @@ export class OrderBook implements OrderBookApi {
     await this.sql.run("UPDATE order_book SET group_members=? WHERE id=? AND page_id=?", JSON.stringify([...members, ...parseList(row.members)]), orderId, this.pageId);
   }
 
-  friendsStamped(orderId: string, codes: string[]) { return friendsStamped(this.sql, this.pageId, orderId, codes); }
+  friendsStamped(orderId: string, friends: StampedFriend[]) { return friendsStamped(this.sql, this.pageId, orderId, friends); }
 
   // after the confirm: domain/order-book-made.ts
   ready(orderId: string, now = Date.now()) { return made.ready(this.sql, this.pageId, orderId, now); }

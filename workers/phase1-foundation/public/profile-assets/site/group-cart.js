@@ -8,7 +8,8 @@
    A friend whose code was on screen, with a number, waits on their own phone to hear that their stamp was given (group-after.js, which
    also flies the scanned items to the cart tab): the order carries the ids of the codes, in a header apart from the numbers.
    Keys: 'nextap:cart:<pageId>' (the cart, cart.js's format) and 'nextap:group:<pageId>' ({ at, ids, members, from, wait }, 6 hours),
-   'nextap:friend' (this phone's own friend id, so a newer code from it replaces its earlier items).
+   'nextap:friend' (hex: its first 8 are this phone's own friend id, so a newer code from it replaces its earlier items; its last 32,
+   which that id is the hash of, are never in a code and show the server that this phone made it, group-after.js).
    It also draws the waiter's order code (SiteWaiterCode), and finds out what became of an order whose code was shown
    because its send failed (further down).
    Loaded by lazy-loader.js (window.SiteGroup) on the cart's button, or when a code opened the page, a group or an unsent
@@ -28,6 +29,7 @@
     : { title: 'Ordering together', send: 'Send my items to one phone', scan: "Scan a friend's code", show: 'Show this code to the person sending the order. They scan it with their phone camera or the Scan button in their cart.', given: 'They have my items', sure: 'Tap again to empty your cart', close: 'Close', empty: 'Your cart is empty. Add your items first.', many: 'Too many items for one code. Send some of them.', gone: 'Some of your items are no longer on the menu. Remove them from your cart and try again.', camera: "Point the camera at your friend's code.", noScan: "Open your phone's camera and point it at your friend's code.", added: (n, c) => `Added ${c} item${c === 1 ? '' : 's'} from ${n}`, again: 'This code was already added', back: (n, c) => `Put ${c} item${c === 1 ? '' : 's'} from ${n} back in the cart`, updated: n => `Updated items from ${n}`, changed: (n, g, a) => `${n}: ${g} removed${a ? `, ${a} added` : ''}`, keep: g => `Keep ${g}`, kept: g => `Kept ${g}`, old: 'This code is old. Ask for a new one.', other: 'This code is for another place', none: "This code's items are not on this menu now. Ask for a new code.", friend: 'A friend', stamp: 'To get your own stamp, add your number in the cart first.', from: 'In the cart from', order: 'Your order', waiter: 'Show this code to your waiter. They scan it on the staff screen and your order reaches the kitchen.' };
   const read = key => { try { return JSON.parse(localStorage.getItem(key) || 'null'); } catch { return null; } };
   const write = (key, value) => { try { localStorage.setItem(key, JSON.stringify(value)); } catch { /* storage is optional */ } };
+  let me = read('nextap:friend');
   const group = () => { const g = read(GROUP); return g && Date.now() - g.at < 6 * HOUR && Array.isArray(g.members) ? g : { at: Date.now(), ids: [], members: [] }; };
   const digits = v => String(v || '').replace(/[٠-٩۰-۹]/g, d => String(d.charCodeAt(0) & 15)).trim();
   const phoneOf = v => (/^\+?[\d ()-]{7,20}$/.test(digits(v)) ? digits(v).replace(/[^\d+]/g, '') : '');
@@ -96,6 +98,7 @@
     for (const [index, sum, qty, picks] of l) bytes.push(index >> 8, index & 255, sum, qty, picks.length, ...picks.flat());
     return `b${b64(bytes.map(b => b & 255))}`;
   };
+  const hex = b => b.toString(16).padStart(2, '0');
   // null for anything that is not a whole code of this kind
   const decode = text => {
     try {
@@ -104,7 +107,7 @@
       const next = () => { if (o >= b.length) throw new RangeError(); return b[o++]; };
       const many = (n, fn) => Array.from({ length: n }, fn);
       if (text[0] !== 'b' || next() !== 2) return null;
-      const f = many(4, () => next().toString(16).padStart(2, '0')).join('');
+      const f = many(4, () => hex(next())).join('');
       const t = many(4, next).reduce((v, x) => v * 256 + x, 0) * 1000;
       const n = new TextDecoder().decode(Uint8Array.from(many(next(), next)));
       const p = many(next(), (_, i) => i).map(i => (i % 2 ? b[o - 1] & 15 : next() >> 4)).map(d => (d === 10 ? '+' : d)).join('');
@@ -158,7 +161,7 @@
     const friend = code.f;
     const before = g.from[friend];
     // this phone's own code, or one older than that friend's last one
-    if (friend === read('nextap:friend') || (before && code.t < before.t)) return w.again;
+    if (friend === me?.slice(0, 8) || (before && code.t < before.t)) return w.again;
     const menu = catalog();
     const lines = order.fromStored({ updatedAt: Date.now(), lines: code.l.slice(0, 50).map(c => fromCode(c, menu)).filter(Boolean) }, Date.now()) || [];
     if (!lines.length) return w.none;
@@ -489,13 +492,19 @@
   // the kept drawing in at once; only a changed cart, name or number builds a new one (or one older than 2 hours, as a
   // code is taken for 3). Nothing leaves the phone.
   let mine = null;
+  // Made once on this phone: the id is the start of a hash of the rest, so whoever reads it off a code does not have the rest. A
+  // browser with no hash to offer still has an id and its codes; it only never hears of a stamp.
+  const named = async () => {
+    if (me?.[9]) return;
+    const own = crypto.getRandomValues(new Uint8Array(16)), id = new Uint8Array(await crypto.subtle?.digest('SHA-256', own));
+    write('nextap:friend', me = [...id, ...own].map(hex).join(''));
+  };
   const ownCode = () => {
     const lines = order.fromStored(read(CART), Date.now()) || [];
     const name = (field('cart-name') || guest.name || '').trim().slice(0, 40), phone = phoneOf(field('cart-phone') || guest.phone);
     const key = JSON.stringify([lines.map(l => [l.productId, l.qty, l.options]), name, phone]);
     if (mine?.key === key && Date.now() - mine.at < 2 * HOUR) return mine;
-    let friend = read('nextap:friend');
-    if (!/^[0-9a-f]{8}$/.test(friend || '')) write('nextap:friend', friend = [...crypto.getRandomValues(new Uint8Array(4))].map(b => b.toString(16).padStart(2, '0')).join(''));
+    const friend = me.slice(0, 8);
     // an item the menu no longer has makes no code, rather than one that silently leaves it out
     const menu = catalog(), packed = lines.map(l => toCode(l, menu)), at = Date.now();
     const value = `${here()}${location.search}#gc=${encode({ f: friend, t: Math.floor(at / 1e3), n: name, p: phone, l: packed })}`;
@@ -504,8 +513,9 @@
     return mine;
   };
   // this phone waits to hear of its own stamp and says so in this window; its next code is a new one
-  const waitStamp = id => after(({ wait }) => wait(id, (...news) => { mine = null; if (news[0]) { paint(...news); show(); } }));
-  const showView = () => {
+  const waitStamp = id => after(({ wait }) => wait(id, me, () => { mine = null; }));
+  const showView = async () => {
+    await named();
     const code = ownCode();
     if (code.empty) return paint(`<p class="pay-note">${esc(w.empty)}</p>`);
     if (!code.value) return paint(`<p class="pay-note">${esc(code.gone ? w.gone : w.many)}</p>`);
@@ -609,6 +619,6 @@
     show();
   }, { ahead: true, id: codeId, ask: () => ask(true) });
   // SiteGroup(true) opens the window, SiteGroup('ready') builds this phone's code ahead, SiteGroup() reads a code in the address
-  const ready = () => { try { ownCode().code?.catch(() => { mine = null; }); } catch { mine = null; } };
+  const ready = async () => { try { await named(); ownCode().code?.catch(() => { mine = null; }); } catch { mine = null; } };
   globalThis.SiteGroup = Object.assign(show => (pageId && esc && order ? (show === 'ready' ? ready() : show ? open() : fromAddress()) : undefined), { apply, encode, decode, toCode: l => toCode(l), fromCode: c => fromCode(c), inkOnly, merge });
 })();

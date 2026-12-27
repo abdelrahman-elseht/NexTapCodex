@@ -230,7 +230,7 @@ router.post(owner + "/orders/:orderId{[0-9a-f-]{36}}/stamp-group", async (contex
   if (denied) return denied;
   const body = await input(context, stampGroupInput);
   const actor = ownerApp(context), orderId = context.req.param("orderId") ?? "";
-  return context.json({ groupStamped: await stampGroupLater(context.env.DB, orderBook(context.env, actor.pageId), actor, orderId, orderStampKey(orderId), new Date(), body.group) }, 201);
+  return context.json({ groupStamped: await stampGroupLater(context.env.DB, orderBook(context.env, actor.pageId), loyaltyCardSecret(context.env), actor, orderId, orderStampKey(orderId), new Date(), body.group) }, 201);
 });
 
 // A private link to a guest's card, for the WhatsApp message with their count (owner app order card).
