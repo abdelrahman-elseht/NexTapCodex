@@ -22,7 +22,9 @@ const note = "rounded-2xl bg-muted p-4 text-sm";
 
 const categoryName = (category: CatalogCategory, locale: "en" | "ar") => category.title[locale] || category.title.en || category.title.ar || category.id;
 
-function Thumb({ businessId, pageId, locale, product, on }: { businessId: string; pageId: string; locale: "en" | "ar"; product?: CatalogProduct | undefined; on?: boolean }) {
+/** `blank`: what stands where a row has no picture: the cup unless said otherwise. */
+function Thumb({ businessId, pageId, locale, product, on, blank }: { businessId: string; pageId: string; locale: "en" | "ar"; product?: CatalogProduct | undefined; on?: boolean; blank?: "space" | "none" | undefined }) {
+  if (!product?.imageAssetId && blank) return blank === "space" ? <span aria-hidden="true" className="size-11 shrink-0" /> : null;
   return product?.imageAssetId
     ? <ProductThumb businessId={businessId} pageId={pageId} locale={locale} product={product} className="size-11" />
     : <span className={cn("flex size-11 shrink-0 items-center justify-center rounded-lg", on ? "bg-background text-foreground" : "bg-muted")}><Coffee aria-hidden="true" className="size-5" /></span>;
@@ -102,7 +104,10 @@ export function FreeItem({ businessId, pageId, locale, program, state, menu, sav
 }
 
 /** onPick: the chosen words; the screen saves them and goes back. */
-export function PickItem({ businessId, pageId, locale, program, menu, retry, onPick }: Shared & { onPick: (words: FreeWords) => void }) {
+export function PickItem({ businessId, pageId, locale, program, menu, retry, onPick, bare }: Shared & { onPick: (words: FreeWords) => void;
+  /** Rows show only the items' own pictures, no cup (the new setup). */
+  bare?: boolean;
+}) {
   const ar = locale === "ar";
   const tr = (en: string, arabic: string) => (ar ? arabic : en);
   const on = menu ? picked(program.rewardEn, menu) : null;
@@ -112,13 +117,14 @@ export function PickItem({ businessId, pageId, locale, program, menu, retry, onP
   const [tab, setTab] = useState("all");
   const [own, setOwn] = useState<FreeWords | null>(null);
   const kind = chosen ?? (custom || (menu && !menu.products.length) ? "own" : "menu");
+  const blank = !bare ? undefined : menu?.products.some((one) => one.imageAssetId) ? "space" : "none";
   const words = own ?? (custom ? { rewardEn: program.rewardEn, rewardAr: program.rewardAr } : { rewardEn: "", rewardAr: "" });
   const ready = !!words.rewardEn.trim() && !!words.rewardAr.trim();
 
   const row = (key: string, title: string, detail: string, selected: boolean, product: CatalogProduct | undefined, choose: () => void) => (
     <button key={key} type="button" aria-pressed={selected} onClick={choose}
       className={cn("flex min-h-14 w-full items-center gap-3 py-2 text-start transition-transform active:scale-[0.99]", selected ? "rounded-xl bg-primary px-2 text-primary-foreground" : "border-b")}>
-      <Thumb businessId={businessId} pageId={pageId} locale={locale} product={product} on={selected} />
+      <Thumb businessId={businessId} pageId={pageId} locale={locale} product={product} on={selected} blank={blank} />
       <span className="min-w-0 flex-1"><span className="block break-words font-semibold">{title}</span>
         {detail && <span className={cn("block text-sm", !selected && "text-muted-foreground")}>{detail}</span>}</span>
       {selected && <Check aria-hidden="true" className="size-5 shrink-0" />}

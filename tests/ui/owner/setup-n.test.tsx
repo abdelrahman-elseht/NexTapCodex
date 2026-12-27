@@ -4,10 +4,10 @@ import type { Program } from "@/apps/owner/screens/counter/counter-api";
 import type { ProfileModel } from "@/apps/owner/screens/live-editor/profile-model";
 import { addList, readList } from "@/apps/owner/screens/setup/screens/menu-model";
 import {
-  answersOf, canStack, newOwn, offerIdeas, offerItems, offerMenu, offerTitle, sectionsOf, toDeal, withOffers, NO_MEMORY,
+  answersOf, canStack, newOwn, offerIdeas, offerItems, offerMenu, offerTitle, sectionsOf, toDeal, repeats, withOffers, NO_MEMORY,
 } from "@/apps/owner/screens/setup/screens/offers-model";
 import { billOf, exampleLine } from "@/apps/owner/screens/setup/screens/offers-bill";
-import { cardOf, freeChoices, lineUnder } from "@/apps/owner/screens/setup/screens/stamps-model";
+import { cardOf, freeChoices, lineUnder, pickedName } from "@/apps/owner/screens/setup/screens/stamps-model";
 import { validateOrderDeals, type OrderDeal } from "@/workers/phase1-foundation/src/domain/order-deals";
 
 const empty = (): CatalogDraft => ({ categories: [], products: [], revision: 0 }) as unknown as CatalogDraft;
@@ -100,6 +100,28 @@ describe("new setup, offers: what goes on the page", () => {
   });
 });
 
+describe("new setup, offers: what a guest must not see twice", () => {
+  it("knows an offer that reads or does the same as another", () => {
+    const [buy, percent] = dealsOf(["setup-buy", "setup-percent"]);
+    const copy = { ...percent!, id: "setup-own-a" };
+    expect(repeats(copy, [buy!, percent!], "en")).toBe(true);
+    expect(repeats({ ...copy, name: "Ten off" }, [percent!], "en")).toBe(true);
+    expect(repeats({ ...buy!, id: "setup-own-b", name: percent!.name! }, [percent!], "en")).toBe(true);
+    expect(repeats({ ...copy, name: "15% off orders from 200", pct: 15 }, [buy!, percent!], "en")).toBe(false);
+    expect(repeats(percent!, [percent!], "en")).toBe(false);
+  });
+
+  it("says what two whole-order offers take together, each from what is left", () => {
+    const { menu } = cafe();
+    const [percent] = dealsOf(["setup-percent"]);
+    const second = { id: "setup-own-a", kind: "order_off", on: true, pct: 10 } as OrderDeal;
+    const bill = billOf([percent!, second], false, page(), menu, "en", "EGP");
+    expect(bill.rows.slice(0, 2).map((row) => row.value)).toEqual(["-21.70 EGP", "-19.53 EGP"]);
+    expect(bill.together).toBe("41.23 EGP");
+    expect(billOf([percent!, second], true, page(), menu, "en", "EGP").together).toBeNull();
+  });
+});
+
 describe("new setup, stamps", () => {
   const saved: Program = { enabled: false, stampsNeeded: 8, rewardEn: "A free drink", rewardAr: "مشروب مجاني", cooldownMinutes: 30, cashierDailyCap: 200, undoMinutes: 10, lineMode: "default", lineEn: "", lineAr: "" };
 
@@ -110,6 +132,15 @@ describe("new setup, stamps", () => {
     expect(cardOf({ ...saved, enabled: true }, choices, {}).rewardEn).toBe("A free drink");
     expect(cardOf({ ...saved, rewardEn: "A free cake" }, choices, {}).rewardEn).toBe("A free cake");
     expect(cardOf(saved, choices, { rewardEn: "A free croissant" }).rewardEn).toBe("A free croissant");
+  });
+
+  it("names the free item picked on the chip", () => {
+    const menu = { categories: draft.categories, products: draft.products, currency: "EGP" };
+    const roll = { ...saved, rewardEn: "A free Cinnamon roll" };
+    expect(pickedName(roll, menu, "en")).toBe("Cinnamon roll");
+    expect(pickedName({ ...saved, rewardEn: "A free item from Bakery" }, menu, "en")).toBe("Any from Bakery");
+    expect(pickedName({ ...saved, rewardEn: "A tote bag", rewardAr: "حقيبة" }, menu, "ar")).toBe("حقيبة");
+    expect(pickedName(saved, menu, "en")).toBeNull();
   });
 
   it("shows the words the guest reads under the number box", () => {

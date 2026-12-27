@@ -3,7 +3,7 @@
 // (PUT /loyalty/settings); its bounds, words and pages are loyalty-parts'. Excludes drawing (stamps.tsx).
 import type { CatalogDraft, CatalogProduct } from "@/apps/owner/screens/catalog/catalog-model";
 import type { Program } from "../../counter/counter-api";
-import { itemWords, seen, UNPICKED, type FreeWords } from "../../loyalty-parts/free-item";
+import { itemWords, picked, seen, UNPICKED, type FreeWords, type Menu } from "../../loyalty-parts/free-item";
 import { programLine } from "../../loyalty-parts/rules";
 import { sectionOf, type Lang } from "./menu-model";
 import { sectionsOf } from "./offers-model";
@@ -36,6 +36,19 @@ export function freeChoices(catalog: CatalogDraft): FreeChoice[] {
 export function cardOf(saved: Program, choices: readonly FreeChoice[], patch: Partial<Program>): Program {
   const start = !saved.enabled && saved.rewardEn === UNPICKED ? choices[0]?.words : undefined;
   return { ...saved, ...start, ...patch };
+}
+
+/** What the chip says for a free item that is neither of the two: the item or section picked from the menu, or the
+ *  owner's own words; null while nothing was picked. */
+export function pickedName(program: Program, menu: Menu, lang: Lang): string | null {
+  const found = picked(program.rewardEn, menu);
+  if (found && "product" in found) return found.product.title[lang] || found.product.title.en || found.product.title.ar || null;
+  if (found) {
+    const section = found.category.title[lang] || found.category.title.en || found.category.title.ar || "";
+    return lang === "ar" ? `أي صنف من ${section}` : `Any from ${section}`;
+  }
+  if (program.rewardEn === UNPICKED) return null;
+  return (lang === "ar" ? program.rewardAr : program.rewardEn) || null;
 }
 
 /** The line a guest reads under the number box, "" when the owner chose none. */

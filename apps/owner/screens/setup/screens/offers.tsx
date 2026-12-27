@@ -22,6 +22,7 @@ import {
   answersOf, canStack, deliveryOf, newOwn, offerIdeas, offerItems, offerMenu, offerTitle, OWN_PREFIX,
   PREFIX, readOffersMemory, roomFor, sectionsOf, toDeal, withOffers, writeOffersMemory, type OffersMemory, type Sheet,
 } from "./offers-model";
+import { UndoLine, type Undo } from "./people-parts";
 import { useMenu } from "./use-menu";
 
 export default function Screen() {
@@ -30,6 +31,7 @@ export default function Screen() {
   const menuState = useMenu();
   const catalog = menuState.menu;
   const [memory, setMemory] = useState(() => readOffersMemory(businessId, pageId));
+  const [undo, setUndo] = useState<Undo | null>(null);
 
   function remember(next: OffersMemory) {
     setMemory(next);
@@ -51,7 +53,8 @@ export default function Screen() {
   const stacks = canStack(deals);
   const best = stacks && (memory.best ?? Boolean(model.orderDealsBestOnly));
   const bill = menu && deals.length ? billOf(deals, best, model, menu, locale, unit) : null;
-  const onPage = ((model.orderDeals ?? []) as OrderDeal[]).filter((deal) => deal.id.startsWith(PREFIX));
+  const pageDeals = (model.orderDeals ?? []) as OrderDeal[];
+  const onPage = pageDeals.filter((deal) => deal.id.startsWith(PREFIX));
   const asAdded = stableJson(withOffers(model, deals, stacks ? best : null)) === stableJson(model);
 
   const count = ticked.length;
@@ -94,14 +97,43 @@ export default function Screen() {
     });
   }
   function remove(id: string) {
+    const at = pageDeals.findIndex((deal) => deal.id === id), deal = pageDeals[at];
+    const own = memory.own.find((one) => one.id === id), tickedBefore = memory.ticked[id], edit = memory.edits[id];
+    const item = items.find((one) => one.id === id);
     const rest = { ...memory.ticked }, edits = { ...memory.edits };
     delete rest[id];
     delete edits[id];
-    if (onPage.some((deal) => deal.id === id)) update((current) => ({ ...current, orderDeals: (current.orderDeals as OrderDeal[] | undefined)?.filter((deal) => deal.id !== id) }) as typeof current);
+    if (deal) update((current) => ({ ...current, orderDeals: (current.orderDeals as OrderDeal[] | undefined)?.filter((one) => one.id !== id) }) as typeof current);
     remember({ ...memory, open: null, ticked: rest, edits, own: memory.own.filter((one) => one.id !== id) });
+    setUndo({
+      words: t("Offer removed.", "حذفنا العرض."),
+      run: () => {
+        setUndo(null);
+        if (deal) update((current) => {
+          const list = [...((current.orderDeals ?? []) as OrderDeal[])];
+          list.splice(at, 0, deal);
+          return { ...current, orderDeals: list } as typeof current;
+        });
+        // from what is kept now, not from before the removal: other offers may have changed since
+        setMemory((now) => {
+          const next: OffersMemory = {
+            ...now, own: own ? [...now.own, own] : item && !deal ? [...now.own, item.draft] : now.own,
+            ticked: tickedBefore === undefined ? now.ticked : { ...now.ticked, [id]: tickedBefore },
+            edits: edit ? { ...now.edits, [id]: edit } : now.edits,
+          };
+          writeOffersMemory(businessId, pageId, next);
+          return next;
+        });
+      },
+    });
   }
 
   const open = memory.open;
+  /** Every other offer a guest could get: the list's and those made under Offers. */
+  const otherDeals = (id: string): OrderDeal[] => [
+    ...(saved ? items.filter((item) => item.id !== id).map((item) => toDeal(item.draft, saved, pageLang, locale)).filter((deal): deal is OrderDeal => typeof deal !== "string") : []),
+    ...pageDeals.filter((deal) => !deal.id.startsWith(PREFIX)),
+  ];
 
   return (
     <div className="grid gap-3">
@@ -139,6 +171,7 @@ export default function Screen() {
               );
             })}
           </ul>
+          <UndoLine undo={undo} label={t("Undo", "تراجع")} />
           {count >= room && <p className="text-sm text-muted-foreground">{t("Your page has all the offers it can hold.", "وصلت صفحتك إلى أقصى عدد من العروض.")}</p>}
           <Button type="button" variant="outline" size="touch" disabled={count >= room} onClick={() => menu && remember({ ...memory, open: newOwn(menu, items.map((item) => item.id), Date.now()) })}>
             <Plus aria-hidden="true" />{t("Make your own offer", "أنشئ عرضك الخاص")}
@@ -161,6 +194,9 @@ export default function Screen() {
             </div>
           )}
           {!stacks && deals.length > 1 && <p className="text-sm text-muted-foreground">{deals.length === 2 ? t("The guest gets both.", "يحصل العميل على العرضين.") : t("The guest gets them all.", "يحصل العميل على العروض كلها.")}</p>}
+          {stacks && !best && bill.together && (
+            <p className="text-sm text-muted-foreground" data-offers-together>{t(`Each comes off what is left: ${bill.together} off together.`, `كل خصم يُحسب من المتبقي، والمجموع ${bill.together}.`)}</p>
+          )}
           <Bill summary={bill} locale={locale} />
         </section>
       )}
@@ -170,7 +206,7 @@ export default function Screen() {
       )}
 
       {open && menu && sections && (
-        <OfferSheet key={open.id} sheet={open} locale={locale} pageLang={pageLang} model={model} menu={menu} sections={sections} unit={unit} nameUnit={nameUnit} delivery={delivery}
+        <OfferSheet key={open.id} sheet={open} others={otherDeals(open.id)} locale={locale} pageLang={pageLang} model={model} menu={menu} sections={sections} unit={unit} nameUnit={nameUnit} delivery={delivery}
           onChange={(next) => remember({ ...memory, open: next })}
           onSave={(draft) => save(open, draft)}
           onRemove={open.id.startsWith(OWN_PREFIX) && !open.isNew ? () => remove(open.id) : undefined}

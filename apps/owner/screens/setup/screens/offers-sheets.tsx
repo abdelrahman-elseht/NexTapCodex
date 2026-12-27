@@ -7,6 +7,7 @@ import { Info, Pencil } from "lucide-react";
 import { Button } from "@/apps/shared/components/ui/button";
 import { Sheet, SheetContent, SheetTitle } from "@/apps/shared/components/ui/sheet";
 import { cn } from "@/apps/shared/utils";
+import type { OrderDeal } from "@/workers/phase1-foundation/src/domain/order-deals";
 import { boughtSide, givenSide, type DealDraft, type ItemSide } from "../../live-editor/editors/order-deal-builder";
 import { composeOwn, type Condition, type Reward } from "../../live-editor/checkout-offers/make-your-own";
 import { sideWords, WEEK, type Menu } from "../../live-editor/checkout-offers/offer-model";
@@ -17,7 +18,7 @@ import type { ProfileModel } from "../../live-editor/profile-model";
 import { CheckoutPicture, summaryMarkup, type Summary } from "./checkout-picture";
 import { say, type Lang } from "./menu-model";
 import { billOf, exampleLine } from "./offers-bill";
-import { offerTitle, toDeal, type Delivery, type Sections, type Sheet as OfferSheetState } from "./offers-model";
+import { offerTitle, repeats, toDeal, type Delivery, type Sections, type Sheet as OfferSheetState } from "./offers-model";
 import { SetupSheet } from "./setup-sheet";
 
 const chip = (on: boolean) => cn("min-h-11 rounded-full px-3 text-sm font-semibold outline-none focus-visible:ring-3 focus-visible:ring-ring/50", on ? "bg-foreground text-background" : "bg-muted");
@@ -51,6 +52,8 @@ function Chips<T extends string>({ label, value, options, onPick }: { label: str
 
 type Props = {
   sheet: OfferSheetState;
+  /** The other offers, so the same one is not made twice. */
+  others: readonly OrderDeal[];
   locale: Locale;
   /** The page's language: the name an offer gets. */
   pageLang: Lang;
@@ -67,7 +70,7 @@ type Props = {
 };
 
 export function OfferSheet(props: Props) {
-  const { sheet, locale, pageLang, model, menu, sections, unit, nameUnit, delivery, onChange, onSave, onRemove, onClose } = props;
+  const { sheet, others, locale, pageLang, model, menu, sections, unit, nameUnit, delivery, onChange, onSave, onRemove, onClose } = props;
   const t = (en: string, ar: string) => (locale === "en" ? en : ar);
   const own = sheet.id.startsWith("setup-own-");
   const [picking, setPicking] = useState<"bought" | "given" | null>(null);
@@ -77,6 +80,7 @@ export function OfferSheet(props: Props) {
   const final = own ? composeOwn(draft, answers) : draft;
   const words = { menu, sections, unit: nameUnit };
   const made = toDeal(final, words, pageLang, locale);
+  const repeat = typeof made !== "string" && repeats(made, others, pageLang);
   const set = (change: Partial<DealDraft>) => { setTried(false); onChange({ ...sheet, draft: { ...draft, ...change } }); };
 
   if (picking) {
@@ -212,8 +216,9 @@ export function OfferSheet(props: Props) {
             <Info aria-hidden="true" className="mt-0.5 size-4 shrink-0" /><bdi>{exampleLine(final, words, delivery, locale)}</bdi>
           </p>
         ))}
+      {repeat && <p role="status" data-offer-repeat className="text-sm text-destructive">{t("You already have this offer in your list. Change something to make a new one.", "هذا العرض موجود في قائمتك بالفعل. غيّر شيئًا لتنشئ عرضًا جديدًا.")}</p>}
       {tried && typeof made === "string" && <p role="alert" className="text-sm text-destructive">{made}</p>}
-      <Button type="button" size="touch-lg" className="w-full text-base font-semibold" onClick={() => { if (typeof made === "string") setTried(true); else onSave(final); }}>
+      <Button type="button" size="touch-lg" className="w-full text-base font-semibold" disabled={repeat} onClick={() => { if (typeof made === "string") setTried(true); else onSave(final); }}>
         {t("Save offer", "احفظ العرض")}
       </Button>
       {onRemove && <Button type="button" variant="ghost" size="touch" className="w-full text-destructive" onClick={onRemove}>{t("Remove this offer", "احذف هذا العرض")}</Button>}
