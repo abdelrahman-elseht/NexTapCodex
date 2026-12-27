@@ -21,7 +21,7 @@ export function LineBoxes({ locale, model, languages, lines, write, onDone, done
   };
   return (
     <>
-      <LineFields locale={locale} model={model} languages={languages} lines={lines} typed={typed} onType={type} onEnter={onDone} problem={problem} />
+      <LineFields locale={locale} model={model} languages={languages} lines={lines} typed={typed} onType={type} onEnter={onDone} problem={problem} className="border-t-0 pt-0" />
       <Button type="button" size="touch-lg" className="w-full text-base font-semibold" onClick={onDone}>{done}</Button>
     </>
   );

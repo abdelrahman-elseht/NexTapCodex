@@ -3,6 +3,7 @@
 // is and saving it.
 import { Button } from "@/apps/shared/components/ui/button";
 import { Input } from "@/apps/shared/components/ui/input";
+import { cn } from "@/apps/shared/utils";
 import { isPlainLabel } from "@/workers/phase1-foundation/src/domain/profile-labels";
 import { pick, type Locale } from "../copy";
 import { AutoTextarea, Field } from "../editors/controls";
@@ -56,9 +57,9 @@ export function wordsProblem(lines: Line[], languages: Languages, typed: Typed, 
   return null;
 }
 
-export function LineFields({ locale, model, languages, lines, typed, onType, onEnter, problem }: {
+export function LineFields({ locale, model, languages, lines, typed, onType, onEnter, problem, className }: {
   locale: Locale; model: ProfileModel; languages: Languages; lines: Line[]; typed: Typed;
-  onType: (key: string, text: string) => void; onEnter: () => void; problem: string | null;
+  onType: (key: string, text: string) => void; onEnter: () => void; problem: string | null; className?: string;
 }) {
   const secondName = languages.second === "ar" ? pick(locale, "In Arabic", "بالعربية") : pick(locale, "In English", "بالإنجليزية");
   const box = (line: Line, language: PageLanguage, label: string, focus: boolean) => {
@@ -78,7 +79,7 @@ export function LineFields({ locale, model, languages, lines, typed, onType, onE
     );
   };
   return (
-    <div className="grid gap-4 border-t-2 border-foreground pt-3" data-help="editor.fields">
+    <div className={cn("grid gap-4 border-t-2 border-foreground pt-3", className)} data-help="editor.fields">
       {lines.map((line, index) => {
         const changed = inLanguages(languages).some((language) => shownWords(model, line, language, typed) !== line.first(language));
         return (

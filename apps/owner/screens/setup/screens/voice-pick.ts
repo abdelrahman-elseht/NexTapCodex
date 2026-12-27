@@ -22,9 +22,11 @@ export type VoiceChoice = {
   /** Every text the main button has written, so a later pick replaces only those and never the owner's own. */
   applied: string[];
   writing: Writing | null;
+  /** What the page held before "use the voice's words for both", for Undo: the About, and the line at the bottom. */
+  before: { about?: ProfileModel["about"]; line?: Texts };
 };
 
-export const NO_CHOICE: VoiceChoice = { ticked: null, added: [], edits: {}, own: {}, applied: [], writing: null };
+export const NO_CHOICE: VoiceChoice = { ticked: null, added: [], edits: {}, own: {}, applied: [], writing: null, before: {} };
 export const MAX_TICKED = 2;
 export const OWN_MAX = 400;
 
@@ -60,10 +62,13 @@ export function tickedOf(choice: VoiceChoice, suggestion: BrandSuggestion | null
   return ticked.slice(0, MAX_TICKED);
 }
 
-/** A tick or an untick; a third tick takes the place of the older of the two. */
+/** Two are ticked already, so this one cannot be: the screen says so and the two stay. */
+export const isFull = (ticked: readonly Pick[], pick: Pick): boolean => !ticked.includes(pick) && ticked.length >= MAX_TICKED;
+
+/** A tick or an untick; a third tick changes nothing. */
 export function toggled(ticked: readonly Pick[], pick: Pick): Pick[] {
   if (ticked.includes(pick)) return ticked.filter((one) => one !== pick);
-  return [...ticked, pick].slice(-MAX_TICKED);
+  return isFull(ticked, pick) ? [...ticked] : [...ticked, pick];
 }
 
 /** The voice cards: the closest one first when it is not among the first three, then the three, then the added ones. */
