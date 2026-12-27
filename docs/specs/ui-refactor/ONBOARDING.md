@@ -44,7 +44,7 @@ Status is one of: not started, in progress, done (with its commit). "Done" means
 | B | Your café and its look | `cafe`, `look` | 2 | done (`7ac7d927`); walked locally by the builder, English and Arabic, at 390 and 320 px, with made-up reader answers; separate test not done. A look has its own colours, so a pressed colour shows the looks closest to it |
 | D | Tone of voice, and checking the words | `voice`, `words` | 2 | done (`0a0e7ad7`); walked locally by the builder, English and Arabic, at 390 and 320 px, with nothing read and with a reading put in by hand; separate test done, what it found is fixed in `0d5c12ef`, retest passed; Undo and grey hints added after it, left for the final full test |
 | H | Names and prices | `prices` | 2 | done (`2962669a`); walked locally by the builder, English and Arabic, at 390 and 320 px, with the menu and the unclear prices put in by hand; separate test not done |
-| I | Choices and extras | `choices` | 2 | not started |
+| I | Choices and extras | `choices` | 2 | done (`97acc5be`); walked locally by the builder, English and Arabic, at 390 and 320 px, with a menu and a reading put in by hand and the writer's answer faked; separate test not done |
 | F | About and photos, and the end of part 1 | `place`, `page-ready` | 3 | not started |
 | J | Item photos | `photos` | 3 | not started |
 | K | Time to make, and the end of part 2 | `times`, `menu-ready` | 3 | not started |
