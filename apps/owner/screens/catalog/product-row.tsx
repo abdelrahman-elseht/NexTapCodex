@@ -8,6 +8,7 @@ import { plainBox } from "@/apps/owner/number-text";
 import { Switch } from "../live-editor/editors/controls";
 import { useSoldOut } from "../live-editor/editors/sold-out-switch";
 import { imageUrl } from "../live-editor/editors/photo-picker";
+import { arMinutes } from "@/workers/phase1-foundation/src/domain/arabic-minutes";
 import { hasPrepRoom, prepMinutesOf, prepWordsOf } from "@/workers/phase1-foundation/src/domain/prep-time";
 import { priceBoxProblem, prepBoxProblem, priceText, prepText, typedPrep, typedPrice, type Boxes } from "./boxes";
 import type { CatalogProduct, Locale } from "./catalog-model";
@@ -57,7 +58,7 @@ export function ProductRow({ businessId, pageId, locale, product, boxes, currenc
   const title = nameOf(product, locale);
   const priceError = priceBoxProblem(boxes, locale), prepError = prepBoxProblem(boxes, locale);
   const minutes = prepMinutesOf(product.details), words = prepWordsOf(product.details ?? {}, locale), room = hasPrepRoom(product.details);
-  const prepShown = prepError ? boxes!.prep! : words ?? (minutes === null ? "+" : text(locale, `${minutes} min`, `${minutes} دقيقة`));
+  const prepShown = prepError ? boxes!.prep! : words ?? (minutes === null ? "+" : text(locale, `${minutes} min`, arMinutes(minutes)));
   const faults = [
     needsTitle && text(locale, "Needs a title", "يحتاج إلى عنوان"),
     !product.categoryIds?.length && text(locale, "Not shown: no category", "لا يظهر: بلا فئة"),

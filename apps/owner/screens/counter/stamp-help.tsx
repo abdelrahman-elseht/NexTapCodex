@@ -2,10 +2,13 @@
 // need to ask. Plain text in a closed <details> (no request, nothing loaded until the cashier screen is open). Excludes
 // the rules themselves (the Worker's domain/loyalty.ts: the owner's undo minutes, the gap between stamps, the daily cap).
 
+import { arMinutes } from "@/workers/phase1-foundation/src/domain/arabic-minutes";
+
 /** A wait in the largest whole unit: 2 days, 3 hours, 45 minutes. */
 export function waitText(minutes: number, ar: boolean): string {
   const [n, en, arabic, arabicFew] = minutes % 1440 === 0 ? [minutes / 1440, "days", "يوم", "أيام"]
     : minutes % 60 === 0 ? [minutes / 60, "hours", "ساعة", "ساعات"] : [minutes, "minutes", "دقيقة", "دقائق"];
+  if (ar && en === "minutes") return arMinutes(n);
   // Arabic counts 3 to 10 take the plural (10 دقائق), others the singular (30 دقيقة)
   return ar ? `${n} ${n >= 3 && n <= 10 ? arabicFew : arabic}` : `${n} ${n === 1 ? en.slice(0, -1) : en}`;
 }

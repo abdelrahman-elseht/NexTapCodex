@@ -19,7 +19,8 @@ export function ShareCard({ ar, phone, card, reward, place, link, freeLink, quie
       <a className={buttonVariants({ size: "touch", variant: quiet ? "secondary" : "default", className: quiet ? "w-full justify-center gap-2" : "w-full justify-center gap-2 bg-emerald-700 text-white hover:bg-emerald-800" })} href={whatsapp} target="_blank" rel="noreferrer">
         {tr("Send on WhatsApp", "إرسال على واتساب")} <span dir="ltr" className="font-semibold tabular-nums">{phone}</span>
       </a>
-      <p dir="auto" className="whitespace-pre-line rounded-md bg-muted p-2 text-xs text-muted-foreground">{message}</p>
+      {/* the free-item link is one 100-letter word: it wraps, or the whole order grows wider than the phone */}
+      <p dir="auto" className="whitespace-pre-line [overflow-wrap:anywhere] rounded-md bg-muted p-2 text-xs text-muted-foreground">{message}</p>
     </div>
   );
 }

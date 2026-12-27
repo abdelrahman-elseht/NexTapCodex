@@ -88,6 +88,16 @@ describe("guest card sharing", () => {
     expect(decodeURIComponent(html)).toContain("This is your stamp 3 of 8. 5 more to get: free latte.");
     expect(html).not.toMatch(/card=|<img|Share card/);
   });
+  it("lets the free-item link, one word of about 100 letters, wrap inside the phone's width", async () => {
+    const { renderToStaticMarkup } = await import("react-dom/server");
+    const { createElement } = await import("react");
+    const freeLink = `https://cafe.example/b/slow-tuesday/free#t=${"A".repeat(64)}`;
+    const html = renderToStaticMarkup(createElement(ShareCard, { ar: true, phone: "01012345678", card: { firstName: "هنا", stamps: 8, stampsNeeded: 8, rewardsReady: 1 }, freeLink }));
+    const message = /<p dir="auto" class="([^"]*)">([^<]*)<\/p>/.exec(html)!;
+    expect(message[2]).toContain(freeLink);
+    // "anywhere", not break-words: only it also lets the boxes around the message stay as narrow as the phone
+    expect(message[1]!.split(" ")).toContain("[overflow-wrap:anywhere]");
+  });
 });
 
 describe("order card layout", () => {

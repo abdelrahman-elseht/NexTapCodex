@@ -19,8 +19,10 @@
   const ar = document.documentElement.lang === 'ar';
   const CART = `nextap:cart:${pageId}`, GROUP = `nextap:group:${pageId}`;
   const HOUR = 36e5, MAX_MEMBERS = 30;
+  /** A count of dishes in Arabic: one and two are words with no number. */
+  const dishes = c => c > 10 ? `${c} صنفًا` : c > 2 ? `${c} أصناف` : c > 1 ? 'صنفين' : 'صنف واحد';
   const w = ar
-    ? { title: 'تطلبون معاً', send: 'أرسل أصنافي لهاتف واحد', scan: 'امسح كود صديق', show: 'اعرض هذا الكود لمن سيرسل الطلب. يمسحه بكاميرا هاتفه أو بزر المسح في سلته.', given: 'أخذ أصنافي', sure: 'اضغط مرة أخرى لإفراغ سلتك', close: 'إغلاق', empty: 'سلتك فارغة. أضف أصنافك أولاً.', many: 'أصناف كثيرة لكود واحد. أرسل جزءاً منها.', gone: 'بعض أصنافك لم تعد في القائمة. احذفها من سلتك ثم أعد المحاولة.', camera: 'وجّه الكاميرا إلى كود صديقك.', noScan: 'افتح كاميرا هاتفك ووجّهها إلى كود صديقك.', added: (n, c) => `أُضيفت ${c} أصناف من ${n}`, again: 'هذا الكود أُضيف من قبل', back: (n, c) => `رجعت ${c} أصناف من ${n} إلى السلة`, updated: n => `تم تحديث أصناف ${n}`, changed: (n, g, a) => `${n}: حُذف ${g}${a ? `، وأُضيف ${a}` : ''}`, keep: g => `أبقِ ${g}`, kept: g => `أبقينا ${g}`, old: 'هذا الكود قديم. اطلب كوداً جديداً.', other: 'هذا الكود لمكان آخر', none: 'أصناف هذا الكود غير موجودة في القائمة الآن. اطلب كوداً جديداً.', friend: 'صديق', stamp: 'لتحصل على ختمك، أضف رقمك في السلة أولاً.', from: 'في السلة من', order: 'طلبك', waiter: 'اعرض هذا الكود على النادل ليمسحه من شاشة الفريق، فيصل طلبك للمطبخ.' }
+    ? { title: 'تطلبون معاً', send: 'أرسل أصنافي لهاتف واحد', scan: 'امسح كود صديق', show: 'اعرض هذا الكود لمن سيرسل الطلب. يمسحه بكاميرا هاتفه أو بزر المسح في سلته.', given: 'أخذ أصنافي', sure: 'اضغط مرة أخرى لإفراغ سلتك', close: 'إغلاق', empty: 'سلتك فارغة. أضف أصنافك أولاً.', many: 'أصناف كثيرة لكود واحد. أرسل جزءاً منها.', gone: 'بعض أصنافك لم تعد في القائمة. احذفها من سلتك ثم أعد المحاولة.', camera: 'وجّه الكاميرا إلى كود صديقك.', noScan: 'افتح كاميرا هاتفك ووجّهها إلى كود صديقك.', added: (n, c) => `تمت إضافة ${dishes(c)} من ${n}`, again: 'هذا الكود أُضيف من قبل', back: (n, c) => `تمت إعادة ${dishes(c)} من ${n}`, updated: n => `تم تحديث أصناف ${n}`, changed: (n, g, a) => `${n}: حُذف ${g}${a ? `، وأُضيف ${a}` : ''}`, keep: g => `أبقِ ${g}`, kept: g => `أبقينا ${g}`, old: 'هذا الكود قديم. اطلب كوداً جديداً.', other: 'هذا الكود لمكان آخر', none: 'أصناف هذا الكود غير موجودة في القائمة الآن. اطلب كوداً جديداً.', friend: 'صديق', stamp: 'لتحصل على ختمك، أضف رقمك في السلة أولاً.', from: 'في السلة من', order: 'طلبك', waiter: 'اعرض هذا الكود على النادل ليمسحه من شاشة الفريق، فيصل طلبك للمطبخ.' }
     : { title: 'Ordering together', send: 'Send my items to one phone', scan: "Scan a friend's code", show: 'Show this code to the person sending the order. They scan it with their phone camera or the Scan button in their cart.', given: 'They have my items', sure: 'Tap again to empty your cart', close: 'Close', empty: 'Your cart is empty. Add your items first.', many: 'Too many items for one code. Send some of them.', gone: 'Some of your items are no longer on the menu. Remove them from your cart and try again.', camera: "Point the camera at your friend's code.", noScan: "Open your phone's camera and point it at your friend's code.", added: (n, c) => `Added ${c} item${c === 1 ? '' : 's'} from ${n}`, again: 'This code was already added', back: (n, c) => `Put ${c} item${c === 1 ? '' : 's'} from ${n} back in the cart`, updated: n => `Updated items from ${n}`, changed: (n, g, a) => `${n}: ${g} removed${a ? `, ${a} added` : ''}`, keep: g => `Keep ${g}`, kept: g => `Kept ${g}`, old: 'This code is old. Ask for a new one.', other: 'This code is for another place', none: "This code's items are not on this menu now. Ask for a new code.", friend: 'A friend', stamp: 'To get your own stamp, add your number in the cart first.', from: 'In the cart from', order: 'Your order', waiter: 'Show this code to your waiter. They scan it on the staff screen and your order reaches the kitchen.' };
   const read = key => { try { return JSON.parse(localStorage.getItem(key) || 'null'); } catch { return null; } };
   const write = (key, value) => { try { localStorage.setItem(key, JSON.stringify(value)); } catch { /* storage is optional */ } };
@@ -135,6 +137,7 @@
     const added = lines.map(l => ({ ...l, qty: l.qty - (was.get(lineKey(l)) || 0) })).filter(l => l.qty > 0);
     return { mine: addLines(mine.filter(m => m.qty > 0), lines), gone, added };
   };
+  const qty = list => list.reduce((n, l) => n + l.qty, 0);
   const names = list => list.map(l => (l.qty > 1 ? `${l.qty} × ${l.name}` : l.name)).join(', ');
 
   // A scanned or opened friend's code: checked, applied to this phone's cart, the friend recorded. `kept` holds what the
@@ -170,7 +173,7 @@
       window.Cart?.sync();
       good = true;
       flew = back.map(l => l.productId);
-      return w.back(name, back.reduce((n, l) => n + l.qty, 0));
+      return w.back(name, qty(back));
     }
     const { mine, gone, added } = apply(order.fromStored(read(CART), Date.now()) || [], before?.lines, lines);
     write(CART, order.toStored(mine, Date.now()));
@@ -182,7 +185,7 @@
     good = true;
     flew = lines.map(l => l.productId);
     if (gone.length) { kept = gone; return w.changed(name, names(gone), names(added)); }
-    return before ? w.updated(name) : w.added(name, lines.reduce((n, l) => n + l.qty, 0));
+    return before ? w.updated(name) : w.added(name, qty(lines));
   };
   // the Keep button under the status line: the dropped items go back as the collector's own (a later code from that
   // friend does not take them out again)

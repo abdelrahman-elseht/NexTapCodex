@@ -47,8 +47,6 @@ const publishStates = { live: "published", delayed: "sent", not_published: "offl
 const notDeleted = new Map<string, { en: string; ar: string }>();
 const emptyDefinitions: Definitions = { customFields: [], optionGroups: [] };
 const text = (locale: Locale, en: string, ar: string) => locale === "en" ? en : ar;
-/** What a publish would send, to tell whether the screen holds newer changes. "Sold out today" saves by itself, so it is left out. */
-const draftContent = (catalog: CatalogDraft) => JSON.stringify([catalog.categories, catalog.products], (key, value: unknown) => key === "soldOutUntilUtc" ? undefined : value);
 
 /** The menu comes with tier 2; on tier 1 the screen says so instead of loading what the Worker refuses. */
 export default function Catalog(props: ContextProps) {
@@ -90,7 +88,6 @@ function CatalogEditor({ businessId, pageId, locale }: ContextProps) {
   const [publishing, setPublishing] = useState(false);
   const [publishOutcome, setPublishOutcome] = useState<CatalogPublishOutcome | null>(null);
   const [publishOnce] = useState(createSingleRun);
-  const savedContent = useRef("");
   // What the server holds, and a window with something typed: leaving asks while the screen holds more than that.
   const storedContent = useRef("");
   const storedCategories = useRef<CatalogDraft["categories"]>([]);
@@ -142,7 +139,7 @@ function CatalogEditor({ businessId, pageId, locale }: ContextProps) {
         ownerBusinessRequest<{ presets: Array<{ id: string; fieldSuggestions: FieldSuggestion[] }> }>(businessId, "/business-type-presets"),
         offers.read(),
       ]);
-      savedContent.current = draftContent(value); storedContent.current = content(value);
+      storedContent.current = content(value);
       setCatalog(value); setDefinitions(defs); setPageLanguage(pageLanguageOfDraft(page)); setTimeZone(page.timezone || "Africa/Cairo"); setPublishedRevision(value.publishedRevision);
       setCurrency(pageCurrency(page.sections?.find((section) => section.kind === "profile-view")?.content as { currency?: unknown } | undefined));
       unpublishedPage.current = page.publishedRevision === null;
@@ -166,7 +163,7 @@ function CatalogEditor({ businessId, pageId, locale }: ContextProps) {
       if ((hold.held || hold.sending()) && !await hold.flush()) return;
       setPublishing(true); setNotice(""); setPublishOutcome(null); setPublication({ state: "publishing", of: drawn.current });
       const revision = storedRevision.current;
-      const outcome = await catalogPublishOutcome(() => ownerPost<CatalogPublishAnswer>(businessId, pageId, "/catalog/publish", { expectedRevision: revision }), savedContent.current);
+      const outcome = await catalogPublishOutcome(() => ownerPost<CatalogPublishAnswer>(businessId, pageId, "/catalog/publish", { expectedRevision: revision }), storedContent.current);
       if (outcome.kind !== "failed") {
         // With no answer the menu may be live, so only a product no publish would show still counts as unseen.
         const missing = notOnGuestMenu(storedProducts.current);
@@ -233,7 +230,7 @@ function CatalogEditor({ businessId, pageId, locale }: ContextProps) {
     const before = { categories: storedCategories.current, products: storedProducts.current };
     setChanged((names) => [...new Set([...names, ...changedNames(before, result, locale)])]);
     storedProducts.current = result.products; storedCategories.current = result.categories; storedRevision.current = result.revision;
-    savedContent.current = draftContent(result); storedContent.current = content(result);
+    storedContent.current = content(result);
   }
 
   /** A deleted product's own offer ends with it; the delete stands even when that fails. */
@@ -274,7 +271,7 @@ function CatalogEditor({ businessId, pageId, locale }: ContextProps) {
     const base = { categories: storedCategories.current, products: storedProducts.current };
     const { both, gone } = mergeDraft(base, sentFrom, stored);
     storedProducts.current = stored.products; storedCategories.current = stored.categories; storedRevision.current = stored.revision;
-    savedContent.current = draftContent(stored); storedContent.current = content(stored);
+    storedContent.current = content(stored);
     setCatalog((now) => mergeDraft(base, now ?? sentFrom, stored).draft);
     setValidationErrors({});
     return changedElsewhereText(locale, both.map((product) => nameOf(product, locale)), gone.map((product) => nameOf(product, locale)));
@@ -457,7 +454,7 @@ function CatalogEditor({ businessId, pageId, locale }: ContextProps) {
         itemId={openProduct.id} itemName={nameOf(openProduct, locale)} products={products} options={openProduct.options} groupId={flow.groupId}
         onChange={(options) => { edited(openProduct.id); changeProduct({ ...openProduct, options }); }} onClose={() => setFlow(null)} onDirty={(dirty) => { windowTyped.current = dirty; }} />}
       <PublishBar locale={locale} statusShown={publishing || publishOutcome !== null}
-        status={<CatalogPublishStatus businessId={businessId} pageId={pageId} locale={locale} publishing={publishing} outcome={publishOutcome} newerChanges={publishOutcome !== null && "sent" in publishOutcome && draftContent(catalog) !== publishOutcome.sent} />}
+        status={<CatalogPublishStatus businessId={businessId} pageId={pageId} locale={locale} publishing={publishing} outcome={publishOutcome} newerChanges={publishOutcome !== null && "sent" in publishOutcome && content(catalog) !== publishOutcome.sent} />}
         extra={openProduct && <Button type="button" variant="outline" data-help="catalog.product.options.add" className={addButton} onClick={() => setFlow({ productId: openProduct.id })}><Plus aria-hidden="true" />{text(locale, "Add to this item", "أضف إلى هذا الصنف")}</Button>}
         saved={barSave?.status === "saved" && !barSave.published}
         undo={hold.held && { name: hold.held.name, onUndo: () => { hold.undo(); setListed({ of: "catalog.product.delete.confirm", state: "undone" }); } }}

@@ -203,8 +203,10 @@
       const onCart = shown === 2;
       const bxLtr = 71.6667 + pxLtr + 17.63 * scale;
       const by = 43 + lift - 17.7 * scale;
-      // moved with transform only (left and top would lay the bar out again on every frame)
-      navBadge.style.transform = `translate3d(${onCart ? bxLtr : REST_BADGE.x}px, ${onCart ? by : REST_BADGE.y}px, 0) translate(-50%, -50%) scale(${onCart ? scale : 1})`;
+      // translate and transform only (left and top would lay the bar out again on every frame), split as the bubbles' are:
+      // the pop when an item lands (the scale property, site.css) then grows the count in place, not sideways
+      navBadge.style.translate = `calc(${onCart ? bxLtr : REST_BADGE.x}px - 50%) calc(${onCart ? by : REST_BADGE.y}px - 50%)`;
+      navBadge.style.transform = `scale(${onCart ? scale : 1})`;
       navBadge.style.opacity = onCart ? 1 : opacities[2];
       if (navBadge.classList.contains('on-cart') !== onCart) navBadge.classList.toggle('on-cart', onCart);
       icons.forEach((icon, i) => { icon.style.opacity = opacities[i]; });

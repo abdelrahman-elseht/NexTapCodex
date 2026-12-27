@@ -4,6 +4,7 @@
 import { useEffect, useState } from "react";
 import { Button } from "@/apps/shared/components/ui/button";
 import { Input } from "@/apps/shared/components/ui/input";
+import { arMinuteWord } from "@/workers/phase1-foundation/src/domain/arabic-minutes";
 import { READY_BUFFER_MAX, READY_BUFFER_MIN } from "@/workers/phase1-foundation/src/domain/late-order";
 import { ownerPath, ownerRequest } from "../api";
 import { plainDigits, readWhole } from "../number-text";
@@ -11,8 +12,8 @@ import { DefaultReadyChoice } from "./default-ready-choice";
 import { SettingLine, type LineState } from "../setting-line";
 
 const copy = {
-  ar: { line: "وقت التجهيز", title: "دقائق إضافية لعدّاد التجهيز", help: "تُضاف إلى أطول وقت «جاهز خلال» بين أصناف الطلب. يرى العميل الوقت بعد التأكيد.", unit: "دقيقة", save: "حفظ", saved: "تم الحفظ", invalid: "اكتب رقمًا من 0 إلى 60.", failed: "لم يُحفظ. حاول مرة أخرى." },
-  en: { line: "Ready time", title: "Extra minutes for the ready countdown", help: "Added to the longest ‘Ready in’ time in the order. The guest sees the minutes left after you confirm.", unit: "minutes", save: "Save", saved: "Saved", invalid: "Type a number from 0 to 60.", failed: "Not saved. Try again." },
+  ar: { line: "وقت التجهيز", title: "دقائق إضافية لعدّاد التجهيز", help: "تُضاف إلى أطول وقت «جاهز خلال» بين أصناف الطلب. يرى العميل الوقت بعد التأكيد.", unit: arMinuteWord, save: "حفظ", saved: "تم الحفظ", invalid: "اكتب رقمًا من 0 إلى 60.", failed: "لم يُحفظ. حاول مرة أخرى." },
+  en: { line: "Ready time", title: "Extra minutes for the ready countdown", help: "Added to the longest ‘Ready in’ time in the order. The guest sees the minutes left after you confirm.", unit: () => "minutes", save: "Save", saved: "Saved", invalid: "Type a number from 0 to 60.", failed: "Not saved. Try again." },
 };
 
 const parseBuffer = (typed: string): number | null => {
@@ -48,7 +49,7 @@ export function ReadyBufferChoice({ locale, businessId, pageId, line }: { locale
       setSaved(minutes); setState("saved");
     } catch { setState("failed"); }
   };
-  const unit = locale === "en" ? "min" : saved >= 3 && saved <= 10 ? "دقائق" : "دقيقة";
+  const unit = locale === "en" ? "min" : arMinuteWord(saved);
   return (
     <SettingLine id="ready" name={t.line} value={<span><bdi dir="ltr">+{saved}</bdi> {unit}</span>} {...line}>
     <div className="grid gap-3">
@@ -58,7 +59,7 @@ export function ReadyBufferChoice({ locale, businessId, pageId, line }: { locale
         <div className="flex flex-wrap items-center gap-2">
           <Input id="ready-buffer" inputMode="numeric" autoComplete="off" dir="ltr" aria-label={t.title}
             className="h-11 w-24 text-base tabular-nums" value={typed} onChange={(event) => { setTyped(plainDigits(event.target.value)); setState("idle"); }} />
-          <span className="text-muted-foreground">{t.unit}</span>
+          <span className="text-muted-foreground">{t.unit(Number(typed))}</span>
           <Button type="submit" size="touch" variant={minutes === saved ? "secondary" : "default"} disabled={state === "busy" || minutes === saved}>{t.save}</Button>
           {state === "saved" && <span role="status" className="text-muted-foreground">{t.saved}</span>}
         </div>

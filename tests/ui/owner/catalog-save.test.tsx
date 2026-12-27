@@ -391,6 +391,26 @@ it("keeps what was typed while a save ran, on any product, and saves it on the n
   expect(stored).toMatchObject({ products: [{ title: { en: "Green tea" } }, { title: { en: "Big cake" } }] });
 });
 
+it("says changes are missing from a publish only when some are", async () => {
+  await open([product("tea", { imageAssetId: "photo-1", imageContentType: "image/webp" })]);
+  // a save's answer names the photo without its type, as the Worker's does
+  api.ownerPut.mockImplementation(async (business: string, page: string, path: string, body: { products: CatalogProduct[] }) => {
+    const answer = await accept(business, page, path, body);
+    return { ...answer, products: answer.products.map((item) => { const named = { ...item }; delete named.imageContentType; return named; }) };
+  });
+  api.ownerPost.mockResolvedValue({ guestPage: "live" });
+  const leftOut = () => draw().find((element) => typeof element.type === "function" && element.type.name === "CatalogPublishStatus")!.props.newerChanges;
+  change("tea", "7");
+  press(view("tea").button);
+  await wait(400);
+  press(publishButton());
+  await wait(400);
+  expect(published()).toBe("published");
+  expect(leftOut()).toBe(false);
+  change("tea", "8");
+  expect(leftOut()).toBe(true);
+});
+
 it("sends one publish request for a double press", async () => {
   await open([product("tea")]);
   api.ownerPost.mockResolvedValue({ referenceStatus: "active", guestPage: "live" });

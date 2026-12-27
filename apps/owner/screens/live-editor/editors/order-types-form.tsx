@@ -5,6 +5,7 @@ import { useId, useState } from "react";
 import { Button } from "@/apps/shared/components/ui/button";
 import { Input } from "@/apps/shared/components/ui/input";
 import { cn } from "@/apps/shared/utils";
+import { arMinuteWord } from "@/workers/phase1-foundation/src/domain/arabic-minutes";
 import type { OwnerOrderModes } from "@/workers/phase1-foundation/src/domain/order-modes";
 import type { OrderStops } from "@/workers/phase1-foundation/src/domain/order-stops";
 import { pick, type Locale } from "../copy";
@@ -36,7 +37,7 @@ export function Buffer({ locale, name, label, value, side, sides, onValue, onSid
       <div className="flex flex-wrap items-center gap-2">
         <Input id={id} inputMode="numeric" dir="ltr" autoComplete="off" aria-label={`${name}: ${label}, ${pick(locale, "minutes", "بالدقائق")}`}
           aria-invalid={minutes(value) === null} className="h-11 w-16 shrink-0 text-center text-base" value={value} onChange={(event) => onValue(event.target.value)} />
-        <span className={note}>{pick(locale, "min", "دقيقة")}</span>
+        <span className={note}>{pick(locale, "min", arMinuteWord(minutes(value) ?? 0))}</span>
         <select className={sideClass} aria-label={`${name}: ${label}, ${sides.map(([, word]) => word).join(pick(locale, " or ", " أو "))}`} value={side} onChange={(event) => onSide(event.target.value as Side)}>
           {sides.map(([key, word]) => <option key={key} value={key}>{word}</option>)}
         </select>
