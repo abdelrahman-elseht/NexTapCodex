@@ -32,7 +32,7 @@ export function ReadyArrange({ onClose }: { onClose: () => void }) {
   const t = (en: string, ar: string) => pick(locale, en, ar);
   const frame = useRef<PreviewHandle>(null);
   const arrange = useArrange({ frame, model, status: draft.status, update: async (change) => { update(change); return true; } });
-  // the page is drawn by the Worker from the saved draft, so what is waiting goes first
+  // the page is drawn by the Worker from the saved draft, so what is waiting goes first; `viewer` draws it in this language
   const [saved, setSaved] = useState(false);
   const [loaded, setLoaded] = useState(false);
   const flush = useRef(draft.flush);
@@ -58,7 +58,7 @@ export function ReadyArrange({ onClose }: { onClose: () => void }) {
         <SheetTitle className="sr-only">{t("Move or hide parts", "رتّب الأجزاء أو أخفِها")}</SheetTitle>
         <ArrangeHeader locale={locale} panel={arrange.panel} emptyMenu={false} onBack={close} />
         <div className="relative min-h-0 flex-1">
-          {saved && <PreviewFrame ref={frame} src={ownerPath(businessId, pageId, `/preview?ui=${locale}&real=1`)} title={t("Your page, ready to change", "صفحتك جاهزة للتعديل")}
+          {saved && <PreviewFrame ref={frame} src={ownerPath(businessId, pageId, `/preview?ui=${locale}&real=1&viewer=${locale}`)} title={t("Your page, ready to change", "صفحتك جاهزة للتعديل")}
             onLoaded={() => setLoaded(true)} onMessage={handle} />}
           {!loaded && <div className="absolute inset-0 flex items-center justify-center bg-background p-4"><LoadingState label={t("Loading your page", "جارٍ تحميل صفحتك")} /></div>}
           <ArrangeToast locale={locale} last={arrange.last} status={draft.status} onUndo={arrange.undo} onRetry={() => void draft.commit(model)} />

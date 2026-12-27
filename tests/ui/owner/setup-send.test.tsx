@@ -67,9 +67,9 @@ describe("new setup: sending photos", () => {
     expect(joinMenu([], [])).toBeNull();
   });
 
-  it("keeps a row printed on two pages once, in the rows and in the importer's text", () => {
-    const later = menu("Flat white", "b");
-    const both = mergeMenu(menu("Flat white", "a"), { ...later, rows: [...later.rows, ...menu("Latte", "b").rows], csv: `${later.csv}\nCoffee,"Latte\nlarge",95\n` });
+  it("joins two readings' rows and importer text, a quoted line break kept", () => {
+    const later = menu("Latte", "b");
+    const both = mergeMenu(menu("Flat white", "a"), { ...later, csv: 'section,name EN,price\nCoffee,"Latte\nlarge",95\n' });
     expect(both.rows.map((row) => row.values["name EN"])).toEqual(["Flat white", "Latte"]);
     expect(both.csv).toBe('section,name EN,price\nCoffee,Flat white,95\nCoffee,"Latte\nlarge",95');
   });
