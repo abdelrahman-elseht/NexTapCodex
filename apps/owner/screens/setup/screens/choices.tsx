@@ -291,7 +291,7 @@ export default function Screen() {
       {full > 0 && <p role="status" className="text-sm text-destructive">{t(`No room for this on ${enCount(full, "item")}: they have too many choices already.`, `لا مكان له في ${arCount(full, ["صنف واحد", "صنفين", "أصناف", "صنفًا"])}: فيها اختيارات كثيرة.`)}</p>}
 
       <div className="grid">
-        {cards.some((card) => card.origin !== "menu") && (
+        {cards.some((card) => card.origin !== "menu" && !card.only) && (
           <SetupRow icon={ListChecks} testId="which" onPress={() => setOpen({ kind: "which" })}
             title={t(`Goes on ${placedOn.length} of ${enCount(items.length, "item")}`, `تُضاف إلى ${placedOn.length} من ${arCount(items.length, ["صنف واحد", "صنفين", "أصناف", "صنفًا"])}`)}
             sub={left.length ? t(`Not on ${named(left)}`, `ليس على ${named(left)}`) : t(`Every item in ${sectionName}`, `كل أصناف «${sectionName}»`)} />
