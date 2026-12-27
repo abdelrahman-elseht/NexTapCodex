@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { ProfileModel } from "@/apps/owner/screens/live-editor/profile-model";
 import { emptyStatuses } from "@/apps/owner/screens/onboarding/types";
-import { nameValue, typeName } from "@/apps/owner/screens/setup/screens/cafe-name";
+import { nameValue, placeValue, typeName, typePlace } from "@/apps/owner/screens/setup/screens/cafe-name";
 import { firstStyles, logoDots, postColoursOf, postDots, SHOWN, stylesNear } from "@/apps/owner/screens/setup/screens/look-colours";
 import { siteTemplate } from "@/workers/phase1-foundation/src/domain/site-templates";
 
@@ -40,6 +40,16 @@ describe("new setup, your café", () => {
     const unsure = { ...emptyStatuses(), area: "unsure" as const };
     expect(typeName(page("en"), unsure, "area", "Maadi").fields.area).toBe("unsure");
     expect(typeName(page("en"), unsure, "area", "").fields.area).toBe("empty");
+  });
+
+  it("keeps the place in both languages, and lends the page the other one while its own is empty", () => {
+    const english = typePlace(page("ar"), emptyStatuses(), "en", "Zamalek, Cairo");
+    expect(english.model.location).toBe("Zamalek, Cairo");
+    expect(placeValue(english.model, english.fields, "ar")).toBe("");
+    const both = typePlace(english.model, english.fields, "ar", "الزمالك، القاهرة");
+    expect(both.model.location).toBe("الزمالك، القاهرة");
+    expect(placeValue(both.model, both.fields, "en")).toBe("Zamalek, Cairo");
+    expect(placeValue(both.model, both.fields, "ar")).toBe("الزمالك، القاهرة");
   });
 });
 

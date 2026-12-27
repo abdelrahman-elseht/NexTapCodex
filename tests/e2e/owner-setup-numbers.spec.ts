@@ -96,8 +96,6 @@ test("numbers typed in the setup are still there after a reload and publishing, 
   await expect(screen(page)).toHaveAttribute("data-screen", "orders-ready");
   await expect.poll(() => saved(request, cafe)).toEqual({ fee: 2000, tax: 10, service: 8, tables: 14 });
   await primary(page).click();
-  // The first publish with ordering says once that orders will follow the opening hours.
-  await page.getByRole("dialog", { name: "Orders will follow your hours" }).getByRole("button", { name: "Publish" }).click();
   await expect(page.locator("[data-published]")).toBeVisible({ timeout: 30_000 });
   await expectPublished(page, cafe);
 

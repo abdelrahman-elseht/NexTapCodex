@@ -1,9 +1,10 @@
 // Owns the drawn pieces of the "arrive" screen of the new setup: the WhatsApp box with the message that arrives, and the
 // windows for the number, the counter phone and the waiter page. Excludes their state (arrive.tsx, arrive-phones.ts).
-import { MessageCircle, Pencil } from "lucide-react";
+import { MessageCircle, Pencil, Plus } from "lucide-react";
 import { Button } from "@/apps/shared/components/ui/button";
 import { Input } from "@/apps/shared/components/ui/input";
 import { LoadingState } from "@/apps/shared/data-state";
+import { addManagerLabel, managerFirst } from "@/apps/owner/screens/loyalty-parts/errors";
 import { WaiterCode, useWaiterCode } from "@/apps/owner/screens/waiter-link";
 import { wordsFor } from "@/apps/owner/screens/live-editor/editors/visitor-messages";
 import type { VisitorMessages } from "@/workers/phase1-foundation/src/domain/profile-visitor-settings";
@@ -63,10 +64,12 @@ export function NumberSheet({ t, locale, open, value, problem, onType, onSave, o
 }
 
 /** The three steps to make a phone ring at the counter, and connecting this one. There is no connect by QR code. */
-export function ConnectSheet({ t, locale, loyalty, open, support, here, connected, broken, connecting, problem, onConnect, onClose }: {
+export function ConnectSheet({ t, locale, loyalty, open, support, here, connected, broken, connecting, problem, onConnect, onClose, onAddManager, managerAdded }: {
   t: ArriveCopy; locale: Lang; loyalty: boolean; open: boolean; support: PagerSupport;
   /** What to say about this phone. */ here: string | null; /** This phone is on the list. */ connected: boolean; /** On the list, but it will not ring. */ broken: boolean;
   connecting: boolean; problem: string | null; onConnect: () => void; onClose: () => void;
+  /** Given while the page has no manager: step 3 cannot be done until one is added. */ onAddManager: (() => void) | undefined;
+  /** Said once one is added here. */ managerAdded: string;
 }) {
   return (
     <SetupSheet open={open} locale={locale} title={t.counter} onClose={onClose}>
@@ -78,6 +81,15 @@ export function ConnectSheet({ t, locale, loyalty, open, support, here, connecte
           </li>
         ))}
       </ol>
+      {onAddManager && (
+        <div className="grid gap-2 rounded-2xl bg-muted p-3" data-no-manager>
+          <p role="status" className="text-sm">{managerFirst(locale === "ar")}</p>
+          <Button type="button" variant="outline" size="touch" data-add-manager className="h-auto justify-self-start bg-background whitespace-normal" onClick={onAddManager}>
+            <Plus aria-hidden="true" />{addManagerLabel(locale === "ar")}
+          </Button>
+        </div>
+      )}
+      {managerAdded && <p role="status" className="text-sm">{managerAdded}</p>}
       {support !== "ok" && <p className="text-sm">{t.support[support]}</p>}
       {here && <p role="status" className="text-sm">{here}</p>}
       {problem && <p role="alert" className="text-sm text-destructive">{t.errors[problem] ?? problem}</p>}

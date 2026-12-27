@@ -89,7 +89,11 @@ export const soldOut = lesson("sold-out", w("Sold out today", "نفد اليوم
     }),
   step("read", "catalog.sold-out-today", w("Selling it again", "إعادة البيع"),
     w("To sell it again later, use Sold out today.", "لإعادة بيعه لاحقًا، استخدم «نفد اليوم»."),
-    { screen: "catalog", fine: w("Open it, then tap Sell again.", "افتحه، ثم اضغط «إعادة البيع».") }),
+    {
+      screen: "catalog", fine: w("Open it, then tap Sell again.", "افتحه، ثم اضغط «إعادة البيع»."),
+      // the row is on the list only: from an item's own page, lead back to it
+      holds: true, via: { anchor: "catalog.back", say: w("Tap Products at the top to go back.", "اضغط «المنتجات» بالأعلى للرجوع.") },
+    }),
 ], {
   done: {
     published: ending(w("Sold out. Customers can’t order it now", "تم. لا يمكن للعملاء طلبه الآن")),

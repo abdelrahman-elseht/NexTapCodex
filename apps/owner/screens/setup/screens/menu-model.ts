@@ -183,9 +183,10 @@ const PRICE_AT_END = /^(.*?)[\s\-–—:=.…|]+([0-9٠-٩۰-۹]+(?:[.,،٫][0-9
 
 /**
  * A list pasted from a sheet or notes: one item a line, its price after it. When any line has a price, a line without one
- * is a section's name; a line ending with ":" is always a section's name.
+ * is a section's name; a line ending with ":" is always a section's name. A line named in `asItems` is an item instead.
+ * `empty` are the section lines no item came under: a section with no items is not added, so the screen says which.
  */
-export function readList(text: string): Pasted[] {
+export function readPaste(text: string, asItems: ReadonlySet<string> = new Set()): { items: Pasted[]; empty: string[] } {
   const lines = text.split(/\r?\n/).map((line) => line.replace(/\t+/g, " ").trim()).filter(Boolean).map((line) => {
     const match = PRICE_AT_END.exec(line.replace(CURRENCY, "$1"));
     const price = match ? readHundredths(match[2]!) : null;
@@ -193,12 +194,18 @@ export function readList(text: string): Pasted[] {
   });
   const priced = lines.some((line) => line.priceMinor !== null);
   let section = "";
-  return lines.flatMap((line) => {
+  const headings: string[] = [];
+  const items = lines.flatMap((line) => {
     const heading = /[:：]$/.test(line.name) || (priced && line.priceMinor === null);
-    if (heading) { section = line.name.replace(/[:：]+$/, "").trim(); return []; }
-    return [{ section, name: line.name.slice(0, 200), priceMinor: line.priceMinor }];
+    const name = heading ? line.name.replace(/[:：]+$/, "").trim() : line.name;
+    if (heading && !asItems.has(name)) { section = name; headings.push(name); return []; }
+    return name ? [{ section, name: name.slice(0, 200), priceMinor: line.priceMinor }] : [];
   });
+  const used = new Set(items.map((item) => item.section));
+  return { items, empty: [...new Set(headings)].filter((name) => name && !used.has(name)) };
 }
+
+export const readList = (text: string): Pasted[] => readPaste(text).items;
 
 /** Pasted items added to the menu; a line under no heading goes to `fallback`'s name, or "Menu". */
 export function addList(draft: CatalogDraft, list: readonly Pasted[], language: Lang): CatalogDraft {

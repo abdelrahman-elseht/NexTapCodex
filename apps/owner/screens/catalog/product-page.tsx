@@ -159,7 +159,7 @@ export function ProductPage(props: ProductPageProps) {
       </QuietLine>
       <QuietLine label={text(locale, "Ready in", "جاهز خلال")} help="catalog.product.ready" bad={prepTyped !== null}
         value={prepTyped ?? prepWords ?? (minutes === null ? text(locale, "Not set", "غير محدد") : text(locale, `${minutes} min`, arMinutes(minutes)))} open={open === "ready" || prepTyped !== null} onToggle={() => toggle("ready")}>
-        <PrepTimeField id={`${product.id}-ready-in`} locale={locale} details={product.details} typed={prepTyped} onType={setPrep} />
+        <PrepTimeField id={`${product.id}-ready-in`} help="catalog.product.ready.input" locale={locale} details={product.details} typed={prepTyped} onType={setPrep} />
       </QuietLine>
       <div className="border-t py-0.5">
         {/* Sold out today saves by itself; it never waits for Save or Publish. */}
