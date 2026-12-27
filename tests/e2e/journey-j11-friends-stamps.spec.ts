@@ -45,7 +45,7 @@ async function guest(browser: Browser, cafe: Cafe, language: Language, name: str
   await tab(page, 2).click();
   await page.locator("#cart-name").fill(name);
   await page.locator("#cart-phone").fill(phone);
-  return { context, page, asked };
+  return { context, page, asked, name, phone };
 }
 
 /** Shows the friend's code and leaves it on screen until the phone waits for its stamp, or as long again when it has none to wait for. */
@@ -88,8 +88,11 @@ async function take(page: Page, code: string) {
   await expect(page.locator(".gc[open]")).toHaveCount(0);
 }
 
-async function send(page: Page, cafe: Cafe, table: string) {
+/** Confirms the order. The name and number are typed again: the page a code opened keeps them only from an order sent before. */
+async function send({ page, name, phone }: { page: Page; name: string; phone: string }, cafe: Cafe, table: string) {
   await page.locator("#table-number").fill(table);
+  await page.locator("#cart-name").fill(name);
+  await page.locator("#cart-phone").fill(phone);
   const order = page.waitForRequest((one) => one.method() === "POST" && new URL(one.url()).pathname === `/api/pager/${cafe.slug}`);
   await page.locator("#cart-summary .cart-confirm").click();
   const sent = await order, answer = await (await sent.response())!.json() as { orderId: string };
@@ -138,7 +141,7 @@ for (const language of ["en", "ar"] as const) {
       const code = await showCode(mona.page);
       await shot(mona.page, SPEC, `${language}-1-friend-shows-code`);
       await take(sara.page, code);
-      const order = await send(sara.page, cafe, "4");
+      const order = await send(sara, cafe, "4");
       expect(order.body.members).toHaveLength(1);
       expect(order.headers["x-nextap-friends"]).toMatch(/^[0-9a-f]{8}\d{13}$/);
 
@@ -181,7 +184,7 @@ for (const language of ["en", "ar"] as const) {
     try {
       await take(sara.page, await showCode(mona.page));
       await take(sara.page, await showCode(omar.page, false));
-      const order = await send(sara.page, cafe, "7");
+      const order = await send(sara, cafe, "7");
       expect(order.body.members, "only the friend who gave a number").toHaveLength(1);
       await ring(till.page, cafe, sink, order.id);
       await expect(till.page.getByTestId("ring-order")).toContainText(WORDS[language].red, { timeout: 10_000 });
@@ -212,7 +215,7 @@ test("J11 one Confirm stamps more than nine friends, and the one whose phone wai
   try {
     const code = await showCode(mona.page);
     for (const one of [code, ...otherFriends(code, 10)]) await take(sara.page, one);
-    const order = await send(sara.page, cafe, "8");
+    const order = await send(sara, cafe, "8");
     expect(order.body.members).toHaveLength(11);
     await ring(till.page, cafe, sink, order.id);
     await expect(till.page.getByTestId("ring-order")).toContainText("and 11 friends", { timeout: 10_000 });
@@ -234,7 +237,7 @@ test("J11 a café that stamps only who sends the order works as before, and the 
   const mona = await guest(browser, cafe, "en", "Mona", number()), sara = await guest(browser, cafe, "en", "Sara", number());
   try {
     await take(sara.page, await showCode(mona.page, false));
-    const order = await send(sara.page, cafe, "3");
+    const order = await send(sara, cafe, "3");
     expect(order.headers["x-nextap-friends"]).toBeUndefined();
     expect(order.body.members).toBeUndefined();
     await ring(till.page, cafe, sink, order.id);
@@ -261,7 +264,7 @@ test("J11 the cashier lowers the count from the red screen, and the friend left 
   const mona = await guest(browser, cafe, "en", "Mona", number()), sara = await guest(browser, cafe, "en", "Sara", number());
   try {
     await take(sara.page, await showCode(mona.page));
-    const order = await send(sara.page, cafe, "5");
+    const order = await send(sara, cafe, "5");
     await ring(till.page, cafe, sink, order.id);
     await till.page.waitForTimeout(500);
     await till.page.getByTestId("ring-friends").click();
@@ -291,7 +294,7 @@ test("J11 a guest who orders alone sends and loads nothing new", async ({ browse
   try {
     let sockets = 0;
     alone.page.on("websocket", (socket) => { if (socket.url().endsWith("/friend")) sockets += 1; });
-    const order = await send(alone.page, cafe, "6");
+    const order = await send(alone, cafe, "6");
     expect(order.headers["x-nextap-friends"]).toBeUndefined();
     expect(order.body.members).toBeUndefined();
     await ring(till.page, cafe, sink, order.id);
