@@ -16,6 +16,7 @@ vi.mock("@/apps/owner/screens/live-editor/editors/catalog-api", () => ({ loadCat
 vi.mock("@/apps/owner/media-upload", () => ({ warmPhotoEncoder: () => undefined }));
 
 const { addPhotos, confirmPick, forgetJobs, jobFor, sortFiles } = await import("@/apps/owner/screens/setup/screens/photos-job");
+const { removePhoto, undoPhoto } = await import("@/apps/owner/screens/setup/screens/photos-undo");
 
 const empty = (): CatalogDraft => ({ categories: [], products: [], revision: 0 }) as unknown as CatalogDraft;
 const list = (section: string, names: string[]) => `${section}:\n${names.map((name) => `${name} 50`).join("\n")}`;
@@ -87,12 +88,52 @@ const photo = (name: string) => new File([new Uint8Array([0xff, 0xd8, 0xff, 0xe0
 const ctx = { businessId: "b", pageId: "p", locale: "en" as const };
 
 describe("new setup, item photos: the work", () => {
-  beforeEach(() => { forgetJobs(); vi.clearAllMocks(); });
+  beforeEach(() => {
+    const kept = new Map<string, string>();
+    vi.stubGlobal("localStorage", { getItem: (key: string) => kept.get(key) ?? null, setItem: (key: string, value: string) => void kept.set(key, value), removeItem: (key: string) => void kept.delete(key) });
+    forgetJobs(); vi.clearAllMocks();
+  });
 
   it("leaves out what is not a photo or is too big", async () => {
     const big = new File([new Uint8Array(20 * 1024 * 1024 + 1)], "big.jpg");
     const sorted = await sortFiles([photo("a.jpg"), big, new File(["hello"], "b.jpg")]);
     expect([sorted.photos.length, sorted.tooBig, sorted.notPhoto]).toEqual([1, 1, 1]);
+  });
+
+  it("takes the same photo picked twice once", async () => {
+    const sorted = await sortFiles([photo("a.jpg"), photo("a copy.jpg")]);
+    expect([sorted.photos.length, sorted.twice]).toEqual([1, 1]);
+  });
+
+  it("says after a reload how many photos were not saved, until more are added there", async () => {
+    const menu = menuOf(list("Coffee", ["Latte"]));
+    const sectionId = menu.categories[0]!.id;
+    const item = (id: number) => ({ id, file: photo(`${id}.jpg`), sectionId, candidates: [] });
+    jobFor("b", "p").set(() => ({ picks: [item(1), item(2)], failed: [{ id: 3, file: photo("3.jpg"), key: sectionId, sectionId }] }));
+    forgetJobs();
+    const after = jobFor("b", "p");
+    expect(after.get()).toMatchObject({ lost: { [sectionId]: 3 }, picks: [] });
+    placeMatched.mockResolvedValue({ placed: 0, unusable: 0, failed: 0, pending: [], model: {}, outcomes: [] });
+    await addPhotos(after, { ctx, into: { key: sectionId, sectionId }, files: [photo("4.jpg")], model: { gallery: [] } as never, menu });
+    forgetJobs();
+    expect(jobFor("b", "p").get().lost).toEqual({});
+  });
+
+  it("takes a removed photo back with Undo", async () => {
+    const menu = putPhoto(menuOf(list("Coffee", ["Latte"])), "", "");
+    const latte = menu.products[0]!;
+    const had = putPhoto(menu, latte.id, "asset-1");
+    loadCatalog.mockResolvedValue(had);
+    const job = jobFor("b", "p");
+    removePhoto(job, ctx, latte.id, "asset-1");
+    await job.line;
+    expect(job.get().undo).toMatchObject({ kind: "removed", itemId: latte.id });
+    loadCatalog.mockResolvedValue({ ...menu, categories: menu.categories.map((category) => ({ ...category, imageAssetId: null })), revision: 2 });
+    undoPhoto(job, ctx);
+    await job.line;
+    const saved = saveCatalog.mock.calls.at(-1)![2] as CatalogDraft;
+    expect([saved.products[0]!.imageAssetId, saved.categories[0]!.imageAssetId]).toEqual(["asset-1", "asset-1"]);
+    expect(job.get().undo).toBeNull();
   });
 
   it("asks only about the section's own items and keeps the unsure and failed ones", async () => {

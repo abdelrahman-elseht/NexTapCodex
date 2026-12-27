@@ -16,7 +16,7 @@ import { say, type Lang } from "./menu-model";
 import { addPhotos, dropFailed, readSplits, retryFailed, writeMenu, writeSplits, type Into, type Job, type JobState } from "./photos-job";
 import { sectionName } from "./photos-items";
 import { joinSections, makeSections, tilesOf, uploadGroups, type Big, type Section, type Splits, type Tile } from "./photos-model";
-import { Heading, problemWords, ReportLines } from "./photos-report";
+import { Heading, LostPhotos, problemWords, ReportLines } from "./photos-report";
 import { SetupRow } from "./setup-row";
 import { SetupSheet } from "./setup-sheet";
 
@@ -186,6 +186,7 @@ export function PhotoTiles({ menu, sections, job, state, problem, onOpen, onChec
         <Heading />
         <p className="text-sm text-muted-foreground">{t("One section at a time, many photos at once. We put each on its item.", "قسمًا بعد قسم، وعدة صور معًا. نضع كل صورة على صنفها.")}</p>
       </div>
+      <LostPhotos job={job} state={state} sections={sections} />
       <ReportLines state={state} />
       {state.picks.length > 0 && (
         <div className="rounded-2xl border px-3">
