@@ -34,7 +34,7 @@ import { finishFlat, lookOne, type FlatResult } from "./photo-flat";
 
 /** What the owner is attaching photos to. `categoryId` limits a catalog batch to one section's items. */
 export const photoTargetSchema = z.union([
-  z.object({ kind: z.literal("catalog"), categoryId: z.string().min(1).max(100).optional() }).strict(),
+  z.object({ kind: z.literal("catalog"), categoryId: z.string().min(1).max(100).optional(), /** With `categoryId`: the items these photos are expected to show, tried first (the setup's part of a big section). */ itemIds: z.array(z.string().min(1).max(100)).max(500).optional() }).strict(),
   z.object({ kind: z.enum(["services", "branches", "gallery"]) }).strict(),
 ]);
 export type PhotoTarget = z.infer<typeof photoTargetSchema>;
@@ -181,7 +181,7 @@ export async function matchProductPhotos(models: PhotoModels, input: { images: r
   const plan = planFor(input.loaded);
   // A photo uploaded into one menu category: the two looks over that category's items, names only (photo-flat.ts); other targets keep the walk.
   const flavoured = flavoursOf(input.loaded.kind === "catalog" ? input.loaded.menu.items : []);
-  const flat = plan && input.loaded.kind === "catalog" && input.loaded.categoryId ? { items: plan.things.map((thing) => ({ id: thing.id, label: thing.label })), category: input.loaded.sectionTitle ?? "menu" } : null;
+  const flat = plan && input.loaded.kind === "catalog" && input.loaded.categoryId ? { items: plan.things.map((thing) => ({ id: thing.id, label: thing.label })), category: input.loaded.sectionTitle ?? "menu", expected: new Set(input.target.kind === "catalog" ? input.target.itemIds ?? [] : []) } : null;
   // The tree is built once per section (and cached by its items), before the first photo that needs it.
   const trees = new Map<string, ReturnType<typeof groupSection>>();
   // each tree's items, and its look-alike sets asked for only when a photo needs them
@@ -194,7 +194,7 @@ export async function matchProductPhotos(models: PhotoModels, input: { images: r
   // Matched photos wait for the batch's assignment (one photo per item) before they are final.
   const pending: Pending[] = [];
   const one = async (image: OnboardingImage, index: number): Promise<void> => {
-    const flatQuestions = flat ? lookOne(flat.items, flat.category, image.id, flavoured) : [];
+    const flatQuestions = flat ? lookOne(flat.items, flat.category, image.id, flavoured, flat.expected) : [];
     const rootQuestion = flatQuestions[0] ?? plan?.sections?.question ?? (plan && rootTree ? levelQuestion(rootTree, plan.subject) : null);
     const questions = [imageGuardQuestion, imageKindQuestion, imageQualityQuestion, ...(flat ? flatQuestions : rootQuestion ? [rootQuestion] : [])];
     const finish = (status: PhotoStatus, rest: Partial<PhotoResult> = {}) => { photos[index] = { imageId: image.id, status, match: "none", candidates: [], ...rest }; };
@@ -229,7 +229,7 @@ export async function matchProductPhotos(models: PhotoModels, input: { images: r
         ...(describe ? { description: () => described ??= describe.call(models.vision, { bytes: image.bytes, mimeType: image.mimeType }, { batch: false }).catch(() => null) } : {}),
         text: async (text: string, more: ClosedQuestion[]) => { try { return await models.decision.classify({ text, questions: more, purpose: "photo.walk" }); } catch (error) { if (error instanceof ModelUnavailableError) return null; throw error; } } };
       if (flat) {
-        const found = await finishFlat(flat.items, flat.category, image.id, flatQuestions, answers, photoAsk);
+        const found = await finishFlat(flat.items, flat.category, image.id, flatQuestions, answers, photoAsk, flat.expected);
         finish("ok", { kind: shows });
         const outcome: TreeOutcome = found.match === "auto" && found.itemId ? { kind: "item", id: found.itemId, confidence: found.confidence, others: found.candidates.slice(1) } : { kind: "suggest", ids: found.candidates, contenders: [] };
         pending.push({ index, claim: { match: found.match, itemId: found.itemId, candidates: found.candidates, confidence: found.confidence }, outcome, treeKey: "flat", image, drink: shows === "drink", flat: found });

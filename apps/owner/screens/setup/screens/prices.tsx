@@ -14,7 +14,8 @@ import { say } from "./menu-model";
 import { AddSheet, PagesSheet } from "./prices-add";
 import { GuestView } from "./prices-guest";
 import { ItemView } from "./prices-item";
-import { bulk, doubtfulFirst, itemsOf, type Bulk } from "./prices-model";
+import { unpricedAsked, unpricedShown } from "./prices-ask";
+import { bulk, doubtfulFirst, itemsOf, unpricedOf, type Bulk } from "./prices-model";
 import { PriceRow, Tabs, type Tab } from "./prices-row";
 import { SeveralSheet } from "./prices-several";
 import { useTyped, type TypedState } from "./prices-typed";
@@ -22,7 +23,7 @@ import { useMenu, type Menu } from "./use-menu";
 
 type View = { kind: "list" } | { kind: "item" | "guest"; id: string };
 /** What the list remembers while an item is open. */
-type Kept = { tab: string | null; seen: Set<string>; first: Set<string>; scroll: number; undo: { words: string; undo: Parameters<Menu["change"]>[0] } | null };
+type Kept = { tab: string | null; seen: Set<string>; first: Set<string>; scroll: number; undo: { words: string; undo: Parameters<Menu["change"]>[0] } | null; unpriced?: Set<string> };
 
 export default function Screen() {
   const { locale, model } = useSetup();
@@ -69,19 +70,25 @@ function ListView({ menuState, typed, currency, kept, onOpen }: { menuState: Men
   const [hint, setHint] = useState("");
   const [undo, setUndo] = useState(kept.undo);
   const ready = Boolean(menu) && !menuState.arriving;
+  // asked by the "menu-ready" checkpoint: the items with no price, from every section, until a section is picked
+  const [asked] = useState(unpricedAsked);
+  useEffect(unpricedShown, []);
+  if (asked && ready && !kept.unpriced) kept.unpriced = new Set(unpricedOf(menu!).map((product) => product.id));
+  const missing = chosen === null ? (menu?.products.filter((product) => kept.unpriced?.has(product.id)) ?? []) : [];
 
   const doubts = marks.unsure;
   const tabs: Tab[] = menu ? [...menu.categories.map((each) => ({ id: each.id, name: say(each.title, locale) })), { id: "", name: t("No section", "بلا قسم") }]
     .map((entry) => { const items = itemsOf(menu, entry.id); return { ...entry, count: items.length, doubted: items.some((item) => doubts[item.id]) }; })
     .filter((entry) => entry.id !== "" || entry.count > 0) : [];
   // the section with something to check, until the owner picks one
-  const section = tabs.find((tab) => tab.id === chosen)?.id ?? tabs.find((tab) => tab.doubted)?.id ?? tabs[0]?.id ?? "";
+  // "*" is the list of items with no price: no section's tab is pressed
+  const section = missing.length ? "*" : tabs.find((tab) => tab.id === chosen)?.id ?? tabs.find((tab) => tab.doubted)?.id ?? tabs[0]?.id ?? "";
   const pick = (id: string) => { setHint(""); setChosen(id); kept.tab = id; };
   if (ready) kept.seen.add(section);
   // what was hard to read stays at the top while it is fixed
   for (const id of Object.keys(doubts)) kept.first.add(id);
 
-  const items = menu ? doubtfulFirst(itemsOf(menu, section), kept.first) : [];
+  const items = missing.length ? missing : menu ? doubtfulFirst(itemsOf(menu, section), kept.first) : [];
   const priceDoubts = items.filter((item) => doubts[item.id]?.includes("price")).length;
   const nameDoubts = items.filter((item) => doubts[item.id]?.includes("name")).length;
   const unpriced = menu?.products.filter((product) => product.priceMinor === null).length ?? 0;
@@ -180,6 +187,7 @@ function ListView({ menuState, typed, currency, kept, onOpen }: { menuState: Men
               <Button type="button" variant="ghost" size="touch" className="shrink-0 font-semibold" onClick={() => { change(undo.undo); keepUndo(null); }}>{t("Undo", "تراجع")}</Button>
             </div>
           )}
+          {missing.length > 0 && <h2 className="text-sm font-semibold" data-no-price-list>{t("Items with no price", "أصناف بلا سعر")}</h2>}
           {items.length ? (
             <ul className="-mt-1 grid">
               {items.map((product) => (
@@ -199,7 +207,7 @@ function ListView({ menuState, typed, currency, kept, onOpen }: { menuState: Men
       )}
 
       {open === "add" && <AddSheet menu={menu} language={menuState.language} currency={currency} typed={typed} sectionId={section} onChange={change} onClose={() => setOpen(null)} />}
-      {open === "several" && <SeveralSheet menu={menu} currency={currency} tabs={tabs} section={section} onSection={pick} onDo={doToAll} onClose={() => setOpen(null)} />}
+      {open === "several" && <SeveralSheet menu={menu} currency={currency} tabs={tabs} section={missing.length ? tabs[0]?.id ?? "" : section} onSection={pick} onDo={doToAll} onClose={() => setOpen(null)} />}
       {open === "pages" && <PagesSheet pages={pages} onClose={() => setOpen(null)} />}
     </div>
   );

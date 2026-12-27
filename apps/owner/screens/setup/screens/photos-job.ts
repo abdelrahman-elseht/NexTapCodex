@@ -27,13 +27,15 @@ export type CheckItem = {
   /** The last try to save the answer failed. */
   unsaved?: boolean;
 };
-export type Failed = { id: number; file: File; sectionId: string };
+export type Failed = { id: number; file: File } & Into;
+/** Where many photos were added: a section, or one part of a big one (`expected`: its items, tried first). */
+export type Into = { key: string; sectionId: string; expected?: string[] | undefined };
 /** What the last adding left out or did. */
 export type Report = { placed: number; unusable: number; tooBig: number; notPhoto: number };
 
 export type JobState = {
-  /** The section whose photos are being sorted onto its items. */
-  working: { sectionId: string; done: number; total: number } | null;
+  /** The tile whose photos are being sorted onto its items. */
+  working: { key: string; done: number; total: number } | null;
   picks: CheckItem[];
   failed: Failed[];
   report: Report;
@@ -127,27 +129,28 @@ export async function sortFiles(files: readonly File[]): Promise<{ photos: File[
   return { photos, tooBig: tooBig.length, notPhoto: fits.length - photos.length };
 }
 
-type Adding = { ctx: EditorContext; sectionId: string; files: readonly File[]; model: ProfileModel; menu: CatalogDraft };
+type Adding = { ctx: EditorContext; into: Into; files: readonly File[]; model: ProfileModel; menu: CatalogDraft };
 
-/** Many photos for one section: each is matched to one of its items; the unsure ones wait for the owner. */
-export async function addPhotos(job: Job, { ctx, sectionId, files, model, menu }: Adding): Promise<void> {
+/** Many photos for one tile: each is matched to an item of its section, the tile's own items first; the unsure ones wait for the owner. */
+export async function addPhotos(job: Job, { ctx, into, files, model, menu }: Adding): Promise<void> {
+  const { key, sectionId, expected } = into;
   if (job.get().working || !files.length) return;
-  job.set(() => ({ working: { sectionId, done: 0, total: files.length }, report: NO_REPORT, problem: "" }));
+  job.set(() => ({ working: { key, done: 0, total: files.length }, report: NO_REPORT, problem: "" }));
   const { photos, tooBig, notPhoto } = await sortFiles(files);
-  job.set(() => ({ working: photos.length ? { sectionId, done: 0, total: photos.length } : null, report: { ...NO_REPORT, tooBig, notPhoto } }));
+  job.set(() => ({ working: photos.length ? { key, done: 0, total: photos.length } : null, report: { ...NO_REPORT, tooBig, notPhoto } }));
   if (!photos.length) return;
   warmPhotoEncoder();
   const titles = new Map(menu.products.map((product) => [product.id, say(product.title, ctx.locale)]));
   const flavoured = new Set(menu.products.filter((product) => flavoursOf(product, ctx.locale).length >= 2).map((product) => product.id));
   await inLine(job, async () => {
     const result = await placeMatched(ctx, "catalog", photos, model, {
-      titles, ...(sectionId ? { categoryId: sectionId } : {}),
-      onProgress: (done, total) => job.set(() => ({ working: { sectionId, done, total } })),
+      titles, ...(sectionId ? { categoryId: sectionId } : {}), ...(sectionId && expected ? { itemIds: expected } : {}),
+      onProgress: (done, total) => job.set(() => ({ working: { key, done, total } })),
     });
     const picks: CheckItem[] = [];
     const failed: Failed[] = [];
     for (const outcome of result.outcomes) {
-      if (outcome.state === "failed") failed.push({ id: next(), file: outcome.file, sectionId });
+      if (outcome.state === "failed") failed.push({ id: next(), file: outcome.file, ...into });
       else if (outcome.state === "pick") {
         picks.push({ id: next(), file: outcome.file, sectionId, candidates: outcome.candidates,
           ...(outcome.suggested ? { suggested: outcome.suggested } : {}), ...(outcome.extraFor ? { extraFor: outcome.extraFor } : {}),
@@ -160,17 +163,19 @@ export async function addPhotos(job: Job, { ctx, sectionId, files, model, menu }
       picks: [...state.picks, ...picks], failed: [...state.failed, ...failed],
       report: { ...state.report, placed: result.placed, unusable: result.unusable },
     }));
-  }, () => job.set((state) => ({ failed: [...state.failed, ...photos.map((file) => ({ id: next(), file, sectionId }))] })));
+  }, () => job.set((state) => ({ failed: [...state.failed, ...photos.map((file) => ({ id: next(), file, ...into }))] })));
   job.set(() => ({ working: null }));
 }
 
-/** The photos that did not go through, sent again, section by section. */
-export async function retryFailed(job: Job, about: Omit<Adding, "sectionId" | "files">): Promise<void> {
+/** The photos that did not go through, sent again, tile by tile. */
+export async function retryFailed(job: Job, about: Omit<Adding, "into" | "files">): Promise<void> {
   const failed = job.get().failed;
   if (job.get().working || !failed.length) return;
   job.set(() => ({ failed: [] }));
-  for (const sectionId of new Set(failed.map((entry) => entry.sectionId))) {
-    await addPhotos(job, { ...about, sectionId, files: failed.filter((entry) => entry.sectionId === sectionId).map((entry) => entry.file) });
+  for (const key of new Set(failed.map((entry) => entry.key))) {
+    const group = failed.filter((entry) => entry.key === key);
+    const { sectionId, expected } = group[0]!;
+    await addPhotos(job, { ...about, into: { key, sectionId, expected }, files: group.map((entry) => entry.file) });
   }
 }
 export const dropFailed = (job: Job) => job.set(() => ({ failed: [] }));
@@ -257,7 +262,10 @@ export function removePhoto(job: Job, ctx: EditorContext, itemId: string, assetI
 // Which groups the owner made real sections, kept in this browser so the switch can put them back.
 const splitsKey = (businessId: string, pageId: string) => `nextap.owner.setup.photos.${businessId}.${pageId}`;
 export function readSplits(businessId: string, pageId: string): Splits {
-  try { return (JSON.parse(globalThis.localStorage?.getItem(splitsKey(businessId, pageId)) ?? "null") as Splits | null) ?? {}; } catch { return {}; }
+  try {
+    const kept = (JSON.parse(globalThis.localStorage?.getItem(splitsKey(businessId, pageId)) ?? "null") as Splits | null) ?? {};
+    return Object.fromEntries(Object.entries(kept).filter(([, split]) => Array.isArray(split?.made)));
+  } catch { return {}; }
 }
 export function writeSplits(businessId: string, pageId: string, splits: Splits): void {
   try { globalThis.localStorage?.setItem(splitsKey(businessId, pageId), JSON.stringify(splits)); } catch { /* storage full: the sections themselves are saved */ }

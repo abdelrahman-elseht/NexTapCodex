@@ -8,11 +8,11 @@ import { LoadingState } from "@/apps/shared/data-state";
 import type { CatalogDraft } from "@/apps/owner/screens/catalog/catalog-model";
 import { useSetup, useStepFrame } from "../step";
 import { PhotoQuestion } from "./photos-check";
-import { useJob, type Job, type JobState } from "./photos-job";
-import { ItemPhotos } from "./photos-items";
-import { sectionsOf, type Section } from "./photos-model";
+import { readSplits, useJob, type Job, type JobState } from "./photos-job";
+import { ItemPhotos, sectionName } from "./photos-items";
+import { sectionsOf, tilesOf, type Section } from "./photos-model";
 import { Heading, problemWords, ReportLines } from "./photos-report";
-import { PhotoTiles } from "./photos-tiles";
+import { PhotoTiles, tileName } from "./photos-tiles";
 import { useMenu, type Menu } from "./use-menu";
 type View = { kind: "main" } | { kind: "check" } | { kind: "section"; id: string };
 
@@ -83,10 +83,16 @@ function NoItems() {
   );
 }
 
+/** `start`: a tile's key. From a tile the tabs are the tiles; without the reader they are the sections. */
 function ByHand({ menu, sections, start, job, state, onBack }: { menu: CatalogDraft; sections: Section[]; start: string; job: Job; state: JobState; onBack: (() => void) | undefined }) {
-  const { locale } = useSetup();
+  const { businessId, pageId, locale } = useSetup();
   const t = (en: string, ar: string) => (locale === "en" ? en : ar);
   const [chosen, setChosen] = useState(start);
+  const [splits] = useState(() => readSplits(businessId, pageId));
+  const { plain, big } = tilesOf(sections, splits);
+  const tabs = onBack
+    ? [...plain.map((tile) => ({ id: tile.key, name: tileName(tile, [tile], locale), items: tile.items })), ...big.flatMap((entry) => entry.tiles.map((tile) => ({ id: tile.key, name: tileName(tile, entry.tiles, locale), items: tile.items })))]
+    : sections.map((section) => ({ id: section.id, name: sectionName(section, locale), items: section.items }));
   useStepFrame({
     hint: problemWords(state.problem, locale),
     ...(onBack ? { primary: t("Done", "تم"), skip: null, onBack, onPrimary: () => { onBack(); return false; } } : {}),
@@ -96,7 +102,7 @@ function ByHand({ menu, sections, start, job, state, onBack }: { menu: CatalogDr
       <Heading />
       <p className="text-sm text-muted-foreground">{t("Press + beside an item.", "اضغط + بجانب الصنف.")}</p>
       <ReportLines state={state} listed />
-      <ItemPhotos menu={menu} sections={sections} chosen={chosen} onChoose={setChosen} job={job} state={state} />
+      <ItemPhotos menu={menu} sections={sections} tabs={tabs} chosen={chosen} onChoose={setChosen} job={job} state={state} />
     </div>
   );
 }

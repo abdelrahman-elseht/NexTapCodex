@@ -13,11 +13,13 @@ export type ChoiceMarks = {
   off: Record<string, Shelf[]>;
   gone: Record<string, string[]>;
   without: Record<string, string[]>;
+  /** Choices with no price the owner said are free (choice-checks.ts `choiceKey`). */
+  free: string[];
   /** The writer's ideas by section; a section it was asked about is here, even with none. */
   written: Record<string, Offered[]>;
 };
 
-const NONE: ChoiceMarks = { off: {}, gone: {}, without: {}, written: {} };
+const NONE: ChoiceMarks = { off: {}, gone: {}, without: {}, free: [], written: {} };
 const keyOf = (businessId: string, pageId: string) => `nextap.owner.setup.choices.${businessId}.${pageId}`;
 
 export function readChoiceMarks(businessId: string, pageId: string): ChoiceMarks {
