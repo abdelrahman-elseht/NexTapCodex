@@ -6,6 +6,7 @@ import { addList, readList } from "@/apps/owner/screens/setup/screens/menu-model
 import {
   answersOf, canStack, newOwn, offerIdeas, offerItems, offerMenu, offerTitle, sectionsOf, toDeal, repeats, withOffers, NO_MEMORY,
 } from "@/apps/owner/screens/setup/screens/offers-model";
+import { keptNames } from "@/apps/owner/screens/live-editor/checkout-offers/offer-model";
 import { billOf, exampleLine } from "@/apps/owner/screens/setup/screens/offers-bill";
 import { cardOf, freeChoices, lineUnder, pickedName } from "@/apps/owner/screens/setup/screens/stamps-model";
 import { validateOrderDeals, type OrderDeal } from "@/workers/phase1-foundation/src/domain/order-deals";
@@ -56,6 +57,21 @@ describe("new setup, offers: the ideas", () => {
     const own = newOwn(menu, [], 1_700_000_000_000);
     expect(() => validateOrderDeals([toDeal(own.draft, words, "en", "en") as OrderDeal])).not.toThrow();
     expect(answersOf(own.draft)).toEqual(own.answers);
+  });
+
+  it("saves a ready-made name in both languages and a typed one in one", () => {
+    const { words, ideas } = cafe();
+    const both = { ...words, otherUnit: "ج.م" };
+    const percent = ideas.find((idea) => idea.id === "setup-percent")!;
+    const made = toDeal(percent, both, "en", "en") as OrderDeal;
+    expect([made.name, made.i18n]).toEqual(["10% off orders from 200", { ar: { name: "خصم 10% على الطلبات من 200" } }]);
+    expect(() => validateOrderDeals([made])).not.toThrow();
+    expect(toDeal(percent, both, "ar", "en")).toMatchObject({ name: "خصم 10% على الطلبات من 200", i18n: { en: { name: "10% off orders from 200" } } });
+    expect(toDeal({ ...percent, name: "Morning deal" }, both, "en", "en")).not.toHaveProperty("i18n");
+    // the same offer saved earlier with one name still counts as this one
+    expect(repeats(made, [{ ...(toDeal({ ...percent, name: "Ten off" }, both, "en", "en") as OrderDeal), id: "old" }], "en")).toBe(true);
+    expect(keptNames(made, made.name!)).toEqual({ i18n: made.i18n });
+    expect(keptNames(made, "Ten off")).toEqual({});
   });
 
   it("works out the guest's bill as the cart would", () => {

@@ -45,7 +45,8 @@ export default function Screen() {
   const menu = catalog ? offerMenu(catalog) : null;
   const sections = catalog ? sectionsOf(catalog) : null;
   const words = menu && sections ? { menu, sections, unit } : null;
-  const saved = menu && sections ? { menu, sections, unit: nameUnit } : null;
+  const otherUnit = currencyLabel(pageCurrency(model), pageLang === "ar" ? "en" : "ar");
+  const saved = menu && sections ? { menu, sections, unit: nameUnit, otherUnit } : null;
   const items = catalog && menu && saved ? offerItems(offerIdeas(catalog, menu, delivery), model, memory, saved) : [];
   const room = roomFor(model);
   const ticked = items.filter((item) => item.ticked).slice(0, Math.max(0, room));

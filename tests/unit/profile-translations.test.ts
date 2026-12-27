@@ -22,6 +22,20 @@ describe("second-language text (profile-translations)", () => {
     expect(languageSwitchOn({ languageSwitch: true })).toBe(true);
   });
 
+  it("names an offer in each page's language, and one with a single name keeps it on both", () => {
+    const deals = [
+      { id: "new", kind: "order_off", on: true, pct: 10, name: "10% off", i18n: { ar: { name: "خصم 10%" } } },
+      { id: "old", kind: "free_delivery", on: true, name: "Free delivery" },
+    ];
+    const names = (page: unknown) => (page as { orderDeals: Array<{ name: string; i18n?: unknown }> }).orderDeals.map((deal) => [deal.name, deal.i18n]);
+    const page = { ...base, orderDeals: deals };
+    expect(names(translatedProfile(page, "ar"))).toEqual([["خصم 10%", undefined], ["Free delivery", undefined]]);
+    expect(names(translatedProfile(page, "en"))).toEqual([["10% off", undefined], ["Free delivery", undefined]]);
+    const arabicFirst = rebasedProfile(page, "ar");
+    expect(names(translatedProfile(arabicFirst, "ar"))).toEqual([["خصم 10%", undefined], ["Free delivery", undefined]]);
+    expect(names(translatedProfile(arabicFirst, "en"))).toEqual([["10% off", undefined], ["Free delivery", undefined]]);
+  });
+
   it("the other language takes the owner's text, shows no text in the page's own language, and drops i18n", () => {
     const ar = translatedProfile(base, "ar");
     expect(ar.language).toBe("ar");

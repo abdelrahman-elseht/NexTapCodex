@@ -1,7 +1,8 @@
 // Owns the owner-made checkout offers of a page (profile-view field `orderDeals`), built from conditions and a reward.
 // Conditions: switched on, first and last day, week days, an hour window, order types and a minimum order. Rewards: free
 // delivery; buy X of some items and get Y of the same or other items free or at a percent off (buy 0 discounts the get items
-// themselves, e.g. happy hour); or a percent or amount off the whole order. An optional owner name replaces the made-up label.
+// themselves, e.g. happy hour); or a percent or amount off the whole order. An optional owner name replaces the made-up label, and
+// may carry the other language's name beside it (`i18n`, the shape of profile-translations.ts, which puts it on that page).
 // Owns their validation and the "is it on now" rule. Excludes the cart math (public/profile-assets/site/cart-order.js
 // `amounts`, which mirrors dealIsLive) and the owner screens (apps/owner/screens/live-editor/checkout-offers/).
 // No server cost: deals ride in the published page data and the guest's phone applies them at checkout.
@@ -19,6 +20,8 @@ export type OrderDeal = {
   on: boolean;
   /** The owner's own name for the offer (page language), shown in the cart and to staff instead of the made-up label. */
   name?: string;
+  /** The same name in the other language; the page in that language, and lines written in it, use it. */
+  i18n?: Partial<Record<"en" | "ar", { name?: string }>>;
   /** First and last day (YYYY-MM-DD, inclusive), read on the guest's phone in its own date. */
   from?: string;
   to?: string;
@@ -65,6 +68,12 @@ const isInt = (value: unknown, min: number, max: number) => Number.isInteger(val
 const isIdList = (value: unknown) => Array.isArray(value) && value.length >= 1 && value.length <= MAX_DEAL_PRODUCTS
   && value.every((id) => typeof id === "string" && id.trim() !== "" && id.length <= 64) && new Set(value).size === value.length;
 
+const isName = (value: unknown) => typeof value === "string" && value.trim() !== "" && value === value.trim() && value.length <= MAX_DEAL_NAME;
+const isRecord = (value: unknown): value is Record<string, unknown> => Boolean(value) && typeof value === "object" && !Array.isArray(value);
+/** `i18n` holds a name per language and nothing else. */
+const isOtherNames = (value: unknown) => isRecord(value) && Object.entries(value).every(([language, texts]) => (language === "en" || language === "ar")
+  && isRecord(texts) && Object.entries(texts).every(([field, text]) => field === "name" && isName(text)));
+
 const KEYS: Record<OrderDealKind, string[]> = {
   free_delivery: [],
   buy_get: ["productIds", "freeIds", "allItems", "categoryIds", "freeAllItems", "freeCategoryIds", "buy", "get", "pct", "minAfterOffers"],
@@ -82,11 +91,12 @@ export function validateOrderDeals(value: unknown): asserts value is OrderDeal[]
     const deal = entry as Record<string, unknown>;
     if (!(ORDER_DEAL_KINDS as readonly unknown[]).includes(deal.kind) || typeof deal.on !== "boolean") fail();
     const kind = deal.kind as OrderDealKind;
-    const allowed = ["id", "kind", "on", "name", "from", "to", "days", "hours", "modes", "minSubtotalMinor", ...KEYS[kind]];
+    const allowed = ["id", "kind", "on", "name", "i18n", "from", "to", "days", "hours", "modes", "minSubtotalMinor", ...KEYS[kind]];
     if (Object.keys(deal).some((key) => !allowed.includes(key))) fail();
     if (typeof deal.id !== "string" || !ID.test(deal.id) || ids.has(deal.id)) fail();
     ids.add(deal.id as string);
-    if (deal.name !== undefined && (typeof deal.name !== "string" || !deal.name.trim() || deal.name !== deal.name.trim() || deal.name.length > MAX_DEAL_NAME)) fail();
+    if (deal.name !== undefined && !isName(deal.name)) fail();
+    if (deal.i18n !== undefined && !isOtherNames(deal.i18n)) fail();
     for (const key of ["from", "to"] as const) if (deal[key] !== undefined && (typeof deal[key] !== "string" || !DATE.test(deal[key] as string))) fail();
     if (deal.from !== undefined && deal.to !== undefined && (deal.from as string) > (deal.to as string)) fail();
     if (deal.days !== undefined) {
@@ -217,7 +227,9 @@ const OFFER_WORDS = {
 
 /** The made-up name of a deal when the owner gave none; the cart's dealLabel follows the same rule. */
 export function dealLabel(deal: OrderDeal, language: "en" | "ar"): string {
-  if (deal.name) return deal.name;
+  // `i18n` first: a page shown first in the other language holds that name in `name` and the page's own here
+  const own = deal.i18n?.[language]?.name ?? deal.name;
+  if (own) return own;
   const words = OFFER_WORDS[language] ?? OFFER_WORDS.en;
   if (deal.kind === "free_delivery" || (deal.kind === "buy_get" && deal.buy && !deal.pct)) {
     return words[deal.kind].replace("{b}", String(deal.buy ?? 1)).replace("{g}", String(deal.get ?? 1));
