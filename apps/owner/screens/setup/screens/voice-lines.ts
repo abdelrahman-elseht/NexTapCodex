@@ -62,7 +62,7 @@ export const VOICE_WORDS: Record<Voice, Record<Locale, VoiceWords>> = {
   premium: {
     en: words({ servicesTitle: "Our services", reviewsTitle: "Kind words", faqTitle: "Questions" },
       () => "We look forward to welcoming you.", "Good day {business}, I would like to enquire about {service}.", "Good day, I would like to order:"),
-    ar: words({ servicesTitle: "خدماتنا", reviewsTitle: "آراء ضيوفنا", faqTitle: "استفسارات" },
+    ar: words({ servicesTitle: "خدماتنا", reviewsTitle: "آراء نعتز بها", faqTitle: "استفسارات" },
       () => "يسعدنا استقبالكم.", "تحية طيبة {business}، أود الاستفسار عن {service}.", "تحية طيبة، أود طلب:"),
   },
   traditional: {
@@ -72,7 +72,7 @@ export const VOICE_WORDS: Record<Voice, Record<Locale, VoiceWords>> = {
   playful: {
     en: words({ servicesTitle: "The good stuff", reviewsTitle: "Happy guests", faqTitle: "Ask away" },
       () => "Come back soon!", "Hi {business}! Tell me about {service}.", "Hi! I would like to order:"),
-    ar: words({ servicesTitle: "أحلى ما عندنا", reviewsTitle: "ضيوفنا مبسوطين", faqTitle: "اسأل براحتك" },
+    ar: words({ servicesTitle: "أحلى ما عندنا", reviewsTitle: "مبسوطين معانا", faqTitle: "اسأل براحتك" },
       () => "ارجع لنا بسرعة!", "أهلًا {business}! كلمني عن {service}.", "أهلًا! أريد أن أطلب:"),
   },
   youthful: {
