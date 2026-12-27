@@ -36,8 +36,8 @@ export function phoneDigits(text: string): string {
   const plain = plainDigits(text).trim();
   if (!PHONEISH.test(plain)) return "";
   const bare = plain.replace(/[\s().-]/g, "").replace(/^(?:\+|00)20(?=\d)/, "0").replace(/^00/, "+").replace(/^0{2,}/, "0");
-  // 3 digits covers a short hotline; 15 is the longest number there is.
-  return /^\+?\d{3,15}$/.test(bare) ? bare : "";
+  // 3 digits covers a short hotline; 15 is the longest number there is. No country code starts with 0, and all zeros is no number.
+  return /^(?:\+[1-9]\d{2,14}|\d{3,15})$/.test(bare) && !/^0+$/.test(bare) ? bare : "";
 }
 
 export const isEgyptMobile = (digits: string): boolean => /^01[0125]\d{8}$/.test(digits);

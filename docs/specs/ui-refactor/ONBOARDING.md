@@ -49,7 +49,7 @@ Status is one of: not started, in progress, done (with its commit). "Done" means
 | J | Item photos | `photos` | 3 | done (`19546a53`); walked locally by the builder, English and Arabic, at 390 and 320 px, with the photo reader's answers faked, and without the reader; a big section's parts named from their items and tried first when matching (`ca1c53de`); separately tested at `19546a53`, its finds fixed (`aa118c84`); the fixes and the new parts not yet retested |
 | K | Time to make, and the end of part 2 | `times`, `menu-ready` | 3 | done (`38be1325`); walked locally by the builder, English and Arabic, at 390 and 320 px, with a menu saved through the Worker; separate test done and its finds fixed, retest asked |
 | L | Ways to order and the bill | `ways`, `bill` | 3 | done (`0b21c4bb`); walked locally by the builder, English and Arabic, at 390 and 320 px, with a menu saved through the Worker; separate test not done |
-| M | Where orders arrive, and ready time | `arrive`, `ready-time` | 4 | done (the commit "build the new setup's order arrival and ready time screens"); walked locally by the builder, English and Arabic, at 390 and 320 px; not tried on a real phone; separate test not done |
+| M | Where orders arrive, and ready time | `arrive`, `ready-time` | 4 | done (the commit "build the new setup's order arrival and ready time screens"); walked locally by the builder, English and Arabic, at 390 and 320 px; not tried on a real phone; separate test done, its four finds fixed, not yet retested |
 | N | Offers and the stamp card | `offers`, `stamps` | 4 | done (the commit "build the new setup's offers and stamp card screens"); walked locally by the builder, English and Arabic, at 390 and 320 px, with a menu saved through the Worker; not tried on a real phone; separate test not done |
 | O | Your team, the last checkpoint and lessons after publishing | `people`, `orders-ready`, `live-lessons` | 4 | not started |
 | P | Switch over from today's setup | none | 5 | not started |
@@ -73,7 +73,7 @@ What the frame already does:
 
 - Header "Your page · 3 of 9", one bar per screen of the part; pressing it lists every step, marks what is done or left for later, and has "Finish later" (Home). The drawings had no way out before a checkpoint; this is it.
 - Back, "Skip for now" (parts 1 and 2) and "Do it later" (part 3), or the screen's own words.
-- A plan shows only its screens: part 2 needs the menu, part 3 the cart too, `offers` needs offers and `stamps` needs loyalty. `arrive`, `ready-time` and `people` always show and say less on a smaller plan.
+- A plan shows only its screens: part 2 needs the menu, part 3 the cart too, `offers` needs offers and `stamps` needs loyalty. `arrive`, `ready-time` and `people` always show inside part 3, on a plan that has ordering, and say less on a smaller one.
 - Saving: the draft as the live editor saves it, the position in the progress's `resume.setup` (no migration). It saves when a part ends, at a checkpoint and when the page is left, with a copy in the browser in between, as today's setup does.
 - An old open page never writes over newer work: each save says what it last read, and the Worker refuses it if anything saved since. The page then goes to the stored screen, takes the stored marks and the newest draft, and says setup was continued on another page. "Finish later" stays on it that once.
 - Checkpoints: the real page, "Publish now" or "Keep going", then the live screen with the link and QR code. Nothing marked unsure is ever published.

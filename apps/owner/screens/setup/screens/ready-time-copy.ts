@@ -11,7 +11,9 @@ const en = {
   longest: (extra: number) => (extra ? `Longest item + ${extra} extra` : "Longest item"),
   noItems: "No item has a time yet.", everyOrder: "Every order", noCountdown: "No countdown", noCountdownShown: "Guests see no countdown.",
   addLater: "Add one to an item on the Products screen at any time.",
-  extra: "Extra minutes, for busy moments", extraNote: "We start with 5 extra minutes. Choose more or less.",
+  extra: "Extra minutes, for busy moments",
+  extraNote: (n: number) => (n === 5 ? "We start with 5 extra minutes. Choose more or less." : n === 0 ? "No extra minutes are added. Choose more if you need them."
+    : `${n === 1 ? "1 extra minute is" : `${n} extra minutes are`} added. Choose more or less.`),
   untimed: "If nothing in the order has a time",
   red: "Turn an order red if nobody answers in",
   other: "Other", otherBox: (question: string) => `${question}, in minutes`, unit: "minutes",
@@ -31,7 +33,9 @@ const ar: typeof en = {
   longest: (extra) => (extra ? `أطول صنف + ${arCount(extra, ["دقيقة واحدة", "دقيقتين", "دقائق", "دقيقة"])}` : "أطول صنف"),
   noItems: "لا يوجد صنف له وقت بعد.", everyOrder: "كل طلب", noCountdown: "بدون عدّاد", noCountdownShown: "لا يرى العميل عدّادًا.",
   addLater: "أضف وقتًا لأي صنف من شاشة المنتجات في أي وقت.",
-  extra: "دقائق إضافية للازدحام", extraNote: "نبدأ بخمس دقائق إضافية. اختر أكثر أو أقل.",
+  extra: "دقائق إضافية للازدحام",
+  extraNote: (n) => (n === 5 ? "نبدأ بخمس دقائق إضافية. اختر أكثر أو أقل." : n === 0 ? "لا تُضاف دقائق إضافية. اختر أكثر إن احتجت."
+    : `نضيف ${arCount(n, ["دقيقة إضافية واحدة", "دقيقتين إضافيتين", "دقائق إضافية", "دقيقة إضافية"])}. اختر أكثر أو أقل.`),
   untimed: "إن لم يكن لأي صنف في الطلب وقت",
   red: "يصبح الطلب أحمر إن لم يرد أحد خلال",
   other: "غيره", otherBox: (question) => `${question}، بالدقائق`, unit: "دقيقة",

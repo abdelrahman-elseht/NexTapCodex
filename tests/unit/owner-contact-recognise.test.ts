@@ -29,6 +29,13 @@ describe("what the add box reads", () => {
     expect(recognise("https://instagram.com/p/abc")?.handle).toBeUndefined();
   });
 
+  it("takes no number of only zeros, and no country code that starts with 0", () => {
+    for (const typed of ["0000000000", "00000000", "+0000000000", "00 000 000 00"]) {
+      expect(recognise(typed)).toBeNull();
+      expect(valueFor("whatsapp", typed)).toEqual({ problem: "number" });
+    }
+  });
+
   it("says nothing about half a number or a plain word", () => {
     for (const typed of ["", "01", "0100", "northside", "javascript:alert(1)"]) expect(recognise(typed)).toBeNull();
   });
