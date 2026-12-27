@@ -226,6 +226,8 @@ export default function LiveEditor({ businessId, pageId, locale, onToggleLocale,
     if (message.type === "nextap-editor:panel") return arrange.switched(message.panel);
     if (!model) return;
     if (message.type === "nextap-editor:section") return arrange.press(message.section, message.action, message.past);
+    // Wi-Fi setup is the owner's alone: for a team member a press on it does nothing, as on any part with nothing to change.
+    if (message.section === "wifi" && !mayUse("wifi", access)) return;
     // The cart's summary lines are answered on the ordering screen; the offers have their row there.
     const screen = message.section === "order-charges" ? "ordering" : SCREEN_OF[message.section];
     if (screen) return setView(screen);

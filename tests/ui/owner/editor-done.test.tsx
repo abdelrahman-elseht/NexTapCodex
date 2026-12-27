@@ -88,6 +88,25 @@ beforeEach(() => {
   draft.model = normalizeProfileModel({ update: { label: "Today", message: "Old" } }, "ltr");
 });
 
+describe("A press on the Wi-Fi part of the page", () => {
+  const pressWifi = (access?: ReadonlySet<string>) => {
+    const drawn = () => draw(<LiveEditor businessId="b" pageId="p" locale="en" onToggleLocale={() => undefined} {...(access ? { access } : {})} />, new Set(["LiveEditor"]));
+    (drawn().find((element) => element.props.onMessage && element.props.hidden === false)!.props.onMessage as (message: unknown) => void)(
+      { type: "nextap-editor:select", section: "wifi", item: null, action: "edit", context: null, rect: { x: 0, y: 0, width: 0, height: 0 } });
+    return drawn();
+  };
+
+  it("opens Wi-Fi setup for the owner", () => {
+    expect(named(pressWifi(), "WifiScreen")).toBeDefined();
+  });
+
+  it("does nothing for a team member, whom the screen refuses", () => {
+    const after = pressWifi(new Set(["page:read", "page:edit", "page:publish", "leads:read"]));
+    expect(named(after, "WifiScreen")).toBeUndefined();
+    expect(named(after, "MorphDialog")?.props.open).toBeFalsy();
+  });
+});
+
 describe("Done in a page editor window", () => {
   /** Types in the open window, and draws again as React would. */
   const retype = (body: string) => { const now = editing()!; now.onChange({ ...now.model, update: { ...now.model.update!, message: body } }); screen(); };
