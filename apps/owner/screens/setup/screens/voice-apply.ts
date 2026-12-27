@@ -39,16 +39,38 @@ function voiceTexts(choice: VoiceChoice, context: Context): Set<string> {
   return new Set([...texts].map((text) => text.trim()));
 }
 
+/** Whose words the About takes: the owner's own lines whenever they are ticked, else the first ticked voice. */
+const leading = (ticked: readonly Pick[]): Pick => (ticked.includes("own") ? "own" : ticked[0]!);
+
+const bilingual = (page: ProfileModel) => (page.languageSwitch === undefined ? withBilingualPage(page) : page);
+
+/**
+ * The one language that holds the owner's own About (their typed lines while "your way" is ticked, or text on the page that
+ * no voice wrote), or null when both or neither do. The other language is then left empty, so the two never say
+ * different things, unless the owner asks for the voice's words in both.
+ */
+export function aboutOneSided(page: ProfileModel, ticked: readonly Pick[], choice: VoiceChoice, context: Context): Locale | null {
+  if (!ticked.length) return null;
+  const model = bilingual(page);
+  const ours = voiceTexts(choice, { ...context, model });
+  const about = model.about as About;
+  const owners = LANGUAGES.filter((language) => {
+    const body = (language === model.language ? about.body : about.i18n?.[language]?.body)?.trim();
+    return (leading(ticked) === "own" && Boolean(choice.own[language]?.trim())) || Boolean(body && !ours.has(body));
+  });
+  return owners.length === 1 ? owners[0]! : null;
+}
+
 /**
  * The page with the picked voices: the first ticked one writes the About and the words, a second one writes the line at
- * the bottom. The owner's own lines are the About as typed; the other language takes the second voice's sentence when
- * they typed only one.
+ * the bottom. The owner's own lines, when ticked, are the About as typed, in the languages they typed; the other ticked
+ * voice then writes the words.
  */
 export function applyVoice(page: ProfileModel, ticked: readonly Pick[], choice: VoiceChoice, context: Context): { model: ProfileModel; applied: string[]; writing: Writing | null } {
   if (!ticked.length) return { model: page, applied: choice.applied, writing: choice.writing };
-  const model = page.languageSwitch === undefined ? withBilingualPage(page) : page;
+  const model = bilingual(page);
   const ready = ticked.filter((pick): pick is Voice => pick !== "own");
-  const main = ticked[0]!;
+  const main = leading(ticked);
   const words: Voice = ready[0] ?? closestVoice(context.suggestion) ?? "friendly";
   const second = ready.length > 1 ? ready[1] : undefined;
   const ours = voiceTexts(choice, context);
@@ -59,21 +81,30 @@ export function applyVoice(page: ProfileModel, ticked: readonly Pick[], choice: 
   const inContext = { ...context, model };
 
   // the About
+  const kept = aboutOneSided(model, ticked, choice, context);
+  const force = choice.both && kept !== null;
   const about = { ...(model.about as About) };
-  const textIn = (language: Locale) => cardText(main, language, choice, inContext) || cardText(words, language, choice, inContext);
-  const headingIn = (language: Locale) => (main === "own" || choice.edits[main]?.[language] !== undefined ? undefined : readerText(context.suggestion, main, language, own)?.heading);
+  const textIn = (language: Locale) => (force ? "" : cardText(main, language, choice, inContext)) || cardText(words, language, choice, inContext);
+  const headingIn = (language: Locale) => {
+    const voice = force ? words : main;
+    return voice === "own" || choice.edits[voice]?.[language] !== undefined ? undefined : readerText(context.suggestion, voice, language, own)?.heading;
+  };
   const i18n = { ...about.i18n };
   for (const language of [own, other]) {
     const held = language === own ? about : { ...i18n[language] };
-    if (replaceable(held.body)) {
-      held.body = note(textIn(language));
-      if (replaceable(held.heading)) {
-        const heading = headingIn(language);
+    const empty = !force && kept !== null && language !== kept;
+    if (empty || force || replaceable(held.body)) {
+      held.body = empty ? "" : note(textIn(language));
+      if (force || replaceable(held.heading)) {
+        const heading = empty ? undefined : headingIn(language);
         if (heading) held.heading = note(heading);
         else delete held.heading;
       }
     }
-    if (language === other) i18n[other] = held;
+    if (language !== other) continue;
+    if (!held.body) delete held.body;
+    if (held.body || held.heading) i18n[other] = held;
+    else delete i18n[other];
   }
   about.i18n = i18n;
   let next: ProfileModel = { ...model, about: about as ProfileModel["about"] };
@@ -107,7 +138,7 @@ export function applyVoice(page: ProfileModel, ticked: readonly Pick[], choice: 
     next = { ...next, i18n: { ...translated, [other]: mine } } as ProfileModel;
   }
 
-  const lines = main === "own" || ticked.includes("own") ? LANGUAGES.flatMap((language) => choice.own[language]?.trim() || []).join("\n") : "";
+  const lines = main === "own" ? LANGUAGES.flatMap((language) => choice.own[language]?.trim() || []).join("\n") : "";
   const writing: Writing = { tone: words, ...(second ? { mix: second } : {}), ...(lines ? { like: lines } : {}) };
   return { model: next, applied: [...new Set([...choice.applied, ...written.filter(Boolean)])].slice(-200), writing };
 }

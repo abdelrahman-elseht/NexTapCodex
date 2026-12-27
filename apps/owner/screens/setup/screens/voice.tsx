@@ -16,16 +16,16 @@ import { useReading } from "../reading";
 import { useSetup, useStepFrame } from "../step";
 import { SetupRow } from "./setup-row";
 import { SetupSheet } from "./setup-sheet";
-import { applyVoice } from "./voice-apply";
+import { aboutOneSided, applyVoice } from "./voice-apply";
 import { voiceCopy, type VoiceCopy } from "./voice-copy";
 import { VOICE_NAMES, VOICES, type Voice } from "./voice-lines";
-import { cardText, closestVoice, hasOwn, listedVoices, OWN_MAX, otherOf, tickedOf, toggled, useVoiceChoice, type Pick, type Texts } from "./voice-pick";
+import { cardText, closestVoice, hasOwn, isFull, listedVoices, OWN_MAX, otherOf, tickedOf, toggled, useVoiceChoice, type Pick, type Texts } from "./voice-pick";
 
 function VoiceCard({ on, name, note, texts, locale, onTick, onPencil, pencilLabel }: {
   on: boolean; name: string; note?: string | undefined; texts: Texts; locale: Locale; onTick: () => void; onPencil: () => void; pencilLabel: string;
 }) {
   const line = (language: Locale, main: boolean) => texts[language] ? (
-    <span lang={language} dir={language === "ar" ? "rtl" : "ltr"} className={cn("line-clamp-3 break-words", locale === "ar" ? "text-right" : "text-left", main ? "text-[15px]" : "text-sm text-muted-foreground")}>{texts[language]}</span>
+    <span lang={language} dir={language === "ar" ? "rtl" : "ltr"} className={cn("line-clamp-3 text-start break-words", main ? "text-[15px]" : "text-sm text-muted-foreground")}>{texts[language]}</span>
   ) : null;
   return (
     <li data-voice-on={on} className={cn("flex min-w-0 items-start gap-3 rounded-2xl p-3", on ? "border-2 border-foreground" : "m-px border")}>
@@ -59,26 +59,37 @@ export default function Screen() {
   const { suggestion, socialBusy } = useReading();
   const t = voiceCopy(locale);
   const { choice, change } = useVoiceChoice(pageId);
-  const [sheet, setSheet] = useState<Voice | "own" | "language" | null>(null);
+  // "own-new" is the dashed row's window, whose button ticks the new way; "own" is the pencil's, which ticks nothing
+  const [sheet, setSheet] = useState<Voice | "own" | "own-new" | "language" | null>(null);
+  /** A third tick was pressed: said above the button until the ticks change. */
+  const [full, setFull] = useState(false);
   const context = { model, suggestion, presetId: setup.draft.draft?.businessTypePresetId };
   const ticked = tickedOf(choice, suggestion);
   const voices = listedVoices(choice, suggestion);
   const closest = closestVoice(suggestion);
   const textsOf = (pick: Pick): Texts => ({ en: cardText(pick, "en", choice, context), ar: cardText(pick, "ar", choice, context) });
 
-  const tick = (pick: Pick) => change((now) => ({ ...now, ticked: toggled(tickedOf(now, suggestion), pick) }));
-  const add = (voice: Voice) => change((now) => ({ ...now, added: [...now.added, voice], ticked: toggled(tickedOf(now, suggestion), voice) }));
+  const tick = (pick: Pick) => {
+    setFull(isFull(ticked, pick));
+    change((now) => ({ ...now, ticked: toggled(tickedOf(now, suggestion), pick) }));
+  };
+  const add = (voice: Voice) => {
+    setFull(isFull(ticked, voice));
+    change((now) => ({ ...now, added: [...now.added, voice], ticked: toggled(tickedOf(now, suggestion), voice) }));
+  };
   const editWords = (voice: Voice, language: Locale, text: string) => change((now) => ({ ...now, edits: { ...now.edits, [voice]: { ...textsOf(voice), ...now.edits[voice], [language]: text } } }));
   const useFirst = (voice: Voice) => change((now) => { const edits = { ...now.edits }; delete edits[voice]; return { ...now, edits }; });
-  const useOwn = () => { change((now) => { const list = tickedOf(now, suggestion); return { ...now, ticked: list.includes("own") ? list : toggled(list, "own") }; }); setSheet(null); };
+  const useOwn = () => { if (!ticked.includes("own")) tick("own"); setSheet(null); };
+  const oneSided = model.languageSwitch === false ? null : aboutOneSided(model, ticked, choice, context);
 
   useStepFrame({
     primary: t.write,
     disabled: !ticked.length,
+    ...(!ticked.length ? { hint: t.none } : full ? { hint: t.two } : {}),
     onPrimary: () => {
       let result = applyVoice(model, ticked, choice, context);
       update((current) => { result = applyVoice(current, ticked, choice, { ...context, model: current }); return result.model; });
-      change((now) => ({ ...now, ticked, applied: result.applied, writing: result.writing }));
+      change((now) => ({ ...now, ticked, applied: result.applied, writing: result.writing, both: false }));
     },
   });
 
@@ -87,7 +98,7 @@ export default function Screen() {
   const first = guestLanguageOf(languagePage);
   const both = languagePage.languageSwitch === true;
   const spare = VOICES.filter((voice) => !voices.includes(voice));
-  const open = sheet && sheet !== "own" && sheet !== "language" ? sheet : null;
+  const open = sheet && sheet !== "own" && sheet !== "own-new" && sheet !== "language" ? sheet : null;
   const card = (pick: Pick, name: string, note: string | undefined, onPencil: () => void): ReactNode => (
     <VoiceCard key={pick} on={ticked.includes(pick)} name={name} note={note} texts={textsOf(pick)} locale={locale} onTick={() => tick(pick)} onPencil={onPencil} pencilLabel={t.change(name)} />
   );
@@ -99,12 +110,20 @@ export default function Screen() {
         <p className="text-sm text-muted-foreground">{suggestion?.aboutOptions?.length ? t.sub : t.readySub}</p>
         {socialBusy && <p role="status" className="text-sm text-muted-foreground">{t.reading}</p>}
       </div>
+      {oneSided && (
+        <div data-one-language className="grid gap-1 rounded-2xl bg-muted p-3 text-sm">
+          <p role="status">{choice.both ? t.bothSet : t.oneOnly(t.languages[oneSided], t.languages[otherOf(oneSided)])}</p>
+          <Button type="button" variant="link" className="h-auto min-h-11 justify-self-start px-0 text-start font-semibold whitespace-normal text-foreground underline" onClick={() => change((now) => ({ ...now, both: !now.both }))}>
+            {choice.both ? t.keepMine : t.useBoth}
+          </Button>
+        </div>
+      )}
       <ul className="grid min-w-0 gap-2">
         {voices.map((voice) => card(voice, VOICE_NAMES[voice][locale], voice === closest ? t.closest : undefined, () => setSheet(voice)))}
         {hasOwn(choice.own) && card("own", t.yourWay, undefined, () => setSheet("own"))}
       </ul>
       {!hasOwn(choice.own) && (
-        <button type="button" data-own onClick={() => setSheet("own")} className="flex min-h-16 items-center gap-3 rounded-2xl border border-dashed border-muted-foreground/50 p-2.5 text-start transition-transform active:scale-[0.98] motion-reduce:transition-none">
+        <button type="button" data-own onClick={() => setSheet("own-new")} className="flex min-h-16 items-center gap-3 rounded-2xl border border-dashed border-muted-foreground/50 p-2.5 text-start transition-transform active:scale-[0.98] motion-reduce:transition-none">
           <span aria-hidden="true" className="grid size-11 shrink-0 place-content-center rounded-xl bg-muted"><PencilLine className="size-5" /></span>
           <span className="grid min-w-0 flex-1"><span className="font-semibold">{t.own}</span><span className="text-sm text-muted-foreground">{t.ownSub}</span></span>
           <Plus aria-hidden="true" className="size-5 shrink-0" />
@@ -123,14 +142,14 @@ export default function Screen() {
           <>
             <WordsBoxes t={t} locale={locale} texts={choice.edits[open] ?? textsOf(open)} onType={(language, text) => editWords(open, language, text)} />
             {choice.edits[open] && <Button type="button" variant="link" className="min-h-11 justify-self-start px-0 font-semibold text-foreground underline" onClick={() => useFirst(open)}>{t.sheet.first}</Button>}
-            <Button type="button" size="touch-lg" className="w-full text-base font-semibold" onClick={() => { if (!ticked.includes(open)) tick(open); setSheet(null); }}>{t.sheet.done}</Button>
+            <Button type="button" size="touch-lg" className="w-full text-base font-semibold" onClick={() => setSheet(null)}>{t.sheet.done}</Button>
           </>
         )}
       </SetupSheet>
-      <SetupSheet open={sheet === "own"} locale={locale} title={t.own} onClose={() => setSheet(null)}>
+      <SetupSheet open={sheet === "own" || sheet === "own-new"} locale={locale} title={t.own} onClose={() => setSheet(null)}>
         <p className="text-sm text-muted-foreground">{suggestion ? t.sheet.ownHelpReader : t.sheet.ownHelp} {t.sheet.optional}</p>
         <WordsBoxes t={t} locale={locale} texts={choice.own} onType={(language, text) => change((now) => ({ ...now, own: { ...now.own, [language]: text } }))} />
-        <Button type="button" size="touch-lg" className="w-full text-base font-semibold" disabled={!hasOwn(choice.own)} onClick={useOwn}>{t.sheet.use}</Button>
+        <Button type="button" size="touch-lg" className="w-full text-base font-semibold" disabled={!hasOwn(choice.own)} onClick={sheet === "own" ? () => setSheet(null) : useOwn}>{sheet === "own" ? t.sheet.done : t.sheet.use}</Button>
       </SetupSheet>
       <SetupSheet open={sheet === "language"} locale={locale} title={t.languageTitle} onClose={() => setSheet(null)}>
         <GuestLanguageField ctx={ctx} model={languagePage} note={false} onChange={(next) => update(() => next)} />

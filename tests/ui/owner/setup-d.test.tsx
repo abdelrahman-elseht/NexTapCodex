@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import type { ProfileModel } from "@/apps/owner/screens/live-editor/profile-model";
-import { applyVoice } from "@/apps/owner/screens/setup/screens/voice-apply";
+import { aboutOneSided, applyVoice } from "@/apps/owner/screens/setup/screens/voice-apply";
 import { sampleOf, VOICE_WORDS, VOICES } from "@/apps/owner/screens/setup/screens/voice-lines";
-import { cardText, listedVoices, NO_CHOICE, tickedOf, toggled, type VoiceChoice } from "@/apps/owner/screens/setup/screens/voice-pick";
+import { cardText, isFull, listedVoices, NO_CHOICE, tickedOf, toggled, type VoiceChoice } from "@/apps/owner/screens/setup/screens/voice-pick";
 import { footerLineIn, noteIn, withFooterLine, withSaved } from "@/apps/owner/screens/setup/screens/words-bottom";
 import { buttonRows, cartRows, titleIds } from "@/apps/owner/screens/setup/screens/words-data";
 import type { BrandSuggestion } from "@/apps/owner/screens/onboarding/types";
@@ -21,10 +21,11 @@ const apply = (model: ProfileModel, ticked: Parameters<typeof applyVoice>[1], pi
 };
 
 describe("new setup: voice", () => {
-  it("ticks the closest voice by itself, keeps at most two, and lets the newest push out the oldest", () => {
+  it("ticks the closest voice by itself and keeps the two ticked when a third is pressed", () => {
     expect(tickedOf(choice(), null)).toEqual(["friendly"]);
     expect(tickedOf(choice(), { tone: "traditional" } as BrandSuggestion)).toEqual(["traditional"]);
-    expect(toggled(["friendly", "premium"], "playful")).toEqual(["premium", "playful"]);
+    expect(toggled(["friendly", "premium"], "playful")).toEqual(["friendly", "premium"]);
+    expect([isFull(["friendly", "premium"], "playful"), isFull(["friendly", "premium"], "premium")]).toEqual([true, false]);
     expect(toggled(["friendly"], "friendly")).toEqual([]);
     expect(listedVoices(choice(), { tone: "formal" } as BrandSuggestion)).toEqual(["formal", "friendly", "premium", "traditional"]);
   });
@@ -57,15 +58,36 @@ describe("new setup: voice", () => {
     const second = apply(typed, ["premium"], choice({ applied: first.applied }));
     expect(second.model.footerText).toBe("Since 1998");
     expect(second.model.about.body).toBe("My own story.");
-    expect(second.model.about.i18n.ar.body).toBe(cardText("premium", "ar", choice(), context(page())));
+    expect(second.model.about.i18n?.ar).toBeUndefined();
   });
 
-  it("puts the owner's own lines on the page as typed and hands them to the card wording as a sample", () => {
+  it("puts the owner's own lines on the page as typed, leaves the other language empty and hands them to the card wording", () => {
     const own = choice({ own: { en: "Come on in,  the coffee is on" } });
     const { model, writing } = apply(page(), ["own", "playful"], own);
     expect(model.about.body).toBe("Come on in,  the coffee is on");
-    expect(model.about.i18n.ar.body).toBe(cardText("playful", "ar", own, context(page())));
+    expect(model.about.i18n?.ar).toBeUndefined();
     expect(writing).toMatchObject({ tone: "playful", like: "Come on in,  the coffee is on" });
+    // added beside the voice that was ticked by itself, the owner's lines still are the About
+    expect(apply(page(), ["friendly", "own"], own).model.about.body).toBe("Come on in,  the coffee is on");
+  });
+
+  it("never mixes an About the owner has in one language with a voice's text in the other", () => {
+    const held = page({ about: { body: "My own story." } });
+    expect(aboutOneSided(held, ["friendly"], choice(), context(held))).toBe("en");
+    const kept = apply(held, ["friendly"]);
+    expect([kept.model.about.body, kept.model.about.i18n?.ar]).toEqual(["My own story.", undefined]);
+    // a voice's Arabic from before the owner rewrote the English goes too
+    const first = apply(page(), ["friendly"]);
+    const rewritten = { ...first.model, about: { ...first.model.about, body: "My own story." } } as ProfileModel;
+    expect(apply(rewritten, ["premium"], choice({ applied: first.applied })).model.about.i18n?.ar).toBeUndefined();
+    // one press: the voice's words in both
+    const both = apply(held, ["friendly"], choice({ both: true }));
+    expect(both.model.about.body).toBe(cardText("friendly", "en", choice(), context(held)));
+    expect(both.model.about.i18n.ar.body).toBe(cardText("friendly", "ar", choice(), context(held)));
+    // the choice never touches an About the owner has in both languages
+    const two = page({ about: { body: "Mine.", i18n: { ar: { body: "بتاعتي." } } } });
+    expect(aboutOneSided(two, ["friendly"], choice(), context(two))).toBeNull();
+    expect(apply(two, ["friendly"], choice({ both: true })).model.about.body).toBe("Mine.");
   });
 });
 

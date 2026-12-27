@@ -25,16 +25,16 @@ type Samples = Record<Voice, Record<Locale, Sample>>;
 const CAFE: Samples = {
   friendly: { en: ({ name }) => `Welcome to ${name}. Your coffee is waiting.`, ar: ({ name }) => `أهلًا بك في ${name}. قهوتك في انتظارك.` },
   premium: { en: ({ name, area }) => `${area ? `${name}, ${area}` : name}. Coffee served with care.`, ar: ({ name, area }) => `${area ? `${name}، ${area}` : name}. قهوة تُقدَّم بعناية.` },
-  traditional: { en: ({ name, area }) => `Good coffee and good company ${area ? `in ${area}` : `at ${name}`}.`, ar: ({ name, area }) => `قهوة طيبة وصحبة طيبة في ${area || name}.` },
-  playful: { en: ({ name }) => `Come for the coffee, stay for the chat at ${name}.`, ar: ({ name }) => `تعالى للقهوة واقعد معانا في ${name}.` },
+  traditional: { en: ({ name, area }) => `Good coffee and good company ${area ? `in ${area}` : `at ${name}`}.`, ar: ({ name, area }) => `في ${area || name} قهوة طيبة وصحبة طيبة.` },
+  playful: { en: ({ name }) => `Come for the coffee, stay for the chat at ${name}.`, ar: ({ name }) => `في ${name} القهوة تجمعنا، تعالى واقعد معانا.` },
   youthful: { en: ({ name }) => `${name} is your spot. Grab a coffee and chill.`, ar: ({ name }) => `${name} مكانك. خد قهوتك وروّق.` },
   formal: { en: ({ name }) => `${name} welcomes you. We are pleased to serve you.`, ar: ({ name }) => `يرحّب بكم ${name}، ويسعدنا خدمتكم.` },
 };
 const ANY: Samples = {
   friendly: { en: ({ name }) => `Welcome to ${name}. We are happy to see you.`, ar: ({ name }) => `أهلًا بك في ${name}. يسعدنا أن نراك.` },
   premium: { en: ({ name, area }) => `${area ? `${name}, ${area}` : name}. Everything done with care.`, ar: ({ name, area }) => `${area ? `${name}، ${area}` : name}. كل شيء بعناية.` },
-  traditional: { en: ({ name, area }) => `Good service and a warm welcome ${area ? `in ${area}` : `at ${name}`}.`, ar: ({ name, area }) => `خدمة طيبة واستقبال كريم في ${area || name}.` },
-  playful: { en: ({ name }) => `Come say hello at ${name}!`, ar: ({ name }) => `تعالى سلّم علينا في ${name}!` },
+  traditional: { en: ({ name, area }) => `Good service and a warm welcome ${area ? `in ${area}` : `at ${name}`}.`, ar: ({ name, area }) => `في ${area || name} خدمة طيبة واستقبال كريم.` },
+  playful: { en: ({ name }) => `Come say hello at ${name}!`, ar: ({ name }) => `في ${name} مستنيينك، تعالى سلّم علينا!` },
   youthful: { en: ({ name }) => `${name} is your spot. Drop by.`, ar: ({ name }) => `${name} مكانك. عدّي علينا.` },
   formal: CAFE.formal,
 };
