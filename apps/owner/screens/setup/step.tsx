@@ -11,6 +11,8 @@ export type StepFrame = {
   busy?: boolean;
   /** A red line above the button: why it cannot go on. */
   hint?: string;
+  /** The line is only a hint, not a failure: said in the hint grey. */
+  quietHint?: boolean;
   /** A second, grey button under the main one (the checkpoints' "Keep going"). */
   secondary?: { label: string; onPress: () => void } | undefined;
   /** The quiet link under the buttons: the part's own words when left out, none with null. */
