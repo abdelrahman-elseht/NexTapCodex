@@ -12,11 +12,12 @@ import { isPricedChoice } from "@/apps/owner/screens/catalog/catalog-model";
 import { OptionFlow } from "@/apps/owner/screens/catalog/option-flow";
 import { currencyLabel, pageCurrency } from "@/apps/owner/screens/live-editor/editors/currency";
 import { knownOtherLanguage } from "@/workers/phase1-foundation/src/onboarding/menu-dictionary";
+import { useReading } from "../reading";
 import { useSetup, useStepFrame } from "../step";
 import { GroupCard, SectionTabs, WhichSheet } from "./choice-parts";
 import {
-  cardsFor, choiceSections, editGroup, itemsOf, labelOf, sameName, setExtra, setItems, slugOf, tick, untick,
-  type ChoiceCard, type Offered,
+  cardsFor, choiceSections, editGroup, itemsOf, labelOf, looseExtras, sameName, setExtra, setItems, tick, untick,
+  type ChoiceCard,
 } from "./menu-choices";
 import { other, say, type Lang } from "./menu-model";
 import { AddButton } from "./menu-sheets";
@@ -43,6 +44,7 @@ export default function Screen() {
   const { locale, ctx, model, businessId, pageId, aiAvailable, go } = useSetup();
   const t = (en: string, ar: string) => (locale === "en" ? en : ar);
   const menuState = useMenu();
+  const { addOns } = useReading();
   const { menu, language } = menuState;
   const ideas = useChoiceIdeas({ businessId, pageId, menu: menuState.arriving ? null : menu, language, aiAvailable });
   const [chosen, setChosen] = useState("");
@@ -97,7 +99,7 @@ export default function Screen() {
   const { section, items } = current;
   const id = section.id;
   const sectionName = say(section.title, locale);
-  const extras: Offered[] = menuState.marks.extras.map((group) => ({ slug: slugOf(group.title), group }));
+  const extras = looseExtras(menu, addOns, Object.values(ideas.marks.off).flat(), Object.values(ideas.marks.gone).flat());
   const shelf = ideas.marks.off[id] ?? [];
   const without = ideas.marks.without[id] ?? [];
   const cards = cardsFor(menu, id, { extras, ideas: ideas.ideasFor(id), shelf, gone: ideas.marks.gone[id] ?? [] });

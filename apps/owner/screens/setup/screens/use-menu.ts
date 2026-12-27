@@ -3,13 +3,12 @@
 // hold (what the reader doubted, what "keep apart" brings back) stays in this browser. Every menu screen of the setup may
 // use it; only one at a time. Excludes the rules (menu-model.ts, menu-flavours.ts).
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { CatalogDraft, CatalogOption, CatalogProduct } from "@/apps/owner/screens/catalog/catalog-model";
+import type { CatalogDraft, CatalogProduct } from "@/apps/owner/screens/catalog/catalog-model";
 import { loadCatalog, saveCatalog, type CatalogState } from "@/apps/owner/screens/live-editor/editors/catalog-api";
 import { batchCatalogRows } from "@/apps/owner/screens/live-editor/editors/catalog-import";
 import type { FlavourFamily } from "@/workers/phase1-foundation/src/onboarding/flavour-families";
 import { useReading } from "../reading";
 import { useSetup } from "../step";
-import { looseExtras } from "./menu-choices";
 import type { Joined } from "./menu-flavours";
 import type { Moved } from "./menu-lists";
 import { takeReading, unreadPages, type Doubt, type Lang } from "./menu-model";
@@ -37,11 +36,9 @@ export type MenuMarks = {
   unclear: { pages: number[]; total: number } | null;
   /** Items the menu had no room for. */
   over: number;
-  /** The menu's "Extras" that no item was named for: the choices screen offers them. */
-  extras: CatalogOption[];
 };
 
-const NONE: MenuMarks = { read: false, hand: false, pages: 0, taken: [], unsure: {}, joined: {}, apart: [], seen: [], ideas: {}, dismissed: [], unclear: null, over: 0, extras: [] };
+const NONE: MenuMarks = { read: false, hand: false, pages: 0, taken: [], unsure: {}, joined: {}, apart: [], seen: [], ideas: {}, dismissed: [], unclear: null, over: 0 };
 const marksKey = (businessId: string, pageId: string) => `nextap.owner.setup.menu.${businessId}.${pageId}`;
 
 export function readMenuMarks(store: Pick<Storage, "getItem"> | null, businessId: string, pageId: string): MenuMarks {
@@ -148,7 +145,6 @@ export function useMenu() {
       mark((now) => ({
         ...now, read: now.read || result.added.length > 0, pages: Math.max(now.pages, read.images.length), taken: [...new Set([...now.taken, ...result.keys])],
         unsure: { ...now.unsure, ...result.unsure }, over: result.over, unclear: pages.length ? { pages, total: read.images.length } : null,
-        extras: [...new Map([...now.extras, ...looseExtras(read)].map((group) => [JSON.stringify(group.values), group])).values()],
       }));
       takenCall.current();
     };
