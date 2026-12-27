@@ -4,13 +4,14 @@
 // reader found fills only details that are still empty. `useReading()` is for every screen; `useUploads()` for "send".
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { logoColoursOf } from "@/workers/phase1-foundation/src/browser-media/logo-colours-canvas";
+import type { ReadAddOn } from "@/workers/phase1-foundation/src/onboarding/menu-extras";
 import { pickAboutOption, withAboutOption } from "../onboarding/about";
 import type { MenuReading } from "../onboarding/api";
 import { applyReading, holdsOwnText, PAGE_FIELDS, QUICK_FIELDS, statusOf, withBilingualPage, withStatus } from "../onboarding/fields";
 import { resumePhotoOf } from "../onboarding/resume";
 import type { BrandSuggestion, ResumePhotos, TextFieldKey } from "../onboarding/types";
 import { usePhotoIntake, type IntakeResult, type PhotoItem } from "../onboarding/use-photo-intake";
-import { mergeMenu } from "../onboarding/menu-parts";
+import { joinAddOns, mergeMenu } from "../onboarding/menu-parts";
 import { bySize, isPdf, isPhotoFile, megabytes, MENU_PHOTOS_MAX, pdfPhotos, SOCIAL_PHOTOS_MAX } from "./reading-files";
 import { readSaved, writeSaved } from "./reading-store";
 import type { SetupScreen } from "./flow";
@@ -20,6 +21,9 @@ export type Reading = {
   /** The menu photos' reading, waiting to be taken into the menu; null when there is none. */
   menu: MenuReading | null;
   menuPhotoNames: string[];
+  /** Every add-on group read off the menu photos, with the sections it was printed for (none when its page was read by
+   *  itself); ids are unique in this list only. Kept after `menu` is taken. */
+  addOns: ReadAddOn[];
   /** Colours, voices, services and About the reader suggests. */
   suggestion: BrandSuggestion | null;
   /** A photo is being uploaded or read. */
@@ -63,6 +67,8 @@ export type Uploads = {
   addLogo: (file: File | undefined) => void; addCover: (file: File | undefined) => void;
   addSocial: (files: File[]) => void; addMenu: (files: File[]) => void;
   removeSocial: (id: string) => void; removeMenu: (id: string) => void;
+  /** Pages taken again in place of those that could not be read. */
+  retakeMenu: (files: File[]) => void;
   /** "Read my photos": one reading of what changed since the last one. */
   read: () => void;
   retry: () => void;
@@ -74,7 +80,7 @@ export type Uploads = {
 };
 
 const NOTHING: Reading = {
-  menu: null, menuPhotoNames: [], suggestion: null, busy: false, socialBusy: false, menuBusy: false, socialFailed: false, menuFailed: false,
+  menu: null, menuPhotoNames: [], addOns: [], suggestion: null, busy: false, socialBusy: false, menuBusy: false, socialFailed: false, menuFailed: false,
   socialCount: 0, menuCount: 0, logoColours: [], socialFiles: [], found: [], hoursHint: "", menuTaken: () => undefined,
 };
 const ReadingContext = createContext<Reading>(NOTHING);
@@ -99,6 +105,9 @@ export function ReadingProvider({ children }: { children: ReactNode }) {
   const [suggestion, setSuggestion] = useState(first.suggestion);
   const [menu, setMenu] = useState(first.menu);
   const [menuPhotoNames, setMenuPhotoNames] = useState(first.menuPhotoNames);
+  const [addOns, setAddOns] = useState<ReadAddOn[]>(first.addOns ?? []);
+  /** The add-on groups of an earlier visit, whose pages are not read again. */
+  const earlierAddOns = useRef(first.addOns ?? []);
   const [hoursHint, setHoursHint] = useState(first.hoursHint);
   const [found, setFound] = useState(first.found);
   const [logoColours, setLogoColours] = useState(first.logoColours);
@@ -138,11 +147,13 @@ export function ReadingProvider({ children }: { children: ReactNode }) {
     if (!items.current.length) {
       if (!hadMenu.current) return;
       earlier.current = { menu: null, names: [] };
-      setMenu(null); setMenuPhotoNames([]);
+      earlierAddOns.current = [];
+      setMenu(null); setMenuPhotoNames([]); setAddOns([]);
       return;
     }
     // a reading that did not come back keeps the one already held
     if (!reading) return;
+    setAddOns(joinAddOns(earlierAddOns.current, (reading.addOns ?? []) as ReadAddOn[]));
     const kept = items.current.some((item) => !item.file) ? earlier.current : null;
     const names = items.current.filter((item) => item.file).map((item) => item.name);
     setMenu(kept?.menu ? mergeMenu(kept.menu, reading) : reading);
@@ -183,8 +194,8 @@ export function ReadingProvider({ children }: { children: ReactNode }) {
     // what is here and not kept would be gone after a reload; what an earlier one lost stays said until that tile is picked again
     const gone = { logo: intake.logo?.file && !logo ? 1 : 0, cover: intake.cover?.file && !cover ? 1 : 0, social: Math.max(0, intake.social.length - (social?.length ?? 0)), menu: Math.max(0, intake.menu.length - (pages?.length ?? 0)) };
     for (const tile of TILES) if (!touched.current.has(tile)) gone[tile] = Math.max(gone[tile], first.lost?.[tile] ?? 0);
-    writeSaved(store, businessId, pageId, { suggestion, menu, menuPhotoNames, hoursHint, found, logoColours, photos: kept.current, lost: gone });
-  }, [store, businessId, pageId, first, suggestion, menu, menuPhotoNames, hoursHint, found, logoColours, intake.logo, intake.cover, intake.social, intake.menu]);
+    writeSaved(store, businessId, pageId, { suggestion, menu, menuPhotoNames, addOns, hoursHint, found, logoColours, photos: kept.current, lost: gone });
+  }, [store, businessId, pageId, first, suggestion, menu, menuPhotoNames, addOns, hoursHint, found, logoColours, intake.logo, intake.cover, intake.social, intake.menu]);
 
   const [notices, setNotices] = useState<Notice[]>(() => TILES.flatMap((tile) => (first.lost?.[tile] ? [{ tile, kind: "lost" as const, count: first.lost[tile] }] : [])));
   const [opening, setOpening] = useState(0);
@@ -262,6 +273,11 @@ export function ReadingProvider({ children }: { children: ReactNode }) {
     readIfAway(added);
   }, [say, photosOf, readIfAway]);
 
+  const retakeMenu = useCallback((files: File[]) => {
+    for (const item of intakeNow.current.menu) if (item.state === "unusable") intakeNow.current.removeMenu(item.id);
+    void addMenu(files);
+  }, [addMenu]);
+
   const menuTaken = useCallback(() => { earlier.current = { menu: null, names: [] }; setMenu(null); setMenuPhotoNames([]); }, []);
 
   const logoBusy = intake.logo?.state === "reading";
@@ -276,14 +292,14 @@ export function ReadingProvider({ children }: { children: ReactNode }) {
   const socialBusy = ai && intake.social.length > 0 && (asked || intake.phase === "reading");
   const socialFiles = useMemo(() => intake.social.flatMap((item) => item.file ?? []), [intake.social]);
   const reading: Reading = {
-    menu, menuPhotoNames, suggestion, busy: asked || intake.reading || opening > 0, socialBusy, menuBusy: intake.menuWaiting || (ai && asked && intake.menu.length > 0),
+    menu, menuPhotoNames, addOns, suggestion, busy: asked || intake.reading || opening > 0, socialBusy, menuBusy: intake.menuWaiting || (ai && asked && intake.menu.length > 0),
     socialFailed: intake.phase === "failed", menuFailed: intake.menuPhase === "failed", socialCount: intake.social.length, menuCount: intake.menu.length,
     logoColours, socialFiles, found, hoursHint, menuTaken,
   };
   const uploads: Uploads = {
     ai, logo: intake.logo, cover: intake.cover, social: intake.social, menu: intake.menu,
     addLogo: (file) => void addSingle("logo", file), addCover: (file) => void addSingle("cover", file), addSocial: (files) => void addSocial(files), addMenu: (files) => void addMenu(files),
-    removeSocial: intake.removeSocial, removeMenu: intake.removeMenu, read, retry: intake.retry, openingPdf: opening > 0, notices, returnTo, setReturnTo,
+    removeSocial: intake.removeSocial, removeMenu: intake.removeMenu, retakeMenu, read, retry: intake.retry, openingPdf: opening > 0, notices, returnTo, setReturnTo,
   };
   return <ReadingContext.Provider value={reading}><UploadsContext.Provider value={uploads}>{children}</UploadsContext.Provider></ReadingContext.Provider>;
 }

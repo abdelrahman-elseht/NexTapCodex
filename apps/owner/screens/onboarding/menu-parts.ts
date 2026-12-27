@@ -3,6 +3,14 @@
 // readings' rows join as they are; a row printed on both is kept once. Add-ons stay with the pages they were read with.
 import type { MenuReading } from "./api";
 
+type AddOn = NonNullable<MenuReading["addOns"]>[number];
+
+/** Add-on groups of several readings as one list: the same group once, each with its own id (every reading numbers from 1). */
+export function joinAddOns<T extends AddOn>(earlier: readonly T[], later: readonly T[]): T[] {
+  const groups = new Map([...earlier, ...later].map((addOn) => [JSON.stringify([{ ...addOn.group, id: "" }, addOn.sections]), addOn]));
+  return [...groups.values()].map((addOn, index) => ({ ...addOn, group: { ...addOn.group, id: `read-addon-${index + 1}` } }));
+}
+
 /** One reading and the photos it was made of, in the order they were sent (`reading.images` is in the same order). */
 export type MenuPart = { ids: string[]; reading: MenuReading };
 
@@ -27,11 +35,10 @@ export function mergeMenu(earlier: MenuReading, later: MenuReading): MenuReading
   const fresh = later.rows.map((row) => !seen.has(rowKey(row)));
   const [head, ...first] = records(earlier.csv);
   const added = records(later.csv).slice(1).filter((_, index) => fresh[index] !== false);
-  const addOns = [...(earlier.addOns ?? []), ...(later.addOns ?? [])];
   return {
     ...later,
     rows: [...earlier.rows, ...later.rows.filter((_, index) => fresh[index])],
-    addOns: [...new Map(addOns.map((addOn) => [JSON.stringify(addOn), addOn])).values()],
+    addOns: joinAddOns(earlier.addOns ?? [], later.addOns ?? []),
     images: [...earlier.images, ...later.images],
     csv: [head, ...first, ...added].join("\n"),
   };

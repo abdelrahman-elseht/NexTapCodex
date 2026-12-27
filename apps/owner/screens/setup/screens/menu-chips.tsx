@@ -56,10 +56,10 @@ export function MenuChips({ chips }: { chips: Chip[] }) {
       else photo.textContent = [...chip.label.trim()][0]?.toUpperCase() ?? "";
       button.appendChild(photo);
       if (index === 0) {
-        // the chosen chip: its label opens inside the pill, which starts under the photo
+        // the chosen chip: its pill starts at the photo's left edge and runs to the end of the label, as catalog.js places it
         const label = doc.createElement("span");
         label.setAttribute("dir", "auto");
-        label.setAttribute("style", "margin-left:-22px;height:44px;display:flex;align-items:center;padding:0 16px 0 30px;border-radius:22px;background:var(--primary);color:var(--white);font:600 var(--fs-caption)/44px 'Open Sans',sans-serif;white-space:nowrap");
+        label.setAttribute("style", "margin-left:-44px;height:44px;display:flex;align-items:center;padding:0 16px 0 52px;border-radius:22px;background:var(--primary);color:var(--white);font:600 var(--fs-caption)/44px 'Open Sans',sans-serif;white-space:nowrap");
         label.textContent = chip.label;
         button.appendChild(label);
       }
