@@ -11,7 +11,7 @@ import { useReading } from "../reading";
 import { useSetup } from "../step";
 import type { Joined } from "./menu-flavours";
 import type { Moved } from "./menu-lists";
-import { takeReading, unreadPages, type Doubt, type Lang } from "./menu-model";
+import { addDoubts, takeReading, unreadPages, type Doubt, type Lang } from "./menu-model";
 
 export type MenuMarks = {
   /** Items came from the menu photos. */
@@ -146,7 +146,7 @@ export function useMenu() {
     const done = () => {
       mark((now) => ({
         ...now, read: now.read || result.added.length > 0, pages: Math.max(now.pages, read.images.length), taken: [...new Set([...now.taken, ...result.keys])],
-        unsure: { ...now.unsure, ...result.unsure }, over: result.over, unclear: pages.length ? { pages, total: read.images.length } : null,
+        unsure: addDoubts(now.unsure, result.unsure), over: result.over, unclear: pages.length ? { pages, total: read.images.length } : null,
       }));
       if (result.more.length) keepCall.current(result.more);
       takenCall.current();
