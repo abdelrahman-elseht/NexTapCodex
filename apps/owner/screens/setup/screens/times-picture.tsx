@@ -54,7 +54,12 @@ export function TimesPicture({ item, minutes }: { item: CatalogProduct; minutes:
     if (description) description.textContent = "";
     const head = isolate(doc, "#item-sheet .sheet-info");
     // the window's round corners belong to the window: the cut-out is squared, and its place rounds it
-    for (let node: HTMLElement | null = head; node && node !== doc.body; node = node.parentElement) node.style.setProperty("border-radius", "0", "important");
+    // and everything behind it takes its colour, so no line of the page shows at an edge when the picture is scaled
+    const paper = doc.defaultView?.getComputedStyle(sheet.querySelector(".sheet") ?? sheet).backgroundColor ?? "";
+    for (let node: HTMLElement | null = head; node; node = node.parentElement) {
+      node.style.setProperty("border-radius", "0", "important");
+      node.style.setProperty("background", paper, "important");
+    }
     head?.style.setProperty("margin", "0", "important");
     head?.style.setProperty("padding", "10px 18px", "important");
     return head;
