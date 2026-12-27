@@ -26,7 +26,7 @@ import { UndoLine, type Undo } from "./people-parts";
 import { useMenu } from "./use-menu";
 
 export default function Screen() {
-  const { locale, businessId, pageId, model, update, skip, go } = useSetup();
+  const { locale, businessId, pageId, model, update, save: saveNow, skip, go } = useSetup();
   const t = (en: string, ar: string) => (locale === "en" ? en : ar);
   const menuState = useMenu();
   const catalog = menuState.menu;
@@ -115,6 +115,9 @@ export default function Screen() {
           list.splice(at, 0, deal);
           return { ...current, orderDeals: list } as typeof current;
         });
+        // the removal may be saved already, and the next save can be a part away or never come: write the offer back now.
+        // Where the page still holds what was last saved, nothing is sent.
+        if (deal) void saveNow();
         // from what is kept now, not from before the removal: other offers may have changed since
         setMemory((now) => {
           const next: OffersMemory = {
