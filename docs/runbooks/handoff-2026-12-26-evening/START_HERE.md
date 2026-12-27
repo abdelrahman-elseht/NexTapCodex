@@ -43,10 +43,12 @@ Nothing on the branch is live. "Tested" means in a local copy, never on a real p
 |---|---|
 | Guest, staff and owner screens | Built and tested (screens head `a4673a42`) |
 | Out-of-date browser tests | Updated (`d059189f`); the ones still failing are listed under [Final full test](#final-full-test) |
-| Lessons and Help | All written and tested. Last fixes `81139bbc` and `ccc1ab09` **not retested** (builder's own local walk, English and Arabic, at 390 px; Help tests pass except the 2 picture tests) |
+| Lessons and Help | All written and tested. Last fixes `81139bbc` and `ccc1ab09` **not retested** (builder's own local walk, English and Arabic, at 390 px; Help tests pass) |
 | Cut Arabic word at the bottom of guest pages (`6ca511af`) | Tested, passes. Not on iPhone |
 | Five small leftovers (`892e84f8`) | Built: Wi-Fi on a plan without guest Wi-Fi shows its own notice; a planned new price or bundle shows its items and price and lets the dates change; Arabic product names in the staff app's planned offer (its list also shows money in pounds, not piastres); the sign-ups lesson says only the last 7 days can be picked; the page editor's opening hours line names every open day. Walked locally by the builder, English and Arabic, at 390 px. **Separate test not done** |
 | Photo fix on staging | Merged and deployed. The "known staging bug" in the earlier prompt is gone |
+| Help pictures | Remade once (`dba89b70`). Six could not be retaken and keep earlier versions: the Help home cashier phone screen, and one step each of `product-choices`, `page-button-texts`, `page-button-messages`, `page-move-section` and `order-types` (the script found no marker; not checked whether the lesson itself works there) |
+| New design to staging | [Pull request 52](https://github.com/abdelrahman-elseht/NexTapCodex/pull/52) from `claude/project-thread-4zyfur`, a frozen copy the owner allowed for this: `3054975b` plus the pictures. All 4447 tests, the static checks and the build pass on it. **The owner merges it.** Later work is not in it. Do not push to that branch without a reason |
 | New café setup: drawings and choices | All three parts approved |
 | New café setup: build plan | Written, pieces 0 and A to P |
 | Setup piece 0 (the shared frame and the Home card) | Built and pushed (`3fcb2929`). Walked locally by the builder, English and Arabic, at 390 and 320 px. Its Home card is switched off until piece P, so staging does not show it. Tested separately; what it found is fixed (old open page writing over newer work, the position lost after today's setup, typed text lost on leaving a screen), **fixes not retested** |
@@ -67,7 +69,7 @@ Last lesson fixes: finished. A two-item bundle keeps both ticks (walked in Engli
 
 1. Build the new setup, piece by piece, in the waves of the [build plan](../../specs/ui-refactor/ONBOARDING.md#build-plan-and-status). Each piece is then tried by a separate session.
 2. [Short lesson retest](#lessons-and-help).
-3. Remake all Help pictures once. Items 2 and 3 can run beside item 1.
+3. Retake the six missed Help pictures and check those five lessons. Items 2 and 3 can run beside item 1.
 4. Setup lessons and their pictures, with the switch from the old setup (piece P).
 5. [Final full test](#final-full-test).
 6. [Real phone checks](#real-phone-checks), with the owner.
@@ -170,12 +172,9 @@ All lessons and Help documents are written. To write or fix one, read "A good le
 
 Possibly still open, wording only: the tax message could say 0 to 100; the "leave cashier mode" document does not mention "Which manager?".
 
-**Then remake the pictures once:** `node scripts/help-shots.mjs` (over 30 minutes in a cloud container).
+**Pictures:** all were remade on 2026-12-27 with `node scripts/help-shots.mjs` (75 minutes in a cloud container). Six are still the earlier versions (see [Status](#status-keep-this-part-up-to-date)). The full gate must stay green: staging's deploy runs it.
 
-- Treat every existing page-editor, product, loyalty, cashier and team picture as out of date. Many steps have none (loyalty, offers at checkout).
 - `--topic <id>` does one lesson. It never deletes an unused picture: remove the two `.webp` files and the line in `record.ts` by hand. It can rewrite shared `overview_nav-*` pictures.
-- `scripts/help-shots/walk.mjs` may stop at lessons that need typing before Save shows (not tried).
-- Two tests in `tests/unit/help-pictures.test.ts` fail until this is done.
 
 ## Final full test
 
