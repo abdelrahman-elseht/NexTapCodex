@@ -55,7 +55,9 @@ function Ready({ children, preview, warning, onPublished }: Props & { onPublishe
   const badNumber = numberToCheck(model, readHeld(typeof localStorage === "undefined" ? null : localStorage, heldKey(businessId, pageId)).typed, locale);
   const fixes = [...new Set<SetupScreen>([...missing.map((what) => (what === "name" ? "cafe" as const : "reach" as const)), ...reds.map((key) => HOLDS[key]), ...(badNumber ? ["reach" as const] : [])])];
   const fixName = (screen: SetupScreen) => (screen === "cafe" ? t.openName : screen === "hours" ? t.openHours : t.openNumbers);
-  const hint = badNumber ?? (missing.length ? t.missingBasics : reds.length ? t.checkFirst : draft.publishIssue?.message ?? "");
+  // asks only for what is missing: a phone already there is never asked for
+  const lacking = missing.length > 1 ? t.missingBasics : missing[0] === "name" ? t.missingName : missing[0] ? t.missingNumber : "";
+  const hint = badNumber ?? (lacking ? lacking : reds.length ? t.checkFirst : draft.publishIssue?.message ?? "");
 
   // A detail never confirmed is never published: the owner may leave such details out, when the page can do without them.
   const mayLeaveOut = reds.length > 0 && !badNumber && missingWithoutReds(model, fields).length === 0;

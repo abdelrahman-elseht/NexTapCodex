@@ -8,7 +8,7 @@ import { Info, Plus } from "lucide-react";
 import { Button } from "@/apps/shared/components/ui/button";
 import { ownerBusinessRequest, ownerPath, ownerPost, ownerRequest } from "@/apps/owner/api";
 import { asError } from "@/apps/owner/ui";
-import { say } from "../../loyalty-parts/errors";
+import { addManagerLabel, managerFirst, say } from "../../loyalty-parts/errors";
 import { jobWords, type Cashier, type Role } from "../../loyalty-parts/staff-shared";
 import { grantsOn, invitationPlace, emailNotSent, type Invitation, type Person } from "../../team/model";
 import { RemovePhones, takesOrdersAway } from "../../team/remove-phones";
@@ -51,6 +51,8 @@ export default function Screen() {
 
   const active = (staff ?? []).filter((one) => one.active);
   const full = takenJobs(active, plan.staffExtras).length === 2;
+  // a cashier phone needs a manager's PIN (the Worker's rule); someone working alone, with nobody added, is told nothing
+  const noManager = active.length > 0 && !active.some((one) => one.role === "manager");
 
   // ---- cashiers, managers, waiters
 
@@ -110,6 +112,12 @@ export default function Screen() {
     setStaffUndo(null);
     await reloadStaff();
     return null;
+  }
+
+  function addManager() {
+    setStaffUndo(null);
+    keepTyped((now) => ({ ...now, add: { name: "", tables: "", ...now.add, role: "manager" } }));
+    setOpen({ kind: "add" });
   }
 
   const edited = open?.kind === "edit" ? active.find((one) => one.id === open.id) ?? null : null;
@@ -266,6 +274,14 @@ export default function Screen() {
             </ul>
           )}
           <UndoLine undo={staffUndo} label={t.undo} />
+          {noManager && (
+            <div className="grid gap-2 rounded-2xl bg-muted p-3" data-no-manager>
+              <p role="status" className="text-sm">{managerFirst(ar)}</p>
+              <Button type="button" variant="outline" size="touch" data-add-manager className="h-auto justify-self-start bg-background whitespace-normal" onClick={addManager}>
+                <Plus aria-hidden="true" />{addManagerLabel(ar)}
+              </Button>
+            </div>
+          )}
           {staff && (full ? <p className="text-sm text-muted-foreground">{t.full}</p> : (
             <Button type="button" variant="secondary" size="touch-lg" className="h-auto w-full text-base whitespace-normal" data-add-open onClick={() => { setStaffUndo(null); setOpen({ kind: "add" }); }}>
               <Plus aria-hidden="true" />{typed.add?.name.trim() ? t.finishAdding(typed.add.name.trim()) : plan.staffExtras ? t.addWaiter : t.add}

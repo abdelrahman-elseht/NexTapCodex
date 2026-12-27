@@ -52,6 +52,13 @@ describe("change a price", () => {
     expect(run(save, bare, open({}, "p2")).step).toBe(2);
   });
 
+  it("stays on the price on an item's own page: through Edit while the box is closed, on the box once it is open", () => {
+    const page = world("catalog", ["catalog.back", "catalog.product.words"]);
+    expect(view(run(started(), list, page), topics)).toMatchObject({ anchor: "catalog.product.words" });
+    const window = world("catalog", ["catalog.back", "catalog.product.words", "catalog.product.price"]);
+    expect(view(run(started(), list, page, window), topics)).toMatchObject({ anchor: "catalog.product.price" });
+  });
+
   it("counts a save only when the button changes to saved, and shows the wait meanwhile", () => {
     const stale = run(started(open({ "catalog.product.save": "saved" })), fill);
     expect(stale.step).toBe(2);

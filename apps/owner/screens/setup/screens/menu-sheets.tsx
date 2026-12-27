@@ -12,7 +12,7 @@ import { CategoryPhotoField } from "@/apps/owner/screens/live-editor/editors/cat
 import type { EditorContext } from "@/apps/owner/screens/live-editor/editors/photo-picker";
 import { SetupRow } from "./setup-row";
 import { Chips, nameIt, NameBoxes, PriceBox, readPrice, Tick } from "./menu-fields";
-import { addList, findSection, itemsIn, named, newItem, newSection, putSection, readList, removeSection, say, type Lang } from "./menu-model";
+import { addList, findSection, itemsIn, named, newItem, newSection, namesOf, putSection, readPaste, removeSection, say, type Lang } from "./menu-model";
 import type { ReadySection } from "./menu-lists";
 
 type Change = (change: (draft: CatalogDraft) => CatalogDraft) => void;
@@ -175,11 +175,18 @@ export function PasteSheet({ ctx, language, menu, onChange, onClose }: Base) {
   const { locale } = ctx;
   const t = words(locale);
   const [text, setText] = useState("");
-  const list = useMemo(() => readList(text), [text]);
-  const sections = new Set(list.map((entry) => entry.section)).size;
+  /** Lines with no price the owner takes as items. */
+  const [asItems, setAsItems] = useState<ReadonlySet<string>>(() => new Set());
+  const plain = useMemo(() => readPaste(text), [text]);
+  // only a line that still has nothing under it stays chosen: items typed under it later make it a section again
+  const list = useMemo(() => readPaste(text, new Set(plain.empty.filter((name) => asItems.has(name)))), [text, plain, asItems]);
+  // a heading with nothing under it that the menu does not have already would be dropped without a word
+  const leftOut = plain.empty.filter((name) => !findSection(menu.categories, namesOf(name, "section", language)));
+  const sections = new Set(list.items.map((entry) => entry.section)).size;
+  const toggle = (name: string) => setAsItems((now) => { const next = new Set(now); if (!next.delete(name)) next.add(name); return next; });
   function add() {
     // made once, so the same items are added when the save is made again on a newer menu
-    const made = addList(menu, list, language);
+    const made = addList(menu, list.items, language);
     const sections = made.categories.filter((entry) => !menu.categories.includes(entry));
     const products = made.products.filter((product) => !menu.products.includes(product));
     onChange((draft) => ({
@@ -193,8 +200,22 @@ export function PasteSheet({ ctx, language, menu, onChange, onClose }: Base) {
     <BottomSheet locale={locale} onClose={onClose}>
       <SheetFrame locale={locale} title={t("Paste a list", "الصق قائمة")} onClose={onClose}
         footer={<>
-          {list.length > 0 && <p role="status" className="text-sm text-muted-foreground">{t(`${items(locale, list.length)} in ${enCount(sections, "section")}`, `${items(locale, list.length)} في ${arCount(sections, ["قسم واحد", "قسمين", "أقسام", "قسمًا"])}`)}</p>}
-          <Button type="button" className={main} disabled={!list.length} data-add-list onClick={add}>{t("Add to my menu", "أضفها إلى قائمتي")}</Button>
+          {leftOut.length > 0 && (
+            <div className="grid max-h-40 gap-1 overflow-y-auto rounded-xl bg-muted p-3" data-left-out>
+              <p role="status" className="text-sm">{leftOut.every((name) => asItems.has(name))
+                ? t("Added as items with no price:", "ستُضاف أصنافًا بلا سعر:")
+                : t("Not added: a line with no price is a section's name, and nothing is under these.", "لم تُضف: السطر الذي بلا سعر هو اسم قسم، ولا يوجد تحت هذه أصناف.")}</p>
+              {leftOut.map((name) => (
+                <button key={name} type="button" role="checkbox" aria-checked={asItems.has(name)} data-left-line={name} onClick={() => toggle(name)}
+                  className="flex min-h-11 items-center gap-3 text-start outline-none focus-visible:ring-3 focus-visible:ring-ring/50">
+                  <Tick on={asItems.has(name)} />
+                  <span className="grid min-w-0"><span className="font-semibold break-words"><bdi>{name}</bdi></span><span className="text-sm text-muted-foreground">{t("Add as an item with no price", "أضفه صنفًا بلا سعر")}</span></span>
+                </button>
+              ))}
+            </div>
+          )}
+          {list.items.length > 0 && <p role="status" className="text-sm text-muted-foreground">{t(`${items(locale, list.items.length)} in ${enCount(sections, "section")}`, `${items(locale, list.items.length)} في ${arCount(sections, ["قسم واحد", "قسمين", "أقسام", "قسمًا"])}`)}</p>}
+          <Button type="button" className={main} disabled={!list.items.length} data-add-list onClick={add}>{t("Add to my menu", "أضفها إلى قائمتي")}</Button>
         </>}>
         <p className="text-sm text-muted-foreground">{t("One item on a line, its price after it. A line without a price is a section's name.", "كل صنف في سطر وبعده سعره. السطر الذي بلا سعر هو اسم قسم.")}</p>
         <Textarea dir="auto" aria-label={t("Your list", "قائمتك")} rows={8} value={text} className="min-h-48 text-base" placeholder={t("Coffee\nLatte 90\nEspresso 45", "قهوة\nلاتيه 90\nإسبريسو 45")}
