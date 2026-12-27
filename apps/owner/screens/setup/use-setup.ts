@@ -16,6 +16,7 @@ import { createLocalCopyWriter, readLocalCopy, usableLocalCopy } from "../onboar
 import { createProgressSaver, snapshotOf } from "../onboarding/progress-save";
 import type { SetupTimes } from "@/workers/phase1-foundation/src/domain/setup-screens";
 import { emptyStatuses, type FieldStatuses, type Locale, type Progress, type TextFieldKey } from "../onboarding/types";
+import { positionFromOld } from "./from-old";
 import { advance, isCheckpoint, markPassed, moveTo, openAt, partOf, previousScreen, rebased, skip as skipped, START, type SetupPart, type SetupPlan, type SetupPosition, type SetupScreen } from "./flow";
 
 export function planOf(features: PlanFeatureState["features"]): SetupPlan {
@@ -87,7 +88,8 @@ export function useSetupState({ businessId, pageId, locale }: { businessId: stri
       serverProgress.current = stableJson(snapshotOf(progress));
       const plan = planOf(features.features);
       setLoaded({ progress, plan });
-      setPosition(openAt(progress.resume.setup, plan));
+      // someone part way through the setup used before this one carries on from its step
+      setPosition(openAt(progress.resume.setup ?? positionFromOld(progress), plan));
       setFields(progress.fields);
       setDone(progress.completedAt !== null);
     }).catch((failure) => { if (current) setLoadError(asError(failure)); });
@@ -127,11 +129,14 @@ export function useSetupState({ businessId, pageId, locale }: { businessId: stri
   useEffect(() => {
     if (restored.current || !draft.model || !loaded) return;
     restored.current = true;
-    const copy = usableLocalCopy(readLocalCopy<ProfileModel, Snapshot>(store, businessId, `${pageId}.new`), { revision: savedRevision(), model: draft.model, progress: snapshotOf(loaded.progress), name: "" });
+    const server = { revision: savedRevision(), model: draft.model, progress: snapshotOf(loaded.progress), name: "" };
+    const own = usableLocalCopy(readLocalCopy<ProfileModel, Snapshot>(store, businessId, `${pageId}.new`), server);
+    // the setup used before this one may have left edits in the browser that never reached the server
+    const copy = own ?? (loaded.progress.resume.setup ? null : usableLocalCopy(readLocalCopy<ProfileModel, Snapshot>(store, businessId, pageId), server));
     if (!copy) return;
     liveModel.current = copy.model;
     void commit(copy.model);
-    setPosition(openAt(copy.progress.resume.setup, loaded.plan));
+    if (own) setPosition(openAt(copy.progress.resume.setup, loaded.plan));
     setFields(copy.progress.fields);
   }, [draft.model, loaded, store, businessId, pageId, savedRevision, commit]);
   useEffect(() => {

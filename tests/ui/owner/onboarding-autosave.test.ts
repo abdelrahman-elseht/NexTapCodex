@@ -1,4 +1,4 @@
-// Covers the setup wizard's low-cost auto-save: the debounce (one request for several edits), the stable-text compare (an unchanged value sends nothing), the partial progress body (only
+// Covers the café setup's low-cost auto-save: the debounce (one request for several edits), the stable-text compare (an unchanged value sends nothing), the partial progress body (only
 // what changed), the flush on a step change, a hidden tab and pagehide (keepalive, under 64 KB), and a 409 that reloads the section instead of overwriting it.
 // The owner UI suites run without a DOM, so the saver and the page-leave binding are tested directly and the hooks are checked as source.
 import { readFileSync } from "node:fs";
@@ -187,18 +187,16 @@ describe("auto-save", () => {
   });
 });
 
-describe("wizard wiring", () => {
-  const onboarding = readFileSync("apps/owner/screens/onboarding/use-onboarding.ts", "utf8");
+describe("setup wiring", () => {
+  const setup = readFileSync("apps/owner/screens/setup/use-setup.ts", "utf8");
   const draft = readFileSync("apps/owner/screens/live-editor/use-profile-draft.ts", "utf8");
 
-  it("saves the draft, progress and name only on a step change, a hidden tab, pagehide and leaving (keepalive), never on a timer, with a local copy in between", () => {
-    expect(onboarding).toContain("useProfileDraft({ businessId, pageId, locale, autosaveMs: SAVE_ON_STEP_CHANGE })");
-    expect(onboarding).toContain("createProgressSaver({ businessId, pageId, delayMs: SAVE_ON_STEP_CHANGE,");
-    expect(onboarding).toMatch(/createAutosaver<string>\(\{\s*delayMs: SAVE_ON_STEP_CHANGE,/);
-    expect(onboarding).toMatch(/if \(shownStep\.current === step\) return;[\s\S]*progressSaver\.flush\(\);[\s\S]*flushDraft\.current\(\)/);
-    expect(onboarding).toMatch(/bindFlushOnLeave\(\{ document, window \}, \(\) => \{ localWriter\.flush\(\); void progressSaver\.flush\(true\); void nameSaver\.flush\(true\); void flushDraft\.current\(\{ keepalive: true \}\); \}\)/);
-    expect(onboarding).toContain("localWriter.change({ baseRevision: savedRevision(), baseProgress: serverProgress.current,");
-    expect(onboarding).not.toContain("setTimeout(() => { void putProgress");
+  it("saves the draft and progress never on a timer, and with keepalive on a hidden tab, pagehide and leaving, with a local copy in between", () => {
+    expect(setup).toContain("useProfileDraft({ businessId, pageId, locale, autosaveMs: SAVE_ON_STEP_CHANGE })");
+    expect(setup).toContain("createProgressSaver({ businessId, pageId, delayMs: SAVE_ON_STEP_CHANGE,");
+    expect(setup).toMatch(/bindFlushOnLeave\(\{ document, window \}, \(\) => \{ copies\.flush\(\); void saver\.flush\(true\); void flushDraft\.current\(\{ keepalive: true \}\); \}\)/);
+    expect(setup).toContain("createLocalCopyWriter<ProfileModel, Snapshot>(store, businessId, `${pageId}.new`, COPY_DELAY_MS)");
+    expect(setup).not.toContain("setTimeout(() => { void putProgress");
   });
 
   it("sends the draft section with keepalive only when it fits, and on a 409 reloads it from the server without writing over it", () => {

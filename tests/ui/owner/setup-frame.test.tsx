@@ -7,7 +7,8 @@ import { advance, headerCount, nextPart, openAt, partsFor, rebased, screensFor, 
 import { SetupCardBody } from "@/apps/owner/screens/setup/home-card";
 import { screens } from "@/apps/owner/screens/setup/screens";
 import { planOf, setupSnapshot } from "@/apps/owner/screens/setup/use-setup";
-import { resumeCardIsDue, setupCardIsDue, wizardIsDue } from "@/apps/owner/screens/onboarding/home-cards";
+import { setupCardIsDue, setupOpensItself } from "@/apps/owner/screens/onboarding/home-cards";
+import { positionFromOld } from "@/apps/owner/screens/setup/from-old";
 import { progressPatch, snapshotOf } from "@/apps/owner/screens/onboarding/progress-save";
 import { normalizeProgress } from "@/apps/owner/screens/onboarding/types";
 import { SETUP_SCREENS } from "@/workers/phase1-foundation/src/domain/setup-screens";
@@ -65,17 +66,37 @@ describe("new setup: saving and Home", () => {
     expect(progressPatch(next, setupSnapshot(saved, position, saved.fields, true))).toEqual({ merge: true, step: "done" });
   });
 
-  it("shows nothing of this setup on Home while it is unfinished: today's behaves as before", () => {
+  it("opens by itself only for a page neither begun in it nor live, and then offers its card", () => {
+    const fresh = normalizeProgress({ step: "welcome" });
+    expect([setupOpensItself(fresh), setupCardIsDue(fresh)]).toEqual([true, false]);
     const part = normalizeProgress({ step: "welcome", resume: { setup: position } });
-    expect([wizardIsDue(part), resumeCardIsDue(part), setupCardIsDue(part)]).toEqual([true, false, false]);
+    expect([setupOpensItself(part), setupCardIsDue(part)]).toEqual([false, true]);
+    const done = normalizeProgress({ step: "done", completedAt: "2026-12-26T10:00:00Z", resume: { setup: position } });
+    expect([setupOpensItself(done), setupCardIsDue(done)]).toEqual([false, false]);
+    expect(setupOpensItself(null)).toBe(false);
   });
 
-  it("once live, offers this setup to someone part way through it, and never opens today's over it", () => {
-    const part = normalizeProgress({ step: "welcome", resume: { setup: position } });
-    expect([wizardIsDue(part, true), resumeCardIsDue(part, true), setupCardIsDue(part, true)]).toEqual([false, false, true]);
-    expect(setupCardIsDue(normalizeProgress({ step: "done", completedAt: "2026-12-26T10:00:00Z", resume: { setup: position } }), true)).toBe(false);
-    expect(setupCardIsDue(saved, true)).toBe(false);
-    expect(wizardIsDue(saved, true)).toBe(true);
+  it("carries on someone part way through the earlier setup, live or not, and leaves other live pages alone", () => {
+    const unpublished = normalizeProgress({ step: "media" });
+    expect([setupOpensItself(unpublished), setupCardIsDue(unpublished)]).toEqual([true, false]);
+    expect(setupCardIsDue(normalizeProgress({ step: "media", published: true }))).toBe(true);
+    expect(setupCardIsDue(normalizeProgress({ step: "welcome", published: true }))).toBe(false);
+    expect(setupOpensItself(normalizeProgress({ step: "welcome", published: true }))).toBe(false);
+  });
+
+  it("reads the earlier setup's step as a screen here, and never ticks what was not asked or was skipped", () => {
+    expect(positionFromOld(normalizeProgress({ step: "welcome" }))).toBeUndefined();
+    const page = positionFromOld(normalizeProgress({ step: "page", resume: { screen: "hours", unfinished: ["name"] } }))!;
+    expect(page).toEqual({ at: "look", passed: [], later: ["cafe"] });
+    const media = positionFromOld(normalizeProgress({ step: "media", skipped: ["services"] }))!;
+    expect(media.at).toBe("photos");
+    expect(media.passed).toEqual(["page"]);
+    // never asked before (voice, flavours, choices come later there) or skipped there
+    expect(media.later).toEqual(["voice", "services", "questions", "place", "words", "flavours", "choices"]);
+    expect(positionFromOld(normalizeProgress({ step: "publish" }))!.passed).toEqual(["page", "menu"]);
+    expect(positionFromOld(normalizeProgress({ step: "done", completedAt: "2026-12-20T00:00:00Z" }))).toEqual({ at: "orders-ready", passed: ["page", "menu", "orders"], later: [] });
+    // a plan with only the page part still opens on a screen it has
+    expect(openAt(positionFromOld(normalizeProgress({ step: "publish" })), tier1).at).toBe("page-ready");
   });
 
   it("says what comes next, in both languages", () => {

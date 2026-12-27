@@ -34,5 +34,5 @@ export function SetupCard({ businessId, pageId, locale, position }: { businessId
     void readPlanFeatures(businessId).then((read) => { if (current) setPlan(planOf(read?.features ?? {})); });
     return () => { current = false; };
   }, [businessId]);
-  return plan && <SetupCardBody locale={locale} plan={plan} position={position} href={pathFor(businessId, pageId, "setup/new")} />;
+  return plan && <SetupCardBody locale={locale} plan={plan} position={position} href={pathFor(businessId, pageId, "setup")} />;
 }

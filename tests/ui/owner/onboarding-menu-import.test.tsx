@@ -7,18 +7,11 @@ import { describe, expect, it } from "vitest";
 import { CatalogImportEditor } from "@/apps/owner/screens/live-editor/editors/catalog-import-editor";
 import { IMPORT_COLUMNS, parseCsv, previewImport } from "@/apps/owner/screens/live-editor/editors/catalog-import";
 import { ImportPreview } from "@/apps/owner/screens/live-editor/editors/catalog-import-preview";
-import { copyFor } from "@/apps/owner/screens/onboarding/copy";
-import { footerModel, WizardFooter, type FooterInput } from "@/apps/owner/screens/onboarding/footer";
-import { PublishStep, pendingSteps } from "@/apps/owner/screens/onboarding/steps/publish";
-import { visibleSteps, stepperSteps } from "@/apps/owner/screens/onboarding/use-onboarding";
 import type { Locale } from "@/apps/owner/screens/onboarding/types";
 
 const noop = () => undefined;
 const render = (node: React.ReactElement) => renderToStaticMarkup(<MemoryRouter>{node}</MemoryRouter>);
 const header = IMPORT_COLUMNS.join(",");
-const base: Omit<FooterInput, "t" | "step"> = {
-  steps: visibleSteps(true, true), name: "Mona", reading: false, pageReds: 0, quickReds: 0, templateReady: true, templateChosen: false, cartBad: false, basicsMet: true, busy: false,
-};
 /** A long English-only menu of the kind that reached 377 px per row in the table at 390 px. */
 const csv = `${header}\nBreak Fast,Cheesy Omelette,,Eggs with melted cheese and herbs served with bread,,95,,,,\nBreak Fast,Cheese & Beef Platter,,,,150,,,,\nBreak Fast,,,,,abc,,,,`;
 const rows = () => previewImport(parseCsv(csv), { categories: [], products: [] }, "ar", { rows: [undefined, { unsure: ["price"] }, undefined] });
@@ -73,53 +66,5 @@ describe("the template buttons in Arabic", () => {
     expect(html).toContain('<bdi dir="ltr">(.xlsx)</bdi>');
     expect(html).toContain('<bdi dir="ltr">(.csv)</bdi>');
     expect(html).not.toContain("النموذج (.xlsx)");
-  });
-});
-
-describe("the wizard footer on the menu step", () => {
-  it("warns in Arabic when read rows are not imported, and still lets the owner continue", () => {
-    const t = copyFor("ar");
-    const one = footerModel({ ...base, t, step: "menu", menuPending: 1 });
-    const many = footerModel({ ...base, t, step: "menu", menuPending: 215 });
-    expect(one.hint).toBe(t.menu.notImported(1));
-    expect(many.hint).toContain("215");
-    expect(many.hint).toContain("استيراد الصفوف الصحيحة");
-    expect(many.disabled).toBe(false);
-    expect(many.kind).toBe("next");
-    expect(render(<WizardFooter model={many} onPrimary={noop} onSkip={noop} />)).toContain(many.hint);
-  });
-
-  it("says nothing with no rows waiting, off the menu step, or when the count is not given", () => {
-    const t = copyFor("ar");
-    expect(footerModel({ ...base, t, step: "menu", menuPending: 0 }).hint).toBe("");
-    expect(footerModel({ ...base, t, step: "menu" }).hint).toBe("");
-    expect(footerModel({ ...base, t, step: "media", menuPending: 5 }).hint).toBe("");
-  });
-
-  it("names the English button the English hint points at", () => {
-    expect(footerModel({ ...base, t: copyFor("en"), step: "menu", menuPending: 3 }).hint).toContain("Import valid rows");
-  });
-});
-
-describe("the publish step lists an empty menu", () => {
-  const stepper = stepperSteps(visibleSteps(true, true));
-
-  it("adds the menu first when the catalog has no product, and not twice when it was skipped too", () => {
-    expect(pendingSteps([], stepper, 0)).toEqual(["menu"]);
-    expect(pendingSteps(["media", "menu"], stepper, 0)).toEqual(["media", "menu"]);
-    expect(pendingSteps(["media"], stepper, 0)).toEqual(["menu", "media"]);
-  });
-
-  it("leaves it out with products, before the catalog has loaded, or on a plan with no catalog", () => {
-    expect(pendingSteps([], stepper, 12)).toEqual([]);
-    expect(pendingSteps([], stepper, null)).toEqual([]);
-    expect(pendingSteps([], stepperSteps(visibleSteps(false, false)), 0)).toEqual([]);
-  });
-
-  it.each(["ar", "en"] as Locale[])("shows it on the step in %s", (locale) => {
-    const t = copyFor(locale);
-    const html = render(<PublishStep t={t} skipped={pendingSteps([], stepper, 0)} basicsMissing={false} issue="" onGo={noop} />);
-    expect(html).toContain(t.publish.remaining);
-    expect(html).toContain(t.steps.menu);
   });
 });

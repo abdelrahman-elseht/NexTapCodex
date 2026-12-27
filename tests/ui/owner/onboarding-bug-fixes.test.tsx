@@ -4,94 +4,15 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { MemoryRouter } from "react-router-dom";
 import { describe, expect, it } from "vitest";
-import { DAY_NAMES } from "@/apps/owner/screens/live-editor/editors/hours-model";
-import { normalizeProfileModel } from "@/apps/owner/screens/live-editor/profile-normalize";
-import { validatePublishableProfile } from "@/workers/phase1-foundation/src/domain/profile-validation";
 import { copyFor } from "@/apps/owner/screens/onboarding/copy";
-import { contactMinimumMet, missingWithoutReds, publishMissing } from "@/apps/owner/screens/onboarding/fields";
-import { DAY_CHIP_NAMES, everyDay, withWeek } from "@/apps/owner/screens/onboarding/hours-week";
 import { LANGUAGE_KEY, rememberWizardLanguage, wizardLanguage } from "@/apps/owner/screens/onboarding/language";
-import { publishSheet } from "@/apps/owner/screens/onboarding/sheets";
-import { HoursField } from "@/apps/owner/screens/onboarding/steps/hours-field";
-import { MenuStep, menuOpensIn, type MenuUpload } from "@/apps/owner/screens/onboarding/steps/menu";
 import { StyleScreen } from "@/apps/owner/screens/onboarding/steps/style";
-import { emptyStatuses, type FieldStatuses } from "@/apps/owner/screens/onboarding/types";
 import { photosWaiting } from "@/apps/owner/screens/onboarding/use-photo-intake";
 
 const noop = () => undefined;
-const on = { review: noop, without: noop, publish: noop, cancel: noop };
 const render = (node: React.ReactElement) => renderToStaticMarkup(<MemoryRouter>{node}</MemoryRouter>);
-const withContact = (contact: { phone: string; whatsapp: string }, businessName = "Cafe") => normalizeProfileModel({ businessName, language: "ar", contact }, "rtl");
-const statuses = (change: Partial<FieldStatuses>): FieldStatuses => ({ ...emptyStatuses(), nameAr: "ok", nameEn: "ok", ...change });
 
-describe("publish sheet and the Worker's publish minimum", () => {
-  it("offers only Review, with the values to confirm, when clearing the reds leaves no phone or WhatsApp number", () => {
-    const model = withContact({ phone: "01000000000", whatsapp: "01000000000" });
-    const fields = statuses({ phone: "unsure", whatsapp: "unsure" });
-    const blocked = missingWithoutReds(model, fields);
-    expect(blocked).toEqual(["contact"]);
-    for (const locale of ["ar", "en"] as const) {
-      const sheet = publishSheet(copyFor(locale), { reds: 2, url: "x", busy: false, blocked }, on);
-      const t = copyFor(locale);
-      expect(sheet.actions.map((action) => action.label)).toEqual([t.publish.review, t.cancel]);
-      expect(sheet.body).toBe(t.publish.mustConfirm(["contact"]));
-    }
-    expect(copyFor("en").publish.mustConfirm(["contact"])).toBe("Confirm your phone or WhatsApp number before publishing.");
-    expect(copyFor("ar").publish.mustConfirm(["contact"])).toBe("يجب تأكيد رقم الاتصال أو واتساب قبل النشر.");
-    expect(copyFor("en").publish.mustConfirm(["name", "contact"])).toBe("Confirm your business name and a phone or WhatsApp number before publishing.");
-    expect(copyFor("ar").publish.mustConfirm(["name", "contact"])).toBe("يجب تأكيد اسم النشاط ورقم الاتصال أو واتساب قبل النشر.");
-  });
-
-  it("keeps both choices when a confirmed number or name stays after the reds are cleared", () => {
-    const model = withContact({ phone: "01000000000", whatsapp: "01000000000" });
-    expect(missingWithoutReds(model, statuses({ phone: "unsure" }))).toEqual([]);
-    expect(missingWithoutReds(model, statuses({ whatsapp: "unsure" }))).toEqual([]);
-    const sheet = publishSheet(copyFor("ar"), { reds: 1, url: "x", busy: false, blocked: [] }, on);
-    expect(sheet.actions.map((action) => action.label)).toEqual(["راجعها", "انشر من دونها", copyFor("ar").cancel]);
-  });
-
-  it("asks for the name when the only name is unconfirmed", () => {
-    const model = withContact({ phone: "01000000000", whatsapp: "" });
-    expect(missingWithoutReds(model, statuses({ nameAr: "unsure", nameEn: "unsure" }))).toEqual(["name"]);
-  });
-
-  it("uses the Worker's own publish check, so the two never disagree", () => {
-    const cases = [withContact({ phone: "", whatsapp: "" }), withContact({ phone: " ", whatsapp: "010" }), withContact({ phone: "010", whatsapp: "" }), withContact({ phone: "010", whatsapp: "010" }, " ")];
-    for (const model of cases) {
-      let workerAccepts = true;
-      try { validatePublishableProfile(model); } catch { workerAccepts = false; }
-      expect(contactMinimumMet(model)).toBe(workerAccepts);
-      expect(publishMissing(model).length === 0).toBe(workerAccepts);
-    }
-  });
-});
-
-describe("menu step hand-off from the welcome step", () => {
-  const upload: MenuUpload = { reading: { csv: "name,price\nTea,10", rows: [], images: [{ imageId: "a", status: "menu_read", rows: 1 }], reviewed: true }, names: ["menu.jpg"] };
-  const ctx = { businessId: "b1", pageId: "p1", locale: "ar" as const };
-
-  it("opens on the review when the welcome reading is there, and on the wait while it is still running", () => {
-    expect(menuOpensIn({ upload, waiting: false, aiAvailable: true })).toBe("review");
-    expect(menuOpensIn({ upload: null, waiting: true, aiAvailable: true })).toBe("waiting");
-    expect(menuOpensIn({ upload: null, waiting: false, aiAvailable: true })).toBe("choose");
-    expect(menuOpensIn({ upload: null, waiting: false, aiAvailable: false })).toBe("manual");
-  });
-
-  it("shows the reading, not the photo chooser, while the welcome photos are being read", () => {
-    const t = copyFor("en");
-    const html = render(<MenuStep t={t} ctx={ctx} aiAvailable waiting onSaved={noop} />);
-    expect(html).toContain(t.menu.reading);
-    expect(html).not.toContain(t.menu.choose);
-    expect(render(<MenuStep t={copyFor("ar")} ctx={ctx} aiAvailable waiting onSaved={noop} />)).toContain(copyFor("ar").menu.reading);
-  });
-
-  it("shows each welcome photo's rows when the reading is done", () => {
-    const t = copyFor("en");
-    const html = render(<MenuStep t={t} ctx={ctx} aiAvailable onSaved={noop} upload={upload} />);
-    expect(html).toContain("menu.jpg");
-    expect(html).toContain(t.menu.rows(1));
-    expect(html).not.toContain(t.menu.choose);
-  });
+describe("menu photos from the welcome step", () => {
 
   it("counts photos as being read from the moment they are added, until a reading starts on them", () => {
     expect(photosWaiting({ ai: true, count: 2, key: "p1,p2", started: "" })).toBe(true);
@@ -150,17 +71,4 @@ describe("page step: style preview and hours chips", () => {
     expect(html).not.toContain("site-thumb");
   });
 
-  it("names the day chips in short English and everyday Egyptian, with the full day name for the screen reader", () => {
-    expect(DAY_CHIP_NAMES.en).toEqual(["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]);
-    expect(DAY_CHIP_NAMES.ar).toEqual(["اتنين", "تلات", "أربع", "خميس", "جمعة", "سبت", "حد"]);
-    expect(DAY_CHIP_NAMES.en.every((name) => name.length <= 3)).toBe(true);
-    const model = withWeek(normalizeProfileModel({ businessName: "Cafe", language: "en" }, "ltr"), everyDay({ start: "09:00", end: "17:00" }));
-    const html = render(<HoursField t={copyFor("en")} locale="en" model={model} status="ok" hint="" onEdit={noop} onConfirm={noop} />);
-    expect(html).toContain(">Wed</button>");
-    expect(html).not.toContain(">Wednesday</button>");
-    expect(html).toContain('aria-label="Wednesday"');
-    const arabic = render(<HoursField t={copyFor("ar")} locale="ar" model={model} status="ok" hint="" onEdit={noop} onConfirm={noop} />);
-    expect(arabic).toContain(">أربع</button>");
-    expect(arabic).toContain(`aria-label="${DAY_NAMES.ar[2]}"`);
-  });
 });
