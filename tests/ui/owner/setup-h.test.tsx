@@ -1,8 +1,20 @@
-import { describe, expect, it } from "vitest";
+import type { ReactNode } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { describe, expect, it, vi } from "vitest";
 import { toCatalogPayload, type CatalogDraft } from "@/apps/owner/screens/catalog/catalog-model";
 import { validateCatalogInputForLanguage } from "@/workers/phase1-foundation/src/domain/catalog-validation";
+import { OptionFlow } from "@/apps/owner/screens/catalog/option-flow";
+import { draftFromOption } from "@/apps/owner/screens/catalog/option-model";
 import { addList, readList } from "@/apps/owner/screens/setup/screens/menu-model";
 import { applyTyped, bulk, doubtfulFirst, itemsOf, subLine } from "@/apps/owner/screens/setup/screens/prices-model";
+
+// The window itself is drawn in place: a portal renders nothing without a browser.
+vi.mock("@/apps/owner/screens/catalog/sheet-parts", async (original) => ({
+  ...await original<typeof import("@/apps/owner/screens/catalog/sheet-parts")>(),
+  BottomSheet: ({ children }: { children: ReactNode }) => <>{children}</>,
+  SheetFrame: ({ children }: { children: ReactNode }) => <>{children}</>,
+  DiscardQuestion: () => null,
+}));
 
 const empty = (): CatalogDraft => ({ categories: [], products: [], revision: 0 }) as unknown as CatalogDraft;
 const menu = () => addList(empty(), readList("Coffee:\nLatte 55\nMocha 70\nEspresso 30\nCold:\nIced latte 60"), "en");
@@ -28,6 +40,25 @@ describe("new setup, prices: what was typed", () => {
     expect(used).toEqual(["descEn"]);
     expect(bad).toEqual(["price", "en", "code"]);
     expect(next).toMatchObject({ priceMinor: 5500, title: latte!.title, productCode: latte!.productCode, description: { en: "With milk" } });
+  });
+
+  it("never saves a price above what one item may cost", () => {
+    const draft = menu();
+    const [latte] = draft.products;
+    expect(applyTyped(draft, latte!, { price: "99999999999" }, "en")).toMatchObject({ used: [], bad: ["price"], next: { priceMinor: 5500 } });
+    expect(applyTyped(draft, latte!, { price: "1000000.01" }, "en").bad).toEqual(["price"]);
+    expect(applyTyped(draft, latte!, { price: "1000000" }, "en").next.priceMinor).toBe(100_000_000);
+  });
+
+  it("opens a group window on what was typed in it before a reload", () => {
+    const [latte] = menu().products;
+    const option = { id: "g1", title: { en: "Flavour" }, selection: "single" as const, values: [{ label: { en: "Hazelnut" }, priceMinorDelta: 0 }] };
+    const draft = draftFromOption(option);
+    const held = { step: "group" as const, draft: { ...draft, rows: draft.rows.map((row) => ({ ...row, price: "20" })) } };
+    const panel = (kept?: typeof held) => renderToStaticMarkup(<OptionFlow businessId="b1" pageId="p1" locale="en" pageLanguage="en" currency="EGP" itemId={latte!.id} itemName="Latte"
+      products={[latte!]} options={[option]} groupId="g1" held={kept} onChange={vi.fn()} onClose={vi.fn()} />);
+    expect(panel(held)).toContain('value="20"');
+    expect(panel()).not.toContain('value="20"');
   });
 
   it("shows a price once an item without one gets it, and takes it away when the box is emptied", () => {

@@ -16,6 +16,7 @@ import { MORE_PRODUCT_PHOTOS } from "@/workers/phase1-foundation/src/domain/cata
 import { useSetup } from "../step";
 import { Chips, nameIt, priceText } from "./menu-fields";
 import { other, say, type Lang } from "./menu-model";
+import { highestPrice, tooHigh } from "./prices-model";
 import type { TypedState } from "./prices-typed";
 
 const main = "h-[52px] w-full rounded-xl text-base font-semibold";
@@ -30,7 +31,7 @@ export function WordsSheet({ product, language, currency, typed, onClose }: { pr
   const order = [locale, other(locale)] as const;
   const badName = bad.includes("en") || bad.includes("ar");
   const why = badName ? nameIt(locale, language)
-    : bad.includes("price") ? t("Type a price such as 75 or 12.50.", "اكتب سعرًا مثل 75 أو 12.50.") : bad.length ? t("That cannot be saved. Make it shorter.", "لا يمكن حفظ هذا. اجعله أقصر.") : "";
+    : bad.includes("price") ? (tooHigh(now.price ?? "") ? highestPrice(locale) : t("Type a price such as 75 or 12.50.", "اكتب سعرًا مثل 75 أو 12.50.")) : bad.length ? t("That cannot be saved. Make it shorter.", "لا يمكن حفظ هذا. اجعله أقصر.") : "";
 
   return (
     <BottomSheet locale={locale} onClose={onClose}>

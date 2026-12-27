@@ -10,3 +10,6 @@ export const CATALOG_DESCRIPTION_MAX_LENGTH = 2000;
 export const CATALOG_STATUS_LABEL_MAX_LENGTH = 40;
 /** An item's more photos after its own one (catalog.ts ProductMorePhoto): a safety ceiling only, owner request 2026-12-21 (no cap of two). */
 export const MORE_PRODUCT_PHOTOS = 10;
+
+/** The highest price of one item: 1,000,000 in the page's currency, in minor units. */
+export const MAX_PRICE_MINOR = 100_000_000;

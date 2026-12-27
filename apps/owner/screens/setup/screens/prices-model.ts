@@ -2,6 +2,7 @@
 // accept), the order of a section's items (hard to read first), the line under an item's name, and doing one thing to
 // several chosen items with its Undo. Pure. Excludes the screen (prices.tsx) and saving (use-menu.ts).
 import { toCatalogPayload, choiceLabel, type CatalogDetails, type CatalogDraft, type CatalogProduct } from "@/apps/owner/screens/catalog/catalog-model";
+import { MAX_PRICE_MINOR } from "@/workers/phase1-foundation/src/domain/catalog-limits";
 import { validateCatalogInputForLanguage } from "@/workers/phase1-foundation/src/domain/catalog-validation";
 import { readPrice } from "./menu-fields";
 import { say, type Lang } from "./menu-model";
@@ -9,6 +10,15 @@ import { say, type Lang } from "./menu-model";
 /** What was typed for one item and is not saved yet, exactly as typed. */
 export type Typed = { price?: string; en?: string; ar?: string; descEn?: string; descAr?: string; code?: string; details?: CatalogDetails };
 export type TypedKey = keyof Typed;
+
+/** A price above what one item may cost, which the menu's save would take but the Worker's own item edit refuses. */
+export const tooHigh = (typed: string) => (readPrice(typed) ?? 0) > MAX_PRICE_MINOR;
+export const highestPrice = (locale: Lang) => (locale === "en" ? "The highest price is 1,000,000." : "أعلى سعر 1,000,000.");
+
+/** The currency after a price on these screens: the approved drawing writes the pound as a word in Arabic. */
+export const ownCurrency = (guest: string) => (guest === "ج.م" ? "جنيه" : guest);
+/** A price of 0 is a price: the guest page shows it as such, so the owner is told in those words. */
+export const zeroWords = (locale: Lang, guest: string) => (locale === "en" ? `Guests see “0.00 ${guest}”` : `يرى العميل «0.00 ${guest}»`);
 
 /** Keys that are saved together. */
 const GROUPS: ReadonlyArray<ReadonlyArray<TypedKey>> = [["price"], ["en", "ar"], ["descEn", "descAr"], ["code"], ["details"]];
@@ -24,7 +34,7 @@ function accepted(draft: CatalogDraft, product: CatalogProduct, language: Lang):
 function put(product: CatalogProduct, typed: Typed, keys: ReadonlyArray<TypedKey>): CatalogProduct | null {
   if (keys.includes("price")) {
     const priceMinor = readPrice(typed.price!);
-    if (priceMinor === undefined) return null;
+    if (priceMinor === undefined || tooHigh(typed.price!)) return null;
     return { ...product, priceMinor, ...(priceMinor !== null && product.priceMinor === null ? { priceVisible: true } : {}) };
   }
   if (keys.includes("en") || keys.includes("ar")) return { ...product, title: { en: (typed.en ?? product.title.en ?? "").trim(), ar: (typed.ar ?? product.title.ar ?? "").trim() } };
