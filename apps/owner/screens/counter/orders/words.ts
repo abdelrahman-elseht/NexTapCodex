@@ -64,10 +64,10 @@ export const emptyNoAlerts: Record<Locale, string> = { en: "Turn on alerts so ne
 export const newCame = (n: number, ar: boolean) => !ar ? `${enCount(n, "new order")} came`
   : n === 1 ? "وصل طلب جديد" : n === 2 ? "وصل طلبان جديدان" : `${n <= 10 ? "وصلت" : "وصل"} ${arCount(n, ["طلب جديد", "طلبان جديدان", "طلبات جديدة", "طلبًا جديدًا"])}`;
 
-/** Why a held answer did not reach the server; the order waits in New, unconfirmed. */
+/** Why a held answer is not known to be taken; the order waits in New. */
 export function problemText(problem: SendProblem, ar: boolean): string {
   const texts: Record<SendProblem, [string, string]> = {
-    offline: ["No connection, so the order is not answered yet.", "لا يوجد اتصال، فلم يتم الرد على الطلب بعد."],
+    unsure: ["Connection lost. Checking this order.", "انقطع الاتصال. جارٍ التحقق من هذا الطلب."],
     signed_out: ["Your sign-in ended, so the order is not answered yet.", "انتهى تسجيل دخولك، فلم يتم الرد على الطلب بعد."],
     gone: ["This order can no longer be answered.", "لم يعد من الممكن الرد على هذا الطلب."],
     failed: ["Not saved, so the order is not answered yet.", "لم يُحفظ، فلم يتم الرد على الطلب بعد."],

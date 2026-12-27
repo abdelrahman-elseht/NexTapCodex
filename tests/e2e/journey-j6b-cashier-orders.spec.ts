@@ -165,7 +165,7 @@ test("J6b on the red screen a send that fails comes back with why, and another p
     await expect(box).toContainText("Ben");
     await confirm.click(); // sends Ana's, which does not arrive
     await expect(box).toContainText("Cara");
-    await expect(line("Ana")).toContainText("No connection, so the order is not answered yet.");
+    await expect(line("Ana")).toContainText("Not saved, so the order is not answered yet.");
     await expect(screen).toContainText("3 new orders");
     await shot(page, SPEC, "00-red-screen-send-failed");
 
@@ -175,7 +175,7 @@ test("J6b on the red screen a send that fails comes back with why, and another p
     expect([200, 204], first.text).toContain(first.status);
     await confirm.click();
     await expect(box).toContainText("Ana");
-    await expect(box).toContainText("No connection");
+    await expect(box).toContainText("Not saved");
     down = false;
     await confirm.click(); // sends Cara's now, and Ana's is held again
     await expect(page.getByTestId("ring-notice")).toContainText("Already confirmed");
@@ -295,7 +295,7 @@ test("J6b a send that fails puts the order back in New with why, and Try again s
     await tabNamed(page, "Making 1").click();
     await expect(tabNamed(page, "New 1")).toBeVisible({ timeout: 10_000 });
     await expect(tabNamed(page, "Making 0")).toBeVisible();
-    await expect(page.getByTestId("send-failed")).toContainText("No connection, so the order is not answered yet.");
+    await expect(page.getByTestId("send-failed")).toContainText("Not saved, so the order is not answered yet.");
     await tabNamed(page, "New 1").click();
     await expect(open(page)).toContainText("Table 5 · Eva");
     await shot(page, SPEC, "02-send-failed");
@@ -308,7 +308,7 @@ test("J6b a send that fails puts the order back in New with why, and Try again s
     await armRing(page);
     await press(page, "confirm-order");
     await tabNamed(page, "Making 1").click();
-    await expect(page.getByTestId("send-failed")).toContainText("No connection", { timeout: 10_000 });
+    await expect(page.getByTestId("send-failed")).toContainText("Not saved", { timeout: 10_000 });
     await tabNamed(page, "New 1").click();
     down = false;
     await open(page).getByTestId("try-again").click();

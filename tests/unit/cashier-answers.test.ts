@@ -1,0 +1,113 @@
+// The cashier's Confirm and Ignore against the Worker's replies (apps/owner/screens/counter/orders/answers.ts): an answer
+// with no reply is asked about rather than called unsent, an Ignore of a confirmed order says nothing was ignored, and a
+// screen with a signed-in cashier says so on every write.
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { showingCashier } from "../../apps/owner/screens/counter/counter-api";
+import { answerOrder, answers, checkUnsure } from "../../apps/owner/screens/counter/orders/answers";
+import { HOLD_MS, type HoldAction } from "../../apps/owner/screens/counter/orders/held-answer";
+import { noticeText, serious } from "../../apps/owner/screens/counter/orders/notice-text";
+import { sessionState } from "../../apps/owner/screens/counter/orders/session";
+import type { PagerOrder } from "../../apps/owner/screens/pager-order";
+
+type Seen = { action: string; headers: Record<string, string> };
+let seen: Seen[] = [];
+/** What the server says to each request, by its action; "lost" is a request that gets no reply. */
+let server: (action: string) => { status?: number; body?: unknown } | "lost";
+
+beforeEach(() => {
+  seen = [];
+  vi.useFakeTimers();
+  vi.stubGlobal("fetch", async (_path: string, init: { body: string; headers: Record<string, string> }) => {
+    const { action } = JSON.parse(init.body) as { action: string };
+    seen.push({ action, headers: init.headers });
+    const answer = server(action);
+    if (answer === "lost") throw new TypeError("Failed to fetch");
+    return new Response(answer.body === undefined ? null : JSON.stringify(answer.body), { status: answer.status ?? (answer.body === undefined ? 204 : 200) });
+  });
+});
+afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); showingCashier(false); });
+
+let count = 0;
+async function press(action: HoldAction) {
+  const id = `00000000-0000-4000-8000-${String(++count).padStart(12, "0")}`;
+  const order: PagerOrder = { id, table: "4", name: "Sara", items: [{ n: "Latte", q: 1 }], note: "", truncated: 0, receivedAt: Date.now() };
+  answerOrder(action, { base: "/owner/businesses/b/pages/p/counter", order, group: 0, phone: "" });
+  await vi.advanceTimersByTimeAsync(HOLD_MS + 10);
+  return id;
+}
+const failed = (id: string) => answers.get().failed.find((item) => item.id === id);
+const marks = (id: string) => sessionState().records.get(id)?.marks;
+const notice = (id: string) => sessionState().notices.find((one) => one.key === id);
+const askAgain = async () => { checkUnsure(); await vi.advanceTimersByTimeAsync(10); };
+const order = (state: string, more: object = {}) => ({ body: { order: { state, ...more } } });
+
+describe("an answer that got no reply", () => {
+  it("is settled by the server's word when only the reply was lost", async () => {
+    server = (action) => action === "check" ? order("confirmed", { by: "Sara" }) : "lost";
+    const id = await press("done");
+    expect(seen.map((one) => one.action)).toEqual(["done", "check"]);
+    expect(failed(id)).toBeUndefined();
+    expect(marks(id)?.state).toBe("done");
+    expect(noticeText(notice(id)!, false)).toBe("Table 4 · Already confirmed by Sara.");
+  });
+
+  it("stays unsure while nothing answers, is asked about only when told to, and then says it was not saved", async () => {
+    server = () => "lost";
+    const id = await press("done");
+    expect(failed(id)?.problem).toBe("unsure");
+    await vi.advanceTimersByTimeAsync(10 * 60_000);
+    expect(seen.map((one) => one.action)).toEqual(["done", "check"]);
+    server = () => order("waiting");
+    await askAgain();
+    expect(failed(id)?.problem).toBe("failed");
+    expect(marks(id)).toBeUndefined();
+    // once settled it is not asked about again
+    await askAgain();
+    expect(seen.map((one) => one.action)).toEqual(["done", "check", "check"]);
+    server = () => ({});
+    answers.retry(id);
+    await vi.advanceTimersByTimeAsync(10);
+    expect(marks(id)?.state).toBe("done");
+  });
+
+  it("records its own lost Ignore as ignored, with no word of another phone", async () => {
+    server = (action) => action === "check" ? order("ignored") : "lost";
+    const id = await press("ignore");
+    expect(failed(id)).toBeUndefined();
+    expect(marks(id)?.state).toBe("ignored");
+    expect(notice(id)).toBeUndefined();
+  });
+
+  it("says a lost Confirm was ignored from another phone, and a lost Ignore was beaten by a Confirm", async () => {
+    server = (action) => action === "check" ? order("ignored") : "lost";
+    const lostConfirm = await press("done");
+    expect(marks(lostConfirm)?.state).toBe("ignored");
+    expect(notice(lostConfirm)?.kind).toBe("ignored_elsewhere");
+    server = (action) => action === "check" ? order("confirmed", { by: "Mona" }) : "lost";
+    const lostIgnore = await press("ignore");
+    expect(marks(lostIgnore)?.state).toBe("done");
+    expect(notice(lostIgnore)).toMatchObject({ kind: "already", by: "Mona", notIgnored: true });
+  });
+});
+
+describe("an Ignore of an order another phone confirmed", () => {
+  it("leaves it confirmed here too and keeps a line saying so, in both languages", async () => {
+    server = () => ({ body: { already: { by: "Sara", guestCancelled: false } } });
+    const id = await press("ignore");
+    expect(marks(id)?.state).toBe("done");
+    expect(serious(notice(id)!)).toBe(true);
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(noticeText(notice(id)!, false)).toBe("Table 4 · Already confirmed by Sara, so it was not ignored.");
+    expect(noticeText(notice(id)!, true)).toContain("فلم يتم تجاهله");
+  });
+});
+
+describe("a screen with a signed-in cashier", () => {
+  it("says so on its writes, and one with nobody signed in does not", async () => {
+    server = () => ({});
+    await press("done");
+    showingCashier(true);
+    await press("done");
+    expect(seen.map((one) => one.headers["x-nextap-cashier"])).toEqual([undefined, "1"]);
+  });
+});

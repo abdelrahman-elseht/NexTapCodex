@@ -25,7 +25,7 @@ describe("the orders the red screen lists", () => {
   });
 
   it("puts a failed send back, so the order is never lost", () => {
-    const holding = { held: null, sending: [], failed: [{ id: id(1), action: "done" as const, payload: null, problem: "offline" as const }] };
+    const holding = { held: null, sending: [], failed: [{ id: id(1), action: "done" as const, payload: null, problem: "unsure" as const }] };
     expect(keys(ringQueue([order(2), order(1)], holding, records()))).toEqual([id(1), id(2)]);
   });
 

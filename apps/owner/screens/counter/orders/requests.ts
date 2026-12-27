@@ -37,14 +37,14 @@ export function orderRequests({ base, ar, pageTitle, loyalty, onSignedOut }: Pla
     check: calls.check!,
     ready: async (orderId) => {
       const answer = await calls.ready(orderId);
-      if ("error" in answer) return answer;
+      if ("error" in answer) { if (answer.error === "cashier_sign_in_required") onSignedOut(); return answer; }
       record(entry.key, entry.order!, { ready: answer, marks: answer.received ? { gotAt: Date.now() } : { readyAt: Date.now() } });
       if (!answer.received) notify({ key: entry.key, order: entry.order!, kind: "ready", answer });
       return answer;
     },
     cancel: async (orderId) => {
       const answer = await calls.cancel(orderId);
-      if ("error" in answer) return answer;
+      if ("error" in answer) { if (answer.error === "cashier_sign_in_required") onSignedOut(); return answer; }
       record(entry.key, entry.order!, { marks: { state: "cancelled" } });
       notify({ key: entry.key, order: entry.order!, kind: "cancelled", ...answer });
       return answer;
@@ -61,7 +61,9 @@ export function followCheck(entry: Entry, answer: OrderNow, now = Date.now()): v
   markAnswered(id);
   if (answer.state === "ignored") {
     record(key, order, { marks: { state: "ignored" } });
-    if (!entry.marks.state && !entry.linked) notify({ key, order, kind: "ignored_elsewhere" });
+    // not when the Ignore was this phone's own, whose reply was lost
+    const own = entry.hold === "failed" && entry.holdAction === "ignore";
+    if (!entry.marks.state && !entry.linked && !own) notify({ key, order, kind: "ignored_elsewhere" });
   } else if (answer.state === "cancelled") {
     record(key, order, { marks: { state: "cancelled", ...(answer.cancelledBy === "guest" ? { byGuest: true } : {}) } });
     if (answer.cancelledBy === "staff" && entry.marks.state !== "cancelled") notify({ key, order, kind: "staff_cancelled" });

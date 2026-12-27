@@ -62,7 +62,12 @@ export const counterGate: MiddlewareHandler<App> = async (context, next) => {
   return next();
 };
 
-/** A cashier route needs this phone's lock for this page, made by the same signed-in identity, still a member.
+/** Sent by a cashier screen on which a cashier is signed in (apps/owner/screens/counter/counter-api.ts). */
+const CASHIER_HEADER = "x-nextap-cashier";
+
+/** A cashier route needs this phone's lock for this page, made by the same signed-in identity, still a member. A write from a
+ *  screen that shows a signed-in cashier is refused once that sign-in is over (the owner turned the cashier off): the lock is
+ *  already read by counterGate, so this costs nothing. A phone where nobody signed in keeps what "phone" allows.
  *  `need`: "phone" for the phone itself (state, sign-in, confirming orders); "ring" for a signed-in cashier's order alerts
  *  (tier 3, cashierRing); "loyalty" for a signed-in cashier's stamps and free items (tier 4). */
 export async function requireCounter(context: OwnerContext, need: "phone" | "ring" | "loyalty"): Promise<Response | null> {
@@ -72,6 +77,7 @@ export async function requireCounter(context: OwnerContext, need: "phone" | "rin
   if (lock.businessId !== context.req.param("businessId") || lock.pageId !== context.req.param("pageId") || lock.identityId !== actor.identityId) {
     return context.json({ error: "forbidden" }, 403);
   }
+  if (!lock.cashierId && context.req.method !== "GET" && context.req.header(CASHIER_HEADER)) return context.json({ error: "cashier_sign_in_required" }, 401);
   const member = await context.env.DB.prepare(`SELECT b.plan_tier AS planTier FROM owner_memberships m JOIN owner_service_settings s ON s.business_id=m.business_id AND s.enabled=1
     JOIN businesses b ON b.id=m.business_id WHERE m.identity_id=? AND m.business_id=? AND m.active=1`).bind(actor.identityId, lock.businessId).first<{ planTier: string | null }>();
   if (!member) return context.json({ error: "forbidden" }, 403);
