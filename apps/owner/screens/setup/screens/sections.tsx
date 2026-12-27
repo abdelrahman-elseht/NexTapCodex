@@ -160,7 +160,7 @@ export default function Screen() {
         <ReadySheet key={ready.id} ctx={ctx} ready={ready} chosen={hasCommon(menu, ready)} onToggle={(title) => toggleCommon(menu, ready, title, change)} onClose={() => setOpen(null)} />
       ))}
       {view === "list" && !open && marks.unclear && (
-        <UnclearSheet ctx={ctx} pages={marks.unclear.pages} total={marks.unclear.total} onRetake={uploads.addMenu} onType={() => setOpen({ kind: "item" })}
+        <UnclearSheet ctx={ctx} pages={marks.unclear.pages} total={marks.unclear.total} onRetake={uploads.retakeMenu} onType={() => setOpen({ kind: "item" })}
           onClose={() => menuState.mark((now) => ({ ...now, unclear: null }))} />
       )}
     </div>

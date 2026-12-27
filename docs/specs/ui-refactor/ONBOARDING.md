@@ -37,17 +37,17 @@ Status is one of: not started, in progress, done (with its commit). "Done" means
 | Piece | What | Screens (`screens/setup/screens/`) | Wave | Status |
 |---|---|---|---|---|
 | 0 | The frame and the Home card | all, as empty screens | 0 | done (`3fcb2929`); tested separately, its three finds fixed by the builder, fixes not retested |
-| A | Send your photos, and reading them | `send` | 1 | done (`06c7a689`); walked locally by the builder, English and Arabic, at 390 and 320 px, with made-up reader answers; separately tested at `578f216e`, its four finds fixed (`b920666d`), the fixes not yet retested |
+| A | Send your photos, and reading them | `send` | 1 | done (`06c7a689`); walked locally by the builder, English and Arabic, at 390 and 320 px, with made-up reader answers; separately tested at `578f216e`, its four finds fixed (`b920666d`) and retested; the retest's three small finds fixed (`6c51f86e`), not yet retested |
 | C | Opening hours and how people reach you | `hours`, `reach` | 1 | done (`58a84a70`); tested separately, fixes in `de294458`; a half-typed branch is kept since `dd4311e4`, short numbers and a half-typed Wi-Fi password fixed in `6085c5aa`, not retested |
 | E | Services and questions | `services`, `questions` | 1 | done (`2998cde7`); walked locally by the builder, English and Arabic at 390 px, the list at 320 px; separate test done, its three findings fixed (`8951ef70`), fixes not retested |
 | G | Sections and flavours | `sections`, `flavours` | 1 | done (`7e945603`); walked locally by the builder, English and Arabic, at 390 and 320 px, with nothing read and with a reading put in by hand; separate test done, its findings fixed, fixes not retested |
 | B | Your café and its look | `cafe`, `look` | 2 | done (`7ac7d927`); walked locally by the builder, English and Arabic, at 390 and 320 px, with made-up reader answers; separate test not done. A look has its own colours, so a pressed colour shows the looks closest to it |
 | D | Tone of voice, and checking the words | `voice`, `words` | 2 | done (`0a0e7ad7`); walked locally by the builder, English and Arabic, at 390 and 320 px, with nothing read and with a reading put in by hand; separate test done, what it found is fixed in `0d5c12ef`, retest passed; Undo and grey hints added after it, left for the final full test |
 | H | Names and prices | `prices` | 2 | done (`2962669a`); walked locally by the builder, English and Arabic, at 390 and 320 px, with the menu and the unclear prices put in by hand; separate test not done |
-| I | Choices and extras | `choices` | 2 | not started |
+| I | Choices and extras | `choices` | 2 | done (`97acc5be`); walked locally by the builder, English and Arabic, at 390 and 320 px, with a menu and a reading put in by hand and the writer's answer faked; separate test not done |
 | F | About and photos, and the end of part 1 | `place`, `page-ready` | 3 | not started |
-| J | Item photos | `photos` | 3 | not started |
-| K | Time to make, and the end of part 2 | `times`, `menu-ready` | 3 | not started |
+| J | Item photos | `photos` | 3 | done (`19546a53`); walked locally by the builder, English and Arabic, at 390 and 320 px, with a menu saved through the Worker and the photo reader's answers faked, and without the reader; separate test not done |
+| K | Time to make, and the end of part 2 | `times`, `menu-ready` | 3 | done (`38be1325`); walked locally by the builder, English and Arabic, at 390 and 320 px, with a menu saved through the Worker; separate test not done |
 | L | Ways to order and the bill | `ways`, `bill` | 3 | not started |
 | M | Where orders arrive, and ready time | `arrive`, `ready-time` | 4 | not started |
 | N | Offers and the stamp card | `offers`, `stamps` | 4 | not started |

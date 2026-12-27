@@ -1,9 +1,11 @@
 import { describe, expect, it } from "vitest";
 import type { MenuReading } from "@/apps/owner/screens/onboarding/api";
-import { joinMenu, mergeMenu, planMenuRead } from "@/apps/owner/screens/onboarding/menu-parts";
+import { joinAddOns, joinMenu, mergeMenu, planMenuRead } from "@/apps/owner/screens/onboarding/menu-parts";
 import { pressedSocialKeyOf, type PhotoItem } from "@/apps/owner/screens/onboarding/use-photo-intake";
 import { bySize, isPdf, isPhotoFile, MAX_PHOTO_BYTES, megabytes } from "@/apps/owner/screens/setup/reading-files";
+import { problemsNow } from "@/apps/owner/screens/setup/reading-notice";
 import { nothingSaved, readSaved, writeSaved } from "@/apps/owner/screens/setup/reading-store";
+import { sendCopy } from "@/apps/owner/screens/setup/screens/send-copy";
 
 const store = () => {
   const kept = new Map<string, string>();
@@ -70,6 +72,20 @@ describe("new setup: sending photos", () => {
     const both = mergeMenu(menu("Flat white", "a"), { ...later, rows: [...later.rows, ...menu("Latte", "b").rows], csv: `${later.csv}\nCoffee,"Latte\nlarge",95\n` });
     expect(both.rows.map((row) => row.values["name EN"])).toEqual(["Flat white", "Latte"]);
     expect(both.csv).toBe('section,name EN,price\nCoffee,Flat white,95\nCoffee,"Latte\nlarge",95');
+  });
+
+  it("keeps the add-ons of a page read by itself, linked to nothing, each group with its own id", () => {
+    const group = (name: string, sections: string[]) => ({ sections, group: { id: "read-addon-1", title: { en: name }, values: [{ label: { en: "Vanilla" } }] } });
+    const joined = joinAddOns([group("Milk", ["Coffee"])], [group("Milk", ["Coffee"]), group("Syrup", [])]);
+    expect(joined.map((addOn) => [addOn.group.title.en, addOn.group.id, addOn.sections])).toEqual([["Milk", "read-addon-1", ["Coffee"]], ["Syrup", "read-addon-2", []]]);
+  });
+
+  it("names every unclear photo in its line, so it goes only when each is dealt with", () => {
+    const page = (id: string, state: string) => ({ id, state, reason: state === "unusable" ? "nothing" : undefined }) as PhotoItem;
+    const uploads = { logo: null, cover: null, social: [], menu: [page("a", "used"), page("b", "unusable"), page("c", "unusable")], notices: [] };
+    const reading = { socialFailed: false, menuFailed: false };
+    expect(problemsNow(uploads, reading, sendCopy("en")).map((problem) => problem.ids)).toEqual([["b", "c"]]);
+    expect(problemsNow({ ...uploads, menu: [page("a", "used")] }, reading, sendCopy("en"))).toEqual([]);
   });
 
   it("takes a picture by its first bytes, not by its name", async () => {

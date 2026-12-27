@@ -2,6 +2,7 @@
 // suggestion, the menu rows, the hours hint, the logo's colours and each photo's name and status (never the photos).
 // Under the `nextap.setup.` names that signing out clears. Excludes the reading itself (reading.tsx).
 import { clearedAs } from "@/apps/owner/sign-out/device-data";
+import type { ReadAddOn } from "@/workers/phase1-foundation/src/onboarding/menu-extras";
 import type { MenuReading } from "../onboarding/api";
 import type { BrandSuggestion, ResumePhotos, TextFieldKey } from "../onboarding/types";
 
@@ -9,6 +10,8 @@ export type SavedReading = {
   suggestion: BrandSuggestion | null;
   menu: MenuReading | null;
   menuPhotoNames: string[];
+  /** Every add-on group read off the menu photos; kept after the rows are in the menu. */
+  addOns?: ReadAddOn[];
   hoursHint: string;
   /** Page details that were filled from the photos. */
   found: TextFieldKey[];
