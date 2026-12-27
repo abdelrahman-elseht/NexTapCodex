@@ -24,9 +24,11 @@ export type VoiceChoice = {
   writing: Writing | null;
   /** The owner's About is in one language only and they chose the voice's words for both, at the next write. */
   both: boolean;
+  /** The same choice for the line at the bottom of the page. */
+  bothLine: boolean;
 };
 
-export const NO_CHOICE: VoiceChoice = { ticked: null, added: [], edits: {}, own: {}, applied: [], writing: null, both: false };
+export const NO_CHOICE: VoiceChoice = { ticked: null, added: [], edits: {}, own: {}, applied: [], writing: null, both: false, bothLine: false };
 export const MAX_TICKED = 2;
 export const OWN_MAX = 400;
 

@@ -8,6 +8,7 @@ import type { LabelId } from "@/workers/phase1-foundation/src/domain/profile-lab
 import type { VisitorMessageKey } from "@/workers/phase1-foundation/src/domain/profile-visitor-settings";
 import { withBilingualPage } from "../../onboarding/fields";
 import type { Locale } from "../../onboarding/types";
+import { footerLineIn, withFooterLine } from "./bottom-line";
 import { sampleOf, VOICE_WORDS, VOICES, type Voice } from "./voice-lines";
 import { cardText, closestVoice, otherOf, placeOf, readerText, type Context, type Pick, type VoiceChoice, type Writing } from "./voice-pick";
 
@@ -57,6 +58,18 @@ export function aboutOneSided(page: ProfileModel, ticked: readonly Pick[], choic
   const owners = LANGUAGES.filter((language) => {
     const body = (language === model.language ? about.body : about.i18n?.[language]?.body)?.trim();
     return (leading(ticked) === "own" && Boolean(choice.own[language]?.trim())) || Boolean(body && !ours.has(body));
+  });
+  return owners.length === 1 ? owners[0]! : null;
+}
+
+/** The same for the line at the bottom: the one language that holds a line no voice wrote, or null. */
+export function lineOneSided(page: ProfileModel, ticked: readonly Pick[], choice: VoiceChoice, context: Context): Locale | null {
+  if (!ticked.length) return null;
+  const model = bilingual(page);
+  const ours = voiceTexts(choice, { ...context, model });
+  const owners = LANGUAGES.filter((language) => {
+    const line = footerLineIn(model, language).trim();
+    return Boolean(line && !ours.has(line));
   });
   return owners.length === 1 ? owners[0]! : null;
 }
@@ -128,14 +141,14 @@ export function applyVoice(page: ProfileModel, ticked: readonly Pick[], choice: 
     }
   }
 
-  // the line at the bottom of the page
+  // the line at the bottom of the page, by the same rule as the About
   const bottom = second ?? words;
-  if (replaceable(next.footerText)) next = { ...next, footerText: note(VOICE_WORDS[bottom][own].footer(placeOf(model, own).area)) };
-  const translated = { ...(next.i18n as Record<string, Bag> | undefined) };
-  const mine = { ...translated[other] };
-  if (replaceable(typeof mine.footerText === "string" ? mine.footerText : "")) {
-    mine.footerText = note(VOICE_WORDS[bottom][other].footer(placeOf(model, other).area));
-    next = { ...next, i18n: { ...translated, [other]: mine } } as ProfileModel;
+  const keptLine = lineOneSided(model, ticked, choice, context);
+  const forceLine = choice.bothLine && keptLine !== null;
+  for (const language of [own, other]) {
+    const empty = !forceLine && keptLine !== null && language !== keptLine;
+    if (!empty && !forceLine && !replaceable(footerLineIn(next, language))) continue;
+    next = withFooterLine(next, language, empty ? "" : note(VOICE_WORDS[bottom][language].footer(placeOf(model, language).area)));
   }
 
   const lines = main === "own" ? LANGUAGES.flatMap((language) => choice.own[language]?.trim() || []).join("\n") : "";

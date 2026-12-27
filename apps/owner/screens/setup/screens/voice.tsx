@@ -16,7 +16,7 @@ import { useReading } from "../reading";
 import { useSetup, useStepFrame } from "../step";
 import { SetupRow } from "./setup-row";
 import { SetupSheet } from "./setup-sheet";
-import { aboutOneSided, applyVoice } from "./voice-apply";
+import { aboutOneSided, applyVoice, lineOneSided } from "./voice-apply";
 import { voiceCopy, type VoiceCopy } from "./voice-copy";
 import { VOICE_NAMES, VOICES, type Voice } from "./voice-lines";
 import { cardText, closestVoice, hasOwn, isFull, listedVoices, OWN_MAX, otherOf, tickedOf, toggled, useVoiceChoice, type Pick, type Texts } from "./voice-pick";
@@ -42,6 +42,16 @@ function VoiceCard({ on, name, note, texts, locale, onTick, onPencil, pencilLabe
         <Pencil aria-hidden="true" className="size-4" />
       </button>
     </li>
+  );
+}
+
+/** The owner's text is in one language only: what happens to it, and the one press that changes that. */
+function OneLanguage({ kind, text, press, onPress }: { kind: "about" | "line"; text: string; press: string; onPress: () => void }) {
+  return (
+    <div data-one-language={kind} className="grid gap-1 rounded-2xl bg-muted p-3 text-sm">
+      <p role="status">{text}</p>
+      <Button type="button" variant="link" className="h-auto min-h-11 justify-self-start px-0 text-start font-semibold whitespace-normal text-foreground underline" onClick={onPress}>{press}</Button>
+    </div>
   );
 }
 
@@ -81,6 +91,7 @@ export default function Screen() {
   const useFirst = (voice: Voice) => change((now) => { const edits = { ...now.edits }; delete edits[voice]; return { ...now, edits }; });
   const useOwn = () => { if (!ticked.includes("own")) tick("own"); setSheet(null); };
   const oneSided = model.languageSwitch === false ? null : aboutOneSided(model, ticked, choice, context);
+  const oneLine = model.languageSwitch === false ? null : lineOneSided(model, ticked, choice, context);
 
   useStepFrame({
     primary: t.write,
@@ -89,7 +100,7 @@ export default function Screen() {
     onPrimary: () => {
       let result = applyVoice(model, ticked, choice, context);
       update((current) => { result = applyVoice(current, ticked, choice, { ...context, model: current }); return result.model; });
-      change((now) => ({ ...now, ticked, applied: result.applied, writing: result.writing, both: false }));
+      change((now) => ({ ...now, ticked, applied: result.applied, writing: result.writing, both: false, bothLine: false }));
     },
   });
 
@@ -111,12 +122,12 @@ export default function Screen() {
         {socialBusy && <p role="status" className="text-sm text-muted-foreground">{t.reading}</p>}
       </div>
       {oneSided && (
-        <div data-one-language className="grid gap-1 rounded-2xl bg-muted p-3 text-sm">
-          <p role="status">{choice.both ? t.bothSet : t.oneOnly(t.languages[oneSided], t.languages[otherOf(oneSided)])}</p>
-          <Button type="button" variant="link" className="h-auto min-h-11 justify-self-start px-0 text-start font-semibold whitespace-normal text-foreground underline" onClick={() => change((now) => ({ ...now, both: !now.both }))}>
-            {choice.both ? t.keepMine : t.useBoth}
-          </Button>
-        </div>
+        <OneLanguage kind="about" press={choice.both ? t.keepMine : t.useBoth} onPress={() => change((now) => ({ ...now, both: !now.both }))}
+          text={choice.both ? t.bothSet : t.oneOnly(t.languages[oneSided], t.languages[otherOf(oneSided)])} />
+      )}
+      {oneLine && (
+        <OneLanguage kind="line" press={choice.bothLine ? t.keepLine : t.useBothLine} onPress={() => change((now) => ({ ...now, bothLine: !now.bothLine }))}
+          text={choice.bothLine ? t.bothLineSet : t.lineOnly(t.languages[oneLine], t.languages[otherOf(oneLine)])} />
       )}
       <ul className="grid min-w-0 gap-2">
         {voices.map((voice) => card(voice, VOICE_NAMES[voice][locale], voice === closest ? t.closest : undefined, () => setSheet(voice)))}
