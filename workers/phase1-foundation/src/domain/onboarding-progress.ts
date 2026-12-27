@@ -5,7 +5,7 @@
 import type { D1Database } from "@cloudflare/workers-types";
 import { z } from "zod";
 import { tierHasFeature } from "./entitlements";
-import { SETUP_PARTS, SETUP_SCREENS } from "./setup-screens";
+import { SETUP_HAND_MAX, SETUP_ID_LENGTH, SETUP_MOVED_MAX, SETUP_PARTS, SETUP_SCREENS, SETUP_TIME_GROUPS } from "./setup-screens";
 import { siteTemplates } from "./site-templates";
 
 export const ONBOARDING_STEPS = ["welcome", "page", "quick", "services", "home_check", "menu", "media", "catalog_check", "options", "offers", "cart", "final_check", "publish", "done"] as const;
@@ -30,11 +30,19 @@ const resumePhoto = z.object({
   name: z.string().max(60).refine(plainText, "control_characters"),
   state: z.enum(PHOTO_STATES), reason: z.enum(PHOTO_REASONS).optional(), rows: z.number().int().min(0).max(1000).optional(),
 }).strict();
-/** Where the owner is in the new setup (setup-screens.ts). It lives here because the `step` column's list is fixed (migration 0053): the open screen, the parts passed and the screens left for later. */
+const setupId = z.string().min(1).max(SETUP_ID_LENGTH).refine(plainText, "control_characters");
+const groupTime = z.number().int().min(1).max(999).optional();
+const setupTimes = z.object({
+  moved: z.array(z.tuple([setupId, z.enum(SETUP_TIME_GROUPS)])).max(SETUP_MOVED_MAX),
+  at: z.object({ drinks: groupTime, ready: groupTime, kitchen: groupTime, big: groupTime }).strict(),
+  hand: z.array(setupId).max(SETUP_HAND_MAX),
+}).strict();
+/** Where the owner is in the new setup (setup-screens.ts). It lives here because the `step` column's list is fixed (migration 0053): the open screen, the parts passed and the screens left for later, and what its "times" screen decided (`times`). */
 const setupPosition = z.object({
   at: z.enum(SETUP_SCREENS),
   passed: z.array(z.enum(SETUP_PARTS)).max(SETUP_PARTS.length),
   later: z.array(z.enum(SETUP_SCREENS)).max(SETUP_SCREENS.length),
+  times: setupTimes.optional(),
 }).strict();
 const RESUME_MAX_BYTES = 8000;
 export const resumeSchema = z.object({
@@ -125,7 +133,7 @@ export async function getOnboardingProgress(db: D1Database, ids: { businessId: s
 
 /** The view state after a save: the new one (its one `?`), or the stored one when none was sent. Today's setup knows nothing of the new setup's position, so a view state without `setup` keeps the stored one. */
 const KEPT_RESUME = `CASE WHEN ? IS NULL THEN owner_onboarding_progress.resume_json
-  WHEN json_extract(excluded.resume_json,'$.setup') IS NULL AND json_extract(owner_onboarding_progress.resume_json,'$.setup') IS NOT NULL AND length(CAST(excluded.resume_json AS BLOB))<${RESUME_MAX_BYTES - 1000}
+  WHEN json_extract(excluded.resume_json,'$.setup') IS NULL AND json_extract(owner_onboarding_progress.resume_json,'$.setup') IS NOT NULL AND length(CAST(excluded.resume_json AS BLOB))+length(CAST(json_extract(owner_onboarding_progress.resume_json,'$.setup') AS BLOB))<${RESUME_MAX_BYTES - 16}
   THEN json_set(excluded.resume_json,'$.setup',json(json_extract(owner_onboarding_progress.resume_json,'$.setup')))
   ELSE excluded.resume_json END`;
 

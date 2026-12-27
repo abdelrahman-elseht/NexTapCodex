@@ -1,16 +1,17 @@
 // Owns the rules of the new setup's "times" screen: which group of sections a section belongs to by its name (else by its
-// items), each group's one time, the items that have a time of their own, and the catalog changes that write the guest
+// items), each group's one time, the items that have a time of their own, what is kept beside the menu, and the catalog changes that write the guest
 // page's "Ready in" fact (domain/prep-time.ts) on items. No reader and no request. Every change gives the same result when
 // made again on a newer menu (use-menu.ts). Pure: no screen, no network. Excludes drawing (times.tsx, times-sheets.tsx).
 import type { CatalogCategory, CatalogDraft, CatalogProduct } from "@/apps/owner/screens/catalog/catalog-model";
 import { prepMinutesOf, withPrepMinutes } from "@/workers/phase1-foundation/src/domain/prep-time";
+import { SETUP_HAND_MAX, SETUP_MOVED_MAX, SETUP_TIME_GROUPS, setupId, type SetupTimeGroup, type SetupTimes } from "@/workers/phase1-foundation/src/domain/setup-screens";
 import { itemsIn, say, sectionOf, type Lang } from "./menu-model";
 
-export const TIME_GROUPS = ["drinks", "ready", "kitchen", "big"] as const;
-export type TimeGroup = (typeof TIME_GROUPS)[number];
+export const TIME_GROUPS = SETUP_TIME_GROUPS;
+export type TimeGroup = SetupTimeGroup;
 
 /** What each group starts at, generous on purpose so a guest never waits longer than the time shown. */
-export const GROUP_MINUTES: Record<TimeGroup, number> = { drinks: 10, ready: 10, kitchen: 20, big: 30 };
+export const GROUP_MINUTES: Record<TimeGroup, number> = { drinks: 10, ready: 10, kitchen: 20, big: 25 };
 
 export const GROUP_TITLE: Record<TimeGroup, { en: string; ar: string }> = {
   drinks: { en: "Drinks", ar: "المشروبات" },
@@ -57,12 +58,27 @@ export function kindOf(section: CatalogCategory, items: readonly CatalogProduct[
   return best && best[1] * 2 > items.length ? best[0] : "kitchen";
 }
 
-/** What this browser keeps of the screen: sections the owner moved, and each group's picked time. Without it the groups
- *  come from the names and the times from the items, so nothing depends on it. */
-export type TimesMemory = { of: Record<string, TimeGroup>; at: Partial<Record<TimeGroup, number>> };
-export const NO_MEMORY: TimesMemory = { of: {}, at: {} };
+/** What is kept beside the menu (saved with the setup's progress). Without it the groups come from the names and the
+ *  times from the items. */
+export type TimesMemory = SetupTimes;
+export const NO_MEMORY: TimesMemory = { moved: [], at: {}, hand: [] };
 
-export type GroupRow = { group: TimeGroup; sections: CatalogCategory[]; items: CatalogProduct[]; minutes: number };
+export const withPicked = (memory: TimesMemory, group: TimeGroup, minutes: number): TimesMemory => ({ ...memory, at: { ...memory.at, [group]: minutes } });
+/** A section moved to another group, at the time it got there. */
+export function withMoved(memory: TimesMemory, sectionId: string, group: TimeGroup, minutes: number): TimesMemory {
+  const key = setupId(sectionId);
+  const moved: TimesMemory["moved"] = [...memory.moved.filter(([id]) => id !== key), [key, group]];
+  return withPicked({ ...memory, moved: moved.slice(-SETUP_MOVED_MAX) }, group, minutes);
+}
+/** An item given a time by hand (`on`), or put back with its group. */
+export function withHand(memory: TimesMemory, itemId: string, on: boolean): TimesMemory {
+  const key = setupId(itemId);
+  const hand = memory.hand.filter((id) => id !== key);
+  return { ...memory, hand: (on ? [...hand, key] : hand).slice(-SETUP_HAND_MAX) };
+}
+
+/** `byHand` holds the ids of the items given a time by hand: a group's time never changes theirs. */
+export type GroupRow = { group: TimeGroup; sections: CatalogCategory[]; items: CatalogProduct[]; minutes: number; byHand: ReadonlySet<string> };
 
 const minutesOf = (product: CatalogProduct) => prepMinutesOf(product.details);
 
@@ -74,26 +90,29 @@ function common(times: readonly number[]): number {
 }
 
 /** The groups that have items, each with its one time: the picked one while some item still holds it, else what most
- *  items hold, else what the group starts at. */
+ *  items hold, else what the group starts at. Items timed by hand do not count. */
 export function groupsOf(draft: CatalogDraft, memory: TimesMemory): GroupRow[] {
   const sections = draft.categories.map((section) => ({ section, items: draft.products.filter((product) => sectionOf(product) === section.id) }))
     .filter((entry) => entry.items.length > 0);
+  const movedTo = new Map(memory.moved);
+  const hand = new Set(memory.hand);
   return TIME_GROUPS.flatMap((group): GroupRow[] => {
-    const own = sections.filter(({ section }) => (memory.of[section.id] ?? kindOf(section, itemsIn(draft.products, section.id))) === group);
+    const own = sections.filter(({ section }) => (movedTo.get(setupId(section.id)) ?? kindOf(section, itemsIn(draft.products, section.id))) === group);
     if (!own.length) return [];
     const items = own.flatMap((entry) => entry.items);
-    const saved = items.map(minutesOf).filter((time): time is number => time !== null);
+    const byHand = new Set(items.filter((item) => hand.has(setupId(item.id))).map((item) => item.id));
+    const saved = items.filter((item) => !byHand.has(item.id)).map(minutesOf).filter((time): time is number => time !== null);
     const picked = memory.at[group];
     const minutes = picked !== undefined && (!saved.length || saved.includes(picked)) ? picked : saved.length ? common(saved) : GROUP_MINUTES[group];
-    return [{ group, sections: own.map((entry) => entry.section), items, minutes }];
+    return [{ group, sections: own.map((entry) => entry.section), items, minutes, byHand }];
   });
 }
 
 export type OwnTime = { item: CatalogProduct; minutes: number; group: GroupRow };
-/** The items whose saved time is not their group's. */
+/** The items whose saved time is not their group's, or was given by hand. */
 export const ownTimes = (rows: readonly GroupRow[]): OwnTime[] => rows.flatMap((group) => group.items.flatMap((item) => {
   const minutes = minutesOf(item);
-  return minutes === null || minutes === group.minutes ? [] : [{ item, minutes, group }];
+  return minutes === null || (minutes === group.minutes && !group.byHand.has(item.id)) ? [] : [{ item, minutes, group }];
 }));
 
 type Change = (draft: CatalogDraft) => CatalogDraft;
@@ -114,27 +133,18 @@ function write(draft: CatalogDraft, timeFor: (product: CatalogProduct) => number
   return changed ? { ...draft, products } : draft;
 }
 
-/** Whether an item follows its group when the group goes from `from` to `to`: it had the group's time, or a longer one
- *  that the new time reaches. */
-const follows = (held: number, from: number, to: number) => held === from || (held > from && held <= to);
+/** Whether an item follows its group's time: it has that time and it was not given by hand. */
+const follows = (row: GroupRow, product: CatalogProduct) => minutesOf(product) === row.minutes && !row.byHand.has(product.id);
 
 /** A group's new time on its items; an item with a time of its own keeps it, one with no time yet gets the group's. */
 export function setGroup(row: GroupRow, minutes: number): Change {
   const ids = new Set(row.sections.map((section) => section.id));
-  return (draft) => write(draft, (product) => {
-    if (!ids.has(sectionOf(product))) return undefined;
-    const held = minutesOf(product);
-    return held === null || follows(held, row.minutes, minutes) ? minutes : undefined;
-  });
+  return (draft) => write(draft, (product) => (ids.has(sectionOf(product)) && (minutesOf(product) === null || follows(row, product)) ? minutes : undefined));
 }
 
-/** A section moved to a group with another time: what followed the old time takes the new one. */
-export function moveSection(sectionId: string, from: number, to: number): Change {
-  return (draft) => write(draft, (product) => {
-    if (sectionOf(product) !== sectionId) return undefined;
-    const held = minutesOf(product);
-    return held !== null && follows(held, from, to) ? to : undefined;
-  });
+/** A section moved out of `from` into a group with another time: what followed the old time takes the new one. */
+export function moveSection(from: GroupRow, sectionId: string, to: number): Change {
+  return (draft) => write(draft, (product) => (sectionOf(product) === sectionId && follows(from, product) ? to : undefined));
 }
 
 /** "These times are right": every item with no time yet gets its group's. */

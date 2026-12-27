@@ -1,13 +1,17 @@
 // Owns joining menu readings made of different photos, for the new setup (use-photo-intake.ts `manual`): a photo added
 // later is read by itself, so only it is paid for. The importer's columns are fixed (onboarding/import-rows.ts), so two
 // readings' rows join as they are. Add-ons stay with the pages they were read with.
+import type { ReadAddOn } from "@/workers/phase1-foundation/src/onboarding/menu-extras";
 import type { MenuReading } from "./api";
+
+/** A group read off the menu that no item carries yet. `dishes`: a later page printed it on these, which the menu already had. */
+export type KeptAddOn = ReadAddOn & { dishes?: Array<{ en?: string; ar?: string }> };
 
 type AddOn = NonNullable<MenuReading["addOns"]>[number];
 
 /** Add-on groups of several readings as one list: the same group once, each with its own id (every reading numbers from 1). */
 export function joinAddOns<T extends AddOn>(earlier: readonly T[], later: readonly T[]): T[] {
-  const groups = new Map([...earlier, ...later].map((addOn) => [JSON.stringify([{ ...addOn.group, id: "" }, addOn.sections]), addOn]));
+  const groups = new Map([...earlier, ...later].map((addOn) => [JSON.stringify([{ ...addOn.group, id: "" }, addOn.sections, (addOn as { dishes?: unknown }).dishes ?? null]), addOn]));
   return [...groups.values()].map((addOn, index) => ({ ...addOn, group: { ...addOn.group, id: `read-addon-${index + 1}` } }));
 }
 

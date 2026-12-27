@@ -135,6 +135,8 @@ export function useMenu() {
   const takenIn = useRef<unknown>(null);
   const takenCall = useRef(reading.menuTaken);
   takenCall.current = reading.menuTaken;
+  const keepCall = useRef(reading.keepAddOns);
+  keepCall.current = reading.keepAddOns;
   const loaded = menu !== null;
   useEffect(() => {
     if (!read || !loaded || takenIn.current === read || !latest.current || !server.current) return;
@@ -146,6 +148,7 @@ export function useMenu() {
         ...now, read: now.read || result.added.length > 0, pages: Math.max(now.pages, read.images.length), taken: [...new Set([...now.taken, ...result.keys])],
         unsure: { ...now.unsure, ...result.unsure }, over: result.over, unclear: pages.length ? { pages, total: read.images.length } : null,
       }));
+      if (result.more.length) keepCall.current(result.more);
       takenCall.current();
     };
     if (!result.added.length) { done(); return; }

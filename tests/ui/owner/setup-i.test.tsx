@@ -4,6 +4,7 @@ import { validateCatalogInputForLanguage } from "@/workers/phase1-foundation/src
 import { blanksIn, lacks, missingNames } from "@/apps/owner/screens/setup/screens/choice-checks";
 import { ruleIdeas } from "@/apps/owner/screens/setup/screens/choice-ideas";
 import { cardsFor, editGroup, itemsOf, looseExtras, putBack, setExtra, setItems, tick, untick } from "@/apps/owner/screens/setup/screens/menu-choices";
+import { takeReading } from "@/apps/owner/screens/setup/screens/menu-model";
 
 const size = (large: number): CatalogOption => ({ id: "read-size", title: { en: "Size", ar: "الحجم" }, selection: "single",
   values: [{ label: { en: "Small", ar: "صغير" }, priceMinorDelta: 0 }, { label: { en: "Large", ar: "كبير" }, priceMinorDelta: large }] });
@@ -43,6 +44,30 @@ describe("new setup, choices offered", () => {
     expect(looseExtras(printed, read, [], [])).toEqual([]);
     const { draft: off, shelf } = untick(printed, "coffee", cardsFor(printed, "coffee", {})[0]!);
     expect(looseExtras(off, read, [shelf], [])).toEqual([]);
+  });
+});
+
+describe("new setup, a later page's choices for a dish already read", () => {
+  const milk = (name: string): CatalogOption => ({ id: "read-0", title: { en: "Milk", ar: "الحليب" }, selection: "multi", max: 1, values: [{ label: { en: name, ar: name }, priceMinorDelta: 1500 }] });
+  const row = (name: string, extra: string) => ({ values: { section: "Coffee", "name EN": name, price: "50" }, options: [milk(extra) as never] });
+
+  it("offers it on the choices screen and, ticked, joins it to that dish's own group only", () => {
+    const first = takeReading(menu(), { rows: [row("Latte", "Oat"), row("Mocha", "Oat")] }, "en", new Set());
+    const both = { rows: [row("Latte", "Oat"), row("Mocha", "Oat"), row("Latte", "Almond")] };
+    const second = takeReading(first.draft, both, "en", new Set(first.keys));
+    expect(second.added).toEqual([]);
+    expect(second.more.map((addOn) => [addOn.dishes![0]!.en, addOn.group.values.length])).toEqual([["Latte", 1]]);
+    // read again, it is not offered twice
+    expect(takeReading(second.draft, both, "en", new Set([...first.keys, ...second.keys])).more).toEqual([]);
+
+    const section = second.draft.categories[0]!.id;
+    const extras = looseExtras(second.draft, second.more, [], []);
+    const offered = cardsFor(second.draft, section, { extras }).find((entry) => !entry.on)!;
+    expect(offered.only).toEqual([second.draft.products[0]!.id]);
+    const ticked = tick(second.draft, section, offered).draft;
+    expect(ticked.products.map((product) => product.options[0]!.values.length)).toEqual([2, 1]);
+    expect(accepted(ticked)).not.toThrow();
+    expect(cardsFor(ticked, section, { extras: looseExtras(ticked, second.more, [], []) }).map((entry) => entry.on)).toEqual([true]);
   });
 });
 

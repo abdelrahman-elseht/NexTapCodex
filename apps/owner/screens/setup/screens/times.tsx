@@ -13,26 +13,17 @@ import { PREP_MINUTES } from "@/workers/phase1-foundation/src/domain/prep-time";
 import { useSetup, useStepFrame } from "../step";
 import { say } from "./menu-model";
 import { SetupRow } from "./setup-row";
-import { confirmTimes, GROUP_MINUTES, GROUP_TITLE, groupNote, groupsOf, moveSection, NO_MEMORY, ownTimes, sampleOf, setGroup, setItem, type GroupRow, type TimeGroup, type TimesMemory } from "./times-model";
+import { confirmTimes, GROUP_MINUTES, GROUP_TITLE, groupNote, groupsOf, moveSection, NO_MEMORY, ownTimes, sampleOf, setGroup, setItem, withHand, withMoved, withPicked, type GroupRow, type TimeGroup } from "./times-model";
 import { TimesPicture } from "./times-picture";
 import { chipClass, LongerSheet, minutesText, MoveSheet } from "./times-sheets";
 import { useMenu } from "./use-menu";
 
-const memoryKey = (businessId: string, pageId: string) => `nextap.owner.setup.times.${businessId}.${pageId}`;
-
-function readMemory(key: string): TimesMemory {
-  try {
-    const saved = JSON.parse(localStorage.getItem(key) ?? "null") as Partial<TimesMemory> | null;
-    return { ...NO_MEMORY, ...saved };
-  } catch { return NO_MEMORY; }
-}
-
 export default function Screen() {
-  const { locale, businessId, pageId, go } = useSetup();
+  const { locale, go, position, keepTimes } = useSetup();
   const t = (en: string, ar: string) => (locale === "en" ? en : ar);
   const menuState = useMenu();
   const { menu } = menuState;
-  const [memory, setMemory] = useState(() => readMemory(memoryKey(businessId, pageId)));
+  const memory = position.times ?? NO_MEMORY;
   const [open, setOpen] = useState<"move" | "longer" | null>(null);
   /** The group the picture shows: the one changed last. */
   const [looking, setLooking] = useState<TimeGroup | null>(null);
@@ -60,30 +51,26 @@ export default function Screen() {
     },
   });
 
-  function remember(next: TimesMemory) {
-    setMemory(next);
-    try { localStorage.setItem(memoryKey(businessId, pageId), JSON.stringify(next)); } catch { /* storage full: the times themselves are saved */ }
-  }
   function save(change: (draft: CatalogDraft) => CatalogDraft) {
     setHint("");
     if (menu && change(menu) !== menu) void menuState.change(change);
   }
   function pick(row: GroupRow, minutes: number) {
     setLooking(row.group);
-    remember({ ...memory, at: { ...memory.at, [row.group]: minutes } });
+    keepTimes(withPicked(memory, row.group, minutes));
     save(setGroup(row, minutes));
   }
   const minutesFor = (group: TimeGroup) => rows.find((row) => row.group === group)?.minutes ?? memory.at[group] ?? GROUP_MINUTES[group];
   function move(section: CatalogCategory, from: GroupRow, to: TimeGroup) {
     const minutes = minutesFor(to);
     setLooking(to);
-    remember({ of: { ...memory.of, [section.id]: to }, at: { ...memory.at, [to]: minutes } });
-    save(moveSection(section.id, from.minutes, minutes));
+    keepTimes(withMoved(memory, section.id, to, minutes));
+    save(moveSection(from, section.id, minutes));
   }
 
   function giveItem(row: GroupRow, id: string, minutes: number) {
     setLooking(row.group);
-    remember({ ...memory, at: { ...memory.at, [row.group]: row.minutes } });
+    keepTimes(withHand(withPicked(memory, row.group, row.minutes), id, minutes !== row.minutes));
     save(setItem(row, id, minutes));
   }
 
