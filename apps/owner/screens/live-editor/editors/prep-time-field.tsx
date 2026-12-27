@@ -5,6 +5,7 @@ import { Button } from "@/apps/shared/components/ui/button";
 import { Input } from "@/apps/shared/components/ui/input";
 import type { CatalogDetails } from "@/apps/owner/screens/catalog/catalog-model";
 import { plainBox, readWhole } from "@/apps/owner/number-text";
+import { arMinuteWord } from "@/workers/phase1-foundation/src/domain/arabic-minutes";
 import { PREP_MINUTES_MAX, hasPrepRoom, prepMinutesOf, prepWordsOf, withPrepMinutes } from "@/workers/phase1-foundation/src/domain/prep-time";
 import { pick, type Locale } from "../copy";
 
@@ -36,7 +37,7 @@ export function PrepTimeField({ id, locale, details, typed, onType }: {
           aria-invalid={Boolean(problem)} aria-describedby={`${id}-help`}
           onChange={(event) => onType(plainBox(event.target))}
           className="h-11 w-24 text-base tabular-nums" />
-        <span className="text-sm text-muted-foreground">{pick(locale, "minutes", "دقيقة")}</span>
+        <span className="text-sm text-muted-foreground">{pick(locale, "minutes", arMinuteWord(Number(value)))}</span>
       </div>
       <div id={`${id}-help`} className="grid gap-1.5 text-xs text-muted-foreground">
         {!room ? <p>{pick(locale, "This item already has 6 facts, the most it can have. Remove one (Products, under Product details) to add a time.", "في هذا الصنف ٦ معلومات بالفعل، وهذا أقصى عدد. احذف واحدة (من المنتجات، تحت تفاصيل المنتج) لتضيف وقتًا.")}</p>

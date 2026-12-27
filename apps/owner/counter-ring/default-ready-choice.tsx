@@ -6,11 +6,12 @@ import { Button } from "@/apps/shared/components/ui/button";
 import { Checkbox } from "@/apps/shared/components/ui/checkbox";
 import { Input } from "@/apps/shared/components/ui/input";
 import { plainDigits, readWhole } from "../number-text";
+import { arMinuteWord } from "@/workers/phase1-foundation/src/domain/arabic-minutes";
 import { DEFAULT_READY_MAX, DEFAULT_READY_MIN, DEFAULT_READY_MINUTES, DEFAULT_READY_OFF } from "@/workers/phase1-foundation/src/domain/late-order";
 
 const copy = {
-  ar: { title: "وقت التجهيز للأصناف التي ليس لها وقت", help: "يُستخدم عندما لا يكون لأي صنف في الطلب وقت «جاهز خلال». هذا هو الوقت كله، دون الدقائق الإضافية.", on: "اعرض عدّادًا لهذه الطلبات", off: "العدّاد متوقف لهذه الطلبات. لا يرى العميل ولا الفريق أي وقت.", unit: "دقيقة", save: "حفظ", saved: "تم الحفظ", invalid: "اكتب رقمًا من 1 إلى 120.", failed: "لم يُحفظ. حاول مرة أخرى." },
-  en: { title: "Time when no item has a ‘Ready in’", help: "Used when nothing in the order has a ‘Ready in’ time. It is the whole time: the extra minutes are not added.", on: "Show a countdown for these orders", off: "Off: guests and staff see no countdown for these orders.", unit: "minutes", save: "Save", saved: "Saved", invalid: "Type a number from 1 to 120.", failed: "Not saved. Try again." },
+  ar: { title: "وقت التجهيز للأصناف التي ليس لها وقت", help: "يُستخدم عندما لا يكون لأي صنف في الطلب وقت «جاهز خلال». هذا هو الوقت كله، دون الدقائق الإضافية.", on: "اعرض عدّادًا لهذه الطلبات", off: "العدّاد متوقف لهذه الطلبات. لا يرى العميل ولا الفريق أي وقت.", unit: arMinuteWord, save: "حفظ", saved: "تم الحفظ", invalid: "اكتب رقمًا من 1 إلى 120.", failed: "لم يُحفظ. حاول مرة أخرى." },
+  en: { title: "Time when no item has a ‘Ready in’", help: "Used when nothing in the order has a ‘Ready in’ time. It is the whole time: the extra minutes are not added.", on: "Show a countdown for these orders", off: "Off: guests and staff see no countdown for these orders.", unit: () => "minutes", save: "Save", saved: "Saved", invalid: "Type a number from 1 to 120.", failed: "Not saved. Try again." },
 };
 
 /** A typed time for orders with no item time: whole minutes 1 to 120, else null. */
@@ -46,7 +47,7 @@ export function DefaultReadyChoice({ locale, initial, onSave }: { locale: "en" |
       {on ? <div className="flex flex-wrap items-center gap-2">
         <Input inputMode="numeric" autoComplete="off" dir="ltr" aria-label={t.title}
           aria-describedby="default-ready-help" className="h-11 w-24 text-base tabular-nums" value={typed} onChange={(event) => { setTyped(plainDigits(event.target.value)); setState("idle"); }} />
-        <span className="text-muted-foreground">{t.unit}</span>
+        <span className="text-muted-foreground">{t.unit(Number(typed))}</span>
         <Button type="submit" size="touch" variant={minutes === saved ? "secondary" : "default"} disabled={state === "busy" || minutes === saved}>{t.save}</Button>
       </div> : <p className="text-muted-foreground">{t.off}</p>}
       {state === "saved" && <p role="status" className="text-muted-foreground">{t.saved}</p>}

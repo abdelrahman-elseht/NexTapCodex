@@ -25,10 +25,10 @@ describe("guest order limits", () => {
   it("has the owner form's words, with units, in English and Arabic", () => {
     const keys = ["limitsTitle", "tableWaitingTitle", "tableWaitingHelp", "tableWaitingUnit", "tableWaitingInvalid", "phoneGapTitle",
       "phoneGapHelp", "phoneGapUnit", "phoneGapInvalid", "limitsSave", "limitsSaved"] as const;
-    for (const locale of ["en", "ar"] as const) for (const key of keys) expect(ringCopy[locale][key].length).toBeGreaterThan(0);
+    for (const locale of ["en", "ar"] as const) for (const key of keys) { const words = ringCopy[locale][key]; expect((typeof words === "string" ? words : words(5)).length).toBeGreaterThan(0); }
     expect(ringCopy.en.tableWaitingUnit).toBe("orders");
     expect(ringCopy.ar.tableWaitingUnit).toBe("طلبات");
-    expect(ringCopy.en.phoneGapUnit).toBe("minutes");
-    expect(ringCopy.ar.phoneGapUnit).toBe("دقيقة");
+    expect(ringCopy.en.phoneGapUnit()).toBe("minutes");
+    expect(ringCopy.ar.phoneGapUnit(15)).toBe("دقيقة");
   });
 });

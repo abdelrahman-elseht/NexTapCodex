@@ -34,6 +34,26 @@ const line = (productId: string, name: string, qty: number): Line => ({ productI
 const key = (l: Line) => JSON.stringify([l.productId, []]);
 const sent = (lines: Line[]): [string, number][] => lines.map(l => [key(l), l.qty]);
 
+describe("group cart: how many dishes a code added", () => {
+  it("counts them right in Arabic, added and put back", () => {
+    const source = readFileSync(script, "utf8"), dishes = /const dishes = ([^\n]+);/.exec(source)![1];
+    const say = (which: string) => new Function(`const dishes = ${dishes}; return ${new RegExp(`${which}: (\\(n, c\\) => \`[^\`]*\`)`).exec(source)![1]}`)() as (name: string, count: number) => string;
+    expect([1, 2, 3, 10, 11, 25].map((count) => say("added")("علي", count))).toEqual(["تمت إضافة صنف واحد من علي", "تمت إضافة صنفين من علي",
+      "تمت إضافة 3 أصناف من علي", "تمت إضافة 10 أصناف من علي", "تمت إضافة 11 صنفًا من علي", "تمت إضافة 25 صنفًا من علي"]);
+    expect([1, 2, 5].map((count) => say("back")("علي", count))).toEqual(["تمت إعادة صنف واحد من علي", "تمت إعادة صنفين من علي", "تمت إعادة 5 أصناف من علي"]);
+  });
+});
+
+describe("the cart count's pop", () => {
+  it("grows in place: the pop is the scale property, which would also stretch a position kept in transform", () => {
+    const site = new URL("./", script), css = readFileSync(new URL("site.css", site), "utf8"), shell = readFileSync(new URL("shell.js", site), "utf8");
+    expect(css).toMatch(/@keyframes cart-badge-pop \{ 40% \{ scale: 1\.35; \} 100% \{ scale: 1; \} \}/);
+    expect(/\n {2}\.cart-badge \{[^}]*\}/.exec(css)![0]).toMatch(/ translate: -50% -50%;(?!.* transform:)/);
+    expect(shell).toContain("navBadge.style.translate = ");
+    expect(/navBadge\.style\.transform = (.*);/.exec(shell)![1]).toBe("`scale(${onCart ? scale : 1})`");
+  });
+});
+
 describe("group cart: applying a friend's code", () => {
   it("adds a first code to what the collector already has, never replacing it", () => {
     const result = apply([line("tea", "Tea", 1)], undefined, [line("latte", "Latte", 1), line("tea", "Tea", 1)]);

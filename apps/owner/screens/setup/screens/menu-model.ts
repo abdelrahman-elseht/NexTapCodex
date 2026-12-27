@@ -8,6 +8,7 @@ import { CATALOG_PRODUCT_LIMIT } from "@/workers/phase1-foundation/src/domain/ca
 import { knownOtherLanguage } from "@/workers/phase1-foundation/src/onboarding/menu-dictionary";
 import { foldWords, sectionParts } from "@/workers/phase1-foundation/src/onboarding/section-names";
 import { READY_SECTIONS } from "./menu-ready-sections";
+import { mergeRepeats } from "./menu-repeats";
 
 export type Lang = "en" | "ar";
 /** The parts of an item the reader doubted, kept for the prices screen. */
@@ -77,21 +78,24 @@ export type Taken = {
 };
 
 /**
- * A reading of the menu photos added to the menu that is there. Rows already taken (`before`) and items the menu already
- * holds by name (typed while the photos were read) are left as they are. A row with no heading goes to a "Menu" section;
+ * A reading of the menu photos added to the menu that is there. A dish printed twice is one item (menu-repeats.ts). Rows
+ * already taken (`before`) and items the menu already holds by name (typed while the photos were read) are left as they are. A row with no heading goes to a "Menu" section;
  * a price the reader could not read stays empty and is marked.
  */
 export function takeReading(draft: CatalogDraft, read: MenuRead, language: Lang, before: ReadonlySet<string>): Taken {
   const keys: string[] = [];
   const have = new Set(draft.products.flatMap((product) => [fold(product.title.en), fold(product.title.ar)]).filter(Boolean));
   const unpriced: boolean[] = [];
-  const rows = read.rows.flatMap((row) => {
-    const values = { ...row.values };
+  const keyOf = (row: MenuRead["rows"][number]) => {
     const written = new Set(row.aiWritten ?? []);
-    const printed = (written.has("name EN") ? values["name AR"] : values["name EN"]) || values["name EN"] || values["name AR"] || "";
-    const key = `${fold(printed)}|${(values.price ?? "").trim()}`;
-    if (before.has(key) || have.has(fold(values["name EN"])) || have.has(fold(values["name AR"]))) return [];
-    keys.push(key);
+    const printed = (written.has("name EN") ? row.values["name AR"] : row.values["name EN"]) || row.values["name EN"] || row.values["name AR"] || "";
+    return `${fold(printed)}|${(row.values.price ?? "").trim()}`;
+  };
+  const rows = mergeRepeats(read.rows).flatMap(({ row, from }) => {
+    const values = { ...row.values };
+    const rowKeys = from.map(keyOf);
+    if (rowKeys.some((key) => before.has(key)) || have.has(fold(values["name EN"])) || have.has(fold(values["name AR"]))) return [];
+    keys.push(...rowKeys);
     if (!values.section?.trim()) values.section = DEFAULT_SECTION;
     const price = readHundredths(values.price ?? "");
     unpriced.push(price === null || price === undefined);

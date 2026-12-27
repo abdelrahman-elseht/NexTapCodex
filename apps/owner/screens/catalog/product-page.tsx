@@ -9,6 +9,7 @@ import { Textarea } from "@/apps/shared/components/ui/textarea";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/apps/shared/components/ui/alert-dialog";
 import { cn } from "@/apps/shared/utils";
 import { plainBox } from "@/apps/owner/number-text";
+import { arMinutes } from "@/workers/phase1-foundation/src/domain/arabic-minutes";
 import { prepMinutesOf, prepWordsOf } from "@/workers/phase1-foundation/src/domain/prep-time";
 import { SwitchRow } from "../live-editor/editors/controls";
 import { SoldOutSwitch, isSoldOutNow } from "../live-editor/editors/sold-out-switch";
@@ -157,7 +158,7 @@ export function ProductPage(props: ProductPageProps) {
           </div>}
       </QuietLine>
       <QuietLine label={text(locale, "Ready in", "جاهز خلال")} help="catalog.product.ready" bad={prepTyped !== null}
-        value={prepTyped ?? prepWords ?? (minutes === null ? text(locale, "Not set", "غير محدد") : text(locale, `${minutes} min`, `${minutes} دقيقة`))} open={open === "ready" || prepTyped !== null} onToggle={() => toggle("ready")}>
+        value={prepTyped ?? prepWords ?? (minutes === null ? text(locale, "Not set", "غير محدد") : text(locale, `${minutes} min`, arMinutes(minutes)))} open={open === "ready" || prepTyped !== null} onToggle={() => toggle("ready")}>
         <PrepTimeField id={`${product.id}-ready-in`} locale={locale} details={product.details} typed={prepTyped} onType={setPrep} />
       </QuietLine>
       <div className="border-t py-0.5">

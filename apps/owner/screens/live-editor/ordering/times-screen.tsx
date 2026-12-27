@@ -4,8 +4,9 @@
 import { useEffect, useRef, useState } from "react";
 import { DayRows } from "../editors/hours-editor";
 import { DAY_NAMES, rowsOfWeek, weekOf, type DayRow } from "../editors/hours-model";
-import { dayLine, MAX_BUFFER, PLAN_TYPE, preview, timesToSave, typeTimes, weekFromHours, WEEKDAY_NAMES, type TypeTimes } from "../editors/order-times-model";
+import { dayLine, MAX_BUFFER, minutes, PLAN_TYPE, preview, timesToSave, typeTimes, weekFromHours, WEEKDAY_NAMES, type TypeTimes } from "../editors/order-times-model";
 import { Buffer } from "../editors/order-types-form";
+import { arMinutes } from "@/workers/phase1-foundation/src/domain/arabic-minutes";
 import type { OwnerOrderModes } from "@/workers/phase1-foundation/src/domain/order-modes";
 import type { OrderStops } from "@/workers/phase1-foundation/src/domain/order-stops";
 import type { OrderTimes } from "@/workers/phase1-foundation/src/domain/order-times";
@@ -73,9 +74,10 @@ export function TimesScreen({ locale, data, on, times, stops, save, onSave, onBa
   const { plan, emptied, hasHours } = preview(data, next ?? times, now);
   const rows = lead.kind === "own" ? rowsOfWeek(lead.week ?? []) : [];
   const updateDay = (index: number, patch: Partial<DayRow>) => change({ week: weekOf(rows.map((row, position) => (position === index ? { ...row, ...patch } : row))) });
+  const arabic = (typed: string) => { const n = minutes(typed); return n === null ? typed : arMinutes(n); };
   const margins = [
-    lead.start !== "0" && t(`Starts ${lead.start} min ${lead.startSide} opening`, `يبدأ ${lead.startSide === "after" ? "بعد" : "قبل"} الفتح بـ ${lead.start} دقيقة`),
-    lead.stop !== "0" && t(`Stops ${lead.stop} min ${lead.stopSide} closing`, `يتوقف ${lead.stopSide === "after" ? "بعد" : "قبل"} الإغلاق بـ ${lead.stop} دقيقة`),
+    lead.start !== "0" && t(`Starts ${lead.start} min ${lead.startSide} opening`, `يبدأ ${lead.startSide === "after" ? "بعد" : "قبل"} الفتح بـ ${arabic(lead.start)}`),
+    lead.stop !== "0" && t(`Stops ${lead.stop} min ${lead.stopSide} closing`, `يتوقف ${lead.stopSide === "after" ? "بعد" : "قبل"} الإغلاق بـ ${arabic(lead.stop)}`),
   ].filter(Boolean).join(t(", ", "، "));
   const name = who === "all" ? "" : modeWord(locale, who, data.booking);
 

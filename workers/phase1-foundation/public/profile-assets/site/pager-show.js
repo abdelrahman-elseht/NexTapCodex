@@ -14,7 +14,7 @@
   const ar = root.lang === 'ar', off = ar ? 1 : -1, still = matchMedia('(prefers-reduced-motion: reduce)');
   const text = v => (v && typeof v === 'object' ? v[ar ? 'ar' : 'en'] || v.en : v) || '', name = text(data.settings?.business?.name);
   const T = ar
-    ? { min: n => n > 2 && n < 11 ? 'دقائق' : 'دقيقة', over: 'إضافية', items: 'الأصناف', table: 'طاولة', pickup: 'استلام', delivery: 'توصيل', ok: 'مؤكد', done: 'جاهز', open: 'افتح طلبك', yes: 'تم تأكيد طلبك', ready: 'طلبك جاهز',
+    ? { min: n => n === 2 ? 'دقيقتين' : n > 2 && n < 11 ? 'دقائق' : 'دقيقة', over: 'إضافية', items: 'الأصناف', table: 'طاولة', pickup: 'استلام', delivery: 'توصيل', ok: 'مؤكد', done: 'جاهز', open: 'افتح طلبك', yes: 'تم تأكيد طلبك', ready: 'طلبك جاهز',
       make: name ? `طلبك يُحضَّر الآن في ${name}` : 'طلبك يُحضَّر الآن', soon: 'لحظات ويجهز طلبك', got: () => 'بالهنا والشفا',
       late: 'يأخذ طلبك وقتًا أطول قليلًا من المتوقع. سيرن هنا فور أن يجهز.', undo: 'رجوع', net: 'لا يوجد إنترنت الآن. سيتحدث هذا عند عودته.', back: 'استرجع المطعم ختم هذا الطلب.' }
     : { min: () => 'min', over: 'over', items: 'Items', table: 'Table', pickup: 'Pickup', delivery: 'Delivery', ok: 'Confirmed', done: 'Ready', open: 'Open my order', yes: 'Order confirmed', ready: 'Your order is ready',
@@ -223,7 +223,7 @@
     const p = mini.ring, was = p.kind, late = p.late, now = state(r).concat(0, 0, 0).slice(0, 4), ready = now[0] === 'ready'; mini.order = r; p.from = r.o?.made || 0;
     const turn = (was === 'wait' && now[0] !== 'wait') || (was === 'count' && !late && now[1] >= 1); p.set(...now); if (ready !== mini.box.classList.contains('is-ready')) { mini.box.classList.toggle('is-ready', ready); if (ready) { mini.say.textContent = T.ready; fade(mini.say); } } else if (turn) tell(was === 'wait' ? T.yes : T.soon);
     const home = ready && doc.querySelector('dialog[open]') || app; if (mini.box.parentNode !== home) { home.append(mini.box); mini.box.classList.toggle('is-in', home !== app); }   // over a window that is open there
-    const words = ready ? `${T.ready}. ${T.open}` : `${T.open}${p.kind === 'count' && p.n && !p.late ? `, ${p.n} ${T.min(p.n)}` : ''}`; if (mini.box.getAttribute('aria-label') !== words) mini.box.setAttribute('aria-label', words);
+    const words = ready ? `${T.ready}. ${T.open}` : `${T.open}${p.kind === 'count' && p.n && !p.late ? `, ${ar && p.n === 2 ? '' : `${p.n} `}${T.min(p.n)}` : ''}`; if (mini.box.getAttribute('aria-label') !== words) mini.box.setAttribute('aria-label', words);
   };
   // a few words appear beside it for a moment
   const tell = words => { if (!mini) return; const { say } = mini; say.textContent = words; say.animate([{ opacity: 0 }, { opacity: 1, offset: 0.08 }, { opacity: 1, offset: 0.9 }, { opacity: 0 }], 4200); };
