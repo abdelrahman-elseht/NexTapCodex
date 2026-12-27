@@ -117,7 +117,8 @@ export function offerIdeas(catalog: CatalogDraft, menu: Menu, delivery: Delivery
   return ideas;
 }
 
-export type Words = { menu: Menu; sections: Sections; unit: string };
+/** `otherUnit`: the currency word in the page's other language, given where a saved offer is named in both. */
+export type Words = { menu: Menu; sections: Sections; unit: string; otherUnit?: string };
 
 /** What a side of an item offer is called: "coffees", "drinks", "from Bakery", an item's name. */
 function sideName(side: ItemSide, { menu, sections }: Words, lang: Lang): { count: (n: number) => string; with: string; one: string } {
@@ -163,15 +164,21 @@ export function offerTitle(draft: DealDraft, words: Words, lang: Lang): string {
 
 const clip = (text: string) => Array.from(text).slice(0, MAX_DEAL_NAME).join("").trim();
 
-/** The offer as it goes on the page, on, named as typed or with its own name; else why it is not complete. */
+/** The offer as it goes on the page, on, named as typed or with its own name (in both languages, as a typed name has only
+ *  the one); else why it is not complete. */
 export function toDeal(draft: DealDraft, words: Words, pageLanguage: Lang, viewer: Lang): OrderDeal | string {
   const made = dealOf({ ...draft, on: true }, viewer);
-  return typeof made === "string" ? made : { ...made, name: clip(draft.name.trim() || offerTitle(draft, words, pageLanguage)) };
+  if (typeof made === "string") return made;
+  const typed = draft.name.trim();
+  const name = clip(typed || offerTitle(draft, words, pageLanguage));
+  if (typed || words.otherUnit === undefined) return { ...made, name };
+  const other: Lang = pageLanguage === "ar" ? "en" : "ar";
+  return { ...made, name, i18n: { [other]: { name: clip(offerTitle(draft, { ...words, unit: words.otherUnit }, other)) } } };
 }
 
 /** True when a guest would see this offer twice: another one reads the same, or does the same under another name. */
 export function repeats(deal: OrderDeal, others: readonly OrderDeal[], pageLang: Lang): boolean {
-  const does = (one: OrderDeal) => stableJson({ ...one, id: undefined, name: undefined, on: undefined });
+  const does = (one: OrderDeal) => stableJson({ ...one, id: undefined, name: undefined, i18n: undefined, on: undefined });
   return others.some((other) => other.id !== deal.id && (dealLabel(other, pageLang) === dealLabel(deal, pageLang) || does(other) === does(deal)));
 }
 
