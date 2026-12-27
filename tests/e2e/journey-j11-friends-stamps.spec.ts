@@ -150,9 +150,9 @@ for (const language of ["en", "ar"] as const) {
       await expect(till.page.getByTestId("ring-friends")).toHaveText(WORDS[language].change);
       const change = (await till.page.getByTestId("ring-friends").boundingBox())!;
       expect(change.height, "a finger's size").toBeGreaterThanOrEqual(44);
-      await shot(till.page, SPEC, `${language}-2-red-screen`);
       const confirm = till.page.getByTestId("ring-confirm");
       await expect(confirm).toBeEnabled();
+      await shot(till.page, SPEC, `${language}-2-red-screen`);
       await confirm.click();
 
       // held five seconds for Undo, then sent: the friend hears within moments, with no tap and no reload
@@ -219,6 +219,7 @@ test("J11 one Confirm stamps more than nine friends, and the one whose phone wai
     expect(order.body.members).toHaveLength(11);
     await ring(till.page, cafe, sink, order.id);
     await expect(till.page.getByTestId("ring-order")).toContainText("and 11 friends", { timeout: 10_000 });
+    await expect(till.page.getByTestId("ring-confirm")).toBeEnabled();
     await shot(till.page, SPEC, "en-5-eleven-friends");
     const answered = answerOf(till.page, order.id);
     await till.page.getByTestId("ring-confirm").click();
