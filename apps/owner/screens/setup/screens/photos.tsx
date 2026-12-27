@@ -11,7 +11,7 @@ import { PhotoQuestion } from "./photos-check";
 import { readSplits, useJob, type Job, type JobState } from "./photos-job";
 import { ItemPhotos, sectionName } from "./photos-items";
 import { sectionsOf, tilesOf, type Section } from "./photos-model";
-import { Heading, problemWords, ReportLines } from "./photos-report";
+import { Heading, LostPhotos, problemWords, ReportLines } from "./photos-report";
 import { PhotoTiles, tileName } from "./photos-tiles";
 import { useMenu, type Menu } from "./use-menu";
 type View = { kind: "main" } | { kind: "check" } | { kind: "section"; id: string };
@@ -93,6 +93,7 @@ function ByHand({ menu, sections, start, job, state, onBack }: { menu: CatalogDr
   const tabs = onBack
     ? [...plain.map((tile) => ({ id: tile.key, name: tileName(tile, [tile], locale), items: tile.items })), ...big.flatMap((entry) => entry.tiles.map((tile) => ({ id: tile.key, name: tileName(tile, entry.tiles, locale), items: tile.items })))]
     : sections.map((section) => ({ id: section.id, name: sectionName(section, locale), items: section.items }));
+  const waiting = (tabs.find((tab) => tab.id === chosen) ?? tabs[0])?.items.some((item) => !item.imageAssetId);
   useStepFrame({
     hint: problemWords(state.problem, locale),
     ...(onBack ? { primary: t("Done", "تم"), skip: null, onBack, onPrimary: () => { onBack(); return false; } } : {}),
@@ -100,7 +101,8 @@ function ByHand({ menu, sections, start, job, state, onBack }: { menu: CatalogDr
   return (
     <div className="grid gap-2">
       <Heading />
-      <p className="text-sm text-muted-foreground">{t("Press + beside an item.", "اضغط + بجانب الصنف.")}</p>
+      <p className="text-sm text-muted-foreground">{waiting ? t("Press + beside an item.", "اضغط + بجانب الصنف.") : t("Press Change to swap or remove a photo.", "اضغط «غيّر» لتبديل الصورة أو حذفها.")}</p>
+      <LostPhotos job={job} state={state} sections={sections} />
       <ReportLines state={state} listed />
       <ItemPhotos menu={menu} sections={sections} tabs={tabs} chosen={chosen} onChoose={setChosen} job={job} state={state} />
     </div>
