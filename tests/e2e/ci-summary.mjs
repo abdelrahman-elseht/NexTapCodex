@@ -71,3 +71,13 @@ const text = [
 ].join("\n");
 await writeFile(join(folder, "summary.md"), text.slice(0, 65000), "utf8");
 console.log(text.slice(0, 4000));
+
+// this test branch only: the journey's pictures, small, in the job's log (its artifacts cannot be downloaded where they are read)
+{
+  const { default: sharp } = await import("sharp");
+  const evidence = join(process.env.NEXTAP_EVIDENCE_DIR ?? "E:\\nextap-evidence\\product-s7", "journey-j11-friends-stamps");
+  for (const name of (await readdir(evidence).catch(() => [])).filter((file) => file.endsWith(".png")).sort()) {
+    const text = (await sharp(join(evidence, name)).resize({ width: 780 }).webp({ quality: 82 }).toBuffer()).toString("base64");
+    for (let at = 0, part = 0; at < text.length; at += 8000, part += 1) console.log(`PICTURE ${name} ${part} ${text.slice(at, at + 8000)}`);
+  }
+}
