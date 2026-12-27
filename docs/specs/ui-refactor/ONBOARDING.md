@@ -46,7 +46,7 @@ Status is one of: not started, in progress, done (with its commit). "Done" means
 | H | Names and prices | `prices` | 2 | done (`2962669a`); walked locally by the builder, English and Arabic, at 390 and 320 px, with the menu and the unclear prices put in by hand; separate test not done |
 | I | Choices and extras | `choices` | 2 | done (`97acc5be`); walked locally by the builder, English and Arabic, at 390 and 320 px, with a menu and a reading put in by hand and the writer's answer faked; separate test not done |
 | F | About and photos, and the end of part 1 | `place`, `page-ready` | 3 | not started |
-| J | Item photos | `photos` | 3 | not started |
+| J | Item photos | `photos` | 3 | done (`19546a53`); walked locally by the builder, English and Arabic, at 390 and 320 px, with a menu saved through the Worker and the photo reader's answers faked, and without the reader; separate test not done |
 | K | Time to make, and the end of part 2 | `times`, `menu-ready` | 3 | not started |
 | L | Ways to order and the bill | `ways`, `bill` | 3 | not started |
 | M | Where orders arrive, and ready time | `arrive`, `ready-time` | 4 | not started |
