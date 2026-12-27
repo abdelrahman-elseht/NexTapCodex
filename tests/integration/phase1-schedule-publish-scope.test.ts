@@ -4,6 +4,8 @@ import { readFile, readdir } from "node:fs/promises";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { convertV4MiniflareOptions, Miniflare } from "miniflare";
 import app, { scheduled } from "../../workers/phase1-foundation/src/index";
+import { readOwnerHome } from "../../workers/phase1-foundation/src/domain/owner-home";
+import { getOwnerDraftPage } from "../../workers/phase1-foundation/src/domain/owner-pages";
 import { SCHEDULE_CATALOG_CRON } from "../../workers/phase1-foundation/src/cron-schedules";
 import type { Env } from "../../workers/phase1-foundation/src/env";
 
@@ -155,6 +157,46 @@ describe("what a publish carries", () => {
       html: await (await env.PUBLIC_OUTPUT.get(row!.htmlKey))!.text(),
     };
   }
+
+  describe("an offer saved in the page editor and not published yet", () => {
+    // What turns Publish on in "Your page" and the line on Home (domain/page-behind.ts).
+    const behind = async () => [
+      (await getOwnerDraftPage(env.DB, { businessId: "sb", pageId: "sp" })).unpublishedChanges,
+      (await readOwnerHome(env.DB, { history: async () => [] },
+        { businessId: "sb", pageId: "sp", identityId: "none", demoOwner: true, now: new Date() })).unpublished,
+    ];
+
+    it("reads as waiting, also on a later visit, until a publish the owner asked for", async () => {
+      await ok(publishPage("first"));
+      expect(await behind()).toEqual([false, false]);
+
+      const saved = await inEditor("a", "tea", 20);
+      expect((await live()).offers).toEqual({});
+      expect(await behind()).toEqual([true, true]);
+      // A publish the owner did not ask for leaves it waiting.
+      await plan("n", "announcement", notice("Fresh bread"), { startsAtUtc: soon(-60), endsAtUtc: soon(3600) });
+      expect((await live()).offers).toEqual({});
+      expect(await behind()).toEqual([true, true]);
+
+      await ok(publishPage("second"));
+      expect((await live()).offers).toEqual({ tea: 20 });
+      expect(await behind()).toEqual([false, false]);
+
+      // A change to the offer waits too.
+      await inEditor("a", "tea", 30, soon(7200), saved);
+      expect((await live()).offers).toEqual({ tea: 20 });
+      expect(await behind()).toEqual([true, true]);
+      await ok(publishPage("third"));
+      expect(await behind()).toEqual([false, false]);
+    });
+
+    it("waits for nothing once it has ended", async () => {
+      await ok(publishPage("first"));
+      await inEditor("a", "tea", 20);
+      await DB.prepare("UPDATE page_schedules SET ends_at_utc=? WHERE id='a'").bind(soon(-30)).run();
+      expect(await behind()).toEqual([false, false]);
+    });
+  });
 
   describe("a page the owner never published", () => {
     it.each([
