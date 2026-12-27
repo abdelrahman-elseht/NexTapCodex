@@ -22,6 +22,10 @@ export function planOf(features: PlanFeatureState["features"]): SetupPlan {
   return { catalog: has("catalog"), cart: has("cart"), offers: has("offers"), loyalty: has("loyalty"), ringing: has("cashierRing"), staffExtras: has("staffExtras"), waiterScan: has("waiterScan") };
 }
 
+/** The browser's copy is written this soon after the last change. A tab or browser that dies before it (no leave event) loses
+ *  only what was typed in this short moment; today's setup waits longer. No request is made by it. */
+const COPY_DELAY_MS = 300;
+
 type Snapshot = ReturnType<typeof snapshotOf>;
 /** What is saved: the stored progress with this setup's position and field statuses. The old `step` is left alone until the end. */
 export const setupSnapshot = (saved: Progress, position: SetupPosition, fields: FieldStatuses, done: boolean): Snapshot => {
@@ -116,7 +120,7 @@ export function useSetupState({ businessId, pageId, locale }: { businessId: stri
 
   // The browser's copy of what is not saved yet, under its own name so today's setup never reads it.
   const store = typeof localStorage === "undefined" ? null : localStorage;
-  const copies = useMemo(() => createLocalCopyWriter<ProfileModel, Snapshot>(store, businessId, `${pageId}.new`), [store, businessId, pageId]);
+  const copies = useMemo(() => createLocalCopyWriter<ProfileModel, Snapshot>(store, businessId, `${pageId}.new`, COPY_DELAY_MS), [store, businessId, pageId]);
   const restored = useRef(false);
   const savedRevision = draft.savedRevision;
   useEffect(() => {

@@ -128,8 +128,9 @@ export default function Screen() {
         </section>
       ))}
 
+      {/* these two names wrap on a narrow phone rather than lose their end */}
       {rows.length > 0 && (
-        <div>
+        <div className="[&_.truncate]:whitespace-normal">
           <SetupRow icon={Shuffle} testId="move" title={t("Move a section to another group", "انقل قسمًا إلى مجموعة أخرى")} onPress={() => setOpen("move")} />
           <SetupRow icon={Timer} testId="longer" title={t("An item that takes longer", "صنف يستغرق وقتًا أطول")} sub={ownLine} onPress={() => setOpen("longer")} />
         </div>

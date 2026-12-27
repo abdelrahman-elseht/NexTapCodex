@@ -1,0 +1,15 @@
+/* The quiet shape a look's preview shows while it is drawn: a logo and two lines, gently pulsing, in place of words. */
+[data-look-frames] [aria-busy="true"] > div {
+  color: transparent;
+  background-image:
+    radial-gradient(circle closest-side, var(--border) 96%, transparent 100%),
+    linear-gradient(var(--border), var(--border)),
+    linear-gradient(var(--border), var(--border));
+  background-size: 34% 24%, 62% 6%, 44% 4%;
+  background-position: 50% 20%, 50% 55%, 50% 66%;
+  background-repeat: no-repeat;
+}
+@media (prefers-reduced-motion: no-preference) {
+  [data-look-frames] [aria-busy="true"] > div { animation: look-wait 1.4s ease-in-out infinite; }
+}
+@keyframes look-wait { 50% { opacity: 0.55; } }
