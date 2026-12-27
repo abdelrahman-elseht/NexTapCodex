@@ -4,7 +4,7 @@
 import { useCallback, useRef, useState } from "react";
 import type { ProfileBranch, ProfileModel } from "@/apps/owner/screens/live-editor/profile-model";
 import { editValidation } from "@/apps/owner/screens/live-editor/validation";
-import { wifiProblem, type WifiForm } from "../../onboarding/wifi";
+import { readWifi, wifiProblem, writeWifi, type WifiForm } from "../../onboarding/wifi";
 import type { MainKey } from "./reach-contacts";
 
 export type Held = {
@@ -44,6 +44,15 @@ export const unfinishedChanges = (model: ProfileModel, changed: Held["changed"])
 /** The held changes once the branch at `index` is removed: the ones after it move up with their branches. */
 export const withoutChanged = (changed: Held["changed"], index: number): Held["changed"] =>
   Object.fromEntries(Object.entries(changed).filter(([at]) => Number(at) !== index).map(([at, change]) => [Number(at) > index ? Number(at) - 1 : Number(at), change]));
+
+/** A typed Wi-Fi goes on the page only when it is right. While a password is half typed, a network saved without one comes
+ *  off, so the page never tells guests it is open. */
+export function holdWifi(model: ProfileModel, form: WifiForm): ProfileModel {
+  const problem = wifiProblem(form);
+  if (!problem) return writeWifi(model, form);
+  const page = readWifi(model);
+  return problem === "password" && page.ssid && !page.password ? writeWifi(model, { ssid: "", password: "" }) : model;
+}
 
 export function readHeld(store: Store | null, key: string): Held {
   try {

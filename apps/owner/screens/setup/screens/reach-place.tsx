@@ -12,7 +12,7 @@ import { editValidation } from "@/apps/owner/screens/live-editor/validation";
 import { loadWifiEntitled } from "../../onboarding/api";
 import { readWifi, wifiProblem, writeWifi, type WifiForm } from "../../onboarding/wifi";
 import { useSetup } from "../step";
-import { branchMissing, started, unfinishedChanges, withoutChanged, type Held } from "./reach-held";
+import { branchMissing, holdWifi, started, unfinishedChanges, withoutChanged, type Held } from "./reach-held";
 import { statusesAfter, writeAddress } from "./reach-contacts";
 import { SetupRow } from "./setup-row";
 
@@ -52,6 +52,11 @@ export function ReachPlace({ open, setOpen, held, setHeld }: PlaceTyped) {
     : started(branch) ? t(`Not on your page yet. ${missing}`, `ليس في صفحتك بعد. ${missing}`)
     : t(`Your change is not on your page yet. ${missing}`, `تعديلك ليس في صفحتك بعد. ${missing}`);
 
+  const wifiWrong = wifi ? wifiProblem(wifi) : null;
+  const wifiWarn = !wifiWrong || open === "wifi" ? undefined
+    : readWifi(model).ssid ? t(`Your page keeps the old Wi-Fi. ${wifiWords(wifiWrong, locale)}`, `تبقي صفحتك الواي فاي القديم. ${wifiWords(wifiWrong, locale)}`)
+    : t(`Not on your page yet. ${wifiWords(wifiWrong, locale)}`, `ليس في صفحتك بعد. ${wifiWords(wifiWrong, locale)}`);
+
   return (
     <div>
       <SetupRow icon={MapPin} title={place} sub={t("Map and directions", "الخريطة والاتجاهات")} testId="address" open={open === "address"} onPress={() => toggle("address")}>
@@ -69,7 +74,7 @@ export function ReachPlace({ open, setOpen, held, setHeld }: PlaceTyped) {
         <Branches held={held} setHeld={setHeld} />
       </SetupRow>
       {(wifiOffered || Boolean(model.wifi) || Boolean(wifi)) && (
-        <SetupRow icon={Wifi} title={t("Wi-Fi for guests", "واي فاي للعملاء")} sub={readWifi(model).ssid || t("Not set", "لم يُضبط")} testId="wifi" open={open === "wifi"} onPress={() => toggle("wifi")}>
+        <SetupRow icon={Wifi} title={t("Wi-Fi for guests", "واي فاي للعملاء")} sub={(wifiWrong && wifi?.ssid) || readWifi(model).ssid || t("Not set", "لم يُضبط")} warn={wifiWarn} testId="wifi" open={open === "wifi"} onPress={() => toggle("wifi")}>
           <WifiBoxes form={wifi ?? readWifi(model)} setForm={setWifi} />
         </SetupRow>
       )}
@@ -157,23 +162,27 @@ function Branches({ held, setHeld }: { held: Held; setHeld: PlaceTyped["setHeld"
 }
 
 function WifiBoxes({ form, setForm }: { form: WifiForm; setForm: (next: WifiForm) => void }) {
-  const { locale, update } = useSetup();
+  const { locale, model, update } = useSetup();
   const t = (en: string, ar: string) => pick(locale, en, ar);
-  const [left, setLeft] = useState(false);
   const problem = wifiProblem(form);
-  const save = () => { setLeft(true); if (!wifiProblem(form)) update((current) => writeWifi(current, form)); };
+  const type = (next: WifiForm) => {
+    setForm(next);
+    // only takes a passwordless network off the page; a right one is written when both boxes are left
+    if (wifiProblem(next) && holdWifi(model, next) !== model) update((current) => holdWifi(current, next));
+  };
   return (
-    <>
+    <div data-wifi className="grid gap-3"
+      onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget) && !problem) update((current) => writeWifi(current, form)); }}>
       <label className="grid gap-1.5 text-sm font-semibold">
         {t("Network name", "اسم الشبكة")}
-        <Input dir="auto" autoComplete="off" maxLength={32} className="h-12 text-base font-normal" value={form.ssid} onChange={(event) => setForm({ ...form, ssid: event.target.value })} onBlur={save} />
+        <Input dir="auto" autoComplete="off" maxLength={32} className="h-12 text-base font-normal" value={form.ssid} onChange={(event) => type({ ...form, ssid: event.target.value })} />
       </label>
       <label className="grid gap-1.5 text-sm font-semibold">
         {t("Password (leave empty if none)", "كلمة السر (اتركها فارغة إن لم توجد)")}
-        <Input dir="ltr" autoComplete="off" maxLength={63} className="h-12 text-base font-normal" value={form.password} onChange={(event) => setForm({ ...form, password: event.target.value })} onBlur={save} />
+        <Input dir="ltr" autoComplete="off" maxLength={63} className="h-12 text-base font-normal" value={form.password} onChange={(event) => type({ ...form, password: event.target.value })} />
       </label>
-      {left && problem && <p role="alert" className="text-sm text-destructive">{wifiWords(problem, locale)}</p>}
-    </>
+      {problem && <p role="alert" className="text-sm text-destructive">{wifiWords(problem, locale)}</p>}
+    </div>
   );
 }
 

@@ -20,7 +20,7 @@ import type { ProfileModel } from "@/apps/owner/screens/live-editor/profile-mode
 import { contactEntries, isPaymentKind, withContactEntries, type ContactEntry } from "@/workers/phase1-foundation/src/domain/profile-contacts";
 import { wifiProblem, writeWifi } from "../../onboarding/wifi";
 import { useSetup, useStepFrame } from "../step";
-import { addEntries, groupsOf, mainBoxes, numberIn, numberWords, spaced, statusesAfter, writeMain, type MainBox, type MainKey } from "./reach-contacts";
+import { addEntries, groupsOf, mainBoxes, numberIn, numberWords, spaced, statusesAfter, writeMain, type MainBox, type MainKey, entryProblem, numberToCheck } from "./reach-contacts";
 import { branchMissing, started, unfinishedChanges, useHeld } from "./reach-held";
 import { branchesProblem, NEW_BRANCH, ReachPlace, wifiWords, type PlaceRow } from "./reach-place";
 
@@ -76,7 +76,9 @@ export default function Screen() {
     hint,
     keep: () => {
       for (const box of boxes) { const text = typed[box.key]; if (text !== undefined) commit(box, text); }
-      if (wifi && !wifiProblem(wifi)) change((current) => writeWifi(current, wifi));
+      // switching apps with the cursor still in the Wi-Fi boxes is not "no password": it may be being copied
+      const inWifi = typeof document !== "undefined" && Boolean(document.activeElement?.closest("[data-wifi]"));
+      if (wifi && !wifiProblem(wifi) && (wifi.password || !inWifi)) change((current) => writeWifi(current, wifi));
       // a complete new branch is added; an incomplete one stays held, off the page
       if (branch && !branchMissing(model, branch, locale)) {
         change((current) => (current.branches.some((one) => one.name === branch.name && one.address === branch.address) ? current : { ...current, branches: [...current.branches, branch] }));
@@ -88,6 +90,9 @@ export default function Screen() {
         const text = typed[box.key];
         if (text !== undefined && !commit(box, text)) { setHint(numberWords(text, locale)); return false; }
       }
+      // a saved number that cannot be one is not confirmed either (a retyped one was checked just above)
+      const badNumber = Object.keys(typed).length ? null : numberToCheck(model, {}, locale);
+      if (badNumber) { setHint(badNumber); return false; }
       const wifiWrong = wifi && wifiProblem(wifi);
       if (wifiWrong) { setRow("wifi"); setHint(wifiWords(wifiWrong, locale)); return false; }
       if (wifi) change((current) => writeWifi(current, wifi));
@@ -117,6 +122,7 @@ export default function Screen() {
       <span className="grid min-w-0 flex-1">
         <span className="truncate font-semibold"><bdi>{entryTitle(entry, locale)}</bdi></span>
         <span dir="auto" className="truncate text-sm text-muted-foreground rtl:text-right">{spaced(entryLine(entry)) || t("Add the number or link", "أضف الرقم أو الرابط")}</span>
+        {entryProblem(entry, locale) && <span role="alert" className="text-sm text-destructive">{entryProblem(entry, locale)}</span>}
       </span>
       <Pencil aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
     </button>
