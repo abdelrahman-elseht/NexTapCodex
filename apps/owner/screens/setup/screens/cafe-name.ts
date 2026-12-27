@@ -22,7 +22,16 @@ export function typeName(model: ProfileModel, fields: FieldStatuses, key: NameKe
   let statuses = latin ? withStatus(fields, "nameEn", "ok") : fields;
   next = writeField(next, key, value);
   statuses = withStatus(statuses, key, statusAfterEdit(statusOf(statuses, key), value));
+  if (key !== "area" && !value.trim() && !nameValue(next, statuses, key === "nameAr" ? "nameEn" : "nameAr").trim()) next = noName(next);
   return { model: next, fields: statuses };
+}
+
+/** Both name boxes were emptied: the page's own slot may still hold a copy of the other language's name (a page made with
+ *  only a Latin name), which would stay on the page and come back into the box. The other language is written first, so the
+ *  page keeps its language. */
+function noName(model: ProfileModel): ProfileModel {
+  const [second, own] = model.language === "ar" ? ["nameEn", "nameAr"] as const : ["nameAr", "nameEn"] as const;
+  return writeField(writeField(model, second, ""), own, "");
 }
 
 export type PlaceLanguage = "en" | "ar";

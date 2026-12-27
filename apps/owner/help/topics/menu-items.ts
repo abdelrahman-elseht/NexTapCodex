@@ -21,7 +21,7 @@ export const addProduct = lesson("add-product", w("Add a product", "إضافة �
     w("Type the price, or leave it empty. Then tap Next.", "اكتب السعر أو اتركه فارغًا، ثم اضغط «التالي»."),
     {
       line: w("Type the price, or leave it empty.", "اكتب السعر أو اتركه فارغًا."),
-      careful: w("If you leave the price empty, customers see no price.", "إذا تركت الخانة فارغة فلن يظهر سعر."),
+      careful: w("If you leave the price empty, customers don’t see the item.", "إذا تركت الخانة فارغة فلن يرى العملاء هذا الصنف."),
     }),
   change("catalog.add-product.category", w("Choose the category", "اختر الفئة"),
     w("Tap a category, or + New to make one.", "اضغط على فئة، أو «+ جديدة» لعمل فئة."),

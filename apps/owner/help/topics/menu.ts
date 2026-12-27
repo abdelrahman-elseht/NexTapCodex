@@ -10,7 +10,7 @@ export const changePrice: Topic = {
     step("fill", "catalog.product.price", w("Type the new price", "اكتب السعر الجديد"),
       w("Tap a price, type the new one, then tap Done.", "اضغط على السعر، واكتب الجديد، ثم اضغط «تم» في لوحة المفاتيح."), {
         screen: "catalog", light: "catalog.list", shot: { ring: "catalog.product.price", value: "5.00" }, short: w("New price", "السعر الجديد"),
-        careful: w("If you leave the price empty, customers see no price.", "إذا تركت الخانة فارغة فلن يظهر سعر."),
+        careful: w("If you leave the price empty, customers don’t see the item.", "إذا تركت الخانة فارغة فلن يرى العملاء هذا الصنف."),
         // on an item's own page the price is in the window its Edit button opens
         holds: true, via: { anchor: "catalog.product.words", say: w("Tap Edit, then type the new price.", "اضغط «تعديل»، ثم اكتب السعر الجديد.") },
       }),

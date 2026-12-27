@@ -44,7 +44,8 @@ export default function Screen() {
       )}
       {unpriced > 0 && (
         <li className="border-b">
-          <SetupRow icon={CircleDollarSign} testId="no-price" title={unpricedLine} onPress={() => { askForUnpriced(); go("prices"); }} />
+          <SetupRow icon={CircleDollarSign} testId="no-price" title={unpricedLine}
+            sub={unpriced === 1 ? t("Guests don’t see it until it has one", "لا يراه العملاء قبل كتابة سعره") : t("Guests don’t see them until they have one", "لا يظهر للعملاء صنف قبل كتابة سعره")} onPress={() => { askForUnpriced(); go("prices"); }} />
         </li>
       )}
       {bare > 0 && (

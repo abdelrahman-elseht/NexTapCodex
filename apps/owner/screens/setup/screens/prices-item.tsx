@@ -4,7 +4,7 @@
 import { useState } from "react";
 import { Eye, FolderClosed, Images, Pencil, Plus, Tag } from "lucide-react";
 import { Button } from "@/apps/shared/components/ui/button";
-import type { CatalogDraft, CatalogProduct } from "@/apps/owner/screens/catalog/catalog-model";
+import { noGuestPrice, type CatalogDraft, type CatalogProduct } from "@/apps/owner/screens/catalog/catalog-model";
 import { GroupBox } from "@/apps/owner/screens/catalog/group-box";
 import { morePhotos, morePhotosCount } from "@/apps/owner/screens/catalog/more-photos";
 import { orderLimit } from "@/apps/owner/screens/catalog/option-model";
@@ -68,6 +68,7 @@ export function ItemView({ menu, product, language, currency, typed, problem, on
               : <><span className="text-xl font-semibold">{priceWords(product.priceMinor)}</span> <span className="text-sm font-medium">{currency}</span></>}
           </p>
         </div>
+        {product.priceMinor === null && <p data-unseen className="text-sm font-medium">{t("Guests don’t see it until it has a price.", "لا يراه العملاء قبل كتابة سعره.")}</p>}
         {product.priceMinor === 0 && product.visible && <p data-zero className="text-sm font-medium">{zeroWords(locale, currencyLabel(pageCurrency(model), locale))}</p>}
         <div className="flex items-start justify-between gap-3">
           <p dir="auto" className="min-w-0 text-sm break-words text-muted-foreground">{description || t("No description", "بلا وصف")}</p>
@@ -87,7 +88,7 @@ export function ItemView({ menu, product, language, currency, typed, problem, on
         <SetupRow icon={Images} testId="photos" title={t("More photos", "صور أكثر")} sub={extras.length ? morePhotosCount(locale, extras.length) : t("None yet", "لا يوجد بعد")}
           end={<Plus aria-hidden="true" className="size-[18px] shrink-0 text-muted-foreground" />} onPress={() => setOpen("photos")} />
         <SetupRow icon={FolderClosed} testId="place" title={t("Section, visibility, code", "القسم والظهور والرمز")}
-          sub={`${sections || t("No section", "بلا قسم")} · ${product.visible ? t("shown to guests", "يراه العملاء") : t("hidden from guests", "مخفي عن العملاء")}`} onPress={() => setOpen("place")} />
+          sub={`${sections || t("No section", "بلا قسم")} · ${!product.visible ? t("hidden from guests", "مخفي عن العملاء") : noGuestPrice(product) ? t("not shown without a price", "لا يظهر بلا سعر") : t("shown to guests", "يراه العملاء")}`} onPress={() => setOpen("place")} />
         <SetupRow icon={Eye} testId="guests" title={t("As guests see it", "كما يراه العميل")} onPress={onGuest} />
       </div>
 

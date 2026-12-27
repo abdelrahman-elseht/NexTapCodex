@@ -36,6 +36,28 @@ describe("new setup, your café", () => {
     expect(both.model.businessName).toBe("دار البن");
   });
 
+  it("takes the name off the page when both name boxes are emptied", () => {
+    // a page made with only a Latin name, which the Arabic page holds in its own slot
+    const made = typeName(page("ar", "Dar El Bon"), emptyStatuses(), "nameEn", "");
+    expect(made.model.businessName).toBe("");
+    expect(nameValue(made.model, made.fields, "nameEn")).toBe("");
+    // the same after a name typed in one language only lent itself to the page
+    for (const [language, key, value] of [["ar", "nameEn", "Dar El Bon"], ["en", "nameAr", "دار البن"]] as const) {
+      const typed = typeName(page(language), emptyStatuses(), key, value);
+      const erased = typeName(typed.model, typed.fields, key, "");
+      expect(erased.model.businessName).toBe("");
+      expect(erased.model.language).toBe(typed.model.language);
+    }
+  });
+
+  it("keeps the other language's name when one box is emptied", () => {
+    const english = typeName(page("ar"), emptyStatuses(), "nameEn", "Dar El Bon");
+    const both = typeName(english.model, english.fields, "nameAr", "دار البن");
+    const left = typeName(both.model, both.fields, "nameAr", "");
+    expect(left.model.businessName).toBe("Dar El Bon");
+    expect(nameValue(left.model, left.fields, "nameEn")).toBe("Dar El Bon");
+  });
+
   it("keeps an unsure value unsure while it is typed in, and empties it when erased", () => {
     const unsure = { ...emptyStatuses(), area: "unsure" as const };
     expect(typeName(page("en"), unsure, "area", "Maadi").fields.area).toBe("unsure");

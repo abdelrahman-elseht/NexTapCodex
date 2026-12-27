@@ -64,10 +64,10 @@ export function itemsOf(menu: CatalogDraft, sectionId: string): CatalogProduct[]
   return menu.products.filter((product) => (sectionId ? product.categoryIds?.includes(sectionId) : !product.categoryIds?.some((id) => known.has(id))));
 }
 
-/** The section's items with those that were hard to read first; the rest keep their order. */
-/** The items guests see with no price. */
+/** The items with no price, which guests do not see until they have one. */
 export const unpricedOf = (menu: CatalogDraft): CatalogProduct[] => menu.products.filter((product) => product.visible && sectionOf(product) && product.priceMinor === null);
 
+/** The section's items with those that were hard to read first; the rest keep their order. */
 export function doubtfulFirst(items: readonly CatalogProduct[], doubted: ReadonlySet<string>): CatalogProduct[] {
   return [...items.filter((product) => doubted.has(product.id)), ...items.filter((product) => !doubted.has(product.id))];
 }

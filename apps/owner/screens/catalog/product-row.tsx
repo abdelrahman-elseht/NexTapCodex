@@ -11,7 +11,7 @@ import { imageUrl } from "../live-editor/editors/photo-picker";
 import { arMinutes } from "@/workers/phase1-foundation/src/domain/arabic-minutes";
 import { hasPrepRoom, prepMinutesOf, prepWordsOf } from "@/workers/phase1-foundation/src/domain/prep-time";
 import { priceBoxProblem, prepBoxProblem, priceText, prepText, typedPrep, typedPrice, type Boxes } from "./boxes";
-import type { CatalogProduct, Locale } from "./catalog-model";
+import { noGuestPrice, type CatalogProduct, type Locale } from "./catalog-model";
 import type { OfferCell } from "./offer-view";
 
 const text = (locale: Locale, en: string, ar: string) => locale === "en" ? en : ar;
@@ -62,6 +62,7 @@ export function ProductRow({ businessId, pageId, locale, product, boxes, currenc
   const faults = [
     needsTitle && text(locale, "Needs a title", "يحتاج إلى عنوان"),
     !product.categoryIds?.length && text(locale, "Not shown: no category", "لا يظهر: بلا فئة"),
+    noGuestPrice(product) && text(locale, "Not shown: no price", "لا يظهر: بلا سعر"),
   ].filter(Boolean).join(" · ");
 
   return <div role="group" aria-label={title} className="grid gap-2 border-b py-3" data-testid={`row-${product.productCode}`} data-help="catalog.product" data-help-item={product.id}>

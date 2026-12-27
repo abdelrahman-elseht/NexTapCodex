@@ -16,7 +16,7 @@ import { SoldOutSwitch, isSoldOutNow } from "../live-editor/editors/sold-out-swi
 import { PhotoPicker } from "../live-editor/editors/photo-picker";
 import { PrepTimeField } from "../live-editor/editors/prep-time-field";
 import type { OfferSchedule } from "../live-editor/editors/offers-api";
-import type { CatalogCategory, CatalogProduct, CustomField, Locale, OptionGroup, PhotoTypes } from "./catalog-model";
+import { noGuestPrice, type CatalogCategory, type CatalogProduct, type CustomField, type Locale, type OptionGroup, type PhotoTypes } from "./catalog-model";
 import { prepBoxProblem, priceBoxProblem, priceText, typedPrep, typedPrice, type Boxes } from "./boxes";
 import { GroupBox } from "./group-box";
 import { orderLimit } from "./option-model";
@@ -122,6 +122,7 @@ export function ProductPage(props: ProductPageProps) {
       {wasHidden && !product.visible && <span className="sr-only" data-help="catalog.product.was-hidden" />}
       {nowhere && <span className="sr-only" data-help="catalog.product.category.nowhere" />}
       {props.place.count <= 1 && <span className="sr-only" data-help="catalog.product.place.alone" />}
+      {noGuestPrice(product) && <p className="text-sm text-muted-foreground">{text(locale, "Customers don’t see it until it has a price.", "لا يراه العملاء حتى تكتب سعره.")}</p>}
       {titleError && <p role="alert" className="text-sm text-destructive">{titleError}</p>}
       {priceError && <p role="alert" className="text-sm text-destructive">{priceError}</p>}
       {!chosen.length && <p className="text-sm text-muted-foreground">{text(locale, "Customers don’t see it: it is in no category.", "لا يراه العملاء: ليس في أي فئة.")}

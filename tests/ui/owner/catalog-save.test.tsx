@@ -526,6 +526,7 @@ describe("the top of a product's page", () => {
 
   it.each<[string, Partial<CatalogProduct>, string]>([
     ["no category", { categoryIds: [] }, "Not shown: no category"],
+    ["no price", { categoryIds: [], priceMinor: null, priceVisible: false }, "Not shown: no price"],
     ["a missing title", { title: { en: "", ar: "" } }, "Needs a title"],
   ])("still marks %s on the list", async (_name, patch, sign) => {
     await open([product("tea", { ...listed, ...patch }), product("cake")]);
@@ -570,6 +571,7 @@ describe("the delete question", () => {
     ["no menu was ever published", {}, { published: 0 }, GONE],
     ["it was hidden in the published menu", { visible: false }, {}, GONE],
     ["it had no category in the published menu", { categoryIds: [] }, {}, GONE],
+    ["it had no price in the published menu", { priceMinor: null, priceVisible: false }, {}, GONE],
     // Hidden in the draft only: the published menu may still show it.
     ["it is hidden but the menu has unpublished changes", { visible: false }, { published: 9 }, STILL_SEEN],
   ])("when %s, says only what is true", async (_name, patch, state, body) => {

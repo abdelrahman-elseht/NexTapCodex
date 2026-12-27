@@ -203,7 +203,7 @@ export function PasteSheet({ ctx, language, menu, onChange, onClose }: Base) {
           {leftOut.length > 0 && (
             <div className="grid max-h-40 gap-1 overflow-y-auto rounded-xl bg-muted p-3" data-left-out>
               <p role="status" className="text-sm">{leftOut.every((name) => asItems.has(name))
-                ? t("Added as items with no price:", "ستُضاف أصنافًا بلا سعر:")
+                ? t("Added with no price. Guests don’t see them until they have one:", "ستُضاف بلا سعر، ولا يظهر للعملاء صنف منها قبل كتابة سعره:")
                 : t("Not added: a line with no price is a section's name, and nothing is under these.", "لم تُضف: السطر الذي بلا سعر هو اسم قسم، ولا يوجد تحت هذه أصناف.")}</p>
               {leftOut.map((name) => (
                 <button key={name} type="button" role="checkbox" aria-checked={asItems.has(name)} data-left-line={name} onClick={() => toggle(name)}

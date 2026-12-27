@@ -96,8 +96,8 @@ function ListView({ menuState, typed, currency, kept, onOpen }: { menuState: Men
   const nameDoubts = items.filter((item) => doubts[item.id]?.includes("name")).length;
   // only what a guest can meet: shown, and in a section
   const unpriced = menu ? unpricedOf(menu).map((product) => ({ tab: tabs.find((tab) => tab.id && itemsOf(menu, tab.id).some((item) => item.id === product.id))?.id ?? section, id: product.id })) : [];
-  const noPrice = unpriced.length === 1 ? t("1 item has no price. Guests see it without one.", "صنف واحد بلا سعر. يراه العميل بدون سعر.")
-    : t(`${unpriced.length} items have no price. Guests see them without one.`, `${arCount(unpriced.length, ["صنف واحد", "صنفان", "أصناف", "صنفًا"])} بلا سعر. يراها العميل بدون سعر.`);
+  const noPrice = unpriced.length === 1 ? t("1 item has no price. Guests don’t see it until it has one.", "صنف واحد بلا سعر. لا يراه العملاء قبل كتابة سعره.")
+    : t(`${unpriced.length} items have no price. Guests don’t see them until they have one.`, `${arCount(unpriced.length, ["صنف واحد", "صنفان", "أصناف", "صنفًا"])} بلا سعر. لا يظهر للعملاء صنف قبل كتابة سعره.`);
   const pages = uploads.menu.flatMap((photo) => (photo.file && photo.url ? [photo.url] : []));
   const empty = ready && !menu!.products.length;
 
