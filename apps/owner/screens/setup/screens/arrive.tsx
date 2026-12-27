@@ -28,7 +28,7 @@ const readTyped = (key: string): string | null => { try { return localStorage.ge
 const LABEL = "pt-1 text-sm font-semibold text-muted-foreground";
 
 export default function Screen() {
-  const { locale, businessId, pageId, ctx, plan, model, draft, update, fields, setFields, confirm } = useSetup();
+  const { locale, businessId, pageId, ctx, plan, model, draft, update, fields, setFields, confirm, save, skip } = useSetup();
   const t = arriveCopy(locale);
   const ways = waysOf(model, draft.draft?.businessTypePresetId);
   const remote = ways.delivery || ways.pickup;
@@ -88,7 +88,8 @@ export default function Screen() {
   const here = !thisPhone ? (phones.phones?.lost ? t.lost : null) : broken ? t.willNotRing : thisPhone.quiet ? t.hereQuiet : t.here;
   const branches = phones.failed === "pager_branch_pages";
 
-  useStepFrame({ onPrimary: () => { writeNumber(); }, keep: () => { writeNumber(); } });
+  // "Do it later" sends the number to the server at once, as "Finish later" does: within a part the page waits to be saved.
+  useStepFrame({ onPrimary: () => { writeNumber(); }, keep: () => { writeNumber(); }, onSkip: () => { void save(); skip(); } });
 
   const unit = currencyLabel(pageCurrency(model), locale);
   const charges = model.orderCharges as OrderCharges | undefined;

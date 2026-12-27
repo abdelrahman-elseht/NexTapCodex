@@ -71,7 +71,7 @@ export default function Screen() {
 
       {values && (
         <>
-          <Question t={t} name="extra" title={t.extra} note={t.extraNote} chips={EXTRA_CHIPS} chipText={String} settings={settings} />
+          <Question t={t} name="extra" title={t.extra} note={t.extraNote(values.extra!)} chips={EXTRA_CHIPS} chipText={String} settings={settings} />
           <Question t={t} name="untimed" title={t.untimed} chips={untimedChips(settings.saved!.untimed)} chipText={t.short} off={{ value: 0, label: t.noCountdown }} settings={settings} />
           {values.red !== undefined && <Question t={t} name="red" title={t.red} chips={RED_CHIPS} chipText={t.short} settings={settings} />}
           {values.table !== undefined && values.gap !== undefined && (

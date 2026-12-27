@@ -4,6 +4,7 @@
 // publish queue) and the bot's choice of what to change.
 import type { D1Database } from "@cloudflare/workers-types";
 import { getCatalog, getEffectiveCatalogPageId, saveCatalog, type Catalog, type CatalogProduct, type CatalogProductInput } from "./catalog";
+import { MAX_PRICE_MINOR } from "./catalog-limits";
 import { DomainError } from "./errors";
 
 export type ItemText = { en?: string | undefined; ar?: string | undefined };
@@ -33,7 +34,6 @@ export interface ItemEditResult {
   auditId: string;
 }
 
-const MAX_PRICE_MINOR = 100_000_000;
 
 function fieldsOf(product: CatalogProductInput): ItemFields {
   return { priceMinor: product.priceMinor, visible: product.visible, title: { ...product.title },

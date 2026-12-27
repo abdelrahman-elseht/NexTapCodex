@@ -10,10 +10,12 @@ import { ProductThumb } from "./product-row";
 const text = (locale: Locale, en: string, ar: string) => locale === "en" ? en : ar;
 
 /** One group as the customer meets it: its name, Required or Optional, how many, and the choices. */
-export function GroupBox({ businessId, pageId, locale, currency, group, products, onEdit, bundle }: {
+export function GroupBox({ businessId, pageId, locale, currency, group, products, onEdit, bundle, plain }: {
   businessId: string; pageId: string; locale: Locale; currency: string; group: CatalogOption; products: CatalogProduct[]; onEdit: () => void;
   /** An offer's group: a choice that costs nothing more says so. */
   bundle?: boolean;
+  /** An extra price written short ("+20"), as the new setup's drawing has it. */
+  plain?: boolean;
 }) {
   const rule = groupRule(group, locale);
   const name = group.title[locale] || group.title.en || group.title.ar || "";
@@ -36,7 +38,7 @@ export function GroupBox({ businessId, pageId, locale, currency, group, products
           {shown.item?.imageAssetId && <ProductThumb businessId={businessId} pageId={pageId} locale={locale} product={shown.item} className="size-10" />}
           <span className="grid min-w-0 text-sm"><span dir="auto" className="break-words">{shown.name}</span>
             {shown.soldOut ? <span className="text-xs text-destructive">{text(locale, "Sold out", "نفد")}</span>
-              : shown.price ? <span className="text-xs text-muted-foreground tabular-nums">+{money(shown.price)} {currency}</span>
+              : shown.price ? <span className="text-xs text-muted-foreground tabular-nums">+{plain ? money(shown.price).replace(/\.00$/, "") : `${money(shown.price)} ${currency}`}</span>
               : bundle && isPricedChoice(choice) && choice.priceMinorDelta === 0 ? <span className="text-xs text-muted-foreground">{text(locale, "Included", "ضمن السعر")}</span> : null}</span>
         </li>;
       })}
