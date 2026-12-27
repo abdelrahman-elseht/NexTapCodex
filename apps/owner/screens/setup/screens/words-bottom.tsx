@@ -16,6 +16,7 @@ import { rebasedProfile } from "@/workers/phase1-foundation/src/domain/profile-t
 import { contactEntries, isPaymentKind, MAX_CONTACT_NOTE, MAX_FOOTER_TEXT, withContactEntries } from "@/workers/phase1-foundation/src/domain/profile-contacts";
 import type { Locale } from "../../onboarding/types";
 import { useSetup } from "../step";
+import { footerLineIn, withFooterLine } from "./bottom-line";
 import { SetupSheet } from "./setup-sheet";
 import { wordsCopy } from "./words-data";
 import { LineBoxes } from "./words-line";
@@ -23,22 +24,6 @@ import { WordsRow } from "./words-row";
 
 type Write = (change: (page: ProfileModel) => ProfileModel) => void;
 type Sheet = "word" | "line" | "links" | "logo" | "contact";
-
-/** The owner's line in one language: the page's own language on the page itself, the other beside it. */
-export const footerLineIn = (page: ProfileModel, code: Locale) => (code === page.language ? page.footerText ?? "" : String((page.i18n as Record<string, { footerText?: string }> | undefined)?.[code]?.footerText ?? ""));
-export function withFooterLine(page: ProfileModel, code: Locale, text: string): ProfileModel {
-  const words = text.trim();
-  if (code === page.language) {
-    const next = { ...page };
-    if (words) next.footerText = words; else delete next.footerText;
-    return next;
-  }
-  const i18n = { ...(page.i18n as Record<string, Record<string, unknown>> | undefined) };
-  const own = { ...i18n[code] };
-  if (words) own.footerText = words; else delete own.footerText;
-  if (Object.keys(own).length) i18n[code] = own; else delete i18n[code];
-  return { ...page, i18n };
-}
 
 export const noteIn = (page: ProfileModel, code: Locale) => (code === page.language ? page.savedContact?.note ?? "" : page.savedContact?.i18n?.[code]?.note ?? "");
 export function withSaved(page: ProfileModel, change: { hours?: boolean; description?: boolean; note?: { code: Locale; text: string } }): ProfileModel {

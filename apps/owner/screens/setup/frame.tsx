@@ -18,7 +18,7 @@ import type { SetupState } from "./use-setup";
 
 /** What of a screen's frame changes how the frame looks: the presses themselves are read when they happen. */
 const looks = (frame: StepFrame | null) => frame
-  ? JSON.stringify([frame.primary, frame.disabled, frame.busy, frame.hint, frame.secondary?.label, frame.skip, frame.title, Boolean(frame.onBack), frame.bare, frame.noBack])
+  ? JSON.stringify([frame.primary, frame.disabled, frame.busy, frame.hint, frame.quietHint, frame.secondary?.label, frame.skip, frame.title, Boolean(frame.onBack), frame.bare, frame.noBack])
   : "";
 
 export function SetupFrame({ setup, onLocale, onLeave }: { setup: SetupState; onLocale: (value: Locale) => void; onLeave: () => void }) {
@@ -104,7 +104,7 @@ export function SetupFrame({ setup, onLocale, onLeave }: { setup: SetupState; on
             </main>
             {frame && (
               <footer data-footer-bar className="sticky bottom-0 grid gap-1.5 border-t bg-background px-4 pb-4 pt-2.5">
-                {frame.hint && <p role="status" className="text-center text-sm text-red-800">{frame.hint}</p>}
+                {frame.hint && <p role="status" className={cn("text-center text-sm", frame.quietHint ? "text-muted-foreground" : "text-red-800")}>{frame.hint}</p>}
                 <Button type="button" size="touch" data-footer="primary" className="h-[52px] rounded-xl text-base font-semibold transition-transform active:scale-[0.99]"
                   disabled={frame.disabled || frame.busy || working} aria-busy={frame.busy || working} onClick={() => void primary()}>
                   {(frame.busy || working) && <Loader2 aria-hidden="true" className="motion-safe:animate-spin" />}

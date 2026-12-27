@@ -1,9 +1,10 @@
 import { describe, expect, it } from "vitest";
 import type { ProfileModel } from "@/apps/owner/screens/live-editor/profile-model";
-import { aboutOneSided, applyVoice } from "@/apps/owner/screens/setup/screens/voice-apply";
+import { aboutOneSided, applyVoice, canPutBack, lineOneSided, putBack, voiceInBoth } from "@/apps/owner/screens/setup/screens/voice-apply";
 import { sampleOf, VOICE_WORDS, VOICES } from "@/apps/owner/screens/setup/screens/voice-lines";
 import { cardText, isFull, listedVoices, NO_CHOICE, tickedOf, toggled, type VoiceChoice } from "@/apps/owner/screens/setup/screens/voice-pick";
-import { footerLineIn, noteIn, withFooterLine, withSaved } from "@/apps/owner/screens/setup/screens/words-bottom";
+import { footerLineIn, withFooterLine } from "@/apps/owner/screens/setup/screens/bottom-line";
+import { noteIn, withSaved } from "@/apps/owner/screens/setup/screens/words-bottom";
 import { buttonRows, cartRows, titleIds } from "@/apps/owner/screens/setup/screens/words-data";
 import type { BrandSuggestion } from "@/apps/owner/screens/onboarding/types";
 import type { SetupPlan } from "@/apps/owner/screens/setup/flow";
@@ -56,7 +57,7 @@ describe("new setup: voice", () => {
     const first = apply(page(), ["friendly"]);
     const typed = { ...first.model, footerText: "Since 1998", about: { ...first.model.about, body: "My own story." } } as ProfileModel;
     const second = apply(typed, ["premium"], choice({ applied: first.applied }));
-    expect(second.model.footerText).toBe("Since 1998");
+    expect([second.model.footerText, footerLineIn(second.model, "ar")]).toEqual(["Since 1998", ""]);
     expect(second.model.about.body).toBe("My own story.");
     expect(second.model.about.i18n?.ar).toBeUndefined();
   });
@@ -81,13 +82,34 @@ describe("new setup: voice", () => {
     const rewritten = { ...first.model, about: { ...first.model.about, body: "My own story." } } as ProfileModel;
     expect(apply(rewritten, ["premium"], choice({ applied: first.applied })).model.about.i18n?.ar).toBeUndefined();
     // one press: the voice's words in both
-    const both = apply(held, ["friendly"], choice({ both: true }));
-    expect(both.model.about.body).toBe(cardText("friendly", "en", choice(), context(held)));
-    expect(both.model.about.i18n.ar.body).toBe(cardText("friendly", "ar", choice(), context(held)));
+    const both = voiceInBoth("about", held, ["friendly"], choice(), context(held));
+    const written = both.model as Written;
+    expect([written.about.body, written.about.i18n.ar.body]).toEqual([cardText("friendly", "en", choice(), context(held)), cardText("friendly", "ar", choice(), context(held))]);
+    // Undo brings the owner's own back, and is not offered over words typed since
+    const pressed = choice({ applied: both.applied, before: both.before });
+    expect(canPutBack("about", both.model, pressed, context(both.model))).toBe(true);
+    expect(putBack("about", both.model, pressed).about).toEqual(held.about);
+    const typed = { ...both.model, about: { ...both.model.about, body: "Typed since." } } as ProfileModel;
+    expect(canPutBack("about", typed, pressed, context(typed))).toBe(false);
     // the choice never touches an About the owner has in both languages
     const two = page({ about: { body: "Mine.", i18n: { ar: { body: "بتاعتي." } } } });
     expect(aboutOneSided(two, ["friendly"], choice(), context(two))).toBeNull();
-    expect(apply(two, ["friendly"], choice({ both: true })).model.about.body).toBe("Mine.");
+    expect(voiceInBoth("about", two, ["friendly"], choice(), context(two)).model.about.body).toBe("Mine.");
+  });
+
+  it("treats a bottom line the owner has in one language the same way", () => {
+    const held = page({ footerText: "Since 1998" });
+    expect(lineOneSided(held, ["friendly"], choice(), context(held))).toBe("en");
+    const kept = apply(held, ["friendly"]).model;
+    expect([kept.footerText, footerLineIn(kept, "ar")]).toEqual(["Since 1998", ""]);
+    const pressed = voiceInBoth("line", held, ["friendly"], choice(), context(held));
+    expect([pressed.model.footerText, footerLineIn(pressed.model, "ar")]).toEqual([VOICE_WORDS.friendly.en.footer("Maadi"), VOICE_WORDS.friendly.ar.footer("Maadi")]);
+    const back = putBack("line", pressed.model, choice({ before: pressed.before }));
+    expect([back.footerText, footerLineIn(back, "ar")]).toEqual(["Since 1998", ""]);
+    // a line in both languages is the owner's to keep
+    const two = withFooterLine(held, "ar", "من ١٩٩٨");
+    expect(lineOneSided(two, ["friendly"], choice(), context(two))).toBeNull();
+    expect(voiceInBoth("line", two, ["friendly"], choice(), context(two)).model.footerText).toBe("Since 1998");
   });
 });
 

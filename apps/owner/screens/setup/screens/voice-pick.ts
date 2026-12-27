@@ -22,11 +22,11 @@ export type VoiceChoice = {
   /** Every text the main button has written, so a later pick replaces only those and never the owner's own. */
   applied: string[];
   writing: Writing | null;
-  /** The owner's About is in one language only and they chose the voice's words for both, at the next write. */
-  both: boolean;
+  /** What the page held before "use the voice's words for both", for Undo: the About, and the line at the bottom. */
+  before: { about?: ProfileModel["about"]; line?: Texts };
 };
 
-export const NO_CHOICE: VoiceChoice = { ticked: null, added: [], edits: {}, own: {}, applied: [], writing: null, both: false };
+export const NO_CHOICE: VoiceChoice = { ticked: null, added: [], edits: {}, own: {}, applied: [], writing: null, before: {} };
 export const MAX_TICKED = 2;
 export const OWN_MAX = 400;
 
