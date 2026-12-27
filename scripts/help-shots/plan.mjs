@@ -40,11 +40,12 @@ export function plan(found, only) {
   const { docs, lessons, names, screens, preview } = found;
   const jobs = [];
   if (!only || only === "screens") {
-    for (const [screen, { route, from }] of Object.entries(screens)) {
+    for (const [screen, { route, open, from }] of Object.entries(screens)) {
       const name = names.screenShotName(screen);
       jobs.push({ names: [name], run: async (shoot, page) => {
         const where = `Help home, ${screen}`;
         await goTo(page, route);
+        if (open) { await (await reveal(page, open, where)).click(); await settle(page); }
         // Without a marker: from the screen's title.
         const title = page.locator("main h1").filter({ visible: true }).first();
         const element = from ? await findMarked(page, from, where) : title;
