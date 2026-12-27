@@ -14,6 +14,8 @@ export type SavedReading = {
   found: TextFieldKey[];
   logoColours: string[];
   photos: ResumePhotos;
+  /** Photos picked and not saved (not read yet, or uploading): a reload lets the files go, so it says so. */
+  lost?: Partial<Record<"logo" | "cover" | "social" | "menu", number>>;
 };
 
 export const nothingSaved = (): SavedReading => ({ suggestion: null, menu: null, menuPhotoNames: [], hoursHint: "", found: [], logoColours: [], photos: {} });
@@ -31,16 +33,4 @@ export function readSaved(store: Store | null, businessId: string, pageId: strin
 export function writeSaved(store: Store | null, businessId: string, pageId: string, saved: SavedReading): void {
   if (clearedAs() === "all") return;
   try { store?.setItem(keyOf(businessId, pageId), JSON.stringify(saved)); } catch { /* full or blocked: the reading stays for this visit */ }
-}
-
-/** Two menu readings as one: `later` is pages added after `earlier` was read, when its photos are no longer held. */
-export function mergeMenu(earlier: MenuReading, later: MenuReading): MenuReading {
-  const rowsOfCsv = later.csv.split("\n").slice(1).join("\n");
-  return {
-    ...later,
-    rows: [...earlier.rows, ...later.rows],
-    addOns: [...(earlier.addOns ?? []), ...(later.addOns ?? [])],
-    images: [...earlier.images, ...later.images],
-    csv: rowsOfCsv ? `${earlier.csv.replace(/\n+$/, "")}\n${rowsOfCsv}` : earlier.csv,
-  };
 }

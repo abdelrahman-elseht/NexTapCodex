@@ -95,6 +95,32 @@ describe("owner onboarding wizard", () => {
     expect((await put({ setup: { ...setup, at: "nowhere" } })).status).toBe(400);
   });
 
+  it("keeps that position when today's setup saves its own view state", async () => {
+    const setup = { at: "hours", passed: ["page"], later: ["look"] };
+    const put = (body: unknown) => app.request(progress, { method: "PUT", headers: owner, body: JSON.stringify(body) }, env);
+    await put({ merge: true, resume: { setup } });
+    for (const body of [{ merge: true, resume: { screen: "hours" } }, { step: "page", resume: { screen: "style" } }]) {
+      const saved = await (await put(body)).json() as { resume: unknown };
+      expect(saved.resume).toEqual({ screen: body.resume.screen, setup });
+    }
+  });
+
+  it("refuses a save that started from older progress than the stored one, and writes nothing of it", async () => {
+    const put = (body: object) => app.request(progress, { method: "PUT", headers: owner, body: JSON.stringify({ merge: true, ...body }) }, env);
+    const first = await put({ fields: { phone: "ok" }, seen: null });
+    expect(first.status).toBe(200);
+    const { updatedAt } = await first.json() as { updatedAt: string };
+    await env.DB.prepare("UPDATE owner_onboarding_progress SET fields_json=?,updated_at=? WHERE page_id='np'").bind('{"phone":"unsure"}', "2030-01-01T00:00:00.000Z").run();
+    for (const seen of [updatedAt, null]) {
+      const stale = await put({ fields: { phone: "ok" }, seen });
+      expect(stale.status).toBe(409);
+      expect(await stale.json()).toMatchObject({ error: "revision_conflict" });
+    }
+    const current = await (await app.request(progress, { headers: owner }, env)).json() as { fields: unknown; updatedAt: string };
+    expect(current.fields).toEqual({ phone: "unsure" });
+    expect((await put({ fields: { phone: "ok" }, seen: current.updatedAt })).status).toBe(200);
+  });
+
   it("sets the name trimmed and shows it in discovery, null before", async () => {
       expect((await (await get("/owner/discovery", signedIn)).json() as { displayName: unknown }).displayName).toBeNull();
       const saved = await put("/owner/profile-name", { displayName: "  سارة   أحمد " }, signedIn);
@@ -123,10 +149,10 @@ describe("owner onboarding wizard", () => {
 
   describe("progress", () => {
     it("starts at welcome and resumes at the same step with the same field statuses and skipped steps", async () => {
-      expect(await state()).toEqual({ step: "welcome", fields: {}, skipped: [], aiAvailable: true, completedAt: null, published: false, templateChosen: false, resume: {} });
+      expect(await state()).toEqual({ step: "welcome", fields: {}, skipped: [], aiAvailable: true, completedAt: null, published: false, templateChosen: false, resume: {}, updatedAt: null });
       const saved = await put(progress, { step: "page", fields: { nameEn: "ok", phone: "unsure", area: "empty" }, skipped: ["menu"] });
       expect(saved.status).toBe(200);
-      const expected = { step: "page", fields: { nameEn: "ok", phone: "unsure", area: "empty" }, skipped: ["menu"], aiAvailable: true, completedAt: null, published: false, templateChosen: false, resume: {} };
+      const expected = { step: "page", fields: { nameEn: "ok", phone: "unsure", area: "empty" }, skipped: ["menu"], aiAvailable: true, completedAt: null, published: false, templateChosen: false, resume: {}, updatedAt: expect.any(String) };
       expect(await saved.json()).toEqual(expected);
       expect(await state()).toEqual(expected);
       // the stored row holds statuses only, one row per page

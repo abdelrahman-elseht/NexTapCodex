@@ -54,7 +54,7 @@ export function WifiScreen(props: WifiScreenProps) {
     );
   }
   const picture = (shown: WifiWindow) => <Picture ctx={ctx} model={model} shown={shown} />;
-  if (asking) {
+  if (asking && wifi.network.entitled) {
     return <WifiAsk locale={locale} language={model.language} form={wifi.form} state={wifi.state} save={wifi.saveForm} settled={wifi.settled} clashed={wifi.clashed} reset={wifi.reset} picture={picture} onBack={props.onBackFromAsk}
       onAnswers={() => void navigate(pathFor(ctx.businessId, ctx.pageId, "leads"))} />;
   }
@@ -145,7 +145,7 @@ function Network({ ctx, onBack, onAsk, wifi, picture }: WifiScreenProps & { wifi
           if (ok) onBack?.();
           return ok;
         }}
-        foot={(
+        foot={locked ? undefined : (
           <div className="grid gap-2 py-2" data-help="wifi.ask">
             <div data-help="wifi.form-switch">
               <SwitchRow checked={form.enabled} onCheckedChange={(enabled) => void wifi.saveForm({ ...form, enabled })}

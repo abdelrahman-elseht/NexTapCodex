@@ -155,6 +155,20 @@ describe("auto-save", () => {
     expect(puts().at(-1)).toMatchObject({ body: { merge: true, step: "services" } }); // (this stub still answers 409, which reloads again)
   });
 
+  it("says which stored progress a save started from, when asked to, and moves on with each answer", async () => {
+    let stored = 0;
+    stubFetch(() => json({ updatedAt: `t${(stored += 1)}` }));
+    const seen = { updatedAt: null as string | null };
+    const progressSaver = createProgressSaver({ businessId: "b1", pageId: "p1", onReload: () => undefined, seen });
+    progressSaver.baseline(snapshot());
+    progressSaver.change(withFields({ nameEn: "ok" }));
+    await progressSaver.flush();
+    progressSaver.change(withFields({ nameEn: "ok", phone: "ok" }));
+    await progressSaver.flush();
+    expect(puts().map((call) => (call.body as { seen?: string | null }).seen)).toEqual([null, "t1"]);
+    expect(seen.updatedAt).toBe("t2");
+  });
+
   it("keeps a failed save unsaved so the next change or flush sends it again, and sends one save at a time", async () => {
     let refuse = true;
     const order: string[] = [];

@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { MemoryRouter } from "react-router-dom";
 import { describe, expect, it } from "vitest";
 import { setupCopy } from "@/apps/owner/screens/setup/copy";
-import { advance, headerCount, nextPart, openAt, partsFor, screensFor, skip, START, type SetupPlan } from "@/apps/owner/screens/setup/flow";
+import { advance, headerCount, nextPart, openAt, partsFor, rebased, screensFor, skip, START, type SetupPlan } from "@/apps/owner/screens/setup/flow";
 import { SetupCardBody } from "@/apps/owner/screens/setup/home-card";
 import { screens } from "@/apps/owner/screens/setup/screens";
 import { planOf, setupSnapshot } from "@/apps/owner/screens/setup/use-setup";
@@ -40,6 +40,10 @@ describe("new setup: walking the screens", () => {
     expect(advance({ ...skipped, at: "hours" }, top)).toEqual({ at: "reach", passed: [], later: [] });
     expect(advance({ at: "page-ready", passed: [], later: [] }, top)).toEqual({ at: "sections", passed: ["page"], later: [] });
     expect(advance({ at: "page-ready", passed: [], later: [] }, tier1)).toEqual({ at: "page-ready", passed: ["page"], later: [] });
+  });
+
+  it("goes to the newer screen when another page saved first, and keeps what either passed", () => {
+    expect(rebased({ at: "sections", passed: ["page"], later: ["cafe"] }, { at: "hours", passed: [], later: ["look"] })).toEqual({ at: "hours", passed: ["page"], later: ["look"] });
   });
 
   it("opens where the owner stopped, also after the plan changed", () => {

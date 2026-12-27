@@ -65,6 +65,9 @@ export function skip(position: SetupPosition, plan: SetupPlan): SetupPosition {
 export const markPassed = (position: SetupPosition, part: SetupPart): SetupPosition => ({ ...position, passed: unique([...position.passed, part]) });
 export const moveTo = (position: SetupPosition, screen: SetupScreen): SetupPosition => ({ ...position, at: screen });
 
+/** After a save was refused because another page saved first: the other's screen is the newer one, so this page goes there. A part passed on either stays passed. */
+export const rebased = (here: SetupPosition, saved: SetupPosition): SetupPosition => ({ at: saved.at, passed: unique([...saved.passed, ...here.passed]), later: saved.later });
+
 /** A part may be opened from the list once every part before it is passed, or when it was passed itself. */
 export function reachable(part: SetupPart, position: SetupPosition, plan: SetupPlan): boolean {
   const parts = partsFor(plan);

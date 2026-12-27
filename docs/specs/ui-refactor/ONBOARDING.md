@@ -36,13 +36,13 @@ Status is one of: not started, in progress, done (with its commit). "Done" means
 
 | Piece | What | Screens (`screens/setup/screens/`) | Wave | Status |
 |---|---|---|---|---|
-| 0 | The frame and the Home card | all, as empty screens | 0 | done (`3fcb2929`); walked locally by the builder, separate test not done |
-| A | Send your photos, and reading them | `send` | 1 | not started |
-| C | Opening hours and how people reach you | `hours`, `reach` | 1 | not started |
-| E | Services and questions | `services`, `questions` | 1 | not started |
-| G | Sections and flavours | `sections`, `flavours` | 1 | not started |
-| B | Your café and its look | `cafe`, `look` | 2 | not started |
-| D | Tone of voice, and checking the words | `voice`, `words` | 2 | not started |
+| 0 | The frame and the Home card | all, as empty screens | 0 | done (`3fcb2929`); tested separately, its three finds fixed by the builder, fixes not retested |
+| A | Send your photos, and reading them | `send` | 1 | done (`06c7a689`); walked locally by the builder, English and Arabic, at 390 and 320 px, with made-up reader answers; separately tested at `578f216e`, its four finds fixed (`b920666d`), the fixes not yet retested |
+| C | Opening hours and how people reach you | `hours`, `reach` | 1 | done (`58a84a70`); tested separately, fixes in `de294458`; a half-typed branch is kept since `dd4311e4`, short numbers and a half-typed Wi-Fi password fixed in `6085c5aa`, not retested |
+| E | Services and questions | `services`, `questions` | 1 | done (`2998cde7`); walked locally by the builder, English and Arabic at 390 px, the list at 320 px; separate test done, its three findings fixed (`8951ef70`), fixes not retested |
+| G | Sections and flavours | `sections`, `flavours` | 1 | done (`7e945603`); walked locally by the builder, English and Arabic, at 390 and 320 px, with nothing read and with a reading put in by hand; separate test done, its findings fixed, fixes not retested |
+| B | Your café and its look | `cafe`, `look` | 2 | done (`7ac7d927`); walked locally by the builder, English and Arabic, at 390 and 320 px, with made-up reader answers; separate test not done. A look has its own colours, so a pressed colour shows the looks closest to it |
+| D | Tone of voice, and checking the words | `voice`, `words` | 2 | done (`0a0e7ad7`); walked locally by the builder, English and Arabic, at 390 and 320 px, with nothing read and with a reading put in by hand; separate test not done |
 | H | Names and prices | `prices` | 2 | not started |
 | I | Choices and extras | `choices` | 2 | not started |
 | F | About and photos, and the end of part 1 | `place`, `page-ready` | 3 | not started |
@@ -66,6 +66,7 @@ Folder `apps/owner/screens/setup/` (see its `INDEX.md`). Until piece P it opens 
 - Only one mounted component may call `useStepFrame`. A screen that swaps between two views gives each view its own component; two callers loop until the page breaks.
 - `PagePreview` (`page-preview.tsx`) is the real page as guests see it.
 - `useReading()` (`reading.tsx`, piece A fills it) gives what was read from the photos: the menu reading, the photo names and the brand suggestion (colours, voices, services).
+- Nothing typed may be lost. A box that saves when it is left needs nothing: the frame leaves it before back, the step list, skip and a hidden or closed page. Typed text that only a button writes goes in `useStepFrame`'s `keep`, which the frame calls at the same moments (possibly twice).
 - A screen's own words live in its file or one beside it, in both languages. Tests: one file per piece, `tests/ui/owner/setup-<piece>.test.tsx`.
 
 What the frame already does:
@@ -74,6 +75,7 @@ What the frame already does:
 - Back, "Skip for now" (parts 1 and 2) and "Do it later" (part 3), or the screen's own words.
 - A plan shows only its screens: part 2 needs the menu, part 3 the cart too, `offers` needs offers and `stamps` needs loyalty. `arrive`, `ready-time` and `people` always show and say less on a smaller plan.
 - Saving: the draft as the live editor saves it, the position in the progress's `resume.setup` (no migration). It saves when a part ends, at a checkpoint and when the page is left, with a copy in the browser in between, as today's setup does.
+- An old open page never writes over newer work: each save says what it last read, and the Worker refuses it if anything saved since. The page then goes to the stored screen, takes the stored marks and the newest draft, and says setup was continued on another page. "Finish later" stays on it that once.
 - Checkpoints: the real page, "Publish now" or "Keep going", then the live screen with the link and QR code. Nothing marked unsure is ever published.
 - Home: "Finish setting up", with what comes next. The drawing also said "about 6 minutes"; it is left out because nothing measures it.
 
@@ -98,7 +100,7 @@ Paths are under `apps/owner/screens/` unless they start with another folder. The
 | M | `pager-devices.tsx`, `apps/owner/pager-devices.ts`, `live-editor/contact/` | The WhatsApp message preview; the three steps to connect the counter phone (no connect by QR); test ring; what a smaller plan shows instead |
 | N | `live-editor/checkout-offers/`, `onboarding/offers.ts`, `use-offers.ts`, `loyalty-parts/stamp-card.tsx`, `rule-pages.tsx` | Offer ideas as fixed patterns filled from the menu; "give both or only the bigger one" |
 | O | `loyalty-parts/staff.tsx`, `staff-pages.tsx`, `collaborators.tsx`, `team/`, `help/` | Cashiers and waiters by name and PIN, helpers by email (no invite by phone), who to trust with admin; the last checkpoint's list; lesson rows after publishing |
-| P | | `/setup` opens the new one, today's wizard and its tests go, Home's old card and checklist, Help lessons and their pictures, TASKS.md, and a check against `inventory/` that nothing today's setup did is lost. Turns `NEW_SETUP_LIVE` on. Also: while the page is unpublished, Home's own "Publish your page" button competes with the setup card |
+| P | | `/setup` opens the new one, today's wizard and its tests go, Home's old card and checklist, Help lessons and their pictures, TASKS.md, and a check against `inventory/` that nothing today's setup did is lost. Turns `NEW_SETUP_LIVE` on. Also: decide where an owner part way through today's setup goes (no saved `resume.setup`, so the new one would open at its first screen, and a published one would get no card). Also: while the page is unpublished, Home's own "Publish your page" button competes with the setup card |
 
 ## Open for the owner
 

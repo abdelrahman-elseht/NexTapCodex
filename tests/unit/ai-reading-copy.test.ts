@@ -1,6 +1,6 @@
 // Covers the AI reading copy's sizing (browser-media/ai-reading-copy.ts): the long side is cut to the shared limit, the
 // shape is kept and a small photo is never upscaled. Canvas encoding runs in the browser and is not tested here.
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { AI_IMAGE_MAX_BYTES, AI_IMAGE_MAX_SIDE, AI_IMAGE_TYPES, AI_MENU_READ_MAX_BYTES, AI_MENU_READ_MAX_PIXELS, AI_MENU_READ_TOTAL_BYTES } from "../../workers/phase1-foundation/src/domain/ai-image-limits";
 import { menuReadCopySize, readingCopySize } from "../../workers/phase1-foundation/src/browser-media/ai-reading-copy";
 import { D1_MAX_PATCHES, d1Patches } from "../../workers/phase1-foundation/src/bot/image-size";
@@ -69,5 +69,26 @@ describe("AI PDF pages (browser-media/ai-pdf-pages.ts)", () => {
     expect(pdfPagesToRead(35)).toEqual({ count: 20, truncated: true });
     expect(pdfPagesToRead(35, 5)).toEqual({ count: 5, truncated: true });
     expect(pdfPagesToRead(0)).toEqual({ count: 0, truncated: false });
+  });
+});
+
+// pdf.js places each letter itself: a canvas left to take the page's direction garbles a PDF menu on an Arabic screen.
+describe("AI PDF pages on a right-to-left screen", () => {
+  it("draws left to right on every canvas, also after a resize", async () => {
+    const { LeftToRightCanvases } = await import("../../workers/phase1-foundation/src/browser-media/ai-pdf-pages");
+    const fakeCanvas = () => {
+      const context = { direction: "inherit" };
+      return { width: 0, height: 0, getContext: () => context };
+    };
+    vi.stubGlobal("document", { createElement: fakeCanvas });
+    try {
+      const canvases = new LeftToRightCanvases();
+      const surface = canvases.create(10, 10);
+      expect(surface.context?.direction).toBe("ltr");
+      surface.context!.direction = "inherit"; // what a browser does when the size changes
+      canvases.reset(surface, 20, 20);
+      expect(surface.context?.direction).toBe("ltr");
+      expect(canvases.getNoAlphaContext(fakeCanvas() as unknown as HTMLCanvasElement)?.direction).toBe("ltr");
+    } finally { vi.unstubAllGlobals(); }
   });
 });

@@ -21,8 +21,11 @@ export default function SetupRoute({ locale, setLocale }: { locale: Locale; setL
   useLayoutEffect(() => { setLocale(wizardLanguage(store)); }, [setLocale, store]);
   const chooseLocale = useCallback((value: Locale) => { rememberWizardLanguage(store, value); setLocale(value); }, [setLocale, store]);
   const { save } = state;
-  // Home reads the saved position, so it is saved before going there.
-  const leave = useCallback(() => { void save().finally(() => navigate(pathFor(businessId, pageId, "overview"))); }, [save, navigate, businessId, pageId]);
+  // Home reads the saved position, so it is saved before going there. A refused save stays, to show where the setup is now.
+  const leave = useCallback(() => {
+    const home = () => navigate(pathFor(businessId, pageId, "overview"));
+    void save().then((taken) => { if (taken) home(); }, home);
+  }, [save, navigate, businessId, pageId]);
 
   if (state.loading || !state.plan || !state.model) {
     if (state.loadError) return <div dir={locale === "ar" ? "rtl" : "ltr"} className="grid gap-3 p-4" role="alert"><p className="text-sm text-destructive">{state.loadError.message}</p><Button type="button" variant="outline" size="touch" onClick={state.retry}>{locale === "ar" ? "أعد المحاولة" : "Try again"}</Button></div>;

@@ -53,7 +53,7 @@ const DAYS = w("Only the days in From and Through are listed, seven at most.", "
 const none: NonNullable<Topic["missing"]> = {
   when: "leads.empty", offer: "",
   title: w("No sign-ups in these days", "لا توجد تسجيلات في هذه الأيام"),
-  body: w("Change From and Through to look further.", "غيّر «من» و«إلى» لترى أيامًا أخرى."),
+  body: w("Change From and Through to see other days. Only the last 7 days can be picked.", "غيّر «من» و«إلى» لترى أيامًا أخرى. يمكن اختيار آخر 7 أيام فقط."),
   action: w("Done", "تم"),
 };
 

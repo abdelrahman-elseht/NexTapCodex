@@ -26,11 +26,15 @@ const PROBLEMS: Record<Problem, [string, string]> = {
 /** The same number or link twice as the same kind is not added again. */
 const already = (list: ContactEntry[], next: ContactEntry) => list.some((entry) => entry.kind === next.kind && entry.value.trim() !== "" && (contactHref(entry) || entry.value) === (contactHref(next) || next.value));
 
-export function AddScreen({ locale, entries, payments, onBack, onAdd }: {
+export function AddScreen({ locale, entries, payments, onBack, onAdd, title, numberFirst }: {
   locale: Locale;
+  /** The header's words; "Add" when left out. */
+  title?: string;
   entries: ContactEntry[];
   /** Opened from "How customers pay": only ways to pay. */
   payments: boolean;
+  /** The new setup's order: the box first, the icons behind a button, the name box open, and no use ticked for a further number. */
+  numberFirst?: boolean;
   onBack: () => void;
   onAdd: (added: ContactEntry[]) => void;
 }) {
@@ -41,6 +45,7 @@ export function AddScreen({ locale, entries, payments, onBack, onAdd }: {
   const [name, setName] = useState<string | null>(null);
   const [flags, setFlags] = useState<{ buttons: boolean; contact: boolean; footer: boolean } | null>(null);
   const [left, setLeft] = useState(false);
+  const [icons, setIcons] = useState(false);
   const box = useRef<HTMLInputElement>(null);
   const guard = useLeaveGuard(locale, () => Boolean(text.trim()));
   const canPaste = typeof navigator !== "undefined" && Boolean(navigator.clipboard?.readText);
@@ -53,7 +58,8 @@ export function AddScreen({ locale, entries, payments, onBack, onAdd }: {
   const mobile = numbered ? isEgyptMobile(numbered.value) : false;
   const offered = !numbered ? [] : USES.filter((use) => (payments ? ["vodafone-cash", "orange-cash", "instapay"].includes(use) : true) && (mobile || use === "calls" || use === "whatsapp"));
   const usual: Use[] = !numbered ? [] : picked && picked !== "mobile" && picked !== "landline" ? [picked as Use]
-    : payments ? [found!.value.startsWith("012") ? "orange-cash" : "vodafone-cash"] : mobile ? ["calls", "whatsapp"] : ["calls"];
+    : payments ? [found!.value.startsWith("012") ? "orange-cash" : "vodafone-cash"]
+      : numberFirst && phoneOf(entries) ? [] : mobile ? ["calls", "whatsapp"] : ["calls"];
   const chosen = (uses ?? usual).filter((use) => offered.includes(use));
 
   function built(): ContactEntry[] {
@@ -92,10 +98,11 @@ export function AddScreen({ locale, entries, payments, onBack, onAdd }: {
       : picked === "bank" ? t("Account number or IBAN", "رقم الحساب أو IBAN") : t("Paste the link or type your account name", "الصق الرابط أو اكتب اسم حسابك");
 
   return (
-    <Screen locale={locale} title={t("Add", "إضافة")} testId="contact-add" help="contact.add" onBack={() => guard.leave(onBack)}
+    <Screen locale={locale} title={title ?? t("Add", "إضافة")} testId="contact-add" help="contact.add" onBack={() => guard.leave(onBack)}
       footer={
         <MainButton>
           {full && <p role="alert" className="text-center text-sm text-destructive">{t("The list is full. Remove one first.", "القائمة ممتلئة. احذف واحدًا أولاً.")}</p>}
+          {numberFirst && numbered && !chosen.length && <p role="status" className="text-center text-sm text-muted-foreground">{t("Tick what this number is for.", "حدّد استخدام هذا الرقم.")}</p>}
           {made.length > 0 && !fresh.length && <p role="alert" className="text-center text-sm text-muted-foreground">{t("You already added this.", "أضفته من قبل.")}</p>}
           <Button type="button" size="touch-lg" className="w-full text-base font-semibold" data-help="editor.done" disabled={!fresh.length || full} onClick={() => onAdd(fresh)}>{t("Add", "إضافة")}</Button>
         </MainButton>
@@ -147,15 +154,15 @@ export function AddScreen({ locale, entries, payments, onBack, onAdd }: {
         </div>
       )}
 
-      {found && name === null && (
+      {found && name === null && !(numberFirst && numbered) && (
         <Button type="button" variant="link" className="min-h-11 justify-self-center font-medium underline" onClick={() => { setName(""); if (!numbered && !isPaymentKind(found.kind)) setFlags({ buttons: true, contact: true, footer: false }); }}>
           {numbered || isPaymentKind(found.kind) ? t("Give it a name", "أضف اسمًا") : t("Change where it shows or its name", "غيّر أين يظهر أو اسمه")}
         </Button>
       )}
-      {found && name !== null && (
+      {found && (name !== null || (numberFirst && numbered)) && (
         <label className="grid gap-1.5">
           <span className="text-sm text-muted-foreground">{t("Name (optional)", "الاسم (اختياري)")}</span>
-          <Input autoFocus dir="auto" maxLength={MAX_CONTACT_NAME} className="h-12 text-base" placeholder={t("Delivery, Branch 2", "التوصيل، فرع ٢")} value={name} onChange={(event) => setName(event.currentTarget.value)} />
+          <Input autoFocus={!numberFirst} dir="auto" maxLength={MAX_CONTACT_NAME} className="h-12 text-base" placeholder={t("Delivery, Branch 2", "التوصيل، فرع ٢")} value={name ?? ""} onChange={(event) => setName(event.currentTarget.value)} />
         </label>
       )}
       {found && flags && !numbered && (
@@ -166,7 +173,10 @@ export function AddScreen({ locale, entries, payments, onBack, onAdd }: {
         </div>
       )}
 
-      {(!found || picked) && !numbered && (
+      {numberFirst && !icons && !picked && !text.trim() && (
+        <Button type="button" variant="link" className="min-h-11 justify-self-center font-medium underline" onClick={() => setIcons(true)}>{t("Or pick from the icons", "أو اختر من الأيقونات")}</Button>
+      )}
+      {(!found || picked) && !numbered && (!numberFirst || icons || picked || Boolean(text.trim())) && (
         <div className="grid gap-3">
           <h2 className="font-semibold">{t("Or pick from the icons", "أو اختر من الأيقونات")}</h2>
           {groups.map((group) => (

@@ -680,6 +680,18 @@ describe("AI onboarding routes", () => {
       expect(JSON.stringify(markup.json)).not.toContain("script");
     });
 
+    it("words the cards with a second voice and the owner's own lines, guarded with the About as quoted data", async () => {
+      await finish({ mix: "playful", like: "Come on in, the coffee is on", services: { ids: ["events"], custom: [] } });
+      expect(copyInputs[0]).toMatchObject({ tones: ["friendly"], mix: "playful", like: "Come on in, the coffee is on", about: false, ownerText: [] });
+      copyCalls = 0; decisionCalls = 0;
+      const refused = await finish({ like: evil[0]!, services: { ids: ["events"], custom: [] } });
+      expect(refused).toMatchObject({ status: 422, json: { ok: false, rejected: [{ part: "about", reason: "instructions" }] } });
+      expect([decisionCalls, copyCalls]).toEqual([1, 0]); // the same one guard call, and nothing written
+      await finish({ services: { ids: ["events"], custom: [] } });
+      expect(copyInputs.at(-1)).not.toHaveProperty("like");
+      expect(copyInputs.at(-1)).not.toHaveProperty("mix");
+    });
+
     it("keeps custom text within the page's limits without cutting it, and rejects an empty About", async () => {
       expect((await finish({ about: { custom: { body: "x".repeat(501) } } })).json.rejected).toEqual([{ part: "about", reason: "too_long" }]);
       expect((await finish({ about: { custom: { heading: "H".repeat(41), body: "ok" } } })).json.rejected).toEqual([{ part: "about", reason: "too_long" }]);
