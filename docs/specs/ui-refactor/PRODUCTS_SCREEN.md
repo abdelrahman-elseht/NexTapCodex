@@ -24,6 +24,7 @@ A mix of two drawings: the card with "Edit" on each group, and one button that a
 - Each choice group is a box as the customer sees it: name, Required or Optional, "Choose 1" or "Choose up to 2", its choices, and **Edit**.
 - At the bottom: **+ Add to this item**, then "Save".
 - Add asks "What are you adding?": **A choice they must make** (starts as required, one), **Extras** (starts as optional, several), **Items from your menu** (optional).
+- Items from your menu (2026-12-27, full-test fix): the new group's title is above the list's main button as "Title guests see", filled in both languages ("Add something with it"); a press opens the two boxes. Before, the boxes were under the whole menu and owners never saw them.
 - The group window (from Add or Edit): group name; "Must the customer pick?"; "How many can they pick?" with "Up to"; each choice with its added price and remove; "+ Type a choice" and "+ From your menu"; "Done".
 - Menu items are picked from a list with photos. Each takes its menu price, is free, or has another price.
 - Not drawn, and nothing on today's product may be lost: Arabic names per choice and group, sold out and photo per choice, and the rest of the product's fields.

@@ -3,7 +3,7 @@
 // stored shape are option-model.ts. For an offer (`bundle`) it shows inside the window already open, a menu item starts
 // "Included", and the third answer is a line for something that is not on the menu.
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Check, ChevronLeft, ChevronRight, CircleDot, ImageIcon, PencilLine, Plus, Search, X } from "lucide-react";
+import { Check, ChevronLeft, ChevronRight, CircleDot, ImageIcon, Pencil, PencilLine, Plus, Search, X } from "lucide-react";
 import { Button } from "@/apps/shared/components/ui/button";
 import { Checkbox } from "@/apps/shared/components/ui/checkbox";
 import { Input } from "@/apps/shared/components/ui/input";
@@ -170,11 +170,12 @@ function AskButton({ locale, icon, title, words, help, onClick }: { locale: Loca
 }
 
 /** The group's name in both languages, the page's first. */
-function NameBoxes({ locale, first, draft, bad, onChange }: { locale: Locale; first: Locale; draft: GroupDraft; bad: boolean; onChange: (patch: Partial<GroupDraft>) => void }) {
+function NameBoxes({ locale, title, first, draft, bad, focus, onChange }: { locale: Locale; title?: string; first: Locale; draft: GroupDraft; bad: boolean; focus?: boolean; onChange: (patch: Partial<GroupDraft>) => void }) {
+  const label = title ?? text(locale, "Group name", "اسم المجموعة");
   return <div className="grid gap-1.5">
-    <span className="text-sm font-medium">{text(locale, "Group name", "اسم المجموعة")}</span>
-    {([first, first === "en" ? "ar" : "en"] as const).map((lang) => <Input key={lang} dir={lang === "ar" ? "rtl" : "ltr"} data-help={`catalog.option.name.${lang}`} maxLength={200} value={draft[lang]}
-      aria-label={lang === "en" ? text(locale, "Group name in English", "اسم المجموعة بالإنجليزية") : text(locale, "Group name in Arabic", "اسم المجموعة بالعربية")}
+    <span className="text-sm font-medium">{label}</span>
+    {([first, first === "en" ? "ar" : "en"] as const).map((lang) => <Input key={lang} autoFocus={focus && lang === first} dir={lang === "ar" ? "rtl" : "ltr"} data-help={`catalog.option.name.${lang}`} maxLength={200} value={draft[lang]}
+      aria-label={lang === "en" ? text(locale, `${label} in English`, `${label} بالإنجليزية`) : text(locale, `${label} in Arabic`, `${label} بالعربية`)}
       placeholder={lang === "en" ? "In English, like Size" : "بالعربية، مثل الحجم"} aria-invalid={bad && lang === first} aria-describedby={bad && lang === first ? "option-problem" : undefined} className="h-11" onChange={(event) => onChange({ [lang]: event.target.value })} />)}
   </div>;
 }
@@ -238,6 +239,8 @@ type PickerProps = {
 
 function ItemPicker({ businessId, pageId, locale, currency, items, draft, alone, itemName, notes, bundle, first, badName, onDraft, onDone, onClose }: PickerProps) {
   const [query, setQuery] = useState("");
+  // The group's name stays in sight above the button (the list is long): a line with its value, opened to change it.
+  const [naming, setNaming] = useState(false);
   // Picking into a group that exists shows only what it does not hold yet.
   const [held] = useState(() => new Set(alone ? [] : draft.rows.map((row) => row.productId).filter(Boolean)));
   const rows = new Map(draft.rows.filter((row) => row.productId).map((row) => [row.productId!, row]));
@@ -250,8 +253,21 @@ function ItemPicker({ businessId, pageId, locale, currency, items, draft, alone,
   // "Must pick one" with one allowed is a single required choice; anything else stays "up to", so it can be unpicked.
   const finish = () => onDone(alone ? { ...draft, multi: !(draft.required && fittedMax(draft.max, picked) === 1) } : draft);
 
+  const other = first === "en" ? "ar" : "en";
+  const nameShown = naming || badName || !draft[first].trim();
+
   return <SheetFrame locale={locale} inline={bundle} title={text(locale, "Items from your menu", "منتجات من قائمتك")} onClose={onClose} help="catalog.option.picker"
-    footer={<>{notes}<Button type="button" size="touch-lg" data-help="catalog.option.items.add" className="h-auto min-h-12 w-full whitespace-normal text-base font-semibold" disabled={!picked} onClick={finish}>
+    footer={<>{notes}{alone && picked > 0 && (nameShown
+      ? <NameBoxes locale={locale} title={text(locale, "Title guests see", "العنوان الذي يراه العملاء")} first={first} draft={draft} bad={badName} focus={naming}
+        onChange={(patch) => { setNaming(true); onDraft({ ...draft, ...patch }); }} />
+      : <button type="button" data-help="catalog.option.name.show" onClick={() => setNaming(true)} className="flex min-h-12 w-full items-center gap-3 rounded-lg border px-3 py-1.5 text-start outline-none focus-visible:ring-3 focus-visible:ring-ring/50 active:scale-[0.99]">
+        <span className="grid min-w-0 flex-1">
+          <span className="text-xs text-muted-foreground">{text(locale, "Title guests see", "العنوان الذي يراه العملاء")}</span>
+          <span className="break-words text-sm font-medium"><bdi>{draft[first]}</bdi></span>
+          {draft[other].trim() && <span className="break-words text-sm text-muted-foreground"><bdi>{draft[other]}</bdi></span>}
+        </span>
+        <Pencil aria-hidden="true" className="size-4 shrink-0" />
+      </button>)}<Button type="button" size="touch-lg" data-help="catalog.option.items.add" className="h-auto min-h-12 w-full whitespace-normal text-base font-semibold" disabled={!picked} onClick={finish}>
       {!alone ? text(locale, "Add to the group", "أضف إلى المجموعة") : bundle ? text(locale, "Add to this offer", "أضف إلى هذا العرض")
         : text(locale, `Add to ${itemName || "this item"}`, `أضف إلى ${itemName || "هذا الصنف"}`)}</Button></>}>
     <label className="relative block">
@@ -282,7 +298,6 @@ function ItemPicker({ businessId, pageId, locale, currency, items, draft, alone,
     {alone && picked > 0 && <>
       <SwitchRow label={text(locale, "Customer must pick one", "لا بد أن يختار العميل واحدًا")} checked={draft.required} onCheckedChange={(required) => onDraft({ ...draft, required })} />
       {picked > 1 && <Stepper locale={locale} label={text(locale, "Up to", "حتى")} value={fittedMax(draft.max, picked)} min={1} max={Math.min(picked, PICK_MAX)} onChange={(max) => onDraft({ ...draft, max })} />}
-      <NameBoxes locale={locale} first={first} draft={draft} bad={badName} onChange={(patch) => onDraft({ ...draft, ...patch })} />
     </>}
   </SheetFrame>;
 }
