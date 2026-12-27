@@ -267,7 +267,7 @@ router.post(counter + "/orders/:orderId/stamp", async (context) => {
     body.idempotencyKey, new Date(), body.group ?? 0, body.meetsMinimum === true)), 201);
 });
 
-// Undo of an order's stamp, and the group guests counted after Confirm, by the signed-in cashier (as in owner-loyalty.ts).
+// Undo of an order's stamp, and the group guests a Confirm left out, by the signed-in cashier (as in owner-loyalty.ts).
 router.post(counter + "/orders/:orderId{[0-9a-f-]{36}}/undo-stamp", async (context) => {
   const denied = await requireCounter(context, "loyalty");
   if (denied) return denied;

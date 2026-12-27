@@ -164,8 +164,8 @@ describe("group cart: the code's address", () => {
 });
 
 describe("group cart: the friends' numbers on the order", () => {
-  const load = (loyalty: unknown) => {
-    const stored = new Map([["nextap:group:page-1", JSON.stringify({ at: Date.now(), ids: [], members: [{ id: "a1b2c3d4", name: "Ali", phone: "01012345678" }, { id: "b1", name: "", phone: "" }] })]]);
+  const load = (loyalty: unknown, older: unknown[] = []) => {
+    const stored = new Map([["nextap:group:page-1", JSON.stringify({ at: Date.now(), ids: [], members: [{ id: "a1b2c3d4", name: "Ali", phone: "01012345678", c: "a1b2c3d41798372800000" }, { id: "b1", name: "", phone: "", c: "b" }, ...older] })]]);
     const ctx = createContext({
       document: { documentElement: { lang: "en" } }, addEventListener: () => undefined,
       __nextapSiteData: { catalog: { pageId: "page-1" }, ...(loyalty ? { loyalty } : {}) },
@@ -175,11 +175,26 @@ describe("group cart: the friends' numbers on the order", () => {
     });
     (ctx as { window?: unknown }).window = ctx;
     runInContext(readFileSync(script, "utf8"), ctx);
-    return (ctx as unknown as { SiteGroupCart: { body(): Record<string, unknown> } }).SiteGroupCart.body();
+    return (ctx as unknown as { SiteGroupCart: { body(): Record<string, unknown>; codes: Record<string, string> } }).SiteGroupCart;
   };
   it("sends the numbers only when the owner chose to stamp the group's guests", () => {
-    expect(load({ line: null, group: true })).toEqual({ members: [{ phone: "01012345678", name: "Ali" }] });
-    expect(load({ line: null })).toEqual({});
-    expect(load(null)).toEqual({});
+    expect(load({ line: null, group: true }).body()).toEqual({ members: [{ phone: "01012345678", name: "Ali" }] });
+    expect(load({ line: null }).body()).toEqual({});
+    expect(load(null).body()).toEqual({});
+  });
+  it("names the code each of them showed in a header, in the same order, so each friend's own phone hears of its stamp", () => {
+    expect(load({ line: null, group: true }).codes).toEqual({ "x-nextap-friends": "a1b2c3d41798372800000" });
+    // one kept by a page from before has no code: its place is held, so the others keep theirs
+    const older = load({ line: null, group: true }, [{ id: "c1", name: "", phone: "01112345678" }, { id: "d1", name: "Mai", phone: "01212345678", c: "d1b2c3d41798372800000" }]);
+    expect((older.body().members as unknown[]).length).toBe(3);
+    expect(older.codes).toEqual({ "x-nextap-friends": "a1b2c3d41798372800000,-,d1b2c3d41798372800000" });
+    for (const none of [{ line: null }, null]) expect(load(none).codes).toEqual({});
+  });
+  it("leaves the order of a guest with no friends exactly as it was", () => {
+    const cart = readFileSync(new URL("./cart.js", script), "utf8"), headers = /const response = await fetch\(endpoint, \{[^]*?headers: (\{[^}]*\})/.exec(cart)![1]!;
+    const sent = (window: unknown) => new Function("window", `return ${headers}`)(window) as unknown;
+    // group-cart.js not loaded, loaded with no friends, or one from before
+    for (const window of [{}, { SiteGroupCart: { codes: {} } }, { SiteGroupCart: {} }]) expect(sent(window)).toEqual({ "content-type": "application/json" });
+    expect(sent({ SiteGroupCart: { codes: { "x-nextap-friends": "a" } } })).toEqual({ "content-type": "application/json", "x-nextap-friends": "a" });
   });
 });

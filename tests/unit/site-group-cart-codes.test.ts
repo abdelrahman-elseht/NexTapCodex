@@ -114,15 +114,18 @@ describe("the Scan window", () => {
 describe("an added code's flight and buzz", () => {
   it("flies each added item's photo to the cart tab like Add to cart and buzzes on Android", () => {
     const source = site("group-cart.js");
-    const landed = source.slice(source.indexOf("const landed"), source.indexOf("const status ="));
+    // the flight is group-after.js's, asked for as the camera opens; group-cart.js names the photos
+    const after = site("group-after.js"), landed = after.slice(after.indexOf("const fly ="));
     expect(landed).toContain("navigator.vibrate?.([18, 60, 28])");
     expect(landed).toContain("ghost.className = 'cart-fly'");
     expect(landed).toContain("document.querySelector('.tab[data-index=\"2\"]')");
     expect(landed).toContain("prefers-reduced-motion: reduce");
-    expect(landed).toContain("flew.slice(0, 4)");
+    expect(source).toContain("fly(from, dialog, flew.slice(0, 4).map(id => menu.find(p => p.id === id)?.photo));");
+    expect(source.slice(source.indexOf("const scanView"))).toContain("after(() => {});");
     expect(source).toContain("landed(cam);");
     expect(source).toContain("if (good) landed(dialog.querySelector('[role=\"status\"]'));");
-    expect(source.match(/flew = (lines|back)\.map\(l => l\.productId\)/g)).toHaveLength(2);
+    expect(source.match(/ join\((lines|back)\);/g)).toHaveLength(2);
+    expect(source).toContain("flew = list.map(l => l.productId);");
     expect(site("site.css")).toMatch(/\.cart-fly \{[^}]*animation: cart-fly/);
   });
 });

@@ -29,6 +29,8 @@ export interface Env {
   // The order-check Durable Object (order-book-object.ts), one per page; the owner Worker binds the staff Worker's class.
   // Unset (the tests): the same rules run on D1 (domain/order-book.ts).
   ORDER_BOOK?: DurableObjectNamespace;
+  // "off" stops friends in a group order from waiting for their stamp (routes/pager-friend.ts); anything else, or unset, is on.
+  FRIEND_STAMPS?: string;
   ASSETS: Fetcher;
   // The tap counter (domain/taps.ts): the guest page's tap summaries go to this Analytics Engine dataset; unset (local, the
   // tests) means they are dropped. TAPS_DATASET names the same dataset for the nightly rollup's query.

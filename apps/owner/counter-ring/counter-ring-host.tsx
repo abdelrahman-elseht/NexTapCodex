@@ -15,8 +15,9 @@ import { clockTime } from "@/apps/shared/clock";
 import { isCounterPhone } from "../counter-mode";
 import { cafeZone } from "../order-history/safety";
 import { OrderKind, OrderLines } from "../screens/order-lines";
-import { readConfirm, stampedText, stampProblem, type ConfirmOutcome, type ConfirmReply, type StampOutcome } from "../screens/order-stamp";
+import { friendsText, groupText, onlyGroupText, readConfirm, stampedText, stampProblem, type ConfirmOutcome, type ConfirmReply, type StampOutcome } from "../screens/order-stamp";
 import { readPagerOrder, type PagerOrder } from "../screens/pager-order";
+import { masked } from "../screens/counter/orders/words";
 import { ringCopy } from "./copy";
 import { isLate, useLateMinutes, useLateTick } from "./late";
 import { LateBadge } from "./late-badge";
@@ -38,11 +39,11 @@ const historyOf = (order: CounterOrder | undefined): string | null => {
 };
 
 /** Confirms or ignores an earlier order from the list, through the same route its order card uses; Confirm stamps the
- * guest's card too, as there. False when the server did not take it (another phone's answer counts). */
+ * guest's card too, as there, and the cards of the friends in a group order (the row says how many; Open can lower it). False when the server did not take it (another phone's answer counts). */
 async function answerFromList(order: CounterOrder, action: "done" | "ignore"): Promise<false | ConfirmOutcome> {
   const lines = linesOf(order);
   const id = lines?.id;
-  const stamp = action === "done" && lines?.stamp ? {} : undefined;
+  const stamp = action === "done" && lines?.stamp ? lines.groupStamps ? { group: lines.groupStamps } : {} : undefined;
   const page = order.url ? /^\/owner\/businesses\/[^/]+\/pages\/([^/#]+)\//.exec(order.url) : null;
   if (!id || !page) return false;
   const deviceId = localStorage.getItem(`nextap.pager.deviceId.${decodeURIComponent(page[1]!)}`) ?? undefined;
@@ -63,7 +64,8 @@ function EarlierRow({ order, locale, late, time, onOpen, onStamp }: { order: Cou
   const drag = useRef<{ x: number; y: number; dx: number; on: boolean } | null>(null);
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
-  const answerable = Boolean(linesOf(order)?.id);
+  const lines = linesOf(order);
+  const answerable = Boolean(lines?.id);
   const run = async (action: "done" | "ignore") => {
     if (busy) return;
     setBusy(true);
@@ -104,6 +106,7 @@ function EarlierRow({ order, locale, late, time, onOpen, onStamp }: { order: Cou
         <span className="shrink-0 text-xs text-muted-foreground" dir="ltr">{time}</span>
       </div>
       <OrderBody order={order} locale={locale} max={2} />
+      {lines?.stamp && lines.phone && lines.groupStamps && <p className="text-xs text-muted-foreground">{locale === "ar" ? "التأكيد يضيف ختمًا إلى " : "Confirm adds 1 stamp to "}<span dir="ltr">{masked(lines.phone)}</span>{friendsText(lines.groupStamps, locale === "ar")}</p>}
       <div className="flex flex-wrap gap-1.5">
         {answerable && <Button type="button" size="sm" disabled={busy} onClick={() => void run("done")}>{t.confirm}</Button>}
         {answerable && <Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => void run("ignore")}>{t.ignore}</Button>}
@@ -168,7 +171,8 @@ function OwnerRing({ locale }: { locale: "en" | "ar" }) {
   const toldTimer = useRef(0);
   const tellStamp = (order: CounterOrder, stamp: StampOutcome) => {
     const ar = locale === "ar";
-    setTold({ text: stamp.ok ? stampedText(stamp.card, ar) : `${ar ? "تم التأكيد بدون ختم." : "Confirmed, no stamp."} ${stampProblem(stamp.error, ar, stamp.nextStampAt)}`, url: order.url ?? undefined });
+    setTold({ text: stamp.ok ? stampedText(stamp.card, ar) + groupText(stamp.groupStamped, linesOf(order)?.groupStamps ?? 0, ar)
+      : `${stamp.groupStamped ? `${ar ? "تم التأكيد." : "Confirmed."} ${onlyGroupText(stamp.groupStamped, ar)}` : ar ? "تم التأكيد بدون ختم." : "Confirmed, no stamp."} ${stampProblem(stamp.error, ar, stamp.nextStampAt)}`, url: order.url ?? undefined });
     window.clearTimeout(toldTimer.current);
     toldTimer.current = window.setTimeout(() => setTold(null), 8000);
   };

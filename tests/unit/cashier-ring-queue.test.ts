@@ -36,8 +36,8 @@ describe("the orders the red screen lists", () => {
 });
 
 describe("the main button", () => {
-  const kind = (value: CounterOrder, more: Partial<{ signedIn: boolean; gone: boolean; typed: boolean }> = {}) =>
-    ringKind(value, linesOf(value), { signedIn: true, gone: false, typed: false, ...more });
+  const kind = (value: CounterOrder, more: Partial<{ signedIn: boolean; loyalty: boolean; gone: boolean; typed: boolean }> = {}) =>
+    ringKind(value, linesOf(value), { signedIn: true, loyalty: true, gone: false, typed: false, ...more });
 
   it("confirms only an order that needs no one to look first", () => {
     expect(kind(order(1))).toBe("confirm");
@@ -45,6 +45,14 @@ describe("the main button", () => {
     expect(kind(order(1), { signedIn: false })).toBe("open");
     expect(kind(order(1), { gone: true })).toBe("open");
     expect(kind(order(1), { typed: true })).toBe("open");
+  });
+
+  it("confirms a group order with its friends' stamps, unless the guest who ordered still has to give a number", () => {
+    expect(kind(order(1, { groupStamps: 2, phone: "01012345678", stamp: true }))).toBe("confirm");
+    // without that guest's number the server stamps none of them: a person types it in New
+    expect(kind(order(1, { groupStamps: 2, stampByPhone: true }))).toBe("open");
+    expect(kind(order(1, { groupStamps: 2, phone: "01012345678", stamp: true }), { loyalty: false })).toBe("open");
+    expect(kind(order(1, { groupStamps: 2, phone: "01012345678", stamp: true, repeat: true }))).toBe("open");
   });
 
   it("only stops the ring for a test or an order without its number", () => {

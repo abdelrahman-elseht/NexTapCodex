@@ -32,14 +32,14 @@ export type PagerOrder = { table: string; name: string; items: PagerOrderItem[];
   /** The guest's countdown after a confirm, in minutes (`ri`). */ readyInMinutes?: number;
   /** Opened from the guest's cancel notification (pager-sw.js); `receivedAt` is 0 when this phone no longer had the order. */ cancelled?: boolean };
 /** What Confirm or Stamp sends about the guests: a typed number (it goes on a card with the order's name), the other group
- *  guests staff counted, and staff's word that the bill reached the owner's minimum. */
+ *  guests stamped with it, and staff's word that the bill reached the owner's minimum. */
 export type StampGuest = { phone?: string; firstName?: string; group?: number; meetsMinimum?: boolean };
 /** Marks the order on the server, and with `stamp` asks Confirm to stamp it too; false when nothing was saved. The owner app
  *  and the cashier screen each pass their own route. */
 export type MarkPagerOrder = (orderId: string, action: "done" | "ignore", stamp?: StampGuest) => Promise<false | ConfirmOutcome>;
 /** Stamps a confirmed order on the server with this retry key (after an undo, a refusal staff can answer, or a failed try). */
 export type StampPagerOrder = (orderId: string, idempotencyKey: string, guest?: StampGuest) => Promise<StampOutcome>;
-/** The two steps after Confirm's stamp: undo it, or stamp the group guests staff counted. An error code when it failed. */
+/** The two steps after Confirm's stamp: undo it, or stamp the group guests a Confirm left out. An error code when it failed. */
 export type OrderStampStep = (orderId: string, step: "undo-stamp" | "stamp-group", body: { eventId: string } | { group: number }) => Promise<{ ok: true; groupStamped?: number | undefined } | { ok: false; error: string }>;
 
 /** Staff can mark an order ready or cancel it for a day, as the server does. */

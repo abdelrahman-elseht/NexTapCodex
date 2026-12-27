@@ -1,5 +1,6 @@
 // Covers what counter mode shows: the tap bar for a waiting order, the full-screen ring with one big button, the order
 // list after silencing, and the Arabic words. Excludes real sound and screen-awake, which need a phone.
+import { readFileSync } from "node:fs";
 import { renderToStaticMarkup } from "react-dom/server";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -245,5 +246,11 @@ describe("counter mode screen", () => {
     const reloaded = await load(false, session);
     expect(reloaded.store.getCounterState()).toMatchObject({ wanted: true, armed: false });
     expect(reloaded.button()).toBe("");
+  });
+
+  it("sends a group order's friends with Confirm from the owner's list too, and the row says so", () => {
+    const source = readFileSync("apps/owner/counter-ring/counter-ring-host.tsx", "utf8");
+    expect(source).toContain('const stamp = action === "done" && lines?.stamp ? lines.groupStamps ? { group: lines.groupStamps } : {} : undefined;');
+    expect(source).toContain('{friendsText(lines.groupStamps, locale === "ar")}</p>}');
   });
 });

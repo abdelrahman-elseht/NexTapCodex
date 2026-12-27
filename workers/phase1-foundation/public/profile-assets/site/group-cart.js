@@ -5,7 +5,9 @@
    fetched only on that tap) or opens it with its own camera app; the items join that cart and the friend is kept as a group member.
    Nothing goes through the server until the one order is sent: cart.js then adds the members (SiteGroupCart.body) so the
    owner's group stamp setting can stamp each friend who gave a number. Staff see one order, as before.
-   Keys: 'nextap:cart:<pageId>' (the cart, cart.js's format) and 'nextap:group:<pageId>' ({ at, ids, members, from }, 6 hours),
+   A friend whose code was on screen, with a number, waits on their own phone to hear that their stamp was given (group-after.js, which
+   also flies the scanned items to the cart tab): the order carries the ids of the codes, in a header apart from the numbers.
+   Keys: 'nextap:cart:<pageId>' (the cart, cart.js's format) and 'nextap:group:<pageId>' ({ at, ids, members, from, wait }, 6 hours),
    'nextap:friend' (this phone's own friend id, so a newer code from it replaces its earlier items).
    It also draws the waiter's order code (SiteWaiterCode), and finds out what became of an order whose code was shown
    because its send failed (further down).
@@ -31,6 +33,7 @@
   const phoneOf = v => (/^\+?[\d ()-]{7,20}$/.test(digits(v)) ? digits(v).replace(/[^\d+]/g, '') : '');
   const field = id => document.getElementById(id)?.value || '';
   const guest = read('nextap:guest') || {};
+  const stamps = data?.loyalty?.group;   // the owner stamps each friend, not only who sends the order
 
   // A friend's code is 'b' + base64url of a few bytes, kept small because every byte makes the QR denser and harder to scan
   // (owner, Dec 13; measured with two QR readers: half the length roughly doubles how often a blurred or small code reads):
@@ -160,6 +163,14 @@
     const lines = order.fromStored({ updatedAt: Date.now(), lines: code.l.slice(0, 50).map(c => fromCode(c, menu)).filter(Boolean) }, Date.now()) || [];
     if (!lines.length) return w.none;
     const name = code.n.trim() || w.friend, phone = phoneOf(code.p);
+    // the friend is kept with the last code read (c: its id, sent with the order so that friend's phone hears of its stamp)
+    const join = list => {
+      g.members = [...g.members.filter(m => m.id !== friend), { id: friend, name: name === w.friend ? '' : name, phone, c: code.i }];
+      write(GROUP, g);
+      window.Cart?.sync();
+      good = true;
+      flew = list.map(l => l.productId);
+    };
     // a code already added: only what was taken out of the cart since goes back in (owner, Dec 13: scan, remove the
     // items, scan the same code again and they return); with all of it still in the cart it is a true repeat
     if (g.ids.includes(code.i) || (before && code.t === before.t)) {
@@ -168,22 +179,14 @@
       const back = lines.map(l => ({ ...l, qty: l.qty - have(lineKey(l)) })).filter(l => l.qty > 0);
       if (!back.length) return w.again;
       write(CART, order.toStored(addLines(cart, back), Date.now()));
-      g.members = [...g.members.filter(m => m.id !== friend), { id: friend, name: name === w.friend ? '' : name, phone }];
-      write(GROUP, g);
-      window.Cart?.sync();
-      good = true;
-      flew = back.map(l => l.productId);
+      join(back);
       return w.back(name, qty(back));
     }
     const { mine, gone, added } = apply(order.fromStored(read(CART), Date.now()) || [], before?.lines, lines);
     write(CART, order.toStored(mine, Date.now()));
     g.ids = [...g.ids, code.i].slice(-60);
     g.from[friend] = { t: code.t, lines: lines.map(l => [lineKey(l), l.qty]) };
-    g.members = [...g.members.filter(m => m.id !== friend), { id: friend, name: name === w.friend ? '' : name, phone }];
-    write(GROUP, g);
-    window.Cart?.sync();
-    good = true;
-    flew = lines.map(l => l.productId);
+    join(lines);
     if (gone.length) { kept = gone; return w.changed(name, names(gone), names(added)); }
     return before ? w.updated(name) : w.added(name, qty(lines));
   };
@@ -337,14 +340,13 @@
   // measured with two QR readers, light modules on burgundy read in almost no case, while dark on cream read best.
   // mountCode builds it hidden into its own panel; the caller puts the panel in the window and shows it.
   const INK = { angle: Math.PI / 4, stops: [[0, '#3d0a1c'], [0.5, '#5c3d0c'], [1, '#3d0a1c']] };
-  let swarm = null;
-  const loadSwarm = () => (swarm ||= globalThis.GoldQrSwarm ? Promise.resolve() : new Promise((done, fail) => {
-    const script = document.createElement('script');
-    script.src = '/profile-assets/site/assets/vendor/gold-qr-swarm.js';
-    script.onload = done;
-    script.onerror = () => { swarm = null; fail(); };
-    document.head.append(script);
-  }));
+  // a file that sets `name`, by its hashed name when the page lists one, once; a dropped download is tried again on the next call
+  const files = {};
+  const load = (name, path) => (files[name] ||= globalThis[name] ? Promise.resolve() : new Promise((onload, onerror) => {
+    document.head.append(Object.assign(document.createElement('script'), { src: JSON.parse(document.getElementById('nextap-asset-map')?.textContent || '{}')[path] || path, onload, onerror }));
+  }).catch(e => { files[name] = 0; throw e; }));
+  // what comes after a code was read: nothing waits for it, and without it the order and the stamps are the same
+  const after = run => load('SiteGroupAfter', '/profile-assets/site/group-after.js').then(() => run(SiteGroupAfter)).catch(() => {});
   // Why it felt heavier than the Wi-Fi code (owner, Dec 14): the swarm draws every dot and repaints the whole canvas each
   // frame, and this code carries the page address and the items, so it has about 2.7 times the Wi-Fi code's dots (61
   // modules a side on the demo address against 37) on about 3.4 times its area (340 px against 185). So the flight now
@@ -367,7 +369,7 @@
     return qr;
   };
   const mountCode = async value => {
-    await loadSwarm();
+    await load('GoldQrSwarm', '/profile-assets/site/assets/vendor/gold-qr-swarm.js');
     const holder = document.createElement('div'), canvas = document.createElement('canvas');
     holder.className = 'gc-qr';
     holder.append(canvas);
@@ -497,42 +499,27 @@
     // an item the menu no longer has makes no code, rather than one that silently leaves it out
     const menu = catalog(), packed = lines.map(l => toCode(l, menu)), at = Date.now();
     const value = `${here()}${location.search}#gc=${encode({ f: friend, t: Math.floor(at / 1e3), n: name, p: phone, l: packed })}`;
-    mine = { key, at, phone, empty: !lines.length, gone: !packed.every(Boolean), value: value.length > 480 || !packed.every(Boolean) ? '' : value };
+    mine = { key, id: friend + Math.floor(at / 1e3) * 1e3, phone, at, empty: !lines.length, gone: !packed.every(Boolean), value: value.length > 480 || !packed.every(Boolean) ? '' : value };
     if (!mine.empty && mine.value) mine.code = mountCode(mine.value);
     return mine;
   };
+  // this phone waits to hear of its own stamp and says so in this window; its next code is a new one
+  const waitStamp = id => after(({ wait }) => wait(id, (...news) => { mine = null; if (news[0]) { paint(...news); show(); } }));
   const showView = () => {
     const code = ownCode();
     if (code.empty) return paint(`<p class="pay-note">${esc(w.empty)}</p>`);
     if (!code.value) return paint(`<p class="pay-note">${esc(code.gone ? w.gone : w.many)}</p>`);
-    paint(`<p class="pay-note">${esc(w.show)}</p><div data-gc-slot></div>${data?.loyalty?.group && !code.phone ? `<p class="pay-note">${esc(w.stamp)}</p>` : ''}<button class="gc-main" type="button" data-gc="given">${esc(w.given)}</button>`);
+    paint(`<p class="pay-note">${esc(w.show)}</p><div data-gc-slot></div>${stamps && !code.phone ? `<p class="pay-note">${esc(w.stamp)}</p>` : ''}<button class="gc-main" type="button" data-gc="given">${esc(w.given)}</button>`);
     code.code.then(place, failed);
+    // on screen long enough to be scanned, from a guest who gets a stamp of their own: this phone waits to hear of it
+    if (stamps && code.phone) setTimeout(() => { if (dialog.open && dialog.querySelector('[data-gc="given"]')) waitStamp(code.id); }, 3e3);
   };
 
-  // an added code: the add-to-cart flight (catalog.js, .cart-fly in site.css) carries each added item's photo, up to
-  // four a beat apart, from the camera or the status line to the cart tab, and its badge pops as the last one lands;
-  // Android buzzes twice. iPhone Safari has no vibrate and ticks only on a real tap on a switch (catalog.js siteTap),
-  // which a scan is not, so an iPhone gets the green tick and the flight without a buzz.
-  const landed = from => {
-    navigator.vibrate?.([18, 60, 28]);
-    const to = document.querySelector('.tab[data-index="2"]')?.getBoundingClientRect(), menu = catalog(), ids = flew.slice(0, 4);
-    if (!from || !to?.width || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-    const a = from.getBoundingClientRect(), x = a.left + a.width / 2 - 22, y = a.top + a.height / 2 - 22;
-    ids.forEach((id, i) => {
-      const photo = menu.find(p => p.id === id)?.photo;
-      if (!photo) return;
-      const ghost = document.createElement('div');
-      ghost.className = 'cart-fly';
-      ghost.ariaHidden = 'true';
-      ghost.style.cssText = `left:${x}px;top:${y}px;background-image:url("${String(photo).replace(/['"()\\\s]/g, c => '%' + c.charCodeAt(0).toString(16).padStart(2, '0'))}");animation-delay:${i * 110}ms;animation-fill-mode:both;--fly-dx:${to.left + to.width / 2 - 22 - x}px;--fly-dy:${to.top + to.height / 2 - 22 - y}px`;
-      ghost.onanimationend = () => {
-        ghost.remove();
-        const b = document.querySelector('.cart-badge');
-        if (b && i === ids.length - 1) { b.classList.remove('is-pop'); b.offsetWidth; b.classList.add('is-pop'); }
-      };
-      dialog.append(ghost);
-    });
-  };
+  // an added code: its items' photos fly to the cart tab (group-after.js, asked for as the camera opens)
+  const landed = from => after(({ fly }) => {
+    const menu = catalog();
+    fly(from, dialog, flew.slice(0, 4).map(id => menu.find(p => p.id === id)?.photo));
+  });
 
   const status = text => { const el = dialog?.querySelector('[role="status"]'); if (el) el.textContent = text; };
   const scanView = async () => {
@@ -540,6 +527,7 @@
     // the window opens clean (owner, Dec 13: the friends line from an earlier scan read as if this one had worked); a
     // gold line sweeps the picture while it looks, and an added code turns it green with a tick for a moment
     paint(`<p class="pay-note" role="status">${esc(w.camera)}</p><div class="gc-cam"><video playsinline muted></video></div><p class="pay-note" data-gc-members></p>`);
+    after(() => {});
     const video = dialog.querySelector('video'), cam = dialog.querySelector('.gc-cam');
     try {
       stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio: false });
@@ -589,17 +577,21 @@
   // another tab of this browser added a friend: this cart reads it again
   window.addEventListener('storage', e => { if (e.key === CART) window.Cart?.sync(); });
 
+  const stamped = () => stamps ? group().members.filter(m => m.phone).slice(0, MAX_MEMBERS) : [];
   globalThis.SiteGroupCart = Object.freeze({
     // the order's group members: friends who gave a number, sent only when the owner chose to stamp them (Job 7: a page
     // without group stamps sent the friends' numbers for nothing)
     body: () => {
-      if (!data?.loyalty?.group) return {};
-      const list = group().members.filter(m => m.phone).slice(0, MAX_MEMBERS).map(m => ({ phone: m.phone, ...(m.name ? { name: m.name } : {}) }));
+      const list = stamped().map(m => ({ phone: m.phone, ...(m.name ? { name: m.name } : {}) }));
       return list.length ? { members: list } : {};
     },
+    // the order's header with the id of the code each of them showed, in the same order ('-' for one kept by an older page):
+    // the server tells a friend's own phone when that friend's stamp is given. Apart from the body, which refuses new fields
+    get codes() { const list = stamped().map(m => m.c || '-'); return list.length ? { 'x-nextap-friends': list.join() } : {}; },
     // an order went: the friends it carried are done with, and it is no longer an unsent code
     done: id => { forget(id); try { localStorage.removeItem(GROUP); } catch { /* storage is optional */ } },
   });
+  if (group().wait) waitStamp();   // a code shown before the page was closed or reloaded
   // SiteWaiterCode(body) opens the window with the order's code; SiteWaiterCode(body, 'ready') only draws it ahead
   globalThis.SiteWaiterCode = Object.assign((body, ready) => {
     if (!esc || !body?.idempotencyKey || !Array.isArray(body.items)) return;

@@ -226,6 +226,143 @@ describe("the guest's live connection in the Workers runtime", () => {
   });
 });
 
+describe("a friend in a group order hears of their stamp", () => {
+  const loyalty = "/owner/businesses/live-business/pages/live-page/loyalty/orders";
+  const program = async (groupStamps: "owner" | "members", cooldown: number) => {
+    const db = await miniflare.getD1Database("DB");
+    await db.prepare("UPDATE loyalty_programs SET group_stamps=?,cooldown_minutes=? WHERE business_id='live-business'").bind(groupStamps, cooldown).run();
+  };
+  beforeAll(() => program("members", 30));
+  afterAll(() => program("owner", 0));
+  let n = 0;
+  const number = () => `0109${String(1_000_000 + (n += 1))}`;
+  /** The id of a code, as group-cart.js makes it: the friend's own id and the code's time. */
+  const code = (at = Date.now()) => `${crypto.randomUUID().slice(0, 8)}${at}`;
+  type Friend = { phone: string; code: string };
+  const friend = (): Friend => ({ phone: number(), code: code() });
+  /** A group order of the sender and these friends; `header`: what the guest's page says of their codes. */
+  async function order(friends: Friend[], { phone = number() as string | null, header = friends.map((one) => one.code).join() as string | null } = {}) {
+    const id = crypto.randomUUID();
+    const sent = await post("/api/pager/live", { idempotencyKey: id, customerName: "Sara", tableNumber: String(100 + (n += 1)), ...(phone ? { phone } : {}),
+      items: [{ id: "latte", name: "Latte", quantity: friends.length + 1 }], members: friends.map((one) => ({ phone: one.phone, name: "Mona" })) },
+      { "content-type": "application/json", "cf-connecting-ip": `203.0.113.${n % 250}`, ...(header ? { "x-nextap-friends": header } : {}) });
+    expect(sent.status, await sent.clone().text()).toBe(202);
+    return { id, phone, cookie: sent.headers.get("set-cookie")!.split(";")[0]! };
+  }
+  async function wait(...codes: string[]) {
+    const answer = await miniflare.dispatchFetch("http://cafe.test/api/pager/live/friend", { headers: { Upgrade: "websocket", "Sec-WebSocket-Protocol": codes.join(", ") } });
+    const socket = answer.webSocket as unknown as Socket | null, heard: string[] = [];
+    let closed = 0;
+    socket?.addEventListener("message", (event) => { heard.push(event.data); });
+    socket?.addEventListener("close", (event) => { closed = event.code; });
+    socket?.accept();
+    return { answer, socket: socket!, heard, closed: () => closed };
+  }
+  const settle = () => new Promise((done) => setTimeout(done, 120));
+  const confirm = async (id: string, stamp: Record<string, unknown>) => (await (await post(`${orders}/${id}`, { action: "done", stamp }, owner)).json() as { stamp: Record<string, unknown> }).stamp;
+
+  it("says one word, and only to the friends who were stamped", async () => {
+    const [mona, ali] = [friend(), friend()], sent = await order([mona, ali]);
+    const [first, second, stranger] = [await wait(mona.code), await wait(code(), ali.code), await wait(code())];
+    expect([first.answer.status, first.answer.headers.get("sec-websocket-protocol")]).toEqual([101, mona.code]);
+    first.socket.send("ping");
+    await settle();
+    expect([first.heard, second.heard]).toEqual([["pong"], []]);
+    // the cashier left one friend in the count: the first on the order
+    expect(await confirm(sent.id, { group: 1 })).toMatchObject({ ok: true, groupStamped: 1 });
+    await settle();
+    expect([first.heard, first.closed()]).toEqual([["pong", "stamped"], 1000]);
+    expect([second.heard, stranger.heard, stranger.closed()]).toEqual([[], [], 0]);
+    for (const one of [second, stranger]) one.socket.close();
+  });
+
+  it("tells every friend from one Confirm, also one who comes back after it, and nobody once staff cancelled", async () => {
+    const [mona, ali] = [friend(), friend()], sent = await order([mona, ali]);
+    const open = await wait(mona.code);
+    expect(await confirm(sent.id, { group: 2 })).toMatchObject({ ok: true, groupStamped: 2 });
+    await settle();
+    expect(open.heard).toEqual(["stamped"]);
+    const late = await wait(ali.code);
+    await settle();
+    expect(late.heard).toEqual(["stamped"]);
+    expect(await (await post(`${orders}/${sent.id}/cancel`, {}, owner)).json()).toEqual({ cancelled: true, stampsRemoved: 3, stampsKept: 0 });
+    const after = await wait(ali.code);
+    await settle();
+    expect(after.heard).toEqual([]);
+    after.socket.close();
+  });
+
+  it("forgets it on Undo, and says nothing for a friend whose last stamp is too recent", async () => {
+    const mona = friend(), sent = await order([mona]);
+    const { eventId } = await confirm(sent.id, { group: 1 }) as { eventId: string };
+    expect((await post(`${loyalty}/${sent.id}/undo-stamp`, { eventId }, owner)).status).toBe(200);
+    const undone = await wait(mona.code);
+    await settle();
+    expect(undone.heard).toEqual([]);
+    undone.socket.close();
+    const ali = friend();
+    await confirm((await order([ali])).id, { group: 1 });
+    const again = { ...ali, code: code() }, page = await wait(again.code);
+    expect(await confirm((await order([again])).id, { group: 1 })).toMatchObject({ ok: true, groupStamped: 0 });
+    await settle();
+    expect(page.heard).toEqual([]);
+    page.socket.close();
+  });
+
+  it("still tells the friends when the guest who ordered had a stamp a short while ago, and tells staff how many they were", async () => {
+    const phone = number(), mona = friend();
+    await confirm((await order([], { phone })).id, {});
+    const sent = await order([mona], { phone }), page = await wait(mona.code);
+    expect(await confirm(sent.id, { group: 1 })).toMatchObject({ ok: false, error: "too_soon", groupStamped: 1 });
+    await settle();
+    expect(page.heard).toEqual(["stamped"]);
+  });
+
+  it("tells a friend stamped after Confirm, and stamps as before with no codes, too few, or odd ones", async () => {
+    const mona = friend(), late = await order([mona]), page = await wait(mona.code);
+    await confirm(late.id, { group: 0 });
+    await settle();
+    expect(page.heard).toEqual([]);
+    expect(await (await post(`${loyalty}/${late.id}/stamp-group`, { group: 1 }, owner)).json()).toEqual({ groupStamped: 1 });
+    await settle();
+    expect(page.heard).toEqual(["stamped"]);
+    const [ali, sara] = [friend(), friend()];
+    for (const header of [null, ali.code, "-,-", `${"x".repeat(5000)},<b>`]) {
+      const sent = await order([{ ...ali, phone: number() }, { ...sara, phone: number() }], { header });
+      expect(await confirm(sent.id, { group: 2 }), String(header).slice(0, 20)).toMatchObject({ ok: true, groupStamped: 2 });
+    }
+    // one friend's page is older: the other still hears
+    const one = await order([ali, sara], { header: `-,${sara.code}` }), hears = await wait(sara.code);
+    await confirm(one.id, { group: 2 });
+    await settle();
+    expect(hears.heard).toEqual(["stamped"]);
+  });
+
+  it("takes only code ids, three at most, keeps two phones for one code, and closes one that says anything but ping", async () => {
+    expect((await miniflare.dispatchFetch("http://cafe.test/api/pager/live/friend")).status).toBe(426);
+    for (const odd of [["01012345678"], ["abc"], [code(), code(), code(), code()], [`${code()}0`]]) expect((await wait(...odd)).answer.status, odd.join()).toBe(400);
+    const gone = await miniflare.dispatchFetch("http://cafe.test/api/pager/nowhere/friend", { headers: { Upgrade: "websocket", "Sec-WebSocket-Protocol": code() } });
+    expect(gone.status).toBe(404);
+    // the oldest of three was closed for the third, and hears nothing
+    const mona = friend(), sent = await order([mona]), pages = [await wait(mona.code), await wait(mona.code), await wait(mona.code)];
+    await confirm(sent.id, { group: 1 });
+    await settle();
+    expect(pages.map((page) => page.heard)).toEqual([[], ["stamped"], ["stamped"]]);
+    const chatty = await wait(code());
+    chatty.socket.send("stamped");
+    await settle();
+    expect([chatty.closed(), chatty.heard]).toEqual([1008, []]);
+  });
+
+  it("is never taken for the page of the guest who ordered: Ready still says that page is closed", async () => {
+    const mona = friend(), sent = await order([mona]), page = await wait(mona.code);
+    await confirm(sent.id, { group: 0 });
+    expect(await (await post(`${orders}/${sent.id}`, { action: "ready" }, owner)).json()).toEqual({ ready: true, told: false, open: false });
+    expect(page.heard).toEqual([]);
+    page.socket.close();
+  });
+});
+
 describe("rows each order writes, as Cloudflare counts them", () => {
   const DAY = 86_400_000, at = Date.UTC(2026, 11, 1, 12);
   const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
@@ -260,6 +397,11 @@ describe("rows each order writes, as Cloudflare counts them", () => {
     // and it is the row a new order writes, with nothing of the old one
     const plain = await rows("plain", [guard(2, at + 2 * DAY + 60_000)]);
     expect(taken.left).toEqual(plain.left);
+  });
+
+  it("a group's friends cost one row more with the codes of those stamped, and none with no codes", async () => {
+    const taken = await rows("friends", [guard(1, at), ["mark", id(1), "done", "Mona", at + 60_000], ["friendsStamped", id(1), [`0a1b2c3d${at}`, `1a1b2c3d${at}`]], ["friendsStamped", id(1), []]]);
+    expect(taken.out).toEqual([2, 1, 1, 0]);
   });
 
   it("keeps a row whose day the nightly totals do not have yet, or that is not two days old", async () => {

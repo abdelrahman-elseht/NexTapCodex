@@ -320,7 +320,7 @@ describe("Confirm gives the stamp", () => {
     const members = [{ phone: "01020000001", name: "Ali" }, { phone: "01020000002", name: "Mai" }];
     const groupOrder = () => order({ phone, items: [{ name: "Latte", quantity: 3 }], members });
 
-    it("stamps only the sender until staff count the others, then those, once", async () => {
+    it("stamps only the sender when staff left nobody else in the count, then the ones they add, once", async () => {
       const { cookie } = await signedIn({ groupStamps: "members" });
       const id = await groupOrder();
       expect((await json(await confirm(id, cookie))).stamp).toMatchObject({ ok: true, groupStamped: 0 });
@@ -337,6 +337,9 @@ describe("Confirm gives the stamp", () => {
       const id = await groupOrder();
       const { stamp } = await json(await confirm(id, cookie, { group: 2 }));
       expect(stamp).toMatchObject({ ok: true, groupStamped: 2 });
+      // a lost answer: the same stamps, with the same count
+      expect((await json(await confirm(id, cookie, { group: 2 }))).stamp).toMatchObject({ ok: true, eventId: stamp.eventId, groupStamped: 2 });
+      expect(await events()).toBe(3);
       expect(await events()).toBe(3);
       expect(await json(await call(`${counter}/orders/${id}/undo-stamp`, { body: { eventId: stamp.eventId }, cookie }))).toEqual({ groupUndone: 2 });
       expect(await events()).toBe(0);

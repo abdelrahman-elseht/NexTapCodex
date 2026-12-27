@@ -13,6 +13,7 @@
 // sends what the status route would answer, on connecting and after each change staff make; the one thing it reads from the page is
 // "got <order id>" (the guest has their order). The page's "ping" is answered by the runtime without waking the object, and its time says whether the page is really there: a locked
 // iPhone's connection stays open for a while with nobody looking at it.
+// Friends in a group order wait here for their stamp, over connections of their own (order-book-friend-sockets.ts).
 // An order that rang no phone is also held here for the staff's screens, over their own connections (order-book-unrung.ts).
 import { DurableObject } from "cloudflare:workers";
 import type { D1Database } from "@cloudflare/workers-types";
@@ -20,6 +21,7 @@ import { migrateOrderBook, nextNightlyRun, OrderBook, type OrderBookApi, type Or
 import { guestStatus } from "./domain/loyalty-win";
 import { guardRetentionMs } from "./domain/pager-order-guard";
 import { HELD_FOR_MS } from "./domain/order-held";
+import { FriendPhones, isFriendSocket } from "./order-book-friend-sockets";
 import { isStaffSocket, UnrungOrders, type StaffRole } from "./order-book-unrung";
 
 type ObjectEnv = { DB: D1Database };
@@ -52,11 +54,13 @@ export class OrderBookObject extends DurableObject<ObjectEnv> {
   private book: OrderBook | null = null;
   private alarmSet = false;
   private readonly unrung: UnrungOrders;
+  private readonly friends: FriendPhones;
 
   constructor(ctx: DurableObjectState, env: ObjectEnv) {
     super(ctx, env);
     this.sql = storageSql(ctx.storage.sql);
     this.unrung = new UnrungOrders(ctx, this.sql);
+    this.friends = new FriendPhones(ctx, this.sql);
     void ctx.blockConcurrencyWhile(async () => { await migrateOrderBook(this.sql); });
     ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair("ping", "pong"));
   }
@@ -71,6 +75,12 @@ export class OrderBookObject extends DurableObject<ObjectEnv> {
       if (request.headers.get("Upgrade") !== "websocket" || !page || (role !== "cashier" && role !== "owner")) return new Response(null, { status: 400 });
       await this.of(page);
       return this.unrung.connect(role satisfies StaffRole, query.get("cashierPhone") === "1");
+    }
+    if (url.pathname === "/friend") {
+      const page = query.get("page");
+      if (request.headers.get("Upgrade") !== "websocket" || !page) return new Response(null, { status: 400 });
+      await this.of(page);
+      return this.friends.connect(page, (request.headers.get("Sec-WebSocket-Protocol") ?? "").split(",").map((code) => code.trim()).filter(Boolean));
     }
     const pageId = query.get("page") ?? "", orderId = request.headers.get("Sec-WebSocket-Protocol") ?? "", device = query.get("device");
     if (request.headers.get("Upgrade") !== "websocket" || !pageId || !orderId) return new Response(null, { status: 400 });
@@ -106,6 +116,8 @@ export class OrderBookObject extends DurableObject<ObjectEnv> {
    * Anyone else is told nothing: staff read it when they open their list, and the phone's other tabs hear it on the phone. */
   override async webSocketMessage(socket: WebSocket, message: string | ArrayBuffer): Promise<void> {
     if (isStaffSocket(socket.deserializeAttachment())) return this.unrung.said(socket, message);
+    // a friend's phone only listens (its "ping" never reaches this)
+    if (isFriendSocket(socket.deserializeAttachment())) return this.close(socket, 1008);
     const guest = socket.deserializeAttachment() as LiveGuest, said = (guest.said ?? 0) + 1;
     const orderId = typeof message === "string" ? /^got ([0-9a-f-]{36})$/.exec(message)?.[1] : undefined;
     if (!orderId || said > SAID_MAX) return this.close(socket, 1008);
@@ -229,6 +241,10 @@ export class OrderBookObject extends DurableObject<ObjectEnv> {
   }
   async takeGroup(pageId: string, ...args: Parameters<OrderBookApi["takeGroup"]>) { return (await this.of(pageId)).takeGroup(...args); }
   async putBackGroup(pageId: string, ...args: Parameters<OrderBookApi["putBackGroup"]>) { return (await this.of(pageId)).putBackGroup(...args); }
+  async friendsStamped(pageId: string, ...args: Parameters<OrderBookApi["friendsStamped"]>) {
+    await (await this.of(pageId)).friendsStamped(...args);
+    this.friends.tell(args[1]);
+  }
 
   /** The nightly run: the past days to D1, then the rows past retention go. A failed D1 write removes nothing and the object
    * tries again in an hour (the runtime's own retries stop after six, which would leave names and numbers here). The alarm

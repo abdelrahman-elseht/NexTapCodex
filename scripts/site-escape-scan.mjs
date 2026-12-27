@@ -35,6 +35,8 @@ export const STATIC_VALUES = new Set([
   "' target=\"_blank\" rel=\"noopener\"'",
   // receipt.js: drawings written in the file, and the attribute the slip's own code gives its button()
   "LETTER", "TEETH", "more",
+  // group-after.js: the stamp's drawing and the two fixed lines under it, written in the file
+  "seal", "line",
 ]);
 
 const ESCAPE_CALL = /^(?:esc|SiteEscape\.html)\(/;

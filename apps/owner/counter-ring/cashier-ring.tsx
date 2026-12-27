@@ -2,7 +2,8 @@
 // (docs/specs/ui-refactor/CASHIER.md "Ring"). The oldest is open and the others are a line each; a line opens its order; after
 // Confirm (held for Undo like every answer, screens/counter/orders/) the next opens by itself. An order is never confirmed by
 // mistake: the open one stays put when another arrives, and the main button rests a second whenever it comes to mean another
-// order. An order that needs a person first (flagged, a repeat, a group) only opens in New. The first press stops the sound;
+// order. An order that needs a person first (flagged, a repeat) only opens in New. A group order says how many friends Confirm
+// stamps too, with a way to New to stamp fewer. The first press stops the sound;
 // it rings again if orders still wait after a quiet while. No request of its own beyond New's: the rest of an order too big
 // for its notification is read while it is open. One the guest cancelled while it rang says so where Confirm was, until a
 // press goes on. The owner's own phone keeps counter-ring-host.tsx's ring.
@@ -11,6 +12,7 @@ import { useLocation, useNavigate } from "react-router-dom";
 import { OrderWarnings } from "../screens/order-card-parts";
 import { orderMoney } from "../screens/order-lines";
 import { answerOrder, answers } from "../screens/counter/orders/answers";
+import { friendsText } from "../screens/order-stamp";
 import { noticeText } from "../screens/counter/orders/notice-text";
 import { sessionState, subscribeSession } from "../screens/counter/orders/session";
 import { askToShow } from "../screens/counter/orders/show";
@@ -115,10 +117,12 @@ export default function CashierRing({ locale }: { locale: "en" | "ar" }) {
   };
   const draft = lines ? records.get(keyOf(lines)) : undefined;
   const cancelled = calledOff.has(open.tag);
-  const kind = cancelled ? "cancelled" : ringKind(open, lines, { signedIn: Boolean(staff && page), gone: failedOf(open)?.problem === "gone", typed: Boolean(draft?.phone || draft?.group) });
+  const kind = cancelled ? "cancelled" : ringKind(open, lines, { signedIn: Boolean(staff && page), gone: failedOf(open)?.problem === "gone", typed: Boolean(draft?.phone), loyalty: Boolean(staff?.loyalty) });
   const live = queue.filter((order) => !calledOff.has(order.tag)).length;
   const others = queue.filter((order) => order.tag !== open.tag);
-  const stamp = staff?.loyalty && lines?.stamp ? {} : undefined;
+  // the friends in a group order: everyone with a number, or as many as were left in New
+  const friends = draft?.group ?? lines?.groupStamps ?? 0;
+  const stamp = staff?.loyalty && lines?.stamp ? friends > 0 ? { group: friends } : {} : undefined;
   const settled = () => Date.now() - since.current >= SETTLE_MS;
   const stopSound = () => { hush(); setQuiet(Date.now()); };
   const touched = () => { if (quiet) setQuiet(Date.now()); };
@@ -129,7 +133,7 @@ export default function CashierRing({ locale }: { locale: "en" | "ar" }) {
   };
   const confirm = () => {
     if (!lines?.id) return;
-    if (!answerOrder("done", { base: `${page}counter`, order: lines, stamp, group: 0, phone: "" })) {
+    if (!answerOrder("done", { base: `${page}counter`, order: lines, stamp, group: friends, phone: "" })) {
       // its answer was taken already (the same order delivered again): there is nothing to ask
       dismissOrders([open.tag]);
       return;
@@ -181,7 +185,11 @@ export default function CashierRing({ locale }: { locale: "en" | "ar" }) {
         {news && <p key={news.n} className={`${bar} py-2`} role="alert" data-testid="ring-notice">{noticeText(news, ar)}</p>}
         <RingOrder key={open.tag} order={open} lines={whole} locale={locale} late={!cancelled && isLate(open, minutesOf(open.url))} warning={cancelled ? undefined : warningOf(open)}
           before={lines && (lines.repeat || lines.flagged) ? <div data-ring-part className="grid gap-2 [&_p]:text-base [&_p]:font-semibold"><OrderWarnings order={lines} ar={ar} /></div> : undefined}>
-          {kind === "confirm" && stamp && lines?.phone && <p data-ring-part className="text-lg font-semibold">{tr("Also adds 1 stamp to ", "يضيف أيضًا ختمًا إلى ")}<span dir="ltr">{masked(lines.phone)}</span></p>}
+          {kind === "confirm" && stamp && lines?.phone && <div data-ring-part className="flex flex-wrap items-center gap-x-3 text-lg font-semibold">
+            <p>{tr("Also adds 1 stamp to ", "يضيف أيضًا ختمًا إلى ")}<span dir="ltr">{masked(lines.phone)}</span>{friendsText(friends, ar)}</p>
+            {lines.groupStamps && <button type="button" data-testid="ring-friends" className="min-h-11 rounded-lg px-1 underline underline-offset-4 outline-none focus-visible:ring-4 focus-visible:ring-white"
+              onClick={() => { if (settled()) leave(lines.id); }}>{tr("Change", "تغيير")}</button>}
+          </div>}
           {kind === "confirm" && staff?.loyalty && lines?.stampByPhone && <p data-ring-part className="text-lg font-semibold">{tr("You can add the stamp after, in Making.", "يمكنك إضافة الختم بعد ذلك من قيد التحضير.")}</p>}
         </RingOrder>
         {others.length > 0 && <RingLines orders={others} locale={locale} all={all} warningOf={warningOf} onPick={pick}

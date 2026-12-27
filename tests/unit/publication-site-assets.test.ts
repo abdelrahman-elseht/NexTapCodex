@@ -92,10 +92,13 @@ describe("content-hashed site files on a published page", () => {
     expect(films).toEqual(["/profile-assets/site/stamp-card.js", "/profile-assets/site/last-stamp.js", "/profile-assets/site/stamp-sound.js"]);
     // cart.js itself adds order-ready.js, just before it asks for sent-order.js, and receipt.js on the first touch in the cart, with the receipt's
     // sounds, ball and bin (paper-sound.js, crumple.js, receipt-away.js) on the first touch of the order's details or summary.
-    const own = [...readFileSync(new URL("profile-assets/site/cart.js", `${publicRoot.href}/`), "utf8").matchAll(/lateFile\('([^']+)'/g)].map((match) => match[1] ?? "");
+    const own = [...readFileSync(new URL("profile-assets/site/cart.js", `${publicRoot.href}/`), "utf8").matchAll(/lateFile\('([a-z-]+)'/g)].map((match) => `/profile-assets/site/${match[1]}.js`);
+    // group-cart.js adds group-after.js itself (and the QR drawing, by its one plain name)
+    const group = [...readFileSync(new URL("profile-assets/site/group-cart.js", `${publicRoot.href}/`), "utf8").matchAll(/ load\('[A-Za-z]+', '([^']+)'\)/g)].map((match) => match[1] ?? "").filter((path) => !path.includes("/vendor/"));
+    expect(group).toEqual(["/profile-assets/site/group-after.js"]);
     // for a phone with a sent order it also adds the order pager, after the receipt, its sounds and the ball: paper.js and pager-show.js
     expect(own).toEqual(["order-ready", "receipt", "paper-sound", "crumple", "paper", "pager-show", "receipt", "paper-sound", "crumple", "receipt-away"].map((name) => `/profile-assets/site/${name}.js`));
-    expect([...LAZY_SITE_ASSET_PATHS].sort()).toEqual([...new Set([...own, "/profile-assets/site/site-overlay.css", "/profile-assets/profile-cart-routing.js", "/profile-assets/site/menu-refresh.js", "/profile-assets/site/order-times.js", ...named, ...byName, ...films])].sort());
+    expect([...LAZY_SITE_ASSET_PATHS].sort()).toEqual([...new Set([...own, ...group, "/profile-assets/site/site-overlay.css", "/profile-assets/profile-cart-routing.js", "/profile-assets/site/menu-refresh.js", "/profile-assets/site/order-times.js", ...named, ...byName, ...films])].sort());
     const { html } = await fingerprintSitePage(renderSitePage(northsideDemoProfileAr), fromPublicFolder);
     const map = JSON.parse(/<script type="application\/json" id="nextap-asset-map">([^<]*)<\/script><\/body>/.exec(html)?.[1] ?? "{}") as Record<string, string>;
     expect(Object.keys(map).sort()).toEqual([...LAZY_SITE_ASSET_PATHS].sort());

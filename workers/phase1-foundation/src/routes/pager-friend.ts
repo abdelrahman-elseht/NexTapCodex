@@ -1,0 +1,30 @@
+// Owns the live connection of a friend in a group order: a phone that showed its code to the phone that orders
+// (public/profile-assets/site/friend-stamp.js) waits here to hear that its stamp landed. It names only the ids of codes it showed and
+// hears only "stamped" (order-book-friend-sockets.ts), so a typed number brings nobody a card, a count or a name. Excludes the
+// orders' own connections (pager-ready.ts) and the stamps (domain/loyalty-guest.ts).
+import { Hono } from "hono";
+import type { AppVariables, Env } from "../env";
+import { FRIEND_CODE, MAX_FRIEND_CODES } from "../domain/order-book-friends";
+import { pageOfSlug } from "../domain/pager-order-guard";
+
+const router = new Hono<{ Bindings: Env; Variables: AppVariables }>();
+
+// The ids are the WebSocket's protocols, which keeps them out of addresses and logs. One D1 read. FRIEND_STAMPS "off" switches it
+// off: phones stop asking after two tries and nothing else changes. Its own limit per address ("friend:"), so a table of friends
+// never uses up the checks of the café's other guests.
+router.get("/api/pager/:slug/friend", async (c) => {
+  if (c.req.header("Upgrade") !== "websocket") return c.json({ error: "websocket_required" }, 426);
+  const codes = (c.req.header("Sec-WebSocket-Protocol") ?? "").split(",").map((code) => code.trim()), slug = c.req.param("slug");
+  if (codes.length > MAX_FRIEND_CODES || !codes.every((code) => FRIEND_CODE.test(code)) || slug.length > 120) return c.json({ error: "invalid_request" }, 400);
+  if (!c.env.ORDER_BOOK || c.env.FRIEND_STAMPS === "off") return c.json({ error: "live_unavailable" }, 501);
+  const limiter = c.env.PAGER_ORDER_IP_LIMITER ?? c.env.PAGER_IP_LIMITER;
+  if (limiter && !(await limiter.limit({ key: `friend:${c.req.header("CF-Connecting-IP") ?? "unknown"}:${slug}` })).success) {
+    return c.json({ error: "rate_limited", retryAfterSeconds: 60 }, 429, { "Retry-After": "60" });
+  }
+  const pageId = await pageOfSlug(c.env.DB, slug);
+  if (!pageId) return c.json({ error: "not_found" }, 404);
+  return await c.env.ORDER_BOOK.get(c.env.ORDER_BOOK.idFromName(pageId)).fetch(`https://order-book/friend?${new URLSearchParams({ page: pageId })}`,
+    { headers: { Upgrade: "websocket", "Sec-WebSocket-Protocol": codes.join(", ") } }) as unknown as Response;
+});
+
+export default router;

@@ -12,7 +12,7 @@ import { connectSinkToPage, startPushSink, type PushOrder, type PushSink } from 
 export type Staff = { cashierId: string; cashierName: string; cashierPin: string; managerId: string; managerName: string; managerPin: string };
 
 /** Turns loyalty on and sets the program (stamps per free item etc.). Tier 4 only. */
-export async function setLoyalty(request: APIRequestContext, cafe: Cafe, program: Partial<{ stampsNeeded: number; cooldownMinutes: number; cashierDailyCap: number; undoMinutes: number }> = {}): Promise<void> {
+export async function setLoyalty(request: APIRequestContext, cafe: Cafe, program: Partial<{ stampsNeeded: number; cooldownMinutes: number; cashierDailyCap: number; undoMinutes: number; groupStamps: "owner" | "members" }> = {}): Promise<void> {
   const result = await ownerApi(request, cafe).put("/loyalty/settings", {
     enabled: true, stampsNeeded: 5, rewardEn: "Free coffee", rewardAr: "قهوة مجانية", cooldownMinutes: 0, cashierDailyCap: 50, undoMinutes: 10,
     lineMode: "default", lineEn: "", lineAr: "", groupStamps: "owner", ...program,
@@ -133,6 +133,7 @@ export function ringMessage(cafe: Cafe, push: PushOrder["payload"], receivedAt =
   const order: Json = { table, name, items, note: typeof push.note === "string" ? push.note : "", truncated: 0, receivedAt,
     ...(orderId ? { id: orderId } : {}), ...(mode ? { mode } : {}),
     ...(pr ? { prices: { subtotal: pr.s, service: pr.sv || 0, tax: pr.tx || 0, delivery: pr.df || 0, total: pr.t, currency: (push.pr as { c?: string }).c } } : {}),
+    ...(typeof push.ph === "string" ? { phone: push.ph } : {}), ...(!mode && Number.isInteger(push.g) ? { groupStamps: push.g } : {}),
     ...(push.s === 1 ? { stamp: true } : {}), ...(!mode && push.l === 1 ? { stampByPhone: true } : {}),
     ...(Array.isArray(push.of) ? { offers: push.of, offerMinors: push.om } : {}),
     ...(Array.isArray(push.lc) ? { card: { stamps: push.lc[0], needed: push.lc[1], ready: push.lc[2], taken: push.lc[3] } } : {}) };

@@ -217,7 +217,7 @@ router.post(owner + "/orders/:orderId/stamp", async (context) => {
   return context.json(await orderStampAnswer(context, result), 201);
 });
 
-// Undo of an order's stamp, and the group guests staff counted after Confirm (domain/loyalty-confirm.ts, loyalty-guest.ts).
+// Undo of an order's stamp, and the group guests a Confirm left out (domain/loyalty-confirm.ts, loyalty-guest.ts).
 router.post(owner + "/orders/:orderId{[0-9a-f-]{36}}/undo-stamp", async (context) => {
   const denied = await authorizeBranch(context, "loyalty");
   if (denied) return denied;
@@ -256,7 +256,7 @@ export const undoStampInput = z.object({ eventId: z.string().uuid() }).strict();
 export const stampGroupInput = z.object({ group: z.number().int().min(1).max(MAX_GROUP_MEMBERS) }).strict();
 
 /** What Confirm sends to stamp the order's card in the same request: a typed number for a table order without one, the group
- * guests staff counted, and staff's word that the bill reached the owner's minimum. */
+ * guests stamped with it, and staff's word that the bill reached the owner's minimum. */
 export const confirmStampInput = z.object({ phone: z.string().min(1).max(40).optional(), firstName: z.string().trim().min(1).max(40).regex(/^[^\p{Cc}]+$/u).optional(),
   group: z.number().int().min(0).max(MAX_GROUP_MEMBERS).optional(), meetsMinimum: z.boolean().optional() }).strict();
 

@@ -1,6 +1,6 @@
 // The words of one notice about an order (session.ts), for the cashier's bottom bar and the red ringing screen.
 import { cancelledText, readyText } from "../../order-made";
-import { stampedText, stampProblem } from "../../order-stamp";
+import { groupText, onlyGroupText, stampedText, stampProblem } from "../../order-stamp";
 import { customerWords } from "../../order-words";
 import type { ShownNotice } from "./session";
 import { placeName } from "./words";
@@ -13,8 +13,9 @@ export function noticeText(notice: ShownNotice, ar: boolean): string {
     case "ignored_elsewhere": return say(ar ? "تم تجاهله من هاتف آخر." : "Ignored on another phone.");
     case "guest_cancelled": return say(ar ? "ألغى العميل هذا الطلب." : "The customer cancelled this order.");
     case "staff_cancelled": return say(ar ? "ألغى الموظفون هذا الطلب." : "Staff cancelled this order.");
-    case "no_stamp": return say(`${ar ? "تم التأكيد بدون ختم." : "Confirmed, no stamp."} ${stampProblem(notice.error, ar, notice.nextStampAt)}`);
-    case "stamped": return say(stampedText(notice.card, ar));
+    case "no_stamp": return say(`${notice.groupStamped ? `${ar ? "تم التأكيد." : "Confirmed."} ${onlyGroupText(notice.groupStamped, ar)}`
+      : ar ? "تم التأكيد بدون ختم." : "Confirmed, no stamp."} ${stampProblem(notice.error, ar, notice.nextStampAt)}`);
+    case "stamped": return say(stampedText(notice.card, ar) + groupText(notice.groupStamped, notice.group, ar));
     // the order says the rest; here only what needs doing
     case "ready": return say(notice.answer.open || notice.answer.told ? readyText(notice.answer, ar, notice.order)
       : ar ? "جاهز، لكن لم يصل تنبيه للعميل." : "Ready, but the customer was not told.");
