@@ -29,10 +29,19 @@ describe("new setup, choices offered", () => {
     expect(cards[0]).toMatchObject({ holders: ["latte", "mocha"], varies: [1] });
   });
 
-  it("offers the menu's extras that no section was named for, and only those", () => {
-    const group = size(0);
-    const read = { rows: [{ values: { section: "Coffee" } }], addOns: [{ group, sections: ["Coffee"] }, { group: { ...group, id: "read-addon-2" }, sections: [] }] };
-    expect(looseExtras(read as never).map((entry) => entry.id)).toEqual(["read-addon-2"]);
+  it("offers the add-on groups no item has, and never one the menu already put on items", () => {
+    const addOn = (id: string, name: string, value: string) => ({ group: { id, title: { en: name }, selection: "multi" as const, values: [{ en: value }] }, sections: [], suggested: true as const, needsPrice: true });
+    const read = [addOn("read-addon-1", "Add-ons", "Honey"), addOn("read-addon-2", "add ons", "Cream")];
+    const [loose, ...more] = looseExtras(three(), read, [], []);
+    expect(more).toEqual([]);
+    expect(loose!.group.values).toEqual([{ en: "Honey" }, { en: "Cream" }]);
+
+    const placed = tick(three(), "coffee", { origin: "extra", slug: loose!.slug, group: loose!.group }).draft;
+    expect(looseExtras(placed, read, [], [])).toHaveLength(1);
+    const printed = menu(item("latte", [{ ...loose!.group, id: "read-addon-1", title: { en: "Toppings" } }]));
+    expect(looseExtras(printed, read, [], [])).toEqual([]);
+    const { draft: off, shelf } = untick(printed, "coffee", cardsFor(printed, "coffee", {})[0]!);
+    expect(looseExtras(off, read, [shelf], [])).toEqual([]);
   });
 });
 

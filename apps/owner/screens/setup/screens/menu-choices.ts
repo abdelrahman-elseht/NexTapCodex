@@ -5,8 +5,8 @@
 import type { CatalogDraft, CatalogOption, CatalogProduct, Localized, OptionChoice } from "@/apps/owner/screens/catalog/catalog-model";
 import { isPricedChoice } from "@/apps/owner/screens/catalog/catalog-model";
 import { optionsProblem } from "@/apps/owner/screens/catalog/option-model";
-import type { MenuRead } from "@/apps/owner/screens/live-editor/editors/catalog-import";
 import { FLAVOUR_GROUP_ID } from "@/workers/phase1-foundation/src/onboarding/flavour-families";
+import type { ReadAddOn } from "@/workers/phase1-foundation/src/onboarding/menu-extras";
 import { foldWords } from "@/workers/phase1-foundation/src/onboarding/section-names";
 import { itemsIn } from "./menu-model";
 
@@ -264,8 +264,24 @@ export function itemsOf(items: readonly CatalogProduct[], cards: readonly Choice
   return items.map((item) => item.id).filter((id) => (holders.size ? holders.has(id) : !without.includes(id)));
 }
 
-/** The menu's "Extras" groups that no section of the reading names: nothing holds them until the owner places them. */
-export function looseExtras(read: MenuRead): CatalogOption[] {
-  const sections = new Set(read.rows.map((row) => row.values.section?.trim()).filter(Boolean));
-  return (read.addOns ?? []).filter((addOn) => !addOn.sections.some((section) => sections.has(section))).map((addOn) => addOn.group as CatalogOption);
+/**
+ * The add-on groups read off the menu photos that no item has as the menu printed them: their page was read by itself, or
+ * named no section. Nothing holds them until the owner places them. Same-named ones are one group. A printed group the
+ * owner unticked (`off`) or removed (`gone`) is not one of these.
+ */
+export function looseExtras(menu: CatalogDraft, read: readonly ReadAddOn[], off: readonly Shelf[], gone: readonly string[]): Offered[] {
+  const printed = [...menu.products.flatMap(groupsOf), ...off.filter((entry) => entry.origin === "menu").flatMap((entry) => Object.values(entry.byItem))]
+    .filter((group) => originOfId(group.id) === "menu");
+  const has = (values: readonly OptionChoice[], choice: OptionChoice) => values.some((each) => sameName(labelOf(each), labelOf(choice)));
+  const found: Offered[] = [];
+  for (const addOn of read) {
+    const group = addOn.group as CatalogOption;
+    const slug = slugOf(group.title);
+    if (printed.some((each) => group.values.every((choice) => has(each.values, choice))) || gone.includes(`menu:${slug}`)) continue;
+    const same = found.find((entry) => sameName(entry.group.title, group.title));
+    if (!same) { found.push({ slug, group: { ...group, id: `${TAGS.extra}${slug}` } }); continue; }
+    const values = [...same.group.values, ...group.values.filter((choice) => !has(same.group.values, choice))];
+    same.group = { ...same.group, values, ...(same.group.selection === "multi" ? { max: Math.max(same.group.max ?? 1, group.max ?? 1) } : {}) };
+  }
+  return found;
 }
