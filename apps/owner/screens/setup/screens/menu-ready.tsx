@@ -31,9 +31,11 @@ export default function Screen() {
     ? `${enCount(unpriced, "item")} ${unpriced === 1 ? "has" : "have"} no price`
     : `${arCount(unpriced, ["صنف واحد", "صنفان", "أصناف", "صنفًا"])} بلا سعر`;
 
-  // with no items there is no menu to open: the frame shows the page
+  // with no items there is no menu to open: the frame shows the page, and says what guests will find
+  const empty = Boolean(menu) && items.length === 0;
   return (
-    <Checkpoint {...(!menu || items.length ? { preview: <MenuPicture /> } : {})}>
+    <Checkpoint {...(!menu || items.length ? { preview: <MenuPicture /> } : {})}
+      {...(empty ? { warning: t("Your menu has no items, so guests will see no items. You can still publish and add them later.", "قائمتك بلا أصناف، فلن يرى العملاء أي صنف. يمكنك النشر الآن وإضافتها لاحقًا.") } : {})}>
       {items.length > 0 && (
         <li className="border-b">
           <SetupRow icon={LayoutGrid} testId="menu-count" title={t(`${sectionCount}, ${itemCount}`, `${sectionCount}، ${itemCount}`)}

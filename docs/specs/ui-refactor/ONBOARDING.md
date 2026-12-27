@@ -52,13 +52,13 @@ Status is one of: not started, in progress, done (with its commit). "Done" means
 | M | Where orders arrive, and ready time | `arrive`, `ready-time` | 4 | done (the commit "build the new setup's order arrival and ready time screens"); walked locally by the builder, English and Arabic, at 390 and 320 px; not tried on a real phone; separate test done, its four finds fixed and retested |
 | N | Offers and the stamp card | `offers`, `stamps` | 4 | done (the commit "build the new setup's offers and stamp card screens"); walked locally by the builder, English and Arabic, at 390 and 320 px; separate test done, its findings fixed (`003aeaa0`), not yet retested. Ready-made offers are now saved with their name in both languages (an optional `i18n` name on the offer; walked by the builder on both guest pages and the WhatsApp message); a typed name has one language. Not yet retested |
 | O | Your team, the last checkpoint and lessons after publishing | `people`, `orders-ready`, `live-lessons` | 4 | done (the commit "build the new setup's team screen, last checkpoint and first lessons"); walked locally by the builder, English and Arabic, at 390 and 320 px; a helper's role is chosen after they join (see "Open for the owner"); not tried on a real phone or with a real email; separate test done, its finds fixed (the same email in other capitals keeps one invitation, a full name box says its limit, table buttons with no table count, the lesson row named as its lesson, no opening count on the small page picture), fixes not retested |
-| P | Switch over from today's setup | none | 5 | **built** ("make the new café setup the only one"), walked by the builder, separate test not done |
+| P | Switch over from today's setup | none | 5 | **built** ("make the new café setup the only one"), tested once by a separate session, its finds fixed, retest asked |
 
 Pieces of one wave can run at the same time: each changes only its own screen files and the files it adds beside them (at most four build sessions at once). B and D show what piece A reads, G shows the menu A reads, H to K work on the menu saved by G (a menu made any other way will do while G is not done).
 
 ## The frame each screen sits in
 
-Folder `apps/owner/screens/setup/` (see its `INDEX.md`). Since piece P it is the only setup, at `/owner/businesses/:businessId/pages/:pageId/setup`. Home opens it by itself for a café that has not begun, and shows "Finish setting up" for one that is part way through (`screens/onboarding/home-cards.tsx`, which also explains who gets which).
+Folder `apps/owner/screens/setup/` (see its `INDEX.md`). Since piece P it is the only setup, at `/owner/businesses/:businessId/pages/:pageId/setup`. Home opens it by itself for a café that is not live and has not begun it, and shows "Finish setting up" for one that is part way through it (`screens/onboarding/home-cards.tsx`, which also explains who gets which). A finished café that opens its address is sent to Home.
 
 - One screen is one file, `screens/<id>.tsx`, with a default export. A piece edits only its own; `screens/index.ts`, `frame.tsx`, `flow.ts` and `copy.ts` are the frame's.
 - `useSetup()` (`step.tsx`) gives the screen: `ctx`, `plan`, the page draft (`model`, `update`, `draft`), field statuses (`fields`, `setFields`, `confirm`), `aiAvailable`, and `go`, `save`.
@@ -106,7 +106,8 @@ Paths are under `apps/owner/screens/` unless they start with another folder. The
 
 - The old wizard, its route and its tests are gone. `screens/onboarding/` keeps only what the new setup, the page editor and Home share.
 - A café part way through the old setup has no saved `resume.setup`. `screens/setup/from-old.ts` turns its old step into a place in the new one: what it passed counts as done, what it skipped is listed for later. The new order puts the look before the hours, so someone who stopped at hours or style opens on the look.
-- A café that never began opens the setup by itself. A published or half-done one gets the "Finish setting up" card, and Home's "Publish your page" button hides while that card shows. A finished one gets neither.
+- A café that is not live opens the setup by itself until it has begun this one: one that never began, and one part way through the old setup, as the app did before the switch. After that, and for a live café whose old setup was left unfinished, Home shows the "Finish setting up" card and hides its own "Publish your page" button. A finished one gets neither, and its setup address leads Home.
+- A menu checkpoint with no items says guests will see none, and still publishes.
 - "Publish without the marked details" is back at a checkpoint, as in the old setup: it leaves the unsure values out. It is not offered when the contact number is the problem.
 - Home's "Get your page ready" list stays, always folded, because [HOME_SCREEN.md](HOME_SCREEN.md) keeps it for new pages. No Help lesson or picture showed the old setup.
 

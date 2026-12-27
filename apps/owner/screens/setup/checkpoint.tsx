@@ -2,7 +2,7 @@
 // the notice before ordering times start); a name, a number or a detail still marked unsure stops it, with the way to the
 // screen that fixes it. Excludes each part's own rows (screens/*-ready.tsx) and the screen after publishing (published.tsx).
 import { useContext, useState, type ReactNode } from "react";
-import { ChevronRight, ListChecks } from "lucide-react";
+import { ChevronRight, Info, ListChecks } from "lucide-react";
 import { Sheet, SheetContent, SheetTitle } from "@/apps/shared/components/ui/sheet";
 import { Button } from "@/apps/shared/components/ui/button";
 import { useOrderTimesNotice } from "../live-editor/order-times-notice";
@@ -21,7 +21,10 @@ import { StepsContext, useSetup, useStepFrame } from "./step";
 /** The screen that holds each detail that can be marked unsure. */
 const HOLDS: Record<TextFieldKey, SetupScreen> = { nameAr: "cafe", nameEn: "cafe", area: "cafe", hours: "hours", phone: "reach", whatsapp: "reach", address: "reach" };
 
-type Props = { /** The part's own rows. */ children?: ReactNode; /** Shown instead of the page. */ preview?: ReactNode };
+type Props = {
+  /** The part's own rows. */ children?: ReactNode; /** Shown instead of the page. */ preview?: ReactNode;
+  /** Said under the title about what guests will miss; it stops nothing. */ warning?: string;
+};
 
 export function Checkpoint(props: Props) {
   // Each side sets the bottom bar itself (useStepFrame), so only one of them is mounted.
@@ -33,7 +36,7 @@ export function Checkpoint(props: Props) {
   return <Published part={part} following={parts[parts.indexOf(part) + 1]} />;
 }
 
-function Ready({ children, preview, onPublished }: Props & { onPublished: () => void }) {
+function Ready({ children, preview, warning, onPublished }: Props & { onPublished: () => void }) {
   const setup = useSetup();
   const { locale, position, plan, model, fields, draft, businessId, pageId } = setup;
   const t = setupCopy(locale);
@@ -88,6 +91,7 @@ function Ready({ children, preview, onPublished }: Props & { onPublished: () => 
         <h1 className="text-2xl font-semibold">{t.ready[part]}</h1>
         <p className="text-sm text-muted-foreground">{t.readyNote[part]}</p>
       </div>
+      {warning && <p role="status" data-warning className="flex items-start gap-2 rounded-2xl bg-muted px-3 py-3 text-sm"><Info aria-hidden="true" className="mt-0.5 size-4 shrink-0" />{warning}</p>}
       {fixes.length > 0 && (
         <ul className="grid gap-1.5">
           {fixes.map((screen) => (

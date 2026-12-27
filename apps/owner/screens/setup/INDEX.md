@@ -2,7 +2,7 @@
 
 Parent: [owner screens index](../INDEX.md). Spec, approved design and build status: [ONBOARDING.md](../../../../docs/specs/ui-refactor/ONBOARDING.md). It opens at `/owner/businesses/:b/pages/:p/setup`, outside the workspace shell. It reuses the draft saving, previews and field rules of [onboarding/](../onboarding/INDEX.md).
 
-- `setup-route.tsx`: the route. `use-setup.ts`: the state and saving. `flow.ts`: which screens a plan has and how they are walked (pure; the names are the Worker's `domain/setup-screens.ts`).
+- `setup-route.tsx`: the route (a café that had finished before this visit is sent to Home). `use-setup.ts`: the state and saving. `flow.ts`: which screens a plan has and how they are walked (pure; the names are the Worker's `domain/setup-screens.ts`).
 - `frame.tsx`: header, bottom bar and the list of steps. `step.tsx`: what a screen is given (`useSetup`) and what it tells the frame (`useStepFrame`).
 - `checkpoint.tsx`, `published.tsx`, `page-preview.tsx`: the end of a part and the real page. `home-card.tsx`: Home's "Finish setting up" (when it shows: ../onboarding/home-cards.tsx).
 - `from-old.ts`: where someone part way through the setup used before this one carries on (its saved step read as a screen here; what it never asked is "left for later").

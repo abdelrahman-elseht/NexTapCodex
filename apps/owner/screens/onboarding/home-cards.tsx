@@ -16,7 +16,8 @@ export type ChecklistItem = { id: "menu" | "hours" | "wifi" | "qr"; route: strin
 const hiddenKey = (pageId: string) => `nextap.owner.setup-checklist-hidden.${pageId}`;
 export const qrSeenKey = (pageId: string) => `nextap.owner.qr-opened.${pageId}`;
 
-/** Setup opens by itself only for a page that is neither begun in it nor live (existing pages are never forced into it). */
+/** Setup opens by itself only for a page that is not live, not finished and not yet begun in it: one part way through the old
+ *  setup included, as before the switch. A live page is never forced into it. */
 export const setupOpensItself = (progress: Progress | null): boolean => Boolean(progress && progress.completedAt === null && !progress.published && !progress.resume.setup);
 /** The card: someone part way through setup, or a live page whose earlier setup was begun and never finished. */
 export const setupCardIsDue = (progress: Progress | null): boolean => Boolean(progress && progress.completedAt === null && (progress.resume.setup || (progress.published && begunBefore(progress))));

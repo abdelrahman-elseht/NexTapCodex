@@ -45,6 +45,8 @@ export function useSetupState({ businessId, pageId, locale }: { businessId: stri
   const [position, setPosition] = useState<SetupPosition>(START);
   const [fields, setFields] = useState<FieldStatuses>(emptyStatuses);
   const [done, setDone] = useState(false);
+  /** Finished before this visit (not by it): the setup is not shown again. */
+  const [finishedBefore, setFinishedBefore] = useState(false);
   const plan = loaded?.plan ?? null;
 
   // What the server holds, and the save of what changed since. The Worker refuses a save when anything else saved in between
@@ -92,6 +94,7 @@ export function useSetupState({ businessId, pageId, locale }: { businessId: stri
       setPosition(openAt(progress.resume.setup ?? positionFromOld(progress), plan));
       setFields(progress.fields);
       setDone(progress.completedAt !== null);
+      setFinishedBefore(progress.completedAt !== null);
     }).catch((failure) => { if (current) setLoadError(asError(failure)); });
     return () => { current = false; };
     // the language only words the error
@@ -180,7 +183,7 @@ export function useSetupState({ businessId, pageId, locale }: { businessId: stri
     loading: (!loaded && !loadError) || draft.loading,
     loadError: loadError ?? draft.loadError,
     retry: () => { setAttempt((value) => value + 1); void draft.reload(); },
-    businessId, pageId, locale, ctx, plan, position, done,
+    businessId, pageId, locale, ctx, plan, position, done, finishedBefore,
     /** Whether the reader of photos can run for this business (plan and configuration). */
     aiAvailable: loaded?.progress.aiAvailable ?? false,
     published: loaded?.progress.published ?? false,
