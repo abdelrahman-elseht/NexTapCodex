@@ -42,7 +42,7 @@ import { isListView } from "./lists/list-kinds";
 import { AboutScreen } from "./about/about-screen";
 import { NewsScreen } from "./news/news-screen";
 import { useReplaceOldNews } from "./news/use-replace-old-news";
-import type { Access } from "@/apps/owner/destinations";
+import { mayUse, type Access } from "@/apps/owner/destinations";
 import { OrderingScreen, type OrderingAsk } from "./ordering/ordering-screen";
 import { MayPublish } from "./question-screen/question-screen";
 import { WifiScreen } from "./wifi/wifi-screen";
@@ -440,7 +440,7 @@ export default function LiveEditor({ businessId, pageId, locale, onToggleLocale,
               </div>
             ) : (
               <PageHome businessId={businessId} locale={locale} view={view} model={model} ctx={{ businessId, pageId, locale, presetId: draft.draft?.businessTypePresetId ?? null }}
-                samples={samples} styleWaiting={style.waiting} onView={setView} onOpen={openPart} onToggleLocale={onToggleLocale} onProducts={onProducts} />
+                samples={samples} styleWaiting={style.waiting} wifiOpen={mayUse("wifi", access)} onView={setView} onOpen={openPart} onToggleLocale={onToggleLocale} onProducts={onProducts} />
             )}
           </div>
           {model && !draft.loadError && publishBar()}

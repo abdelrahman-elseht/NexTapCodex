@@ -34,11 +34,12 @@ describe("Help for a team member", () => {
     expect(shown(look).filter((doc) => certain(doc.need, context(look))).map((doc) => doc.id)).toContain("share-link");
   });
 
-  it("asks for Wi-Fi sign-up access too before a Wi-Fi lesson, as the Wi-Fi screen reads both", () => {
-    expect(ids(member("page:edit"))).not.toContain("wifi");
-    expect(ids(member("page:edit", "leads:read"))).toEqual(expect.arrayContaining(["wifi", "wifi-details"]));
-    const reader = member("leads:read");
-    expect(ids(reader)).not.toContain("signups");
+  it("leaves Wi-Fi setup to the owner, whose screen alone opens, and sign-ups to whoever may read them", () => {
+    for (const access of [member("page:edit"), member("page:edit", "leads:read"), new Set(ROLES.admin)]) {
+      expect(ids(access)).not.toContain("wifi");
+      expect(ids(access)).not.toContain("wifi-details");
+    }
+    expect(ids(member("leads:read"))).not.toContain("signups");
     expect(ids(member("leads:read", "leads:export"))).toContain("signups");
     expect(ids(member("leads:read", "leads:export"))).not.toContain("signup-delete");
   });
@@ -60,7 +61,7 @@ describe("Help for a team member", () => {
   it("gives an admin everything but what is the owner's alone", () => {
     const hidden = helpDocs.filter((doc) => !mayRead(doc, new Set(ROLES.admin)));
     expect(hidden.length).toBeGreaterThan(0);
-    expect(hidden.every((doc) => doc.need?.owner || doc.screen === "collaborators")).toBe(true);
+    expect(hidden.every((doc) => doc.need?.owner || doc.screen === "collaborators" || doc.screen === "wifi")).toBe(true);
     const everyGrant = new Set(ROLES.admin);
     for (const doc of helpDocs.filter((one) => one.need?.owner && one.lesson)) expect(mayFollow(topics[doc.lesson!]!, everyGrant), doc.id).toBe(false);
   });

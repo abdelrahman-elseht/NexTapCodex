@@ -13,7 +13,7 @@ const PAGE_OFFERS = ["catalog:products_edit", OFFERS];
 
 /** What a lesson needs beyond its screens. "a|b": either one. "owner": the business owner alone. */
 export const LESSON_GRANTS: Readonly<Record<string, readonly string[]>> = {
-  wifi: ["leads:read"], "wifi-details": ["leads:read"], signups: ["leads:export"], "signup-delete": ["leads:delete"],
+  signups: ["leads:export"], "signup-delete": ["leads:delete"],
   "sold-out": PUBLISH, "publish-products": PUBLISH, "page-publish": PUBLISH,
   "product-photo": PHOTOS, "page-gallery": PHOTOS, "page-logo": PHOTOS, "page-cover": PHOTOS,
   "product-offer": [OFFERS], "make-offer": PAGE_OFFERS, "change-offer": PAGE_OFFERS, "end-offer": PAGE_OFFERS,

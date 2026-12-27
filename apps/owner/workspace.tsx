@@ -350,7 +350,7 @@ function OwnerWorkspace({
         </div>
         <div className="flex min-w-0 max-w-full items-center gap-2">
           {switcher(false)}
-          {screenKey !== "help" && <QuickActions businessId={businessId} pageId={pageId} locale={locale} runsPager={runsPager} />}
+          {screenKey !== "help" && <QuickActions businessId={businessId} pageId={pageId} locale={locale} runsPager={runsPager} access={access} />}
         </div>
       </div>
       )}
@@ -435,7 +435,7 @@ function OwnerWorkspace({
         <Route
           path="leads"
           element={
-            <Suspense fallback={<LoadingState />}><Leads businessId={businessId} pageId={pageId} locale={locale} /></Suspense>
+            <Suspense fallback={<LoadingState />}><Leads businessId={businessId} pageId={pageId} locale={locale} access={access} /></Suspense>
           }
         />
         <Route

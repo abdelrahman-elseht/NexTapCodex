@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { Link, Navigate } from "react-router-dom";
 import { Check, ChevronRight, Circle } from "lucide-react";
 import { ownerGet } from "@/apps/owner/api";
+import { mayUse, type Access } from "@/apps/owner/destinations";
 import { pathFor } from "@/apps/owner/ui";
 import { begunBefore, positionFromOld } from "../setup/from-old";
 import { SetupCard } from "../setup/home-card";
@@ -71,7 +72,7 @@ async function readSetup(businessId: string, pageId: string): Promise<Saved> {
 }
 
 /** `onSetupCard` says whether the card is on screen, so Home can leave its own publish button to it. */
-export function OnboardingHome({ businessId, pageId, locale, onSetupCard }: { businessId: string; pageId: string; locale: Locale; onSetupCard?: (shown: boolean) => void }) {
+export function OnboardingHome({ businessId, pageId, locale, access = null, onSetupCard }: { businessId: string; pageId: string; locale: Locale; access?: Access; onSetupCard?: (shown: boolean) => void }) {
   const t = copyFor(locale);
   const [saved, setSaved] = useState<Saved | null>(null);
   const [hidden, setHidden] = useState(() => typeof localStorage !== "undefined" && localStorage.getItem(hiddenKey(pageId)) === "1");
@@ -85,7 +86,7 @@ export function OnboardingHome({ businessId, pageId, locale, onSetupCard }: { bu
   useEffect(() => { onSetupCard?.(card); }, [card, onSetupCard]);
   if (!saved) return null;
   if (setupOpensItself(saved.progress)) return <Navigate to={pathFor(businessId, pageId, "setup")} replace />;
-  const items = saved.items.map((item) => (item.id === "qr" && qrOpened ? { ...item, done: true } : item));
+  const items = saved.items.filter((item) => mayUse(item.route, access)).map((item) => (item.id === "qr" && qrOpened ? { ...item, done: true } : item));
   const hrefs = Object.fromEntries(items.map((item) => [item.id, pathFor(businessId, pageId, item.route)]));
   return (
     <div className="mb-4 grid gap-4">

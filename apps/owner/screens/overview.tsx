@@ -89,7 +89,7 @@ export default function Overview({ businessId, pageId, locale, runsPager = false
         </div>
       )}
       {made && <div className="empty:hidden [&>details]:mb-0">{made}</div>}
-      {!failed && <div className="empty:hidden [&>div]:mb-0"><OnboardingHome businessId={businessId} pageId={pageId} locale={locale} onSetupCard={onSetupCard} /></div>}
+      {!failed && <div className="empty:hidden [&>div]:mb-0"><OnboardingHome businessId={businessId} pageId={pageId} locale={locale} access={access} onSetupCard={onSetupCard} /></div>}
       <HomeTiles businessId={businessId} pageId={pageId} locale={locale} runsPager={runsPager} access={access} summary={summary} />
       <div className="flex flex-wrap items-center justify-between gap-2">
         <ShowPage />

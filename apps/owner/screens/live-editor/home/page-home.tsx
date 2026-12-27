@@ -77,6 +77,8 @@ export type PageHomeProps = {
   samples: ReadonlySet<string>;
   /** The page style has not been chosen yet. */
   styleWaiting: boolean;
+  /** False for a team member the Wi-Fi screen would refuse: its row is not listed. */
+  wifiOpen?: boolean | undefined;
   onView: (view: PageView) => void;
   onOpen: (section: string) => void;
   onToggleLocale: () => void;
@@ -135,7 +137,7 @@ export function PageHome(props: PageHomeProps) {
   );
 }
 
-function Everything({ businessId, locale, model, samples, onView, onProducts, part }: PageHomeProps & { part: PartOf }) {
+function Everything({ businessId, locale, model, samples, wifiOpen = true, onView, onProducts, part }: PageHomeProps & { part: PartOf }) {
   const t = (en: string, ar: string) => pick(locale, en, ar);
   const plan = usePlanFeatures(businessId);
   const has = (feature: "cart" | "catalog" | "offers") => lockedTier(plan, feature) === null;
@@ -152,7 +154,7 @@ function Everything({ businessId, locale, model, samples, onView, onProducts, pa
         <Row help="part.faq" {...part("faq", cardCount(samples.has("faq") ? 0 : model.faqs.length, locale), t("Questions", "الأسئلة"))} />
         <Row help="part.payment-options" {...part("payment-options", undefined, sectionTitle("payment-options", locale, false))} onPress={() => onView("payments")} />
         <Row help="part.profile-footer" {...part("profile-footer", undefined, t("Bottom of your page", "أسفل صفحتك"))} onPress={() => onView("page-bottom")} />
-        <Row help="part.wifi" {...part("wifi", undefined, sectionTitle("wifi", locale, false))} />
+        {wifiOpen && <Row help="part.wifi" {...part("wifi", undefined, sectionTitle("wifi", locale, false))} />}
       </Group>
       {has("catalog") && (
         <Group title={t("Menu and offers", "المنيو والعروض")}>
