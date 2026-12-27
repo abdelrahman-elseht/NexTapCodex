@@ -1,10 +1,12 @@
 // The parts of the "cafe" screen: a box to type in (its name inside it, a pencil at its end), one row of the café's
 // details, and the logo and cover. Excludes the screen (cafe.tsx).
-import type { ReactNode } from "react";
+import type { Dispatch, ReactNode, SetStateAction } from "react";
 import { ChevronDown, ChevronRight, Pencil, type LucideIcon } from "lucide-react";
+import { Button } from "@/apps/shared/components/ui/button";
 import { cn } from "@/apps/shared/utils";
 import { pick } from "../../live-editor/copy";
 import { imageUrl, PhotoPicker } from "../../live-editor/editors/photo-picker";
+import type { ProfileModel } from "../../live-editor/profile-model";
 import { useSetup } from "../step";
 
 export function Box({ id, label, value, dir = "auto", mode = "text", unsure, error, onChange, onBlur }: {
@@ -69,18 +71,40 @@ export function PhotoLead() {
   );
 }
 
-/** Choosing the logo and the cover: the page editor's own photo field (crop, the café's photos, no reading). `onSending`
- *  says whether a photo is on its way, so the screen is not left while it is. */
-export function PhotoChoice({ onSending }: { onSending: (slot: Slot, sending: boolean) => void }) {
+/** The photos taken off on this visit of the screen, kept so that Undo can put them back. */
+export type Removed = Partial<Record<Slot, ProfileModel[Slot]>>;
+
+/** Choosing the logo and the cover: the page editor's own photo field (crop, the café's photos, no reading), with "Remove
+ *  photo" and its Undo. `onSending` says whether a photo is on its way, so the screen is not left while it is. */
+export function PhotoChoice({ removed, onRemoved, onSending }: { removed: Removed; onRemoved: Dispatch<SetStateAction<Removed>>; onSending: (slot: Slot, sending: boolean) => void }) {
   const { ctx, locale, model, update } = useSetup();
   const t = (en: string, ar: string) => pick(locale, en, ar);
   const names: Record<Slot, string> = { logo: t("Logo", "الشعار"), cover: t("Cover photo", "صورة الغلاف") };
+  const gone: Record<Slot, string> = { logo: t("Logo removed.", "أزيل الشعار."), cover: t("Cover photo removed.", "أزيلت صورة الغلاف.") };
   return (
     <div className="grid gap-3">
-      {PHOTOS.map((slot) => (
-        <PhotoPicker key={slot} ctx={ctx} slot={slot} label={names[slot]} image={model[slot]} alt={model.businessName || names[slot]}
-          onChange={(image) => update((current) => ({ ...current, [slot]: image }))} onShown={(_url, sending) => onSending(slot, sending)} />
-      ))}
+      {PHOTOS.map((slot) => {
+        const before = removed[slot];
+        const empty = !model[slot]?.mediaAssetId && !model[slot]?.src;
+        return (
+          <div key={slot} className="grid gap-2" data-photo={slot}>
+            <PhotoPicker ctx={ctx} slot={slot} removable label={names[slot]} image={model[slot]} alt={model.businessName || names[slot]}
+              onChange={(image) => {
+                const before = !image.mediaAssetId && !image.src ? model[slot] : undefined;
+                onRemoved((now) => ({ ...now, [slot]: before }));
+                update((current) => ({ ...current, [slot]: image }));
+              }}
+              onShown={(_url, sending) => onSending(slot, sending)} />
+            {before && empty && (
+              <div role="status" className="flex items-center justify-between gap-3 rounded-xl bg-muted ps-3 pe-1">
+                <span className="text-sm">{gone[slot]}</span>
+                <Button type="button" variant="ghost" size="touch" className="font-semibold" data-undo={slot}
+                  onClick={() => { update((current) => ({ ...current, [slot]: before })); onRemoved((now) => ({ ...now, [slot]: undefined })); }}>{t("Undo", "تراجع")}</Button>
+              </div>
+            )}
+          </div>
+        );
+      })}
     </div>
   );
 }
