@@ -114,7 +114,7 @@ export default function Screen() {
     void menuState.change(step);
   }
 
-  function add(card: Pick<ChoiceCard, "origin" | "slug" | "group">, had: ReturnType<typeof shelfFor>, then?: Step) {
+  function add(card: Pick<ChoiceCard, "origin" | "slug" | "group" | "only">, had: ReturnType<typeof shelfFor>, then?: Step) {
     setFull(tick(menu!, id, card, without, had).full);
     apply((draft) => { const next = tick(draft, id, card, without, had).draft; return then ? then(next) : next; });
   }
@@ -137,7 +137,7 @@ export default function Screen() {
   }
 
   /** The groups the group window sees: what a section's item would carry. */
-  const windowOptions = (card?: ChoiceCard) => [...cards.filter((each) => each.on && each.key !== card?.key).map((each) => each.group), ...(card ? [card.group] : [])];
+  const windowOptions = (card?: ChoiceCard) => [...cards.filter((each) => each.on && each.key !== card?.key && !(card?.only && sameName(each.group.title, card.group.title))).map((each) => each.group), ...(card ? [card.group] : [])];
 
   function edited(card: ChoiceCard, next: CatalogOption[]) {
     const saved = next.find((group) => group.id === card.group.id);
@@ -150,7 +150,8 @@ export default function Screen() {
     }
     const after = bothNames(saved);
     const edit: Step = (draft) => editGroup(draft, id, card.group, after);
-    if (card.on) apply(edit); else tickCard(card, edit);
+    // one for certain dishes is joined to their own group, so what the window holds is ticked as it is
+    if (card.on) apply(edit); else if (card.only) tickCard({ ...card, group: after }); else tickCard(card, edit);
   }
   function added(before: CatalogOption[], next: CatalogOption[]) {
     const group = next.find((entry) => !before.some((each) => each.id === entry.id));
@@ -168,6 +169,7 @@ export default function Screen() {
 
   const tagOf = (card: ChoiceCard) => {
     const word = card.origin === "suggested" ? t("Suggested", "مقترح") : card.origin === "own" ? t("Yours", "من عندك") : t("From your menu", "من قائمتك");
+    if (card.only) return `${word} · ${named(items.filter((item) => card.only!.includes(item.id)))}`;
     const some = card.origin === "menu" && card.on && card.holders.length < items.length;
     return some ? `${word} · ${t(`${card.holders.length} of ${items.length}`, `${card.holders.length} من ${items.length}`)}` : word;
   };
