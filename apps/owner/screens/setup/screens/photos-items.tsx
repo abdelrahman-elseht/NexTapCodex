@@ -52,9 +52,14 @@ export function PickItemSheet({ open, title, menu, sections, note, onPick, onClo
   );
 }
 
-type Props = { menu: CatalogDraft; sections: Section[]; chosen: string; onChoose: (id: string) => void; job: Job; state: JobState };
+/** A list the owner can switch to: a section, or one part of a big one. */
+export type Tab = { id: string; name: string; items: CatalogProduct[] };
+type Props = { menu: CatalogDraft; sections: Section[]; tabs: Tab[]; chosen: string; onChoose: (id: string) => void; job: Job; state: JobState };
 
-export function ItemPhotos({ menu, sections, chosen, onChoose, job, state }: Props) {
+// the items with no photo first, in the order found when the list was opened, so a row does not move as its photo is added
+const orderOf = (tab: Tab | undefined) => ({ key: tab?.id ?? "", ids: [...(tab?.items ?? [])].sort((a, b) => Number(Boolean(a.imageAssetId)) - Number(Boolean(b.imageAssetId))).map((item) => item.id) });
+
+export function ItemPhotos({ menu, sections, tabs, chosen, onChoose, job, state }: Props) {
   const { businessId, pageId, locale, ctx, model } = useSetup();
   const t = (en: string, ar: string) => (locale === "en" ? en : ar);
   const input = useRef<HTMLInputElement>(null);
@@ -62,8 +67,13 @@ export function ItemPhotos({ menu, sections, chosen, onChoose, job, state }: Pro
   const [changing, setChanging] = useState<string | null>(null);
   const [shown, setShown] = useState<string | null>(null);
   const [moving, setMoving] = useState(false);
-  const section = sections.find((each) => each.id === chosen) ?? sections[0];
-  if (!section) return null;
+  const tab = tabs.find((each) => each.id === chosen) ?? tabs[0];
+  const [order, setOrder] = useState(() => orderOf(tab));
+  if (tab && order.key !== tab.id) setOrder(orderOf(tab));
+  if (!tab) return null;
+  const place = (id: string) => { const at = order.ids.indexOf(id); return at < 0 ? order.ids.length : at; };
+  const listed = [...tab.items].sort((a, b) => place(a.id) - place(b.id));
+  const waiting = tab.items.filter((product) => !product.imageAssetId).length;
 
   const item = menu.products.find((product) => product.id === changing);
   const photos = item ? [item.imageAssetId, ...(item.details?.photos ?? []).map((photo) => photo.imageAssetId)].filter((id): id is string => Boolean(id)) : [];
@@ -79,17 +89,18 @@ export function ItemPhotos({ menu, sections, chosen, onChoose, job, state }: Pro
         if (file) void putOnItem(job, ctx, target.current, file);
       }} />
       <div role="group" aria-label={t("Sections", "الأقسام")} className="-mx-4 flex gap-1.5 overflow-x-auto px-4 py-0.5">
-        {sections.map((each) => (
-          <button key={each.id} type="button" aria-pressed={each.id === section.id} data-tab={each.id} onClick={() => onChoose(each.id)}
-            ref={each.id === section.id ? (node) => node?.scrollIntoView?.({ block: "nearest", inline: "nearest" }) : undefined}
+        {tabs.map((each) => (
+          <button key={each.id} type="button" aria-pressed={each.id === tab.id} data-tab={each.id} onClick={() => onChoose(each.id)}
+            ref={each.id === tab.id ? (node) => node?.scrollIntoView?.({ block: "nearest", inline: "nearest" }) : undefined}
             className={cn("min-h-11 shrink-0 rounded-xl px-4 text-sm font-medium whitespace-nowrap outline-none transition-transform focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset active:scale-[0.97]",
-              each.id === section.id ? "bg-foreground text-background" : "bg-muted")}>
-            <bdi>{sectionName(each, locale)}</bdi>
+              each.id === tab.id ? "bg-foreground text-background" : "bg-muted")}>
+            <bdi>{each.name}</bdi>
           </button>
         ))}
       </div>
+      <p data-left className="text-sm text-muted-foreground">{waiting ? t(`${waiting} of ${tab.items.length} still need a photo`, `${waiting} من ${tab.items.length} بلا صورة`) : t("Every item has a photo.", "لكل صنف صورة.")}</p>
       <ul className="grid">
-        {section.items.map((product) => {
+        {listed.map((product) => {
           const name = say(product.title, locale);
           const more = product.details?.photos?.length ?? 0;
           return (
