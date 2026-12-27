@@ -1,13 +1,14 @@
 // The numbers typed in the new setup's "ways" and "bill" screens (delivery price, tables, tax, table service) reach the
 // published page: typed, gone on, reloaded, published, then read on the Ordering screen and on a guest's bill. A refused
-// number leaves the saved one everywhere. Synthetic local data only.
+// number leaves the saved one everywhere. It is tried before publishing from the setup's last checkpoint, which finishes
+// the café: after that the setup's address leads Home. Synthetic local data only.
 //
 // The setup keeps a draft in the browser and saves it to the server when a part ends, on "Finish later" and when the page
 // is left. This harness answers the owner API with page.route, which never sees a request sent while a page unloads, so
 // every save read here is one of the first two.
 import { expect, test, type Page } from "@playwright/test";
 import { addItem, chooseMode, openGuest } from "./journey-guest";
-import { createCafe, isPhoneProject, openOwner, ownerApi, ownerRoute, republish, type Cafe } from "./journey-helpers";
+import { createCafe, isPhoneProject, openOwner, ownerApi, ownerRoute, type Cafe } from "./journey-helpers";
 
 const tags = { tag: "@domain:owner-pages @risk:normal @env:local @mutation:write" };
 const week = [0, 1, 2, 3, 4, 5, 6].map((weekday) => ({ weekday, startMinute: 0, endMinute: 1440, allDay: true }));
@@ -23,13 +24,12 @@ async function saved(request: Parameters<typeof ownerApi>[0], cafe: Cafe) {
   return { fee: charges?.delivery?.deliveryFeeMinor, tax: charges?.delivery?.taxPercent, service: charges?.onsite?.servicePercent, tables: pager.json.tableCount };
 }
 
-/** Puts the setup on its "ways" screen and opens it. */
-async function openWays(page: Page, cafe: Cafe) {
-  const set = await ownerApi(page.request, cafe).put("/onboarding/progress", { merge: true, resume: { setup: { at: "ways", passed: ["page", "menu"], later: [] } } });
+/** Puts the setup on one of its screens and opens it. */
+async function openSetupAt(page: Page, cafe: Cafe, at: "ways" | "orders-ready") {
+  const set = await ownerApi(page.request, cafe).put("/onboarding/progress", { merge: true, resume: { setup: { at, passed: ["page", "menu"], later: [] } } });
   expect(set.status, set.text).toBeLessThan(300);
   await openOwner(page, ownerRoute(cafe, "setup"));
-  await expect(screen(page)).toHaveAttribute("data-screen", "ways");
-  await expect(price(page)).toBeVisible();
+  await expect(screen(page)).toHaveAttribute("data-screen", at);
 }
 
 /** The two places outside the setup where the owner and the guest read the delivery price. */
@@ -54,7 +54,7 @@ test("numbers typed in the setup are still there after a reload and publishing, 
   } });
   await page.addInitScript(() => { if (window === window.top) localStorage.setItem("nextap.owner.onboarding.language", "en"); });
 
-  await openWays(page, cafe);
+  await openSetupAt(page, cafe, "ways");
   await price(page).click();
   await price(page).pressSequentially("20", { delay: 100 });
   await page.getByTestId("setup-tables").click();
@@ -85,7 +85,7 @@ test("numbers typed in the setup are still there after a reload and publishing, 
   await primary(page).click();
   await expect(screen(page)).toHaveAttribute("data-screen", "bill");
 
-  // On to the end of the part, which saves, then publish from there.
+  // On to the end of the part, which saves.
   for (let i = 0; i < 10; i += 1) {
     const at = await screen(page).getAttribute("data-screen");
     if (at === "orders-ready") break;
@@ -95,12 +95,9 @@ test("numbers typed in the setup are still there after a reload and publishing, 
   }
   await expect(screen(page)).toHaveAttribute("data-screen", "orders-ready");
   await expect.poll(() => saved(request, cafe)).toEqual({ fee: 2000, tax: 10, service: 8, tables: 14 });
-  await primary(page).click();
-  await expect(page.locator("[data-published]")).toBeVisible({ timeout: 30_000 });
-  await expectPublished(page, cafe);
 
   // A price the Worker would refuse stops the screen, and leaving the setup saves the page as it was.
-  await openWays(page, cafe);
+  await openSetupAt(page, cafe, "ways");
   await expect(price(page)).toHaveValue("20");
   await price(page).fill("");
   await price(page).pressSequentially("99999999999", { delay: 30 });
@@ -114,6 +111,10 @@ test("numbers typed in the setup are still there after a reload and publishing, 
   await page.getByRole("button", { name: "Finish later" }).click();
   await expect(screen(page)).toBeHidden();
   expect(await saved(request, cafe)).toEqual({ fee: 2000, tax: 10, service: 8, tables: 14 });
-  await republish(request, cafe);
+
+  // Publishing from the last checkpoint sends the saved numbers, not the refused one.
+  await openSetupAt(page, cafe, "orders-ready");
+  await primary(page).click();
+  await expect(page.locator("[data-published]")).toBeVisible({ timeout: 30_000 });
   await expectPublished(page, cafe);
 });
