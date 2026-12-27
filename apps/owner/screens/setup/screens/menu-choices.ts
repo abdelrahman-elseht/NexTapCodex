@@ -177,6 +177,11 @@ export function tick(menu: CatalogDraft, sectionId: string, card: Pick<ChoiceCar
   });
 }
 
+/** Puts a removed group back on the items that had it, and on no others. */
+export function putBack(menu: CatalogDraft, shelf: Shelf): CatalogDraft {
+  return onItems(menu, (product) => (shelf.byItem[product.id] ? withGroup(product, shelf.origin, shelf.slug, shelf.byItem[product.id]!) : null)).draft;
+}
+
 /** Unticks a card: off every item of the section, remembering what each had. */
 export function untick(menu: CatalogDraft, sectionId: string, card: ChoiceCard): { draft: CatalogDraft; shelf: Shelf } {
   const byItem: Record<string, CatalogOption> = {};

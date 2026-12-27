@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { toCatalogPayload, type CatalogDraft, type CatalogOption, type CatalogProduct } from "@/apps/owner/screens/catalog/catalog-model";
 import { validateCatalogInputForLanguage } from "@/workers/phase1-foundation/src/domain/catalog-validation";
+import { blanksIn, lacks, missingNames } from "@/apps/owner/screens/setup/screens/choice-checks";
 import { ruleIdeas } from "@/apps/owner/screens/setup/screens/choice-ideas";
-import { cardsFor, editGroup, itemsOf, looseExtras, setExtra, setItems, tick, untick } from "@/apps/owner/screens/setup/screens/menu-choices";
+import { cardsFor, editGroup, itemsOf, looseExtras, putBack, setExtra, setItems, tick, untick } from "@/apps/owner/screens/setup/screens/menu-choices";
 
 const size = (large: number): CatalogOption => ({ id: "read-size", title: { en: "Size", ar: "الحجم" }, selection: "single",
   values: [{ label: { en: "Small", ar: "صغير" }, priceMinorDelta: 0 }, { label: { en: "Large", ar: "كبير" }, priceMinorDelta: large }] });
@@ -94,5 +95,29 @@ describe("new setup, choices on items", () => {
     expect(options(next, "latte").map((group) => group.title.en)).toEqual(["Size"]);
     expect(options(next, "espresso").map((group) => group.title.en)).toEqual(["Milk"]);
     expect(itemsOf(next.products, cardsFor(next, "coffee", { ideas }), [])).toEqual(["espresso"]);
+  });
+});
+
+describe("new setup, choices checked before moving on", () => {
+  it("asks about a choice with no price until the owner says it is free, never about the base size", () => {
+    const draft = tick(three(), "coffee", card(three(), "suggested:milk")).draft;
+    const priced = setExtra(draft, "coffee", card(draft, "suggested:milk").group.title, card(draft, "suggested:milk").group.values[0]!, 1500);
+    const blanks = blanksIn("coffee", cardsFor(priced, "coffee", { ideas }), []);
+    expect(blanks.map((entry) => entry.label.en)).toEqual(["Almond"]);
+    expect(blanksIn("coffee", cardsFor(priced, "coffee", { ideas }), [blanks[0]!.key])).toEqual([]);
+  });
+
+  it("puts a removed group back on the items that had it and no others", () => {
+    const draft = setItems(tick(three(), "coffee", card(three(), "suggested:milk")).draft, "coffee", cardsFor(tick(three(), "coffee", card(three(), "suggested:milk")).draft, "coffee", { ideas }), ["latte"]).draft;
+    const { draft: off, shelf } = untick(draft, "coffee", card(draft, "suggested:milk"));
+    const back = putBack(off, shelf);
+    expect(options(back, "latte")).toEqual(options(draft, "latte"));
+    expect(options(back, "mocha").map((group) => group.title.en)).toEqual(["Size"]);
+  });
+
+  it("says which names the screen's language lacks, a copy of the other language included", () => {
+    expect([lacks({ en: "Honey" }, "ar"), lacks({ en: "Honey", ar: "Honey" }, "ar"), lacks({ en: "Honey", ar: "عسل" }, "ar"), lacks({ en: "عسل", ar: "عسل" }, "en")]).toEqual([true, true, false, true]);
+    const draft = menu(item("latte", [{ id: "read-addon-1", title: { en: "Add-ons", ar: "الإضافات" }, selection: "multi", values: [{ en: "Honey" }] }]));
+    expect(missingNames(cardsFor(draft, "coffee", {})[0]!, "ar")).toEqual(["Honey"]);
   });
 });
