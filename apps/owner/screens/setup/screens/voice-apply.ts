@@ -43,6 +43,8 @@ function voiceTexts(choice: VoiceChoice, context: Context): Set<string> {
 /** Whose words the About takes: the owner's own lines whenever they are ticked, else the first ticked voice. */
 const leading = (ticked: readonly Pick[]): Pick => (ticked.includes("own") ? "own" : ticked[0]!);
 
+export type Part = "about" | "line";
+
 const bilingual = (page: ProfileModel) => (page.languageSwitch === undefined ? withBilingualPage(page) : page);
 
 /**
@@ -79,7 +81,7 @@ export function lineOneSided(page: ProfileModel, ticked: readonly Pick[], choice
  * the bottom. The owner's own lines, when ticked, are the About as typed, in the languages they typed; the other ticked
  * voice then writes the words.
  */
-export function applyVoice(page: ProfileModel, ticked: readonly Pick[], choice: VoiceChoice, context: Context): { model: ProfileModel; applied: string[]; writing: Writing | null } {
+export function applyVoice(page: ProfileModel, ticked: readonly Pick[], choice: VoiceChoice, context: Context, both: Partial<Record<Part, boolean>> = {}): { model: ProfileModel; applied: string[]; writing: Writing | null } {
   if (!ticked.length) return { model: page, applied: choice.applied, writing: choice.writing };
   const model = bilingual(page);
   const ready = ticked.filter((pick): pick is Voice => pick !== "own");
@@ -95,7 +97,7 @@ export function applyVoice(page: ProfileModel, ticked: readonly Pick[], choice: 
 
   // the About
   const kept = aboutOneSided(model, ticked, choice, context);
-  const force = choice.both && kept !== null;
+  const force = Boolean(both.about) && kept !== null;
   const about = { ...(model.about as About) };
   const textIn = (language: Locale) => (force ? "" : cardText(main, language, choice, inContext)) || cardText(words, language, choice, inContext);
   const headingIn = (language: Locale) => {
@@ -144,7 +146,7 @@ export function applyVoice(page: ProfileModel, ticked: readonly Pick[], choice: 
   // the line at the bottom of the page, by the same rule as the About
   const bottom = second ?? words;
   const keptLine = lineOneSided(model, ticked, choice, context);
-  const forceLine = choice.bothLine && keptLine !== null;
+  const forceLine = Boolean(both.line) && keptLine !== null;
   for (const language of [own, other]) {
     const empty = !forceLine && keptLine !== null && language !== keptLine;
     if (!empty && !forceLine && !replaceable(footerLineIn(next, language))) continue;
@@ -154,4 +156,38 @@ export function applyVoice(page: ProfileModel, ticked: readonly Pick[], choice: 
   const lines = main === "own" ? LANGUAGES.flatMap((language) => choice.own[language]?.trim() || []).join("\n") : "";
   const writing: Writing = { tone: words, ...(second ? { mix: second } : {}), ...(lines ? { like: lines } : {}) };
   return { model: next, applied: [...new Set([...choice.applied, ...written.filter(Boolean)])].slice(-200), writing };
+}
+
+/** The one press under "in one language only": the voice's words for that part in both languages, at once, and what was there. */
+export function voiceInBoth(part: Part, page: ProfileModel, ticked: readonly Pick[], choice: VoiceChoice, context: Context): { model: ProfileModel; applied: string[]; before: VoiceChoice["before"] } {
+  const base = bilingual(page);
+  const written = applyVoice(base, ticked, choice, context, { [part]: true });
+  const before = { ...choice.before };
+  let model = base;
+  if (part === "about") {
+    before.about = base.about;
+    model = { ...base, about: written.model.about };
+  } else {
+    before.line = { en: footerLineIn(base, "en"), ar: footerLineIn(base, "ar") };
+    for (const language of LANGUAGES) model = withFooterLine(model, language, footerLineIn(written.model, language));
+  }
+  return { model, applied: written.applied, before };
+}
+
+/** Undo is offered while the page still holds what a voice wrote there, never over words the owner typed since. */
+export function canPutBack(part: Part, page: ProfileModel, choice: VoiceChoice, context: Context): boolean {
+  if (!choice.before[part]) return false;
+  const model = bilingual(page);
+  const ours = voiceTexts(choice, { ...context, model });
+  const about = model.about as About;
+  return LANGUAGES.every((language) => {
+    const text = part === "line" ? footerLineIn(model, language) : (language === model.language ? about.body : about.i18n?.[language]?.body) ?? "";
+    return !text.trim() || ours.has(text.trim());
+  });
+}
+
+export function putBack(part: Part, page: ProfileModel, choice: VoiceChoice): ProfileModel {
+  if (part === "about") return choice.before.about ? { ...page, about: choice.before.about } : page;
+  const line = choice.before.line;
+  return line ? LANGUAGES.reduce((model, language) => withFooterLine(model, language, line[language] ?? ""), page) : page;
 }
