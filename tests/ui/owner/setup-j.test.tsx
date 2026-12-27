@@ -32,24 +32,29 @@ describe("new setup, item photos: upload groups", () => {
   });
 
   const breakfast = [...many(12, "Omelette"), ...many(6, "Cheese plate"), ...many(16, "Halloumi sandwich")];
-  const names = (text: string) => uploadGroups(sectionsOf(menuOf(text))[0]!).map((group) => [group.title?.en ?? null, group.items.length]);
+  const names = (text: string) => uploadGroups(sectionsOf(menuOf(text))[0]!).map((group) => [group.title!.en, group.items.length]);
 
   it("names both parts from their items, never after the section", () => {
     expect(names(list("Breakfast", breakfast))).toEqual([["Eggs and plates", 18], ["Sandwiches", 16]]);
     expect(names(list("Breakfast", [...many(18, "Omelette"), ...many(16, "Halloumi sandwich")]))).toEqual([["Eggs", 18], ["Sandwiches", 16]]);
   });
 
-  it("leaves a part unnamed when its items give no clear name", () => {
-    expect(names(list("Food", [...many(18, "Koshary"), ...many(16, "Halloumi sandwich")]))).toEqual([[null, 18], ["Sandwiches", 16]]);
+  const named = (title: string, items: string[]) => names(list(title, items));
+
+  it("names a part after its first item when nothing else says what it holds", () => {
+    expect(named("Food", [...many(18, "Koshary"), ...many(16, "Halloumi sandwich")])).toEqual([["Koshary 1 and more", 18], ["Sandwiches", 16]]);
     const [section] = sectionsOf(menuOf(list("Breakfast", many(34, "Koshary"))));
     const groups = uploadGroups(section!);
-    expect(groups.map((group) => [group.title, group.items.length])).toEqual([[null, 17], [null, 17]]);
+    expect(groups.map((group) => [group.title!.en, group.items.length])).toEqual([["Koshary 1 and more", 17], ["Koshary 18 and more", 17]]);
     expect(groups.flatMap((group) => group.items)).toEqual(section!.items);
   });
 
-  it("gives no part the name of the whole section, and no two parts one name", () => {
-    expect(names(list("Coffee", [...many(20, "Latte"), ...many(10, "Cortado")]))).toEqual([[null, 15], [null, 15]]);
-    expect(names(list("Breakfast", many(34, "Omelette")))).toEqual([[null, 17], [null, 17]]);
+  it("cuts a section of one dish by what is in it, never under the section's own name", () => {
+    expect(named("Sandwiches", [...many(8, "Chicken sandwich"), ...many(7, "Beef sandwich"), ...many(9, "Halloumi sandwich"), ...many(6, "Veggie sandwich")]))
+      .toEqual([["Cheese and veg", 15], ["Chicken and meat", 15]]);
+    expect(named("Coffee", [...many(16, "Latte"), ...many(12, "Iced latte")])).toEqual([["Hot drinks", 16], ["Iced drinks", 12]]);
+    expect(named("Coffee", [...many(20, "Latte"), ...many(10, "Cortado")])).toEqual([["Latte 1 and more", 15], ["Latte 16 and more", 15]]);
+    expect(named("Breakfast", many(34, "Omelette"))).toEqual([["Omelette 1 and more", 17], ["Omelette 18 and more", 17]]);
   });
 
   it("makes the parts real sections under their names, and puts the old section back", () => {

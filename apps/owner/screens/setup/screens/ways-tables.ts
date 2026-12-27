@@ -66,9 +66,9 @@ export function useTableCount(businessId: string, pageId: string, wanted: boolea
     const before = readTyped(store, key, FIELD)?.had ?? [server.current];
     const count = tableCountOf(next);
     writeTyped(store, key, FIELD, { text: next, had: count === undefined ? before : [...before, shown(count)] });
+    // typed digits wait for the box to be left: the "50" of "501" is not a number of tables
     window.clearTimeout(timer.current);
-    if (count !== undefined) timer.current = window.setTimeout(() => void save(), WAIT_MS);
-  }, [key, store, save]);
+  }, [key, store]);
 
   useEffect(() => {
     if (!wanted) return;
@@ -79,7 +79,7 @@ export function useTableCount(businessId: string, pageId: string, wanted: boolea
       server.current = shown(result.tableCount ?? null);
       const held = readTyped(store, key, FIELD);
       // typed on an earlier visit and never saved, over what the server still holds
-      const mine = held && held.had.includes(server.current) ? held.text : null;
+      const mine = held && held.text && held.had.includes(server.current) ? held.text : null;
       if (held && mine === null) writeTyped(store, key, FIELD, null);
       typed.current = mine ?? server.current;
       ready.current = true;
@@ -102,7 +102,10 @@ export function useTableCount(businessId: string, pageId: string, wanted: boolea
     text, type, save, status, failed, clipped, bad: count === undefined,
     step: (by: 1 | -1) => {
       const next = (count ?? 0) + by;
-      if (next <= maxTableCount) type(next < 1 ? "" : String(next));
+      if (next > maxTableCount) return;
+      type(next < 1 ? "" : String(next));
+      // a press is a choice: saved once the presses stop
+      timer.current = window.setTimeout(() => void save(), WAIT_MS);
     },
     reload: () => setAttempt((value) => value + 1),
   };

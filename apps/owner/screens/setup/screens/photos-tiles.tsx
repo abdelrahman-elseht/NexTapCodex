@@ -20,13 +20,8 @@ import { Heading, LostPhotos, problemWords, ReportLines } from "./photos-report"
 import { SetupRow } from "./setup-row";
 import { SetupSheet } from "./setup-sheet";
 
-/** A tile's name: its own, or what stands for it until the owner names it. */
-export function tileName(tile: Tile, among: readonly Tile[], locale: Lang): string {
-  if (tile.title) return say(tile.title, locale);
-  if (among.length < 2) return sectionName({ title: null }, locale);
-  if (among.filter((each) => each.title).length === among.length - 1) return locale === "en" ? "Other items" : "باقي الأصناف";
-  return locale === "en" ? `Group ${among.indexOf(tile) + 1}` : `المجموعة ${among.indexOf(tile) + 1}`;
-}
+/** A tile's name; the items in no section have none of their own. */
+export const tileName = (tile: Tile, locale: Lang): string => (tile.title ? say(tile.title, locale) : sectionName({ title: null }, locale));
 
 /** The first few names of these items: "Shakshuka, Foul plate, Boiled eggs and 12 more". */
 function someOf(items: Tile["items"], locale: Lang): string {
@@ -119,7 +114,7 @@ export function PhotoTiles({ menu, sections, job, state, problem, onOpen, onChec
   const input = useRef<HTMLInputElement>(null);
   const target = useRef<Into>({ key: "", sectionId: "" });
   const [splits, setSplits] = useState(() => readSplits(businessId, pageId));
-  // the names of the parts that their items gave none
+  // the parts' names, shown to the owner to keep or change before guests see them
   const [naming, setNaming] = useState<{ section: Section; names: Localized[] } | null>(null);
   const [tips, setTips] = useState(false);
   const [switching, setSwitching] = useState(false);
@@ -137,14 +132,12 @@ export function PhotoTiles({ menu, sections, job, state, problem, onOpen, onChec
   const add = (tile: Tile) => { target.current = { key: tile.key, sectionId: tile.sectionId, expected: tile.expected }; input.current?.click(); };
   const keep = (next: Splits) => { writeSplits(businessId, pageId, next); setSplits(next); };
 
-  /** The parts become real sections under the names on their tiles; `typed` names the ones that had none, in order. */
-  async function split(section: Section, typed: Localized[] = []) {
-    const left = [...typed];
-    const groups = uploadGroups(section).map((group) => {
-      const name = (group.title ?? left.shift()!) as Localized;
-      // one language typed fills both, as a section added by hand does
-      return { title: { en: name.en.trim() || name.ar.trim(), ar: name.ar.trim() || name.en.trim() }, ids: group.items.map((item) => item.id) };
-    });
+  /** The parts become real sections under `names`, in order. */
+  async function split(section: Section, names: Localized[]) {
+    // one language typed fills both, as a section added by hand does
+    const groups = uploadGroups(section).map((group, index) => ({
+      title: { en: names[index]!.en.trim() || names[index]!.ar.trim(), ar: names[index]!.ar.trim() || names[index]!.en.trim() }, ids: group.items.map((item) => item.id),
+    }));
     setSwitching(true);
     let made: string[] = [];
     await writeMenu(job, ctx, (now) => { const result = makeSections(now, section.id, groups); made = result.made; return result.draft; });
@@ -160,16 +153,13 @@ export function PhotoTiles({ menu, sections, job, state, problem, onOpen, onChec
   function flip(entry: Big) {
     if (switching || state.working) return;
     if (entry.made) { void join(entry); return; }
-    const unnamed = uploadGroups(entry.section).filter((group) => !group.title);
-    // a part its items gave no name is named by the owner before guests see it
-    if (unnamed.length) setNaming({ section: entry.section, names: unnamed.map(() => ({ en: "", ar: "" })) });
-    else void split(entry.section);
+    setNaming({ section: entry.section, names: uploadGroups(entry.section).map((group) => ({ en: group.title?.en ?? "", ar: group.title?.ar ?? "" })) });
   }
 
   const grid = (tiles: Tile[], wide?: boolean) => (
     <ul className={cn("grid gap-2", !wide && "grid-cols-2")}>
       {tiles.map((tile) => (
-        <PhotoTile key={tile.key} tile={tile} name={tileName(tile, wide ? tiles : [tile], locale)} wide={Boolean(wide)} working={state.working?.key === tile.key ? state.working : null} busy={state.working !== null}
+        <PhotoTile key={tile.key} tile={tile} name={tileName(tile, locale)} wide={Boolean(wide)} working={state.working?.key === tile.key ? state.working : null} busy={state.working !== null}
           onAdd={() => add(tile)} onOpen={() => onOpen(tile.key)} />
       ))}
     </ul>
@@ -210,7 +200,7 @@ export function PhotoTiles({ menu, sections, job, state, problem, onOpen, onChec
         const n = entry.tiles.length;
         const items = entry.tiles.reduce((sum, tile) => sum + tile.items.length, 0);
         const name = sectionName({ title: entry.title }, locale);
-        const names = entry.tiles.map((tile) => tileName(tile, entry.tiles, locale));
+        const names = entry.tiles.map((tile) => tileName(tile, locale));
         return (
           <section key={entry.section.id} data-big={entry.section.id} className="grid gap-2">
             <h2 className="text-sm font-semibold text-muted-foreground">
@@ -247,13 +237,14 @@ export function PhotoTiles({ menu, sections, job, state, problem, onOpen, onChec
           <li>{t("No writing or stickers on the photo.", "دون كتابة أو ملصقات على الصورة.")}</li>
         </ul>
       </SetupSheet>
-      <SetupSheet open={naming !== null} locale={locale} title={naming && naming.names.length > 1 ? t("Name the new sections", "سمِّ الأقسام الجديدة") : t("Name the new section", "سمِّ القسم الجديد")} onClose={() => setNaming(null)}>
+      <SetupSheet open={naming !== null} locale={locale} title={t("Name the new sections", "سمِّ الأقسام الجديدة")} onClose={() => setNaming(null)}>
         {naming && (
           <form className="grid gap-3" onSubmit={(event) => { event.preventDefault(); setNaming(null); void split(naming.section, naming.names); }}>
-            <p className="text-sm text-muted-foreground">{t("Guests see this name on your menu.", "يرى العملاء هذا الاسم في قائمتك.")}</p>
-            {uploadGroups(naming.section).filter((group) => !group.title).map((group, index) => (
-              <fieldset key={group.key} className="grid gap-2">
-                <legend className="mb-2 text-sm break-words"><bdi>{someOf(group.items, locale)}</bdi></legend>
+            <p className="text-sm text-muted-foreground">{t("Guests see these names on your menu. Change them if you like.", naming.names.length === 2 ? "يرى العملاء هذين الاسمين في قائمتك. غيّرهما إن أردت." : "يرى العملاء هذه الأسماء في قائمتك. غيّرها إن أردت.")}</p>
+            {uploadGroups(naming.section).map((group, index) => (
+              <fieldset key={group.key} className="grid gap-2 border-t pt-3">
+                <legend className="sr-only">{t(`Section ${index + 1}`, `القسم ${index + 1}`)}</legend>
+                <p className="text-sm break-words"><bdi>{someOf(group.items, locale)}</bdi></p>
                 <NameBoxes locale={locale} value={naming.names[index]!} onChange={(next) => setNaming({ ...naming, names: naming.names.map((each, at) => (at === index ? next : each)) })} />
               </fieldset>
             ))}

@@ -4,8 +4,9 @@
 // Pure: no screen, no network. Excludes the money examples (offers-bill.ts), drawing (offers.tsx, offers-sheets.tsx) and
 // the menu's saving (use-menu.ts).
 import type { CatalogCategory, CatalogDraft, CatalogProduct } from "@/apps/owner/screens/catalog/catalog-model";
-import { MAX_DEAL_NAME, MAX_ORDER_DEALS, type OrderDeal } from "@/workers/phase1-foundation/src/domain/order-deals";
+import { dealLabel, MAX_DEAL_NAME, MAX_ORDER_DEALS, type OrderDeal } from "@/workers/phase1-foundation/src/domain/order-deals";
 import type { OrderCharges } from "@/workers/phase1-foundation/src/domain/order-charges";
+import { stableJson } from "@/apps/owner/autosave";
 import { readHundredths, readWhole } from "@/apps/owner/number-text";
 import { boughtSide, dealOf, draftFromShortcut, draftOf, givenSide, type DealDraft, type ItemSide } from "../../live-editor/editors/order-deal-builder";
 import type { Answers, Condition, Reward } from "../../live-editor/checkout-offers/make-your-own";
@@ -166,6 +167,12 @@ const clip = (text: string) => Array.from(text).slice(0, MAX_DEAL_NAME).join("")
 export function toDeal(draft: DealDraft, words: Words, pageLanguage: Lang, viewer: Lang): OrderDeal | string {
   const made = dealOf({ ...draft, on: true }, viewer);
   return typeof made === "string" ? made : { ...made, name: clip(draft.name.trim() || offerTitle(draft, words, pageLanguage)) };
+}
+
+/** True when a guest would see this offer twice: another one reads the same, or does the same under another name. */
+export function repeats(deal: OrderDeal, others: readonly OrderDeal[], pageLang: Lang): boolean {
+  const does = (one: OrderDeal) => stableJson({ ...one, id: undefined, name: undefined, on: undefined });
+  return others.some((other) => other.id !== deal.id && (dealLabel(other, pageLang) === dealLabel(deal, pageLang) || does(other) === does(deal)));
 }
 
 /** True when two of these money-off offers can fall on one order: only then does "Only the bigger one" change anything. */

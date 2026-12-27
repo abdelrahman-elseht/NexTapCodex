@@ -4,7 +4,7 @@
 // same request that screen makes; until then what is changed stays in this browser. Excludes the rules (stamps-model.ts)
 // and the guest's boxes (checkout-picture.tsx).
 import { useEffect, useState } from "react";
-import { Minus, Plus, SlidersHorizontal } from "lucide-react";
+import { Minus, Pencil, Plus, SlidersHorizontal } from "lucide-react";
 import { Button } from "@/apps/shared/components/ui/button";
 import { LoadingState } from "@/apps/shared/data-state";
 import { cn } from "@/apps/shared/utils";
@@ -22,7 +22,7 @@ import { useSetup, useStepFrame } from "../step";
 import { CheckoutPicture, detailsMarkup } from "./checkout-picture";
 import { SetupRow } from "./setup-row";
 import { SetupSheet } from "./setup-sheet";
-import { cardOf, freeChoices, lineUnder, readPatch, writePatch } from "./stamps-model";
+import { cardOf, freeChoices, lineUnder, pickedName, readPatch, writePatch } from "./stamps-model";
 import { useMenu } from "./use-menu";
 
 export default function Screen() {
@@ -115,6 +115,7 @@ export default function Screen() {
     ["limits", t("Cashier limits", "حدود الكاشير"), limitWords(card, ar)],
   ];
   const pickerMenu = catalog ? { categories: catalog.categories, products: seen(catalog.products, catalog.categories), currency: currencyLabel(pageCurrency(model), locale) } : null;
+  const named = other && pickerMenu ? pickedName(card, pickerMenu, locale) : null;
   const gap = card.cooldownMinutes ? t(`${gapWords(card.cooldownMinutes, false)} between stamps`, `${gapWords(card.cooldownMinutes, true)} بين ختمين`) : t("No wait between stamps", "بلا انتظار بين ختمين");
 
   return (
@@ -144,7 +145,10 @@ export default function Screen() {
           {choices.map((choice) => (
             <button key={choice.id} type="button" role="radio" aria-checked={same(choice.words)} onClick={() => change(choice.words)} className={chip(same(choice.words))}><bdi>{choice.label[locale]}</bdi></button>
           ))}
-          <button type="button" role="radio" aria-checked={other} onClick={() => setSheet("free")} className={chip(other)}>{t("Something else", "شيء آخر")}</button>
+          <button type="button" role="radio" aria-checked={other} onClick={() => setSheet("free")} className={cn(chip(other), "inline-flex max-w-full items-center gap-1.5 text-start")}>
+            <bdi className="min-w-0 break-words">{named ?? t("Something else", "شيء آخر")}</bdi>
+            {named && <Pencil aria-hidden="true" className="size-4 shrink-0" />}
+          </button>
         </div>
       </div>
 
@@ -169,7 +173,7 @@ export default function Screen() {
       </SetupSheet>
 
       <SetupSheet open={sheet === "free"} locale={locale} title={t("What is free?", "ما المجاني؟")} onClose={() => setSheet(null)}>
-        <PickItem businessId={businessId} pageId={pageId} locale={locale} state="idle" menu={pickerMenu} retry={menuState.retry}
+        <PickItem bare businessId={businessId} pageId={pageId} locale={locale} state="idle" menu={pickerMenu} retry={menuState.retry}
           // one of the two chips is from the menu, so the picker opens on the menu, not on "Only for stamps"
           program={other ? card : { ...card, rewardEn: UNPICKED }}
           onPick={(words) => { change(words); setSheet(null); }} />

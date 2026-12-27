@@ -87,7 +87,10 @@ export function exampleLine(draft: DealDraft, words: Words, delivery: Delivery, 
 }
 
 /** The guest's bill for one example order with these offers, as the cart would work it out. */
-export function billOf(deals: readonly OrderDeal[], best: boolean, model: ProfileModel, menu: Menu, lang: Lang, unit: string): Summary {
+export function billOf(deals: readonly OrderDeal[], best: boolean, model: ProfileModel, menu: Menu, lang: Lang, unit: string): Summary & {
+  /** What two or more whole-order offers take off together, each from what is left; null when fewer apply. */
+  together: string | null;
+} {
   const delivery = deals.some((deal) => deal.kind === "free_delivery");
   const modes = model.orderModes;
   const mode: OrderDealMode = delivery ? "delivery" : !modes?.length || modes.includes("onsite") ? "dine_in" : modes.includes("delivery") ? "delivery" : "pickup";
@@ -99,7 +102,9 @@ export function billOf(deals: readonly OrderDeal[], best: boolean, model: Profil
   const offers = (freeDelivery: boolean) => result.applied.filter((entry) => (entry.deal.kind === "free_delivery") === freeDelivery)
     .map((entry) => ({ label: dealLabel(entry.deal, lang), value: `-${money(entry.minor)}` }));
   const percent = charges?.[mode === "dine_in" ? "onsite" : mode]?.taxPercent;
+  const whole = result.applied.filter((entry) => entry.deal.kind === "order_off");
   return {
+    together: whole.length > 1 ? money(whole.reduce((sum, entry) => sum + entry.minor, 0)) : null,
     lines: lines.map((line) => {
       const item = menu.products.find((entry) => entry.id === line.productId);
       return { name: item ? nameIn(item.name, lang) : say({ en: "Food", ar: "المأكولات" }, lang), qty: line.qty, value: money(line.priceMinor * line.qty) };

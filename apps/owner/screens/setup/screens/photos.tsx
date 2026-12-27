@@ -91,7 +91,7 @@ function ByHand({ menu, sections, start, job, state, onBack }: { menu: CatalogDr
   const [splits] = useState(() => readSplits(businessId, pageId));
   const { plain, big } = tilesOf(sections, splits);
   const tabs = onBack
-    ? [...plain.map((tile) => ({ id: tile.key, name: tileName(tile, [tile], locale), items: tile.items })), ...big.flatMap((entry) => entry.tiles.map((tile) => ({ id: tile.key, name: tileName(tile, entry.tiles, locale), items: tile.items })))]
+    ? [...plain, ...big.flatMap((entry) => entry.tiles)].map((tile) => ({ id: tile.key, name: tileName(tile, locale), items: tile.items }))
     : sections.map((section) => ({ id: section.id, name: sectionName(section, locale), items: section.items }));
   const waiting = (tabs.find((tab) => tab.id === chosen) ?? tabs[0])?.items.some((item) => !item.imageAssetId);
   useStepFrame({
