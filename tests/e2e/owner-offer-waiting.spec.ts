@@ -15,6 +15,8 @@ const publish = (page: Page, name: string) => page.getByTestId("page-bar").getBy
 
 test.describe("an item offer saved and not published", () => {
   test.beforeEach(() => test.skip(!isPhoneProject(test.info()), "phone screens"));
+  // a request still on its way when a test ends must not fail it (the proxy in local-worker.ts answers on the closing page)
+  test.afterEach(({ page }) => page.unrouteAll({ behavior: "ignoreErrors" }));
 
   for (const lang of ["en", "ar"] as const) {
     test(`can still be published on a later visit and then reaches the guest (${lang})`, async ({ page, request, context }) => {
@@ -49,11 +51,9 @@ test.describe("an item offer saved and not published", () => {
       await shot(page, specName(test.info()), `offer-waiting-${lang}-${t.width}`);
 
       await publish(page, t.publish).click();
-      // the first publish with order times shows what will change before it goes
-      const sheet = page.getByRole("dialog").getByRole("button", { name: t.publish, exact: true });
-      await expect.poll(async () => (await sheet.count()) > 0 || (await guestPage()) !== before).toBe(true);
-      if (await sheet.count()) await sheet.click();
+      // the café's page already follows order times, so it goes with no window first (owner-unsent-changes covers the window)
       await expect.poll(guestPage).not.toBe(before);
+      await expect(page.getByRole("dialog")).toHaveCount(0);
       await expect(publish(page, t.publish)).toHaveCount(0);
       await page.reload();
       await expect(page.getByRole("button", { name: t.more })).toBeVisible();
