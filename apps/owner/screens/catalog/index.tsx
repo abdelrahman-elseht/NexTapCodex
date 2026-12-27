@@ -6,7 +6,9 @@ import { ErrorState, LoadingState } from "@/apps/shared/data-state";
 import { Button } from "@/apps/shared/components/ui/button";
 import { ownerBusinessRequest, ownerGet, ownerPost, ownerPut } from "../../api";
 import { asError, labels } from "../../ui";
-import { FeatureGate } from "../../plan-features";
+import { FeatureGate, usePlanFeatures } from "../../plan-features";
+import { PhotoRoom } from "../live-editor/editors/photo-picker";
+import { menuPhotos, offerPhotos, photoOverLimit, sectionPhotos } from "./photo-room";
 import type { ContextProps } from "../../types";
 import { CategorySheet } from "./category-sheet";
 import { addSuggestedFieldRequest, duplicateProduct, notOnGuestMenu, parseCatalogPriceMinor, saveCatalogDraftRequest, pageLanguageOfDraft, toCatalogPayload, validateCatalogDraft, validateOwnerCatalog, type CatalogCategory, type CatalogDraft, type CatalogProduct, type CustomField, type Locale, type OptionGroup } from "./catalog-model";
@@ -29,7 +31,7 @@ import { headingOf, ProductList, ProductsHeader } from "./product-list";
 import { nameOf, ProductRow } from "./product-row";
 import { PublishBar, waitingLine } from "./publish-bar";
 import { SoldOutToday } from "./sold-out-today";
-import { useHeldDelete, type HeldDelete } from "./use-held-delete";
+import { UNDO_MS, useHeldDelete, type HeldDelete } from "./use-held-delete";
 import { useOffers } from "./use-offers";
 import { useView } from "./use-view";
 
@@ -85,6 +87,16 @@ function CatalogEditor({ businessId, pageId, locale }: ContextProps) {
   const [added, setAdded] = useState("idle");
   const [listed, setListed] = useState({ of: "catalog.product.duplicate", state: "idle" });
   const [notice, setNotice] = useState("");
+  // What a deleted category did with its items, said above the bottom button: there is no way back to offer.
+  const [categoryGone, setCategoryGone] = useState("");
+  useEffect(() => {
+    if (!categoryGone) return;
+    const timer = setTimeout(() => setCategoryGone(""), UNDO_MS);
+    return () => clearTimeout(timer);
+  }, [categoryGone]);
+  // The plan's photo limit (already read for the screen's lock) and the page's counted photos outside the menu.
+  const plan = usePlanFeatures(businessId);
+  const [pagePhotos, setPagePhotos] = useState<string[]>([]);
   const [publishing, setPublishing] = useState(false);
   const [publishOutcome, setPublishOutcome] = useState<CatalogPublishOutcome | null>(null);
   const [publishOnce] = useState(createSingleRun);
@@ -141,6 +153,7 @@ function CatalogEditor({ businessId, pageId, locale }: ContextProps) {
       ]);
       storedContent.current = content(value);
       setCatalog(value); setDefinitions(defs); setPageLanguage(pageLanguageOfDraft(page)); setTimeZone(page.timezone || "Africa/Cairo"); setPublishedRevision(value.publishedRevision);
+      setPagePhotos(sectionPhotos(page.sections ?? []));
       setCurrency(pageCurrency(page.sections?.find((section) => section.kind === "profile-view")?.content as { currency?: unknown } | undefined));
       unpublishedPage.current = page.publishedRevision === null;
       storedProducts.current = value.products; storedCategories.current = value.categories; storedRevision.current = value.revision;
@@ -285,7 +298,7 @@ function CatalogEditor({ businessId, pageId, locale }: ContextProps) {
   /** Delete: the product leaves the screen now and is sent after the 10 seconds of Undo (use-held-delete.ts). */
   function remove(product: CatalogProduct) {
     view.close();
-    setNotice(""); setPublishOutcome(null);
+    setNotice(""); setCategoryGone(""); setPublishOutcome(null);
     setListed({ of: "catalog.product.delete.confirm", state: "saved" });
     hold.hold({ id: product.id, name: nameOf(product, locale) });
   }
@@ -327,11 +340,12 @@ function CatalogEditor({ businessId, pageId, locale }: ContextProps) {
     } else setAddMessage({ text: text(locale, `Added ${added}. Type the next one.`, `تمت إضافة ${added}. اكتب التالي.`), problem: false });
   }
 
-  async function saveCategories(categories: CatalogCategory[], products: CatalogProduct[]): Promise<string | null> {
+  async function saveCategories(categories: CatalogCategory[], products: CatalogProduct[], done = ""): Promise<string | null> {
     let why = "";
-    setCategorySaved("saving");
+    setCategorySaved("saving"); setCategoryGone("");
     const saved = await saveDraft({ ...catalog!, categories, products }, (words) => { why = words; });
     setCategorySaved(saved ? "saved" : "failed");
+    if (saved) setCategoryGone(done);
     return saved ? null : why || text(locale, "Not saved. Try again.", "لم يُحفظ. حاول مرة أخرى.");
   }
 
@@ -401,8 +415,15 @@ function CatalogEditor({ businessId, pageId, locale }: ContextProps) {
   const waiting = [...changed, ...offerWaiting.flatMap((offer) => offer.draft.productIds.slice(0, 1).map((id) => text(locale, `${productName(id)} offer`, `عرض ${productName(id)}`)))];
   const sheetProduct = products.find((product) => product.id === offers.openId) ?? null;
   const Back = locale === "ar" ? ArrowRight : ArrowLeft;
+  const photoRoom = plan?.imageLimit ? { limit: plan.imageLimit, over: (current: string | null, next: string | null) => {
+    const elsewhere = [...pagePhotos, ...(offers.offers ?? []).flatMap((offer) => offerPhotos(offer.draft))];
+    // An open category's window holds its own photo, not the list's.
+    const categories = (catalog?.categories ?? []).map((category) => category.id === categoryOpen?.id ? { ...category, imageAssetId: null } : category);
+    return photoOverLimit({ limit: plan.imageLimit!, shown: [...menuPhotos(categories, products), ...elsewhere],
+      stored: [...menuPhotos(storedCategories.current, storedProducts.current), ...elsewhere] }, current, next);
+  } } : null;
 
-  return <div data-testid="owner-main" data-page="owner-catalog">
+  return <PhotoRoom.Provider value={photoRoom}><div data-testid="owner-main" data-page="owner-catalog">
     <LeaveGuard locale={locale} unsaved={unsaved} />
     {onList ? <ProductsHeader locale={locale} title={labels[locale].catalog} onAdd={catalog && !loading && !error ? () => add(tab === "all" ? null : tab) : null} />
       : <Button type="button" variant="ghost" size="touch" className="mb-2 -ms-3 font-semibold" data-help="catalog.back" onClick={view.close}><Back aria-hidden="true" />{labels[locale].catalog}</Button>}
@@ -456,7 +477,7 @@ function CatalogEditor({ businessId, pageId, locale }: ContextProps) {
       <PublishBar locale={locale} statusShown={publishing || publishOutcome !== null}
         status={<CatalogPublishStatus businessId={businessId} pageId={pageId} locale={locale} publishing={publishing} outcome={publishOutcome} newerChanges={publishOutcome !== null && "sent" in publishOutcome && content(catalog) !== publishOutcome.sent} />}
         extra={openProduct && <Button type="button" variant="outline" data-help="catalog.product.options.add" className={addButton} onClick={() => setFlow({ productId: openProduct.id })}><Plus aria-hidden="true" />{text(locale, "Add to this item", "أضف إلى هذا الصنف")}</Button>}
-        saved={barSave?.status === "saved" && !barSave.published}
+        saved={barSave?.status === "saved" && !barSave.published} said={categoryGone}
         undo={hold.held && { name: hold.held.name, onUndo: () => { hold.undo(); setListed({ of: "catalog.product.delete.confirm", state: "undone" }); } }}
         save={toSave ? { state: barSave, disabled: saving || badIds().size > 0 || openTitleMissing, also: alsoSaved.map((product) => nameOf(product, locale)), problem: badIds().size ? text(locale, "Fix the number marked in red first.", "صحّح الرقم المحدد بالأحمر أولًا.") : openTitleMissing ? text(locale, "This item needs a name first.", "هذا الصنف يحتاج إلى اسم أولًا.") : "", onSave: () => void saves.run(saveKey, (refused) => saveDraft(catalog, refused)) } : null}
         publish={!unsavedMenu() && (menuWaiting || offerWaiting.length || publishing) ? { state: publishState, busy: publishing, disabled: saving || publishing, waiting: waitingLine(waiting, locale), onPublish: () => void publish() } : null} />
@@ -465,7 +486,7 @@ function CatalogEditor({ businessId, pageId, locale }: ContextProps) {
         busy={offers.busy || saving} error={offers.error} onClose={offers.close}
         onSave={() => { setPublishOutcome(null); setPublication({ state: "idle", of: null }); void hold.flush().then(() => offers.save(sheetProduct)); }} />}
     </>}
-  </div>;
+  </div></PhotoRoom.Provider>;
 }
 
 /** What a save changed, by name, for the line that says what waits to be published. */

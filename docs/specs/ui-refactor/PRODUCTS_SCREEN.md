@@ -59,6 +59,10 @@ The owner's condition: no added cost. No new saved data, no database change, no 
 - Ends Undo and sends the delete at once: saving the menu (the delete goes in the same request), saving an offer, Publish (delete first, then publish), deleting a second product (it gets its own 10 seconds) and leaving the Products screen. The sold-out switch saves only itself, so Undo stays.
 - At the end of the 10 seconds only the deletion is saved; things typed on other products stay unsaved. A delete that cannot be sent (no connection) brings the product back and says it was not deleted.
 
+**After deleting a category.** It saves at once and has no Undo (holding it back would need its own rules for moved items, unlike one product). The question says where to pick; after it, one line above the bottom button says it for 10 seconds: "“Breakfast” deleted. Its 3 items are now in Bakery."
+
+**A photo over the plan's limit.** Refused as it is added, not at Save: "Upload a new photo" does not open the file chooser and says why. The count comes from what the screen already holds (menu, page draft, offers; limit from the plan already read), with the Worker's rule: a swap is allowed, one more is not. No new request. The Worker still decides.
+
 ## The offer sticker (chosen in the offer sheet)
 
 - Styles: Hot deal, New, Limited, Family deal, Combo, Off, Best seller, or the owner's own picture. Words up to 16 characters in each language.

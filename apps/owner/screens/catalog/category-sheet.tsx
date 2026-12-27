@@ -25,8 +25,9 @@ type Props = {
   /** Null: a new category. */
   category: CatalogCategory | null;
   saving: boolean;
-  /** Saves the draft with these categories (and products, when items moved). Answers why it could not, or null. */
-  onSave: (categories: CatalogCategory[], products: CatalogProduct[]) => Promise<string | null>;
+  /** Saves the draft with these categories (and products, when items moved). `done` is said once it is saved. Answers
+   *  why it could not, or null. */
+  onSave: (categories: CatalogCategory[], products: CatalogProduct[], done?: string) => Promise<string | null>;
   onClose: () => void;
   onDirty?: ((dirty: boolean) => void) | undefined;
 };
@@ -58,9 +59,18 @@ export function CategorySheet({ businessId, pageId, locale, pageLanguage, catego
   const close = () => { if (dirty) setLeaving(true); else onClose(); };
   const count = category ? categories.length : categories.length + 1;
 
-  async function commit(next: CatalogCategory[], nextProducts: CatalogProduct[]) {
+  /** The line after a delete: what was deleted and, when it had items, where they are now. */
+  function deleted(into?: CatalogCategory): string {
+    const gone = nameOfCategory(category!);
+    if (!into) return text(locale, `“${gone}” deleted.`, `تم حذف «${gone}».`);
+    const many = items.length === 1;
+    return text(locale, `“${gone}” deleted. Its ${many ? "1 item is" : `${items.length} items are`} now in ${nameOfCategory(into)}.`,
+      `تم حذف «${gone}». ${many ? "منتجها الآن" : "منتجاتها الآن"} في «${nameOfCategory(into)}» (${arCount(items.length, ["منتج واحد", "منتجان", "منتجات", "منتج"])}).`);
+  }
+
+  async function commit(next: CatalogCategory[], nextProducts: CatalogProduct[], done?: string) {
     setError("");
-    const why = await onSave(next, nextProducts);
+    const why = await onSave(next, nextProducts, done);
     if (why === null) onClose(); else setError(why);
   }
 
@@ -110,14 +120,14 @@ export function CategorySheet({ businessId, pageId, locale, pageLanguage, catego
           <div className="flex gap-2">
             <Button type="button" variant="secondary" size="touch" onClick={() => { setMoving(false); setTarget(""); }}>{text(locale, "Cancel", "إلغاء")}</Button>
             {others.length > 0 && <Button type="button" variant="destructive" size="touch" data-help="catalog.category.delete.yes" disabled={!target || saving}
-              onClick={() => void commit(others, moveItems(products, value.id, target))}>{text(locale, "Move and delete", "انقل واحذف")}</Button>}
+              onClick={() => void commit(others, moveItems(products, value.id, target), deleted(others.find((entry) => entry.id === target)))}>{text(locale, "Move and delete", "انقل واحذف")}</Button>}
           </div>
         </div>}
       </div>
     </SheetFrame>
     <AlertDialog open={asking} onOpenChange={setAsking}>
       <AlertDialogContent dir={locale === "ar" ? "rtl" : "ltr"}><AlertDialogHeader><AlertDialogTitle>{text(locale, "Delete category?", "حذف الفئة؟")}</AlertDialogTitle><AlertDialogDescription>{category && nameOfCategory(category)}</AlertDialogDescription></AlertDialogHeader>
-        <AlertDialogFooter data-help="catalog.category.delete.dialog"><AlertDialogCancel>{text(locale, "Cancel", "إلغاء")}</AlertDialogCancel><AlertDialogAction variant="destructive" data-help="catalog.category.delete.yes" onClick={() => { setAsking(false); void commit(others, products); }}>{text(locale, "Delete", "حذف")}</AlertDialogAction></AlertDialogFooter></AlertDialogContent>
+        <AlertDialogFooter data-help="catalog.category.delete.dialog"><AlertDialogCancel>{text(locale, "Cancel", "إلغاء")}</AlertDialogCancel><AlertDialogAction variant="destructive" data-help="catalog.category.delete.yes" onClick={() => { setAsking(false); void commit(others, products, deleted()); }}>{text(locale, "Delete", "حذف")}</AlertDialogAction></AlertDialogFooter></AlertDialogContent>
     </AlertDialog>
     <DiscardQuestion locale={locale} open={leaving} onKeep={() => setLeaving(false)} onDiscard={onClose} />
   </BottomSheet>;

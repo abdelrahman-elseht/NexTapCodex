@@ -1,6 +1,6 @@
 // Owns the one large button at the bottom of the Products page, which is always the next step: save what was typed, then
 // publish what waits. Nothing is shown when nothing waits. The result of a publish is said above it, and "Undo" after a
-// delete sits on top.
+// product's delete (or what a category's delete did) sits on top.
 import type { ReactNode } from "react";
 import { Loader2, RotateCw } from "lucide-react";
 import { Button } from "@/apps/shared/components/ui/button";
@@ -52,17 +52,20 @@ type Props = {
   saved?: boolean;
   /** A delete still held: who it was, and the way back (use-held-delete.ts). */
   undo?: { name: string; onUndo: () => void } | null;
+  /** Something done that cannot be taken back, in one line: where a deleted category's items went. */
+  said?: string;
 };
 
-export function PublishBar({ locale, status, statusShown, save, publish, extra, saved, undo }: Props) {
+export function PublishBar({ locale, status, statusShown, save, publish, extra, saved, undo, said }: Props) {
   const shown = statusShown || save !== null || publish !== null || Boolean(extra);
   // Just signed in again over this page: the save that was refused is not "failed" any more, only still to be pressed.
   const back = useSignedInAgain() && save !== null;
   useOwnSignedInLine(back);
   const saving = save?.state?.status === "saving", failed = !back && save?.state?.status === "failed";
-  return <div data-pinned-bar className={shown || undo ? "sticky bottom-[var(--nx-bar,0px)] z-30 -mx-4 -mb-4 mt-4 sm:-mx-6 sm:-mb-6" : undefined}>
+  return <div data-pinned-bar className={shown || undo || said ? "sticky bottom-[var(--nx-bar,0px)] z-30 -mx-4 -mb-4 mt-4 sm:-mx-6 sm:-mb-6" : undefined}>
     {/* Kept in place for a screen reader, so the words are read when they appear. */}
-    <div role="status">{undo && <div data-help="catalog.product.delete.held" className="mx-3 mb-2 flex items-center gap-3 rounded-xl bg-foreground py-2 pe-2 ps-4 text-background shadow-lg">
+    <div role="status">{!undo && said && <div data-testid="catalog-said" className="mx-3 mb-2 break-words rounded-xl bg-foreground px-4 py-3 text-sm font-semibold text-background shadow-lg">{said}</div>}
+    {undo && <div data-help="catalog.product.delete.held" className="mx-3 mb-2 flex items-center gap-3 rounded-xl bg-foreground py-2 pe-2 ps-4 text-background shadow-lg">
       <span className="min-w-0 flex-1 break-words text-sm font-semibold">{text(locale, `${undo.name} deleted`, `تم حذف «${undo.name}»`)}</span>
       <Button type="button" variant="ghost" size="touch" data-testid="undo-delete" className="shrink-0 bg-background/15 font-semibold text-background hover:bg-background/25 hover:text-background" onClick={undo.onUndo}>{text(locale, "Undo", "تراجع")}</Button>
     </div>}</div>

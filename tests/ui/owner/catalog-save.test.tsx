@@ -40,7 +40,7 @@ import Catalog from "@/apps/owner/screens/catalog/index";
 import type { CatalogCategory, CatalogProduct, Locale } from "@/apps/owner/screens/catalog/catalog-model";
 
 type Element = ReactElement<Record<string, unknown>>;
-const OWN = new Set(["CatalogEditor", "ProductList", "ProductRow", "ProductPage", "PublishBar", "AddProductWindow", "SheetFrame", "QuietLine", "GroupBox", "ProductAdvanced"]);
+const OWN = new Set(["CatalogEditor", "ProductList", "ProductRow", "ProductPage", "PublishBar", "AddProductWindow", "CategorySheet", "SheetFrame", "QuietLine", "GroupBox", "ProductAdvanced"]);
 
 const product = (id: string, patch: Partial<CatalogProduct> = {}): CatalogProduct =>
   ({ id, productCode: id, title: { en: id, ar: "شاي" }, options: [], priceMinor: 500, visible: true, priceVisible: true, categoryIds: [], ...patch });
@@ -647,3 +647,24 @@ describe("Undo after deleting a product", () => {
   });
 });
 
+
+it.each([
+  ["en", "Delete category", "Move and delete", "“Hot drinks” deleted. Its 2 items are now in Bakery."],
+  ["ar", "احذف الفئة", "انقل واحذف", "تم حذف «مشروبات ساخنة». منتجاتها الآن في «مخبوزات» (منتجان)."],
+] as const)("says where a deleted category's items went (%s)", async (language, remove, confirm, said) => {
+  const categories: CatalogCategory[] = [{ id: "hot", title: { en: "Hot drinks", ar: "مشروبات ساخنة" } }, { id: "bake", title: { en: "Bakery", ar: "مخبوزات" } }];
+  stored = { revision: 1, categories, products: [product("tea", { categoryIds: ["hot"] }), product("cake", { categoryIds: ["hot"] })] };
+  locale = language;
+  api.ownerPut.mockImplementation(fenced);
+  draw(); await wait(0);
+  const sheetOwn = () => draw();
+  (draw().find((element) => element.props["data-help"] === "catalog.category.edit")!.props.onClick as () => void)();
+  press(sheetOwn().find((element) => words(element) === remove && element.props.onClick)!);
+  press(sheetOwn().find((element) => element.props.role === "radio" && words(element) === categories[1]!.title[language])!);
+  expect(draw().some((element) => element.props["data-testid"] === "catalog-said")).toBe(false);
+  press(sheetOwn().find((element) => words(element) === confirm && element.props.onClick)!);
+  await wait(0);
+  expect(words(draw().find((element) => element.props["data-testid"] === "catalog-said"))).toBe(said);
+  await wait(10_000);
+  expect(draw().some((element) => element.props["data-testid"] === "catalog-said")).toBe(false);
+});
