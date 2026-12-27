@@ -6,7 +6,7 @@ import { ownerRequestErrorCode } from "../../api";
 import { asError, pathFor } from "../../ui";
 import type { Locale } from "./catalog-model";
 
-/** `sent` is the saved menu that was published, so later changes can be pointed out. `empty`: nothing in it is shown to guests. */
+/** `sent` is the saved menu that was published, as a save would send it (save-changes.tsx `content`), so later changes can be pointed out. `empty`: nothing in it is shown to guests. */
 export type CatalogPublishOutcome =
   | { kind: "live" | "delayed" | "not_published"; url: string | null; sent: string; empty?: true }
   | { kind: "failed"; reason: string }

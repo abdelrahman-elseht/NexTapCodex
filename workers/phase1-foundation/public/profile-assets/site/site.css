@@ -1042,8 +1042,8 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
     flex: 0 0 auto;
     width: 390px;
     margin-top: auto;   /* sits at the bottom of its page when the content above is shorter */
-    height: 232px;   /* the same size on every page */
-    padding: var(--space-6) var(--space-4) var(--space-4);
+    min-height: 232px;   /* the same size on every page; it grows when its lines need more (Arabic links, a second row of icons, a taller word) */
+    padding: var(--space-6) var(--space-4);   /* the open tab's bubble stands 13px over the bar: the last line ends 11px above it */
     background: var(--primary);
     color: var(--white);
     font-family: 'Open Sans', sans-serif;
@@ -1051,11 +1051,6 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
     flex-direction: column;
     gap: 18px;
   }
-  /* final-next's canvas ends 14px above the footer's bottom edge (3151 + footer 232 with the footer's last 14px of padding
-     clipped), so its page scrolls 3453px, not 3467px. Pull the home footer's flow box up by the same 14px. Longer content
-     still grows the canvas, because the footer stays last in the flow. */
-  .footer-host { margin-bottom: -14px; }
-  .footer-tall { height: auto; }   /* an Arabic footer word needs a taller box than the Latin one (site-profile-frame.ts) */
   /* the actions and the social icons share one line */
   .footer-top { display: flex; flex-direction: row; justify-content: space-between; align-items: center; gap: var(--space-2); }
   /* profile actions: icon beside a text link, in one row */
@@ -1990,7 +1985,7 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
 .raw-abs .screen { height: 3153px; }
 .raw-abs .band { position: absolute; left: 0; margin: 0; }
 .raw-abs #payment-band { margin-top: 0; }
-.raw-abs .footer { justify-content: flex-start; }
+.raw-abs .footer { justify-content: flex-start; padding-bottom: var(--space-4); }
 .raw-abs .review { height: 168px; overflow: hidden; }
 .raw-abs .social .s-label { text-transform: none; }
 .raw-abs .h2 { white-space: nowrap; }
