@@ -14,6 +14,7 @@ import { getProgress } from "../onboarding/api";
 import { holdsOwnText, PAGE_FIELDS, QUICK_FIELDS, statusOf, withStatus } from "../onboarding/fields";
 import { createLocalCopyWriter, readLocalCopy, usableLocalCopy } from "../onboarding/local-copy";
 import { createProgressSaver, snapshotOf } from "../onboarding/progress-save";
+import type { SetupTimes } from "@/workers/phase1-foundation/src/domain/setup-screens";
 import { emptyStatuses, type FieldStatuses, type Locale, type Progress, type TextFieldKey } from "../onboarding/types";
 import { advance, isCheckpoint, markPassed, moveTo, openAt, partOf, previousScreen, rebased, skip as skipped, START, type SetupPart, type SetupPlan, type SetupPosition, type SetupScreen } from "./flow";
 
@@ -163,6 +164,8 @@ export function useSetupState({ businessId, pageId, locale }: { businessId: stri
   const back = useCallback(() => { if (plan) setPosition((current) => { const earlier = previousScreen(current.at, plan); return earlier ? moveTo(current, earlier) : current; }); }, [plan]);
   const go = useCallback((screen: SetupScreen) => setPosition((current) => moveTo(current, screen)), []);
   const pass = useCallback((part: SetupPart) => setPosition((current) => markPassed(current, part)), []);
+  /** Saved with the position, so it goes and comes back the same way. */
+  const keepTimes = useCallback((times: SetupTimes) => setPosition((current) => ({ ...current, times })), []);
   /** The setup is over: today's setup then never opens by itself and Home stops offering this one. */
   const finish = useCallback(() => setDone(true), []);
   const confirm = useCallback((keys: readonly TextFieldKey[]) => setFields((current) => keys.reduce((list, key) => (statusOf(list, key) === "unsure" ? withStatus(list, key, "ok") : list), current)), []);
@@ -178,7 +181,7 @@ export function useSetupState({ businessId, pageId, locale }: { businessId: stri
     published: loaded?.progress.published ?? false,
     model: draft.model, draft, update, fields, setFields, confirm,
     elsewhere: elsewhere === position.at, reloads,
-    next, skip, back, go, pass, finish, save,
+    next, skip, back, go, pass, keepTimes, finish, save,
   };
 }
 

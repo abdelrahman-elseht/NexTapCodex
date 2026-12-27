@@ -1,6 +1,8 @@
 // Owns making one row of a dish that a reading holds more than once (printed on two menu pages): the same name in the same
 // section. Nothing printed is lost: the choices and words of both are put together, and two different prices are marked for
 // the owner to check. Pure; menu-model.ts `takeReading` uses it.
+import type { KeptAddOn } from "@/apps/owner/screens/onboarding/menu-parts";
+import type { CatalogProduct } from "@/apps/owner/screens/catalog/catalog-model";
 import type { MenuRead } from "@/apps/owner/screens/live-editor/editors/catalog-import";
 import { readHundredths } from "@/apps/owner/number-text";
 import { CATALOG_OPTIONS_MAX_BYTES, catalogOptionsBytes } from "@/workers/phase1-foundation/src/domain/catalog-validation";
@@ -62,6 +64,27 @@ function joined(first: Row, second: Row): Row | null {
   if (typeof mine === "number" && typeof theirs === "number" && mine !== theirs) unsure.add("price");
   const details = base.details ?? other.details;
   return { ...base, values, ...(options.length ? { options } : {}), ...(details ? { details } : {}), unsure: [...unsure], aiWritten: [...aiWritten] };
+}
+
+const namesIn = (row: Row): Text => ({ en: row.values["name EN"], ar: row.values["name AR"] });
+/** One printed choice of one dish, so a page read again offers nothing twice. */
+const choiceKey = (row: Row, value: Group["values"][number]) => `${folded(row.values["name EN"] || row.values["name AR"])}#${folded(labelOf(value).en || labelOf(value).ar)}`;
+export const choiceKeys = (rows: readonly Row[]) => rows.flatMap((row) => (row.options ?? []).flatMap((group) => group.values.map((value) => choiceKey(row, value))));
+
+/** What the rows of a dish the menu already holds print that it does not have and was not read before (`before`): a later
+ *  page's new size or extra. It goes to the "choices" screen for the owner to tick, not onto the item by itself. */
+export function laterChoices(products: readonly CatalogProduct[], rows: readonly Row[], before: ReadonlySet<string>): KeptAddOn[] {
+  return rows.flatMap((row) => {
+    const dish = products.find((product) => sameText(product.title, namesIn(row)));
+    const held = (dish?.options ?? []).flatMap((group) => group.values.map(labelOf));
+    const section = row.values.section?.trim();
+    return (row.options ?? []).flatMap((group): KeptAddOn[] => {
+      const values = group.values.filter((value) => !before.has(choiceKey(row, value)) && !held.some((label) => sameText(label, labelOf(value))));
+      if (!values.length) return [];
+      const unpriced = values.some((value) => !(typeof value === "object" && "priceMinorDelta" in value));
+      return [{ group: { ...group, values }, sections: section ? [section] : [], suggested: true, needsPrice: unpriced, ...(dish ? { dishes: [dish.title] } : {}) }];
+    });
+  });
 }
 
 /** The rows in their order, one for each dish, each with the rows it was made of. */

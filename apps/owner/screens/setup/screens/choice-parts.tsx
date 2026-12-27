@@ -1,6 +1,6 @@
 // Owns the pieces of the "choices" screen: the row of sections, one group as a card with a price box per choice, and the
 // window that picks which items get the placed groups. Excludes the rules (menu-choices.ts) and saving (choices.tsx).
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import { Pencil } from "lucide-react";
 import { Button } from "@/apps/shared/components/ui/button";
 import { Input } from "@/apps/shared/components/ui/input";
@@ -11,6 +11,7 @@ import { isPricedChoice, type CatalogProduct, type OptionChoice } from "@/apps/o
 import { BottomSheet, SheetFrame } from "@/apps/owner/screens/catalog/sheet-parts";
 import type { EditorContext } from "@/apps/owner/screens/live-editor/editors/photo-picker";
 import { photoUrl, priceWords, readPrice, Thumb, Tick } from "./menu-fields";
+import { choiceKey, missingNames, type Blank } from "./choice-checks";
 import { extraOf, labelOf, type ChoiceCard } from "./menu-choices";
 import { say, type Lang } from "./menu-model";
 
@@ -31,35 +32,41 @@ export function SectionTabs({ label, list, chosen, onChoose }: { label: string; 
   );
 }
 
-/** A choice's extra price: a box that saves when it is left. What is not a price stays in it, marked. */
-function ExtraBox({ locale, name, extra, varies, onExtra }: { locale: Lang; name: string; extra: number | undefined; varies: boolean; onExtra: (minor: number | null) => void }) {
+/** A choice's extra price. What is typed is kept at once and saved when the box is left; what is not a price stays in
+ *  it, marked. A choice with no price the owner said is free says so. */
+function ExtraBox({ locale, id, name, extra, varies, free, held, onType, onDone }: {
+  locale: Lang; id: string; name: string; extra: number | undefined; varies: boolean; free: boolean;
+  held: string | undefined; onType: (text: string) => void; onDone: (text: string) => void;
+}) {
   const t = words(locale);
-  const [typed, setTyped] = useState<string | null>(null);
-  const [wrong, setWrong] = useState(false);
+  const [focused, setFocused] = useState(false);
   const saved = extra ? priceWords(extra) : "";
-  function leave() {
-    if (typed === null) return;
-    const read = readPrice(typed);
-    if (read === undefined || (read ?? 0) > 100_000_000) { setWrong(true); return; }
-    setTyped(null);
-    if (typed.trim() !== saved) onExtra(read || null);
-  }
+  const wrong = !focused && held !== undefined && !goodPrice(held);
   return (
-    <Input data-extra inputMode="decimal" autoComplete="off" dir="ltr" maxLength={12} aria-label={t(`Extra price of ${name}`, `السعر الإضافي لـ${name}`)} {...(wrong ? { "aria-invalid": true } : {})}
-      value={typed ?? (extra ? plus(locale, extra) : "")} placeholder={varies ? t("differs", "مختلف") : t("+ price", "+ السعر")}
-      className={cn("h-11 w-24 shrink-0 px-2 text-center text-base font-semibold tabular-nums placeholder:font-normal", !extra && typed === null && "border-dashed")}
-      onFocus={() => setTyped((now) => now ?? saved)} onBlur={leave}
+    <Input data-extra={id} inputMode="decimal" autoComplete="off" dir="ltr" maxLength={12} aria-label={t(`Extra price of ${name}`, `السعر الإضافي لـ${name}`)} {...(wrong ? { "aria-invalid": true } : {})}
+      value={focused || wrong ? held ?? saved : extra ? plus(locale, extra) : ""}
+      placeholder={varies ? t("differs", "مختلف") : free ? t("free", "مجانًا") : t("+ price", "+ السعر")}
+      className={cn("h-11 w-24 shrink-0 px-2 text-center text-base font-semibold tabular-nums placeholder:font-normal", !extra && !free && held === undefined && "border-dashed")}
+      onFocus={() => setFocused(true)} onBlur={() => { setFocused(false); if (held !== undefined) onDone(held); }}
       onKeyDown={(event) => { if (event.key === "Enter") event.currentTarget.blur(); }}
-      onChange={(event) => { setWrong(false); setTyped(plainBox(event.target)); }} />
+      onChange={(event) => onType(plainBox(event.target))} />
   );
 }
 
-export function GroupCard({ locale, card, tag, products, onToggle, onEdit, onExtra }: {
-  locale: Lang; card: ChoiceCard; tag: string; products: readonly CatalogProduct[];
-  onToggle: () => void; onEdit: () => void; onExtra: (choice: OptionChoice, minor: number | null) => void;
+/** Whether typed words are a price a choice can have (or nothing at all). */
+export function goodPrice(text: string): boolean {
+  const read = readPrice(text);
+  return read !== undefined && (read ?? 0) <= 100_000_000;
+}
+
+export function GroupCard({ locale, sectionId, card, tag, products, typed, free, onToggle, onEdit, onType, onDone }: {
+  locale: Lang; sectionId: string; card: ChoiceCard; tag: string; products: readonly CatalogProduct[];
+  typed: Readonly<Record<string, string>>; free: readonly string[];
+  onToggle: () => void; onEdit: () => void; onType: (key: string, text: string) => void; onDone: (choice: OptionChoice, text: string) => void;
 }) {
   const t = words(locale);
   const name = say(card.group.title, locale);
+  const missing = missingNames(card, locale);
   return (
     <li data-card={card.key} data-on={card.on} className={cn("grid gap-1 rounded-2xl px-3 py-2", card.on ? "border-2 border-foreground" : "border")}>
       <div className="flex items-center gap-2">
@@ -80,6 +87,7 @@ export function GroupCard({ locale, card, tag, products, onToggle, onEdit, onExt
           const label = say(item ? item.title : labelOf(choice), locale);
           const extra = extraOf(choice);
           const varies = card.varies.includes(index);
+          const key = choiceKey(sectionId, card.group.title, choice);
           // a menu item keeps its own price unless one is set, and the smallest size costs nothing more: both are words
           const note = isPricedChoice(choice) && choice.productId
             ? extra === undefined ? t("menu price", "بسعر القائمة") : extra ? plus(locale, extra) : t("free", "مجانًا")
@@ -88,12 +96,46 @@ export function GroupCard({ locale, card, tag, products, onToggle, onEdit, onExt
             <li key={`${index}:${label}`} data-choice className="flex min-h-11 items-center justify-between gap-2">
               <span className="min-w-0 break-words"><bdi>{label}</bdi></span>
               {note !== null ? <span className="shrink-0 text-sm text-muted-foreground min-[360px]:pe-12"><bdi>{note}</bdi></span>
-                : <span className="shrink-0 min-[360px]:pe-12"><ExtraBox locale={locale} name={label} extra={extra} varies={varies} onExtra={(minor) => onExtra(choice, minor)} /></span>}
+                : <span className="shrink-0 min-[360px]:pe-12"><ExtraBox locale={locale} id={key} name={label} extra={extra} varies={varies} free={free.includes(key)}
+                  held={typed[key]} onType={(text) => onType(key, text)} onDone={(text) => onDone(choice, text)} /></span>}
             </li>
           );
         })}
       </ul>
+      {missing.length > 0 && (
+        <button type="button" data-missing onClick={onEdit} className="flex min-h-11 items-center gap-2 rounded-md ps-9 text-start text-sm text-orange-800 underline underline-offset-4 outline-none focus-visible:ring-3 focus-visible:ring-ring/50">
+          <span className="min-w-0 break-words">{t("Not written in English: ", "لم يُكتب بالعربية: ")}{missing.map((word, at) => <Fragment key={word}>{at > 0 && t(", ", "، ")}<bdi>{word}</bdi></Fragment>)}</span>
+        </button>
+      )}
     </li>
+  );
+}
+
+/** Asked once, before moving on: these choices have no price, so the customer gets them free. */
+export function FreeSheet({ locale, list, onPrice, onFree, onClose }: {
+  locale: Lang; list: ReadonlyArray<Blank & { section: string }>; onPrice: () => void; onFree: () => void; onClose: () => void;
+}) {
+  const t = words(locale);
+  const one = list.length === 1;
+  return (
+    <BottomSheet locale={locale} onClose={onClose}>
+      <SheetFrame locale={locale} title={t("Free for customers?", one ? "مجاني للعميل؟" : "مجانية للعميل؟")} onClose={onClose}
+        footer={<div className="grid gap-2" data-free-ask>
+          <Button type="button" className="h-[52px] w-full rounded-xl text-base font-semibold" data-free="price" onClick={onPrice}>{t("Add a price", "أضف سعرًا")}</Button>
+          <Button type="button" variant="outline" className="h-12 w-full rounded-xl text-base" data-free="keep" onClick={onFree}>{one ? t("Keep it free", "اتركه مجانيًا") : t("Keep them free", "اتركها مجانية")}</Button>
+        </div>}>
+        <p className="text-sm text-muted-foreground">{one ? t("This has no price, so customers get it free.", "هذا الاختيار بلا سعر، فيحصل عليه العميل مجانًا.")
+          : t("These have no price, so customers get them free.", "هذه الاختيارات بلا سعر، فيحصل عليها العميل مجانًا.")}</p>
+        <ul className="grid">
+          {list.map((entry) => (
+            <li key={entry.key} className="grid min-h-12 content-center border-b py-1">
+              <span className="font-semibold break-words"><bdi>{say(entry.label, locale)}</bdi></span>
+              <span className="text-xs text-muted-foreground"><bdi>{say(entry.group, locale)}</bdi> · <bdi>{entry.section}</bdi></span>
+            </li>
+          ))}
+        </ul>
+      </SheetFrame>
+    </BottomSheet>
   );
 }
 

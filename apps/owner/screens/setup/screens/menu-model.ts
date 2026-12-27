@@ -2,13 +2,14 @@
 // sections and items, adding items typed or pasted by hand, and moving, merging and deleting sections. Pure: no screen,
 // no network. The saving is use-menu.ts, the flavour joining menu-flavours.ts and the fixed lists menu-lists.ts.
 import type { CatalogCategory, CatalogDraft, CatalogProduct, Localized } from "@/apps/owner/screens/catalog/catalog-model";
+import type { KeptAddOn } from "@/apps/owner/screens/onboarding/menu-parts";
 import { previewRead, type MenuRead } from "@/apps/owner/screens/live-editor/editors/catalog-import";
 import { readHundredths } from "@/apps/owner/number-text";
 import { CATALOG_PRODUCT_LIMIT } from "@/workers/phase1-foundation/src/domain/catalog-limits";
 import { knownOtherLanguage } from "@/workers/phase1-foundation/src/onboarding/menu-dictionary";
 import { foldWords, sectionParts } from "@/workers/phase1-foundation/src/onboarding/section-names";
 import { READY_SECTIONS } from "./menu-ready-sections";
-import { mergeRepeats } from "./menu-repeats";
+import { choiceKeys, laterChoices, mergeRepeats } from "./menu-repeats";
 
 export type Lang = "en" | "ar";
 /** The parts of an item the reader doubted, kept for the prices screen. */
@@ -71,8 +72,10 @@ export type Taken = {
   added: CatalogProduct[];
   /** What each added item's reading was unsure of. */
   unsure: Record<string, Doubt[]>;
-  /** A key for each row looked at, so the same page read again adds nothing twice. */
+  /** A key for each row and printed choice looked at, so the same page read again adds nothing twice. */
   keys: string[];
+  /** Choices a later page prints for a dish already there: for the "choices" screen. */
+  more: KeptAddOn[];
   /** Items left out because the menu is full. */
   over: number;
 };
@@ -84,6 +87,7 @@ export type Taken = {
  */
 export function takeReading(draft: CatalogDraft, read: MenuRead, language: Lang, before: ReadonlySet<string>): Taken {
   const keys: string[] = [];
+  const more: KeptAddOn[] = [];
   const have = new Set(draft.products.flatMap((product) => [fold(product.title.en), fold(product.title.ar)]).filter(Boolean));
   const unpriced: boolean[] = [];
   const keyOf = (row: MenuRead["rows"][number]) => {
@@ -94,7 +98,11 @@ export function takeReading(draft: CatalogDraft, read: MenuRead, language: Lang,
   const rows = mergeRepeats(read.rows).flatMap(({ row, from }) => {
     const values = { ...row.values };
     const rowKeys = from.map(keyOf);
-    if (rowKeys.some((key) => before.has(key)) || have.has(fold(values["name EN"])) || have.has(fold(values["name AR"]))) return [];
+    keys.push(...choiceKeys(from));
+    if (rowKeys.some((key) => before.has(key)) || have.has(fold(values["name EN"])) || have.has(fold(values["name AR"]))) {
+      more.push(...laterChoices(draft.products, from, before));
+      return [];
+    }
     keys.push(...rowKeys);
     if (!values.section?.trim()) values.section = DEFAULT_SECTION;
     const price = readHundredths(values.price ?? "");
@@ -123,7 +131,7 @@ export function takeReading(draft: CatalogDraft, read: MenuRead, language: Lang,
     added.push({ ...product, categoryIds: [section.id], visible: true, priceVisible: true, ...(unpriced[index] ? { priceMinor: null } : {}) });
   });
   const used = categories.filter((category) => draft.categories.includes(category) || added.some((product) => sectionOf(product) === category.id));
-  return { draft: { ...draft, categories: used, products: [...draft.products, ...added] }, added, unsure, keys, over };
+  return { draft: { ...draft, categories: used, products: [...draft.products, ...added] }, added, unsure, keys, more, over };
 }
 
 /** Pages of a reading that hold nothing: 1-based, only those that were meant to be a menu page. */

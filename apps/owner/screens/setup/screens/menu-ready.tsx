@@ -1,11 +1,13 @@
 // The "menu-ready" checkpoint (piece K of docs/specs/ui-refactor/ONBOARDING.md): the menu as guests will see it and what
 // is in it, then "Publish now" or "Keep going". What publishes and what follows is the frame's (checkpoint.tsx).
-import { Image, LayoutGrid } from "lucide-react";
+import { CircleDollarSign, Image, LayoutGrid } from "lucide-react";
 import { arCount, enCount } from "@/apps/shared/plural";
 import { Checkpoint } from "../checkpoint";
 import { useSetup } from "../step";
 import { MenuPicture } from "./menu-picture";
 import { sectionOf } from "./menu-model";
+import { askForUnpriced } from "./prices-ask";
+import { unpricedOf } from "./prices-model";
 import { SetupRow } from "./setup-row";
 import { useMenu } from "./use-menu";
 
@@ -17,12 +19,17 @@ export default function Screen() {
   const items = menu?.products.filter((product) => product.visible && sectionOf(product)) ?? [];
   const sections = menu?.categories.filter((section) => items.some((product) => sectionOf(product) === section.id)).length ?? 0;
   const bare = items.filter((product) => !product.imageAssetId).length;
+  const unpriced = menu ? unpricedOf(menu).length : 0;
 
   const sectionCount = locale === "en" ? enCount(sections, "section") : arCount(sections, ["قسم واحد", "قسمان", "أقسام", "قسمًا"]);
   const itemCount = locale === "en" ? enCount(items.length, "item") : arCount(items.length, ["صنف واحد", "صنفان", "أصناف", "صنفًا"]);
   const bareLine = locale === "en"
     ? `${enCount(bare, "item")} ${bare === 1 ? "has" : "have"} no photo`
     : `${arCount(bare, ["صنف واحد", "صنفان", "أصناف", "صنفًا"])} بلا صورة`;
+
+  const unpricedLine = locale === "en"
+    ? `${enCount(unpriced, "item")} ${unpriced === 1 ? "has" : "have"} no price`
+    : `${arCount(unpriced, ["صنف واحد", "صنفان", "أصناف", "صنفًا"])} بلا سعر`;
 
   // with no items there is no menu to open: the frame shows the page
   return (
@@ -31,6 +38,11 @@ export default function Screen() {
         <li className="border-b">
           <SetupRow icon={LayoutGrid} testId="menu-count" title={t(`${sectionCount}, ${itemCount}`, `${sectionCount}، ${itemCount}`)}
             sub={t("Change names, prices, order", "عدّل الأسماء والأسعار والترتيب")} onPress={() => go("prices")} />
+        </li>
+      )}
+      {unpriced > 0 && (
+        <li className="border-b">
+          <SetupRow icon={CircleDollarSign} testId="no-price" title={unpricedLine} onPress={() => { askForUnpriced(); go("prices"); }} />
         </li>
       )}
       {bare > 0 && (

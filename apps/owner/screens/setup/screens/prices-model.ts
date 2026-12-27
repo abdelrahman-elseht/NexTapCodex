@@ -5,7 +5,7 @@ import { toCatalogPayload, choiceLabel, type CatalogDetails, type CatalogDraft, 
 import { MAX_PRICE_MINOR } from "@/workers/phase1-foundation/src/domain/catalog-limits";
 import { validateCatalogInputForLanguage } from "@/workers/phase1-foundation/src/domain/catalog-validation";
 import { readPrice } from "./menu-fields";
-import { say, type Lang } from "./menu-model";
+import { say, sectionOf, type Lang } from "./menu-model";
 
 /** What was typed for one item and is not saved yet, exactly as typed. */
 export type Typed = { price?: string; en?: string; ar?: string; descEn?: string; descAr?: string; code?: string; details?: CatalogDetails };
@@ -65,6 +65,9 @@ export function itemsOf(menu: CatalogDraft, sectionId: string): CatalogProduct[]
 }
 
 /** The section's items with those that were hard to read first; the rest keep their order. */
+/** The items guests see with no price. */
+export const unpricedOf = (menu: CatalogDraft): CatalogProduct[] => menu.products.filter((product) => product.visible && sectionOf(product) && product.priceMinor === null);
+
 export function doubtfulFirst(items: readonly CatalogProduct[], doubted: ReadonlySet<string>): CatalogProduct[] {
   return [...items.filter((product) => doubted.has(product.id)), ...items.filter((product) => !doubted.has(product.id))];
 }
