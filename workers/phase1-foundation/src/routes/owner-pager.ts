@@ -11,7 +11,7 @@ import { operatingPageCondition } from "../domain/operating-pages";
 import { orderBook } from "../domain/order-book";
 import { requireFeature, tierHasFeature, type PlanFeature } from "../domain/entitlements";
 import { confirmAnswer, confirmStampInput } from "./owner-loyalty";
-import { cancelAnswer, checkAnswer, readyAnswer } from "./order-made";
+import { cancelAnswer, checkAnswer, markAnswer, readyAnswer } from "./order-made";
 
 type App = { Bindings: Env; Variables: AppVariables };
 const owner = "/owner/businesses/:businessId/pages/:pageId";
@@ -151,8 +151,7 @@ router.post(owner + "/pager/orders/:orderId", async (context) => {
       tierHasFeature(access.planTier, "loyalty") ? null : "feature_not_entitled");
   }
   const result = await orderBook(context.env, pageId).mark(orderId, body.action, label?.label ?? "");
-  if (!result.ok) return context.notFound();
-  return "already" in result ? context.json({ already: result.already }) : context.body(null, 204);
+  return markAnswer(context, { businessId: context.req.param("businessId") ?? "", pageId, cashierId: null, cashierName: "Owner app" }, orderId, body.action, result);
 });
 
 // Staff cancel an order they confirmed within a day of it coming (not received, or it never happened): its stamps go back.

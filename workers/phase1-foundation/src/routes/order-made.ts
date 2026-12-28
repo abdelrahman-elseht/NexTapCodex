@@ -5,9 +5,13 @@
 import type { Context } from "hono";
 import type { AppVariables, Env } from "../env";
 import { pushGuest, type GuestPushKind } from "../domain/guest-pager";
+import type { StampActor } from "../domain/loyalty";
+import { settleConfirmed, settleRefused } from "../domain/loyalty-gift-settle";
+import { loyaltyCardSecret } from "../domain/loyalty-keys";
 import { orderBook } from "../domain/order-book";
 import type { OrderMarks } from "../domain/order-book-made";
 import { cancelConfirmedOrder } from "../domain/order-staff-cancel";
+import type { MarkResult } from "../domain/pager-order-guard";
 import { pagerBackground } from "../domain/pager-push";
 
 type StaffContext = Context<{ Bindings: Env; Variables: AppVariables }>;
@@ -33,6 +37,15 @@ export async function checkAnswer(context: StaffContext, pageId: string, orderId
   return order ? context.json({ order }) : context.notFound();
 }
 
+/** Confirm without a stamp, or an order marked fake: 204, or 200 with `already` (closed before this tap) and `gift` (what became of the loyalty gift it
+ * uses, domain/loyalty-gift-settle.ts); 404 for an unknown order. */
+export async function markAnswer(context: StaffContext, actor: StampActor, orderId: string, action: "done" | "ignore", mark: MarkResult): Promise<Response> {
+  if (!mark.ok) return context.notFound();
+  if (action === "ignore") await settleRefused(context.env.DB, orderId, mark.gift);
+  const gift = action === "done" ? await settleConfirmed(context.env.DB, orderBook(context.env, actor.pageId), () => loyaltyCardSecret(context.env), actor, orderId, mark, new Date()) : undefined;
+  return gift || "already" in mark ? context.json({ ...("already" in mark ? { already: mark.already } : {}), ...(gift ? { gift } : {}) }) : context.body(null, 204);
+}
+
 /** 200 { ready, told, open }: `told`, the guest's phone has a notification on its way; `open`, their page was on screen in the last
  * minute, so it rings there. With neither, staff must call the guest: the answer waits for the push service to say which. */
 export async function readyAnswer(context: StaffContext, pageId: string, orderId: string): Promise<Response> {
@@ -42,9 +55,10 @@ export async function readyAnswer(context: StaffContext, pageId: string, orderId
   return context.json({ ready: true, told, open: result.open === true, ...(result.already ? { already: true } : {}), ...(result.received ? { received: true } : {}) });
 }
 
-/** 200 { cancelled, stampsRemoved, stampsKept }; the guest's phone is told after the answer when the order was still being made. */
+/** 200 { cancelled, stampsRemoved, stampsKept, giftReturned? }; the guest's phone is told after the answer when the order was still being made. */
 export async function cancelAnswer(context: StaffContext, business: { businessId: string; pageId: string }, orderId: string, by: string): Promise<Response> {
-  const { push: guest, ...stamps } = await cancelConfirmedOrder(context.env.DB, orderBook(context.env, business.pageId), business.businessId, orderId, by, new Date());
+  const { push: guest, ...stamps } = await cancelConfirmedOrder(context.env.DB, orderBook(context.env, business.pageId), business.businessId, orderId, by, new Date(),
+    () => loyaltyCardSecret(context.env));
   if (guest) {
     const work = push(context.env, guest, "cancelled", orderId), background = pagerBackground(() => context.executionCtx);
     if (background) background(work); else await work;

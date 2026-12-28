@@ -11,6 +11,8 @@ import { prepMinutesOf } from "./prep-time";
 import type { SoldDetail } from "./order-records";
 import { optionGroups } from "../profile-ui/site/site-data";
 import { offerChoicesOverLimit } from "./offer-options";
+import { withGift, type GiftLine } from "./gift-pricing";
+import type { MenuGift } from "./loyalty-gift";
 
 /** The published page's parts that set prices: one D1 json_extract with these paths, in this order (routes/pager.ts). */
 export const PRICING_PATHS = ["$.catalog.products", "$.catalog.categories", "$.catalog.offers", "$.profile.liveOffers", "$.profile.orderCharges",
@@ -19,11 +21,11 @@ export const PRICING_PATHS = ["$.catalog.products", "$.catalog.categories", "$.c
 type Text = string | { en?: string; ar?: string } | undefined;
 type Choice = { label?: Text; priceMinorDelta?: number; soldOut?: boolean; productId?: string } | Text;
 type Group = { title?: Text; values?: Choice[]; required?: boolean };
-type Product = { id: string; title?: Text; productCode?: string; options?: unknown; categoryIds?: string[]; priceMinor?: number | null; visible?: boolean; priceVisible?: boolean;
+export type Product = { id: string; title?: Text; productCode?: string; options?: unknown; categoryIds?: string[]; priceMinor?: number | null; visible?: boolean; priceVisible?: boolean;
   offer?: LiveProductOffer; soldOutUntilUtc?: string; details?: Parameters<typeof prepMinutesOf>[0] };
 type LiveProductOffer = { priceMinorBefore?: number; priceMinorAfter?: number; discount?: { type: "percent" | "fixed"; value: number }; endsAtUtc: string };
 type Bundle = { productIds: string[]; title?: string; priceMinor: number; endsAtUtc: string; options?: unknown[]; item?: string };
-export type PricingSource = { products: Product[]; categories: Array<{ id: string }>; offers: Bundle[]; liveOffers: { products?: Record<string, LiveProductOffer>; offers?: Bundle[] } | null;
+export type PricingSource = { products: Product[]; categories: Array<{ id: string; title?: Text }>; offers: Bundle[]; liveOffers: { products?: Record<string, LiveProductOffer>; offers?: Bundle[] } | null;
   charges: OrderCharges | null; deals: OrderDeal[]; best: boolean; currency: string };
 export type PricingItem = { id?: string | undefined; name: string; quantity: number; options?: string[] | undefined };
 export type PricedLine = { name: string; quantity: number; options?: string[]; lineMinor?: number; problem?: "gone" | "sold_out" | "option";
@@ -35,12 +37,16 @@ export type PricedLine = { name: string; quantity: number; options?: string[]; l
  * (free delivery is an offer worth the fee). discountMinor: the item and whole-order offers, without free delivery. */
 export type PricedOrder = { lines: PricedLine[]; offers: Array<{ id: string; label: string; minor: number }>; subtotalMinor: number; discountMinor: number;
   serviceMinor: number; taxMinor: number; deliveryFeeMinor: number; totalMinor: number; currency: string;
+  /** The loyalty gift on the order: its own amount (first in `offers`, inside discountMinor unless it is free delivery) and the same order without it. */
+  gift?: { minor: number; without: { offers: PricedOrder["offers"]; discountMinor: number; serviceMinor: number; taxMinor: number; totalMinor: number } };
   /** For the café's sales totals only (order-records.ts): never sent to the guest or the push. */
   detail: SoldDetail };
 /** The total a loyalty minimum counts: the order without any delivery fee. Not totalMinor - deliveryFeeMinor: with free
  * delivery the total already has no fee, though deliveryFeeMinor still says what it was. */
 export const stampTotalMinor = (priced: Pick<PricedOrder, "subtotalMinor" | "discountMinor" | "serviceMinor" | "taxMinor">) => priced.subtotalMinor - priced.discountMinor + priced.serviceMinor + priced.taxMinor;
 
+/** The id a loyalty gift has among an order's offers. */
+export const GIFT_OFFER = "loyalty-gift";
 const isArray = <T>(value: unknown): value is T[] => Array.isArray(value);
 const isObject = (value: unknown): value is Record<string, unknown> => Boolean(value) && typeof value === "object" && !Array.isArray(value);
 
@@ -62,7 +68,7 @@ export function pricingSource(raw: string | null | undefined): PricingSource | n
   if (!isArray<unknown>(parts) || !isArray<Product>(parts[0])) return null;
   const deals = isArray<OrderDeal>(parts[5]) ? parts[5] : [];
   try { validateOrderDeals(deals); } catch { return null; }
-  return { products: parts[0], categories: isArray<{ id: string }>(parts[1]) ? parts[1] : [], offers: isArray<Bundle>(parts[2]) ? parts[2] : [],
+  return { products: parts[0], categories: isArray<{ id: string; title?: Text }>(parts[1]) ? parts[1] : [], offers: isArray<Bundle>(parts[2]) ? parts[2] : [],
     liveOffers: isObject(parts[3]) ? parts[3] as PricingSource["liveOffers"] : null, charges: isObject(parts[4]) ? parts[4] as OrderCharges : null,
     deals, best: parts[6] === true || parts[6] === 1, currency: typeof parts[7] === "string" && /^[A-Z]{3}$/.test(parts[7]) ? parts[7] : "EGP" };
 }
@@ -136,7 +142,8 @@ export function orderAmounts(lines: Array<Unit & { qty: number }>, source: Pick<
  * server pricing): the route then sends the order as before, unpriced. `now` decides live product offers, bundles, sold-out
  * items and, in the café's time zone, the checkout offers.
  */
-export function priceOrder(source: PricingSource, items: readonly PricingItem[], input: { mode: OrderDealMode; now: Date; timeZone: string; language: "en" | "ar" }): PricedOrder | null {
+export function priceOrder(source: PricingSource, items: readonly PricingItem[], input: { mode: OrderDealMode; now: Date; timeZone: string; language: "en" | "ar";
+  /** The guest's loyalty gift on this menu (loyalty-gift.ts giftOnMenu) and its name; used only when it lowers the total. */ gift?: { on: MenuGift; name: string } | null }): PricedOrder | null {
   if (!items.length || items.some((item) => !item.id)) return null;
   const { language, now } = input;
   const at = now.getTime();
@@ -224,9 +231,15 @@ export function priceOrder(source: PricingSource, items: readonly PricingItem[],
   }
   // an offer on the whole menu or on categories gets its ids from the same published menu the guest page filled them from
   const offered = { ...source, deals: resolveDealItems(source.deals, source.products) };
-  const amounts = orderAmounts(priced, offered, input.mode, (deal) => dealIsLive(deal, now, input.timeZone, input.mode));
-  return { lines, offers: amounts.applied.map(({ deal, minor }) => ({ id: deal.id, label: dealLabel(deal, language), minor })),
+  const run = (counted: GiftLine[], offers: boolean) => orderAmounts(counted, offers ? offered : { ...offered, deals: [] }, input.mode, (deal) => dealIsLive(deal, now, input.timeZone, input.mode));
+  const given = input.gift ? withGift(priced, input.gift.on, input.mode, run) : null;
+  const amounts = given?.amounts ?? run(priced, true);
+  const labelled = (applied: typeof amounts.applied) => applied.map(({ deal, minor }) => ({ id: deal.id, label: dealLabel(deal, language), minor }));
+  const offers = [...(given ? [{ id: GIFT_OFFER, label: `${language === "ar" ? "هدية" : "Gift"}: ${input.gift!.name}`, minor: given.minor }] : []), ...labelled(amounts.applied)];
+  const { without } = given ?? {};
+  return { lines, offers, ...(given && without ? { gift: { minor: given.minor, without: { offers: labelled(without.applied), discountMinor: without.discountMinor,
+    serviceMinor: without.serviceMinor, taxMinor: without.taxMinor, totalMinor: without.totalMinor } } } : {}),
     subtotalMinor: amounts.subtotalMinor + amounts.discountMinor, discountMinor: amounts.discountMinor, serviceMinor: amounts.serviceMinor, taxMinor: amounts.taxMinor,
     deliveryFeeMinor: amounts.deliveryFeeMinor,
-    totalMinor: amounts.totalMinor, currency: source.currency, detail: { lines: sold, offerIds: amounts.applied.map(({ deal }) => deal.id) } };
+    totalMinor: amounts.totalMinor, currency: source.currency, detail: { lines: sold, offerIds: offers.map(({ id }) => id) } };
 }

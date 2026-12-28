@@ -50,6 +50,8 @@ const MIGRATIONS: readonly (readonly string[])[] = [
   ["ALTER TABLE order_book ADD COLUMN record TEXT"],
   // 8: the ids of the codes whose friends got their stamp with this order (domain/order-book-friends.ts), for a phone that comes back.
   ["ALTER TABLE order_book ADD COLUMN friends_stamped TEXT"],
+  // 9: the loyalty gift the order uses, as JSON (domain/order-book-gift.ts); NULL on an order without one.
+  ["ALTER TABLE order_book ADD COLUMN gift TEXT"],
 ];
 export const ORDER_BOOK_SCHEMA_VERSION = MIGRATIONS.length;
 

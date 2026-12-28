@@ -112,7 +112,7 @@ describe("free-item code", () => {
     expect(again.status).toBe(409);
     expect(await json(again)).toMatchObject({ error: "already_redeemed" });
     expect(await json(await call(counter + "/redeem-token", { body: { token, expectedRewardsRedeemed: 1, idempotencyKey: "redeem-0003" }, cookie })))
-      .toMatchObject({ error: "not_enough_stamps" });
+      .toMatchObject({ error: "already_redeemed" });
     expect(await DB.prepare("SELECT COUNT(*) AS n FROM loyalty_events WHERE kind='redeem'").first("n")).toBe(1);
   });
 

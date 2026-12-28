@@ -26,6 +26,7 @@ const COPY = {
     checking: "Checking your code…", won: "You won {reward}!", fallbackReward: "a free item",
     show: "Show this code to the cashier.", qr: "Free item code for the cashier",
     none: "No free item is ready on this code right now. Keep collecting stamps on your next visits.",
+    used: "This gift was already used.", held: "This gift is in an order now. If the order is cancelled, it comes back here.",
     offline: "We could not check your code. Check your connection and reload this page.",
     shareTitle: (name: string) => `${name} · Your free item`, shareDescription: "A code to show the cashier for your free item. No login or payment.",
   },
@@ -34,6 +35,7 @@ const COPY = {
     checking: "جارٍ التحقق من الكود…", won: "كسبت {reward}!", fallbackReward: "هدية مجانية",
     show: "اعرض هذا الكود على الكاشير.", qr: "كود الهدية المجانية للكاشير",
     none: "لا توجد هدية جاهزة على هذا الكود الآن. استمر في جمع الأختام في زياراتك القادمة.",
+    used: "استُخدمت هذه الهدية بالفعل.", held: "هذه الهدية في طلب الآن. إذا أُلغي الطلب ستعود هنا.",
     offline: "تعذر التحقق من الكود. تأكد من الاتصال وأعد تحميل الصفحة.",
     shareTitle: (name: string) => `${name} · هديتك المجانية`, shareDescription: "كود تعرضه على الكاشير لهديتك المجانية. بدون تسجيل دخول أو دفع.",
   },
@@ -115,7 +117,7 @@ const SCRIPT = `(() => {
     .then((response) => response.json().catch(() => ({})).then((data) => ({ response, data })))
     .then(async ({ response, data }) => {
       if (!response.ok && response.status !== 404 && response.status !== 400) { show("offline"); return; }
-      if (!response.ok || data.state !== "card" || !(data.rewardsReady > 0)) { show("none"); return; }
+      if (!response.ok || data.state !== "card" || data.held || !(data.rewardsReady > 0)) { show(data.held ? "held" : data.used ? "used" : "none"); return; }
       await domReady;
       const won = document.getElementById("won");
       const reward = String((document.documentElement.dir === "rtl" ? data.rewardAr : data.rewardEn) || "").trim() || won.dataset.fallback;
@@ -186,6 +188,8 @@ ${share.join("\n")}
 <p class="show">${escapeHtml(copy.show)}</p>
 </section>
 <p class="state calm" id="none" role="status" hidden>${escapeHtml(copy.none)}</p>
+<p class="state calm" id="used" role="status" hidden>${escapeHtml(copy.used)}</p>
+<p class="state calm" id="held" role="status" hidden>${escapeHtml(copy.held)}</p>
 <p class="state calm" id="offline" role="alert" hidden>${escapeHtml(copy.offline)}</p>
 </main>
 <script src="${QR_SCRIPT}" defer></script>

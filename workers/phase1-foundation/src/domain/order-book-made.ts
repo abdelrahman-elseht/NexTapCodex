@@ -1,6 +1,7 @@
 // Owns what happens to one order after staff confirm it (owner, Dec 20 and 22): marked ready by staff, received by the guest (their "I got
 // it", a state of its own after ready), the guest's Web Push subscription, and a staff cancel that also closes its stamp. Statements over the page's order book for domain/order-book.ts, which has the class and
 // every rule up to the confirm; the push itself is domain/guest-pager.ts and the stamps on the cards order-staff-cancel.ts.
+import { withOrderGift, type OrderGift } from "./order-book-gift";
 import type { OrderSql } from "./order-book-schema";
 
 /** The longest countdown an order keeps: 4 hours of preparation and buffer together. */
@@ -84,18 +85,18 @@ export async function savePush(sql: OrderSql, pageId: string, orderId: string, d
 /** The stamp a cancelled order still holds: its card's key and when it was given. */
 export type HeldStamp = { cardKey: string; at: string };
 /** `push`: the guest's subscription, only while the order was still being made. */
-export type StaffCancelResult = { ok: true; stamp: HeldStamp | null; push: string | null } | { ok: false; reason: "not_confirmed" | "order_cancelled" | "order_not_found" };
+export type StaffCancelResult = { ok: true; stamp: HeldStamp | null; push: string | null; gift?: OrderGift } | { ok: false; reason: "not_confirmed" | "order_cancelled" | "order_not_found" };
 
 /** Staff cancel a confirmed order that came since `sinceMs`. In the same write its claims not stamped yet go (its own and its group
  * guests'), so nothing can stamp it afterwards. A second cancel answers the stamp still held, so taking it back can be tried again. */
 export async function staffCancel(sql: OrderSql, pageId: string, orderId: string, by: string, sinceMs: number, now: number): Promise<StaffCancelResult> {
-  const row = (await sql.all<{ key: string | null; at: string | null; push: string | null; first: number; ready: number | null }>(`UPDATE order_book SET
+  const row = (await sql.all<{ key: string | null; at: string | null; push: string | null; first: number; ready: number | null; gift: string | null }>(`UPDATE order_book SET
       staff_cancelled_by=COALESCE(staff_cancelled_by,?),staff_cancelled_at=COALESCE(staff_cancelled_at,?),group_members=NULL,stamp_note=NULL,friends_stamped=NULL,
       claim_key=CASE WHEN claim_stamped_at IS NULL THEN NULL ELSE claim_key END
     WHERE id=? AND page_id=? AND state='done' AND guest_cancelled=0 AND created_at>=?
-    RETURNING claim_key AS key,claim_stamped_at AS at,guest_push AS push,staff_cancelled_at=? AS first,ready_at AS ready`,
+    RETURNING claim_key AS key,claim_stamped_at AS at,guest_push AS push,staff_cancelled_at=? AS first,ready_at AS ready,gift`,
   by.slice(0, 40), now, orderId, pageId, sinceMs, now))[0];
-  if (row) return { ok: true, stamp: row.key && row.at ? { cardKey: row.key, at: row.at } : null, push: row.first && row.ready === null ? row.push : null };
+  if (row) return { ok: true, stamp: row.key && row.at ? { cardKey: row.key, at: row.at } : null, push: row.first && row.ready === null ? row.push : null, ...withOrderGift(row.gift) };
   const found = (await sql.all<{ state: string; cancelled: number; created_at: number }>(
     "SELECT state,guest_cancelled AS cancelled,created_at FROM order_book WHERE id=? AND page_id=?", orderId, pageId))[0];
   if (!found || found.state === "blocked" || Number(found.created_at) < sinceMs) return { ok: false, reason: "order_not_found" };
