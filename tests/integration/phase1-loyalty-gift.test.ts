@@ -180,7 +180,7 @@ describe("a loyalty gift used on an order", () => {
     });
 
     it("is used by Start making too, when nobody confirmed first, and once", async () => {
-      const id = await book(crypto.randomUUID()), start = () => shop.staff(`branch-a/pager/orders/${id}`, { action: "start" }).then(json);
+      const id = await book(crypto.randomUUID()), start = async () => json(await shop.staff(`branch-a/pager/orders/${id}`, { action: "start" }));
       expect(await start()).toEqual({ started: true, gift: { state: "used", en: "A free latte", ar: "لاتيه مجاني" } });
       expect(await start()).toMatchObject({ started: true, already: true, gift: { state: "used" } });
       expect([(await shop.row())!.stamps, await shop.uses()]).toEqual([0, 1]);

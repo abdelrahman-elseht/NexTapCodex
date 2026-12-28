@@ -455,6 +455,34 @@ describe("the guest's page from the confirm to ready", () => {
     });
   });
 
+  describe("an order that uses the guest's loyalty gift", () => {
+    const COUNT = "nextap:stamps:cafe", GIFT = "G".repeat(44), had = { state: "card", stamps: 0, stampsNeeded: 5, rewardsReady: 1 }, used = { ...had, stamps: 1, rewardsReady: 0 };
+    const open = async () => {
+      let now: Reply = { state: "waiting" };
+      const p = phone(() => now, { stamps: true, sent: [{ id: ID, at: START, bill: { total: "88.00 EGP" }, body: { tableNumber: "4", gift: GIFT, items: [{ name: "Latte", quantity: 1 }] } }] });
+      p.store.set(COUNT, JSON.stringify({ at: START, t: "", card: had, d: 0, code: GIFT }));
+      const step = async (reply: Reply) => { now = reply; await p.tell(); return JSON.parse(p.store.get(COUNT)!) as Reply; };
+      await p.pass(10_000);
+      return { p, step };
+    };
+    it("on a cancel, waits for the gift to be back, then keeps the count and the new code, with no film for a gift won before", async () => {
+      const { p, step } = await open();
+      expect(await step({ state: "confirmed", made: 1000, gift: "used", card: used })).toMatchObject({ card: used });
+      // cancelled, and the gift not back yet: the count is not touched and the connection stays
+      expect(await step({ state: "cancelled", by: "staff", gift: "used" })).toMatchObject({ card: used });
+      expect(p.card("The restaurant cancelled this order")).toBeTruthy();
+      const back = await step({ state: "cancelled", by: "staff", gift: "back", card: had, code: "N".repeat(44) });
+      expect(back).toMatchObject({ card: had, code: "N".repeat(44) });
+      expect(p.seen.films).toEqual([]);
+    });
+    it("lost by the confirm: the order's total becomes what staff charge", async () => {
+      const { p, step } = await open();
+      await step({ state: "confirmed", made: 1000, gift: "lost", total: 14300 });
+      const [order] = JSON.parse(p.store.get(MADE)!) as Array<{ lost: number; bill: { total: string } }>;
+      expect([order!.lost, order!.bill.total]).toEqual([1, "143.00 EGP"]);
+    });
+  });
+
   it("puts the ready card inside a window that is open, and back over the page when it closes", async () => {
     const p = phone(usual);
     await p.pass(90_000); await p.tell(); await p.pass(14.5 * MIN);
