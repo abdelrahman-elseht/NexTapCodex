@@ -27,7 +27,7 @@ describe("staff screens in Arabic", () => {
   });
 
   it("cover every business screen in the sidebar that opens the operations screen", () => {
-    const own = new Set(["overview", "branches", "profile", "directory", "palettes", "access"]);
+    const own = new Set(["overview", "branches", "profile", "directory", "palettes", "access", "page-refresh"]);
     for (const item of staffNavigation.flatMap((group) => group.items)) {
       if (own.has(item.id)) continue;
       const leaf = item.href.split("/").at(-1) ?? "";

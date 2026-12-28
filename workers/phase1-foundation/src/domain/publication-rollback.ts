@@ -1,7 +1,7 @@
 // Owns rolling a page back to one of its earlier verified publications: the integrity checks of its R2 manifest, HTML,
 // photos and catalog, and the revision-fenced pointer swap with its audit event and operation receipt. Moved unchanged
 // out of publication.ts, which owns publishing and re-exports rollbackPublication.
-import type { R2Bucket } from "@cloudflare/workers-types";
+import type { D1PreparedStatement, R2Bucket } from "@cloudflare/workers-types";
 import { DomainError } from "./errors";
 import { readIdempotentResult, requestDigest, verifyR2Object } from "./operations";
 import { sha256Hex } from "./digests";
@@ -26,6 +26,9 @@ interface PublicationRow {
 export async function rollbackPublication(
   env: PublicationEnvironment,
   input: { actorId: string; businessId: string; pageId: string; publicationId: string; expectedVersion: number; operationId: string; idempotencyKey: string },
+  /** Taking back a page refresh (page-refresh.ts), whose publication holds the same photos: they are live now, so they are not
+   *  read from R2 again. `alongside` is written in the same batch as the pointer. */
+  undo?: { alongside: D1PreparedStatement[]; auditOperation: string },
 ): Promise<{ publicationId: string; version: number }> {
   const request = { businessId: input.businessId, pageId: input.pageId, publicationId: input.publicationId, expectedVersion: input.expectedVersion };
   const replay = await readIdempotentResult<{ publicationId: string; version: number }>(
@@ -52,7 +55,7 @@ export async function rollbackPublication(
     media?: Array<{ key: string; sha256: string; byteLength: number; contentType?: string }>;
     catalog?: { key: string; sha256: string; byteLength: number } | null;
   };
-  for (const asset of parsedManifest.media ?? []) {
+  for (const asset of undo ? [] : parsedManifest.media ?? []) {
     const checked = await verifyR2Object(env.PUBLIC_OUTPUT, asset.key, asset);
     if (!checked.matches) throw new DomainError("publication_media_integrity_failed", 502);
   }
@@ -79,16 +82,17 @@ export async function rollbackPublication(
         (SELECT 1 FROM page_publications WHERE id = ? AND page_id = ? AND verified_at IS NOT NULL AND ${SNAPSHOT_WHOLE})`)
       .bind(prior.id, now, input.pageId, input.businessId, current.published_publication_id, prior.id, input.pageId),
     queueStaticPageStatement(env.DB, input.pageId, now),
-    ...manifestMedia.map((asset) => env.DB.prepare(`INSERT OR IGNORE INTO publication_media
+    ...(undo?.alongside ?? []),
+    ...(undo ? [] : manifestMedia).map((asset) => env.DB.prepare(`INSERT OR IGNORE INTO publication_media
       (publication_id, media_asset_id, object_key, sha256, byte_length)
       SELECT ?, m.id, ?, ?, ? FROM media_assets m WHERE m.page_id = ? AND m.deleted_at IS NULL
         AND m.id = (SELECT source_asset_id FROM media_assets WHERE object_key = ? AND privacy = 'public')`)
       .bind(prior.id, asset.key, asset.sha256, asset.byteLength, input.pageId, asset.key)),
     env.DB.prepare(`INSERT INTO audit_events
       (id, actor_id, operation, business_id, entity_type, entity_id, outcome, metadata_json, created_at)
-      SELECT ?, ?, 'publication.rollback', ?, 'publication', ?, 'succeeded', ?, ? WHERE EXISTS
+      SELECT ?, ?, ?, ?, 'publication', ?, 'succeeded', ?, ? WHERE EXISTS
         (SELECT 1 FROM business_pages WHERE id = ? AND business_id = ? AND published_publication_id = ?)`)
-      .bind(crypto.randomUUID(), input.actorId, input.businessId, prior.id,
+      .bind(crypto.randomUUID(), input.actorId, undo?.auditOperation ?? "publication.rollback", input.businessId, prior.id,
         JSON.stringify({ pageId: input.pageId, version: prior.version }), now, input.pageId, input.businessId, prior.id),
     env.DB.prepare(`INSERT INTO operation_receipts (actor_id, operation_id, idempotency_key, request_sha256, response_json, created_at)
       SELECT ?, ?, ?, ?, ?, ? WHERE EXISTS
@@ -105,7 +109,7 @@ export async function rollbackPublication(
 }
 
 /** The publication's full manifest from R2, only when its bytes match the hash and size the row recorded. */
-async function readFullManifest(bucket: R2Bucket, key: string, sha256: string, byteLength: number): Promise<unknown | null> {
+export async function readFullManifest(bucket: R2Bucket, key: string, sha256: string, byteLength: number): Promise<unknown | null> {
   const object = await bucket.get(key);
   if (!object) return null;
   const bytes = new Uint8Array(await object.arrayBuffer());

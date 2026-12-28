@@ -1,6 +1,7 @@
 /** Staff API boundary. It describes supported Worker endpoints and leaves authorization to the server. */
 import { ApiRequestError, createApiClient, type ApiError, type ApiResult } from "@/apps/shared";
 import type { OrderCharges } from "@/workers/phase1-foundation/src/domain/order-charges";
+import type { PageRefreshView } from "@/workers/phase1-foundation/src/domain/page-refresh-run";
 import type { QrStyle } from "@/workers/phase1-foundation/src/domain/qr-style";
 import type { TapDay, TapNameOptions } from "./analytics-export";
 
@@ -62,6 +63,10 @@ export interface StaffOverview {
   recentActivity: Array<{ id: string; actorId: string; operation: string; entityType: string; entityId: string; outcome: string; createdAt: string }>;
   cardsByState: Array<{ state: string; count: number }>;
 }
+
+/** A run that brings an update to every live page (domain/page-refresh-run.ts). */
+export type StaffPageRefresh = PageRefreshView;
+export type StaffPageRefreshRun = NonNullable<PageRefreshView["run"]>;
 
 /** A business's profile QR look and every page's canonical /b/ address, for the staff style editor and downloads. */
 export interface StaffQrShare {
@@ -360,6 +365,15 @@ export const staffApi = {
     const query = new URLSearchParams({ search, limit: "100" });
     return api.get<{ assets: StaffMediaAsset[] }>(`${pagePath(businessId, pageId)}/media?${query}`, requestOptions(signal)).then(unwrap);
   },
+  pageRefresh(signal?: AbortSignal) { return api.get<StaffPageRefresh>("/admin/page-refresh", requestOptions(signal)).then(unwrap); },
+  refreshablePages(signal?: AbortSignal) {
+    return api.get<{ pages: Array<{ pageId: string; business: string; title: string; slug: string }> }>("/admin/page-refresh/pages", requestOptions(signal)).then(unwrap);
+  },
+  startPageRefresh(firstPageId: string) { return api.post<{ firstPageId: string }, StaffPageRefresh>("/admin/page-refresh", { firstPageId }).then(unwrap); },
+  actOnPageRefresh(runId: string, action: "continue" | "stop" | "undo") {
+    return api.post<Record<string, never>, StaffPageRefresh>(`/admin/page-refresh/${encodeURIComponent(runId)}/${action}`, {}).then(unwrap);
+  },
+  stepPageRefresh(runId: string) { return api.post<Record<string, never>, StaffPageRefresh>(`/admin/page-refresh/${encodeURIComponent(runId)}/step`, {}).then(unwrap); },
   businessMedia(businessId: string, search: string, signal?: AbortSignal) {
     const query = new URLSearchParams({ search, limit: "100" });
     return api.get<{ assets: StaffBusinessMediaAsset[] }>(`${businessPath(businessId)}/media?${query}`, requestOptions(signal)).then(unwrap);
