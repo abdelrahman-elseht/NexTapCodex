@@ -16,7 +16,7 @@ import { SoldOutSwitch, isSoldOutNow } from "../live-editor/editors/sold-out-swi
 import { PhotoPicker } from "../live-editor/editors/photo-picker";
 import { PrepTimeField } from "../live-editor/editors/prep-time-field";
 import type { OfferSchedule } from "../live-editor/editors/offers-api";
-import { noGuestPrice, type CatalogCategory, type CatalogProduct, type CustomField, type Locale, type OptionGroup, type PhotoTypes } from "./catalog-model";
+import { needsMainPrice, noGuestPrice, type CatalogCategory, type CatalogProduct, type CustomField, type Locale, type OptionGroup, type PhotoTypes } from "./catalog-model";
 import { prepBoxProblem, priceBoxProblem, priceText, typedPrep, typedPrice, type Boxes } from "./boxes";
 import { GroupBox } from "./group-box";
 import { orderLimit } from "./option-model";
@@ -107,7 +107,7 @@ export function ProductPage(props: ProductPageProps) {
       <div data-help="catalog.product.open" className="flex items-start justify-between gap-3">
         <h2 className="min-w-0 break-words text-2xl font-semibold tracking-tight">{title}</h2>
         <p className="shrink-0 pt-1 text-end tabular-nums">
-          {product.priceMinor === null ? <span className="text-sm text-muted-foreground">{text(locale, "No price", "بلا سعر")}</span> : <>
+          {product.priceMinor === null ? <span className="text-sm text-muted-foreground">{needsMainPrice(product) ? text(locale, "No main price", "بلا سعر أساسي") : text(locale, "No price", "بلا سعر")}</span> : <>
             {offerPays !== null && <><s className="me-1.5 text-sm text-muted-foreground">{money(product.priceMinor)}</s><span className="sr-only">{text(locale, "now", "الآن")} </span></>}
             <span className="text-xl font-semibold">{money(offerPays ?? product.priceMinor)}</span> <span className="text-sm font-medium">{currency}</span>
           </>}
@@ -122,7 +122,7 @@ export function ProductPage(props: ProductPageProps) {
       {wasHidden && !product.visible && <span className="sr-only" data-help="catalog.product.was-hidden" />}
       {nowhere && <span className="sr-only" data-help="catalog.product.category.nowhere" />}
       {props.place.count <= 1 && <span className="sr-only" data-help="catalog.product.place.alone" />}
-      {noGuestPrice(product) && <p className="text-sm text-muted-foreground">{text(locale, "Customers don’t see it until it has a price.", "لا يراه العملاء حتى تكتب سعره.")}</p>}
+      {noGuestPrice(product) && <p className="text-sm text-muted-foreground">{needsMainPrice(product) ? text(locale, "Customers don’t see it until it has a main price.", "لا يراه العملاء حتى تكتب سعره الأساسي.") : text(locale, "Customers don’t see it until it has a price.", "لا يراه العملاء حتى تكتب سعره.")}</p>}
       {titleError && <p role="alert" className="text-sm text-destructive">{titleError}</p>}
       {priceError && <p role="alert" className="text-sm text-destructive">{priceError}</p>}
       {!chosen.length && <p className="text-sm text-muted-foreground">{text(locale, "Customers don’t see it: it is in no category.", "لا يراه العملاء: ليس في أي فئة.")}

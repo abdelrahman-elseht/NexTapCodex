@@ -527,6 +527,7 @@ describe("the top of a product's page", () => {
   it.each<[string, Partial<CatalogProduct>, string]>([
     ["no category", { categoryIds: [] }, "Not shown: no category"],
     ["no price", { categoryIds: [], priceMinor: null, priceVisible: false }, "Not shown: no price"],
+    ["sizes with prices and no main price", { categoryIds: [], priceMinor: null, options: [{ id: "size", title: { en: "Size", ar: "الحجم" }, values: [{ label: { en: "Small", ar: "صغير" } }, { label: { en: "Large", ar: "كبير" }, priceMinorDelta: 2000 }] }] }, "Not shown: no main price"],
     ["a missing title", { title: { en: "", ar: "" } }, "Needs a title"],
   ])("still marks %s on the list", async (_name, patch, sign) => {
     await open([product("tea", { ...listed, ...patch }), product("cake")]);

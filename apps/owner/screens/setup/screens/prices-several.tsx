@@ -6,7 +6,7 @@ import { Button } from "@/apps/shared/components/ui/button";
 import { Sheet, SheetContent, SheetTitle } from "@/apps/shared/components/ui/sheet";
 import { cn } from "@/apps/shared/utils";
 import { arCount, enCount } from "@/apps/shared/plural";
-import type { CatalogDraft } from "@/apps/owner/screens/catalog/catalog-model";
+import { needsMainPrice, type CatalogDraft } from "@/apps/owner/screens/catalog/catalog-model";
 import { ProductThumb } from "@/apps/owner/screens/catalog/product-row";
 import { useSetup } from "../step";
 import { Chips, PriceBox, priceWords, readPrice, Tick } from "./menu-fields";
@@ -66,7 +66,7 @@ export function SeveralSheet({ menu, currency, tabs, section, onSection, onDo, o
                   <ProductThumb businessId={businessId} pageId={pageId} locale={locale} product={product} className="size-10 rounded-xl" />
                   <span className="grid min-w-0 flex-1"><span className="font-semibold break-words"><bdi>{say(product.title, locale)}</bdi></span>
                     {!product.visible && <span className="text-xs text-muted-foreground">{t("Hidden from guests", "مخفي عن العملاء")}</span>}</span>
-                  <span className="shrink-0 text-sm text-muted-foreground tabular-nums">{product.priceMinor === null ? t("No price", "بلا سعر") : `${priceWords(product.priceMinor)} ${currency}`}</span>
+                  <span className="shrink-0 text-sm text-muted-foreground tabular-nums">{product.priceMinor === null ? (needsMainPrice(product) ? t("No main price", "بلا سعر أساسي") : t("No price", "بلا سعر")) : `${priceWords(product.priceMinor)} ${currency}`}</span>
                 </button>
               </li>
             ))}

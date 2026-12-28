@@ -16,6 +16,7 @@ import { GuestView } from "./prices-guest";
 import { ItemView } from "./prices-item";
 import { unpricedAsked, unpricedShown } from "./prices-ask";
 import { bulk, doubtfulFirst, highestPrice, itemsOf, ownCurrency, tooHigh, unpricedOf, type Bulk } from "./prices-model";
+import { needsMainPrice } from "@/apps/owner/screens/catalog/catalog-model";
 import { PriceRow, Tabs, type Tab } from "./prices-row";
 import { SeveralSheet } from "./prices-several";
 import { useTyped, type TypedState } from "./prices-typed";
@@ -96,8 +97,11 @@ function ListView({ menuState, typed, currency, kept, onOpen }: { menuState: Men
   const nameDoubts = items.filter((item) => doubts[item.id]?.includes("name")).length;
   // only what a guest can meet: shown, and in a section
   const unpriced = menu ? unpricedOf(menu).map((product) => ({ tab: tabs.find((tab) => tab.id && itemsOf(menu, tab.id).some((item) => item.id === product.id))?.id ?? section, id: product.id })) : [];
-  const noPrice = unpriced.length === 1 ? t("1 item has no price. Guests don’t see it until it has one.", "صنف واحد بلا سعر. لا يراه العملاء قبل كتابة سعره.")
-    : t(`${unpriced.length} items have no price. Guests don’t see them until they have one.`, `${arCount(unpriced.length, ["صنف واحد", "صنفان", "أصناف", "صنفًا"])} بلا سعر. لا يظهر للعملاء صنف قبل كتابة سعره.`);
+  // sized items: what they lack is the price the sizes add to
+  const main = menu ? unpricedOf(menu).some(needsMainPrice) : false;
+  const noPrice = unpriced.length === 1
+    ? t(`1 item has no ${main ? "main " : ""}price. Guests don’t see it until it has one.`, `صنف واحد بلا سعر${main ? " أساسي" : ""}. لا يراه العملاء قبل كتابة سعره${main ? " الأساسي" : ""}.`)
+    : t(`${unpriced.length} items have no ${main ? "main " : ""}price. Guests don’t see them until they have one.`, `${arCount(unpriced.length, ["صنف واحد", "صنفان", "أصناف", "صنفًا"])} بلا سعر${main ? " أساسي" : ""}. لا يظهر للعملاء صنف قبل كتابة سعره${main ? " الأساسي" : ""}.`);
   const pages = uploads.menu.flatMap((photo) => (photo.file && photo.url ? [photo.url] : []));
   const empty = ready && !menu!.products.length;
 
@@ -202,7 +206,7 @@ function ListView({ menuState, typed, currency, kept, onOpen }: { menuState: Men
               <Button type="button" variant="ghost" size="touch" className="shrink-0 font-semibold" onClick={() => { change(undo.undo); keepUndo(null); }}>{t("Undo", "تراجع")}</Button>
             </div>
           )}
-          {missing.length > 0 && <h2 className="text-sm font-semibold" data-no-price-list>{t("Items with no price", "أصناف بلا سعر")}</h2>}
+          {missing.length > 0 && <h2 className="text-sm font-semibold" data-no-price-list>{missing.some(needsMainPrice) ? t("Items with no main price", "أصناف بلا سعر أساسي") : t("Items with no price", "أصناف بلا سعر")}</h2>}
           {items.length ? (
             <ul className="-mt-1 grid">
               {items.map((product) => (

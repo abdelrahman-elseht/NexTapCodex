@@ -8,6 +8,7 @@ import { MenuPicture } from "./menu-picture";
 import { sectionOf } from "./menu-model";
 import { askForUnpriced } from "./prices-ask";
 import { unpricedOf } from "./prices-model";
+import { needsMainPrice } from "@/apps/owner/screens/catalog/catalog-model";
 import { SetupRow } from "./setup-row";
 import { useMenu } from "./use-menu";
 
@@ -20,6 +21,8 @@ export default function Screen() {
   const sections = menu?.categories.filter((section) => items.some((product) => sectionOf(product) === section.id)).length ?? 0;
   const bare = items.filter((product) => !product.imageAssetId).length;
   const unpriced = menu ? unpricedOf(menu).length : 0;
+  // sized items: what they lack is the price the sizes add to
+  const main = menu ? unpricedOf(menu).some(needsMainPrice) : false;
 
   const sectionCount = locale === "en" ? enCount(sections, "section") : arCount(sections, ["قسم واحد", "قسمان", "أقسام", "قسمًا"]);
   const itemCount = locale === "en" ? enCount(items.length, "item") : arCount(items.length, ["صنف واحد", "صنفان", "أصناف", "صنفًا"]);
@@ -28,8 +31,8 @@ export default function Screen() {
     : `${arCount(bare, ["صنف واحد", "صنفان", "أصناف", "صنفًا"])} بلا صورة`;
 
   const unpricedLine = locale === "en"
-    ? `${enCount(unpriced, "item")} ${unpriced === 1 ? "has" : "have"} no price`
-    : `${arCount(unpriced, ["صنف واحد", "صنفان", "أصناف", "صنفًا"])} بلا سعر`;
+    ? `${enCount(unpriced, "item")} ${unpriced === 1 ? "has" : "have"} no ${main ? "main " : ""}price`
+    : `${arCount(unpriced, ["صنف واحد", "صنفان", "أصناف", "صنفًا"])} بلا سعر${main ? " أساسي" : ""}`;
 
   // with no items there is no menu to open: the frame shows the page, and says what guests will find
   const empty = Boolean(menu) && items.length === 0;
@@ -45,7 +48,7 @@ export default function Screen() {
       {unpriced > 0 && (
         <li className="border-b">
           <SetupRow icon={CircleDollarSign} testId="no-price" title={unpricedLine}
-            sub={unpriced === 1 ? t("Guests don’t see it until it has one", "لا يراه العملاء قبل كتابة سعره") : t("Guests don’t see them until they have one", "لا يظهر للعملاء صنف قبل كتابة سعره")} onPress={() => { askForUnpriced(); go("prices"); }} />
+            sub={unpriced === 1 ? t("Guests don’t see it until it has one", `لا يراه العملاء قبل كتابة سعره${main ? " الأساسي" : ""}`) : t("Guests don’t see them until they have one", `لا يظهر للعملاء صنف قبل كتابة سعره${main ? " الأساسي" : ""}`)} onPress={() => { askForUnpriced(); go("prices"); }} />
         </li>
       )}
       {bare > 0 && (
