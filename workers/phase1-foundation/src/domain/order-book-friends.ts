@@ -1,8 +1,8 @@
 // Owns what a page's order book knows of the friends in a group order whose stamps landed: the id of the code each showed
-// (public/profile-assets/site/group-cart.js) with the news for the phone that showed it (loyalty-friend-news.ts: its card's count and
-// a view-only token; no number and no name), kept on the order's own row for a phone that comes back after the stamp. The stamps
-// themselves are domain/loyalty-guest.ts, the phones' connections order-book-friend-sockets.ts. Statements over the page's order book
-// for domain/order-book.ts.
+// (public/profile-assets/site/group-cart.js) with the news for the phone that showed it (loyalty-friend-news.ts: its card's count,
+// a full card's one-time code and a view-only token; no number and no name), kept on the order's own row for a phone that comes back
+// after the stamp. The stamps themselves are domain/loyalty-guest.ts, the phones' connections order-book-friend-sockets.ts. Statements
+// over the page's order book for domain/order-book.ts.
 import type { OrderSql } from "./order-book-schema";
 
 /** A friend's code id: the phone's random id for codes (8 hex) and the code's own time in ms. Fits a WebSocket protocol name. */

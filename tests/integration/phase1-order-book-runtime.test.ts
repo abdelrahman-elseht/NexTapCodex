@@ -267,7 +267,7 @@ describe("a friend in a group order hears of their stamp", () => {
     return { answer, socket: socket!, heard, closed: () => closed };
   }
   const settle = () => new Promise((done) => setTimeout(done, 120));
-  type News = { card: Record<string, unknown>; won?: true; cardToken: string };
+  type News = { card: Record<string, unknown>; won?: true; code?: string; cardToken: string };
   /** The stamps on the card each phone was told of. */
   const counts = (heard: string[]) => heard.map((one) => (JSON.parse(one) as News).card.stamps);
   const card = async (token: string) => await (await post("/api/loyalty/card/live", { token }, { "content-type": "application/json" })).json() as Record<string, unknown>;
@@ -303,7 +303,7 @@ describe("a friend in a group order hears of their stamp", () => {
     expect((await ask(mona.code, sara.proof)).answer.status).toBe(400);
   });
 
-  it("counts on from the friend's earlier stamps, and says the card is full without a code for the free item", async () => {
+  it("counts on from the friend's earlier stamps, and brings the free item's one-time code with the stamp that fills the card, and with no other", async () => {
     const db = await miniflare.getD1Database("DB"), mona = friend();
     const { needed } = (await db.prepare("SELECT stamps_needed AS needed FROM loyalty_programs WHERE business_id='live-business'").first<{ needed: number }>())!;
     const told: News[] = [];
@@ -316,7 +316,10 @@ describe("a friend in a group order hears of their stamp", () => {
     }
     expect(told.map(({ card: one, won }) => [one.stamps, one.rewardsReady, won ?? false])).toEqual(
       [...Array.from({ length: needed - 1 }, (_, index) => [index + 1, 0, false]), [0, 1, true], [1, 1, false]]);
-    for (const one of told) expect(Object.keys(one).filter((key) => key !== "won")).toEqual(["card", "cardToken"]);
+    expect(told.map(({ code }) => code ?? null)).toEqual(told.map(({ won }) => won ? expect.stringMatching(/^[A-Za-z0-9_-]{44}$/) as string : null));
+    // the friend's page asks what its code is worth, as the page of the guest who ordered does
+    const { cardToken, code } = told[needed - 1]!;
+    expect(await (await post("/api/loyalty/card/live", { token: cardToken, code }, { "content-type": "application/json" })).json()).toMatchObject({ rewardsReady: 1, code: true });
   });
 
   it("tells every friend from one Confirm, also one who comes back after it, and nobody once staff cancelled", async () => {
@@ -361,6 +364,27 @@ describe("a friend in a group order hears of their stamp", () => {
     await settle();
     expect(pages.map((page) => counts(page.heard))).toEqual([[1], []]);
     pages[1]!.socket.close();
+  });
+
+  it("gives the free item's code to one phone alone: not to a second friend with that number, to who ordered, or to a phone that only scanned", async () => {
+    const db = await miniflare.getD1Database("DB"), mona = friend();
+    const { needed } = (await db.prepare("SELECT stamps_needed AS needed FROM loyalty_programs WHERE business_id='live-business'").first<{ needed: number }>())!;
+    for (let stamp = 1; stamp < needed; stamp += 1) {
+      await confirm((await order([{ ...mona, ...later(mona) }])).id, { group: 1 });
+      await db.prepare("UPDATE loyalty_cards SET last_stamp_at='2026-01-01T00:00:00.000Z' WHERE business_id='live-business'").run();
+    }
+    const ali = { ...friend(), phone: mona.phone }, sent = await order([mona, ali]), pages = [await wait(mona), await wait(ali)];
+    expect(await confirm(sent.id, { group: 2 })).toMatchObject({ ok: true, groupStamped: 1 });
+    await settle();
+    const { code } = JSON.parse(pages[0]!.heard[0]!) as News;
+    expect(code).toMatch(/^[A-Za-z0-9_-]{44}$/);
+    expect(pages[1]!.heard).toEqual([]);
+    pages[1]!.socket.close();
+    // the guest who ordered reads their own card, with nothing of the friend's
+    const own = await (await post("/api/pager/live/status", { orderId: sent.id }, { "content-type": "application/json", cookie: sent.cookie })).text();
+    expect(own).toContain('"card"');
+    expect([own.includes(code!), own.includes('"code"')]).toEqual([false, false]);
+    expect((await ask(mona.code, ali.proof)).answer.status).toBe(400);
   });
 
   it("still tells the friends when the guest who ordered had a stamp a short while ago, and tells staff how many they were", async () => {

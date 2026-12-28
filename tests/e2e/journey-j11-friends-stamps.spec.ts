@@ -2,7 +2,8 @@
 // card with its film, also a phone that never ordered there (owner, 2026-12-27). Three phones at 390x844: a friend who shows a code, the guest who sends the order, and the cashier's red screen. In
 // English and Arabic, from the red screen and from the opened order; a friend the cashier leaves out, a friend with no number and a café
 // that stamps only who sends it hear nothing; more than nine friends; and a guest who orders alone sends and loads what they did before.
-// The camera is replaced by the code's own address (#gc=), which is what a phone camera opens. Excludes the rules of the stamps
+// A friend whose card the stamp fills shows the free item's QR, which the cashier's own scan reads and gives once (owner, 2026-12-28).
+// The guests' camera is replaced by the code's own address (#gc=), which is what a phone camera opens, and the cashier's by a picture of the friend's screen. Excludes the rules of the stamps
 // (tests/integration/phase1-loyalty-confirm.test.ts) and what only real phones show: locking, a lost network, vibration.
 import { randomUUID } from "node:crypto";
 import { expect, test, type Browser, type Page } from "@playwright/test";
@@ -132,8 +133,8 @@ async function ring(page: Page, cafe: Cafe, sink: PushSink, orderId: string) {
 }
 
 const WORDS = {
-  en: { fresh: "New stamp!", last: "Your last stamp!", done: "Done", stamps: (n: number) => `${n} of 5 stamps`, kept: (n: number) => `Stamps: ${n} of 5`, ready: "Tell the cashier your number", red: "and 1 friend", change: "Change", one: "1 more card" },
-  ar: { fresh: "ختم جديد!", last: "آخر ختم!", done: "تم", stamps: (n: number) => `الأختام: ${n} من 5`, kept: (n: number) => `الأختام: ${n} من 5`, ready: "أخبر الكاشير برقمك", red: "وإلى صاحب واحد", change: "تغيير", one: "بطاقة إضافية واحدة" },
+  en: { fresh: "New stamp!", last: "Your last stamp!", done: "Done", stamps: (n: number) => `${n} of 5 stamps`, kept: (n: number) => `Stamps: ${n} of 5`, code: "Show this code to the cashier", again: "Show my code", scan: "Scan free-item code", give: "Give Free coffee", sure: "Give it", given: "Free coffee given.", used: "already given", red: "and 1 friend", change: "Change", one: "1 more card" },
+  ar: { fresh: "ختم جديد!", last: "آخر ختم!", done: "تم", stamps: (n: number) => `الأختام: ${n} من 5`, kept: (n: number) => `الأختام: ${n} من 5`, code: "اعرض هذا الكود على الكاشير", again: "اعرض الكود", scan: "امسح كود الهدية", give: "سلّم قهوة مجانية", sure: "سلّم", given: "تم تسليم قهوة مجانية.", used: "بالفعل", red: "وإلى صاحب واحد", change: "تغيير", one: "بطاقة إضافية واحدة" },
 };
 const film = (page: Page) => page.locator('[role="dialog"][data-at]');
 /** The friend's phone plays the film of its own card, with no tap and no reload, and ends on its count. */
@@ -141,8 +142,28 @@ async function hears(page: Page, language: Language, stamps: number) {
   const words = WORDS[language], full = stamps === 5;
   await expect(film(page)).toHaveAttribute("aria-label", full ? words.last : words.fresh, { timeout: 20_000 });
   await expect(film(page)).toHaveAttribute("data-at", "done", { timeout: 20_000 });
-  await expect(film(page)).toContainText(full ? words.ready : words.stamps(stamps));
+  await expect(film(page)).toContainText(full ? words.code : words.stamps(stamps));
   await expect(page.locator(".gc[open]"), "the code's window is gone").toHaveCount(0);
+}
+/** The free item's one-time code this phone keeps, if any. */
+const codeOf = (page: Page) => page.evaluate(() => Object.keys(localStorage).filter((key) => key.startsWith("nextap:stamps:")).map((key) => (JSON.parse(localStorage.getItem(key)!) as { code?: string }).code ?? null)[0] ?? null);
+/** The cashier scans what the guest's phone shows: the camera's picture is that phone's screen, and the app's own reader reads it. */
+async function scan(till: Page, screen: Page, language: Language) {
+  const box = (await film(screen).locator(".stamp").boundingBox())!;
+  const picture = (await screen.screenshot({ clip: { x: box.x, y: box.y + box.height - box.width, width: box.width, height: box.width } })).toString("base64");
+  await till.evaluate(async (data) => {
+    const image = new Image(), canvas = document.createElement("canvas");
+    image.src = `data:image/png;base64,${data}`;
+    await image.decode();
+    canvas.width = canvas.height = 1080;
+    const pen = canvas.getContext("2d")!;
+    const draw = () => { pen.fillStyle = "#222"; pen.fillRect(0, 0, 1080, 1080); pen.drawImage(image, 140, 140, 800, 800); };
+    draw();
+    window.setInterval(draw, 100);
+    navigator.mediaDevices.getUserMedia = async () => canvas.captureStream(10);
+  }, picture);
+  await till.getByTestId("nav-stamps").click();
+  await till.getByRole("button", { name: WORDS[language].scan }).click();
 }
 /** A friend who is owed nothing: no film, and the code still on screen. */
 async function hearsNothing(page: Page) {
@@ -236,7 +257,87 @@ for (const language of ["en", "ar"] as const) {
   });
 }
 
-test("J11 one Confirm stamps more than nine friends, and one whose card it fills is told the free item is ready", async ({ browser, request }) => {
+for (const language of ["en", "ar"] as const) {
+  test(`J11 the stamp that fills a friend's card brings the free item's QR, which the cashier scans and gives once (${language})`, async ({ browser, request }) => {
+    test.slow();
+    pushed = 0;
+    const words = WORDS[language], { cafe, sink, till, counter } = await cafeWithTill(browser, request, { language });
+    const mona = await guest(browser, cafe, language, "Mona", number()), sara = await guest(browser, cafe, language, "Sara", number());
+    try {
+      await stampsBefore(counter, mona.phone, 4);
+      await take(sara.page, await showCode(mona.page));
+      const order = await send(sara, cafe, "9");
+      await ring(till.page, cafe, sink, order.id);
+      await expect(till.page.getByTestId("ring-confirm")).toBeEnabled({ timeout: 10_000 });
+      await till.page.getByTestId("ring-confirm").click();
+      await hears(mona.page, language, 5);
+      await mona.page.waitForTimeout(500);
+      await shot(mona.page, SPEC, `${language}-8-friend-full-card`);
+      expect(await codeOf(sara.page), "the phone that ordered has no code of the friend's").toBeNull();
+
+      await scan(till.page, mona.page, language);
+      await till.page.getByRole("button", { name: words.give, exact: true }).click({ timeout: 30_000 });
+      await shot(till.page, SPEC, `${language}-10-cashier-gives`);
+      await till.page.getByRole("button", { name: words.sure, exact: true }).click();
+      await expect(till.page.getByText(words.given)).toBeVisible({ timeout: 10_000 });
+      // the same picture again gives nothing
+      await till.page.getByTestId("nav-orders").click();
+      await till.page.reload();
+      await armRing(till.page);
+      await scan(till.page, mona.page, language);
+      await expect(till.page.getByRole("alert").filter({ hasText: words.used })).toBeVisible({ timeout: 30_000 });
+      await expect(till.page.getByRole("button", { name: words.give, exact: true })).toHaveCount(0);
+      // and the friend's own phone stops offering it
+      await film(mona.page).getByRole("button", { name: words.done }).click();
+      await mona.page.evaluate(() => { for (const key of Object.keys(localStorage)) if (key.startsWith("nextap:cart:")) localStorage.removeItem(key); });
+      await mona.page.reload();
+      await tab(mona.page, 2).click();
+      await expect(mona.page.locator("#cart-stamps")).toBeVisible({ timeout: 15_000 });
+      await expect(mona.page.getByRole("button", { name: words.again })).toHaveCount(0, { timeout: 15_000 });
+    } finally {
+      for (const one of [mona, sara, till]) await one.context.close();
+      await sink.close();
+    }
+  });
+}
+
+for (const taken of ["undone", "kept"] as const) {
+  test(`J11 a friend can show the free item's code again until its stamp is taken back (${taken})`, async ({ browser, request }) => {
+    test.slow();
+    pushed = 0;
+    const { cafe, sink, till, counter } = await cafeWithTill(browser, request);
+    const mona = await guest(browser, cafe, "en", "Mona", number()), sara = await guest(browser, cafe, "en", "Sara", number());
+    try {
+      await stampsBefore(counter, mona.phone, 4);
+      await take(sara.page, await showCode(mona.page));
+      const order = await send(sara, cafe, "9");
+      await ring(till.page, cafe, sink, order.id);
+      await expect(till.page.getByTestId("ring-confirm")).toBeEnabled({ timeout: 10_000 });
+      const answered = answerOf(till.page, order.id);
+      await till.page.getByTestId("ring-confirm").click();
+      const { stamp } = await answered as { stamp: { eventId: string } };
+      await hears(mona.page, "en", 5);
+      await film(mona.page).getByRole("button", { name: WORDS.en.done }).click();
+      if (taken === "undone") expect((await counter.post(`/orders/${order.id}/undo-stamp`, { eventId: stamp.eventId })).status).toBe(200);
+      await mona.page.evaluate(() => { for (const key of Object.keys(localStorage)) if (key.startsWith("nextap:cart:")) localStorage.removeItem(key); });
+      await mona.page.reload();
+      await tab(mona.page, 2).click();
+      const again = mona.page.getByRole("button", { name: WORDS.en.again });
+      if (taken === "undone") {
+        await expect(mona.page.locator("#cart-stamps")).toContainText(WORDS.en.kept(4), { timeout: 15_000 });
+        await expect(again).toHaveCount(0);
+      } else {
+        await again.click({ timeout: 15_000 });
+        await expect(film(mona.page)).toContainText(WORDS.en.code, { timeout: 15_000 });
+      }
+    } finally {
+      for (const one of [mona, sara, till]) await one.context.close();
+      await sink.close();
+    }
+  });
+}
+
+test("J11 one Confirm stamps more than nine friends, and one whose card it fills gets the free item's code", async ({ browser, request }) => {
   test.setTimeout(300_000);
   pushed = 0;
   const { cafe, sink, till, counter } = await cafeWithTill(browser, request);
@@ -254,10 +355,8 @@ test("J11 one Confirm stamps more than nine friends, and one whose card it fills
     const answered = answerOf(till.page, order.id);
     await till.page.getByTestId("ring-confirm").click();
     expect(await answered).toMatchObject({ stamp: { ok: true, groupStamped: 11 } });
-    // no code for the free item on this phone: the friend tells the cashier their number
     await hears(mona.page, "en", 5);
-    await shot(mona.page, SPEC, "en-8-friend-full-card");
-    expect(await mona.page.evaluate(() => Object.keys(localStorage).filter((key) => key.startsWith("nextap:stamps:")).map((key) => (JSON.parse(localStorage.getItem(key)!) as { code?: string }).code ?? null))).toEqual([null]);
+    expect(await codeOf(mona.page)).toMatch(/^[A-Za-z0-9_-]{44}$/);
   } finally {
     for (const one of [mona, sara, till]) await one.context.close();
     await sink.close();
