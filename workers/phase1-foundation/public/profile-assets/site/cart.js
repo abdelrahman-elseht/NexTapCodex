@@ -546,20 +546,21 @@
     // a friend's code opened this page (#gc=), this phone is collecting a group order, or an order it could not send was
     // shown as a waiter's code: group-cart.js takes over from here
     try { if (location.hash.includes('gc=') || localStorage.getItem(`nextap:group:${SITE_RAW.catalog.pageId}`) || localStorage.getItem(`nextap:code:${SITE_RAW.publicPageSlug}`)) window.SiteGroup?.(); } catch { /* storage is optional */ }
-    // a file this one adds by its whole path (order-ready.js, receipt.js), once; a dropped download is asked for again next time
-    const late = {}, lateFile = (path, async = false) => {
+    // a file this one adds by its name (order-ready.js, receipt.js), once; a dropped download is asked for again next time
+    const late = {}, lateFile = (name, async = false) => {
+      const path = `/profile-assets/site/${name}.js`;
       late[path] ||= document.body.appendChild(Object.assign(document.createElement('script'), { src: JSON.parse(document.getElementById('nextap-asset-map')?.textContent || '{}')[path] || path, async, onerror: () => { late[path] = null; } }));
     };
     // an order sent earlier and not yet confirmed (sent-order.js), or confirmed and not ready yet (order-ready.js), shows again
     // order-ready.js comes just before sent-order.js, which works without it: on a dropped download it only says "confirmed"
     const sentOrders = () => {
-      lateFile('/profile-assets/site/order-ready.js');
+      lateFile('order-ready');
       window.SiteSentOrder?.();
       // then the order pager (pager-show.js and paper.js, on the receipt's drawing, sounds and ball), in this order: when the page is idle,
       // or 2.6 s on while a receipt is open, so nothing is read in under its film
       const pager = () => {
-        lateFile('/profile-assets/site/receipt.js'); lateFile('/profile-assets/site/paper-sound.js'); lateFile('/profile-assets/site/crumple.js');
-        lateFile('/profile-assets/site/paper.js'); lateFile('/profile-assets/site/pager-show.js');
+        lateFile('receipt'); lateFile('paper-sound'); lateFile('crumple');
+        lateFile('paper'); lateFile('pager-show');
       };
       // while the page still loads they would hold its intro back (2 s on slow 3G): they are asked for after its load
       const idle = () => (window.requestIdleCallback || setTimeout)(pager);
@@ -643,7 +644,7 @@
     // receipt.js is asked for on the first touch in the cart, long before Confirm. If it still is not here when
     // the receipt must open, the guest gets this plain slip at once: what happened, the total and the same buttons. Nothing waits
     // for the file, nothing changes under a finger later, and the next receipt is the full one. WhatsApp opens on a tap only.
-    const askReceipt = () => { if (!window.SiteReceipt) lateFile('/profile-assets/site/receipt.js'); };
+    const askReceipt = () => { if (!window.SiteReceipt) lateFile('receipt'); };
     cartPage.addEventListener('pointerdown', askReceipt, { once: true });
     // its paper and stamp are drawn on the phone, a few ms at a time, once the guest starts on the details or the summary: someone
     // who only looks at the cart costs nothing
@@ -651,9 +652,9 @@
     // (receipt-away.js), after receipt.js. None waits for another, and nothing waits for them: without one the receipt closes plainly or silently.
     const askPaper = () => {
       askReceipt();
-      lateFile('/profile-assets/site/paper-sound.js', true);
-      lateFile('/profile-assets/site/crumple.js', true);
-      lateFile('/profile-assets/site/receipt-away.js', true);
+      lateFile('paper-sound', true);
+      lateFile('crumple', true);
+      lateFile('receipt-away', true);
     };
     for (const el of [detailsEl, summaryEl]) el.addEventListener('pointerdown', () => { askPaper(); window.SiteReceipt?.ahead(); });
     const plainSlip = o => {
@@ -810,7 +811,8 @@
             lost = { sig, key: body.idempotencyKey };   // kept until the server saves it (cleared below)
             const response = await fetch(endpoint, {
               // same-origin (the default) so the order route's own nx_pager cookie can mark this phone for the order limits
-              method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body),
+              // a group order names the codes its friends showed, so their phones hear of their stamps (group-cart.js); no one else's order does
+              method: 'POST', headers: { 'content-type': 'application/json', ...window.SiteGroupCart?.codes }, body: JSON.stringify(body),
             }), reply = await response.json().catch(() => ({}));   // an answer cut short reads as {}
             if (response.status === 429) {
               // order_limit: the server names the English line (Arabic comes from SiteCopy) and its minutes as n.

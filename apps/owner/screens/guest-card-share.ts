@@ -121,12 +121,13 @@ export const latinDigits = (value: string) => value.replace(/[\u0660-\u0669\u06F
 
 /** What the Worker's order-stamp routes answer (routes/owner-loyalty.ts orderStampAnswer). */
 export type OrderStampAnswer = { eventId?: string; card: { firstName: string | null; stamps: number; stampsNeeded: number; rewardsReady: number };
-  rewardEn: string; rewardAr: string; link?: { token: string; url: string | null } };
+  rewardEn: string; rewardAr: string; link?: { token: string; url: string | null }; /** The group guests' cards stamped with it. */ groupStamped?: number };
 
 /** The order card's view of a stamp: the card and the reward in the staff phone's language. The card link stays out of
  *  the message for now (owner, Dec 12): the customer page has no room to open it, so the guest gets the count as text.
  *  Once a free item is ready, the free-item link goes in (freeItemAddress). */
 export function readOrderStamp(answer: OrderStampAnswer, ar: boolean, place?: string) {
   const freeLink = answer.card.rewardsReady > 0 && answer.link ? freeItemAddress(answer.link.url, answer.link.token) : null;
-  return { ok: true as const, card: answer.card, ...(answer.eventId ? { eventId: answer.eventId } : {}), reward: ar ? answer.rewardAr : answer.rewardEn, place, link: null, freeLink };
+  return { ok: true as const, card: answer.card, ...(answer.eventId ? { eventId: answer.eventId } : {}), reward: ar ? answer.rewardAr : answer.rewardEn, place, link: null, freeLink,
+    ...(typeof answer.groupStamped === "number" ? { groupStamped: answer.groupStamped } : {}) };
 }

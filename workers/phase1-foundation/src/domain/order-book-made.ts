@@ -90,7 +90,7 @@ export type StaffCancelResult = { ok: true; stamp: HeldStamp | null; push: strin
  * guests'), so nothing can stamp it afterwards. A second cancel answers the stamp still held, so taking it back can be tried again. */
 export async function staffCancel(sql: OrderSql, pageId: string, orderId: string, by: string, sinceMs: number, now: number): Promise<StaffCancelResult> {
   const row = (await sql.all<{ key: string | null; at: string | null; push: string | null; first: number; ready: number | null }>(`UPDATE order_book SET
-      staff_cancelled_by=COALESCE(staff_cancelled_by,?),staff_cancelled_at=COALESCE(staff_cancelled_at,?),group_members=NULL,stamp_note=NULL,
+      staff_cancelled_by=COALESCE(staff_cancelled_by,?),staff_cancelled_at=COALESCE(staff_cancelled_at,?),group_members=NULL,stamp_note=NULL,friends_stamped=NULL,
       claim_key=CASE WHEN claim_stamped_at IS NULL THEN NULL ELSE claim_key END
     WHERE id=? AND page_id=? AND state='done' AND guest_cancelled=0 AND created_at>=?
     RETURNING claim_key AS key,claim_stamped_at AS at,guest_push AS push,staff_cancelled_at=? AS first,ready_at AS ready`,

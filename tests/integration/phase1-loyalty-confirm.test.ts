@@ -353,7 +353,7 @@ describe("Confirm gives the stamp", () => {
     const members = [{ phone: "01020000001", name: "Ali" }, { phone: "01020000002", name: "Mai" }];
     const groupOrder = () => order({ phone, items: [{ name: "Latte", quantity: 3 }], members });
 
-    it("stamps only the sender until staff count the others, then those, once", async () => {
+    it("stamps only the sender when staff left nobody else in the count, then the ones they add, once", async () => {
       const { cookie } = await signedIn({ groupStamps: "members" });
       const id = await groupOrder();
       expect((await json(await confirm(id, cookie))).stamp).toMatchObject({ ok: true, groupStamped: 0 });
@@ -370,11 +370,78 @@ describe("Confirm gives the stamp", () => {
       const id = await groupOrder();
       const { stamp } = await json(await confirm(id, cookie, { group: 2 }));
       expect(stamp).toMatchObject({ ok: true, groupStamped: 2 });
+      // a lost answer: the same stamps, with the same count
+      expect((await json(await confirm(id, cookie, { group: 2 }))).stamp).toMatchObject({ ok: true, eventId: stamp.eventId, groupStamped: 2 });
+      expect(await events()).toBe(3);
       expect(await events()).toBe(3);
       expect(await json(await call(`${counter}/orders/${id}/undo-stamp`, { body: { eventId: stamp.eventId }, cookie }))).toEqual({ groupUndone: 2 });
       expect(await events()).toBe(0);
       expect((await call(`${counter}/orders/${id}/stamp`, { body: { idempotencyKey: "again-0001", phone, group: 1 }, cookie })).status).toBe(201);
       expect(await events()).toBe(2);
+    });
+  });
+
+  describe("the free item's code of a friend whose card a group order filled (owner, Dec 28)", () => {
+    const friend = "01020000001", codeId = "0a1b2c3d1798372800000";
+    const counterOf = (cookie: string) => ({
+      lookup: (token: string) => call(counter + "/lookup-token", { body: { token }, cookie }),
+      redeem: (token: string, expectedRewardsRedeemed: number, idempotencyKey: string) => call(counter + "/redeem-token", { body: { token, expectedRewardsRedeemed, idempotencyKey }, cookie }),
+    });
+    /** A group order whose friend's phone showed a code, confirmed with that friend in the count: what that phone is told, and the sender's stamp. */
+    const groupStamp = async (cookie: string, sender = phone) => {
+      const device = crypto.randomUUID();
+      const sent = await app.request("/api/pager/loyal-branch", { method: "POST", headers: { "content-type": "application/json", "cf-connecting-ip": "192.0.2.10", cookie: `nx_pager=${device}`, "x-nextap-friends": codeId },
+        body: JSON.stringify({ idempotencyKey: crypto.randomUUID(), items: [{ name: "Latte", quantity: 2 }], tableNumber: "4", customerName: "Sara Adel", phone: sender, members: [{ phone: friend, name: "Ali" }] }) }, env);
+      expect(sent.status).toBe(202);
+      const { orderId: id } = await json(sent) as { orderId: string };
+      const { stamp } = await json(await confirm(id, cookie, { group: 1 }));
+      expect(stamp).toMatchObject({ ok: true, groupStamped: 1 });
+      const told = await DB.prepare("SELECT friends_stamped AS told FROM order_book WHERE id=?").bind(id).first<string>("told");
+      expect(told!.startsWith(`${codeId} `)).toBe(true);
+      return { id, stamp, news: JSON.parse(told!.slice(codeId.length + 1)) as { card: { rewardsReady: number }; won?: true; code?: string; cardToken: string } };
+    };
+    const filled = async (cookie: string) => { await groupStamp(cookie, "01030000001"); await groupStamp(cookie, "01030000002"); return groupStamp(cookie, "01030000003"); };
+    const works = async (code: string) => (await json(await app.request("/api/loyalty/card/loyal-branch", { method: "POST", headers: { "cf-connecting-ip": "192.0.2.10" }, body: JSON.stringify({ code }) }, env))).code as boolean;
+
+    it("scans as the sender's does, gives the item once, and a second scan is refused, also when another free item is ready", async () => {
+      const { cookie } = await signedIn({ groupStamps: "members" }), at = counterOf(cookie);
+      const first = await groupStamp(cookie, "01030000001");
+      expect([first.news.won, first.news.code]).toEqual([undefined, undefined]);
+      await groupStamp(cookie, "01030000002");
+      const { news } = await groupStamp(cookie, "01030000003"), code = news.code!;
+      expect(news).toMatchObject({ won: true, card: { stamps: 0, rewardsReady: 1 } });
+      expect(await json(await at.lookup(code))).toMatchObject({ card: { rewardsReady: 1, rewardsRedeemed: 0, firstName: "Ali" }, last3: "001" });
+      expect((await at.redeem(code, 0, "friend-01")).status).toBe(200);
+      const next = (await filled(cookie)).news.code!;
+      for (const answer of [await at.lookup(code), await at.redeem(code, 1, "friend-02"), await at.redeem(code, 0, "friend-03")]) {
+        expect([answer.status, (await json(answer)).error]).toEqual([409, "already_redeemed"]);
+      }
+      expect((await at.redeem(next, 1, "friend-04")).status).toBe(200);
+      expect(await count("SELECT rewards_redeemed AS n FROM loyalty_cards WHERE phone_last3='001'")).toBe(2);
+    });
+
+    it("stops with Undo, with a cancelled order, and when the friend told their number instead", async () => {
+      const { cookie } = await signedIn({ groupStamps: "members" }), at = counterOf(cookie);
+      const undone = await filled(cookie);
+      expect(await works(undone.news.code!)).toBe(true);
+      expect((await call(`${counter}/orders/${undone.id}/undo-stamp`, { body: { eventId: undone.stamp.eventId }, cookie })).status).toBe(200);
+      expect(await works(undone.news.code!)).toBe(false);
+      expect([(await at.lookup(undone.news.code!)).status, (await at.redeem(undone.news.code!, 0, "friend-05")).status]).toEqual([404, 404]);
+      const cancelled = await groupStamp(cookie, "01030000004");
+      expect(cancelled.news.code).toBeTruthy();
+      expect((await call(`${counter}/orders/${cancelled.id}/cancel`, { body: {}, cookie })).status).toBe(200);
+      expect((await at.lookup(cancelled.news.code!)).status).toBe(404);
+      const told = await groupStamp(cookie, "01030000005");
+      expect((await call(counter + "/redeem", { body: { phone: friend, expectedRewardsRedeemed: 0, idempotencyKey: "number-02" }, cookie })).status).toBe(200);
+      expect((await at.lookup(told.news.code!)).status).toBe(409);
+    });
+
+    it("comes only with the stamp that filled the card: a free item ready before the order gives none", async () => {
+      const { cookie } = await signedIn({ groupStamps: "members" });
+      await filled(cookie);
+      const { news } = await groupStamp(cookie, "01030000004");
+      expect(news.card).toMatchObject({ stamps: 1, rewardsReady: 1 });
+      expect([news.won, news.code]).toEqual([undefined, undefined]);
     });
   });
 

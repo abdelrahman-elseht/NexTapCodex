@@ -1,6 +1,7 @@
 // Owns what an order's stamp tells the guest's own page (owner, Dec 22): the note kept on the order's row in the order book
 // (the count after the stamp, and whether it completed the card) and the one-time code for the free item that stamp earned.
-// The code goes only to the phone that sent the order (domain/order-book.ts guestView). It names the card, the stamp and how
+// The code goes only to the phone that sent the order (domain/order-book.ts guestView), and a friend's in a group order to the
+// phone that showed their code (loyalty-friend-news.ts). It names the card, the stamp and how
 // many free items the card had used, signed, so nothing is stored for it: it stops working once a free item is given on that
 // card and when staff undo the stamp. A guest who types someone else's number gets at most the free item their own order
 // completed, never a code for a card that was ready before. Excludes the lasting card token (loyalty-keys.ts cardToken) and
@@ -72,7 +73,7 @@ export async function winCodeCard(db: D1Database, secret: string, businessId: st
 }
 
 /** The note for the order's row. `cardId` and `eventId` are the stamp just written; `readyBefore` the free items ready before it. */
-export async function stampNote(secret: string, businessId: string, input: { card: LoyaltyCardView; cardId: string; eventId: string; readyBefore: number;
+export async function stampNote(secret: string, businessId: string, input: { card: Pick<LoyaltyCardView, "stamps" | "stampsNeeded" | "rewardsReady" | "rewardsRedeemed">; cardId: string; eventId: string; readyBefore: number;
   program: Pick<LoyaltyProgram, "rewardEn" | "rewardAr"> }): Promise<StampNote> {
   const { card, program } = input;
   const won = card.rewardsReady > input.readyBefore;

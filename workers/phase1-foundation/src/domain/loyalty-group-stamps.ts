@@ -15,14 +15,14 @@ export type GroupStampInput = { key: string; last3: string; firstName: string | 
  * without a second stamp. Reads in two round trips and writes every card in one batch (one upsert and one event each), so 30 guests cost about four
  * D1 calls instead of about 300 (review 2026-12-13). The same guards as stampCard sit inside each write, so a race still
  * gives one stamp per key. `alsoWrite` joins the same batch (the caller's claim marks), so they commit with the stamps.
- * Returns the cards stamped (replays included).
+ * Returns the keys of the cards stamped (replays included).
  */
-export async function stampGroupCards(db: D1Database, actor: StampActor, inputs: GroupStampInput[], now: Date, alsoWrite: D1PreparedStatement[] = []): Promise<number> {
+export async function stampGroupCards(db: D1Database, actor: StampActor, inputs: GroupStampInput[], now: Date, alsoWrite: D1PreparedStatement[] = []): Promise<string[]> {
   const seen = new Set<string>();
   const members = inputs.filter((input) => !seen.has(input.key) && Boolean(seen.add(input.key)));
   if (!members.length) {
     if (alsoWrite.length) await db.batch(alsoWrite);
-    return 0;
+    return [];
   }
   const [programRows, zoneRows] = await db.batch([
     db.prepare(`SELECT enabled,stamps_needed,cooldown_minutes,cashier_daily_cap FROM loyalty_programs WHERE business_id=?`).bind(actor.businessId),
@@ -45,16 +45,17 @@ export async function stampGroupCards(db: D1Database, actor: StampActor, inputs:
   const at = now.toISOString();
   const cutoff = new Date(now.getTime() - cooldownMinutes * 60_000).toISOString();
   let room = actor.cashierId ? Math.max(0, cap - Number(((givenRows?.results ?? [])[0] as { n?: number } | undefined)?.n ?? 0)) : members.length;
-  let replays = 0;
+  const replays: string[] = [], tried: string[] = [];
   const statements = [];
   const eventIds: string[] = [];
   const mark = stampMark(now);
   for (const member of members) {
-    if (replayed.has(member.idempotencyKey)) { replays += 1; continue; }
+    if (replayed.has(member.idempotencyKey)) { replays.push(member.key); continue; }
     const last = lastStamp.get(member.key);
     if (last && cooldownMinutes > 0 && last > cutoff) continue;
     if (room <= 0) break;
     room -= 1;
+    tried.push(member.key);
     // One upsert per card: a new card is written with its first stamp (its row and two key rows) instead of an insert and
     // then an update (one written row less), and a card that exists gets the guarded update. The insert's WHERE keeps a
     // key already used from writing anything.
@@ -77,5 +78,5 @@ export async function stampGroupCards(db: D1Database, actor: StampActor, inputs:
   // One upsert adds every event this batch wrote to the day's totals (loyalty-history.ts).
   const results = await db.batch([...statements, ...(eventIds.length ? [addToDaily(db, eventIds, "stamps")] : []), ...alsoWrite]);
   // every second statement is a card's event insert: one row means that card got its stamp
-  return replays + results.slice(0, statements.length).filter((result, index) => index % 2 === 1 && (result.meta.changes ?? 0) === 1).length;
+  return [...replays, ...tried.filter((_key, index) => (results[index * 2 + 1]!.meta.changes ?? 0) === 1)];
 }

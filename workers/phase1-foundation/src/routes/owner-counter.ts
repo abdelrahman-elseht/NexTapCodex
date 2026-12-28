@@ -273,7 +273,7 @@ router.post(counter + "/orders/:orderId/stamp", async (context) => {
     body.idempotencyKey, new Date(), body.group ?? 0, body.meetsMinimum === true)), 201);
 });
 
-// Undo of an order's stamp, and the group guests counted after Confirm, by the signed-in cashier (as in owner-loyalty.ts).
+// Undo of an order's stamp, and the group guests a Confirm left out, by the signed-in cashier (as in owner-loyalty.ts).
 router.post(counter + "/orders/:orderId{[0-9a-f-]{36}}/undo-stamp", async (context) => {
   const denied = await requireCounter(context, "loyalty");
   if (denied) return denied;
@@ -286,7 +286,7 @@ router.post(counter + "/orders/:orderId{[0-9a-f-]{36}}/stamp-group", async (cont
   if (denied) return denied;
   const body = await input(context, stampGroupInput);
   const actor = actorOf(context), orderId = context.req.param("orderId") ?? "";
-  return context.json({ groupStamped: await stampGroupLater(context.env.DB, orderBook(context.env, actor.pageId), actor, orderId, orderStampKey(orderId), new Date(), body.group) }, 201);
+  return context.json({ groupStamped: await stampGroupLater(context.env.DB, orderBook(context.env, actor.pageId), loyaltyCardSecret(context.env), actor, orderId, orderStampKey(orderId), new Date(), body.group) }, 201);
 });
 
 // The guest's card token (signed, nothing stored), for a private link to their card.

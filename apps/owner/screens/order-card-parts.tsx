@@ -3,7 +3,7 @@
 // retry. Each decides by itself whether it shows, from order-card-state.ts. `cashier` says "customer" where the card says "guest".
 import { Button } from "@/apps/shared/components/ui/button";
 import { arCount } from "@/apps/shared/plural";
-import { stampedText, stampProblem } from "./order-stamp";
+import { groupText, onlyGroupText, stampedText, stampProblem } from "./order-stamp";
 import { ShareCard } from "./counter/share-card";
 import type { OrderCard } from "./order-card-state";
 import type { PagerOrder } from "./pager-order";
@@ -28,16 +28,24 @@ export function OrderWarnings({ order, ar }: { order: PagerOrder; ar: boolean })
   </>);
 }
 
-/** Each other guest's card is stamped only when staff count them here; the rest of the group gets nothing. */
+/** What the count of the other guests stands for now: Confirm stamps them all with the order's own card, unless staff lower it. */
+function groupHint({ ar, stamped, isConfirmed, typing, typed }: OrderCard): string {
+  if (stamped) return ar ? "اختم فقط للعملاء الموجودين على الطاولة." : "Stamp only the guests you can see at the table.";
+  const lower = ar ? "قلّل العدد لو أحدهم ليس على الطاولة." : "Lower the number if someone isn't at the table.";
+  if (typing && !typed) return `${ar ? "تُختم بطاقاتهم مع بطاقة صاحب الطلب، فاكتب رقمه أيضًا." : "Their cards are stamped with the card of the guest who ordered, so type that number too."} ${lower}`;
+  if (isConfirmed) return `${ar ? "ختم هذا الطلب يختم بطاقاتهم أيضًا." : "Stamping this order stamps their cards too."} ${lower}`;
+  return `${ar ? "التأكيد يختم بطاقاتهم أيضًا." : "Confirm stamps their cards too."} ${lower}`;
+}
+
+/** The other guests of a group order who added a number: their cards are stamped with the order's, as many as the count says. */
 export function GroupStamps({ card, cashier, plain }: Part) {
   const { ar, order, canStamp, cancelled, groupDone, stamped, stampedBefore, hasSteps, group, setGroup, stamping } = card;
   const say = worded(cashier);
-  return canStamp && !cancelled && order?.groupStamps && groupDone === null && (!stamped || hasSteps) && (stamped || !stampedBefore || order.stamp) ? (
+  return canStamp && !cancelled && order?.groupStamps && groupDone === null && (stamped ? hasSteps : !stampedBefore) ? (
     <div className={plain ? "grid gap-1.5" : "grid gap-1.5 rounded-md border border-amber-300 p-3"}>
       <p className="text-sm font-medium">{ar ? `طلب جماعي: ${order.groupStamps} من العملاء الآخرين أضافوا أرقامهم.`
         : say(`Group order: ${order.groupStamps} other ${order.groupStamps === 1 ? "guest" : "guests"} added a number.`)}</p>
-      <p className="text-xs text-muted-foreground">{ar ? "اختم فقط للعملاء الموجودين على الطاولة، قبل التأكيد أو بعده. العدد يبدأ من صفر."
-        : say("Stamp only the guests you can see at the table, before you confirm or after. It starts at zero.")}</p>
+      <p className="text-xs text-muted-foreground">{say(groupHint(card))}</p>
       <div className="flex items-center gap-3">
         <Button type="button" size="sm" variant="outline" aria-label={ar ? "أقل" : "Fewer"} disabled={group === 0} onClick={() => setGroup(group - 1)}>−</Button>
         <span className="min-w-28 text-center text-sm tabular-nums" aria-live="polite">{ar ? arCount(group, ["بطاقة إضافية واحدة", "بطاقتان إضافيتان", "بطاقات إضافية", "بطاقة إضافية"]) : `${group} more ${group === 1 ? "card" : "cards"}`}</span>
@@ -74,17 +82,18 @@ export function LoyaltyNumberForm({ card, cashier, plain, made, onConfirm }: Par
 
 /** What Confirm's stamp did: the count with Undo and the WhatsApp message, or that there was none. */
 export function StampResult({ card, cashier, plain }: Part) {
-  const { ar, order, confirmed, already, stamped, undone, cancelled, groupDone, hasSteps, stamping, typed } = card;
+  const { ar, order, confirmed, already, stamped, undone, cancelled, group, groupDone, hasSteps, stamping, typed } = card;
   const say = worded(cashier);
   if (!order || cancelled) return null;
   // the number the stamp went to: the one staff typed, else the order's own
   const sharePhone = typed || order.phone || "";
   return (<>
-    {confirmed && !already && !stamped && !undone && <p role="status" className="rounded-md bg-muted p-2 text-sm">{ar ? "تم تأكيد الطلب، بدون ختم." : "The order is confirmed, with no stamp."}</p>}
+    {confirmed && !already && !stamped && !undone && <p role="status" className="rounded-md bg-muted p-2 text-sm">{groupDone ? `${ar ? "تم تأكيد الطلب." : "The order is confirmed."} ${onlyGroupText(groupDone, ar)}`
+      : ar ? "تم تأكيد الطلب، بدون ختم." : "The order is confirmed, with no stamp."}</p>}
     {stamped && (
       <div className={plain ? "grid gap-2" : "grid gap-2 rounded-md border p-3"} aria-live="polite">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <p className="text-sm font-medium">{stampedText(stamped.card, ar)}{groupDone ? (ar ? ` · ${arCount(groupDone, ["بطاقة واحدة", "بطاقتان", "بطاقات", "بطاقة"])} من المجموعة` : ` · ${groupDone} group ${groupDone === 1 ? "card" : "cards"}`) : ""}</p>
+          <p className="text-sm font-medium">{stampedText(stamped.card, ar)}{groupText(groupDone, group, ar)}</p>
           {hasSteps && stamped.eventId && <Button type="button" size="sm" variant="outline" disabled={stamping} onClick={() => void card.undo()}>{ar ? "إلغاء الختم" : say("Undo stamp")}</Button>}
         </div>
         {!plain && <p className="text-xs text-muted-foreground">{ar ? "تم تأكيد الطلب." : "The order is confirmed."}</p>}

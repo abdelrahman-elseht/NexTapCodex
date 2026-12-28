@@ -44,12 +44,13 @@ Picked by the owner on 2026-12-26; built the same day, **not live** (not yet tri
 - Each time the open order changes, Confirm is dimmed for 1 second, so a double press never confirms the next one.
 - A new order only adds a line and raises the count. The open order and the buttons do not move.
 - The sound stops at the first press on Confirm or a line. It rings again if orders still wait and nothing is pressed for 20 seconds. "Later" leaves all of them in New and stops the sound.
-- An order that needs a person first (flagged, repeat, group), or no signed-in cashier: the main button is "Open order" instead of Confirm. The other lines can still be pressed.
+- A group order is confirmed here too (owner, 2026-12-27): the stamp line says how many friends with a number are stamped with it ("Also adds 1 stamp to 010•••678 and 2 friends"), and "Change" beside it opens the order in New, where the number can be lowered. It shows "Open order" as before when the guest who ordered gave no number (staff type it in New) or the cashier's plan has no stamps.
+- An order that needs a person first (flagged, repeat), or no signed-in cashier: the main button is "Open order" instead of Confirm. The other lines can still be pressed.
 - A test ring or an order without its number: "Stop ringing", as today. With others waiting it drops that one and the next opens.
 - Confirm on the last one, "Later" and "Open order" close the screen; taps are ignored for a moment after, so a double press does not reach what was underneath.
 - A send that fails comes back as a waiting line with its reason. What another phone already answered is said at the top.
 - The customer cancels while it rings (O-7): once this phone has the cancel notification, the order stays on the screen and "The customer cancelled this order" takes the place of Confirm, with one button, "Next order" ("Close" when it is the only one). A waiting line says "Cancelled". If the phone was not told yet, the server refuses the press and the same words are said (at the top of the red screen, or on Orders after the last one). Reopening the app does not bring back the red screen for it.
-- "Open order" also shows for an order with a loyalty number or group count typed in New but not sent, and for one the server says can no longer be answered.
+- "Open order" also shows for an order with a loyalty number typed in New but not sent, and for one the server says can no longer be answered.
 - No new request or server change: an order too big for its notification is read when it is open, as New does.
 
 The owner's own phone keeps its ring ("Open order"). The tap that lets the phone play sound stays, with its reason.

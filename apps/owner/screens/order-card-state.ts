@@ -24,11 +24,11 @@ export type StampError = { code: string; at?: string | null | undefined };
 export type StampFields = { confirmed: boolean; stamped: Stamped | null; stampError: StampError | null; again: boolean; undone: boolean;
   confirmMin: boolean; groupDone: number | null; guestPhone: string; group: number; stampKey: string };
 
-/** What a stamp answer leaves on the order; `group`: the other guests' cards that went with it. */
+/** What a stamp answer leaves on the order; `group`: the other guests' cards asked with it, of which the Worker says how many were stamped. */
 export function stampFields(answer: StampOutcome, group: number): Partial<StampFields> {
-  if (answer.ok) return { stamped: answer, undone: false, stampError: null, groupDone: group > 0 ? group : null };
+  if (answer.ok) return { stamped: answer, undone: false, stampError: null, groupDone: group > 0 ? answer.groupStamped ?? group : null };
   return { again: canStampAgain(answer.error) && answer.error !== "minimum_confirm_required", stampError: { code: answer.error, at: answer.nextStampAt },
-    ...(answer.error === "minimum_confirm_required" ? { confirmMin: true } : {}) };
+    ...(answer.error === "minimum_confirm_required" ? { confirmMin: true } : {}), ...(answer.groupStamped ? { groupDone: answer.groupStamped } : {}) };
 }
 
 const byGuestCancel = (cancelled: boolean | undefined): MarkAlready | null => cancelled ? { by: "", guestCancelled: true } : null;
@@ -73,8 +73,10 @@ export function useOrderCard({ ar, order, opened, resetKey, checkKey, onStamp, o
   const [confirmMin, setConfirmMin] = useState(restore?.confirmMin ?? false);
   // The number staff type for a table order; after its stamp it is the number the WhatsApp button opens.
   const [guestPhone, setGuestPhone] = useState(restore?.guestPhone ?? "");
-  // A group order: how many of the other guests' cards staff approve (none until they count who is at the table).
-  const [group, setGroup] = useState(restore?.group ?? 0);
+  // A group order: how many of the other guests' cards are stamped with the order's. Everyone who added a number (owner, Dec 27:
+  // one Confirm stamps them all), and staff lower it for a guest who is not at the table.
+  const everyone = opened?.groupStamps ?? 0;
+  const [group, setGroup] = useState(restore?.group ?? everyone);
   // What the Worker says has become of the order, asked on each opening (a second tap on its notification asks again). Nothing waits
   // for it: an answer that comes after staff pressed a button here is dropped.
   const [now, setNow] = useState<OrderNow | null>(null);
@@ -83,7 +85,7 @@ export function useOrderCard({ ar, order, opened, resetKey, checkKey, onStamp, o
   useEffect(() => {
     setAlready(byGuestCancel(opened?.cancelled)); setConfirmed(restore?.confirmed ?? false); setAnsweredAt(undefined);
     setKeptStamped(false); setKeptDone(false); setSentDone(false); setDoneAt(undefined); setKeptIgnored(false); setStaffCancelled(false); setCancelledHere(false); setReadyAt(undefined); setGotAt(undefined);
-    setStamped(restore?.stamped ?? null); setStampError(restore?.stampError ?? null); setGuestPhone(restore?.guestPhone ?? ""); setGroup(restore?.group ?? 0);
+    setStamped(restore?.stamped ?? null); setStampError(restore?.stampError ?? null); setGuestPhone(restore?.guestPhone ?? ""); setGroup(restore?.group ?? everyone);
     setAgain(restore?.again ?? false); setUndone(restore?.undone ?? false); setGroupDone(restore?.groupDone ?? null); setConfirmMin(restore?.confirmMin ?? false);
     stampKey.current = restore?.stampKey ?? (id ? orderStampKey(id) : newStampKey());
     if (!id) return;
@@ -136,7 +138,8 @@ export function useOrderCard({ ar, order, opened, resetKey, checkKey, onStamp, o
   /** What Confirm sends about the guest: it stamps too when there is a number, the order's own or the one staff typed. */
   const askStamp = (): StampGuest | undefined => onStamp && (order?.stamp || (order?.stampByPhone && typed)) ? guestOf(false) : undefined;
   const showStamp = (answer: StampOutcome) => {
-    const next = stampFields(answer, group);
+    // shown again after an earlier Confirm that stamped no group guest: they can still be counted
+    const next = stampFields(answer, steps.stampedBefore && answer.ok && answer.groupStamped === 0 ? 0 : group);
     if (next.stamped !== undefined) setStamped(next.stamped);
     if (next.undone !== undefined) setUndone(next.undone);
     if (next.stampError !== undefined) setStampError(next.stampError);
@@ -168,7 +171,7 @@ export function useOrderCard({ ar, order, opened, resetKey, checkKey, onStamp, o
     if (!answer.ok) { setStampError({ code: answer.error }); return; }
     stampKey.current = newStampKey();
     acted.current = true;
-    setStamped(null); setUndone(true); setConfirmed(true); setKeptStamped(false); setGroup(0); setGroupDone(null); setGuestPhone(typed || order.phone || "");
+    setStamped(null); setUndone(true); setConfirmed(true); setKeptStamped(false); setGroupDone(null); setGuestPhone(typed || order.phone || "");
     markKeptOrder(order.id, "done");
   };
   const stampGroup = async () => {

@@ -71,7 +71,7 @@ describe("tier 3 cashier phone in the owner app", () => {
       ["screens/counter/stamps-page.tsx", "{loyalty && !state.program.enabled &&"],
       ["screens/counter/stamps-page.tsx", "{!loyalty ? null : !found && scanning ?"],
       ["screens/counter/stamps-page.tsx", "{loyalty && <StampHelp"],
-      ["counter-ring/cashier-ring.tsx", "const stamp = staff?.loyalty && lines?.stamp ? {} : undefined;"],
+      ["counter-ring/cashier-ring.tsx", "const stamp = staff?.loyalty && lines?.stamp ? friends > 0 ? { group: friends } : {} : undefined;"],
     ] as const) expect(read(path)).toContain(part);
   });
 });

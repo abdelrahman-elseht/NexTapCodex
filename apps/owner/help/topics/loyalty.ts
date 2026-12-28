@@ -108,7 +108,7 @@ export const groupStamps: Topic = {
     toLoyalty, toCard,
     rule("loyalty.rule-group", "loyalty.group", w("Open friends ordering", "افتح طلب الأصحاب"), w("Tap Friends ordering together.", "اضغط «طلب الأصحاب معًا».")),
     step("done", "loyalty.group", w("Choose who gets stamps", "اختر من يأخذ الختم"), w("Tap the other choice to switch.", "اضغط على الاختيار الآخر للتغيير."),
-      { ...onScreen, ...saving, line: byItself, fine: w("One stamp, or one for each friend.", "ختم واحد، أو ختم لكل صاحب.") }),
+      { ...onScreen, ...saving, line: byItself, fine: w("Confirming the order stamps them all.", "تأكيد الطلب يختم لهم كلهم.") }),
     ...publish(w("Your page still asks the old way", "صفحتك ما زالت تسأل بالطريقة القديمة")),
   ],
   done: onPage(w("Your page follows your choice now", "صفحتك تتبع اختيارك الآن")),

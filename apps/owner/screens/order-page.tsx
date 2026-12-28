@@ -5,8 +5,8 @@
 // (domain/pager-order-guard.ts) through the route the caller passes. With loyalty on, Confirm also gives the guest's stamp in
 // the same request when its conditions are met (owner, Dec 22; domain/loyalty-confirm.ts): the order always confirms, and the
 // stamp line says "Stamped: 4 of 5" with Undo, or in a few words why there was no stamp. A table order with no number lets
-// staff type the guest's WhatsApp number, before Confirm or after; group guests are stamped only when staff count them. As it
-// opens, the page asks the Worker what has become of the order (another phone answered it, someone cancelled it) and offers
+// staff type the guest's WhatsApp number, before Confirm or after; Confirm also stamps the group's guests who added a
+// number, as many as staff leave in the count. As it opens, the page asks the Worker what has become of the order (another phone answered it, someone cancelled it) and offers
 // only the steps left; while it asks, or offline, it keeps what the notification and this phone know. A very big order comes
 // cut short from its notification: only then the page reads the rest, once, and keeps the "more items" line if it cannot. What it knows and does
 // is order-card-state.ts, shared with the cashier's open order; the parts both draw are order-card-parts.tsx.

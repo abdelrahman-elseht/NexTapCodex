@@ -3,6 +3,7 @@ import { withProfileDraftDefaults } from "./profile-ui/profile-draft-defaults";
 import { ZodError } from "zod";
 import domainRoutes from "./routes/domain";
 import pagerReadyRoutes from "./routes/pager-ready";
+import pagerFriendRoutes from "./routes/pager-friend";
 import ownerSignInRoutes from "./routes/owner-sign-in";
 import telegramWebhookRoutes from "./routes/telegram-webhook";
 import loyaltyFreeRoutes from "./routes/loyalty-free";
@@ -399,6 +400,7 @@ app.route("/", ownerSignInRoutes);
 app.route("/", telegramWebhookRoutes);
 app.route("/", domainRoutes);
 app.route("/", pagerReadyRoutes);
+app.route("/", pagerFriendRoutes);
 
 // Several quick owner reads and saves in one Worker request (routes/owner-batch.ts); each part goes through the routes above as itself.
 app.post("/owner/batch", async (context) => {

@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { createContext, runInContext } from "node:vm";
 import { describe, expect, it } from "vitest";
@@ -71,6 +72,22 @@ describe("friend codes on the demo menu", () => {
   });
 });
 
+describe("a phone's own friend id", () => {
+  it("is made once, as the start of the hash of what never leaves in a code, and marks its codes as its own", async () => {
+    const phone = page(), ready = () => (phone.SiteGroup as unknown as (show: "ready") => Promise<void>)("ready");
+    await ready();
+    const store = phone.store as Record<string, string>, me = JSON.parse(store["nextap:friend"]!) as string;
+    expect(me).toMatch(/^[0-9a-f]{96}$/);
+    expect(createHash("sha256").update(Buffer.from(me.slice(-32), "hex")).digest("hex")).toBe(me.slice(0, 64));
+    await ready();
+    expect(JSON.parse(store["nextap:friend"]!)).toBe(me);
+    const latte = phone.SiteGroup.toCode({ productId: "honey-oat-latte", qty: 1, options: [] });
+    const own = phone.SiteGroup.encode({ f: me.slice(0, 8), t: Math.floor(Date.now() / 1e3), n: "Me", p: "01004060919", l: [latte] });
+    expect(own).not.toContain(me.slice(-32));
+    expect(await phone.SiteGroup.merge(own)).toBe("This code was already added");
+  });
+});
+
 describe("scanning the same friend's code again", () => {
   it("puts back items taken out of the cart, and is only a repeat while they are all still there", async () => {
     const sender = page(), collector = page();
@@ -114,15 +131,18 @@ describe("the Scan window", () => {
 describe("an added code's flight and buzz", () => {
   it("flies each added item's photo to the cart tab like Add to cart and buzzes on Android", () => {
     const source = site("group-cart.js");
-    const landed = source.slice(source.indexOf("const landed"), source.indexOf("const status ="));
+    // the flight is group-after.js's, asked for as the camera opens; group-cart.js names the photos
+    const after = site("group-after.js"), landed = after.slice(after.indexOf("const fly ="));
     expect(landed).toContain("navigator.vibrate?.([18, 60, 28])");
     expect(landed).toContain("ghost.className = 'cart-fly'");
     expect(landed).toContain("document.querySelector('.tab[data-index=\"2\"]')");
     expect(landed).toContain("prefers-reduced-motion: reduce");
-    expect(landed).toContain("flew.slice(0, 4)");
+    expect(source).toContain("fly(from, dialog, flew.slice(0, 4).map(id => menu.find(p => p.id === id)?.photo));");
+    expect(source.slice(source.indexOf("const scanView"))).toContain("after(() => {});");
     expect(source).toContain("landed(cam);");
     expect(source).toContain("if (good) landed(dialog.querySelector('[role=\"status\"]'));");
-    expect(source.match(/flew = (lines|back)\.map\(l => l\.productId\)/g)).toHaveLength(2);
+    expect(source.match(/ join\((lines|back)\);/g)).toHaveLength(2);
+    expect(source).toContain("flew = list.map(l => l.productId);");
     expect(site("site.css")).toMatch(/\.cart-fly \{[^}]*animation: cart-fly/);
   });
 });

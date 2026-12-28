@@ -11,6 +11,7 @@ import { d1OrderSql, migrateOrderBook, type OrderSql } from "./order-book-schema
 import { orderLimitsOrDefault } from "./order-limits";
 import type { StampNote } from "./loyalty-win";
 import * as made from "./order-book-made";
+import { friendsStamped, type StampedFriend } from "./order-book-friends";
 import { writeRow } from "./order-book-row";
 import { writeDays, type DayTotals } from "./order-book-nightly";
 import { HISTORY_COLUMNS, recordText, savedOrder, type HistoryRow, type OrderRecord, type OrderSale, type SavedOrder } from "./order-records";
@@ -80,6 +81,8 @@ export interface OrderBookApi {
   takeGroup(orderId: string, limit: number): Promise<unknown[]>;
   closeGroup(orderId: string, limit: number): Promise<unknown[]>;
   putBackGroup(orderId: string, members: unknown[]): Promise<void>;
+  /** The group guests whose stamps were written, by the codes they showed: their phones get the news (order-book-friends.ts). */
+  friendsStamped(orderId: string, friends: StampedFriend[]): Promise<void>;
   ready(orderId: string, now?: number): Promise<made.ReadyResult>;
   received(orderId: string, device: string, now?: number): Promise<made.ReceivedAnswer>;
   marks(sinceMs: number): Promise<made.OrderMarks>;
@@ -306,7 +309,7 @@ export class OrderBook implements OrderBookApi {
   }
 
   /** The stamp was written: its note is kept, and a waiting order is done (staff need no second tap) with its group guests
-   * not approved gone, in the same write. An order Confirm closed keeps them for closeGroup. */
+   * left out gone, in the same write. An order Confirm closed keeps them for closeGroup. */
   async finishStamp(orderId: string, by: string, now = Date.now(), note: StampNote | null = null): Promise<void> {
     await this.sql.run(`UPDATE order_book SET state='done',closed_by=CASE WHEN state='waiting' THEN ? ELSE closed_by END,
       closed_at=CASE WHEN state='waiting' THEN ? ELSE closed_at END,group_members=CASE WHEN state='waiting' THEN NULL ELSE group_members END,stamp_note=?
@@ -316,7 +319,7 @@ export class OrderBook implements OrderBookApi {
   /** The order's stamp was undone: its number and note go, so no tap stamps that card again and staff can type another number
    * (claimByPhone). The order stays confirmed. */
   async dropClaim(orderId: string, key: string): Promise<void> {
-    await this.sql.run(`UPDATE order_book SET claim_key=NULL,claim_last3=NULL,claim_first_name=NULL,claim_stamped_at=NULL,stamp_note=NULL
+    await this.sql.run(`UPDATE order_book SET claim_key=NULL,claim_last3=NULL,claim_first_name=NULL,claim_stamped_at=NULL,stamp_note=NULL,friends_stamped=NULL
       WHERE id=? AND page_id=? AND claim_key=?`, orderId, this.pageId, key);
   }
 
@@ -330,7 +333,7 @@ export class OrderBook implements OrderBookApi {
     return stored.slice(0, limit);
   }
 
-  /** The group guests counted after Confirm stamped the order: the first `limit`; the rest go for good, so a retry takes no one else. */
+  /** The group guests stamped after Confirm: the first `limit`; the rest go for good, so a retry takes no one else. */
   async closeGroup(orderId: string, limit: number): Promise<unknown[]> {
     const stamped = await this.sql.all("SELECT 1 AS x FROM order_book WHERE id=? AND page_id=? AND state='done' AND claim_stamped_at IS NOT NULL", orderId, this.pageId);
     const taken = stamped.length ? await this.takeGroup(orderId, limit) : [];
@@ -344,6 +347,8 @@ export class OrderBook implements OrderBookApi {
     if (!row) return;
     await this.sql.run("UPDATE order_book SET group_members=? WHERE id=? AND page_id=?", JSON.stringify([...members, ...parseList(row.members)]), orderId, this.pageId);
   }
+
+  friendsStamped(orderId: string, friends: StampedFriend[]) { return friendsStamped(this.sql, this.pageId, orderId, friends); }
 
   // after the confirm: domain/order-book-made.ts
   ready(orderId: string, now = Date.now()) { return made.ready(this.sql, this.pageId, orderId, now); }

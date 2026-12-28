@@ -104,7 +104,7 @@ export async function stampSingleOrder(db: D1Database, orders: OrderBookApi, sec
   const card = (results[3]?.results?.[0] as CardRow | undefined) ?? null;
   if (card && results[4]?.results?.length) {
     const last = (results[5]?.results?.[0] as { id: string } | undefined)?.id ?? null;
-    // Stamped: the order is done, its group guests' claims go (no group was approved) and the guest's page can read the
+    // Stamped: the order is done, its group guests' claims go (no group was asked) and the guest's page can read the
     // count, in one write.
     const view = cardView(card, program, last, now);
     const readyBefore = existing ? Math.floor(existing.stamps / cardTarget(existing, program.stampsNeeded)) : 0;
