@@ -283,7 +283,7 @@ for (const language of ["en", "ar"] as const) {
       // the same picture again gives nothing
       await till.page.getByTestId("nav-orders").click();
       await till.page.reload();
-      await armRing(till.page);
+      await till.page.getByTestId("counter-tap-gate").click();
       await scan(till.page, mona.page, language);
       await expect(till.page.getByRole("alert").filter({ hasText: words.used })).toBeVisible({ timeout: 30_000 });
       await expect(till.page.getByRole("button", { name: words.give, exact: true })).toHaveCount(0);
