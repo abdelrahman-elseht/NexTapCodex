@@ -45,8 +45,11 @@ test("J12 a delivery is confirmed in the cashier app: Sent, Confirmed with one P
     const whatsapp = await interceptWhatsApp(context);
     await openGuest(page, cafe.slug);
     await addItem(page, "Flat white", 1);
+    await tab(page, 2).click();
+    const onSite = await billTotal(page);
     await delivery(page);
     await expect(send(page)).toHaveText("Send order");
+    await expect.poll(() => billTotal(page), "the bill follows a frame after the order type").not.toBe(onSite);
     const total = await billTotal(page);
     await shot(page, SPEC, "01-delivery-cart");
     await send(page).click();
