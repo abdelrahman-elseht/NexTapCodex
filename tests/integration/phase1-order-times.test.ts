@@ -174,7 +174,7 @@ describe("ordering times on publish", () => {
     const times = { delivery: { kind: "hours", open: 30, close: -30 }, pickup: { kind: "own", week: week(600, 900) }, onsite: { kind: "always" } };
     const before = await revision();
     const saved = await save({ orderModes: ["onsite", "delivery"], orderTimes: times });
-    expect(await saved.json()).toEqual({ draftRevision: before + 1, orderModes: ["onsite", "delivery"], orderTimes: times, orderRemote: { confirm: "app", days: 7, trip: 15 } });
+    expect(await saved.json()).toEqual({ draftRevision: before + 1, orderModes: ["onsite", "delivery"], orderTimes: times, orderRemote: { via: "app", days: 7, trip: 15 } });
     expect(await revision()).toBe(before + 1);
 
     // A page of the app from before the times sends the types alone: the times stay.

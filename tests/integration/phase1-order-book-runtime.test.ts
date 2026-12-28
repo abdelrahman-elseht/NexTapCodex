@@ -483,6 +483,14 @@ describe("rows each order writes, as Cloudflare counts them", () => {
     expect(taken.out).toEqual([2, 1, 1, 0]);
   });
 
+  it("a booked order writes one index row more, one row for each reminder and one for Start; an order for now writes what it did", async () => {
+    const due = at + DAY, start = due - 1_800_000, booked = (n: number, now: number) => ["guard", { ...(guard(n, now)[1] as object), later: { due, start, remind: start } }];
+    const now = await rows("for-now", [guard(1, at), ["mark", id(1), "done", "Mona", at + 60_000], ["ready", id(1), at + 900_000]]);
+    const later = await rows("for-later", [booked(1, at), ["mark", id(1), "done", "Mona", at + 60_000], ["takeReminders", start], ["takeReminders", start + 1000], ["start", id(1), "Mona", start + 60_000], ["ready", id(1), start + 900_000]]);
+    expect(now.out).toEqual([2, 1, 1]);
+    expect(later.out).toEqual([3, 1, 1, 0, 1, 1]);
+  });
+
   it("keeps a row whose day the nightly totals do not have yet, or that is not two days old", async () => {
     expect((await rows("uncounted", [guard(1, at), guard(2, at + 3 * DAY)])).left).toHaveLength(2);
     expect((await rows("young", [guard(1, at), ["nightly", at + DAY], guard(2, at + 2 * DAY - 60_000)])).left).toHaveLength(2);

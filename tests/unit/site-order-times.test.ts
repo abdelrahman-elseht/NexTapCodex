@@ -20,7 +20,8 @@ const cairo = (time: string, date = "2026-12-16") => Date.parse(`${date}T${time}
 /** Attributes, text and style of one stand-in element. */
 function element(text = "") {
   const attributes: Record<string, string> = {};
-  return { textContent: text, hidden: false, disabled: false, style: { opacity: "" as string | number }, attributes,
+  let hidden = false, writes = 0;   // in a browser every set of `hidden` calls the page's observer, also to the same value
+  return { textContent: text, get hidden() { return hidden; }, set hidden(value: boolean) { hidden = value; writes += 1; }, get writes() { return writes; }, disabled: false, style: { opacity: "" as string | number }, attributes,
     getAttribute: (name: string) => attributes[name] ?? null, setAttribute: (name: string, value: unknown) => { attributes[name] = String(value); },
     removeAttribute: (name: string) => { delete attributes[name]; } };
 }
@@ -99,6 +100,8 @@ function openCart(options: Options = {}) {
     say: (text: string) => { status.textContent = text; status.hidden = !text; redraw(); },
     checked: () => checked,
     note: () => (line && !line.hidden ? line.textContent : ""),
+    writes: () => line?.writes,
+    redraw,
     /** Its first sentence: why the chosen type cannot be sent. */
     reason: () => (line && !line.hidden ? line.textContent.split(". ")[0] : ""),
     /** The 15 seconds' check. */
@@ -119,6 +122,16 @@ function openCart(options: Options = {}) {
 const stop = (type: Mode, from: number, until: number | null) => JSON.stringify({ [type]: { from, until } });
 
 describe("order-times.js in the cart: hours", () => {
+  it("writes nothing when nothing changed: its own observer sees every write, so one more each time would freeze the page", () => {
+    for (const now of [cairo("08:00"), cairo("12:00")]) {
+      const cart = openCart({ now });
+      cart.redraw();
+      const before = cart.writes();
+      cart.redraw(); cart.redraw();
+      expect(cart.writes()).toBe(before);
+    }
+  });
+
   it("says in the bill's stub why and when it opens, offers a time to book on the button, and sends nothing", () => {
     const cart = openCart({ now: cairo("08:00") });
     expect(cart.confirm.textContent).toBe("Book a time");

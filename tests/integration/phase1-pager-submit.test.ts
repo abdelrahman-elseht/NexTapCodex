@@ -560,11 +560,11 @@ describe("guest pager submission", () => {
       expect(await kept.json()).toEqual({ error: "not_orderable", message: "Sold out: Croissant. Remove it from your order, then send it again." });
       expect(await book.state(only.idempotencyKey)).toBeNull();
       const arabic = await app.request(`${submitUrl}?l=ar`, { method: "POST", headers: { "content-type": "application/json", "cf-connecting-ip": "192.0.2.10", ...newPhone() }, body: JSON.stringify({ ...only, idempotencyKey: crypto.randomUUID() }) }, env);
-      expect(await arabic.json()).toMatchObject({ message: "نفد: Croissant. احذف ما نفد من طلبك ثم اضغط تأكيد مرة أخرى." });
+      expect(await arabic.json()).toMatchObject({ message: "نفد: Croissant. احذف ما نفد من طلبك ثم أرسله مرة أخرى." });
       // the name is the one the guest's cart sent, so a guest reading the other language gets it in that language
       const named = await app.request(`${submitUrl}?l=ar`, { method: "POST", headers: { "content-type": "application/json", "cf-connecting-ip": "192.0.2.10", ...newPhone() },
         body: JSON.stringify({ ...order(6000), items: [items[0], { ...items[1], name: "كرواسون" }] }) }, env);
-      expect(await named.json()).toMatchObject({ message: "نفد: كرواسون. احذف ما نفد من طلبك ثم اضغط تأكيد مرة أخرى." });
+      expect(await named.json()).toMatchObject({ message: "نفد: كرواسون. احذف ما نفد من طلبك ثم أرسله مرة أخرى." });
       expect(await pushes()).toBe(rung + 1);
 
       // a guest page from before (no expectTotalMinor) keeps today's behaviour: sent, the sold-out line flagged for staff

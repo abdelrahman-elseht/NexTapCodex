@@ -178,7 +178,7 @@
     const stub = summary.querySelector('.bill-stub');
     if (stub && !stub.contains(line)) stub.prepend(line);
     if (line.textContent !== note) line.textContent = note;
-    line.hidden = !note;
+    if (line.hidden === !!note) line.hidden = !note;   // `hidden` set again counts as a change
   }
 
   // Every write is made only when it changes something: the observer below sees it.

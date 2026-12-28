@@ -277,6 +277,32 @@ describe("D1 cost of group stamps, the waiter's scan and the guest's cancel", ()
     expect(cancel.book).toBeLessThanOrEqual(2);
   });
 
+  it("a delivery in the cashier app costs what a table order does, and a booked one adds one Start press (its index row and its alarm are the object's: phase1-order-book-runtime)", async () => {
+    const remote = (body: Record<string, unknown> = {}) => order({ mode: "delivery", phone: `0109${Math.floor(1e6 + Math.random() * 8e6)}`, details: "26 July St", items: [{ name: "Tea", quantity: 1 }], ...body });
+    const table = await measure(() => order({ tableNumber: "38", phone: "01077777701", items: [{ name: "Tea", quantity: 1 }] }));
+    const now = await measure(() => remote());
+    expect([now.value.status, now.read, now.written, now.calls, now.book]).toEqual([202, table.read, 0, table.calls, 1]);
+    line("delivery, as soon as possible", now);
+    // tomorrow at noon, the café's clock
+    const at = `${new Date(Date.now() + 86_400_000).toLocaleDateString("sv", { timeZone: "Africa/Cairo" })}T12:00`;
+    const booked = await measure(() => remote({ at }));
+    expect([booked.value.status, booked.read, booked.written, booked.calls]).toEqual([202, now.read, 0, now.calls]);
+    const id = (await booked.value.json() as { orderId: string }).orderId;
+    line("delivery, booked for tomorrow", booked);
+    const confirm = await measure(() => staff(`${counter}/orders/${id}`, { action: "done" }));
+    const start = await measure(() => staff(`${counter}/orders/${id}`, { action: "start" }));
+    expect(await start.value.json()).toEqual({ started: true });
+    expect([start.read, start.written, start.calls]).toEqual([confirm.read, 0, confirm.calls]);
+    line("booked: Confirm", confirm);
+    line("booked: Start making", start);
+    const list = await measure(() => call(`${counter}/orders/later`, undefined, { cookie: `nextap_counter=${cookie}` }));
+    expect([list.written, list.book]).toEqual([0, 0]);
+    line("booked: the Later tab's list", list);
+    if (process.env.COST_REPORT) await writeFile(process.env.COST_REPORT, report.join("\n") + "\n");
+    expect(booked.book).toBeLessThanOrEqual(4);
+    expect(start.book).toBeLessThanOrEqual(3);
+  });
+
   it("I got it costs one D1 read and one order book row by request, and the staff list's marks no more D1 than the late read it rides on", async () => {
     const phone = crypto.randomUUID(), orderId = crypto.randomUUID();
     const from = { "content-type": "application/json", "cf-connecting-ip": "192.0.2.250", cookie: `nx_pager=${phone}` };
