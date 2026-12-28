@@ -82,7 +82,7 @@ export const SITE_COPY_AR: Readonly<Record<string, string>> = {
   "Enter the amount in EGP, then check the number before you send.": "أدخل المبلغ بالجنيه المصري، ثم تحقق من الرقم قبل الإرسال.",
   "Amount (EGP)": "المبلغ (جنيه)",
   "Full code": "الكود كاملًا",
-  "This code sends whole pounds: {n} EGP": "هذا الكود يرسل جنيهات كاملة: {n} ج.م",
+  "This code sends whole pounds:": "هذا الكود يرسل جنيهات كاملة:",
   "Open dialer": "فتح لوحة الاتصال",
   "Copy full code": "نسخ الكود كاملًا",
   "NexTap never asks for a PIN or OTP and does not confirm payments.": "لا تطلب NexTap رمز PIN أو OTP ولا تؤكد المدفوعات.",

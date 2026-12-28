@@ -7,7 +7,7 @@
     try { await navigator.clipboard.writeText(text); }
     catch (_) {
       const t = document.createElement("textarea");
-      t.value = text; t.setAttribute("readonly", ""); t.style.position = "fixed"; t.style.opacity = "0";
+      t.value = text; t.readOnly = true; t.style.position = "fixed"; t.style.opacity = "0";
       document.body.append(t); t.select(); document.execCommand("copy"); t.remove();
     }
     if (!btn.dataset.label) btn.dataset.label = btn.textContent;
@@ -38,28 +38,25 @@
   const dataBlock = document.getElementById("nextap-site-data");
   const page = (dataBlock && (globalThis.__nextapSiteData ??= JSON.parse(dataBlock.textContent)).page) || {};   // parsed once per page
 
-  const latinDigits = (v) => v.replace(/[\u0660-\u0669\u06f0-\u06f9]/g, (d) => String(d.charCodeAt(0) & 15));
+  // Arabic and Persian digits, and the Arabic percent, decimal and thousands signs and comma, as 0-9 % . ,
+  const latinDigits = (v) => v.replace(/[\u060c\u0660-\u066c\u06f0-\u06f9]/g, (d) => "0123456789%.,"[d.charCodeAt(0) & 15]);
 
   // ---------- Wallets ----------
   // One window per wallet, its dial code up to the amount in data-ussd (site-wallet-window.ts). The codes take whole pounds:
   // piastres are rounded up, so the business is never short, and the window says so. A dropped point once made 121.90 into 12190.
-  const walletAmount = (v) => {
-    const typed = (latinDigits(v).replace(/\u066b/g, ".").replace(/[\u060c\u066c]|\s(?=\d{3})/g, ",").match(/\d[\d,]*\.?\d*/) || [""])[0];
-    const sum = +typed.replace(/,(?=\d{3}(?!\d))/g, "").replace(",", "."), whole = Math.ceil(sum);
-    return { typed, whole: whole < 1e5 ? whole : 0, rounded: whole > sum };   // a comma before three digits groups thousands, any other is a point
-  };
   document.querySelectorAll("[data-ussd]").forEach((dlg) => {
-    const [amount, code, note, dial, copy] = dlg.querySelectorAll("input,.pay-code,[role=status],.pay-btn");
-    const update = () => {
-      const { typed, whole, rounded } = walletAmount(amount.value), ok = whole > 0;
-      amount.value = typed;
-      code.textContent = dlg.dataset.ussd + (ok ? whole : "…") + "#";
-      note.textContent = SiteCopy.t("This code sends whole pounds: {n} EGP", { n: whole });
-      note.hidden = !ok || !rounded;
-      code.classList.toggle("is-empty", !ok);
-      dial.disabled = copy.disabled = !ok;
+    const [amount, code, note, sent, dial, copy] = dlg.querySelectorAll("input,.pay-code,[role=status],b,.pay-btn");
+    const update = (event) => {
+      const typed = latinDigits(amount.value).match(/\d[\d.,\s]*|$/)[0];
+      // a comma before exactly three digits groups thousands; any other comma is a decimal point
+      const whole = Math.ceil(typed.replace(/,(?=\d{3}\b)|\s/g, "").replace(",", "."));
+      if (!event?.isComposing) amount.value = typed;   // a keyboard still composing would commit its digits a second time
+      code.textContent = dlg.dataset.ussd + (whole || "…") + "#";
+      code.classList.toggle("is-empty", dial.disabled = copy.disabled = !whole);
+      sent.textContent = whole;
+      note.hidden = !whole || whole == typed;
     };
-    amount.oninput = update;
+    amount.oninput = amount.onchange = update;
     dial.onclick = () => { location.href = "tel:" + encodeURIComponent(code.textContent); };
     copy.onclick = () => copyText(code.textContent, copy);
     update();
@@ -93,7 +90,7 @@
   const TIDY = {
     phone: tidyPhone, insta: tidyInstagram,
     email: (v) => (/^[^\s@]+@[^\s@]+\.[^\s@.]{2,}$/.test(v.trim()) ? v.trim() : null),
-    number: (v) => { const n = latinDigits(v).trim(); return n && Number.isFinite(Number(n)) ? n : null; },
+    number: (v) => { const n = latinDigits(v).trim(); return n && isFinite(n) ? n : null; },
     text: (v) => v.trim(),
   };
   const HINT = {
@@ -120,7 +117,6 @@
   });
   // qrSvgPath: the published file of the QR the owner browser generated for this network; without it the page draws the QR.
   const WIFI = { formId: wifi.formId, ssid: wifi.ssid, pass: wifi.password || "", qrSvgPath: wifi.qrSvgPath || "" };
-  const WIFI_QR_SCRIPT = "/profile-assets/site/assets/vendor/gold-qr-swarm.js";
   const QR_SIZE = 176; // CSS pixels; the .wifi-qr box is 200px with 12px padding, which is the code's quiet zone
 
   const SWARM_QUIET = 2; // modules of margin the swarm draws on each side
@@ -199,8 +195,7 @@
     if (show) f.input.setAttribute("aria-invalid", "true"); else f.input.removeAttribute("aria-invalid");
   };
   // Get Wi-Fi looks dimmed until every field is right, and a press then points to what is left instead of doing nothing.
-  const wifiValid = () => WIFI_FIELDS.every((f) => f.ok);
-  const syncGet = () => wifiGet.setAttribute("aria-disabled", String(!wifiValid()));
+  const syncGet = () => wifiGet.setAttribute("aria-disabled", String(WIFI_FIELDS.some((f) => !f.ok)));
   wifiGet.disabled = false;
   syncGet();
   // Typing never shows a hint; it only takes one away once the field is right. Each keystroke checks that one field.
@@ -227,14 +222,12 @@
   let storedQrUrl = "";
   const primeStoredQr = () => {
     if (!WIFI.qrSvgPath || storedQr) return;
-    storedQr = new Image();
-    storedQr.width = QR_SIZE;
-    storedQr.height = QR_SIZE;
+    storedQr = new Image(QR_SIZE, QR_SIZE);
     storedQr.decoding = "async";
     storedQr.alt = ""; // the .wifi-qr box already carries the label
     // The SVG is read as text so its quiet zone and white backing can be dropped: the modules then span the box.
     fetch(WIFI.qrSvgPath, { credentials: "omit" })
-      .then((response) => (response.ok ? response.text() : Promise.reject(new Error("QR file not ready"))))
+      .then((response) => (response.ok ? response.text() : Promise.reject()))
       .then((svg) => {
         const fitted = svg
           .replace(/viewBox="0 0 (\d+(?:\.\d+)?) \1"/, (_, side) => `viewBox="${SVG_QUIET} ${SVG_QUIET} ${side - SVG_QUIET * 2} ${side - SVG_QUIET * 2}"`)
@@ -252,9 +245,9 @@
     if (swarmScript) return swarmScript;
     swarmScript = new Promise((resolve, reject) => {
       const script = document.createElement("script");
-      script.src = WIFI_QR_SCRIPT;
+      script.src = "/profile-assets/site/assets/vendor/gold-qr-swarm.js";
       script.onload = resolve;
-      script.onerror = () => { swarmScript = null; script.remove(); reject(new Error("QR script did not load")); };
+      script.onerror = () => { swarmScript = null; script.remove(); reject(); };
       document.head.append(script);
     });
     return swarmScript;
@@ -271,11 +264,11 @@
   const showQr = () => {
     if (qrRequested) return;
     qrRequested = true;
-    if (storedQr && storedQr.complete && storedQr.naturalWidth > 0) {
+    if (storedQr?.naturalWidth && storedQr.complete) {
       wifiQr.append(storedQr); // already in the browser cache: shown at once, no script, no animation
       return;
     }
-    const payload = globalThis.SiteWifiPayload.build(WIFI.ssid, WIFI.pass);
+    const payload = wifiPayload(WIFI.ssid, WIFI.pass);
     const modules = qrModules(payload);
     // cell: whole CSS pixels per module (the swarm rounds down), drawn at a size whose margin is exactly SWARM_QUIET cells.
     const cell = modules ? Math.ceil(QR_SIZE / modules) : 0;
@@ -300,7 +293,7 @@
       });
       // The swarm sizes its backing store to size x devicePixelRatio, then sets the width attribute back to size.
       // On a 3x phone the drawing then overflows the canvas and the code cannot be scanned, so the store is sized again here.
-      const dpr = Math.max(1, window.devicePixelRatio || 1);
+      const dpr = Math.max(1, devicePixelRatio || 1);
       canvas.width = canvas.height = Math.round(drawSize * dpr);
       fit();
       qr.update({ shown: true }); // Reduced motion is handled by the component: it settles without the swarm.
@@ -357,21 +350,18 @@
     setTimeout(fitWifi, 240, 1);
   };
   // With no visitor fields there is nothing to submit: the button shows the network details straight away.
-  if (WIFI_FIELDS.length === 0) {
-    wifiFields.hidden = true;
-  }
+  wifiFields.hidden = !WIFI_FIELDS[0];
 
   wifiQa.addEventListener("click", (e) => e.preventDefault());
   // The window flips at once, like the prototype. The lead is sent in the background (submitLead), and never changes what
   // the visitor sees.
   wifiForm.addEventListener("submit", (e) => {
     e.preventDefault();
-    if (WIFI_FIELDS.length === 0) return showDetails();
+    if (!WIFI_FIELDS[0]) return showDetails();
     const wrong = WIFI_FIELDS.filter((f) => !f.ok);
-    if (wrong.length) {
-      WIFI_FIELDS.forEach((f) => showHint(f, wrong.includes(f)));
-      wrong[0].input.focus();
-      return;
+    if (wrong[0]) {
+      WIFI_FIELDS.forEach((f) => showHint(f, !f.ok));
+      return wrong[0].input.focus();
     }
     showDetails();
     // the details are remembered in this browser only, for the cart and the next visit
