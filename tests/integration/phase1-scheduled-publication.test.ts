@@ -203,16 +203,21 @@ describe("migrated scheduled publication lifecycle", () => {
     // 2 days. Nothing to delete here, so each table takes one round. (The 400-day totals go only in the 03 UTC run.)
     const prune = (table: string) => `DELETE FROM ${table} WHERE rowid IN (SELECT rowid FROM ${table} ORDER BY rowid LIMIT ?) AND created_at<?`;
     // Each of the two hourly runs adds the 400-day totals delete only if it falls in the 03 UTC hour.
-    const hourlyCleanup = (at: number) => [expiryQuery, prune("loyalty_events"), prune("loyalty_order_claims"),
+    const hourlyCleanup = (at: number, archived: number) => [expiryQuery, prune("loyalty_events"), prune("loyalty_order_claims"),
       prune("loyalty_reward_claims"), ...(new Date(at).getUTCHours() === 3
         ? ["DELETE FROM loyalty_daily WHERE local_day<?", "DELETE FROM loyalty_flags WHERE local_day<?"] : []),
       prune("pager_order_guard"),
       // full orders past 45 days (domain/order-history-store.ts), in the 03 UTC run only
-      ...(new Date(at).getUTCHours() === 3 ? ["DELETE FROM page_order_records WHERE day<?"] : []),
+      ...(new Date(at).getUTCHours() === 3 ? ["DELETE FROM page_order_records WHERE day<?",
+        "SELECT page_id AS pageId,day,items_json AS items FROM page_order_days WHERE day<? AND items_json IS NOT NULL LIMIT ?"] : []),
+      // old menu versions move to R2 (domain/publication-archive.ts): the page's older two by the second run
+      "SELECT a.id,a.business_id AS businessId FROM business_pages p JOIN page_publications a ON a.page_id=p.id WHERE a.version<=p.publication_version-? AND a.id IS NOT p.published_publication_id AND octet_length(a.snapshot_json)>? LIMIT ?",
+      ...Array.from({ length: archived }, () => ["SELECT snapshot_json AS json FROM page_publications WHERE id=?",
+        "UPDATE page_publications SET snapshot_json=? WHERE id=? AND NOT EXISTS (SELECT 1 FROM business_pages live WHERE live.published_publication_id=page_publications.id)"]).flat(),
       // the Telegram bot's housekeeping (bot/links.ts pruneTelegramState): old update ids, expired link codes, idle sessions
       "DELETE FROM telegram_updates WHERE received_at<?", "DELETE FROM telegram_link_codes WHERE expires_at<?",
       "DELETE FROM telegram_bot_sessions WHERE updated_at<?"];
-    expect(hourly.queries).toEqual([...hourlyCleanup(Date.parse(startAt)), ...hourlyCleanup(Date.parse(startAt) + 3_600_000)]);
+    expect(hourly.queries).toEqual([...hourlyCleanup(Date.parse(startAt), 0), ...hourlyCleanup(Date.parse(startAt) + 3_600_000, 2)]);
     expect(await expiredLead.first()).toBeNull();
     expect(await DB.prepare("SELECT id FROM wifi_leads WHERE id = 'retained'").first()).toEqual({ id: "retained" });
     expect((await readActiveSnapshot(DB, output)).publicationId).toBe(activeSnapshot.publicationId);
