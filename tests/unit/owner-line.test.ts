@@ -97,15 +97,20 @@ describe("staff taps over the open connection", () => {
   });
 
   it("gives the request the last word on a refused sign-in or a fault of the Worker", async () => {
-    const { live, says, last } = connected();
     for (const status of [401, 403, 423, 500, 503]) {
+      const { live, says, last } = connected();
       fetched = [];
       const answer = counterCall(tap, { action: "done" });
       says({ type: "answer", n: last().n, status, headers: {}, body: "{\"error\":\"x\"}" });
       expect(await answer, String(status)).toEqual({ ok: true, data: { from: "request" } });
       expect(fetched).toHaveLength(1);
+      // a refused sign-in is not tried on this connection again; a fault may have been that tap's alone
+      const before = calls().length, next = counterCall(tap, { action: "check" });
+      expect(calls().length - before, String(status)).toBe(status < 500 ? 0 : 1);
+      if (status >= 500) says({ type: "answer", n: last().n, status: 200, headers: {}, body: "{}" });
+      expect(await next).toMatchObject({ ok: true });
+      live.close();
     }
-    live.close();
   });
 
   it("stays open off screen until the tap is answered, and sends one the Worker has not got while it still can", async () => {

@@ -57,7 +57,11 @@ export function createLine(base: string, send: (message: string) => boolean): Li
       const one = waiting.get(n);
       if (!one) return true;
       if (type === "got") { one.got = true; window.clearTimeout(one.timer); one.timer = window.setTimeout(() => instead(n), ANSWER_MS); return true; }
-      if (askAgain(status)) instead(n);
+      if (askAgain(status)) {
+        // a connection whose sign-in is refused carries no more taps; the next one is checked again
+        if (status < 500 && current === me) current = null;
+        instead(n);
+      }
       else finish(n, () => new Response([204, 205, 304].includes(status) ? null : body, { status, headers: { "content-type": "application/json", ...headers } }));
       return true;
     },
