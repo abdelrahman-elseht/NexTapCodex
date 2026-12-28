@@ -273,8 +273,9 @@ describe("owner draft page API", () => {
   });
 
   it("filters Leads by form and inclusive UTC days, excludes expired rows, and exports the same scope", async () => {
-    const today = new Date().toISOString().slice(0, 10);
-    const yesterday = new Date(Date.now() - 86400000).toISOString().slice(0, 10);
+    // days on the café's clock, as the route reads them: from 22:00 UTC a café in Cairo is already in the next one
+    const cafeDay = (at: number) => new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Cairo", year: "numeric", month: "2-digit", day: "2-digit" }).format(at);
+    const today = cafeDay(Date.now()), yesterday = cafeDay(Date.now() - 86400000);
     const eightDaysAgo = new Date(Date.now() - 8 * 86400000).toISOString();
     const now = new Date().toISOString();
     const maliciousValues = JSON.stringify({ email: "a@example.test", equals: " \t=1+1", plus: "\n+SUM(1,1)",

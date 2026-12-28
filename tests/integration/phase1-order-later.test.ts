@@ -166,10 +166,10 @@ describe("an order for a later time", () => {
     // time to start: one push, and the next reminder five minutes later
     pushes.mockClear();
     expect(await wake()).toBe(start);
-    expect(pushes).toHaveBeenCalledTimes(1);
+    await vi.waitFor(() => expect(pushes).toHaveBeenCalledTimes(1));
     expect((await staff("later")).body.orders[0]).toMatchObject({ id, remind: true });
     expect(await wake()).toBe(start + 5 * 60_000);
-    expect(pushes).toHaveBeenCalledTimes(2);
+    await vi.waitFor(() => expect(pushes).toHaveBeenCalledTimes(2));
     // started: the countdown runs from here, and nothing reminds any more
     at(start + 6 * 60_000);
     expect((await staff(id, { action: "start" })).body).toEqual({ started: true });
