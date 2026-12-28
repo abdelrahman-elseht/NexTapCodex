@@ -111,7 +111,7 @@ export class GiftShop {
   async link(phone = PHONE): Promise<string> { return (await json(await this.counter("/card-link", { phone }))).token as string; }
   async code(phone = PHONE): Promise<string> { return (await this.link(phone)).slice(0, 44); }
 
-  guest(path: string, body: unknown, device: string = crypto.randomUUID()) {
+  async guest(path: string, body: unknown, device: string = crypto.randomUUID()): Promise<Response> {
     return app.request(`/api/${path}`, { method: "POST", headers: { "content-type": "application/json", "cf-connecting-ip": "192.0.2.10", cookie: `nx_pager=${device}` }, body: JSON.stringify(body) }, this.env);
   }
   card(body: Json, at = "a") { return this.guest(`loyalty/card/branch-${at}`, body).then(json); }

@@ -2,12 +2,17 @@
 // part small, and keeps error details (the card on too_soon, the time on pin_locked) that the shared owner client drops.
 import { clearDevice, noteDeviceSignedIn } from "../../sign-out/device-data";
 import { overLine } from "../../unrung/line";
+import type { GiftInput, SavedGift } from "@/workers/phase1-foundation/src/domain/loyalty-gift";
 export type CardView = { last3: string; firstName: string | null; stamps: number; stampsNeeded: number; rewardsReady: number;
-  rewardsRedeemed: number; nextStampAt: string | null; lastStampEventId: string | null };
+  rewardsRedeemed: number; nextStampAt: string | null; lastStampEventId: string | null;
+  /** The ready gift's own name: the one it was earned with. */ gift?: { en: string; ar: string };
+  /** The waiting order that holds the ready gift: its table, "delivery" or "pickup", the customer's name, when it came. */ held?: { t: string; n?: string; a: number } };
 export type Program = { enabled: boolean; stampsNeeded: number; rewardEn: string; rewardAr: string; cooldownMinutes: number; cashierDailyCap: number; undoMinutes: number;
   lineMode: "default" | "custom" | "off"; lineEn: string; lineAr: string; groupStamps?: "owner" | "members";
   /** The smallest order that earns a stamp, minor units; 0 or missing (older Worker) is off. */
-  minOrderMinor?: number };
+  minOrderMinor?: number;
+  /** What the gift does on an order (loyalty-parts/gift-model.ts); null or missing: only its words, given at the counter. */
+  gift?: SavedGift | GiftInput | null };
 export type CounterState = { program: Program; label: string | null; pageTitle: string;
   cashiers: Array<{ id: string; name: string; role: "cashier" | "manager"; tables?: string | null }>;
   signedIn: { id: string; name: string; tables?: string | null } | null; lockedUntil: string | null; vapidPublicKey?: string | null;

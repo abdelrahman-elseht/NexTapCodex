@@ -29,6 +29,12 @@ const asOffer = (deal: GiftDeal): OrderDeal => ({ ...deal, id: "gift", on: true 
 export function validateGift(value: unknown): GiftInput {
   const fail = (): never => { throw new DomainError("invalid_gift", 422); };
   if (!isObject(value)) return fail();
+  // a saved gift sent back (Undo) is checked again, with its names read again
+  const { v: _v, items: _items, ...asked } = value;
+  return checked(asked, fail);
+}
+
+function checked(value: Record<string, unknown>, fail: () => never): GiftInput {
   const { kind } = value, only = (keys: string[]) => { if (Object.keys(value).some((key) => !keys.includes(key))) fail(); };
   if (kind === "text") { only(["kind"]); return { kind }; }
   if (value.alone !== undefined && value.alone !== true) fail();

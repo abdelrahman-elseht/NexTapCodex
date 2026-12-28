@@ -23,8 +23,8 @@ import { dueText, readySince, sinceText, type Locale } from "./words";
 function restored(kept: OrderRecord | undefined, id: string, ar: boolean, pageTitle: string): Partial<StampFields> | undefined {
   if (kept?.fields) return kept.fields;
   if (!kept) return undefined;
-  const stamp = readConfirm(kept.reply, ar, pageTitle).stamp;
-  return { confirmed: Boolean(stamp), guestPhone: kept.phone, group: kept.group, stampKey: orderStampKey(id), ...(stamp ? stampFields(stamp, kept.group) : {}) };
+  const { stamp, gift } = readConfirm(kept.reply, ar, pageTitle);
+  return { confirmed: Boolean(stamp), ...(gift ? { gift } : {}), guestPhone: kept.phone, group: kept.group, stampKey: orderStampKey(id), ...(stamp ? stampFields(stamp, kept.group) : {}) };
 }
 
 type Props = { entry: Entry; again: number; tab: Exclude<Tab, "new">; place: Place; now: number; onAnswered: () => void };
@@ -74,7 +74,7 @@ function SentOrder({ entry, again, tab, place, now, onAnswered }: Props) {
             : <span>{sinceText(entry.marks.doneAt ?? entry.at, now, ar)}</span>}
       </OrderHead>
       <Items order={order} locale={locale} money={details} base={base} />
-      <OrderWarnings order={order} ar={ar} />
+      <OrderWarnings order={order} ar={ar} gift={card.gift} />
       {status && <p role="status" className="rounded-md bg-muted p-2 text-sm font-medium">{customerWords(status)}</p>}
       {tab === "making" ? <>
         <StampRetry card={card} cashier />

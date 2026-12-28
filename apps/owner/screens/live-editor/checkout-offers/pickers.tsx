@@ -125,13 +125,15 @@ function Picture({ image, name }: { image?: string | undefined; name: string }) 
   );
 }
 
-export function ItemsScreen({ locale, unit, menu, side, taken, onDone, onBack }: {
+export function ItemsScreen({ locale, unit, menu, side, taken, itemsOnly, onDone, onBack }: {
   locale: Locale;
   unit: string;
   menu: Menu;
   side: ItemSide;
   /** The other side of the same offer: what it took cannot be picked here too. */
   taken?: ItemSide | undefined;
+  /** Items one by one only, this many at most (a loyalty gift's items at one price). */
+  itemsOnly?: number | undefined;
   onDone: (side: ItemSide) => void;
   onBack: () => void;
 }) {
@@ -140,7 +142,7 @@ export function ItemsScreen({ locale, unit, menu, side, taken, onDone, onBack }:
   const [search, setSearch] = useState("");
   const count = (categoryId: string) => sideMembers({ scope: "categories", ids: [], categoryIds: [categoryId] }, menu.products).length;
   const toggle = (list: string[], id: string) => list.includes(id) ? list.filter((one) => one !== id) : [...list, id];
-  const full = chosen.scope === "items" && chosen.ids.length >= MAX_DEAL_PRODUCTS;
+  const full = chosen.scope === "items" && chosen.ids.length >= (itemsOnly ?? MAX_DEAL_PRODUCTS);
   const words = search.trim().toLocaleLowerCase();
   const found = menu.products.filter((item) => !words || [item.name.en, item.name.ar].some((name) => name.toLocaleLowerCase().includes(words)));
   // Each item once, under its first category.
@@ -171,14 +173,14 @@ export function ItemsScreen({ locale, unit, menu, side, taken, onDone, onBack }:
   return (
     <Screen testId="items" locale={locale} title={say("On which items?", "على أي منتجات؟")} onBack={onBack}
       footer={<MainButton disabled={!sideChosen(chosen) || (chosen.scope === "all" && taken?.scope === "all")} onClick={() => onDone(chosen)}>{done}</MainButton>}>
-      <div role="tablist" aria-label={say("On which items?", "على أي منتجات؟")} className="grid grid-cols-3 gap-1.5">
+      {!itemsOnly && <div role="tablist" aria-label={say("On which items?", "على أي منتجات؟")} className="grid grid-cols-3 gap-1.5">
         {TABS.map(([scope, en, ar]) => (
           <button key={scope} type="button" role="tab" aria-selected={chosen.scope === scope} disabled={scope === "all" && taken?.scope === "all"} onClick={() => setChosen({ ...chosen, scope })}
             className={cn("min-h-12 rounded-xl px-1 text-sm font-semibold outline-none focus-visible:ring-3 focus-visible:ring-ring/50 disabled:opacity-45", chosen.scope === scope ? "bg-primary text-primary-foreground" : "bg-muted")}>
             {say(en, ar)}
           </button>
         ))}
-      </div>
+      </div>}
       {!menu.products.length && <p className="rounded-xl bg-muted px-3 py-2 text-sm">{say("Your menu has no items yet. Add items under Products first.", "لا توجد منتجات في قائمتك بعد. أضف منتجات من قسم المنتجات أولًا.")}</p>}
       {chosen.scope === "all" && menu.products.length > 0 && (
         <p className="rounded-xl bg-muted px-3 py-2 text-sm">
@@ -222,7 +224,7 @@ export function ItemsScreen({ locale, unit, menu, side, taken, onDone, onBack }:
             <Search aria-hidden="true" className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
             <Input type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder={say("Search your menu", "ابحث في قائمتك")} className="h-12 rounded-xl ps-9" />
           </label>
-          {full && <p role="status" className="text-xs text-muted-foreground">{say(`${MAX_DEAL_PRODUCTS} items is the most one by one. Pick categories for more.`, `${MAX_DEAL_PRODUCTS} منتجًا هو الحد الأقصى عند الاختيار منتجًا منتجًا. اختر الفئات للمزيد.`)}</p>}
+          {full && !itemsOnly && <p role="status" className="text-xs text-muted-foreground">{say(`${MAX_DEAL_PRODUCTS} items is the most one by one. Pick categories for more.`, `${MAX_DEAL_PRODUCTS} منتجًا هو الحد الأقصى عند الاختيار منتجًا منتجًا. اختر الفئات للمزيد.`)}</p>}
           {gone.length > 0 && (
             <ul className="grid divide-y border-y">
               {gone.map((id) => (

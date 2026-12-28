@@ -70,11 +70,12 @@ router.get(owner + "/settings", async (context) => {
   const denied = await authorizeBranch(context);
   if (denied) return denied;
   const businessId = businessOf(context);
-  const [program, cashiers, phones] = await Promise.all([getProgram(context.env.DB, businessId), listCashiers(context.env.DB, businessId), listLocks(context.env.DB, businessId)]);
+  const [{ giftId, ...program }, cashiers, phones] = await Promise.all([getProgram(context.env.DB, businessId), listCashiers(context.env.DB, businessId), listLocks(context.env.DB, businessId)]);
   // The café's time zone only while someone is locked by wrong PINs, to say until when: one more read, then only.
   const locked = cashiers.some((cashier) => cashier.lockedUntil && Date.parse(cashier.lockedUntil) > Date.now());
-  const gift = await readGift(context.env.DB, businessId, program.giftId);
-  return context.json({ program: { ...program, gift: gift?.gift ?? null }, cashiers, phones, ...(locked ? { timezone: await pageTimezone(context.env.DB, context.req.param("pageId") ?? "") } : {}) });
+  // beside the program, not in it: an older owner app sends the whole program back, and nothing it does not know is accepted
+  const gift = await readGift(context.env.DB, businessId, giftId);
+  return context.json({ program, gift: gift?.gift ?? null, cashiers, phones, ...(locked ? { timezone: await pageTimezone(context.env.DB, context.req.param("pageId") ?? "") } : {}) });
 });
 
 router.put(owner + "/settings", async (context) => {
@@ -100,12 +101,12 @@ router.put(owner + "/settings", async (context) => {
   // an older owner app sends no undoMinutes: the saved value stays
   const program = { ...rest, undoMinutes: undoMinutes ?? before.undoMinutes, minOrderMinor: minOrderMinor ?? before.minOrderMinor };
   const gift = asked === undefined ? undefined : await giftForSaving(context.env.DB, context.req.param("pageId") ?? "", validateGift(asked));
-  const saved = await saveProgram(context.env.DB, businessOf(context), program, new Date().toISOString(),
+  const { giftId, ...saved } = await saveProgram(context.env.DB, businessOf(context), program, new Date().toISOString(),
     { actor: { identityId: context.get("ownerActor")!.identityId, role: access.role }, before }, gift);
   // A change of the stamps needed rewrites no card: each card moves to the new number at its next real stamp, keeping its
   // free items and carrying its progress, so a guest past a lowered number gets the free item with that stamp (owner,
   // Dec 15, job 7 item 12; domain/loyalty-target.ts). existingCards is still accepted from older owner apps and ignored.
-  return context.json({ program: { ...saved, gift: (await readGift(context.env.DB, businessOf(context), saved.giftId))?.gift ?? null } });
+  return context.json({ program: saved, gift: (await readGift(context.env.DB, businessOf(context), giftId))?.gift ?? null });
 });
 
 router.post(owner + "/cashiers", async (context) => {

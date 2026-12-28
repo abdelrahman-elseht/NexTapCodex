@@ -29,6 +29,7 @@ export type PagerOrder = { table: string; name: string; items: PagerOrderItem[];
   /** The customer's loyalty card before this order (`lc`): stamps toward the next free item, items ready and taken. */ card?: CardStanding;
   /** A table order with no number, loyalty on: staff can type the guest's WhatsApp number to stamp it. */ stampByPhone?: boolean;
   /** A group order: its stamp also stamps this many other guests' cards (names never come to staff). */ groupStamps?: number;
+  /** The guest's loyalty gift (`gf`): on the order, first among its offers, or asked for and not available. */ gift?: "used" | "missed";
   /** The guest's countdown after a confirm, in minutes (`ri`). */ readyInMinutes?: number;
   /** Opened from the guest's cancel notification (pager-sw.js); `receivedAt` is 0 when this phone no longer had the order. */ cancelled?: boolean };
 /** What Confirm or Stamp sends about the guests: a typed number (it goes on a card with the order's name), the other group
@@ -74,7 +75,7 @@ export function cleanPagerOrder(raw: Record<string, unknown>): PagerOrder {
     return [{ n: text(entry.n, 120), q: Number.isInteger(quantity) && quantity > 0 && quantity < 100 ? quantity : 1, ...(options.length ? { o: options } : {}),
       ...(problem ? { x: problem } : minor(entry.p) ? { p: entry.p, ...(entry.d === 1 ? { d: 1 as const } : {}) } : {}) }];
   }) : [];
-  const offerList = Array.isArray(raw.offers) ? raw.offers.slice(0, 5).map((line) => text(line, 80)) : [];
+  const offerList = Array.isArray(raw.offers) ? raw.offers.slice(0, 6).map((line) => text(line, 80)) : [];
   const offers = offerList.filter(Boolean);
   const offerMinors = offers.length && offers.length === offerList.length && Array.isArray(raw.offerMinors) && raw.offerMinors.length === offers.length && raw.offerMinors.every(minor)
     ? raw.offerMinors as number[] : null;
@@ -98,7 +99,7 @@ export function cleanPagerOrder(raw: Record<string, unknown>): PagerOrder {
     ...(!mode && !phone && id && raw.stampByPhone === true ? { stampByPhone: true } : {}),
     ...(!mode && id && Number.isInteger(raw.groupStamps) && (raw.groupStamps as number) > 0 && (raw.groupStamps as number) <= 30 ? { groupStamps: raw.groupStamps as number } : {}),
     ...(id && Number.isInteger(raw.readyInMinutes) && (raw.readyInMinutes as number) > 0 && (raw.readyInMinutes as number) <= 240 ? { readyInMinutes: raw.readyInMinutes as number } : {}),
-    ...(raw.cancelled === true ? { cancelled: true } : {}) };
+    ...(raw.gift === "used" || raw.gift === "missed" ? { gift: raw.gift } : {}), ...(raw.cancelled === true ? { cancelled: true } : {}) };
 }
 
 /** The `#order=` part for an order kept on this phone, so order history can open its card again (Done, Stamp). */

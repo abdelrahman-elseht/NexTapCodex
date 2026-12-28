@@ -37,7 +37,10 @@ export function CardPanel({ ar, state, stamps, found }: { ar: boolean; state: Co
   const { tr, reward, card, busy, needsMin, minPart, waitUntil, confirming, setConfirming, editingName, setEditingName, firstName, setFirstName,
     done, setDone, run, setFound, stampKey, redeemKey, orderName, sameCustomer } = stamps;
   const byCode = Boolean(found.token);
-  const ready = card && card.rewardsReady > 0;
+  // a gift that a waiting order holds is not given here too
+  const held = card && card.rewardsReady > 0 ? card.held : undefined;
+  const ready = card && card.rewardsReady > 0 && !held;
+  const heldAt = held && (held.t === "delivery" ? tr("a delivery order", "طلب توصيل") : held.t === "pickup" ? tr("a pickup order", "طلب استلام") : tr(`the order of table ${held.t}`, `طلب طاولة ${held.t}`));
   return (
     <section className="grid gap-3" aria-live="polite" data-help="counter.card">
       <div className="flex items-baseline justify-between gap-2">
@@ -57,6 +60,9 @@ export function CardPanel({ ar, state, stamps, found }: { ar: boolean; state: Co
           <Input value={firstName} maxLength={40} onChange={(event) => setFirstName(event.target.value)} autoComplete="off" />
         </label>
       )}
+      {held && <p role="status" data-testid="gift-held" className="rounded-md bg-amber-100 p-2 text-sm text-amber-950">
+        {tr(`The customer is using this gift in ${heldAt}${held.n ? ` (${held.n})` : ""}, from ${clock(new Date(held.a).toISOString(), false)}. Confirm or ignore that order first.`,
+          `العميل يستخدم هذه الهدية في ${heldAt}${held.n ? ` (${held.n})` : ""}، الساعة ${clock(new Date(held.a).toISOString(), true)}. أكّد الطلب أو تجاهله أولًا.`)}</p>}
       {confirming ? (
         <div className="grid gap-2 border-y py-3">
           <p className="text-base font-medium">{tr(`Give 1 ${reward} to ${card?.firstName ?? "this customer"}?`, `تسليم ${reward} إلى ${card?.firstName ?? "هذا العميل"}؟`)}</p>
@@ -75,7 +81,7 @@ export function CardPanel({ ar, state, stamps, found }: { ar: boolean; state: Co
           <Button type="button" variant="secondary" size="touch-lg" className="text-base" disabled={busy} onClick={() => { setDone(""); setConfirming(true); }}>
             {tr(`Give ${reward}`, `سلّم ${reward}`)}
           </Button>
-        ) : <p role="status" className="text-sm">{tr("No free item is ready on this card.", "لا توجد هدية جاهزة على هذه البطاقة.")}</p>
+        ) : !held && <p role="status" className="text-sm">{tr("No free item is ready on this card.", "لا توجد هدية جاهزة على هذه البطاقة.")}</p>
       ) : (
         <>
           {!waitUntil && <MinimumBox stamps={stamps} />}

@@ -9,7 +9,8 @@ import type { ContextProps } from "../../types";
 import type { Program } from "../counter/counter-api";
 import { Switch } from "../live-editor/editors/controls";
 import { isRule, Line, StampRow, type LoyaltyView, type Saved } from "./bits";
-import { UNPICKED, useMenu, type FreeWords } from "./free-item";
+import { UNPICKED, useMenu } from "./free-item";
+import type { GiftPick } from "./gift-model";
 import { RulePage } from "./rule-pages";
 import { gapWords, inSentence, limitWords, lineWords, minimumWords, stampsWords } from "./rules";
 import { useProgramSave } from "./use-program-save";
@@ -37,7 +38,7 @@ export function StampCard({ businessId, pageId, locale, program, cards, view, op
   const { menu, retry } = useMenu(businessId, pageId, locale, asked);
   // For the lessons: the pick saved after its page has closed.
   const report = <span hidden data-help-report="loyalty.pick" data-help-state={state} />;
-  const pick = (words: FreeWords) => { back(); void save(view === "start" ? { ...words, enabled: true } : words); };
+  const pick = (words: GiftPick) => { back(); void save(view === "start" ? { ...words, enabled: true } : words); };
   if (isRule(view)) {
     return <>{report}<RulePage businessId={businessId} pageId={pageId} locale={locale} view={view} program={program} state={state} save={(patch) => void save(patch)} back={back}
       menu={menu} retry={retry} openView={openView} pick={pick} /></>;
