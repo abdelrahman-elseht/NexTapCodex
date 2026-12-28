@@ -1,7 +1,7 @@
 // Throwaway: the wallet window in WebKit, the iPhone's engine, on this check branch only. Never merged.
 import { execSync } from "node:child_process";
 import { devices, expect, test, webkit } from "@playwright/test";
-test("webkit: Arabic and English amounts", async ({}, info) => {
+test("webkit: Arabic and English amounts", async ({ page: _unused }, info) => {
   test.skip(info.project.name !== "mobile-chromium");
   test.setTimeout(600_000);
   execSync("npx playwright install --with-deps webkit", { stdio: "inherit" });
@@ -22,7 +22,7 @@ test("webkit: Arabic and English amounts", async ({}, info) => {
       if (rounded) await expect(note).toBeVisible(); else await expect(note).toBeHidden();
     }
     await page.waitForTimeout(800);
-    await page.screenshot({ path: info.outputPath(`webkit-${lang}.png`) });
+    if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/${lang}.jpg`, type: "jpeg", quality: 28, scale: "css", clip: { x: 0, y: 130, width: 390, height: 420 } });
   }
   await browser.close();
 });
