@@ -1653,6 +1653,15 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
   .cart-desc b { color: var(--primary); }
   .is-out :is(.cart-photo, .cart-name, .cart-price) { opacity: .5; }
   .is-out .cart-desc b { color: #9b1c1c; }
+  /* the last order (empty-cart.js) takes the empty bill's place */
+  .is-again .cart-empty, .bill:has(> .is-again) > #cart-details { display: none; }
+  .cart-is-empty:has(.is-again) .cart-more { display: block; text-align: center; }
+  .last-row { display: flex; align-items: center; gap: var(--space-3); min-height: 52px; padding: var(--space-1) 0; }
+  .last-row .cart-desc { flex: 1; }
+  .last-pile { display: flex; }
+  .last-pile img { width: 36px; height: 36px; border-radius: var(--radius-inner); object-fit: cover; box-shadow: 0 0 0 2px var(--paper); }
+  .last-pile img + img { margin-inline-start: -14px; }
+  .cart-again { width: 100%; margin-bottom: var(--space-3); }
   .cart-from { padding-top: var(--space-3); font: 600 var(--fs-small)/1.4 'Open Sans', sans-serif; }
   .cart-from span { color: var(--small-txt); font-weight: 400; }
   /* Swipe to delete (cart.js, owner Dec 14): the photo and text slide toward the line's end over a Delete panel that

@@ -14,6 +14,8 @@ import { closedOrder } from "../domain/order-closed";
 import { laterOrder, laterRefused, orderRemoteOf } from "../domain/order-later";
 import { arMinutes } from "../domain/arabic-minutes";
 import { cardStanding } from "../domain/loyalty-standing";
+import { BY_GUEST } from "../domain/order-book-made";
+import { cancelConfirmedOrder } from "../domain/order-staff-cancel";
 import { orderPrepMinutes, priceOrder, type PricedLine, pricingSource, PRICING_PATHS, stampTotalMinor } from "../domain/order-pricing";
 import { defaultReadyOrDefault, readyInMinutes } from "../domain/late-order";
 import { operatingPageCondition } from "../domain/operating-pages";
@@ -177,7 +179,7 @@ router.post("/api/pager/:slug", async (c) => {
     prepMinutes: prep ?? defaultReadyOrDefault(page.defaultReady), now: now.getTime() }) : null;
   const later = wanted && "times" in wanted ? wanted.times : null;
   const closed = wanted && "refused" in wanted ? laterRefused(wanted.refused, order.mode as "delivery" | "pickup", said, bookingType) : later ? null : closedOrder({ planJson: page.orderPlan, stopsJson: page.stops, mode: order.mode, now: now.getTime(), newPage: c.req.query("t") === "1",
-    pickupAt: c.req.query("at"), language: said, booking: bookingType });
+    pickupAt: c.req.query("at"), soon: c.req.query("c") === "1", language: said, booking: bookingType });
   if (closed) {
     const orderId = order.idempotencyKey.toLowerCase();
     return await orderBook(c.env, page.pageId).state(orderId) ? c.json({ accepted: true, orderId, already: true }, 202) : c.json(closed, 429);
@@ -382,9 +384,16 @@ router.post("/api/pager/:slug/cancel", async (c) => {
   if (request === "limited") return c.json({ error: "rate_limited", retryAfterSeconds: 60 }, 429, { "Retry-After": "60" });
   const pageId = await pageOfSlug(c.env.DB, request.slug);
   if (!pageId) return c.json({ error: "not_found" }, 404);
-  const result = await orderBook(c.env, pageId).cancel(request.orderId);
-  if (!("cancelled" in result)) return result.state ? c.json({ state: result.state }, 409) : c.json({ error: "not_found" }, 404);
-  const closed = { pageId, table: result.cancelled.table };
+  const orders = orderBook(c.env, pageId), result = await orders.cancel(request.orderId);
+  const closed = { pageId, table: "cancelled" in result ? result.cancelled.table : "" };
+  if (!("cancelled" in result)) {
+    // A booked order staff confirmed and nobody started on: its guest may still cancel it. It goes as a confirmed order does when staff
+    // cancel it, with its stamps taken back, under the name "guest".
+    const view = result.state === "confirmed" ? await orders.guestView(request.orderId, null) : null;
+    if (!view?.booked) return result.state ? c.json({ state: result.state }, 409) : c.json({ error: "not_found" }, 404);
+    const owner = await c.env.DB.prepare("SELECT business_id AS businessId FROM business_pages WHERE id=?").bind(pageId).first<{ businessId: string }>();
+    closed.table = (await cancelConfirmedOrder(c.env.DB, orders, owner!.businessId, request.orderId, BY_GUEST, new Date())).table;
+  }
   if (c.env.VAPID_PUBLIC_KEY && c.env.VAPID_PRIVATE_KEY && c.env.VAPID_SUBJECT) {
     const page = await c.env.DB.prepare(`SELECT p.business_id AS businessId,ps.table_count AS tableCount FROM business_pages p
       LEFT JOIN page_pager_settings ps ON ps.page_id=p.id WHERE p.id=?`).bind(closed.pageId).first<{ businessId: string; tableCount: number | null }>();

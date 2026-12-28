@@ -96,9 +96,9 @@ export async function takeReminders(sql: OrderSql, pageId: string, now: number):
   return rows.map((row) => ({ id: row.id, order: savedOrder(row), due: Number(row.due), start: Number(row.start), again: row.told !== null }));
 }
 
-export type GuestLater = { due: number; booked?: true };
-/** What the guest's page is told of a booked order: when it is due, and that nobody started it yet. */
-export const guestLater = (row: { due: number | null; created_at: number; started: number | null; ready: number | null }): GuestLater | null =>
-  row.due !== null && row.due !== undefined && Number(row.due) > Number(row.created_at) ? { due: Number(row.due), ...(row.started || row.ready ? {} : { booked: true as const }) } : null;
+export type GuestLater = { due: number; booked?: true; start?: number };
+/** What the guest's page is told of a booked order: when it is due and, while nobody started on it, when staff will. */
+export const guestLater = (row: { due: number | null; start: number | null; created_at: number; started: number | null; ready: number | null }): GuestLater | null =>
+  row.due !== null && row.due !== undefined && Number(row.due) > Number(row.created_at) ? { due: Number(row.due), ...(row.started || row.ready ? {} : { booked: true as const, start: Number(row.start) }) } : null;
 
 export const laterColumns = (later: LaterTimes | null | undefined) => later ? { due_at: later.due, start_at: later.start, remind_at: later.remind } : {};

@@ -245,8 +245,8 @@ export class OrderBook implements OrderBookApi {
    * (its device key; owner, Dec 22). */
   async guestView(orderId: string, device: string | null, now = Date.now()): Promise<GuestOrderView | null> {
     const row = (await this.sql.all<{ state: string; guest_cancelled: number; device_key: string; closed_at: number | null; stamped: string | null; note: string | null;
-      staff: number | null; ready: number | null; minutes: number | null; due: number | null; created_at: number; started: number | null }>(`SELECT state,guest_cancelled,device_key,closed_at,claim_stamped_at AS stamped,stamp_note AS note,
-      staff_cancelled_at AS staff,ready_at AS ready,ready_in_minutes AS minutes,due_at AS due,created_at,started_at AS started FROM order_book WHERE id=? AND page_id=?`, orderId, this.pageId))[0];
+      staff: number | null; ready: number | null; minutes: number | null; due: number | null; start: number | null; created_at: number; started: number | null }>(`SELECT state,guest_cancelled,device_key,closed_at,claim_stamped_at AS stamped,stamp_note AS note,
+      staff_cancelled_at AS staff,ready_at AS ready,ready_in_minutes AS minutes,due_at AS due,start_at AS start,created_at,started_at AS started FROM order_book WHERE id=? AND page_id=?`, orderId, this.pageId))[0];
     if (!row || row.state === "blocked") return null;
     if (row.state === "ignored") return { state: "ignored" };
     if (row.state !== "done") return { state: "waiting" };

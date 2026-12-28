@@ -11,7 +11,7 @@ import type { OrderBookApi } from "./order-book";
 import type { HeldStamp } from "./order-book-made";
 
 /** `kept`: stamps that could not go back. `push`: the guest's subscription to tell, when the order was still being made. */
-export type StaffCancel = { stampsRemoved: number; stampsKept: number; push: string | null };
+export type StaffCancel = { stampsRemoved: number; stampsKept: number; push: string | null; table: string };
 
 /** Refuses order_not_confirmed and order_cancelled (by the guest) with 409, an unknown order or one older than a stamp can be with 404.
  * Safe to repeat after a lost answer. */
@@ -21,10 +21,10 @@ export async function cancelConfirmedOrder(db: D1Database, orders: OrderBookApi,
     if (result.reason === "order_not_found") throw new DomainError("order_not_found", 404);
     throw new DomainError(result.reason === "order_cancelled" ? "order_cancelled" : "order_not_confirmed", 409);
   }
-  if (!result.stamp) return { stampsRemoved: 0, stampsKept: 0, push: result.push };
+  if (!result.stamp) return { stampsRemoved: 0, stampsKept: 0, push: result.push, table: result.table };
   const { removed, kept } = await takeBack(db, businessId, orderId, result.stamp, now);
   if (!kept) await orders.stampRemoved(orderId);
-  return { stampsRemoved: removed, stampsKept: kept, push: result.push };
+  return { stampsRemoved: removed, stampsKept: kept, push: result.push, table: result.table };
 }
 
 async function takeBack(db: D1Database, businessId: string, orderId: string, stamp: HeldStamp, now: Date): Promise<{ removed: number; kept: number }> {

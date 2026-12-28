@@ -41,23 +41,11 @@
   const usable = (order, now) => Boolean(order && /^[0-9a-f-]{36}$/.test(order.id) && now - order.at >= 0 && now - order.at < KEEP && Array.isArray(order.body?.items));
   // when the next automatic check is due, ms from now; null after the last one (6 minutes)
   const nextCheck = (at, now) => { return [20e3, MIN, 2 * MIN, 4 * MIN, 6 * MIN].map(t => at + t - now).find(t => t > 0) ?? null; };
-  globalThis.SiteSentOrder = Object.assign(() => mount(), { usable, nextCheck });
+  globalThis.SiteSentOrder = Object.assign(() => mount(), { usable, nextCheck, paint: () => cards.forEach(c => c.paint()) });
   // the order code a waiter scans: its id is this order's, so scanning an order that arrived sends nothing twice
   const codeOf = o => ({ ...o.body, idempotencyKey: o.id, at: o.at });   // at: when it was sent, for the waiter page's offer times
   const dineIn = o => !o.body.mode || o.body.mode === 'dine_in';
 
-  const dress = () => { if (document.getElementById('so-look')) return; document.body.append(Object.assign(document.createElement('style'), { id: 'so-look', textContent: LOOK })); };
-  const LOOK = `.so-card{gap:var(--space-3)}.so-top{display:flex;align-items:center;justify-content:space-between;gap:var(--space-2);margin-bottom:calc(-1*var(--space-1))}.so-card .cart-card-title{font:600 var(--fs-title)/1.3 Poppins,Tajawal,sans-serif}
-.so-check{flex:none;width:44px;height:44px;margin:-6px;margin-inline-start:0;border:0;border-radius:var(--radius-pill);background:none;color:var(--primary);display:grid;place-items:center;cursor:pointer}
-.so-state{display:flex;align-items:center;gap:var(--space-2);font:600 var(--fs-body)/1.4 'Open Sans',Tajawal,sans-serif;color:var(--primary)}.so-state.is-wait::before{content:"";flex:none;width:8px;height:8px;border-radius:50%;background:var(--accent)}
-.so-items{list-style:none;margin:0;padding:var(--space-3) 0 0;border-top:1px solid var(--secondary);display:grid;gap:var(--space-2)}.so-items li{display:flex;align-items:center;gap:var(--space-3)}
-.so-photo{flex:none;width:44px;height:44px;border-radius:var(--radius-inner);overflow:hidden;background:var(--secondary)}.so-photo img{display:block;width:100%;height:100%;object-fit:cover}
-.so-name{flex:1;min-width:0;font:400 var(--fs-body)/1.35 'Open Sans',Tajawal,sans-serif;color:var(--black);overflow-wrap:anywhere}.so-name small{display:block;font-size:var(--fs-small);color:var(--small-txt)}.so-items b{flex:none;min-width:24px;text-align:end;font:600 var(--fs-body)/1 Poppins,sans-serif;color:var(--primary)}
-.so-more,.so-quiet{border:0;background:none;color:var(--primary);font:600 var(--fs-body)/1.3 'Open Sans',Tajawal,sans-serif;cursor:pointer}.so-more{display:flex;align-items:center;gap:var(--space-3);min-height:44px;margin-top:calc(-1*var(--space-1));padding:0;text-align:start;text-decoration:underline;text-underline-offset:4px;text-decoration-color:var(--accent)}
-.so-pile{display:flex}.so-pile .so-photo{width:34px;height:34px;box-shadow:0 0 0 2px var(--white)}.so-pile .so-photo+.so-photo{margin-inline-start:-16px}
-.so-row.so-actions{display:flex;margin-top:0}.so-row>:first-child{flex:1}.so-row .so-btn{height:44px}.so-row .so-round{flex:none;width:44px}
-.so-quiet{min-height:44px;margin:calc(-1*var(--space-2)) 0;font-weight:400}.so-quiet.is-sure{font-weight:600;text-decoration:underline;text-underline-offset:4px}
-.or-tip.cart-card{flex-direction:row;align-items:center;gap:var(--space-3);padding:10px var(--space-4);background:none;box-shadow:inset 0 0 0 1px var(--white)}.or-tip .pay-note{flex:1}.or-tip .so-btn{flex:none;height:40px;font-size:var(--fs-small);background:none;color:var(--primary);box-shadow:inset 0 0 0 1.5px var(--primary)}`;
   // one card per kept order, each with its own checks
   let cards = [];
   const card = (id, at) => {
@@ -84,7 +72,7 @@
       const photo = i => { const a = data.catalog?.products?.find(p => p.id === i.id)?.imageAssetId; return `<span class="so-photo">${a ? `<img src="${esc(data.media?.[a] ?? `/media/${encodeURIComponent(a)}.avif`)}" alt="" decoding="async">` : ''}</span>`; };
       const icon = (name, words) => `<svg width="20" height="20" aria-hidden="true"><use href="#site-icon-${esc(name)}"/></svg>${words ? `<span>${esc(words)}</span>` : ''}`;
       const reach = (href, name, words, wide, blank) => `<a class="so-btn${wide ? '' : ' so-alt so-round'}" href="${esc(href)}"${blank ? ' target="_blank" rel="noopener"' : ''}${wide ? '' : ` aria-label="${esc(words)}"`}>${icon(name, wide && words)}</a>`;
-      const html = `<div class="so-top"><div><p class="cart-card-title">${esc(w.title)}${o.body.tableNumber ? ` · ${esc(w.table)} ${esc(o.body.tableNumber)}` : ''}</p>
+      const html = window.SiteOrderCard?.sent(o, { state, late, canDrop, all, note }) ?? `<div class="so-top"><div><p class="cart-card-title">${esc(w.title)}${o.body.tableNumber ? ` · ${esc(w.table)} ${esc(o.body.tableNumber)}` : ''}</p>
           <p class="pay-note">${esc(w.sent(time))}</p></div>${state === 'ok' || ignored ? '' : `<button class="so-check" type="button" data-sent="check" aria-label="${esc(w.check)}"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3L19.5 9m0-5v5h-5"/></svg></button>`}</div>
         <p class="cart-status so-state${state === 'wait' && !note && !late ? ' is-wait' : ''}" role="status">${esc(state === 'ok' ? w.ok : ignored ? w.ignored : note || (o.unrung && dineIn(o) ? w.tell : late ? w.late : w.wait))}</p>
         <ul class="so-items">${(few ? rows : rows.slice(0, 3)).map(i => `<li>${photo(i)}<span class="so-name">${esc(i.name)}${i.options?.length ? `<small>${esc(i.options.join(ar ? '، ' : ', '))}</small>` : ''}</span><b dir="ltr">${esc(i.quantity)}×</b></li>`).join('')}</ul>
@@ -104,6 +92,7 @@
       // this order's receipt, if the guest still has it open, says so and closes by itself (receipt.js)
       if (reply.state === 'confirmed') document.getElementById(c.id)?.confirm?.();
       if (status === 404 || window.SiteOrderReady?.take(order(), reply)) return close();
+      if (reply.state === 'cancelled' && window.SiteOrderCard) { const o = order(); close(); return SiteOrderCard.cancelled(o); }
       if (reply.state === 'cancelled') { done = true; forget(); clearTimeout(timer); host.querySelectorAll('.so-actions,.so-quiet,.so-check').forEach(e => e.remove()); host.querySelector('.cart-status').textContent = w.dropped; setTimeout(close, 3000); return; }
       // confirmed, with the stamp still being written: ask once more in a moment for the count
       if (reply.soon) { paint('ok'); return setTimeout(c.check, 4e3); }
@@ -136,7 +125,6 @@
         .finally(() => { busy = false; schedule(); });
     };
     host.className = 'cart-card so-card';
-    dress();
     host.addEventListener('click', e => {
       const action = e.target.closest('[data-sent]')?.dataset.sent;
       if (action === 'check') c.check();
@@ -146,7 +134,9 @@
       if (action === 'drop' || action === 'hide') { if (armed === action) { armed = ''; action === 'drop' ? drop() : close(); } else { armed = action; paint('wait'); } }
       if (action === 'code') { const o = order(); if (o) window.SiteWaiterCode?.(codeOf(o)); }
     });
+    host.dataset.order = c.id;
     document.getElementById('cart-orders')?.append(host);
+    c.paint = () => done || paint('wait');
     cards.push(c);
     paint('wait');
     window.SiteOrderReady?.watch(c, answer, schedule);

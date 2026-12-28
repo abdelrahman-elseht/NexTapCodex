@@ -8,7 +8,7 @@
    Exposes window.SitePagerShow(host, order): with an order it dresses that card, without one the order is over, with nothing one tune. */
 (() => {
   // without paper.js or receipt.js there is no paper to show: the plain cards stay
-  if (window.SitePagerShow || !window.PagerLook || !window.SiteReceipt) return;
+  if (window.SitePagerShow || !window.PagerLook || !window.SiteReceipt || !window.SiteOrderCard) return;
   const esc = SiteEscape.html;
   const { min, max, round, floor, ceil, abs } = Math, MIN = 6e4, doc = document, root = doc.documentElement, data = window.__nextapSiteData || {};
   const ar = root.lang === 'ar', off = ar ? 1 : -1, still = matchMedia('(prefers-reduced-motion: reduce)');
@@ -56,7 +56,7 @@
         if (still.matches) return g.paint(c); g.paint(a.style.stroke); y.style.stroke = c; y.style.opacity = 1; h.style.stroke = c; const from = len * (1 - part);
         anim = y.animate([{ strokeDasharray: `0 ${from} 0 ${len * 2}` }, { strokeDasharray: `0 ${from} ${len * part} ${len * 2}` }], { duration: FLOW, delay: wait, easing: TURN, fill: 'both' }); const mine = anim; anim.onfinish = () => { if (anim === mine) g.paint(c); };
       },
-      rest: kind => { g.paint(''); svg.classList.add('is-rest'); g.at(kind === 'ready' ? 1 : 0, kind === 'ready' ? 500 : 0); },
+      rest: kind => { const full = kind === 'ready' || kind === 'way'; g.paint(kind === 'way' ? shade(DUE, 1, 0) : ''); svg.classList.add('is-rest'); g.at(+full, full * 500); },
       glide: () => { y.style.stroke = ''; y.style.opacity = 1; y.style.strokeDasharray = `${len * 0.2} ${len * 0.8}`; y.style.strokeDashoffset = 0; move(y, [{ strokeDashoffset: len }, { strokeDashoffset: 0 }], 2600, 0, 'cubic-bezier(.5,0,.25,1)'); },
       calm: () => { y.style.strokeDasharray = ''; y.style.opacity = 0; },
     };
@@ -122,7 +122,7 @@
 .pg-card.cart-card{position:relative;text-align:center}.pg-card>.pg-hush{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 .pg-card>.rp-say{position:sticky;bottom:68px;z-index:7;display:flex;align-items:center;justify-content:center;height:34px;margin:8px 12px 0;color:var(--primary);font:600 16px/1.2 Poppins,Tajawal,sans-serif;text-wrap:balance}.rp-say.is-long{font-size:12.5px}.rp-say.is-ready{font-size:23px}
 .pg-card>.so-actions{position:sticky;bottom:12px;z-index:6;margin:6px 0 0}.pg-card>.so-actions::before{content:"";position:absolute;z-index:-1;inset:-56px 0 -12px;background:linear-gradient(#0000,var(--secondary) 26px)}
-.pg-card .so-btn,.pg-bar{--control-lg:50px;height:50px;font-size:16px}.pg-card .so-alt{background:var(--white)}.pg-card.is-got>:is(.rp-say,.so-actions){visibility:hidden}
+.pg-bar{--control-lg:50px;height:50px;font-size:16px}.pg-card.is-got>:is(.rp-say,.so-actions){visibility:hidden}
 .pg-wings{position:absolute;left:0;top:0;width:366px;visibility:hidden;pointer-events:none}
 .pg-over{position:absolute;inset:0;z-index:8;pointer-events:none;overflow:hidden}
 .pg-bar{position:absolute;z-index:2;display:grid;grid-template-columns:1fr 1fr;align-items:center;border-radius:99px;color:var(--primary);font:600 16px/1 Poppins,Tajawal,sans-serif;pointer-events:auto}.pg-bar::before{content:"";position:absolute;inset:0;border-radius:99px;background:var(--white);box-shadow:0 3px 14px #00000038}
@@ -135,10 +135,12 @@
 
   // ---- the orders it dresses ---------------------------------------------------------------------------------------------------------
   const orders = new Map(), app = doc.querySelector('.app') || doc.body, cart = doc.getElementById('page-cart'), inCart = () => !cart?.inert, shown = () => doc.visibilityState === 'visible';
+  const card = window.SiteOrderCard, way = o => o.ready && o.body.mode === 'delivery';   // on its way: the paper stays whole
   /** What a ring shows for an order: set()'s own arguments. */
   const state = (r, before) => {
     const o = r.o; if (!o) return [r.kind];
-    if (!before && (o.off || o.ready)) return [o.off ? 'off' : 'ready'];
+    if (o.booked) return ['booked'];
+    if (!before && (o.off || o.ready)) return [o.off ? 'off' : way(o) ? 'way' : 'ready'];
     if (!o.in) return ['busy'];
     const gone = max(0, (o.ready && before ? o.ready : Date.now()) - o.made) / MIN;
     return ['count', gone / o.in, gone < o.in ? ceil(o.in - gone) : floor(gone - o.in), o.in];
@@ -168,8 +170,8 @@
   // the one line over the button: always in the same place, its words only fade
   const talk = r => {
     const { o, host, say } = r, put = (e, v) => { if (e && e.textContent !== v) e.textContent = v; }, over = o.in ? (Date.now() - o.made) / MIN - o.in : -1;
-    const now = o.got ? T.got() : navigator.onLine === false ? T.net : r.back ? T.back : o.ready ? T.ready : over > 2 ? T.late : over >= 0 ? T.soon : T.make;
-    put(host.querySelector('.cart-status'), now); if (say.textContent !== now) { if (say.textContent) fade(say); put(say, now); say.classList.toggle('is-long', now.length > 46); say.classList.toggle('is-ready', now === T.ready); }
+    const now = o.got ? T.got() : card.say(o) || (navigator.onLine === false ? T.net : r.back ? T.back : o.ready ? T.ready : over > 2 ? T.late : over >= 0 ? T.soon : T.make);
+    put(host.querySelector('.cart-status'), now); if (say.textContent !== now) { if (say.textContent) fade(say); put(say, now); say.classList.toggle('is-long', now.length > 46); say.classList.toggle('is-ready', !!o.ready && !o.got && !way(o)); }
   };
 
   // --- moving the page's sections, as the page itself moves them (its answers open and close so: site.css --faq-ease, 420 ms) ---
@@ -187,7 +189,7 @@
 
   // --- a confirmed order's card (order-ready.js writes it again when its words change, so the paper is put back each time) ---
   const dress = r => {
-    style(); window.SiteReceipt?.ahead(); const { host } = r; r.ring ||= make(r.o); r.say ||= el('p', 'rp-say'); r.say.setAttribute('aria-hidden', 'true'); r.ring.fill(r.o);
+    style(); window.SiteReceipt?.ahead(); const { host } = r; r.ring ||= make(r.o); r.ring.word = () => card.stamp(r.o); r.say ||= el('p', 'rp-say'); r.say.setAttribute('aria-hidden', 'true'); r.ring.fill(r.o);
     host.classList.add('pg-card'); for (const e of host.querySelectorAll('.cart-card-title,.cart-status,.pay-note')) e.classList.add('pg-hush');   // all of it is on the paper; a screen reader still reads it here
     const act = host.querySelector('.so-actions'); if (host.firstChild !== r.ring.box) host.prepend(r.ring.box); if (act?.previousSibling !== r.say) act?.before(r.say); host.classList.toggle('is-got', r.got); r.ring.paint();
   };
@@ -278,7 +280,7 @@
     const tip = host.previousElementSibling; if (host.parentNode !== list) list?.append(host); if (tip && !orders.has(tip) && tip.firstElementChild?.matches('.pay-note')) tip.before(host);
     dress(r); talk(r); if (r.hot === 1) { r.ring.box.classList.add('is-held'); if (!r.film) { fade(r.say, 380); fade(host.querySelector('.so-actions'), 380); } }
     if (asked) (got ? take : back)(r);
-    else if (o.ready && !r.opened && !r.ready && !got) {
+    else if (o.ready && !way(o) && !r.opened && !r.ready && !got) {
       r.ready = 1; const brief = Date.now() - o.ready > 15e3 || still.matches; r.ring.kind || r.ring.set(...state(r, 1));
       if (r.hot !== 2) { settle(r); seen(r, () => open(r, brief)); }   // while it is still printing, it opens after that
     } else if (r.hot === 1 && !r.film) {

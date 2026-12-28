@@ -123,7 +123,6 @@
   const reason = (id, result) => {
     if (result.ok) return '';
     const name = names[id], many = id === 'dine_in';
-    if (result.why === 'pickup') return name + t(' is closed at that time. Choose another time.', ' مغلق في هذا الوقت. اختر وقتًا آخر.');
     const state = result.state;
     const { detail } = globalThis.SiteOpenStatus.words(state, doc.documentElement.lang);
     const is = many ? ' are' : ' is';
@@ -144,15 +143,12 @@
     const plan = at && (globalThis.SiteNext || data).settings.times;
     let stops;
     try { stops = JSON.parse(line2); } catch { /* none, or unreadable: no stop */ }
-    // A type asked for a chosen time (cart-time.js) is judged at that time, a stop that ends before it left out, and a booking type
-    // at none; as soon as possible is judged now, as a table order is.
-    const rule = (id, wall) => {
-      if (id === 'dine_in' && !globalThis.SitePagerRequest?.endpoint(data)) return { ok: true, state: { open: true } };   // the order only shows a code to a waiter
-      const as = wall || id === 'pickup' && data.settings.booking ? 'pickup' : 'dine_in';
-      const own = plan && { ...plan, m: plan.m[id] ? { [as]: plan.m[id] } : {} };
-      let stop = stops?.[id];
-      if (wall && stop?.until && own) { const c = globalThis.SiteOpenStatus.localNow(stop.until, plan.tz); if (new Date(Date.UTC(c.y, c.m - 1, c.d, 0, c.min)).toISOString().slice(0, 16) <= wall) stop = 0; }
-      return globalThis.SiteOrderRule(own, stop && { [as]: stop }, as, now, wall);
+    // As soon as possible is judged now, as a table order is; a chosen time was checked as it was chosen (cart-time.js), and the
+    // server checks it again; a booking type has none.
+    const rule = (id, at) => {
+      if (at || (id === 'dine_in' && !globalThis.SitePagerRequest?.endpoint(data))) return { ok: true, state: { open: true } };   // the order only shows a code to a waiter
+      const as = id === 'pickup' && data.settings.booking ? 'pickup' : 'dine_in';
+      return globalThis.SiteOrderRule(plan && { ...plan, m: plan.m[id] ? { [as]: plan.m[id] } : {} }, stops?.[id] && { [as]: stops[id] }, as, now);
     };
     const open = [];
     let note = '';

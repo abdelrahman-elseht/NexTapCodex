@@ -33,6 +33,8 @@ export interface ClosedOrderInput {
   newPage: boolean;
   /** A new page's pickup time, café time "YYYY-MM-DDTHH:MM"; anything else reads as no time (a booking). */
   pickupAt?: string | undefined;
+  /** A new page's pickup with no time, wanted as soon as possible: judged now, as a delivery is. A booking page never says so. */
+  soon?: boolean;
   language: "en" | "ar";
   /** A booking page (salon, clinic): its pickup is called a booking. */
   booking?: boolean;
@@ -77,7 +79,9 @@ export function closedOrder(input: ClosedOrderInput): ClosedOrderAnswer | null {
     const stops = activeStops(input.stopsJson, now);
     const stop = stops[mode];
     if (remote && stop && now - stop.from < BEGUN_BEFORE_MS) delete stops[mode];
-    const result = siteOrderRule(plan, stops, mode, now, mode === "pickup" ? pickupTime(input.pickupAt) : undefined);
+    const at = mode === "pickup" ? pickupTime(input.pickupAt) : undefined;
+    const result = mode === "pickup" && input.soon && !at ? siteOrderRule({ ...plan, m: plan.m.pickup ? { dine_in: plan.m.pickup } : {} }, stops.pickup ? { dine_in: stops.pickup } : {}, "dine_in", now)
+      : siteOrderRule(plan, stops, mode, now, at);
     if (result.ok || !result.why) return null;
     if (remote && result.why !== "stopped" && now - (plan.at ?? 0) < BEGUN_BEFORE_MS) return null;
     const copy = COPY[language], { state } = result;

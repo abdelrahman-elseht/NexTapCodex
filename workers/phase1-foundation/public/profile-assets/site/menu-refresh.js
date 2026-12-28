@@ -30,13 +30,6 @@
     });
   };
 
-  // "Sold out" after the name of each cart line whose item is sold out, plain again once it is back (cart.js keeps the line
-  // out of the total and of the order sent). Run after each update and whenever cart.js rebuilds its list.
-  const mark = () => document.querySelectorAll('.cart-name').forEach((name) => {
-    const sold = ` · ${SiteCopy.t('Sold out')}`, base = name.textContent.replace(sold, '');
-    const text = PRODUCTS.find((p) => p.name === base)?.soldOut ? base + sold : base;
-    if (name.textContent !== text) name.textContent = text;
-  });
 
   const tell = () => globalThis.SiteOrderTimes?.();   // order-times.js, once it is in
 
@@ -76,7 +69,6 @@
         updatePrice();
       }
       window.Cart?.sync();
-      mark();
       const note = Object.assign(document.createElement('p'), { className: 'add-note', textContent: SiteCopy.t('Menu updated') });
       note.setAttribute('role', 'status');
       document.getElementById(itemSheet.open ? 'add-cart' : 'cart-bill')?.before(note);
@@ -88,8 +80,5 @@
   globalThis.SiteMenuCheck = (soon) => { if (!soon) last = 0; check(); };
   document.addEventListener('click', (event) => { if (event.target.closest?.('[data-md-trigger], .tab[data-index="2"]')) check(); });
   document.addEventListener('visibilitychange', () => { if (!document.hidden) check(); });
-  const list = document.getElementById('cart-items');
-  if (list) new MutationObserver(mark).observe(list, { childList: true });
-  mark();
   check();
 })();

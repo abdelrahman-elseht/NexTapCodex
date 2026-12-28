@@ -60,18 +60,20 @@ export async function marks(sql: OrderSql, pageId: string, sinceMs: number): Pro
 
 /** What a staff order card shows of an order it opens, the same facts its buttons and the late-minutes read already tell that
  * phone: `by`, who confirmed it (as Confirm's "already" answer names them); `stamped`, its stamp was given. */
+/** Who cancelled a booked order its guest took back after staff confirmed it (routes/pager.ts). */
+export const BY_GUEST = "guest";
 export type StaffView = { state: "waiting" | "confirmed" | "ignored" | "cancelled"; by?: string; cancelledBy?: "guest" | "staff";
   stamped?: true; ready?: true; received?: true };
 
 export async function staffView(sql: OrderSql, pageId: string, orderId: string): Promise<StaffView | null> {
-  const row = (await sql.all<{ state: string; off: number; staff: number | null; by: string | null; ready: number | null; got: number | null; stamped: string | null }>(
-    `SELECT state,guest_cancelled AS off,staff_cancelled_at AS staff,closed_by AS "by",ready_at AS ready,guest_got_at AS got,claim_stamped_at AS stamped
+  const row = (await sql.all<{ state: string; off: number; staff: number | null; staffBy: string | null; by: string | null; ready: number | null; got: number | null; stamped: string | null }>(
+    `SELECT state,guest_cancelled AS off,staff_cancelled_at AS staff,staff_cancelled_by AS "staffBy",closed_by AS "by",ready_at AS ready,guest_got_at AS got,claim_stamped_at AS stamped
     FROM order_book WHERE id=? AND page_id=? AND state<>'blocked'`, orderId, pageId))[0];
   if (!row) return null;
   if (row.state === "ignored") return { state: "ignored" };
   if (row.state !== "done") return { state: "waiting" };
   if (Number(row.off) === 1) return { state: "cancelled", cancelledBy: "guest" };
-  if (row.staff) return { state: "cancelled", cancelledBy: "staff" };
+  if (row.staff) return { state: "cancelled", cancelledBy: row.staffBy === BY_GUEST ? "guest" : "staff" };
   return { state: "confirmed", by: row.by ?? "", ...(row.stamped ? { stamped: true as const } : {}), ...(row.ready ? { ready: true as const } : {}),
     ...(row.got ? { received: true as const } : {}) };
 }
@@ -86,18 +88,18 @@ export async function savePush(sql: OrderSql, pageId: string, orderId: string, d
 /** The stamp a cancelled order still holds: its card's key and when it was given. */
 export type HeldStamp = { cardKey: string; at: string };
 /** `push`: the guest's subscription, only while the order was still being made. */
-export type StaffCancelResult = { ok: true; stamp: HeldStamp | null; push: string | null } | { ok: false; reason: "not_confirmed" | "order_cancelled" | "order_not_found" };
+export type StaffCancelResult = { ok: true; stamp: HeldStamp | null; push: string | null; table: string } | { ok: false; reason: "not_confirmed" | "order_cancelled" | "order_not_found" };
 
 /** Staff cancel a confirmed order that came since `sinceMs`. In the same write its claims not stamped yet go (its own and its group
  * guests'), so nothing can stamp it afterwards. A second cancel answers the stamp still held, so taking it back can be tried again. */
 export async function staffCancel(sql: OrderSql, pageId: string, orderId: string, by: string, sinceMs: number, now: number): Promise<StaffCancelResult> {
-  const row = (await sql.all<{ key: string | null; at: string | null; push: string | null; first: number; ready: number | null }>(`UPDATE order_book SET
+  const row = (await sql.all<{ key: string | null; at: string | null; push: string | null; first: number; ready: number | null; table: string }>(`UPDATE order_book SET
       staff_cancelled_by=COALESCE(staff_cancelled_by,?),staff_cancelled_at=COALESCE(staff_cancelled_at,?),group_members=NULL,stamp_note=NULL,friends_stamped=NULL,
       claim_key=CASE WHEN claim_stamped_at IS NULL THEN NULL ELSE claim_key END
     WHERE id=? AND page_id=? AND state='done' AND guest_cancelled=0 AND (created_at>=? OR due_at>=?)
-    RETURNING claim_key AS key,claim_stamped_at AS at,guest_push AS push,staff_cancelled_at=? AS first,ready_at AS ready`,
+    RETURNING claim_key AS key,claim_stamped_at AS at,guest_push AS push,staff_cancelled_at=? AS first,ready_at AS ready,table_key AS "table"`,
   by.slice(0, 40), now, orderId, pageId, sinceMs, sinceMs, now))[0];
-  if (row) return { ok: true, stamp: row.key && row.at ? { cardKey: row.key, at: row.at } : null, push: row.first && row.ready === null ? row.push : null };
+  if (row) return { ok: true, stamp: row.key && row.at ? { cardKey: row.key, at: row.at } : null, push: row.first && row.ready === null ? row.push : null, table: row.table };
   const found = (await sql.all<{ state: string; cancelled: number; created_at: number }>(
     "SELECT state,guest_cancelled AS cancelled,MAX(created_at,COALESCE(due_at,0)) AS created_at FROM order_book WHERE id=? AND page_id=?", orderId, pageId))[0];
   if (!found || found.state === "blocked" || Number(found.created_at) < sinceMs) return { ok: false, reason: "order_not_found" };
