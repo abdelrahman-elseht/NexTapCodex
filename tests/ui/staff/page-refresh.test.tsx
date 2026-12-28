@@ -21,6 +21,8 @@ describe("Refresh pages screen", () => {
     const html = draw(view({}));
     expect(html).toContain("Look at the first page");
     expect(html).toContain('href="https://host.test/b/test"');
+    // It opens a page, so a screen reader hears a link: Base UI's Button would call it a button.
+    expect(/<a [^>]*href="https:\/\/host\.test\/b\/test"[^>]*>/.exec(html)?.[0]).not.toContain('role="button"');
     expect(html).toContain("It looks right, refresh the other 11");
     expect(html).toContain("Go back to the old version");
     expect(html).not.toContain("Start with one page");
