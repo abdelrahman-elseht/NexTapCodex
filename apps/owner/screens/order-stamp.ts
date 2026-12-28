@@ -3,20 +3,22 @@
 // few words, and the outcome line. Excludes the stamping rules (the Worker's domain/loyalty-confirm.ts) and the requests
 // (workspace.tsx for the owner app, counter/cashier-app.tsx for the cashier screen).
 import { clockTime } from "@/apps/shared/clock";
+import { arCount, enCount } from "@/apps/shared/plural";
 import { shownZone } from "../order-history/safety";
 import { readOrderStamp, stampsTowardNext, type OrderStampAnswer } from "./guest-card-share";
 
 export type OrderStampCard = { firstName: string | null; stamps: number; stampsNeeded: number; rewardsReady: number };
 /** `eventId` names the stamp for Undo (missing from an older Worker). `link` is the guest's private card address, when one
- *  could be made; `freeLink` the guest's free-item page, once a free item is ready. */
-export type Stamped = { ok: true; card: OrderStampCard; eventId?: string | undefined; link?: string | null | undefined; freeLink?: string | null | undefined; reward?: string | undefined; place?: string | undefined };
-export type StampOutcome = Stamped | { ok: false; error: string; nextStampAt?: string | null | undefined };
+ *  could be made; `freeLink` the guest's free-item page, once a free item is ready. `groupStamped`: the other guests' cards of a
+ *  group order that were stamped with it (missing from an older Worker), also when the order's own was refused. */
+export type Stamped = { ok: true; card: OrderStampCard; eventId?: string | undefined; link?: string | null | undefined; freeLink?: string | null | undefined; reward?: string | undefined; place?: string | undefined; groupStamped?: number | undefined };
+export type StampOutcome = Stamped | { ok: false; error: string; nextStampAt?: string | null | undefined; groupStamped?: number | undefined };
 
 /** Another phone closed the order first: who confirmed it, the guest said a waiter took it by hand, or staff cancelled it. */
 export type MarkAlready = { by: string; guestCancelled: boolean; staffCancelled?: true };
 /** Confirm's answer: `already` when the order was closed before this tap, `stamp` when a stamp was asked. */
 export type ConfirmOutcome = { already?: MarkAlready | undefined; stamp?: StampOutcome | undefined };
-export type ConfirmReply = { already?: MarkAlready; stamp?: ({ ok: true } & OrderStampAnswer) | { ok: false; error: string; nextStampAt?: string | null } };
+export type ConfirmReply = { already?: MarkAlready; stamp?: ({ ok: true } & OrderStampAnswer) | { ok: false; error: string; nextStampAt?: string | null; groupStamped?: number } };
 
 export const readConfirm = (reply: ConfirmReply | undefined, ar: boolean, place?: string): ConfirmOutcome => ({
   ...(reply?.already ? { already: reply.already } : {}),
@@ -30,6 +32,18 @@ export const orderStampKey = (orderId: string) => `order-${orderId}`;
 /** "Stamped: 4 of 5", and a free item that is ready. */
 export const stampedText = (card: OrderStampCard, ar: boolean) => (ar ? `تم الختم: ${stampsTowardNext(card)} من ${card.stampsNeeded}` : `Stamped: ${stampsTowardNext(card)} of ${card.stampsNeeded}`)
   + (card.rewardsReady > 0 ? (ar ? " · الهدية جاهزة" : " · free item ready") : "");
+
+/** The group guests' cards stamped with the order, after its own: " · 2 group cards", or " · 1 of 2 group cards" when one had a
+ *  stamp a short while ago. Nothing when none was asked. */
+export const groupText = (done: number | null | undefined, asked: number, ar: boolean) => done === null || done === undefined || asked < 1 ? ""
+  : done < asked ? (ar ? ` · ${done} من ${asked} من بطاقات المجموعة` : ` · ${done} of ${asked} group cards`)
+  : ` · ${groupCards(done, ar)}`;
+const groupCards = (count: number, ar: boolean) => ar ? `${arCount(count, ["بطاقة واحدة", "بطاقتان", "بطاقات", "بطاقة"])} من المجموعة` : enCount(count, "group card");
+/** The order's own card got no stamp, but the group's did. */
+export const onlyGroupText = (count: number, ar: boolean) => ar ? `تم ختم ${groupCards(count, ar).replace("بطاقتان", "بطاقتين")}.` : `Stamped ${groupCards(count, ar)}.`;
+
+/** The friends of a group order whose cards are stamped with the order's, after "Also adds 1 stamp to 010…": " and 2 friends". */
+export const friendsText = (count: number, ar: boolean) => count < 1 ? "" : ar ? ` وإلى ${arCount(count, ["صاحب واحد", "صاحبين", "أصحاب", "صاحبًا"])}` : ` and ${enCount(count, "friend")}`;
 
 /** Why there is no stamp, in a few words. */
 export function stampProblem(error: string, ar: boolean, nextStampAt?: string | null): string {

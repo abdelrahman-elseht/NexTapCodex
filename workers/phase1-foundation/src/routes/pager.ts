@@ -19,6 +19,7 @@ import { operatingPageCondition } from "../domain/operating-pages";
 import { canonicalTableNumber, tableNumberWithin } from "../domain/pager-tables";
 import { addressKey, deviceKey, pageOfSlug, repeatKey } from "../domain/pager-order-guard";
 import { orderBook, type OrderClaim } from "../domain/order-book";
+import { FRIEND_CODE } from "../domain/order-book-friends";
 import { cardPhone, loyaltyCardSecret, loyaltyPhoneSecret, normalizePhone, phoneKey } from "../domain/loyalty-keys";
 import { guestCard, isCardToken, groupMembersJson, MAX_GROUP_MEMBERS, orderCardToken, type GroupMemberClaim } from "../domain/loyalty-guest";
 import { guestStatus, isWinCode } from "../domain/loyalty-win";
@@ -222,7 +223,7 @@ router.post("/api/pager/:slug", async (c) => {
   const orderId = order.idempotencyKey.toLowerCase();
   // A group order's guests who added a number, when the owner chose "members": their claims ride on the order's own row.
   const members = !remote && order.members?.length && page.loyaltyOn === 1 && page.groupStamps === "members"
-    ? await groupClaims(c.env, { businessId: page.businessId, owner: phone, members: order.members, items: order.items }) : [];
+    ? await groupClaims(c.env, { businessId: page.businessId, owner: phone, members: order.members, items: order.items, codes: c.req.header("x-nextap-friends")?.split(",") }) : [];
   // With a number and loyalty on, the order's claim (for the one-tap stamp) rides on the order's own row and the guest's
   // phone gets its private card token (domain/loyalty-guest.ts). Without the loyalty secret the order still goes, without stamps.
   const claim = phone && page.loyaltyOn === 1 ? await orderClaim(c.env, { businessId: page.businessId, phone, name: order.customerName ?? "" }) : null;
@@ -403,18 +404,22 @@ export async function orderClaim(env: Env, input: { businessId: string; phone: s
  * takes one of them when the order carries a number). Empty when the loyalty secrets are missing.
  */
 async function groupClaims(env: Env, input: { businessId: string; owner: string | null;
-  members: Array<{ phone: string; name?: string | undefined }>; items: Array<{ quantity: number }> }): Promise<GroupMemberClaim[]> {
+  members: Array<{ phone: string; name?: string | undefined }>; items: Array<{ quantity: number }>; codes?: string[] | undefined }): Promise<GroupMemberClaim[]> {
   let secret: string;
   try { secret = loyaltyPhoneSecret(env); } catch { return []; }
   const room = input.items.reduce((sum, item) => sum + item.quantity, 0) - (input.owner ? 1 : 0);
   const seen = new Set(input.owner ? [input.owner] : []);
   const members: GroupMemberClaim[] = [];
-  for (const member of input.members) {
+  // The ids of the codes the guests showed, one for each member in the same order. They come in a header, as the body refuses
+  // what it does not know, so a page newer than this server still orders.
+  const codes = input.codes?.length === input.members.length ? input.codes.map((code) => code.trim()) : [];
+  for (const [index, member] of input.members.entries()) {
     const phone = cardPhone(member.phone);
     if (!phone || seen.has(phone) || members.length >= Math.min(room, MAX_GROUP_MEMBERS)) continue;
     seen.add(phone);
     const firstName = (member.name ?? "").split(/\s+/)[0]?.slice(0, 40) || null;
-    members.push({ key: await phoneKey(secret, input.businessId, phone), last3: phone.slice(-3), firstName });
+    const code = codes[index];
+    members.push({ key: await phoneKey(secret, input.businessId, phone), last3: phone.slice(-3), firstName, ...(code && FRIEND_CODE.test(code) ? { code } : {}) });
   }
   return members;
 }

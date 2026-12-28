@@ -44,7 +44,7 @@ export function orderRequests({ base, ar, pageTitle, loyalty, onSignedOut }: Pla
     if (answer.ok) return readOrderStamp(answer.data, ar, pageTitle);
     if (gone(answer.status, answer.error)) onSignedOut();
     const card = answer.body.card as CardView | undefined;
-    return { ok: false, error: answer.error, nextStampAt: card?.nextStampAt ?? null };
+    return { ok: false, error: answer.error, nextStampAt: card?.nextStampAt ?? null, ...(typeof answer.body.groupStamped === "number" ? { groupStamped: answer.body.groupStamped } : {}) };
   };
   const onStep: OrderStampStep = async (orderId, step, body) => {
     const answer = await counterCall<{ groupStamped?: number }>(at(orderId, step), body);

@@ -474,22 +474,22 @@ describe("loyalty for guest orders and the guest's own card", () => {
     expect((await order({ tableNumber: "9", customerName: "Sara", phone, items: [{ name: "Latte", quantity: 9 }], members })).status).toBe(202);
     const id = await orderIdOf();
     const stamped = await call(`${counter}/orders/${id}/stamp`, { body: { idempotencyKey: "group-0101", group: 8 }, cookie });
-    // cap 6, one used before: guests 1 to 5 get a stamp, then the cap stops guests 6 and 7 and the order owner's own stamp
-    expect(stamped.status).toBe(409);
-    expect((await json(stamped)).error).toBe("cashier_daily_cap");
+    // cap 6, one used before: the order owner's own stamp comes first, then guests 1 to 4; the cap stops guests 5 to 7
+    expect(stamped.status).toBe(201);
+    expect((await json(stamped)).groupStamped).toBe(4);
     const stampsOf = async (p: string) => (await DB.prepare("SELECT stamps FROM loyalty_cards WHERE phone_last3=? ORDER BY created_at DESC LIMIT 1")
       .bind(p.slice(-3)).first<{ stamps: number }>())?.stamps ?? 0;
-    expect(await Promise.all(members.map((member) => stampsOf(member.phone)))).toEqual([1, 1, 1, 1, 1, 1, 0, 0]);
+    expect(await Promise.all(members.map((member) => stampsOf(member.phone)))).toEqual([1, 1, 1, 1, 1, 0, 0, 0]);
+    expect(await stampsOf(phone)).toBe(1);
     expect(await DB.prepare("SELECT COUNT(*) AS n FROM loyalty_events WHERE kind='stamp'").first("n")).toBe(6);
-    // every claim read was closed with the stamps, so a second tap (cap raised) stamps only the order owner
+    // every claim read was closed with the stamps, so a second tap (cap raised) stamps nobody
     expect((await DB.prepare("SELECT json_array_length(group_members) AS n FROM order_book WHERE id=?").bind(id).first("n") ?? 0)).toBe(0);
     await DB.prepare("UPDATE loyalty_programs SET cashier_daily_cap=200").run();
     const again = await call(`${counter}/orders/${id}/stamp`, { body: { idempotencyKey: "group-0102", group: 8 }, cookie });
-    expect(again.status).toBe(201);
-    expect((await json(again)).groupStamped).toBe(0);
-    expect(await DB.prepare("SELECT COUNT(*) AS n FROM loyalty_events WHERE kind='stamp'").first("n")).toBe(7);
+    expect([again.status, (await json(again)).error]).toEqual([409, "already_stamped"]);
+    expect(await DB.prepare("SELECT COUNT(*) AS n FROM loyalty_events WHERE kind='stamp'").first("n")).toBe(6);
     // The day's totals count each stamp once, group or not (domain/loyalty-history.ts).
-    expect((await DB.prepare("SELECT cashier_name, stamps FROM loyalty_daily").all()).results).toEqual([{ cashier_name: "Mona", stamps: 7 }]);
+    expect((await DB.prepare("SELECT cashier_name, stamps FROM loyalty_daily").all()).results).toEqual([{ cashier_name: "Mona", stamps: 6 }]);
     expect(await DB.prepare("SELECT length(round_marks) AS n FROM loyalty_cards WHERE phone_last3=?").bind(members[1]!.phone.slice(-3)).first("n")).toBe(5);
   });
 

@@ -10,6 +10,7 @@ import { markKeptClosed } from "../../../order-history/store";
 import { useOrderCard } from "../../order-card-state";
 import { GroupStamps, LoyaltyNumberForm, OrderWarnings } from "../../order-card-parts";
 import { orderMoney } from "../../order-lines";
+import { friendsText } from "../../order-stamp";
 import { customerWords } from "../../order-words";
 import { answerOrder, answers } from "./answers";
 import { Details, DetailsToggle, headingId, Items, OrderHead, textButton } from "./open-parts";
@@ -39,7 +40,7 @@ export function NewOrder({ entry, again, place, now, lateMinutes, onAnswered }: 
   const card = useOrderCard({ ar, order, opened: order, resetKey: entry.key, checkKey: `${entry.key} ${entry.linked ? again : ""}`, onStamp: requests?.onStamp, onStep: requests?.onStep,
     made: requests?.made, lateUrl: base, restore: draft ? { guestPhone: draft.phone, group: draft.group } : undefined });
   useEffect(() => {
-    if (order && (card.guestPhone || card.group || sessionState().records.has(entry.key))) record(entry.key, order, { phone: card.guestPhone, group: card.group });
+    if (order && (card.guestPhone || card.group !== (order.groupStamps ?? 0) || sessionState().records.has(entry.key))) record(entry.key, order, { phone: card.guestPhone, group: card.group });
   }, [card.guestPhone, card.group]);
   useEffect(() => { if (card.now && card.now.state !== "waiting") followCheck(entry, card.now); }, [card.now]);
 
@@ -78,7 +79,7 @@ export function NewOrder({ entry, again, place, now, lateMinutes, onAnswered }: 
       )}
       {answerable && (
         <div className="grid gap-1.5">
-          {stampTo && <p className="text-sm text-muted-foreground">{ar ? "يضيف أيضًا ختمًا إلى " : "Also adds 1 stamp to "}<span dir="ltr">{masked(stampTo)}</span></p>}
+          {stampTo && <p className="text-sm text-muted-foreground">{ar ? "يضيف أيضًا ختمًا إلى " : "Also adds 1 stamp to "}<span dir="ltr">{masked(stampTo)}</span>{friendsText(card.group, ar)}</p>}
           <Button type="button" size="touch-lg" className="h-auto min-h-14 w-full py-3 text-lg whitespace-normal" data-testid="confirm-order" onClick={() => press("done")}>
             {card.main === "show-stamp" ? (ar ? "عرض الختم" : "Show the stamp") : <span>{ar ? "تأكيد الطلب" : "Confirm order"}{total && <> · <bdi>{total}</bdi></>}</span>}
           </Button>

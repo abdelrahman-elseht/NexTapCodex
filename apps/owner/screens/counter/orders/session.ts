@@ -7,14 +7,15 @@ import type { ReadyAnswer } from "../../order-made";
 import type { PagerOrder } from "../../pager-order";
 import type { Marks } from "./tabs";
 
-export type OrderRecord = { key: string; order: PagerOrder; marks: Marks; group: number; phone: string;
+export type OrderRecord = { key: string; order: PagerOrder; marks: Marks; /** The group guests stamped with it: everyone with a number, until staff lower it. */ group: number; phone: string;
   /** Confirm's answer, until the order is opened in Making and keeps its own `fields`. */ reply?: ConfirmReply | undefined;
   fields?: StampFields | undefined; ready?: ReadyAnswer | undefined };
 
 export type Notice = { order: PagerOrder; key: string } & (
   /** `notIgnored`: this phone pressed Ignore on an order another had confirmed. */
   | { kind: "already"; by: string; notIgnored?: true } | { kind: "guest_cancelled" | "staff_cancelled" | "ignored_elsewhere" }
-  | { kind: "no_stamp"; error: string; nextStampAt?: string | null | undefined } | { kind: "stamped"; card: OrderStampCard }
+  | { kind: "no_stamp"; error: string; nextStampAt?: string | null | undefined; groupStamped?: number | undefined }
+  | { kind: "stamped"; card: OrderStampCard; groupStamped?: number | undefined; group: number }
   | { kind: "ready"; answer: Exclude<ReadyAnswer, { error: string }> } | { kind: "cancelled"; stampsRemoved: number; stampsKept: number });
 export type ShownNotice = Notice & { n: number };
 
@@ -37,7 +38,7 @@ export const setStaff = (staff: Staff) => update({ staff });
 
 /** Adds to an order's record; `marks` are added to the ones it has. */
 export function record(key: string, order: PagerOrder, change: Partial<Omit<OrderRecord, "key" | "order">> = {}): void {
-  const before = state.records.get(key) ?? { key, order, marks: {}, group: 0, phone: "" };
+  const before = state.records.get(key) ?? { key, order, marks: {}, group: order.groupStamps ?? 0, phone: "" };
   update({ records: new Map(state.records).set(key, { ...before, ...change, marks: { ...before.marks, ...change.marks } }) });
 }
 

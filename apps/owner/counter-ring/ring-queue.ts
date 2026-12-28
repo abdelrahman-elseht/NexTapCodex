@@ -21,17 +21,19 @@ export function ringQueue<P>(orders: CounterOrder[], holding: Holding<P>, record
   });
 }
 
-/** "confirm" answers from the red screen; "open" is for an order a person must look at first; "stop" for a test ring or an
+/** "confirm" answers from the red screen, and stamps with it: the guest who ordered and the friends in a group order (owner,
+ * Dec 27); "open" is for an order a person must look at first, or a group whose guest who ordered still has to give a number; "stop" for a test ring or an
  * order without its number, which has nothing to answer. */
 export type RingKind = "confirm" | "open" | "stop";
 
-export function ringKind(order: CounterOrder, lines: PagerOrder | null, { signedIn, gone, typed }: {
+export function ringKind(order: CounterOrder, lines: PagerOrder | null, { signedIn, gone, typed, loyalty }: {
   /** Confirming needs a signed-in cashier. */ signedIn: boolean;
+  /** That cashier can give stamps. */ loyalty: boolean;
   /** The Worker said this order can no longer be answered. */ gone: boolean;
-  /** A loyalty number or group count was typed for it in New, which only New sends. */ typed: boolean;
+  /** A loyalty number was typed for it in New, which only New sends. */ typed: boolean;
 }): RingKind {
   if (!lines?.id || order.test) return "stop";
-  return signedIn && !lines.cancelled && !lines.repeat && !lines.flagged && !lines.groupStamps && !gone && !typed ? "confirm" : "open";
+  return signedIn && !lines.cancelled && !lines.repeat && !lines.flagged && !(lines.groupStamps && !(loyalty && lines.stamp)) && !gone && !typed ? "confirm" : "open";
 }
 
 /** How many items a waiting order's line says, and whether the notification cut some off. */

@@ -1,8 +1,11 @@
 // Owns the owner app's delivery and pickup order card data and the guest-card share helpers (WhatsApp number, count
 // message, private card address); excludes the Worker routes (tests/integration/phase1-loyalty-orders.test.ts).
+import { stampFields } from "@/apps/owner/screens/order-card-state";
+import { friendsText, groupText, onlyGroupText, readConfirm } from "@/apps/owner/screens/order-stamp";
 import { orderSteps } from "@/apps/owner/screens/order-steps";
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
+import { runInNewContext } from "node:vm";
 import { readPagerOrder } from "../../apps/owner/screens/pager-order";
 import { callLink, cardAddress, countMessage, latinDigits, readOrderStamp, stampsTowardNext, whatsappLink, whatsappNumber } from "../../apps/owner/screens/guest-card-share";
 import { ShareCard } from "../../apps/owner/screens/counter/share-card";
@@ -29,6 +32,39 @@ describe("delivery and pickup order card", () => {
     expect(readPagerOrder(encode({ table: "4", items: [], id, stampByPhone: true }))!.stampByPhone).toBe(true);
     expect(readPagerOrder(encode({ table: "4", items: [], stampByPhone: true }))!.stampByPhone).toBeUndefined();
     expect(readPagerOrder(encode({ table: "", items: [], id, mode: "delivery", phone: "01012345678", stampByPhone: true }))!.stampByPhone).toBeUndefined();
+  });
+});
+
+describe("a group order's stamps, as the Worker answered", () => {
+  const card = { firstName: "Mona", stamps: 3, stampsNeeded: 5, rewardsReady: 0 };
+  const answer = (groupStamped?: number) => readConfirm({ stamp: { ok: true, card, rewardEn: "", rewardAr: "", ...(groupStamped === undefined ? {} : { groupStamped }) } }, false).stamp!;
+  it("counts the cards that were stamped, not the ones asked for: a friend with a stamp a short while ago is skipped", () => {
+    expect(stampFields(answer(2), 2).groupDone).toBe(2);
+    expect(stampFields(answer(1), 2).groupDone).toBe(1);
+    expect(stampFields(answer(0), 2).groupDone).toBe(0);
+    expect(stampFields(answer(), 2).groupDone).toBe(2); // an older Worker says no number
+    expect(stampFields(answer(0), 0).groupDone).toBeNull();
+    expect(groupText(2, 2, false)).toBe(" · 2 group cards");
+    expect(groupText(1, 2, false)).toBe(" · 1 of 2 group cards");
+    expect(groupText(2, 2, true)).toBe(" · بطاقتان من المجموعة");
+    expect(groupText(null, 0, false)).toBe("");
+  });
+  it("still says the friends were stamped when the guest who ordered was refused", () => {
+    const refused = readConfirm({ stamp: { ok: false, error: "too_soon", groupStamped: 2 } }, false).stamp!;
+    expect(stampFields(refused, 2)).toMatchObject({ groupDone: 2, stampError: { code: "too_soon" } });
+    expect(onlyGroupText(2, false)).toBe("Stamped 2 group cards.");
+    expect(onlyGroupText(2, true)).toBe("تم ختم بطاقتين من المجموعة.");
+  });
+  it("reaches the cashier's phone for a group of any size the server takes: past nine friends the count was lost, so nobody but the sender was stamped", () => {
+    const context: Record<string, unknown> = { self: { addEventListener: () => undefined, location: { origin: "https://x.test" } }, caches: {}, Date, JSON, Number, Math, Array, String };
+    runInNewContext(readFileSync(new URL("../../apps/owner/public/pager-sw.js", import.meta.url), "utf8"), context);
+    const read = (g: unknown) => (context.readOrder as (payload: unknown) => { order: { groupStamps?: number } })({ table: "4", items: [], o: id, ph: "01012345678", s: 1, g }).order.groupStamps;
+    expect([1, 9, 10, 30, 31, 0, "4"].map(read)).toEqual([1, 9, 10, 30, undefined, undefined, undefined]);
+    expect(readPagerOrder(encode({ table: "4", items: [], id, phone: "01012345678", stamp: true, groupStamps: 30 }))!.groupStamps).toBe(30);
+  });
+  it("names the friends after the number the stamp goes to", () => {
+    expect([0, 1, 2].map((count) => friendsText(count, false))).toEqual(["", " and 1 friend", " and 2 friends"]);
+    expect([1, 2, 3, 11].map((count) => friendsText(count, true))).toEqual([" وإلى صاحب واحد", " وإلى صاحبين", " وإلى 3 أصحاب", " وإلى 11 صاحبًا"]);
   });
 });
 

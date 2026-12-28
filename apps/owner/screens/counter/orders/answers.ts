@@ -32,8 +32,8 @@ function sent({ id, action, payload }: Held<AnswerPayload>, reply: ConfirmReply)
   if (tags.length) dismissOrders(tags);
   if (cancelled) notify({ key, order, kind: state === "cancelled" ? "staff_cancelled" : "guest_cancelled" });
   else if (already) notify({ key, order, kind: "already", by: already.by, ...(action === "ignore" ? { notIgnored: true as const } : {}) });
-  else if (stamp && !stamp.ok) notify({ key, order, kind: "no_stamp", error: stamp.error, nextStampAt: stamp.nextStampAt });
-  else if (stamp?.ok) notify({ key, order, kind: "stamped", card: stamp.card });
+  else if (stamp && !stamp.ok) notify({ key, order, kind: "no_stamp", error: stamp.error, nextStampAt: stamp.nextStampAt, groupStamped: stamp.groupStamped });
+  else if (stamp?.ok) notify({ key, order, kind: "stamped", card: stamp.card, groupStamped: stamp.groupStamped, group: payload.group });
 }
 
 export const answers = createHolder<AnswerPayload, ConfirmReply>({

@@ -54,6 +54,13 @@ describe("the cashier's Orders page", () => {
     const typed = page(orders([kept(order(2, { stampByPhone: true, groupStamps: 2 }))]));
     expect(typed).toContain('id="stamp-guest-phone"');
     expect(typed).toContain("Group order: 2 other customers added a number.");
+    // the count is everyone; with no number for the customer who ordered, the order cannot stamp anyone yet
+    expect(typed).toContain("2 more cards");
+    expect(typed).toContain("type that number too");
+    const group = page(orders([kept(order(3, { stamp: true, phone: "01012345678", groupStamps: 2 }))]));
+    for (const part of ["Confirm stamps their cards too. Lower the number if someone isn&#x27;t at the table.", "2 more cards", "</span> and 2 friends"]) expect(group).toContain(part);
+    const arabic = page(orders([kept(order(3, { stamp: true, phone: "01012345678", groupStamps: 2 }))]), undefined, true);
+    for (const part of ["التأكيد يختم بطاقاتهم أيضًا.", "بطاقتان إضافيتان", "وإلى صاحبين"]) expect(arabic).toContain(part);
     // tier 3: no stamp anywhere on the order
     const off = page(orders([kept(order(2, { stampByPhone: true, groupStamps: 2 }))]), undefined, false, false);
     expect(off).not.toContain("stamp-guest-phone");

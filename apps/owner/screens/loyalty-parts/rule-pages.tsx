@@ -185,7 +185,7 @@ function Group({ locale, program, state, save }: Page) {
         <label key={value} className={choice}>
           <input type="radio" name="loyalty-group" className="mt-0.5 size-5 shrink-0 accent-primary" checked={(program.groupStamps ?? "owner") === value} onChange={() => save({ groupStamps: value })} />
           <span><span className="font-medium">{value === "owner" ? tr("One stamp, for who sends it", "ختم واحد لمن يرسل الطلب") : tr("A stamp for each friend", "ختم لكل صاحب")}</span>
-            {value === "members" && <span className="block text-muted-foreground">{tr("Each friend who adds their number gets a stamp.", "كل صاحب يضيف رقمه يحصل على ختم.")}</span>}</span>
+            {value === "members" && <span className="block text-muted-foreground">{tr("Each friend who adds their number gets a stamp when you confirm the order.", "كل صاحب يضيف رقمه يحصل على ختم عند تأكيد الطلب.")}</span>}</span>
         </label>
       ))}
     </fieldset>

@@ -134,7 +134,7 @@ function readOrder(payload) {
     ...(mode === "delivery" && typeof payload.bu === "string" && payload.bu ? { building: clipWords(payload.bu, 100) } : {}),
     ...(mode === "delivery" && typeof payload.di === "string" && payload.di ? { instructions: payload.di } : {}), ...(payload.s === 1 ? { stamp: true } : {}), ...(lc ? { card: { stamps: lc[0], needed: lc[1], ready: lc[2], taken: lc[3] } } : {}), ...(!mode && payload.l === 1 ? { stampByPhone: true } : {}),
     // `g`: a group order; its stamp also stamps this many other guests' cards (their names never come to staff)
-    ...(!mode && Number.isInteger(payload.g) && payload.g > 0 && payload.g < 10 ? { groupStamps: payload.g } : {}),
+    ...(!mode && Number.isInteger(payload.g) && payload.g > 0 && payload.g <= 30 ? { groupStamps: payload.g } : {}),
     // `ri`: the minutes of the guest's countdown after a confirm
     ...(Number.isInteger(payload.ri) && payload.ri > 0 && payload.ri <= 240 ? { readyInMinutes: payload.ri } : {}) };
   return { order, orderId, mode, flagged, repeat, note, offers, prices, table, name };

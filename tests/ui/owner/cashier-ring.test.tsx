@@ -13,7 +13,7 @@ function memoryStorage(entries: [string, string][] = []) {
   return { getItem: (key: string) => saved.get(key) ?? null, setItem: (key: string, value: string) => { saved.set(key, value); }, removeItem: (key: string) => { saved.delete(key); } };
 }
 
-async function load(signedIn = true) {
+async function load(signedIn = true, loyalty = true) {
   vi.resetModules();
   vi.doMock("@/apps/owner/counter-ring/ringer", () => ({ Ringer: class { unlock = vi.fn(async () => true); start = vi.fn(async () => "ringing"); stop = vi.fn(); off = vi.fn(); prepare = vi.fn(); shown = vi.fn(); ringing = false; } }));
   vi.doMock("@/apps/owner/counter-ring/wake-lock", () => ({ ScreenAwake: class { keep = vi.fn(async () => undefined); release = vi.fn(); state = "off"; } }));
@@ -22,9 +22,9 @@ async function load(signedIn = true) {
   vi.stubGlobal("document", new EventTarget());
   vi.stubGlobal("window", { dispatchEvent: () => true, location: { origin } });
   const store = await import("@/apps/owner/counter-ring/store");
-  const { setStaff } = await import("@/apps/owner/screens/counter/orders/session");
+  const { record, sessionState, setStaff } = await import("@/apps/owner/screens/counter/orders/session");
   const { default: Ring } = await import("@/apps/owner/counter-ring/cashier-ring");
-  if (signedIn) setStaff({ loyalty: true });
+  if (signedIn) setStaff({ loyalty });
   await store.turnCounterRingOn();
   let at = 0;
   const ring = async (more: Record<string, unknown> = {}) => {
@@ -34,7 +34,7 @@ async function load(signedIn = true) {
     await store.receiveOrder(store.readOrderMessage({ type: "nextap-pager-order", tag: `pager-${n}-${value.id}`, title: "", body: "", url }, origin, Date.now() + n)!, () => undefined);
   };
   const render = (locale: "en" | "ar" = "en") => renderToStaticMarkup(<MemoryRouter initialEntries={["/owner/"]}><Ring locale={locale} /></MemoryRouter>);
-  return { ring, render };
+  return { ring, render, record, sessionState };
 }
 const count = (html: string, part: string) => html.split(part).length - 1;
 const text = (html: string) => html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
@@ -122,6 +122,38 @@ describe("the cashier's red screen", () => {
     html = nobody.render();
     expect(html).toContain('data-testid="ring-open"');
     expect(html).not.toContain('data-testid="ring-confirm"');
+  });
+
+  it("confirms a group order here, and says how many friends it stamps, with a way to stamp fewer", async () => {
+    const group = { stamp: true, phone: "01012345678", groupStamps: 2 };
+    const { ring, render, record, sessionState } = await load();
+    await ring(group);
+    let html = render();
+    expect(html).toContain('data-testid="ring-confirm"');
+    expect(html).not.toContain('data-testid="ring-open"');
+    expect(text(html)).toMatch(/Also adds 1 stamp to 010•••678 and 2 friends Change/);
+    expect(text(render("ar"))).toMatch(/يضيف أيضًا ختمًا إلى 010•••678 وإلى صاحبين تغيير/);
+    // lowered in New: the red screen says and sends that number
+    const order = { ...group, id: id(1), table: "1", name: "Guest 1", items: [], note: "", receivedAt: 1, truncated: 0 };
+    record(id(1), order, {});
+    expect(sessionState().records.get(id(1))!.group).toBe(2);
+    record(id(1), order, { group: 1 });
+    expect(text(render())).toContain("010•••678 and 1 friend Change");
+    record(id(1), order, { group: 0 });
+    expect(text(render())).toMatch(/010•••678 Change/);
+    // an order with no friends reads as before
+    const alone = await load();
+    await alone.ring({ stamp: true, phone: "01012345678" });
+    html = alone.render();
+    expect(text(html)).toContain("Also adds 1 stamp to 010•••678");
+    expect(html).not.toContain('data-testid="ring-friends"');
+    // no number for the guest who ordered, or no stamps on this plan: a person opens it
+    const open = await load();
+    await open.ring({ stampByPhone: true, groupStamps: 2 });
+    expect(open.render()).toContain('data-testid="ring-open"');
+    const tier3 = await load(true, false);
+    await tier3.ring(group);
+    expect(tier3.render()).toContain('data-testid="ring-open"');
   });
 
   it("says Confirm delivery or pickup, and is in Arabic", async () => {

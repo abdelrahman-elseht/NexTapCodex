@@ -48,6 +48,8 @@ const MIGRATIONS: readonly (readonly string[])[] = [
   // 7: what was ordered and by whom, for the café's history (domain/order-records.ts). On the order's own row, so it costs no
   // extra row written; the nightly run copies it to D1's day packs, and it goes with the row.
   ["ALTER TABLE order_book ADD COLUMN record TEXT"],
+  // 8: the ids of the codes whose friends got their stamp with this order (domain/order-book-friends.ts), for a phone that comes back.
+  ["ALTER TABLE order_book ADD COLUMN friends_stamped TEXT"],
 ];
 export const ORDER_BOOK_SCHEMA_VERSION = MIGRATIONS.length;
 
