@@ -186,6 +186,17 @@ describe("an order for a later time", () => {
     expect(pushes).not.toHaveBeenCalled();
   });
 
+  it("brings a staff app every order still to confirm as it opens, days ahead too, and only counts the confirmed ones after a day", async () => {
+    await publish(); await grants();
+    const id = (await later("2027-01-15T20:00")).body.orderId as string;
+    const opened = () => book.namespace.get("branch").booked("branch", noon + 60_000, true);
+    expect(await opened()).toMatchObject({ orders: [{ id, state: "waiting" }] });
+    expect(await opened()).not.toHaveProperty("more");
+    at(noon + 60_000);
+    expect((await staff(id, { action: "done" })).status).toBe(204);
+    expect(await opened()).toMatchObject({ orders: [], more: 1 });
+  });
+
   it("runs the nightly work at its own time, not with a reminder, and keeps the order until two days after it was due", async () => {
     await publish(); await grants();
     const plain = await order(), sent = await later("2027-01-15T20:00", { mode: "pickup" });

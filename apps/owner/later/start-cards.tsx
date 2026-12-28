@@ -31,7 +31,8 @@ function StartCard({ row, now, ar, onStarted }: { row: BookedRow; now: number; a
       <h2 className={cn("flex items-center gap-2 text-xl font-bold", late && "text-destructive")}><AlarmClock aria-hidden="true" className="size-6" />{t.title}</h2>
       <p className="text-base font-semibold break-words"><bdi>{orderHeading(row, locale)}</bdi></p>
       <p className="text-base font-semibold">{dueLine(row.due, now, locale)}</p>
-      <p className="text-sm break-words">{row.items.map((item) => `${item.q}× ${item.n}`).join(ar ? "، " : ", ")}</p>
+      {/* each item apart (U+2068, U+2069), so an English name keeps its count beside it in an Arabic line */}
+      <p className="text-sm break-words">{row.items.map((item) => `\u2068${item.q}× ${item.n}\u2069`).join(ar ? "، " : ", ")}</p>
       {late ? <p className="text-sm font-semibold text-destructive">{lateLine(row.start, now, locale)}</p>
         : <p className="text-sm">{row.mode === "delivery" ? t.onTime : t.readyOnTime}</p>}
       {error && <p role="alert" className="text-sm font-semibold text-destructive">{error === "order_not_booked" ? t.gone : t.notSaved}</p>}

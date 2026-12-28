@@ -27,16 +27,17 @@ export type BookedOrder = SavedOrder & { due: number; start: number; started?: n
 const LISTED = "due_at IS NOT NULL AND due_at>? AND page_id=? AND due_at>created_at AND state IN ('waiting','done') AND guest_cancelled=0 AND staff_cancelled_at IS NULL AND guest_got_at IS NULL AND (started_at IS NULL OR started_at>?) AND (ready_at IS NULL OR ready_at>?)";
 type LaterRow = { due: number; start: number; started: number | null; ready: number | null };
 const LATER_COLUMNS = "due_at AS due,start_at AS start,started_at AS started,ready_at AS ready";
-/** A staff app is sent the orders to start within this as it opens; those after it only when someone opens the Later tab. */
+/** A staff app is sent the orders to start within this as it opens, and every one nobody confirmed yet, which stands under New; the others
+ * only when someone opens the Later tab. */
 export const SOON_MS = 86_400_000;
 
-/** `now`: the server's clock, for a phone whose own is wrong. `more`: how many booked orders start after those listed. */
+/** `now`: the server's clock, for a phone whose own is wrong. `more`: how many confirmed orders start after those listed. */
 export type BookedList = { now: number; orders: BookedOrder[]; more?: number };
-/** The page's booked orders until the guest has them, soonest start first: all of them, or with `soon` those to start within a day. */
+/** The page's booked orders until the guest has them, soonest start first: all of them, or with `soon` those to start within a day or to confirm. */
 export async function booked(sql: OrderSql, pageId: string, now: number, soon = false): Promise<BookedList> {
   const since = now - LISTED_MS, until = soon ? now + SOON_MS : Number.MAX_SAFE_INTEGER;
-  const rows = await sql.all<HistoryRow & LaterRow>(`SELECT ${HISTORY_COLUMNS},${LATER_COLUMNS} FROM order_book WHERE ${LISTED} AND start_at<=? ORDER BY start_at`, since, pageId, since, since, until);
-  const more = soon ? Number((await sql.all<{ n: number }>(`SELECT COUNT(*) AS n FROM order_book WHERE ${LISTED} AND start_at>?`, since, pageId, since, since, until))[0]?.n ?? 0) : 0;
+  const rows = await sql.all<HistoryRow & LaterRow>(`SELECT ${HISTORY_COLUMNS},${LATER_COLUMNS} FROM order_book WHERE ${LISTED} AND (start_at<=? OR state='waiting') ORDER BY start_at`, since, pageId, since, since, until);
+  const more = soon ? Number((await sql.all<{ n: number }>(`SELECT COUNT(*) AS n FROM order_book WHERE ${LISTED} AND start_at>? AND state='done'`, since, pageId, since, since, until))[0]?.n ?? 0) : 0;
   return { now, ...(more ? { more } : {}), orders: rows.map((row) => ({ ...savedOrder(row), due: Number(row.due), start: Number(row.start), ...(row.started === null ? {} : { started: Number(row.started) }),
     ...(row.ready === null ? {} : { readyAt: Number(row.ready) }), ...(row.started === null && row.ready === null && Number(row.start) <= now ? { remind: true as const } : {}) })) };
 }
