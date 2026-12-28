@@ -135,19 +135,19 @@ async function stampGroupClaims(db: D1Database, orders: OrderBookApi, secret: st
 async function stampTakenGroup(db: D1Database, orders: OrderBookApi, secret: string, actor: StampActor, orderId: string, idempotencyKey: string, now: Date, taken: unknown[]): Promise<number> {
   const claims = storedMembers(JSON.stringify(taken));
   if (!claims.length) return 0;
+  const stampKeyOf = (seq: number) => `${idempotencyKey.slice(0, 60)}:g${seq}`;
   let stamped: string[];
   try {
-    stamped = await stampGroupCards(db, actor, claims.map(([seq, key, last3, firstName]) => ({ key, last3, firstName,
-      idempotencyKey: `${idempotencyKey.slice(0, 60)}:g${seq}` })), now);
+    stamped = await stampGroupCards(db, actor, claims.map(([seq, key, last3, firstName]) => ({ key, last3, firstName, idempotencyKey: stampKeyOf(seq) })), now);
   } catch (error) {
     await orders.putBackGroup(orderId, taken);
     throw error;
   }
   // The stamps are written: their guests' phones hear it. That never undoes a stamp, so a failure is only logged.
-  const told = claims.flatMap(([, key, , , code]) => code && stamped.includes(key) && FRIEND_CODE.test(code) ? [{ key, code }] : []);
+  const told = claims.flatMap(([seq, key, , , code]) => code && stamped.includes(key) && FRIEND_CODE.test(code) ? [{ key, code, stamp: stampKeyOf(seq) }] : []);
   if (told.length) {
     try {
-      const news = await friendNews(db, secret, actor.businessId, told.map(({ key }) => key));
+      const news = await friendNews(db, secret, actor.businessId, told.map(({ stamp }) => stamp));
       await orders.friendsStamped(orderId, told.flatMap(({ key, code }) => news.has(key) ? [{ code, news: news.get(key)! }] : []));
     } catch (error) { console.error("friends_not_told", error instanceof Error ? error.name : "unknown"); }
   }

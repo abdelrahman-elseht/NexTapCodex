@@ -4,8 +4,8 @@
    (owner, Dec 27). The owner chose a stamp for each friend and this friend gave a number: once their code was on screen, this phone
    keeps the code's id (up to the last 3, an hour) with the group's own key, so cart.js brings it back after a reload, and holds one
    connection (GET /api/pager/<slug>/friend) while the page is on screen. With the ids goes what only this phone has, which its friend id
-   is the hash of (group-cart.js): a phone that scanned the code hears nothing. The answer is the card after the stamp and the view-only
-   token a phone gets for the number of its own order (domain/loyalty-friend-news.ts): it shows the count and never gives a free item.
+   is the hash of (group-cart.js): a phone that scanned the code hears nothing. The answer is what a phone gets for its own order
+   (domain/loyalty-friend-news.ts): the card after the stamp, a full card's one-time code, and a view-only token.
    stamps.js keeps both and plays the film; without that file the window with the code says the stamp is in, and the next visit asks again.
    With no connection to be had it tries twice, then again when the guest comes back. Exposes globalThis.SiteGroupAfter { fly, wait }. */
 (() => {

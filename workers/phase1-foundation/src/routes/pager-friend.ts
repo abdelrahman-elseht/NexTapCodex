@@ -1,8 +1,8 @@
 // Owns the live connection of a friend in a group order: a phone that showed its code to the phone that orders
 // (public/profile-assets/site/group-after.js) waits here for its own stamp. It names the ids of codes it showed and proves that it made
-// them (domain/order-book-friends.ts madeBy), so a phone that only scanned a code gets nothing here. What it hears is its card's count
-// and a view-only token (domain/loyalty-friend-news.ts), as the guest who ordered gets for the number they typed. Excludes the orders'
-// own connections (pager-ready.ts) and the stamps (domain/loyalty-guest.ts).
+// them (domain/order-book-friends.ts madeBy), so a phone that only scanned a code gets nothing here. What it hears is its card's count,
+// the free item's one-time code when the stamp filled the card, and a view-only token (domain/loyalty-friend-news.ts), as the guest who
+// ordered gets for the number they typed. Excludes the orders' own connections (pager-ready.ts) and the stamps (domain/loyalty-guest.ts).
 import { Hono } from "hono";
 import type { AppVariables, Env } from "../env";
 import { FRIEND_CODE, FRIEND_PROOF, madeBy, MAX_FRIEND_CODES } from "../domain/order-book-friends";
