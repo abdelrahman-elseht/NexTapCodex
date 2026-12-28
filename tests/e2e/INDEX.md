@@ -11,6 +11,8 @@ Guest page template specs (S6; read the header of each file before running): `si
 
 `journey-j11-friends-stamps.spec.ts`: a group order's friends stamped by one Confirm, on the red screen or in the opened order, and shown their own stamp card and film on their own phones, in English and Arabic; a friend with two stamps before; one whose card it fills, whose free item code the cashier's own scan reads and gives once, and which stops with Undo; the count lowered first; a friend with no number; eleven friends; a café that stamps only who sends the order; a guest alone sends and loads nothing new.
 
+`journey-j12-cart-states.spec.ts`: a guest's order in the new cart through the real Worker: a delivery confirmed in the cashier app up to the thanks, a pickup booked for a time whose "Time to start" comes from the page's own alarm, the owner's choice of WhatsApp, and a loyalty gift won on one order and used on the next.
+
 GitHub run (j10 branches, owner's choice 2026-12-17): `.github/workflows/e2e-j10.yml` runs every spec file, one at a time, on a push to a `j10-*` branch whose commit message holds `[e2e]` or `[e2e:<pattern>]` (`[vitest:<pattern>]` runs the Vitest files that need a browser); `ci-summary.mjs` turns the per-file JSON reports into the "E2E results" check run.
 
 Navigation: Parent [tests index](../INDEX.md); synthetic browser data is in [Phase 2 fixtures](../fixtures/phase2/INDEX.md).

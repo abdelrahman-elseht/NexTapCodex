@@ -10,6 +10,8 @@ Important files: `gift-pricing.test.ts` (what a loyalty gift takes off, and the 
 
 `site-sound-wake.test.ts` covers the guest page's one sound output (`order-ready.js`, `paper-sound.js`, `stamp-sound.js` on a stand-in `AudioContext`): woken by the first tap after the load and after each return, never under a playing sound.
 
+`site-cart-time.test.ts` covers the guest's time window (`site/cart-time.js`): the hours in words, days, slots, nights and the nearest open times. `order-later.test.ts` covers the server's side of the same time and when staff must start; `owner-later.test.ts` the staff app's list, its reminders and words. `site-order-card.test.ts` covers the words and buttons of each state of a sent and a confirmed order (`site/order-card.js`), and `site-gift-line.test.ts` the loyalty gift's line on the bill (`site/gift-line.js`).
+
 `owner-number-text.test.ts` covers the one number rule of the owner app's boxes (`apps/owner/number-text.ts`), typed key by key and pasted.
 
 `owner-arabic-customer-word.test.ts` fails when owner-app text uses الزباين or الضيوف instead of العملاء (Help search words excepted).

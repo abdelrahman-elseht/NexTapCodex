@@ -2,6 +2,8 @@
 
 ## What the cart's own step adds (hooks in the guest files)
 
+Done 2026-12-28 on `claude/cart-redesign`: the line is `site/gift-line.js`, loaded by `cart.js` with `gift.js` only on a phone with a ready gift.
+
 The server, the owner app and `site/gift.js` are ready for these; none of the files below is changed yet.
 
 | File | What it needs |
