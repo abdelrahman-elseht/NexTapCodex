@@ -123,7 +123,9 @@ export async function stampOrder(db: D1Database, orders: OrderBookApi, secret: s
   // tap stops there. The same write that marks the order done drops them.
   await orders.finishStamp(orderId, actor.cashierName, now.getTime(), result.cardId ? await stampNote(secret, actor.businessId,
     { card: result.card, cardId: result.cardId, eventId: result.eventId, readyBefore: result.readyBefore ?? 0, giftCard: taken.giftCard, program: result.program }) : null);
-  return { card: result.card, eventId: result.eventId, last3: claim.last3, shareToken: await createCardLink(db, secret, actor.businessId, claim.key),
+  // a repeated tap has the stamp but not the card's id, so only that one reads it
+  const shareToken = result.cardId ? await shareCode(secret, actor.businessId, claim.key, result.cardId, result.card) : await createCardLink(db, secret, actor.businessId, claim.key);
+  return { card: result.card, eventId: result.eventId, last3: claim.last3, shareToken,
     rewardEn: result.program.rewardEn, rewardAr: result.program.rewardAr, groupStamped };
 }
 
