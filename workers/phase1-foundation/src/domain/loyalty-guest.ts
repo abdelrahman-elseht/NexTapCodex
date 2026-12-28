@@ -101,14 +101,20 @@ export async function stampOrder(db: D1Database, orders: OrderBookApi, secret: s
   try {
     // the owner's minimum on the whole group order, before any card is stamped (loyalty-minimum.ts)
     requireMinimum(await getProgram(db, actor.businessId), taken.totalMinor, meetsMinimum);
-    // the group guests' cards asked with it (`group`) first, taken off the order's row as they
-    // are stamped, so a second tap never stamps one twice
-    groupStamped = await stampGroupClaims(db, orders, secret, actor, orderId, idempotencyKey, now, group);
-    result = await stampCard(db, actor, { key: claim.key, last3: claim.last3, idempotencyKey, minimumChecked: true, ...(claim.firstName ? { firstName: claim.firstName } : {}) }, now);
+    // the group guests' cards asked with it (`group`), taken off the order's row as they are stamped, so a second tap
+    // never stamps one twice
+    const friends = () => stampGroupClaims(db, orders, secret, actor, orderId, idempotencyKey, now, group);
+    // The order's own card first, so at a cashier's daily cap the guest who ordered is never passed over for their friends.
+    result = await stampCard(db, actor, { key: claim.key, last3: claim.last3, idempotencyKey, minimumChecked: true, ...(claim.firstName ? { firstName: claim.firstName } : {}) }, now)
+      .catch(async (error: unknown) => {
+        // A guest who had a stamp a short while ago does not hold the friends back: their cards are stamped, staff read both.
+        if (!(error instanceof DomainError) || error.code !== "too_soon") throw error;
+        const stamped = await friends();
+        throw stamped ? new DomainError(error.code, error.status, error.message, { ...error.details, groupStamped: stamped }) : error;
+      });
+    groupStamped = await friends();
   } catch (error) {
     await orders.handBack(orderId, at);
-    // the group's cards are stamped although the order's own is not (its guest had a stamp a short while ago): staff read that too
-    if (groupStamped && error instanceof DomainError) throw new DomainError(error.code, error.status, error.message, { ...error.details, groupStamped });
     throw error;
   }
   // The group guests staff left out can never be stamped now: the order's own claim is stamped, and every later
@@ -120,7 +126,7 @@ export async function stampOrder(db: D1Database, orders: OrderBookApi, secret: s
 }
 
 /**
- * The group guests' cards for an order (groupMembersJson, on the order's row), stamped before the order owner's with the
+ * The group guests' cards for an order (groupMembersJson, on the order's row), stamped after the order owner's with the
  * same rules (loyalty-group-stamps.ts stampGroupCards: a card still inside the gap between stamps, or a cashier at
  * today's cap, is skipped without stopping the others). Only the first `group` claims (the number staff left in the
  * table, at most MAX_GROUP_MEMBERS) leave the row, and go back to it when their stamps could not be written. The caller

@@ -379,6 +379,22 @@ describe("Confirm gives the stamp", () => {
       expect((await call(`${counter}/orders/${id}/stamp`, { body: { idempotencyKey: "again-0001", phone, group: 1 }, cookie })).status).toBe(201);
       expect(await events()).toBe(2);
     });
+
+    it("at the cashier's daily limit stamps the sender first, then as many friends as still fit", async () => {
+      const { cookie } = await signedIn({ groupStamps: "members", cashierDailyCap: 2 });
+      const id = await groupOrder();
+      expect((await json(await confirm(id, cookie, { group: 2 }))).stamp).toMatchObject({ ok: true, groupStamped: 1, card: { last3: "678", stamps: 1 } });
+      expect(await events()).toBe(2);
+      expect(await stateOf(id)).toBe("done");
+    });
+
+    it("stamps the friends although the sender had a stamp a short while ago, and says both", async () => {
+      const { cookie } = await signedIn({ groupStamps: "members", cooldownMinutes: 60 });
+      await confirm(await order({ phone }), cookie);
+      const { stamp } = await json(await confirm(await groupOrder(), cookie, { group: 2 }));
+      expect(stamp).toMatchObject({ ok: false, error: "too_soon", groupStamped: 2 });
+      expect(await events()).toBe(3);
+    });
   });
 
   describe("the free item's code of a friend whose card a group order filled (owner, Dec 28)", () => {
@@ -417,7 +433,7 @@ describe("Confirm gives the stamp", () => {
         expect([answer.status, (await json(answer)).error]).toEqual([409, "already_redeemed"]);
       }
       expect((await at.redeem(next, 1, "friend-04")).status).toBe(200);
-      expect(await count("SELECT rewards_redeemed AS n FROM loyalty_cards WHERE phone_last3='001'")).toBe(2);
+      expect(await count("SELECT rewards_redeemed AS n FROM loyalty_cards WHERE phone_last3='001' AND first_name='Ali'")).toBe(2);
     });
 
     it("stops with Undo, with a cancelled order, and when the friend told their number instead", async () => {
