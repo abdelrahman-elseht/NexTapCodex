@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { convertV4MiniflareOptions, Miniflare } from "miniflare";
 import app from "../../workers/phase1-foundation/src/index";
 import type { Env } from "../../workers/phase1-foundation/src/env";
-import { clearOrderStops, ORDER_STOP_TYPES, writeOrderStops, type OrderStopType } from "../../workers/phase1-foundation/src/domain/order-stops";
+import { ORDER_STOP_TYPES, writeOrderStops, type OrderStopType } from "../../workers/phase1-foundation/src/domain/order-stops";
 import { compileOrderPlan } from "../../workers/phase1-foundation/src/domain/order-times";
 import { pagerPublicKeyCacheBust } from "../../workers/phase1-foundation/src/domain/pager-push";
 import { northsideDemoProfile } from "../../workers/phase1-foundation/src/profile-ui/demo-fixtures";

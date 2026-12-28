@@ -21,6 +21,8 @@ let calls: LaterCalls | null = null;
 let asking: Promise<void> | null = null;
 let again = false;
 const listeners = new Set<() => void>();
+/** The row once it no longer waits for a confirm. */
+const started = (row: BookedRow): BookedRow => { const next = { ...row }; delete next.waiting; return next; };
 const set = (next: Booked) => { state = next; listeners.forEach((listener) => listener()); };
 export const bookedNow = () => state;
 const subscribe = (listener: () => void) => { listeners.add(listener); return () => { listeners.delete(listener); }; };
@@ -66,8 +68,7 @@ export function stepBooked(step: BookedStep): void {
   const here = (time: number) => time + Date.now() - step.now;
   set({ ...state, readAt: Date.now(), rows: step.gone ? state.rows.filter((row) => row !== known) : state.rows.map((row) => {
     if (row !== known) return row;
-    const { waiting: _, ...rest } = row;
-    return { ...rest, ...(step.state === "waiting" ? { waiting: true as const } : { state: row.state ?? "done" as const }), ...(step.doneAt ? { doneAt: here(step.doneAt) } : {}),
+    return { ...started(row), ...(step.state === "waiting" ? { waiting: true as const } : { state: row.state ?? "done" as const }), ...(step.doneAt ? { doneAt: here(step.doneAt) } : {}),
       ...(step.started ? { startedAt: here(step.started) } : {}), ...(step.readyAt ? { readyAt: here(step.readyAt) } : {}) };
   }) });
   tidy();
@@ -90,7 +91,7 @@ export async function startBooked(orderId: string): Promise<string | null> {
   const from = calls, before = state.rows.find((row) => row.id === orderId);
   if (!from) return "offline";
   const mark = (change: (row: BookedRow) => BookedRow) => set({ ...state, rows: state.rows.map((row) => (row.id === orderId ? change(row) : row)) });
-  mark(({ waiting: _, ...row }) => ({ ...row, state: row.state ?? "done", doneAt: row.doneAt ?? Date.now(), startedAt: Date.now() }));
+  mark((row) => ({ ...started(row), state: row.state ?? "done", doneAt: row.doneAt ?? Date.now(), startedAt: Date.now() }));
   const error = await from.start(orderId).catch(() => "offline");
   if (error && before) mark(() => before);
   // no longer to be started, whatever this phone thought

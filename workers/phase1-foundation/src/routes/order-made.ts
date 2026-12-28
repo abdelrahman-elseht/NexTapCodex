@@ -74,11 +74,11 @@ export async function startAnswer(context: StaffContext, actor: StampActor, orde
 
 /** 200 { cancelled, stampsRemoved, stampsKept, giftReturned? }; the guest's phone is told after the answer when the order was still being made. */
 export async function cancelAnswer(context: StaffContext, business: { businessId: string; pageId: string }, orderId: string, by: string): Promise<Response> {
-  const { push: guest, table: _, ...stamps } = await cancelConfirmedOrder(context.env.DB, orderBook(context.env, business.pageId), business.businessId, orderId, by, new Date(),
+  const { push: guest, stampsRemoved, stampsKept, giftReturned } = await cancelConfirmedOrder(context.env.DB, orderBook(context.env, business.pageId), business.businessId, orderId, by, new Date(),
     () => loyaltyCardSecret(context.env));
   if (guest) {
     const work = push(context.env, guest, "cancelled", orderId), background = pagerBackground(() => context.executionCtx);
     if (background) background(work); else await work;
   }
-  return context.json({ cancelled: true, ...stamps });
+  return context.json({ cancelled: true, stampsRemoved, stampsKept, ...(giftReturned ? { giftReturned } : {}) });
 }

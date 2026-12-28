@@ -83,7 +83,8 @@ export class OrderBookObject extends DurableObject<ObjectEnv> {
       const page = query.get("page"), role = query.get("role");
       if (request.headers.get("Upgrade") !== "websocket" || !page || (role !== "cashier" && role !== "owner")) return new Response(null, { status: 400 });
       const book = await this.of(page), now = Date.now();
-      const booked = (this.booking ??= await anyBooked(this.sql, page, now)) ? await book.booked(now, true) : null;
+      this.booking ??= await anyBooked(this.sql, page, now);
+      const booked = this.booking ? await book.booked(now, true) : null;
       const signIn = OrderBookObject.app && signInOf(request.headers);
       return this.unrung.connect(role satisfies StaffRole, query.get("cashierPhone") === "1", signIn ? { pageId: page, signIn } : null, booked);
     }

@@ -5,7 +5,7 @@
 import { expect, test } from "@playwright/test";
 import { counterApi, createLiveCafe, createStaff, lockCounterPhone, setLoyalty } from "./journey-cashier";
 import { evidenceDir, isPhoneProject, MOBILE, ownerApi, record, republish, saveVideo, shot, uid, WORKER } from "./journey-helpers";
-import { addItem, cartBadge, interceptWhatsApp, openGuest, sendTableOrder, stampText, tab, topLayout, waitReady } from "./journey-guest";
+import { addItem, cartBadge, openGuest, sendTableOrder, stampText, tab, topLayout, waitReady } from "./journey-guest";
 import { waitForPushes } from "./journey-push";
 
 const SPEC = "journey-j5-guest";
