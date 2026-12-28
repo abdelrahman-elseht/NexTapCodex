@@ -126,7 +126,7 @@
         <div class="cart-item-info">
           <div class="cart-line"><p class="cart-name">${esc(it.name)}</p><p class="cart-price">${flowMoney(lineOf(it))}</p></div>
           <div class="cart-line">
-            <p class="cart-desc"><span class="is-one-line">${it.out ? `<b>${SiteCopy.t('Sold out')}</b>` : it.was ? `<b>${esc(T.was.replace('{a}', it.was.toFixed(2)).replace('{b}', it.price.toFixed(2)))}</b>` : esc(it.options?.length ? it.options.map(o => (/^(yes|no|نعم|لا)$/i.test(o.value) ? `${o.name}: ${o.value}` : o.value)).join(SiteCopy.t(', ')) : it.desc)}</span>
+            <p class="cart-desc"><span class="is-one-line">${it.out ? `<b>${SiteCopy.t('Sold out')}</b>` : it.was ? `<b>${esc(T.was.replace('{a}', it.was.toFixed(2)).replace('{b}', it.price.toFixed(2)))}</b>` : esc(it.options?.length ? it.options.map(o => (/^(yes|no|نعم|لا)$/i.test(o.value) ? o.name + ': ' + o.value : o.value)).join(SiteCopy.t(', ')) : it.desc)}</span>
               ${it.out ? '' : `<button class="cart-act" type="button" data-edit aria-haspopup="dialog">${SiteCopy.t('Edit')}</button>`}</p>
             ${it.out ? `<button class="cart-act" type="button" data-remove>${SiteCopy.t('Remove')}</button>` : `<div class="cart-qty">
               <button class="cart-qty-btn" type="button" data-step="-1"></button>

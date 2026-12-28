@@ -87,7 +87,7 @@
     // up to 6 places in one row, 7 to 10 in rows of 5, more in rows of 7; on a narrow phone they only get smaller
     const row = `display:grid;grid-template-columns:repeat(${of < 7 ? of : of < 11 ? 5 : 7},minmax(0,${of < 7 ? 46 : 44}px));gap:var(--space-2)`;
     // a ready reward with nothing toward the next one shows no row of empty places
-    return '<section class="cart-card"><div class="cart-line"><p class="cart-card-title">' + esc(ready ? w.ready + (reward && ': ' + reward) : w.left(left, reward)) + '</p>' + (stamps || !ready ? `<p class="cart-desc" dir="auto">${esc(`${stamps} ${ar ? 'من' : 'of'} ${of}`)}</p>` : '') + '</div>'
+    return '<section class="cart-card"><div class="cart-line"><p class="cart-card-title">' + esc(ready ? w.ready + (reward && ': ' + reward) : w.left(left, reward)) + '</p>' + (stamps || !ready ? `<p class="cart-desc" dir="auto">${esc(stamps + (ar ? ' من ' : ' of ') + of)}</p>` : '') + '</div>'
       + (ready ? '<p class="cart-desc">' + w.claim + '</p>' : '')
       + (ready && kept.code ? '<button class="cart-group cart-code" type="button">' + w.code + '</button>' : '')
       + (stamps || !ready ? `<div aria-hidden="true" style="${esc(row)}">` + places(stamps, of) + '</div>' : '') + '</section>';

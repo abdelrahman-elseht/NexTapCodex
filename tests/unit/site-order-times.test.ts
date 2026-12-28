@@ -21,12 +21,12 @@ const cairo = (time: string, date = "2026-12-16") => Date.parse(`${date}T${time}
 function element(text = "") {
   const attributes: Record<string, string> = {};
   return { textContent: text, hidden: false, disabled: false, style: { opacity: "" as string | number }, attributes,
-    getAttribute: (name: string) => attributes[name] ?? null, setAttribute: (name: string, value: string) => { attributes[name] = value; },
+    getAttribute: (name: string) => attributes[name] ?? null, setAttribute: (name: string, value: unknown) => { attributes[name] = String(value); },
     removeAttribute: (name: string) => { delete attributes[name]; } };
 }
 
 interface Options {
-  now?: number; lang?: "en" | "ar"; times?: unknown; booking?: boolean; modes?: Mode[]; chosen?: Mode; endpoint?: boolean;
+  now?: number; lang?: "en" | "ar"; times?: unknown; booking?: boolean; days?: number; modes?: Mode[]; chosen?: Mode; endpoint?: boolean;
   /** The /v read: the stops line and the answer's headers; null before any read. */
   version?: { stops?: string; date?: string; age?: string } | null;
 }
@@ -39,8 +39,7 @@ function openCart(options: Options = {}) {
   }
   const modes = options.modes ?? ["dine_in", "delivery", "pickup"];
   let chosen: Mode = options.chosen ?? "delivery";
-  const confirm = element(), hint = element(), status = element(), pickup = { value: "" };
-  hint.hidden = true;
+  const confirm = element(), status = element();
   status.hidden = true;
   const segments = modes.map((mode, index) => Object.assign(element(), { mode, dataset: { mode: String(index) } }));
   let line: (ReturnType<typeof element> & { isConnected?: boolean; className?: string }) | null = null;
@@ -53,26 +52,29 @@ function openCart(options: Options = {}) {
   const cartButtonText = () => (chosen === "dine_in" ? "Confirm" : "Confirm on whatsapp");
   const receive = {
     querySelector: (selector: string) => (selector === '[aria-pressed="true"]' ? segments.find((seg) => seg.mode === chosen) ?? null
-      : { after: (node: typeof line) => { node!.isConnected = true; } }),
+      : null),
     querySelectorAll: () => segments,
   };
+  const stub = { contains: (node: typeof line) => node!.isConnected === true, prepend: (node: typeof line) => { node!.isConnected = true; } };
+  let windows = 0;   // taps on Change beside the time, which opens the time window (cart-time.js)
   const summary = {
-    querySelector: (selector: string) => (selector === ".cart-confirm" ? confirm : selector === ".cart-status" ? status : hint),
+    querySelector: (selector: string) => (selector === ".cart-confirm" ? confirm : selector === ".cart-status" ? status : selector === ".bill-stub" ? stub : null),
     addEventListener: (_type: string, fn: (event: unknown) => void) => listen("click", fn),
   };
   const details = {
+    at: "", querySelector: () => ({ click: () => { windows += 1; } }),
     addEventListener: (_type: string, fn: (event: unknown) => void) => listen("input", fn),
-    dispatchEvent: () => { checked += 1; confirm.setAttribute("aria-disabled", "false"); listeners.input?.forEach((fn) => fn({})); return true; },
+    dispatchEvent: () => { checked += 1; confirm.textContent = cartButtonText(); confirm.setAttribute("aria-disabled", "false"); listeners.input?.forEach((fn) => fn({})); return true; },
   };
   const document = {
     documentElement: { lang: options.lang ?? "en" }, addEventListener: listen, querySelector: () => null,
     getElementById: (id: string) => (id === "cart-summary" ? summary : id === "cart-receive" ? receive : id === "cart-details" ? details
-      : id === "cart-pickup" && chosen === "pickup" ? pickup : null),
+      : null),
     createElement: () => { line = element(); return line; },
   };
   const versionOf = (read: NonNullable<Options["version"]>) => [read.stops, { get: (name: string) => (name === "date" ? read.date ?? null : read.age ?? null) }, clock.now];
   const data = {
-    waiter: 1, settings: { times: "times" in options ? options.times : NINE_TO_ELEVEN, booking: options.booking ? 1 : undefined,
+    waiter: 1, settings: { times: "times" in options ? options.times : NINE_TO_ELEVEN, booking: options.booking ? 1 : undefined, remote: options.days === undefined ? undefined : { days: options.days },
       orderModes: modes.map((id) => ({ id })) },
   };
   const context = createContext({
@@ -91,12 +93,14 @@ function openCart(options: Options = {}) {
   runInContext(source("order-times.js"), context);
   const redraw = () => observers.forEach((fn) => fn());
   return {
-    clock, confirm, hint, segments, data, context, asked, listeners,
+    clock, confirm, windows: () => windows, segments, data, context, asked, listeners,
     /** The line under Confirm: what the guest reads there, and cart.js's and phone.js's way of writing it. */
     under: () => (status.hidden ? "" : status.textContent),
     say: (text: string) => { status.textContent = text; status.hidden = !text; redraw(); },
     checked: () => checked,
     note: () => (line && !line.hidden ? line.textContent : ""),
+    /** Its first sentence: why the chosen type cannot be sent. */
+    reason: () => (line && !line.hidden ? line.textContent.split(". ")[0] : ""),
     /** The 15 seconds' check. */
     tick: (at?: number) => { if (at !== undefined) clock.now = at; timers.forEach((fn) => fn()); redraw(); },
     /** menu-refresh.js read /v. */
@@ -106,7 +110,8 @@ function openCart(options: Options = {}) {
     choose: (mode: Mode) => { chosen = mode; confirm.textContent = cartButtonText(); confirm.setAttribute("aria-disabled", "false"); redraw(); },
     /** cart.js builds the summary again (a new item): an empty button, then its text. */
     rebuild: () => { confirm.textContent = ""; redraw(); confirm.textContent = cartButtonText(); redraw(); },
-    pickAt: (value: string) => { pickup.value = value; listeners.input?.forEach((fn) => fn({})); redraw(); },
+    /** The time window sets a time (cart.js setTime). */
+    pickAt: (value: string) => { details.at = value; confirm.textContent = cartButtonText(); (context as { SiteOrderTimes?: () => void }).SiteOrderTimes?.(); redraw(); },
     /** A tap on the send button: true when it reaches the cart's own handler. */
     send: () => { let reached = true; listeners.click?.forEach((fn) => fn({ target: { closest: () => confirm }, stopPropagation: () => { reached = false; } })); return reached; },
   };
@@ -114,16 +119,28 @@ function openCart(options: Options = {}) {
 const stop = (type: Mode, from: number, until: number | null) => JSON.stringify({ [type]: { from, until } });
 
 describe("order-times.js in the cart: hours", () => {
-  it("says on the send button and under the order types why and when it opens, and lets no tap through", () => {
+  it("says in the bill's stub why and when it opens, offers a time to book on the button, and sends nothing", () => {
     const cart = openCart({ now: cairo("08:00") });
-    expect(cart.confirm.textContent).toBe("Delivery opens at 9:00 AM");
-    expect(cart.confirm.attributes["aria-disabled"]).toBe("true");
+    expect(cart.confirm.textContent).toBe("Book a time");
+    expect(cart.reason()).toBe("Delivery opens at 9:00 AM");
+    expect(cart.confirm.attributes["aria-disabled"]).toBe("false");
     expect(cart.note()).toBe("Delivery opens at 9:00 AM. Your cart is kept.");
     expect(cart.send()).toBe(false);
-    // the closed types are marked, not hidden; a pickup is judged by its own time, so it is not
-    expect(cart.segments.map((seg) => seg.style.opacity)).toEqual([".45", ".45", ""]);
+    expect(cart.windows()).toBe(1);   // the tap opens the time window instead
+    // the closed types are marked, not hidden
+    expect(cart.segments.map((seg) => seg.style.opacity)).toEqual([".45", ".45", ".45"]);
     expect(cart.segments[0]!.attributes["aria-label"]).toBe("Table orders open at 9:00 AM");
-    expect(cart.segments[2]!.attributes["aria-label"]).toBeUndefined();
+    expect(cart.segments[2]!.attributes["aria-label"]).toBe("Pickup opens at 9:00 AM");
+  });
+
+  it("only says closed where nothing can be booked: a table order, an owner who turned later orders off, no opening in sight", () => {
+    for (const options of [{ chosen: "dine_in" }, { days: 0 }, { times: planOf({ w: [], x: [] }) }] as Options[]) {
+      const cart = openCart({ now: cairo("08:00"), ...options });
+      expect([cart.confirm.textContent, cart.confirm.attributes["aria-disabled"], cart.send(), cart.windows()]).toEqual(["Closed now", "true", false, 0]);
+    }
+    const paused = openCart({ now: cairo("12:00"), lang: "ar", version: { stops: stop("delivery", cairo("11:00"), null) } });
+    expect(paused.confirm.textContent).toBe("الطلب متوقف");
+    expect(openCart({ now: cairo("08:00"), lang: "ar" }).confirm.textContent).toBe("احجز لموعد");
   });
 
   it("opens by itself when the time comes, giving the button back to the cart, which checks its fields again", () => {
@@ -139,7 +156,7 @@ describe("order-times.js in the cart: hours", () => {
 
   it("writes the approved Arabic, a table order's too, and tomorrow's opening", () => {
     const cart = openCart({ lang: "ar", now: cairo("23:30"), chosen: "dine_in" });
-    expect(cart.confirm.textContent).toBe("الطلب داخل المكان يفتح غدًا الساعة 9:00 ص");
+    expect(cart.reason()).toBe("الطلب داخل المكان يفتح غدًا الساعة 9:00 ص");
     expect(cart.note()).toBe("الطلب داخل المكان يفتح غدًا الساعة 9:00 ص. طلبك محفوظ في السلة.");
   });
 
@@ -150,14 +167,14 @@ describe("order-times.js in the cart: hours", () => {
     expect(cart.note()).toBe("We just closed. Send your order in the next 5 minutes.");
     expect(cart.send()).toBe(true);
     cart.tick(cairo("02:05"));
-    expect(cart.confirm.textContent).toBe("Delivery opens at 6:00 PM");
+    expect(cart.reason()).toBe("Delivery opens at 6:00 PM");
     expect(cart.send()).toBe(false);
   });
 
   it("follows the cafe's clock across the night Egypt's clocks go forward", () => {
     // 24 April 2026: UTC+3 from midnight, so 9:00 in Cairo is 06:00 UTC, an hour earlier than the day before
     const cart = openCart({ now: Date.parse("2026-04-24T05:59:00Z") });
-    expect(cart.confirm.textContent).toBe("Delivery opens at 9:00 AM");
+    expect(cart.reason()).toBe("Delivery opens at 9:00 AM");
     cart.tick(Date.parse("2026-04-24T06:00:00Z"));
     expect(cart.confirm.textContent).toBe("Confirm on whatsapp");
   });
@@ -181,7 +198,7 @@ describe("order-times.js in the cart: hours", () => {
     expect(cart.confirm.textContent).toBe("Confirm on whatsapp");
     expect(cart.send()).toBe(true);
     cart.read({});
-    expect(cart.confirm.textContent).toBe("Delivery opens at 9:00 AM");
+    expect(cart.reason()).toBe("Delivery opens at 9:00 AM");
   });
 
   it("names the other types that are open, and frees the button when the guest takes one", () => {
@@ -193,13 +210,13 @@ describe("order-times.js in the cart: hours", () => {
     expect(cart.note()).toBe("");
     expect(cart.send()).toBe(true);
     cart.choose("delivery");
-    expect(cart.confirm.textContent).toBe("Delivery opens at 1:00 PM");
+    expect(cart.reason()).toBe("Delivery opens at 1:00 PM");
   });
 
   it("says only that it is closed when no opening is within a week", () => {
     const cart = openCart({ times: planOf({ w: [], x: [] }), lang: "ar" });
-    expect(cart.confirm.textContent).toBe("التوصيل مغلق الآن");
-    expect(openCart({ times: planOf({ w: [], x: [] }), chosen: "dine_in" }).confirm.textContent).toBe("Table orders are closed now");
+    expect(cart.reason()).toBe("التوصيل مغلق الآن");
+    expect(openCart({ times: planOf({ w: [], x: [] }), chosen: "dine_in" }).reason()).toBe("Table orders are closed now");
   });
 });
 
@@ -208,14 +225,14 @@ describe("order-times.js in the cart: Stop orders", () => {
     const cart = openCart({ now: cairo("19:00") });
     expect(cart.send()).toBe(true);
     cart.read({ stops: stop("delivery", cairo("18:59"), cairo("19:30")) });
-    expect(cart.confirm.textContent).toBe("Delivery is paused until 7:30 PM");
+    expect(cart.reason()).toBe("Delivery is paused until 7:30 PM");
     expect(cart.note()).toBe("Delivery is paused until 7:30 PM. Open now: Table orders, Pickup");
     expect(cart.send()).toBe(false);
     expect(cart.asked).toEqual([1]);   // a tap asks, within the minute rule, whether it was lifted
     cart.tick(cairo("19:30"));
     expect(cart.confirm.textContent).toBe("Confirm on whatsapp");
     cart.read({ stops: stop("delivery", cairo("19:30"), null) });
-    expect(cart.confirm.textContent).toBe("Delivery is paused for now");
+    expect(cart.reason()).toBe("Delivery is paused for now");
     cart.read({});
     expect(cart.confirm.textContent).toBe("Confirm on whatsapp");
     expect(cart.send()).toBe(true);
@@ -223,19 +240,19 @@ describe("order-times.js in the cart: Stop orders", () => {
 
   it("writes the approved Arabic, and shows the next opening when the stop ends while closed", () => {
     const paused = openCart({ lang: "ar", now: cairo("19:00"), version: { stops: stop("delivery", cairo("18:00"), cairo("19:30")) } });
-    expect(paused.confirm.textContent).toBe("التوصيل متوقف مؤقتًا حتى 7:30 م");
+    expect(paused.reason()).toBe("التوصيل متوقف مؤقتًا حتى 7:30 م");
     expect(paused.note()).toBe("التوصيل متوقف مؤقتًا حتى 7:30 م. متاح الآن: الطلب داخل المكان، الاستلام");
     const open = openCart({ lang: "ar", now: cairo("19:00"), version: { stops: stop("delivery", cairo("18:00"), null) } });
-    expect(open.confirm.textContent).toBe("التوصيل متوقف مؤقتًا");
+    expect(open.reason()).toBe("التوصيل متوقف مؤقتًا");
     const night = openCart({ now: cairo("22:45"), version: { stops: stop("delivery", cairo("22:00"), cairo("23:15")) } });
-    expect(night.confirm.textContent).toBe("Delivery opens tomorrow at 9:00 AM");
+    expect(night.reason()).toBe("Delivery opens tomorrow at 9:00 AM");
   });
 
   it("works on a page whose owner has not turned hours on (m: {}), and stops a booking with no time", () => {
     const cart = openCart({ times: { on: 1, tz: "Africa/Cairo", m: {} }, booking: true, chosen: "pickup", now: cairo("03:00") });
     expect(cart.send()).toBe(true);
     cart.read({ stops: stop("pickup", cairo("02:00"), null) });
-    expect(cart.confirm.textContent).toBe("Booking is paused for now");
+    expect(cart.reason()).toBe("Booking is paused for now");
     expect(cart.segments[2]!.style.opacity).toBe(".45");
   });
 });
@@ -248,20 +265,20 @@ describe("order-times.js in the cart: the button gets the cart's own text back",
 
   it.each(TYPES)("after the reason changed once while closed (%s)", (mode, own, opens, is) => {
     const cart = openCart({ chosen: mode, now: cairo("08:00") });
-    expect(cart.confirm.textContent).toBe(`${opens} at 9:00 AM`);
+    expect(cart.reason()).toBe(`${opens} at 9:00 AM`);
     cart.read({ stops: stop(mode, cairo("07:59"), cairo("09:30")) });
-    expect(cart.confirm.textContent).toBe(`${is} paused until 9:30 AM`);
+    expect(cart.reason()).toBe(`${is} paused until 9:30 AM`);
     cart.tick(cairo("09:30"));
     expect(cart.confirm.textContent).toBe(own);
   });
 
   it.each(TYPES)("after it changed twice, over midnight and into a stop (%s)", (mode, own, opens, is) => {
     const cart = openCart({ chosen: mode, now: cairo("23:30") });
-    expect(cart.confirm.textContent).toBe(`${opens} tomorrow at 9:00 AM`);
+    expect(cart.reason()).toBe(`${opens} tomorrow at 9:00 AM`);
     cart.tick(cairo("00:10", "2026-12-17"));
-    expect(cart.confirm.textContent).toBe(`${opens} at 9:00 AM`);
+    expect(cart.reason()).toBe(`${opens} at 9:00 AM`);
     cart.read({ stops: stop(mode, cairo("00:00", "2026-12-17"), cairo("09:30", "2026-12-17")) });
-    expect(cart.confirm.textContent).toBe(`${is} paused until 9:30 AM`);
+    expect(cart.reason()).toBe(`${is} paused until 9:30 AM`);
     cart.tick(cairo("09:30", "2026-12-17"));
     expect(cart.confirm.textContent).toBe(own);
   });
@@ -271,9 +288,9 @@ describe("order-times.js in the cart: the button gets the cart's own text back",
     const cart = openCart({ chosen: from[0], now: cairo("08:00") });
     cart.choose(mode);
     cart.rebuild();
-    expect(cart.confirm.textContent).toBe(`${opens} at 9:00 AM`);
+    expect(cart.reason()).toBe(`${opens} at 9:00 AM`);
     cart.read({ stops: stop(mode, cairo("07:59"), cairo("09:30")) });
-    expect(cart.confirm.textContent).toBe(`${is} paused until 9:30 AM`);
+    expect(cart.reason()).toBe(`${is} paused until 9:30 AM`);
     cart.tick(cairo("09:30"));
     expect(cart.confirm.textContent).toBe(own);
   });
@@ -316,15 +333,14 @@ describe("order-times.js in the cart: the server's refusal under Confirm", () =>
     expect(both.under()).toBe("");
   });
 
-  it("goes when the opening hour comes, or an open pickup time is taken", () => {
+  it("goes when the opening hour comes, or a time is chosen", () => {
     const cart = openCart({ now: cairo("08:59") });
     cart.say(refusal("delivery", "en", false));
     cart.tick(cairo("09:00"));
     expect(cart.under()).toBe("");
 
-    const pickup = openCart({ now: cairo("12:00"), chosen: "pickup" });
-    pickup.pickAt("2026-12-17T07:00");
-    pickup.say("Your order did not reach the shop. Pickup is closed at that time. Choose another time.");
+    const pickup = openCart({ now: cairo("08:00"), chosen: "pickup" });
+    pickup.say(refusal("delivery", "en", false));
     pickup.pickAt("2026-12-17T10:00");
     expect(pickup.under()).toBe("");
   });
@@ -355,17 +371,18 @@ describe("order-times.js in the cart: the server's refusal under Confirm", () =>
   });
 });
 
-describe("order-times.js in the cart: pickup", () => {
-  it("judges only the pickup time, and accepts a booking with no time", () => {
-    const cart = openCart({ chosen: "pickup", now: cairo("03:00") });
-    expect(cart.send()).toBe(true);
-    cart.pickAt("2026-12-16T08:00");
-    expect(cart.confirm.textContent).toBe("Pickup is closed at that time");
-    expect(cart.note()).toBe("Pickup is closed at that time. Choose another time.");
+describe("order-times.js in the cart: a chosen time, and a booking", () => {
+  it.each(["delivery", "pickup"] as const)("judges a %s now while it is as soon as possible, and lets a chosen time through (cart-time.js offers open ones, the server checks)", (chosen) => {
+    const cart = openCart({ chosen, now: cairo("03:00") });
     expect(cart.send()).toBe(false);
     cart.pickAt("2026-12-16T12:00");
-    expect(cart.confirm.textContent).toBe("Confirm on whatsapp");
-    expect(cart.send()).toBe(true);
+    expect([cart.confirm.textContent, cart.note(), cart.send()]).toEqual(["Confirm on whatsapp", "", true]);
+    cart.pickAt("");
+    expect(cart.send()).toBe(false);
+  });
+
+  it("accepts a booking with no time while closed", () => {
+    expect(openCart({ chosen: "pickup", booking: true, now: cairo("03:00") }).send()).toBe(true);
   });
 });
 
@@ -399,7 +416,7 @@ describe("order-times.js in the cart: when it keeps out", () => {
     expect(cart.confirm.attributes["aria-disabled"]).toBeUndefined();
     cart.confirm.disabled = false;
     cart.tick();
-    expect(cart.confirm.textContent).toBe("Delivery is paused for now");
+    expect(cart.reason()).toBe("Delivery is paused for now");
   });
 
   it("takes the new times when the page is published again while open", () => {

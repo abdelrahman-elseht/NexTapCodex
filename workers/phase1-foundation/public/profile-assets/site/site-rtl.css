@@ -48,11 +48,9 @@ html[dir="rtl"] .glass { left: auto; right: -8px; }
 html[dir="rtl"] .sheet-close { left: auto; right: 302px; }
 html[dir="rtl"] .scroll-thumb { right: auto; left: 2px; }
 html[dir="rtl"] .pay-head, html[dir="rtl"] .wifi-front .pay-title { padding-right: 0; padding-left: 44px; }
-html[dir="rtl"] .cart-sum-row small { margin-left: 0; margin-right: 2px; }
+html[dir="rtl"] .gc-way::after { rotate: -135deg; }
 html[dir="rtl"] .hours-row .time { text-align: left; }
 
-/* The cart item text keeps English's 8 px start and 16 px end padding: mirrored, the 16 px goes on the left. */
-html[dir="rtl"] .cart-item-info { padding: 8px 8px 8px 16px; }
 /* The review card keeps English's 16 px start inset and 40 px end inset: mirrored, the 40 px goes on the left. */
 html[dir="rtl"] .review { padding: 16px 16px 16px 40px; }
 /* Arabic names use Tajawal in the wordmark and read in the box's own direction, so the wordmark starts at the same edge as the English one.

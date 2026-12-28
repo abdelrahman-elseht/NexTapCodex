@@ -60,7 +60,7 @@
   const still = () => !dialog.animate || matchMedia('(prefers-reduced-motion: reduce)').matches;
   const slide = back => (still() ? Promise.resolve() : dialog.animate([{ transform: 'translateY(100%)' }, { transform: 'none' }], { duration: back ? 260 : 380, easing: 'cubic-bezier(0.23,1,0.32,1)', direction: back ? 'reverse' : 'normal', fill: 'both' }).finished.catch(() => {}));
   const hide = () => slide(1).then(() => { dialog.close(); dialog.getAnimations?.().forEach(a => a.cancel()); });
-  const chip = (what, value, words, cls = '') => `<button class="ct-c${cls}" type="button" data-${what}="${value}"><bdi>${esc(words)}</bdi></button>`;
+  const chip = (what, value, words, cls = '') => `<button class="ct-c${cls}" type="button" data-${what}="${esc(value)}"><bdi>${esc(words)}</bdi></button>`;
   const paint = () => {
     const slots = t.slots(k), soon = other && at && t.soon(at), bad = other && at && (soon || !t.open(at)), focus = dialog.contains(document.activeElement) && document.activeElement.id;
     dialog.innerHTML = `<p class="ct-t" id="ct-t">${esc(ctx.booking ? w.titleB : w.title)}</p>
@@ -70,7 +70,7 @@
       ${other || !slots.length ? '' : `<div class="ct-s">${slots.map(s => chip('at', s, clock(t.minute(s)), s === at ? ' on' : '')).join('')}</div>`}
       <label class="ct-o"><span>${esc(w.other)}</span><input id="ct-i" type="time" value="${other && at ? iso(at).slice(11) : ''}"></label>
       ${bad ? `<p class="ct-n" role="alert"><b>${esc(soon ? w.past : w.at(clock(t.minute(at))))}</b>${esc(w.near)}</p><div class="ct-s two">${t.nearest(at).map(s => chip('at', s, t.words(s))).join('')}</div>` : ''}` : ''}
-      <button class="ct-ok" type="button" data-ok${on && (!at || bad) ? ' disabled' : ''}>${esc(w.done)}${on && at && !bad ? `<bdi>${esc(`: ${t.words(at)}`)}</bdi>` : ''}</button>`;
+      <button class="ct-ok" type="button" data-ok${on && (!at || bad) ? ' disabled' : ''}>${esc(w.done)}${on && at && !bad ? `<bdi>${esc(': ' + t.words(at))}</bdi>` : ''}</button>`;
     if (focus) document.getElementById(focus)?.focus();
     const days = dialog.querySelector('.ct-d .on'), time = dialog.querySelector('.ct-s .on');
     if (days) days.parentNode.scrollLeft = days.offsetLeft - days.parentNode.offsetLeft - 60;

@@ -27,9 +27,9 @@ function page(input: { lang?: "en" | "ar"; kept?: unknown; token?: string; open?
   const on = (type: string, fn: () => void) => { if (!windowOn.has(type)) windowOn.set(type, new Set()); windowOn.get(type)!.add(fn); };
   const off = (type: string, fn: () => void) => { windowOn.get(type)?.delete(fn); };
   let empty = true, clock = input.now ?? NOW, counts = 0;
-  const host = { id: "", innerHTML: "", style: {} as Record<string, string>, parentNode: null as unknown, click: (() => undefined) as (e: unknown) => void,
+  const host = { id: "", innerHTML: "", isConnected: false, remove() { host.isConnected = false; }, click: (() => undefined) as (e: unknown) => void,
     addEventListener(_type: string, fn: (e: unknown) => void) { host.click = fn; } };
-  const list = { querySelector: () => (empty ? {} : null), append: (node: typeof host) => { node.parentNode = list; } };
+  const list = { querySelector: () => (empty ? {} : null), parentNode: { after: (node: typeof host) => { node.isConnected = true; } } };
   const cart = { inert: !input.open };
   const logo = { tag: "logo" };
   const root = { lang, dataset: (input.intro ? { intro: input.intro } : {}) as Record<string, string> };

@@ -117,7 +117,7 @@
   const line = Object.assign(doc.createElement('p'), { className: 'cart-desc' });
   line.setAttribute('role', 'status');
   // why: what keeps the chosen type from being sent ('' for nothing); book: it can still be booked for later; had: that type's button
-  let why = '', book, paused, had, shown, skew = 0;
+  let why = '', book, short, had, shown, skew = 0;
 
   // why a type cannot be sent, in open-status.js's words for the time
   const reason = (id, result) => {
@@ -168,8 +168,8 @@
         }
         had = button;
         why = text;
-        paused = result.why === 'stopped';
         book = id !== 'dine_in' && data.settings.remote?.days !== 0 && result.from !== null;
+        short = book ? t('Book a time', 'احجز لموعد') : result.why === 'stopped' ? t('Orders are paused', 'الطلب متوقف') : t('Closed now', 'مغلق الآن');
         if (text) note = text + (result.why === 'hours' && result.state.at !== null ? t('. Your cart is kept.', '. طلبك محفوظ في السلة.') : '');
         else if (!result.state.open && result.why === null && !details.at) note = t('We just closed. Send your order in the next 5 minutes.', 'أغلقنا الآن. أرسل طلبك خلال 5 دقائق.');
       } else if (!text && result.state.open) open.push(names[id]);
@@ -187,10 +187,12 @@
     const confirm = summary.querySelector('.cart-confirm');
     if (!confirm || confirm.disabled) return;   // a send is under way (or the cart's network wait): left alone
     if (why) {
-      const short = book ? t('Book a time', 'احجز لموعد') : paused ? t('Orders are paused', 'الطلب متوقف') : t('Closed now', 'مغلق الآن');
       if (confirm.textContent !== short) confirm.textContent = shown = short;
       if (confirm.getAttribute('aria-disabled') !== `${!book}`) confirm.setAttribute('aria-disabled', !book);
-    } else if (shown && confirm.textContent === shown) details.dispatchEvent(new Event('input', { bubbles: true }));   // cart.js gives the button its own words again
+    } else if (shown && confirm.textContent === shown) {
+      shown = '';
+      details.dispatchEvent(new Event('input', { bubbles: true }));   // cart.js gives the button its own words again
+    }
   }
 
   // before cart.js's own listener on the same element

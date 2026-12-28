@@ -1,5 +1,5 @@
 // Owns the customer page's phone.js: the WhatsApp number field on delivery and pickup checkout, its required rule, the
-// order sent to staff phones as the guest leaves for WhatsApp, and the stamp count kept on the phone. Also checks that the
+// request of a booking type (salon, clinic) sent to staff phones as its guest leaves for WhatsApp (a delivery or pickup order is sent by cart.js), and the stamp count kept on the phone. Also checks that the
 // cart goes on without it (a slow or failed download). Excludes the loader's retry (site-lazy-loader) and the Worker routes
 // (phase1-loyalty-orders).
 import { readFileSync } from "node:fs";
@@ -17,7 +17,7 @@ const escapeLine = /globalThis\.SiteEscape = .*;/.exec(read("catalog-data.js"))?
 type Rule = { key: string; input: string; ok: (value: string) => boolean };
 type Listener = (event: { target: unknown; defaultPrevented?: boolean }) => void;
 
-function harness(options: { mode?: "delivery" | "pickup" | "dine_in"; rules?: boolean; store?: Record<string, string>; lang?: string;
+function harness(options: { mode?: "delivery" | "pickup" | "dine_in"; rules?: boolean; booking?: boolean; at?: string; store?: Record<string, string>; lang?: string;
   loyalty?: { line: { en: string; ar: string } | null };
   answers?: Array<{ status: number; body?: unknown }>; now?: number } = {}) {
   const mode = options.mode ?? "delivery";
@@ -29,29 +29,29 @@ function harness(options: { mode?: "delivery" | "pickup" | "dine_in"; rules?: bo
   const detailListeners: Record<string, Listener[]> = {};
   let phoneHTML = "";
   let stampsLine: { textContent: string; hidden: boolean } | null = null;
-  const card = {
-    offsetHeight: 100,   // grows by the field's own 45 px when it goes in
+  let folds = 0;
+  // the bill's details (cart.js detailsHTML): the field goes into the last group of lines to write on
+  const card = { offsetHeight: 100 };   // grows by the field's own 45 px when it goes in
+  const ask = {
     insertAdjacentHTML: (_where: string, html: string) => {
       card.offsetHeight += 45;
       phoneHTML = html;
       inputs.set("cart-phone", { id: "cart-phone", value: /value="([^"]*)"/.exec(html)?.[1] ?? "" });
-      stampsLine = { textContent: />([^<]*)<\/p>\s*<\/div>\s*<\/div>\s*<\/div>\s*$/.exec(html)?.[1] ?? "", hidden: /data-stamps hidden/.test(html) };
+      stampsLine = { textContent: />([^<]*)<\/p>\s*<\/div>\s*<\/div>\s*$/.exec(html)?.[1] ?? "", hidden: /data-stamps hidden/.test(html) };
     },
   };
+  const slot = { style: { height: "" }, firstElementChild: card, querySelectorAll: () => [{}, ask], querySelector: (selector: string) => (selector === "#cart-phone" && inputs.has("cart-phone") ? {} : null) };
   const rules = { dine_in: [] as Rule[], delivery: [{ key: "address", input: "cart-address", ok: () => true }] as Rule[], pickup: [] as Rule[] };
   const detailsEl = {
     rules: options.rules === false ? undefined : rules,
-    style: { height: "" },
-    scrollHeight: 640,
+    at: options.at,
+    fold: () => { folds += 1; },
     addEventListener: (type: string, fn: Listener) => { (detailListeners[type] ??= []).push(fn); },
     dispatchEvent: (event: { type: string }) => { (detailListeners[event.type] ?? []).forEach((fn) => fn({ target: detailsEl })); return true; },
     querySelector: (selector: string) => {
-      if (selector === ".cart-card") return card;
+      if (selector === ".cart-slot") return slot;
       if (selector === "#table-number") return mode === "dine_in" ? {} : null;
-      if (selector === "#cart-phone") return inputs.has("cart-phone") ? {} : null;
-      if (selector === "#cart-address") return mode === "delivery" ? {} : null;
-      if (selector === "#cart-pickup") return mode === "pickup" ? {} : null;
-      if (selector === ".pickup-text") return { textContent: "Sat 12 Dec, 7:30 PM" };
+      if (selector === "[data-when]") return { textContent: "Sat 12 Dec, 7:30 PM" };
       if (selector === "[data-stamps]") return stampsLine;
       return null;
     },
@@ -71,7 +71,7 @@ function harness(options: { mode?: "delivery" | "pickup" | "dine_in"; rules?: bo
     inputs.set("cart-address", { id: "cart-address", value: "12 Nile St" }); inputs.set("cart-building", { id: "cart-building", value: "Apt 4" });
     inputs.set("cart-instructions", { id: "cart-instructions", value: " Gate code 55 " }); inputs.set("cart-note-text", { id: "cart-note-text", value: "No onions,\nplease" });
   }
-  if (mode === "pickup") inputs.set("cart-name", { id: "cart-name", value: "Mona" });
+  if (mode === "pickup") { inputs.set("cart-name", { id: "cart-name", value: "Mona" }); inputs.set("cart-note-text", { id: "cart-note-text", value: "No onions,\nplease" }); }
   const context: Record<string, unknown> = {
     document: {
       documentElement: { lang: options.lang ?? "en" },
@@ -89,7 +89,7 @@ function harness(options: { mode?: "delivery" | "pickup" | "dine_in"; rules?: bo
     Date: { now: () => options.now ?? 1_000_000_000_000 },
     crypto: { randomUUID: () => "key-1" },
     SiteCopy: { t: (key: string) => siteCopy(options.lang ?? "en")(key) },
-    __nextapSiteData: { publicPageSlug: "cafe", catalog: { pageId: "p1" }, ...(options.loyalty ? { loyalty: options.loyalty } : {}) },
+    __nextapSiteData: { publicPageSlug: "cafe", catalog: { pageId: "p1" }, settings: options.booking ? { booking: 1 } : {}, ...(options.loyalty ? { loyalty: options.loyalty } : {}) },
     SiteCartOrder: { fromStored: (saved: { lines?: unknown[] } | null) => (saved?.lines ?? null) },
     encodeURIComponent, JSON, Promise, String, Array, Object, Blob,
   };
@@ -116,12 +116,15 @@ function harness(options: { mode?: "delivery" | "pickup" | "dine_in"; rules?: bo
       tick: (value: string) => { count.value = value; countObservers().forEach((o) => o.callback([])); },
     };
   };
-  return { context, sayChanged, summary, line: () => line, store, rules, cartChecks: () => cartChecks, detailsEl, inputs, requests, observers, flush, receipt, html: () => phoneHTML, stamps: () => stampsLine,
+  return { context, slot, folds: () => folds, sayChanged, summary, line: () => line, store, rules, cartChecks: () => cartChecks, detailsEl, inputs, requests, observers, flush, receipt, html: () => phoneHTML, stamps: () => stampsLine,
     helpers: context.SitePhone as { valid: (v: string) => boolean; countText: (c: unknown) => string; showCount: () => void;
       fieldHTML: (value: string, count: string, optional?: boolean) => string; orderBody: (o: Record<string, unknown>) => Record<string, unknown>;
       clean: (v: string) => string; noteLines: (program: { line: { en: string; ar: string } | null } | null) => string[];
       remember: (number: string, reply: unknown) => void } };
 }
+
+/** A salon's or clinic's cart: its requests go to WhatsApp, and to staff phones as the guest leaves. */
+const salon = (options: Parameters<typeof harness>[0] = {}) => harness({ mode: "pickup", booking: true, ...options });
 
 describe("phone.js helpers", () => {
   const { helpers } = harness({ rules: false });
@@ -257,12 +260,14 @@ describe("phone.js on checkout", () => {
 
   it("puts the field back each time the cart redraws the card, and grows a height that is animating", () => {
     const h = harness();
-    h.detailsEl.style.height = "300px";
+    h.slot.style.height = "300px";
     h.inputs.delete("cart-phone");
-    h.observers.find((o) => o.target === h.detailsEl)!.callback([]);
+    h.observers.find((o) => o.target === h.slot)!.callback([]);
     expect(h.inputs.has("cart-phone")).toBe(true);
     // the target grows by the field's own height (never scrollHeight: a shrinking card would keep its current height)
-    expect(h.detailsEl.style.height).toBe("345px");
+    expect(h.slot.style.height).toBe("345px");
+    // each time the cart may fold the details it now knows into plain rows
+    expect(h.folds()).toBe(2);
   });
 
   it("does nothing on dine-in without loyalty, and nothing without the cart's rules", () => {
@@ -274,8 +279,8 @@ describe("phone.js on checkout", () => {
     expect(lone.requests).toEqual([]);
   });
 
-  it("sends the order to staff phones once, a second before the countdown opens WhatsApp, and keeps the card token", async () => {
-    const h = harness({ store: { "nextap:cart:p1": JSON.stringify({ lines: [{ name: "Latte", qty: 1, options: [] }] }) },
+  it("sends a booking request to staff phones once, a second before the countdown opens WhatsApp, and keeps the card token", async () => {
+    const h = salon({ store: { "nextap:cart:p1": JSON.stringify({ lines: [{ name: "Latte", qty: 1, options: [] }] }) },
       answers: [{ status: 202, body: { cardToken: "T".repeat(43) } }] });
     h.inputs.get("cart-phone")!.value = "010 1234 5678";
     const r = h.receipt();
@@ -287,7 +292,7 @@ describe("phone.js on checkout", () => {
     await h.flush();
     expect(h.requests).toHaveLength(1);
     expect(h.requests[0]).toMatchObject({ url: "/api/pager/cafe?t=1&l=en", keepalive: true,
-      body: { mode: "delivery", phone: "01012345678", details: "12 Nile St", building: "Apt 4", instructions: "Gate code 55", note: "No onions, please", items: [{ name: "Latte", quantity: 1 }] } });
+      body: { mode: "pickup", customerName: "Mona", phone: "01012345678", details: "", note: "No onions, please", items: [{ name: "Latte", quantity: 1 }] } });
     expect(h.store.get("nextap:card:cafe")).toBe("T".repeat(43));
     expect(JSON.parse(h.store.get("nextap:guest")!)).toMatchObject({ phone: "010 1234 5678" });
   });
@@ -295,7 +300,7 @@ describe("phone.js on checkout", () => {
   // a browser refuses a keepalive send over 64 KB without sending anything
   it.each([["Arabic", "ق", true], ["Chinese", "茶", false]])("sends the biggest %s order, keeping it alive past the page only when the browser allows", async (_, letter, keepalive) => {
     const lines = Array.from({ length: 40 }, () => ({ name: letter.repeat(80), qty: 1, options: Array.from({ length: 8 }, () => ({ name: "n", value: letter.repeat(57) })) }));
-    const h = harness({ store: { "nextap:cart:p1": JSON.stringify({ lines }) } });
+    const h = salon({ store: { "nextap:cart:p1": JSON.stringify({ lines }) } });
     h.inputs.get("cart-phone")!.value = "01012345678";
     h.receipt().tap();
     await h.flush();
@@ -304,7 +309,7 @@ describe("phone.js on checkout", () => {
   });
 
   it("hands an order the server saved to the cart, which keeps it on the page until staff confirm it", async () => {
-    const h = harness({ store: { "nextap:cart:p1": JSON.stringify({ lines: [{ name: "Latte", qty: 1, options: [] }] }) },
+    const h = salon({ store: { "nextap:cart:p1": JSON.stringify({ lines: [{ name: "Latte", qty: 1, options: [] }] }) },
       answers: [{ status: 202, body: { orderId: "11111111-1111-4111-8111-111111111111" } }] });
     const kept: [unknown, Record<string, unknown>][] = [];
     h.context.SiteCartSent = (id: unknown, body: Record<string, unknown>) => kept.push([id, body]);
@@ -313,9 +318,9 @@ describe("phone.js on checkout", () => {
     await h.context.SiteOrderSending;
     expect(kept).toHaveLength(1);
     expect(kept[0]?.[0]).toBe("11111111-1111-4111-8111-111111111111");
-    expect(kept[0]?.[1]).toMatchObject({ mode: "delivery", phone: "01012345678", items: [{ name: "Latte", quantity: 1 }] });
+    expect(kept[0]?.[1]).toMatchObject({ mode: "pickup", phone: "01012345678", items: [{ name: "Latte", quantity: 1 }] });
 
-    const refused = harness({ answers: [{ status: 503, body: { error: "staff_unavailable" } }] });
+    const refused = salon({ answers: [{ status: 503, body: { error: "staff_unavailable" } }] });
     const none: unknown[] = [];
     refused.context.SiteCartSent = (id: unknown) => { if (id) none.push(id); };   // no id: cart.js keeps nothing
     refused.inputs.get("cart-phone")!.value = "01012345678";
@@ -326,7 +331,7 @@ describe("phone.js on checkout", () => {
 
   // the page's menu check (menu-refresh.js), counted; a changed price then shows the cart's line (sayChanged)
   const checkedGuest = (options: Parameters<typeof harness>[0] = {}) => {
-    const h = harness(options);
+    const h = salon(options);
     const asked: unknown[] = [];
     h.context.SiteMenuCheck = () => asked.push(1);
     h.inputs.set("cart-phone", { id: "cart-phone", value: "01012345678" });
@@ -371,7 +376,7 @@ describe("phone.js on checkout", () => {
     stopped.sayChanged();
     expect(first.closes()).toBe(1);
 
-    const whatsappOnly = checkedGuest({ mode: "pickup" });
+    const whatsappOnly = checkedGuest();
     whatsappOnly.context.SitePagerRequest = { endpoint: () => null };
     const second = whatsappOnly.receipt();
     whatsappOnly.sayChanged();
@@ -385,13 +390,13 @@ describe("phone.js on checkout", () => {
   });
 
   it("sends at once on a tap on Open WhatsApp, and never after Cancel or a stopped tap", async () => {
-    const tapped = harness({ mode: "pickup" });
+    const tapped = salon({ at: "2027-01-12T19:30" });
     tapped.inputs.get("cart-phone")!.value = "01012345678";
     tapped.receipt().tap();
     await tapped.flush();
     expect(tapped.requests[0]?.body).toMatchObject({ mode: "pickup", customerName: "Mona", details: "Sat 12 Dec, 7:30 PM" });
 
-    const cancelled = harness();
+    const cancelled = salon();
     cancelled.inputs.get("cart-phone")!.value = "01012345678";
     const r = cancelled.receipt();
     r.host.isConnected = false;   // Cancel took the receipt away
@@ -402,11 +407,21 @@ describe("phone.js on checkout", () => {
   });
 
   it("sends nothing for a receipt whose number is missing (the cart would not have let it through)", async () => {
-    const h = harness();
+    const h = salon();
     h.inputs.get("cart-phone")!.value = "";
     h.receipt().tap();
     await h.flush();
     expect(h.requests).toEqual([]);
+  });
+
+  it("leaves every other delivery and pickup to cart.js: a WhatsApp receipt sends nothing here", async () => {
+    for (const mode of ["delivery", "pickup"] as const) {
+      const h = harness({ mode });
+      h.inputs.get("cart-phone")!.value = "01012345678";
+      h.receipt().tap();
+      await h.flush();
+      expect(h.requests, mode).toEqual([]);
+    }
   });
 
   it("shows the kept count and never asks the server for it (stamps.js reads it and calls showCount)", async () => {
@@ -422,11 +437,11 @@ describe("phone.js on checkout", () => {
   });
 
   // Dec 22: a guest keeps one signed card token for every order (4926261), so a saved order marks the kept count out of date
-  it("marks the kept count out of date when a delivery order is saved, and drops another number's count", async () => {
+  it("marks the kept count out of date when an order is saved, and drops another number's count", async () => {
     const token = "T".repeat(43);
     const kept = { at: 1, t: token.slice(-8), card: { state: "card", stamps: 2, stampsNeeded: 8, rewardsReady: 1 }, code: "K".repeat(44), news: { added: 1, won: true } };
     const order = async (cardToken: string) => {
-      const h = harness({ store: { "nextap:card:cafe": token, "nextap:stamps:cafe": JSON.stringify(kept), "nextap:cart:p1": JSON.stringify({ lines: [{ name: "Latte", qty: 1, options: [] }] }) },
+      const h = salon({ store: { "nextap:card:cafe": token, "nextap:stamps:cafe": JSON.stringify(kept), "nextap:cart:p1": JSON.stringify({ lines: [{ name: "Latte", qty: 1, options: [] }] }) },
         answers: [{ status: 202, body: { orderId: "o1", cardToken } }] });
       h.inputs.get("cart-phone")!.value = "010 1234 5678";
       h.receipt().tap();
@@ -446,13 +461,12 @@ describe("phone.js on checkout", () => {
 describe("phone.js and a type that is closed or stopped", () => {
   const cart = JSON.stringify({ lines: [{ name: "Latte", qty: 1, options: [] }] });
   const closed = { error: "order_limit", closed: 1, reason: "stopped", opensAt: null, message: "Your order did not reach the shop. Delivery is paused for now" };
-  const send = async (options: Parameters<typeof harness>[0] = {}, pickupAt?: string) => {
-    const h = harness({ store: { "nextap:cart:p1": cart }, ...options });
+  const send = async (options: Parameters<typeof harness>[0] = {}) => {
+    const h = salon({ store: { "nextap:cart:p1": cart }, ...options });
     const kept: unknown[] = [], checks: unknown[] = [];
     h.context.SiteCartSent = (id: unknown) => { if (id) kept.push(id); };   // no id: cart.js keeps nothing
     h.context.SiteMenuCheck = (soon?: unknown) => checks.push(soon);
     h.inputs.set("cart-phone", { id: "cart-phone", value: "01012345678" });
-    if (pickupAt !== undefined) h.inputs.set("cart-pickup", { id: "cart-pickup", value: pickupAt });
     const receipt = h.receipt();
     checks.length = 0;   // the menu check as the receipt opens
     receipt.tick("1");
@@ -462,15 +476,15 @@ describe("phone.js and a type that is closed or stopped", () => {
 
   it("adds the page's language, and the pickup time when one was chosen", async () => {
     expect((await send({ lang: "ar" })).requests[0]?.url).toBe("/api/pager/cafe?t=1&l=ar");
-    expect((await send({ mode: "pickup" }, "2027-01-12T19:30")).requests[0]?.url).toBe("/api/pager/cafe?t=1&l=en&at=2027-01-12T19:30");
+    expect((await send({ at: "2027-01-12T19:30" })).requests[0]?.url).toBe("/api/pager/cafe?t=1&l=en&at=2027-01-12T19:30");
     // a booking with no preferred time
-    expect((await send({ mode: "pickup" }, "")).requests[0]?.url).toBe("/api/pager/cafe?t=1&l=en");
+    expect((await send({ at: "" })).requests[0]?.url).toBe("/api/pager/cafe?t=1&l=en");
   });
 
   it("closes the receipt, says why under Confirm, keeps the cart, reads the stops again and keeps WhatsApp shut", async () => {
-    for (const mode of ["delivery", "pickup"] as const) {
-      const h = await send({ mode, answers: [{ status: 429, body: closed }] });
-      expect(h.refused, mode).toBe(true);
+    for (const lang of ["en", "ar"]) {
+      const h = await send({ lang, answers: [{ status: 429, body: closed }] });
+      expect(h.refused, lang).toBe(true);
       expect(h.opened.closes()).toBe(1);
       expect(h.line()).toEqual({ hidden: false, textContent: closed.message });
       expect(h.checks).toEqual([undefined]);   // at once, not held to one a minute
@@ -489,7 +503,7 @@ describe("phone.js and a type that is closed or stopped", () => {
       const h = await send({ answers });
       expect([h.refused, h.opened.closes(), h.line().hidden]).toEqual([undefined, 0, true]);
     }
-    const offline = harness({ store: { "nextap:cart:p1": cart } });
+    const offline = salon({ store: { "nextap:cart:p1": cart } });
     offline.context.fetch = () => Promise.reject(new TypeError("offline"));
     offline.inputs.get("cart-phone")!.value = "01012345678";
     const receipt = offline.receipt();
@@ -510,8 +524,8 @@ describe("the cart without phone.js", () => {
   const cart = read("cart.js");
 
   it("loads it only from a tap in the cart while delivery or pickup is shown, or on-site with loyalty on, handing over its rules", () => {
-    expect(cart).toContain("const loadPhone = () => typeof window.SitePhone === 'function' && (SITE_RAW.loyalty || !detailsEl.querySelector('#table-number')) && SitePhone(detailsEl.rules = REQUIRED);");
-    expect(cart).toContain("cartPage.addEventListener('click', loadPhone);");
+    expect(cart).toContain("const loadPhone = () => typeof window.SitePhone === 'function' && (SITE_RAW.loyalty || SEGMENTS[mode].id !== 'dine_in') && SitePhone(detailsEl.rules = REQUIRED);");
+    expect(cart).toContain("cartPage.addEventListener('click', e => { if (e.target.closest('[data-browse]')) document.querySelector('.tab[data-index=\"1\"]').click(); else loadPhone(); });");
     // never as onclick: its false return would cancel every link on the cart page (WhatsApp, call, directions)
     expect(cart).not.toMatch(/\.onclick\s*=/);
     // and the same load starts when the Cart tab opens (the page loses its inert), not only on the first tap inside
@@ -520,7 +534,7 @@ describe("the cart without phone.js", () => {
 
   it("sends an on-site order's number only when filled in, after checking it, and keeps it for next time", () => {
     expect(cart).toContain("if (phoneText && !SitePhone.valid(phoneText))");
-    expect(cart).toContain("...(phoneText ? { phone: SitePhone.clean(phoneText) } : {})");
+    expect(cart).toContain("...(phoneText && !remote ? { phone: SitePhone.clean(phoneText) } : {})");
     expect(cart).toContain("SitePhone.remember(phoneText, reply)");
   });
 
@@ -558,8 +572,8 @@ describe("the cart without phone.js", () => {
     const required = cart.slice(cart.indexOf("const REQUIRED = {"), cart.indexOf("const rulesFor"));
     expect(required).not.toContain("phone");
     // on-site the number is optional and only read when phone.js put its field in (at Confirm, and for the order code
-    // drawn ahead)
-    expect(cart.match(/cart-phone/g)).toHaveLength(3);
+    // drawn ahead, and for the row that shows it once it is known)
+    expect(cart.match(/cart-phone/g)).toHaveLength(4);
     expect(cart).toContain("(detailsEl.querySelector('#cart-phone')?.value || '').trim()");
   });
 });

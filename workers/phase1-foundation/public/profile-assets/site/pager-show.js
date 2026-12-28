@@ -56,7 +56,7 @@
         if (still.matches) return g.paint(c); g.paint(a.style.stroke); y.style.stroke = c; y.style.opacity = 1; h.style.stroke = c; const from = len * (1 - part);
         anim = y.animate([{ strokeDasharray: `0 ${from} 0 ${len * 2}` }, { strokeDasharray: `0 ${from} ${len * part} ${len * 2}` }], { duration: FLOW, delay: wait, easing: TURN, fill: 'both' }); const mine = anim; anim.onfinish = () => { if (anim === mine) g.paint(c); };
       },
-      rest: kind => { const full = kind === 'ready' || kind === 'way'; g.paint(kind === 'way' ? shade(DUE, 1, 0) : ''); svg.classList.add('is-rest'); g.at(+full, full * 500); },
+      rest: kind => { const full = kind === 'ready' || kind === 'way'; g.paint(kind === 'way' ? shade(DUE, 0, 0) : ''); svg.classList.add('is-rest'); g.at(+full, full * 500); },
       glide: () => { y.style.stroke = ''; y.style.opacity = 1; y.style.strokeDasharray = `${len * 0.2} ${len * 0.8}`; y.style.strokeDashoffset = 0; move(y, [{ strokeDashoffset: len }, { strokeDashoffset: 0 }], 2600, 0, 'cubic-bezier(.5,0,.25,1)'); },
       calm: () => { y.style.strokeDasharray = ''; y.style.opacity = 0; },
     };

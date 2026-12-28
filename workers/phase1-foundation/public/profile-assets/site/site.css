@@ -1637,8 +1637,9 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
   .bill :is(input, textarea):focus-visible { border-bottom-style: solid; }
   /* a guest's own name and number at a table, once known, go under the items */
   .cart-items { order: 1; }
-  .is-folded.at-table, .cart-group, #cart-note { order: 2; }
-  .cart-sum-lines, .bill-stub { order: 3; }
+  .cart-group { order: 2; }
+  .is-folded.at-table, #cart-note { order: 3; }
+  .cart-sum-lines, .bill-stub { order: 4; }
 
   .cart-item { position: relative; display: flex; gap: var(--space-3); padding: var(--space-3) 0; border-bottom: 1px dotted rgb(0 0 0 / .33); overflow: hidden; touch-action: pan-y; }
   .cart-photo { width: 52px; height: 52px; border-radius: var(--radius-inner); background-size: cover; background-position: center; cursor: pointer; }
@@ -1699,6 +1700,18 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
   .cart-group { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 46px; padding: 0; border-bottom: 1px dotted rgb(0 0 0 / .33); border-radius: 0; background: none; box-shadow: none; color: var(--primary); font: 600 var(--fs-body)/1.3 'Open Sans', sans-serif; text-align: start; }
   .cart-group span { flex: 1; }
   .cart-group svg { flex: none; }
+
+  /* its window (group-cart.js), a sheet from the bottom: two ways, each a row, then Close */
+  .gc { box-sizing: border-box; inset: auto 0 0; width: 100%; max-width: 430px; max-height: calc(100% - 24px); margin: auto auto 0; padding: 20px var(--space-4) 30px; border: 0; border-radius: 20px 20px 0 0; overflow: auto; background: var(--white); color: var(--black); text-align: center; }
+  .gc::backdrop { background: rgb(20 4 10 / .55); }
+  .gc [data-gc-members] { text-align: start; }
+  .gc p { margin: 10px 0 0; }
+  .gc .cart-heading { margin: 0 0 var(--space-2); text-align: start; }
+  .gc button { display: block; width: 100%; height: 50px; margin-top: 10px; border: 1.5px solid var(--primary); border-radius: var(--radius-pill); background: none; color: var(--primary); font: 600 var(--fs-body-lg)/1.2 'Open Sans', sans-serif; }
+  .gc .gc-main { background: var(--primary); color: var(--white); }
+  .gc .gc-way { position: relative; height: auto; min-height: 60px; margin: 0; padding: var(--space-2) 0; padding-inline-end: 28px; border: 0; border-radius: 0; box-shadow: none; font-size: var(--fs-body); text-align: start; }
+  .gc-way small { display: block; margin-top: 4px; color: var(--small-txt); font: 400 var(--fs-small)/1.4 'Open Sans', sans-serif; }
+  .gc-way::after { content: ""; position: absolute; top: 50%; inset-inline-end: 8px; width: 8px; height: 8px; border: solid; border-width: 1.8px 1.8px 0 0; rotate: 45deg; translate: 0 -50%; }
 
   .cart-sum-lines { display: grid; gap: var(--space-1); padding: var(--space-3) 0 14px; }
   .cart-sum-row { font: 400 13px/1.4 'Open Sans', sans-serif; color: var(--small-txt); }
@@ -1823,14 +1836,6 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
   @keyframes cart-dust {
     from { transform: translate(0, 0) scale(1); opacity: .7; }
     to   { transform: translate(var(--dx), var(--dy)) scale(.3); opacity: 0; }
-  }
-
-  .cart-photo, .cart-fly {
-    --photo-image-set: var(--photo-fallback);
-    background-image: var(--photo-fallback);
-  }
-  @supports (background-image: image-set(url("") type("image/avif") 1x)) {
-    .cart-photo, .cart-fly { background-image: var(--photo-image-set); }
   }
 
   /* ---------- Add to cart: a photo flies to the cart tab ---------- */

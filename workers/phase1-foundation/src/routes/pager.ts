@@ -234,7 +234,7 @@ router.post("/api/pager/:slug", async (c) => {
   // arrived) is one order: the second copy writes nothing and rings no one.
   const orderId = order.idempotencyKey.toLowerCase();
   // A group order's guests who added a number, when the owner chose "members": their claims ride on the order's own row.
-  const members = !remote && order.members?.length && page.loyaltyOn === 1 && page.groupStamps === "members"
+  const members = order.members?.length && page.loyaltyOn === 1 && page.groupStamps === "members"
     ? await groupClaims(c.env, { businessId: page.businessId, owner: phone, members: order.members, items: order.items, codes: c.req.header("x-nextap-friends")?.split(",") }) : [];
   // With a number and loyalty on, the order's claim (for the one-tap stamp) rides on the order's own row and the guest's
   // phone gets its private card token (domain/loyalty-guest.ts). Without the loyalty secret the order still goes, without stamps.
@@ -305,8 +305,8 @@ function soldOutWords(lines: PricedLine[], items: Array<{ name: string }>, langu
   const names = [...new Set(lines.flatMap((line, at) => line.problem !== "sold_out" ? []
     : [line.soldChoice ? `${items[at]!.name} (${line.soldChoice})` : items[at]!.name]))];
   if (!names.length) return null;
-  if (language === "ar") return `نفد: ${names.join("، ")}. احذف ما نفد من طلبك ثم اضغط تأكيد مرة أخرى.`;
-  return `Sold out: ${names.join(", ")}. Remove ${names.length > 1 ? "them" : "it"} from your order, then confirm again.`;
+  if (language === "ar") return `نفد: ${names.join("، ")}. احذف ما نفد من طلبك ثم أرسله مرة أخرى.`;
+  return `Sold out: ${names.join(", ")}. Remove ${names.length > 1 ? "them" : "it"} from your order, then send it again.`;
 }
 
 /** Why an order with no line that can be taken was not sent, in the guest page's language. */

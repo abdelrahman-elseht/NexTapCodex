@@ -12,14 +12,14 @@
   if (window.SiteOrderCard || !slug || !esc || !list) return;
   const ar = document.documentElement.lang === 'ar', shop = data.settings?.business?.name || '', MIN = 6e4, ASKED = `nextap:asked:${slug}`, AFTER = `nextap:after:${slug}`;
   const w = ar ? {
-    wait: 'في انتظار تأكيد المقهى', table: 'طاولة', delivery: 'توصيل', pickup: 'استلام', sent: t => `أُرسل ${t}`, st: ['أُرسل', 'مؤكد', 'جاهز', 'في الطريق'], ring: 'رن لي عندما يجهز', ringS: 'رن لي', code: 'كود الطلب', wa: 'واتساب', call: 'اتصال', cancel: 'إلغاء', more: 'تريد شيئًا آخر؟', browse: 'تصفح القائمة',
+    wait: 'في انتظار تأكيد المقهى', table: 'طاولة', delivery: 'توصيل', pickup: 'استلام', sent: t => `أُرسل ${t}`, hi: t => `مرحبًا، أرسلت هذا الطلب الساعة ${t}:`, st: ['أُرسل', 'مؤكد', 'جاهز', 'في الطريق'], ring: 'رن لي عندما يجهز', ringS: 'رن لي', code: 'كود الطلب', wa: 'واتساب', call: 'اتصال', cancel: 'إلغاء', more: 'تريد شيئًا آخر؟', browse: 'تصفح القائمة',
     tell: 'أخبر النادل أيضًا', tellS: 'لم نتأكد أن الطلب رن عند المقهى.', late: 'لم يؤكد المقهى بعد', lateS: n => `مرت ${n} دقائق. اسألهم على واتساب أو اتصل.`, too: 'فات وقت الإلغاء من هنا. اسأل المقهى.', hide: 'إخفاء من شاشتي', ask: 'اسأل على واتساب',
     sure: 'هل تريد إلغاء الطلب؟', yes: 'نعم، ألغِ الطلب', no: 'لا، أبقِه', hideSure: 'إخفاء الطلب من شاشتك؟ لن يُلغى.', hideYes: 'نعم، أخفِه', off: 'تم إلغاء الطلب', offS: 'لن يحضّره المقهى.', back: 'أعد الأصناف إلى السلة', ignored: 'لم يقبل المقهى طلبك', cafeOff: 'ألغى المقهى هذا الطلب', mistake: 'لو كان هذا خطأ، راسلهم أو اتصل بهم.', msg: 'راسل المقهى', callC: 'اتصل بالمقهى', close: 'إغلاق',
     pay: 'ادفع', wallet: 'المبلغ مكتوب داخل الكود', link: 'يُنسخ المبلغ ثم يفتح الرابط', copy: 'اضغط لنسخ رقم الحساب', copied: 'تم النسخ', person: 'ادفع في المكان', personS: { dine_in: 'للنادل', pickup: 'عند الاستلام', delivery: 'للمندوب' }, got: 'استلمت', collected: 'استلمت الطلب', undo: 'رجوع', follow: 'تابعنا وأنت تنتظر', followS: 'تابعنا',
     booked: t => `محجوز ${t}`, start: t => `نبدأ التحضير حوالي ${t}، وتظهر الدقائق هنا.`, way: 'طلبك في الطريق إليك', come: 'طلبك جاهز، تفضل بالاستلام', to: 'إلى', at: 'الاستلام من', dir: 'الاتجاهات', S: { booked: 'محجوز', way: 'في الطريق' }, rings: 'سيرن هنا عندما يجهز',
     enjoy: n => `بالهنا والشفا${n ? ` يا ${n}` : ''}`, stamp: 'حصلت على ختم', of: (n, of) => `${n} من ${of}`, how: `كيف كان طلبك؟ تقييم قصير يساعد ${shop}.`, rate: 'قيّمنا على جوجل', nope: 'لا، شكرًا', today: 'اليوم', tonight: 'الليلة', tomorrow: 'غدًا', items: ' × ',
   } : {
-    wait: 'Waiting for the café to confirm', table: 'Table', delivery: 'Delivery', pickup: 'Pickup', sent: t => `sent at ${t}`, st: ['Sent', 'Confirmed', 'Ready', 'On its way'], ring: "Ring me when it's ready", ringS: 'Ring me', code: 'Order code', wa: 'WhatsApp', call: 'Call', cancel: 'Cancel', more: 'Want something else?', browse: 'Browse the menu',
+    wait: 'Waiting for the café to confirm', table: 'Table', delivery: 'Delivery', pickup: 'Pickup', sent: t => `sent at ${t}`, hi: t => `Hi, I sent this order at ${t}:`, st: ['Sent', 'Confirmed', 'Ready', 'On its way'], ring: "Ring me when it's ready", ringS: 'Ring me', code: 'Order code', wa: 'WhatsApp', call: 'Call', cancel: 'Cancel', more: 'Want something else?', browse: 'Browse the menu',
     tell: 'Please tell your waiter too', tellS: "We can't be sure the order rang at the café.", late: 'Not confirmed yet', lateS: n => `It's been ${n} minutes. Ask on WhatsApp or call.`, too: "It's too late to cancel here. Please ask the café.", hide: 'Remove from my screen', ask: 'Ask on WhatsApp',
     sure: 'Cancel this order?', yes: 'Yes, cancel it', no: 'No, keep it', hideSure: 'Remove it from your screen? The order is not cancelled.', hideYes: 'Yes, remove it', off: 'Order cancelled', offS: "The café won't make it.", back: 'Put the items back in my cart', ignored: "The café didn't accept your order", cafeOff: 'The café cancelled this order', mistake: 'If this is a mistake, message or call them.', msg: 'Message the café', callC: 'Call the café', close: 'Close',
     pay: 'Pay', wallet: 'The amount is already in the code', link: 'Copies the amount, then opens', copy: 'Tap to copy the account number', copied: 'Copied', person: 'Pay in person', personS: { dine_in: 'To your waiter', pickup: 'When you collect it', delivery: 'When it arrives' }, got: 'I got it', collected: 'I collected it', undo: 'Undo', follow: 'Follow us while you wait', followS: 'Follow us',
@@ -36,7 +36,7 @@
 
   // --- the café's own ways to be reached and paid, read from its page ---
   const tel = () => document.querySelector('a[href^="tel:"]')?.getAttribute('href');
-  const chat = o => { const to = data.settings?.whatsapp || ''; return /^https:\/\/(?:wa\.me|api\.whatsapp\.com)\//.test(to) && (globalThis.profileCartRouting?.whatsappHandoffUrl(to, `${o.body?.tableNumber ? `#${o.body.tableNumber}\n` : ''}${lines(o).join('\n')}`) ?? to); };
+  const chat = o => { const to = data.settings?.whatsapp || ''; return /^https:\/\/(?:wa\.me|api\.whatsapp\.com)\//.test(to) && (globalThis.profileCartRouting?.whatsappHandoffUrl(to, [w.hi(clock(o.at)), o.body?.tableNumber && `#${o.body.tableNumber}`, ...lines(o)].filter(Boolean).join('\n')) ?? to); };
   const lines = o => (o.body?.items || []).map(i => `${i.quantity > 1 ? `${i.quantity}${w.items}` : ''}${i.name}`);
   const google = () => [...document.querySelectorAll('a[href]')].find(a => a.querySelector('[href="#site-icon-google"]'));
   const social = () => [...(document.querySelector('.footer-socials')?.querySelectorAll('a') || [])].slice(0, 4).map(a => { const b = a.cloneNode(true); b.className = 'oc-soc'; b.target = '_blank'; b.rel = 'noopener'; return b.outerHTML; }).join('');
@@ -76,7 +76,7 @@
       : (s.late && !gone && wa) ? link(wa, w.ask, use('whatsapp')) : (table && (tell || gone)) ? button('sent:code', w.code, icon(QR)) : ring('so-btn') || (table ? button('sent:code', w.code, icon(QR)) : '');
     const has = part => main.includes(part);
     return `<h2 class="cart-heading cart-status" role="status">${esc(title)}</h2><div class="oc-card"><p class="oc-under">${esc(under)}</p>${ignored ? '' : steps(o)}${items(o, s.all)}${ok ? '' : `<div class="so-actions">${main}</div>`}
-      ${ok || ignored ? '' : `<div class="oc-fours">${[!has('sent="code"') && code, !has('oc="ring"') && ring(four), ...reach(o, four).filter(a => a && !(has(w.ask) && a.includes(`<span>${w.wa}<`))), s.canDrop && button('cancel', w.cancel, icon(X), four)].filter(Boolean).join('')}</div>${ringing() ? `<p class="oc-under oc-mid">${esc(w.rings)}</p>` : ''}
+      ${ok || ignored ? '' : `<div class="oc-fours">${[!has('sent="code"') && code, !has('oc="ring"') && ring(four), ...reach(o, four).filter(a => a && !(has(w.ask) && a.includes('>' + w.wa + '<'))), s.canDrop && button('cancel', w.cancel, icon(X), four)].filter(Boolean).join('')}</div>${ringing() ? `<p class="oc-under oc-mid">${esc(w.rings)}</p>` : ''}
       ${s.canDrop ? '' : button('hide', w.hide, '', quiet)}<button data-sent="${s.canDrop ? 'drop' : 'hide'}" type="button" hidden></button>`}</div>`;
   };
 
@@ -86,16 +86,16 @@
     const m = mode(o), remote = m !== 'dine_in', here = data.settings?.business?.area, table = o.body?.tableNumber, late = !o.ready && !o.booked && o.in && Date.now() - o.made > (o.in + 2) * MIN;
     const say_ = say(o) || (o.ready ? w.st[2] : w.st[1]);
     if (o.off) return `<h2 class="cart-heading cart-status" role="alert">${esc(w.cafeOff)}</h2><div class="oc-card"><p class="oc-under">${esc(w.mistake)}</p><div class="oc-sum">${pile(o)}</div><div class="so-actions">${chat(o) ? link(chat(o), w.msg, use('whatsapp')) : ''}${tel() ? link(tel(), w.callC, use('call'), 'so-btn so-alt', '') : ''}${button('back', w.back, '', quiet)}${button('got:1', w.close, '', quiet)}</div></div>`;
-    const head = `<p class="cart-card-title">${esc(remote ? w[m] : `${w.table} ${table || ''}`)}</p><p class="cart-status or-say" role="${o.ready ? 'alert' : 'status'}">${esc(o.got ? w.enjoy('') : say_)}</p>`;
+    const head = `<p class="cart-card-title">${esc(remote ? w[m] : w.table + ' ' + (table || ''))}</p><p class="cart-status or-say" role="${o.ready ? 'alert' : 'status'}">${esc(o.got ? w.enjoy('') : say_)}</p>`;
     if (o.got) return `${head}<div class="so-actions">${button('got:0', w.undo, '', 'so-btn so-alt')}</div>`;
     const got = cls => button('got:1', m === 'pickup' ? w.collected : w.got, '', cls), total = amount(o), pays = tiles().length && !way(o), open = pays && paying.has(o.id);
     const pay = cls => button('pay', `${w.pay}${total ? ` ${o.bill.total}` : ''}`, '', cls), call = tel() && link(tel(), remote ? w.callC : w.call, use('call'), quiet, ''), first = o.ready && !o.booked;
-    const under = o.booked && o.start ? w.start(clock(o.start)) : '', place = way(o) && o.body.details ? `${w.to} ${o.body.details}` : m === 'pickup' && !o.booked && here ? `${w.at} ${here}` : '';
+    const under = o.booked && o.start ? w.start(clock(o.start)) : '', place = way(o) && o.body.details ? `${w.to} \u2068${o.body.details}\u2069` : m === 'pickup' && !o.booked && here ? `${w.at} \u2068${here}\u2069` : '';
     const map = m === 'pickup' && place && [...document.querySelectorAll('.footer-action[href*="map"],a.qa[href*="map"]')][0]?.getAttribute('href'), ring = !first && !ringing() && button('ring', w.ringS, icon(BELL), quiet);
-    const follow = !first && !open && social();
+    const follow = !first && !open && social(), low = first ? (remote ? row([call]) : '') : row([o.booked ? button('unbook', w.cancel, '', quiet) : pays && got(quiet), ...(late ? [call, chat(o) && link(chat(o), w.wa, use('whatsapp'), quiet)] : [o.booked ? call : ring])]);
     return `${head}<div class="so-actions so-stack${open ? ' is-open' : ''}">${under ? `<p class="oc-under oc-mid">${esc(under)}</p>` : ''}${place ? row([`<p class="oc-under">${esc(place)}</p>`, map && link(map, w.dir, icon(PIN), quiet)]) : ''}
       ${open ? `<div class="oc-card oc-pay"><button class="oc-text text-link oc-back" type="button" data-oc="pay">${icon('M15 5l-7 7 7 7')}<span>${esc(w.pay)}${total ? ` <bdi>${esc(o.bill.total)}</bdi>` : ''}</span></button>${waysHTML(o)}</div>` : first ? got('so-btn') + (pays ? pay('so-btn so-alt') : '') : pays ? pay('so-btn') : got('so-btn')}
-      ${first ? (remote ? row([call]) : '') : row([o.booked ? button('unbook', w.cancel, '', quiet) : pays && got(quiet), ...(late ? [call, chat(o) && link(chat(o), w.wa, use('whatsapp'), quiet)] : [o.booked ? call : ring])])}</div>${follow ? `<div class="oc-follow"><span>${esc(w.follow)}</span><div>${follow}</div></div>` : ''}`;
+      ${low}</div>${follow ? `<div class="oc-follow"><span>${esc(w.follow)}</span><div>${follow}</div></div>` : ''}`;
   };
   /** The paper's one line and its stamp, where the pager's own words don't fit: undefined for those. */
   const say = o => (o.off || o.got ? undefined : o.booked ? w.booked(when(o.due)) : way(o) ? w.way : o.ready && mode(o) === 'pickup' ? w.come : undefined);

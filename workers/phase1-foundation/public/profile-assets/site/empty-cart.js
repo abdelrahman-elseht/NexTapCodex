@@ -13,8 +13,6 @@
   const esc = SiteEscape.html;
   const LAST_KEY = `nextap:last:${data.catalog.pageId}`, ASKED = `nextap:asked:${data.publicPageSlug}`;
   const read = key => { try { return JSON.parse(localStorage.getItem(key)); } catch { return null; } };
-  const t = SiteCopy.t;
-
   // The last order against the menu of now: add, the lines that can go in the cart (at today's prices), and out, the rest.
   // A bundle offer's id is its place in the offers list, so another offer may stand there now: its name must match too.
   const split = (saved, products) => {
@@ -31,13 +29,13 @@
 
   const againHTML = ({ add, out, total = '' }) => {
     // each item keeps its own reading direction, so an English name on an Arabic page does not pull the next count to its side
-    const names = items => items.map(it => `<bdi>${esc(it.qty)} × ${esc(it.name)}</bdi>`).join(t(', '));
+    const names = items => items.map(it => `<bdi>${esc(it.qty)} × ${esc(it.name)}</bdi>`).join(SiteCopy.t(', '));
     // asked for once: order-card.js keeps the answer (a tap on it, or No, thanks)
     const google = !read(ASKED) && document.querySelector('[href="#site-icon-google"]')?.closest('a')?.href;
-    return add.length ? `<section><div class="bill-head"><p class="bill-shop">${t('Your last order')}</p><b dir="auto">${esc(total)}</b></div>
+    return add.length ? `<section><div class="bill-head"><p class="bill-shop">${SiteCopy.t('Your last order')}</p><b dir="auto">${esc(total)}</b></div>
       <div class="last-row"><span class="last-pile">${add.slice(0, 3).map(it => it.photo && `<img src="${esc(it.photo)}" alt="">`).join('')}</span><p class="cart-desc">${names(add)}</p></div>
-      ${out.length ? `<p class="cart-desc">${t('Sold out or changed')}: ${names(out)}</p>` : ''}<button class="cart-confirm cart-again" type="button">${t('Order it again')}</button>
-      ${google ? `<div class="last-row"><p class="cart-desc">${t('How was it?')}</p><a class="cart-act" href="${esc(google)}" target="_blank" rel="noopener">${t('Review us on Google')}</a></div>` : ''}</section>` : '';
+      ${out.length ? `<p class="cart-desc">${SiteCopy.t('Sold out or changed')}: ${names(out)}</p>` : ''}<button class="cart-confirm cart-again" type="button">${SiteCopy.t('Order it again')}</button>
+      ${google ? `<div class="last-row"><p class="cart-desc">${SiteCopy.t('How was it?')}</p><a class="cart-act" href="${esc(google)}" target="_blank" rel="noopener">${SiteCopy.t('Review us on Google')}</a></div>` : ''}</section>` : '';
   };
 
   // One host after the empty cart's own card; cart.js drops it with the list it rebuilds, and the next paint puts it back.

@@ -32,12 +32,10 @@ describe("minutes in Arabic", () => {
     expect(siteCopy("en")(line, { n: 2, nAr: arMinutes(2) })).toBe("You just sent an order. You can send another in 2 min.");
   });
 
-  it("is the pager's own rule too, and order-ready.js's", () => {
+  it("is the pager's own rule too", () => {
     const site = new URL("../../workers/phase1-foundation/public/profile-assets/site/", import.meta.url);
     const rule = /\{ min: (n => [^,]+),/.exec(readFileSync(new URL("pager-show.js", site), "utf8"))?.[1];
     expect(counts.map(new Function(`return ${rule}`)() as (n: number) => string)).toEqual(counts.map(arMinuteWord));
-    const about = /about: (n => `جاهز خلال .+? تقريبًا`)/.exec(readFileSync(new URL("order-ready.js", site), "utf8"))?.[1];
-    expect(counts.map(new Function(`return ${about}`)() as (n: number) => string)).toEqual(counts.map((n) => `جاهز خلال ${arMinutes(n)} تقريبًا`));
   });
 });
 
