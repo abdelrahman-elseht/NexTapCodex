@@ -1698,7 +1698,7 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
   /* the note is typed freely, growing with the text where the browser can (field-sizing) */
   .cart-note { display: block; box-sizing: border-box; width: 100%; max-height: calc(6lh + var(--space-4)); margin: 0; padding: var(--space-3) 0; border: 0; border-bottom: 1px dotted rgb(0 0 0 / .33); border-radius: 0; resize: none; field-sizing: content; background: none; color: inherit; font: 400 var(--fs-body)/1.4 'Open Sans', sans-serif; outline: none; }
   /* sharing the cart (group-cart.js) is one row of the bill */
-  .cart-group { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 46px; padding: 0; border-bottom: 1px dotted rgb(0 0 0 / .33); border-radius: 0; background: none; box-shadow: none; color: var(--primary); font: 600 var(--fs-body)/1.3 'Open Sans', sans-serif; text-align: start; }
+  .cart-group { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 48px; padding: 0; border-bottom: 1px dotted rgb(0 0 0 / .33); border-radius: 0; background: none; box-shadow: none; color: var(--primary); font: 600 var(--fs-body)/1.3 'Open Sans', sans-serif; text-align: start; }
   .cart-group span { flex: 1; }
   .cart-group svg { flex: none; }
 
