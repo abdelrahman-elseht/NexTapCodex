@@ -266,7 +266,7 @@ for (const language of ["en", "ar"] as const) {
     try {
       await stampsBefore(counter, mona.phone, 4);
       await take(sara.page, await showCode(mona.page));
-      const order = await send(sara, cafe, "9");
+      const order = await send(sara, cafe, "2");
       await ring(till.page, cafe, sink, order.id);
       await expect(till.page.getByTestId("ring-confirm")).toBeEnabled({ timeout: 10_000 });
       await till.page.getByTestId("ring-confirm").click();
@@ -310,7 +310,7 @@ for (const taken of ["undone", "kept"] as const) {
     try {
       await stampsBefore(counter, mona.phone, 4);
       await take(sara.page, await showCode(mona.page));
-      const order = await send(sara, cafe, "9");
+      const order = await send(sara, cafe, "2");
       await ring(till.page, cafe, sink, order.id);
       await expect(till.page.getByTestId("ring-confirm")).toBeEnabled({ timeout: 10_000 });
       const answered = answerOf(till.page, order.id);
