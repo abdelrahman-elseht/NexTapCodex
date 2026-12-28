@@ -5,7 +5,7 @@ import { expect, test, type Page } from "@playwright/test";
 
 const siteUrl = "http://127.0.0.1:8787/local/preview/site";
 const CODE = "*9*7*01004060919*";
-const NOTE = { en: "This code sends whole pounds: 122 EGP", ar: "هذا الكود يرسل جنيهات كاملة: 122 ج.م" };
+const NOTE = { en: "This code sends whole pounds: 122", ar: "هذا الكود يرسل جنيهات كاملة: 122" };
 
 test.describe("wallet amount", () => {
   test.beforeEach(() => { test.skip(test.info().project.name !== "mobile-chromium", "Runs once, on the 390x844 mobile project."); });
@@ -61,7 +61,9 @@ test.describe("wallet amount", () => {
       // a keyboard that composes the digits before it commits them
       await session.send("Input.imeSetComposition", { text: "١٢١", selectionStart: 3, selectionEnd: 3 });
       await session.send("Input.insertText", { text: "١٢١" });
-      await expect(code).toHaveText(/\*[0-9]+#$/);
+      await expect(code).toHaveText(`${CODE}121#`);
+      await page.locator("#vf-amount").blur();
+      await expect(page.locator("#vf-amount")).toHaveValue("121");
       await expect(code).toHaveText(`${CODE}121#`);
       await clear(page);
 
