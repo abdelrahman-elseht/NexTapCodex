@@ -59,8 +59,8 @@ test("owner discovers an assigned page, edits and publishes its catalog, and rel
     // category and bilingual-title editors instead of depending on the add form.
     await catalogPage.locator('[data-help="catalog.category.add"]').click({ timeout: 20_000 });
     const category = page.locator('[data-help="catalog.category.sheet"]');
-    await category.getByLabel("English category name").fill(categoryName.en);
-    await category.getByLabel("Arabic category name").fill(categoryName.ar);
+    await category.getByLabel("Name in English").fill(categoryName.en);
+    await category.getByLabel("Name in Arabic").fill(categoryName.ar);
     await category.getByRole("button", { name: "Save category" }).click();
     await expect(category).toHaveCount(0);
     // A row's photo and name open the product's own page, a group named by its product code.
