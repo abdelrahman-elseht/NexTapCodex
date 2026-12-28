@@ -30,6 +30,7 @@ It excludes Worker route/domain acceptance, shared runtime tests, and cross-role
 - `news-send.test.tsx`: "Today's news" when a save gets no answer (message, "Try again"), and what it says comes back.
 - `leave-guard.test.ts`: when leaving unsaved typing asks first.
 - `signed-out.test.ts`: signed out with a page open: nothing is sent, when the page is kept, back and forward.
+- `loyalty-gift.test.tsx`: the loyalty gift: what a pick or the "A discount" form saves (and that the Worker takes it), its lines on the program's page, and what staff read about it on an order, at the counter and in the push.
 - `loyalty-settings.test.ts`: Loyalty stamps screen input rules (leading zeros, Arabic digits, number ranges, 4 to 6 digit PINs) and what one press on a card changes.
 - `help-features.test.ts`: what How to use reads for a business (no cart hides orders and stamps; stamps off and no delivery read from settings; a failed read shows the topic).
 - `option-default-removed.test.tsx`: the catalog option editor offers no default choice control (English and Arabic) and keeps selection, Required and the multi-choice limit.

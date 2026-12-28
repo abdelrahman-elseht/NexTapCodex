@@ -98,9 +98,9 @@ export function giftOf(form: GiftForm, menu: OfferMenu, unit: Both, locale: "en"
   if (kind === "percent" && readWhole(draft.get) === 0) return say("Say how many items.", "حدد عدد الأصناف.");
   const made = dealOf(draft, locale);
   if (typeof made === "string") return made;
-  const { id: _id, on: _on, name: _name, ...deal } = made;
+  const deal = Object.fromEntries(Object.entries(made).filter(([key]) => key !== "id" && key !== "on" && key !== "name"));
   const max = asksMost(form) && form.max.trim() ? readHundredths(form.max) : undefined;
   if (max !== undefined && (!max || max <= 0)) return say("Enter an amount above 0, or leave it empty.", "أدخل مبلغًا أكبر من 0، أو اتركه فارغًا.");
-  return { ...giftWords(form, menu, unit), gift: { kind: "deal", deal: deal as GiftDeal, ...(max ? { maxMinor: max } : {}), ...alone } };
+  return { ...giftWords(form, menu, unit), gift: { kind: "deal", deal: deal as unknown as GiftDeal, ...(max ? { maxMinor: max } : {}), ...alone } };
 }
 export { dealNumberProblems, sideChosen };

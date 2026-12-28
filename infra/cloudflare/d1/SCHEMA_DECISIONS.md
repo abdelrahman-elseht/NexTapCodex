@@ -239,3 +239,16 @@ Owner decision 2026-12-24: keep every order, with items and options, name and nu
 2026-12-28, for the running cost at 250 cafés: `items_json` is most of what D1 keeps for good, and D1 bills storage from 5 GB and holds 10 GB. The daily 03 UTC run writes the same text as gzip to `items_gz` and sets `items_json` to NULL, only for days past the 45 that the nightly run may still write. No figure is lost; the Sales page reads either column. Older Workers read a NULL `items_json` as a day without items, so a rollback keeps the money totals but not the item lists of packed days.
 
 Without a migration, the hourly run moves the full snapshot of an old, not live menu version (`page_publications.snapshot_json`; the newest 3 of each page stay) to private R2, `private/<business>/publication-snapshots/<publication>.json.gz`, and leaves `{"archived":key,"sha256":…,"byteLength":…}`. Rolling back to such a version reads it back, checks its hash and puts it in the row in the same batch that moves the page's pointer (`domain/publication-archive.ts`). Nothing is deleted.
+
+## Migration 0060: the loyalty gift a guest uses on an order (`loyalty_gifts`, `ready_gifts`, `gift_hold_*`)
+
+Owner decision 2026-12-28, on a trial branch: a guest may use a full card's gift on their own order, with no scan, whenever they like, once at most. Additive only.
+
+- `loyalty_gifts` rows never change and an edit adds one, so a guest keeps the gift they earned. A business whose gift was only ever words has no row and every path runs as before; its first other gift also writes a row for the old words, and every card with gifts ready gets that id.
+- `ready_gifts` is text of 8-character ids on the card, not rows: every stamp already updates the card, so a promised gift costs no extra write.
+- The hold is on the card, not in the order book: the card is one per business, so one conditional UPDATE decides between two phones, two branches and the counter. It ends by the clock (1 hour, or 1 hour after a chosen pickup time, at most 8 days), so no job clears it; before a lapsed hold is given to another order, that order's book is asked once, and a confirmed one is settled first.
+- The used count on the card is what makes a code one-time: a code names the count, so giving, using and taking back each change what is valid, and nothing is stored for a code.
+- `gift_json` is at most 24,576 characters: 50 items to buy, 50 to give, with their names.
+- No expiry column: a ready gift stays until it is used.
+
+Deploy order: the migration, then the staff Worker (it owns the order book), then the owner Worker with the owner app, then the pages. The order book's `gift` column is its schema version 9 and is added by itself. A Worker rolled back ignores all of it, with two effects: an order that carries `gift` is refused as `invalid_request` (its field is strict), so a page that sends one must be rolled back too, and a stamp adds no id, so a card counts its oldest gifts as words.

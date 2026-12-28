@@ -106,7 +106,7 @@ describe("the guest's cart and the server", () => {
     for (let n = 0; n < 4000; n += 1) {
       const lines = Array.from({ length: 1 + next(4) }, () => { const qty = 1 + next(4); return line(some(ids), next(4) === 0 ? (1 + next(30000)) / qty : 100 + next(12000), qty); });
       const deals = Array.from({ length: next(4) }, (_, at) => anyDeal(`o${at}`)), best = next(2) === 0, mode = some(["dine_in", "delivery", "pickup"] as const);
-      const { minAfterOffers: _after, ...own } = anyDeal("gift");
+      const own = { ...anyDeal("gift"), minAfterOffers: undefined };
       const gift: MenuGift = { ...(next(5) === 0 ? { ids: ["a", "b"], priceMinor: 1 + next(15000) } : { deal: own, ...(next(3) === 0 ? { maxMinor: 1 + next(5000) } : {}) }), ...(next(3) === 0 ? { alone: true as const } : {}) } as MenuGift;
       const here = server(lines, gift, mode, deals, best), there = cart(lines, gift, mode, deals, best);
       const plain = orderAmounts(lines, { charges, deals, best } as unknown as PricingSource, mode, () => true), expected = here?.amounts ?? plain;

@@ -200,7 +200,9 @@ export async function guestCard(db: D1Database, secret: string, slug: string, to
   const link = linkCode(token);
   if (link) {
     const { code: works, ...card } = await guestCard(db, secret, slug, undefined, link, now, menu);
-    return card.state !== "card" || (works && !card.held) ? card : { ...card, rewardsReady: 0, ...(works ? {} : { used: true as const }) };
+    // no page sends a link and a code, but a code that came with it is still answered for itself
+    const own = code === undefined ? {} : { code: (await guestCard(db, secret, slug, undefined, code, now)).code === true };
+    return { ...card, ...(card.state !== "card" || (works && !card.held) ? {} : { rewardsReady: 0, ...(works ? {} : { used: true as const }) }), ...own };
   }
   const key = token ? cardTokenKey(token) : null, won = code ? winCodeParts(code) : null;
   if (!key && !won) return { state: "none" };

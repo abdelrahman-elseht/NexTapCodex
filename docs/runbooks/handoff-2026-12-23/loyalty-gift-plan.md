@@ -1,3 +1,5 @@
+> Built on 2026-12-28 without the cart's own step. What differs from this plan: migration 0060 and order book schema version 9; the code is held before the order is written, not after; a WhatsApp link carries the one-time code itself (64 characters, so published free-item pages keep working) instead of a lasting token; a hold follows a chosen pickup time; the settings answer has the gift beside the program, for older owner apps; "Only for stamps" replaces "Just a name"; `gift.js` wraps nothing global and only prices, the cart calls it.
+
 # Plan: loyalty gift built by the owner, used in the cart (trial)
   
   Read-only work. No file changed, no test run, no agent started. Code read at `/tmp/claude-0/s/903552102788/scratchpad/work`, now on 342103c9 (a stamp-total fix landed while I read).

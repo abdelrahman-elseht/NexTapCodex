@@ -1,6 +1,6 @@
-// Owns "What is free?" (the card as customers see it, stamps needed, the free item as one line, the words under the phone
-// box) and "Pick the free item" (from the menu, with its categories in the Products order, or words written only for
-// stamps). A pick saves at once (use-program-save.ts). Spec: docs/specs/ui-refactor/LOYALTY_SCREEN.md.
+// Owns "What is the gift?" (the card as customers see it, stamps needed, the gift as one line with how it is used, the words under the phone
+// box) and "Pick the gift" (from the menu, with its categories in the Products order, a discount (gift-discount.tsx), or words written only
+// for stamps). A pick saves at once (use-program-save.ts). Spec: docs/specs/ui-refactor/LOYALTY_SCREEN.md.
 import { useEffect, useRef, useState } from "react";
 import { Check, ChevronRight, Coffee, Minus, Pencil, Plus, Search } from "lucide-react";
 import { Button } from "@/apps/shared/components/ui/button";
@@ -97,10 +97,7 @@ export function FreeItem({ businessId, pageId, locale, program, state, menu, sav
           <p className="text-sm">{works ? tr("Customers use it in their order by themselves, or show its code to the cashier.", "يستخدمها العميل في طلبه بنفسه، أو يعرض كودها على الكاشير.")
             : tr("Customers show its code to the cashier.", "يعرض العميل كودها على الكاشير.")}</p>
           {couldWork && <Button type="button" variant="outline" size="touch" className="justify-self-start" disabled={state === "saving"} onClick={() => save({ gift: couldWork })}>{tr("Let customers use it in their order", "اسمح للعميل باستخدامها في طلبه")}</Button>}
-          {works && <SwitchRow checked={works.alone !== true} label={tr("Works together with your offers", "تعمل مع عروضك")} onCheckedChange={(both) => {
-            const { alone: _alone, ...gift } = works;
-            save({ gift: both ? gift as Gift : { ...works, alone: true } });
-          }} />}
+          {works && <SwitchRow checked={works.alone !== true} label={tr("Works together with your offers", "تعمل مع عروضك")} onCheckedChange={(both) => save({ gift: { ...works, alone: both ? undefined : true } as Gift })} />}
         </div>}
       </div>
       <div className="grid gap-1">

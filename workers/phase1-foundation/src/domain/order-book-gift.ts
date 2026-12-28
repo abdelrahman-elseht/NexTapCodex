@@ -43,7 +43,7 @@ function recordWithout(text: string | null, gift: OrderGift): string | null {
   try {
     const record = JSON.parse(text) as { s?: OrderSale };
     if (!record.s) return text;
-    const { offers: _offers, offerIds: _ids, offerMinors: _minors, prices: _prices, ...sale } = record.s;
-    return JSON.stringify({ ...record, s: { ...sale, ...gift.x } });
+    const priced = { offers: undefined, offerIds: undefined, offerMinors: undefined, prices: undefined };
+    return JSON.stringify({ ...record, s: { ...record.s, ...priced, ...gift.x } });
   } catch { return text; }
 }

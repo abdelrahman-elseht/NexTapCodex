@@ -30,8 +30,7 @@ export function validateGift(value: unknown): GiftInput {
   const fail = (): never => { throw new DomainError("invalid_gift", 422); };
   if (!isObject(value)) return fail();
   // a saved gift sent back (Undo) is checked again, with its names read again
-  const { v: _v, items: _items, ...asked } = value;
-  return checked(asked, fail);
+  return checked(Object.fromEntries(Object.entries(value).filter(([key]) => key !== "v" && key !== "items")), fail);
 }
 
 function checked(value: Record<string, unknown>, fail: () => never): GiftInput {

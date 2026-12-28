@@ -8,7 +8,7 @@ import { StaffErrorState } from "@/apps/staff/features/staff-state";
 import { auditActionLabel, auditEntityLabel } from "@/apps/staff/features/staff-wording";
 
 /** Codes only the cashier counter, customer card and owner batch routes send; no staff route answers with them. */
-const NOT_FOR_STAFF = new Set(["batch_too_large", "already_stamped", "below_minimum", "card_changed", "card_code_invalid", "cashier_daily_cap", "invalid_stamps",
+const NOT_FOR_STAFF = new Set(["batch_too_large", "already_stamped", "below_minimum", "card_changed", "card_code_invalid", "cashier_daily_cap", "invalid_gift", "invalid_stamps",
   "loyalty_not_configured", "loyalty_off", "minimum_confirm_required", "stamp_too_old", "too_soon", "undo_unavailable"]);
 
 const WORKER = path.resolve(process.cwd(), "workers/phase1-foundation/src");

@@ -181,13 +181,13 @@ router.post("/api/pager/:slug", async (c) => {
   const source = wantsPrice ? pricingSource(page.pricing) : null;
   // The order's id is the guest phone's idempotency key, so the same order sent twice (or scanned by a waiter after it
   // arrived) is one order: the second copy writes nothing and rings no one.
-  const orderId = order.idempotencyKey.toLowerCase(), orders = orderBook(c.env, page.pageId);
+  const orderId = order.idempotencyKey.toLowerCase();
   const place = { db: c.env.DB, books: (pageId: string) => orderBook(c.env, pageId), secret: () => loyaltyCardSecret(c.env), businessId: page.businessId, enabled: page.loyaltyOn === 1 };
   const price = (gift: GiftForPricing | null) => source ? priceOrder(source, order.items, { mode: order.mode, now, timeZone, language, gift }) : null;
   const { priced, gift, missed }: GiftedOrder<ReturnType<typeof price>> = source ? await priceWithGift(place, order.gift, orderId, source, language, price, now)
     : { priced: null, ...(order.gift ? { missed: "cart" } : {}) };
   // The same order again after its gift was used or its hold ended is not a new one: the book has it, so it is answered as received.
-  const already = async () => missed && await orders.state(orderId) ? c.json({ accepted: true, orderId, already: true }, 202) : null;
+  const already = async () => missed && await orderBook(c.env, page.pageId).state(orderId) ? c.json({ accepted: true, orderId, already: true }, 202) : null;
   let published: unknown;
   try { published = page.deals ? JSON.parse(page.deals) : undefined; } catch { published = undefined; }
   const offers = priced ? priced.offers.map((offer) => offer.label)
@@ -220,6 +220,7 @@ router.post("/api/pager/:slug", async (c) => {
     console.error("pager_not_configured");
     if (!c.env.ORDER_BOOK) return c.json({ error: "staff_unavailable" }, 503);
   }
+  const orders = orderBook(c.env, page.pageId);
   // The gift is this order's before the order is written, so two phones that send at once give one use (domain/loyalty-gift-hold.ts).
   if (gift && !await holdForOrder(place, gift, { id: orderId, pageId: page.pageId, where: remote ? order.mode : order.tableNumber!, name: order.customerName, at: Number(c.req.query("at") ?? 0) }, now.getTime())) {
     if (await orders.state(orderId)) return c.json({ accepted: true, orderId, already: true }, 202);
