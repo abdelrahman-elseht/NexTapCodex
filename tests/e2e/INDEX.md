@@ -15,4 +15,6 @@ GitHub run (j10 branches, owner's choice 2026-12-17): `.github/workflows/e2e-j10
 
 Navigation: Parent [tests index](../INDEX.md); synthetic browser data is in [Phase 2 fixtures](../fixtures/phase2/INDEX.md).
 
+`wallet-amount.spec.ts`: the Vodafone Cash window's code from Arabic and English amounts, whole and with piastres, on both page languages.
+
 `staff-line.spec.ts`: a cashier's Confirm over the open live connection with a real session, and by request once that session is signed out.
