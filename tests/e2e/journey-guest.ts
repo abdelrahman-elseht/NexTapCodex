@@ -11,6 +11,8 @@ export const guestUrl = (slug: string, language?: "en" | "ar") => `${WORKER}/b/$
 
 /** Opens the published page and waits until its preloader is gone (the page is usable). */
 export async function openGuest(page: Page, slug: string, language?: "en" | "ar"): Promise<void> {
+  // Throwaway: WebKit keeps no Secure cookie on plain http, so the phone's own id is put there without it
+  await page.context().addCookies([{ name: "nx_pager", value: crypto.randomUUID(), domain: "127.0.0.1", path: "/api/pager", httpOnly: true, sameSite: "Strict", secure: false }]);
   await page.goto(guestUrl(slug, language));
   await waitReady(page);
 }
