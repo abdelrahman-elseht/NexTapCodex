@@ -68,20 +68,20 @@ export function RefreshPanel({ initial }: { initial: StaffPageRefresh }) {
       <CardContent className="grid gap-4">
         {run.state === "running" && <progress className="h-2 w-full accent-primary" max={Math.max(1, run.total)} value={passed(run)} aria-label={summary.title} />}
         {run.state === "check" && run.firstPage && (run.firstPage.url
-          ? <Button size="lg" variant="outline" className="justify-self-start" render={<a href={run.firstPage.url} target="_blank" rel="noreferrer" />}><ExternalLink aria-hidden="true" />{ar ? "افتح" : "Open"} <bdi>{run.firstPage.business}</bdi></Button>
+          ? <Button size="touch" variant="outline" className="justify-self-start" render={<a href={run.firstPage.url} target="_blank" rel="noreferrer" />}><ExternalLink aria-hidden="true" />{ar ? "افتح" : "Open"} <bdi>{run.firstPage.business}</bdi></Button>
           : <p className="text-sm">{run.firstPage.business} · {run.firstPage.title}</p>)}
         <div className="flex flex-wrap gap-2">
-          {run.state === "check" && <Button type="button" size="lg" disabled={pending} onClick={() => act("continue")}>{ar ? `تبدو سليمة، حدّث الباقي (${left})` : `It looks right, refresh the other ${left}`}</Button>}
-          {run.state === "stopped" && looked && left > 0 && <Button type="button" size="lg" disabled={pending} onClick={() => act("continue")}>{ar ? `تابع الباقي (${left})` : `Go on with the other ${left}`}</Button>}
-          {(run.state === "running" || run.state === "check") && <Button type="button" size="lg" variant="secondary" disabled={pending} onClick={() => act("stop")}>{ar ? "أوقف" : "Stop"}</Button>}
-          {canGoBack && <Button type="button" size="lg" variant="outline" disabled={pending} onClick={() => setAsking(true)}>{ar ? "ارجع إلى النسخة القديمة" : "Go back to the old version"}</Button>}
+          {run.state === "check" && <Button type="button" size="touch" disabled={pending} onClick={() => act("continue")}>{ar ? `تبدو سليمة، حدّث الباقي (${left})` : `It looks right, refresh the other ${left}`}</Button>}
+          {run.state === "stopped" && looked && left > 0 && <Button type="button" size="touch" disabled={pending} onClick={() => act("continue")}>{ar ? `تابع الباقي (${left})` : `Go on with the other ${left}`}</Button>}
+          {(run.state === "running" || run.state === "check") && <Button type="button" size="touch" variant="secondary" disabled={pending} onClick={() => act("stop")}>{ar ? "أوقف" : "Stop"}</Button>}
+          {canGoBack && <Button type="button" size="touch" variant="outline" disabled={pending} onClick={() => setAsking(true)}>{ar ? "ارجع إلى النسخة القديمة" : "Go back to the old version"}</Button>}
         </div>
         {view.listed.length > 0 && <ul className="grid gap-2 text-sm">{view.listed.map((page) => <li key={page.pageId} className="rounded-lg border p-3">
           <b><bdi>{page.business}</bdi></b> · <bdi>{page.title}</bdi><br /><span className="text-muted-foreground">{refreshReason(page.reason, locale)}</span></li>)}</ul>}
       </CardContent>
     </Card>}
     {error && <div className="flex flex-wrap items-center gap-2"><p role="alert" className="text-sm text-destructive">{error}</p>
-      <Button type="button" size="sm" variant="outline" onClick={() => void send(() => staffApi.pageRefresh())}>{ar ? "حدّث الحالة" : "Check again"}</Button></div>}
+      <Button type="button" size="touch" variant="outline" onClick={() => void send(() => staffApi.pageRefresh())}>{ar ? "حدّث الحالة" : "Check again"}</Button></div>}
     {(!run || ["stopped", "done", "undone"].includes(run.state)) && <StartCard pending={pending} onStart={(pageId) => void send(() => staffApi.startPageRefresh(pageId))} />}
     <ConfirmSheet open={asking} locale={locale} destructive title={ar ? "الرجوع إلى النسخة القديمة؟" : "Go back to the old version?"} confirm={ar ? "ارجع" : "Go back"}
       onClose={() => setAsking(false)} onConfirm={() => act("undo")}>
@@ -105,7 +105,7 @@ function StartCard({ pending, onStart }: { pending: boolean; onStart: (pageId: s
             <option value="">{ar ? "اختر صفحة" : "Choose a page"}</option>
             {data.pages.map((page) => <option key={page.pageId} value={page.pageId}>{page.business} · {page.title} · /{page.slug}</option>)}
           </select></label>
-        <Button type="submit" size="lg" className="justify-self-start" disabled={pending || !pageId}>{pending ? (ar ? "جارٍ التحديث…" : "Refreshing…") : ar ? "حدّث هذه الصفحة" : "Refresh this page"}</Button>
+        <Button type="submit" size="touch" className="justify-self-start" disabled={pending || !pageId}>{pending ? (ar ? "جارٍ التحديث…" : "Refreshing…") : ar ? "حدّث هذه الصفحة" : "Refresh this page"}</Button>
         <StillNeeded locale={locale} items={[!pageId && (ar ? "الصفحة الأولى" : "the first page")]} />
       </form>}</Region></CardContent>
   </Card>;

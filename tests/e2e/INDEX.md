@@ -18,3 +18,5 @@ Navigation: Parent [tests index](../INDEX.md); synthetic browser data is in [Pha
 `wallet-amount.spec.ts`: the Vodafone Cash window's code from Arabic and English amounts, whole and with piastres, on both page languages.
 
 `staff-line.spec.ts`: a cashier's Confirm over the open live connection with a real session, and by request once that session is signed out.
+
+`page-refresh.spec.ts`: the staff "Refresh pages" screen on the phone and the desktop, English and Arabic: one page first, the rest, Stop, going back; a guest's open cart and an owner's unpublished look stay as they are. It plays a deploy by editing the site's cart.js and puts it back; run with `--workers=1`.
