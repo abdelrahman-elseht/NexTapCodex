@@ -21,7 +21,7 @@ import { orderBook } from "../domain/order-book";
 import { pagerBackground, pagerPublicKeyCacheBust, sendPager } from "../domain/pager-push";
 import { tableNumberWithin } from "../domain/pager-tables";
 import { orderClaim } from "./pager";
-import { askedMarks, cancelAnswer, checkAnswer, readyAnswer } from "./order-made";
+import { askedMarks, cancelAnswer, checkAnswer, laterAnswer, readyAnswer, startAnswer } from "./order-made";
 import { claimOrderByPhone, MAX_GROUP_MEMBERS, stampGroupLater, stampOrder } from "../domain/loyalty-guest";
 import { cardLink, confirmAnswer, confirmStampInput, orderStampAnswer, stampGroupInput, undoStampInput } from "./owner-loyalty";
 import { orderStampKey, undoOrderStamp } from "../domain/loyalty-confirm";
@@ -131,11 +131,12 @@ const actorOf = (context: OwnerContext) => {
 router.post(counter + "/orders/:orderId{[0-9a-f-]{36}}", async (context) => {
   const denied = await requireCounter(context, "phone");
   if (denied) return denied;
-  const body = await input(context, z.object({ action: z.enum(["done", "ignore", "ready", "check"]), stamp: confirmStampInput.optional() }).strict());
+  const body = await input(context, z.object({ action: z.enum(["done", "ignore", "start", "ready", "check"]), stamp: confirmStampInput.optional() }).strict());
   const orderId = context.req.param("orderId") ?? "";
   if (!/^[0-9a-f-]{36}$/.test(orderId)) return context.notFound();
   const lock = context.get("counterLock")!;
   if (body.action === "ready") return readyAnswer(context, lock.pageId, orderId);
+  if (body.action === "start") return startAnswer(context, lock.pageId, orderId, lock.cashierName ?? lock.label ?? "");
   if (body.action === "check") return checkAnswer(context, lock.pageId, orderId);
   // Confirm with the guest's stamp (routes/owner-loyalty.ts confirmAnswer): the stamp needs a signed-in cashier and tier 4
   if (body.action === "done" && body.stamp) {
@@ -156,6 +157,13 @@ router.get(counter + "/orders/:orderId{[0-9a-f-]{36}}/lines", async (context) =>
   if (denied) return denied;
   const items = await orderBook(context.env, context.get("counterLock")!.pageId).lines(context.req.param("orderId") ?? "", Date.now() - 86_400_000);
   return items ? context.json({ items }) : context.notFound();
+});
+
+// The page's booked orders nobody started on, for the Later tab and "Time to start" (order-made.ts laterAnswer): a signed-in cashier,
+// who gets the same orders by push.
+router.get(counter + "/orders/later", async (context) => {
+  const denied = await requireCounter(context, "ring");
+  return denied ?? laterAnswer(context, context.get("counterLock")!.pageId);
 });
 
 // Staff cancel an order of this page that was confirmed, and its stamps go back (as in owner-pager.ts).

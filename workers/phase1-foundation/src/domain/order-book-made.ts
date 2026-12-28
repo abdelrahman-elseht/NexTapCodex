@@ -49,8 +49,10 @@ export type OrderMarks = { ready: string[]; received: string[]; cancelled: strin
 /** For a staff phone that opens the screen its list is on: one call for the whole list, inside the late-minutes read. Reads the rows since `sinceMs` by their
  * time-ordered key, so its cost is the number of orders in that window. */
 export async function marks(sql: OrderSql, pageId: string, sinceMs: number): Promise<OrderMarks> {
-  const rows = await sql.all<{ id: string; got: number | null; off: number }>(`SELECT id,guest_got_at AS got,guest_cancelled AS off FROM order_book WHERE k>=? AND page_id=?
-    AND (ready_at IS NOT NULL OR guest_got_at IS NOT NULL OR guest_cancelled=1) AND staff_cancelled_at IS NULL`, sinceMs * 1000, pageId);
+  const marked = "page_id=? AND (ready_at IS NOT NULL OR guest_got_at IS NOT NULL OR guest_cancelled=1) AND staff_cancelled_at IS NULL";
+  // a booked order may have come days ago: found by its due time (the order_book_due index)
+  const rows = await sql.all<{ id: string; got: number | null; off: number }>(`SELECT id,guest_got_at AS got,guest_cancelled AS off FROM order_book WHERE k>=? AND ${marked}
+    UNION SELECT id,guest_got_at,guest_cancelled FROM order_book WHERE due_at IS NOT NULL AND due_at>=? AND k<? AND ${marked}`, sinceMs * 1000, pageId, sinceMs, sinceMs * 1000, pageId);
   const made = rows.filter((row) => Number(row.off) !== 1);
   return { ready: made.filter((row) => !row.got).map((row) => row.id), received: made.filter((row) => row.got).map((row) => row.id),
     cancelled: rows.filter((row) => Number(row.off) === 1).map((row) => row.id) };
@@ -92,12 +94,12 @@ export async function staffCancel(sql: OrderSql, pageId: string, orderId: string
   const row = (await sql.all<{ key: string | null; at: string | null; push: string | null; first: number; ready: number | null }>(`UPDATE order_book SET
       staff_cancelled_by=COALESCE(staff_cancelled_by,?),staff_cancelled_at=COALESCE(staff_cancelled_at,?),group_members=NULL,stamp_note=NULL,friends_stamped=NULL,
       claim_key=CASE WHEN claim_stamped_at IS NULL THEN NULL ELSE claim_key END
-    WHERE id=? AND page_id=? AND state='done' AND guest_cancelled=0 AND created_at>=?
+    WHERE id=? AND page_id=? AND state='done' AND guest_cancelled=0 AND (created_at>=? OR due_at>=?)
     RETURNING claim_key AS key,claim_stamped_at AS at,guest_push AS push,staff_cancelled_at=? AS first,ready_at AS ready`,
-  by.slice(0, 40), now, orderId, pageId, sinceMs, now))[0];
+  by.slice(0, 40), now, orderId, pageId, sinceMs, sinceMs, now))[0];
   if (row) return { ok: true, stamp: row.key && row.at ? { cardKey: row.key, at: row.at } : null, push: row.first && row.ready === null ? row.push : null };
   const found = (await sql.all<{ state: string; cancelled: number; created_at: number }>(
-    "SELECT state,guest_cancelled AS cancelled,created_at FROM order_book WHERE id=? AND page_id=?", orderId, pageId))[0];
+    "SELECT state,guest_cancelled AS cancelled,MAX(created_at,COALESCE(due_at,0)) AS created_at FROM order_book WHERE id=? AND page_id=?", orderId, pageId))[0];
   if (!found || found.state === "blocked" || Number(found.created_at) < sinceMs) return { ok: false, reason: "order_not_found" };
   return { ok: false, reason: Number(found.cancelled) === 1 ? "order_cancelled" : "not_confirmed" };
 }

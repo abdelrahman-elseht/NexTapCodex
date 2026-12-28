@@ -14,6 +14,7 @@
 // "got <order id>" (the guest has their order). The page's "ping" is answered by the runtime without waking the object, and its time says whether the page is really there: a locked
 // iPhone's connection stays open for a while with nobody looking at it.
 // Friends in a group order wait here for their stamp, over connections of their own (order-book-friend-sockets.ts).
+// A booked order's reminders wake the object too (order-book-reminders.ts), before the nightly run or after it.
 // An order that rang no phone is also held here for the staff's screens, over their own connections (order-book-unrung.ts).
 import { DurableObject } from "cloudflare:workers";
 import type { D1Database } from "@cloudflare/workers-types";
@@ -21,7 +22,9 @@ import type { Env } from "./env";
 import { migrateOrderBook, nextNightlyRun, OrderBook, type OrderBookApi, type OrderSql } from "./domain/order-book";
 import { guestStatus } from "./domain/loyalty-win";
 import { guardRetentionMs } from "./domain/pager-order-guard";
+import { fullRunAt, keepFullRun, anyBooked } from "./domain/order-book-later";
 import { HELD_FOR_MS } from "./domain/order-held";
+import { remindStaff } from "./order-book-reminders";
 import { FriendPhones, isFriendSocket } from "./order-book-friend-sockets";
 import { answerCall, callEnv, isCall, signInOf, type AppFetch } from "./order-book-staff-calls";
 import { isStaffSocket, UnrungOrders, type StaffRole, type StaffSocket } from "./order-book-unrung";
@@ -57,6 +60,8 @@ export class OrderBookObject extends DurableObject<ObjectEnv> {
   private readonly sql: OrderSql;
   private book: OrderBook | null = null;
   private alarmSet = false;
+  /** Whether any order is booked for later, read once: any other order's change then costs no statement for it. Null: read it again. */
+  private booking: boolean | null = null;
   private readonly unrung: UnrungOrders;
   private readonly friends: FriendPhones;
 
@@ -163,7 +168,34 @@ export class OrderBookObject extends DurableObject<ObjectEnv> {
     const book = await this.of(pageId);
     const result = await book.guard(...args);
     await this.wake(book);
+    if (result.ok && args[0].later) await this.remindAt(args[0].later.remind);
     if (!result.ok && result.reason === "known" && args[0].orderId && await this.unrung.has(args[0].orderId)) return { ...result, unrung: true };
+    return result;
+  }
+  /** A booked order came: the alarm comes no later than its reminder, and the staff's screens read their list again. */
+  private async remindAt(at: number): Promise<void> {
+    const alarm = await this.ctx.storage.getAlarm();
+    this.booking = true;
+    if (alarm === null || at < alarm) {
+      if (alarm !== null && await fullRunAt(this.sql) === null) await keepFullRun(this.sql, alarm);
+      await this.ctx.storage.setAlarm(at);
+    }
+    this.unrung.later();
+  }
+  /** An order changed: the staff's lists of booked orders are read again, on a page that has any. */
+  private async laterChanged(book: OrderBook): Promise<void> {
+    if (!(this.booking ??= await anyBooked(this.sql, book.pageId))) return;
+    this.booking = null;
+    this.unrung.later();
+  }
+  async booked(pageId: string, ...args: Parameters<OrderBookApi["booked"]>) { return (await this.of(pageId)).booked(...args); }
+  async start(pageId: string, ...args: Parameters<OrderBookApi["start"]>) {
+    const book = await this.of(pageId);
+    const result = await book.start(...args);
+    if (!result.ok || result.already) return result;
+    await this.unrung.answered(args[0]);
+    await this.tell(book, args[0]);
+    await this.laterChanged(book);
     return result;
   }
   /** Holds the content of an order that rang no phone (domain/order-held.ts); the alarm comes no later than its 24 hours. */
@@ -185,6 +217,7 @@ export class OrderBookObject extends DurableObject<ObjectEnv> {
     await (await this.of(pageId)).release(...args);
     // the order "never happened", so it is not held either
     await this.unrung.answered(args[0]);
+    this.booking = null;
   }
   async sentBy(pageId: string, ...args: Parameters<OrderBookApi["sentBy"]>) {
     const sent = await (await this.of(pageId)).sentBy(...args);
@@ -194,13 +227,14 @@ export class OrderBookObject extends DurableObject<ObjectEnv> {
     const book = await this.of(pageId);
     const result = await book.mark(...args);
     if (result.ok) await this.unrung.answered(args[0]);
-    if (result.ok && !("already" in result)) await this.tell(book, args[0]);
+    if (result.ok && !("already" in result)) { await this.tell(book, args[0]); await this.laterChanged(book); }
     return result;
   }
   async state(pageId: string, ...args: Parameters<OrderBookApi["state"]>) { return (await this.of(pageId)).state(...args); }
   async cancel(pageId: string, ...args: Parameters<OrderBookApi["cancel"]>) {
-    const result = await (await this.of(pageId)).cancel(...args);
-    if ("cancelled" in result) await this.unrung.answered(args[0], true);
+    const book = await this.of(pageId);
+    const result = await book.cancel(...args);
+    if ("cancelled" in result) { await this.unrung.answered(args[0], true); await this.laterChanged(book); }
     return result;
   }
   async claimByPhone(pageId: string, ...args: Parameters<OrderBookApi["claimByPhone"]>) { return (await this.of(pageId)).claimByPhone(...args); }
@@ -209,7 +243,7 @@ export class OrderBookObject extends DurableObject<ObjectEnv> {
     const book = await this.of(pageId);
     const result = await book.confirm(...args);
     if (result.mark.ok) await this.unrung.answered(args[0]);
-    if (result.mark.ok && !("already" in result.mark)) await this.tell(book, args[0]);
+    if (result.mark.ok && !("already" in result.mark)) { await this.tell(book, args[0]); await this.laterChanged(book); }
     return result;
   }
   async ready(pageId: string, ...args: Parameters<OrderBookApi["ready"]>) {
@@ -217,7 +251,7 @@ export class OrderBookObject extends DurableObject<ObjectEnv> {
     const result = await book.ready(...args);
     if (!result.ok) return result;
     const open = this.seen(args[0]);
-    if (!result.already) await this.tell(book, args[0]);
+    if (!result.already) { await this.tell(book, args[0]); await this.laterChanged(book); }
     return { ...result, open };
   }
   async received(pageId: string, ...args: Parameters<OrderBookApi["received"]>) { return (await this.of(pageId)).received(...args); }
@@ -227,7 +261,7 @@ export class OrderBookObject extends DurableObject<ObjectEnv> {
   async staffCancel(pageId: string, ...args: Parameters<OrderBookApi["staffCancel"]>) {
     const book = await this.of(pageId);
     const result = await book.staffCancel(...args);
-    if (result.ok) await this.tell(book, args[0]);
+    if (result.ok) { await this.tell(book, args[0]); await this.laterChanged(book); }
     return result;
   }
   async stampRemoved(pageId: string, ...args: Parameters<OrderBookApi["stampRemoved"]>) {
@@ -268,20 +302,40 @@ export class OrderBookObject extends DurableObject<ObjectEnv> {
     const book = await this.of(pageId);
     const now = Date.now();
     this.alarmSet = false;
+    const reminders = await book.takeReminders(now);
+    if (reminders.length) {
+      this.unrung.later(true);
+      // after the next alarm is set: a push service that is slow or down never costs the page its next reminder
+      this.ctx.waitUntil(remindStaff(this.env, pageId, reminders));
+    }
+    // a reminder's alarm, with the nightly run still ahead
+    const full = await fullRunAt(this.sql);
+    if (full !== null && now < full) {
+      await this.ctx.storage.setAlarm(Math.min(full, await book.nextReminder() ?? Infinity));
+      this.alarmSet = true;
+      return;
+    }
+    if (full !== null) await keepFullRun(this.sql, null);
     await this.unrung.expire(now);
     try {
       await book.nightly(this.env.DB, now);
     } catch (error) {
       // the name only: an error's message can quote the values of a row
       console.error(JSON.stringify({ code: "order_nightly_failed", error: error instanceof Error ? error.name : "unknown" }));
-      await this.ctx.storage.setAlarm(Math.min(now + NIGHTLY_RETRY_MS, await this.unrung.nextExpiry() ?? Infinity));
+      await this.nextAlarm(book, Math.min(now + NIGHTLY_RETRY_MS, await this.unrung.nextExpiry() ?? Infinity));
       this.alarmSet = true;
       return;
     }
     await book.prune(now - guardRetentionMs);
     const nightly = await book.hasRows() ? nextNightlyRun(now, await book.timeZone()) : null, expiry = await this.unrung.nextExpiry();
     if (nightly === null && expiry === null) return;
-    await this.ctx.storage.setAlarm(Math.min(nightly ?? Infinity, expiry ?? Infinity));
+    await this.nextAlarm(book, Math.min(nightly ?? Infinity, expiry ?? Infinity));
     this.alarmSet = true;
+  }
+  /** Sets the alarm for the next full run, or for a reminder that comes before it. */
+  private async nextAlarm(book: OrderBook, full: number): Promise<void> {
+    const reminder = await book.nextReminder();
+    if (reminder !== null && reminder < full) await keepFullRun(this.sql, full);
+    await this.ctx.storage.setAlarm(Math.min(full, reminder ?? Infinity));
   }
 }

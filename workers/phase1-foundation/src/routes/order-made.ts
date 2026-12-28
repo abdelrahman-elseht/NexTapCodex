@@ -1,5 +1,5 @@
 // Owns what staff do with an order they confirmed, from the owner app (owner-pager.ts) and a cashier phone (owner-counter.ts), which check
-// who is asking first: mark it ready, which tells the guest, cancel it, which takes back its stamps (domain/order-staff-cancel.ts), read one order's
+// who is asking first: start on a booked one and list those, mark it ready, which tells the guest, cancel it, which takes back its stamps (domain/order-staff-cancel.ts), read one order's
 // state as its card opens, or
 // read which of the recent ones are ready, received by the guest or cancelled by them (inside the late-minutes read, owner-late-orders.ts and -counter).
 import type { Context } from "hono";
@@ -40,6 +40,21 @@ export async function readyAnswer(context: StaffContext, pageId: string, orderId
   if (!result.ok) return context.json({ error: "order_not_confirmed" }, 409);
   const told = await push(context.env, result.push, "ready", orderId);
   return context.json({ ready: true, told, open: result.open === true, ...(result.already ? { already: true } : {}), ...(result.received ? { received: true } : {}) });
+}
+
+/** 200 { now, orders }: the booked orders nobody started on, soonest start first (domain/order-book-later.ts); `now` is the server's
+ * clock, for a phone whose own is wrong. Each is as the staff's push gave it: the lines, the name, the number and the address. */
+export async function laterAnswer(context: StaffContext, pageId: string): Promise<Response> {
+  context.header("cache-control", "private, no-store");
+  const now = Date.now();
+  return context.json({ now, orders: await orderBook(context.env, pageId).booked(now) });
+}
+
+/** "Start making" on a booked order: 200 { started }, `already` when another phone pressed it first. A waiting one is confirmed too. */
+export async function startAnswer(context: StaffContext, pageId: string, orderId: string, by: string): Promise<Response> {
+  const result = await orderBook(context.env, pageId).start(orderId, by);
+  if (!result.ok) return context.json({ error: "order_not_booked" }, 409);
+  return context.json({ started: true, ...(result.already ? { already: true } : {}) });
 }
 
 /** 200 { cancelled, stampsRemoved, stampsKept }; the guest's phone is told after the answer when the order was still being made. */

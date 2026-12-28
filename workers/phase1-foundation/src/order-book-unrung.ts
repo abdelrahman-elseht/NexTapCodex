@@ -78,6 +78,10 @@ export class UnrungOrders {
     await dropContent(this.sql, said[1]!);
   }
 
+  /** A booked order came, changed or is due to start (domain/order-book-later.ts): the app reads the list again, and rings on `remind`.
+   * No order content, so an older connection gets it too. */
+  later(remind = false): void { for (const socket of this.sockets()) send(socket, { type: "later", ...(remind ? { remind: true } : {}) }); }
+
   async expire(now: number): Promise<void> {
     for (const id of await expireHeld(this.sql, now)) this.gone(id);
     this.any = null;

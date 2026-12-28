@@ -1,4 +1,4 @@
-// Owns the order types and their times on the ordering screens: one read of GET /order-modes, and each change written with
+// Owns the order types, their times and the delivery and pickup settings on the ordering screens: one read of GET /order-modes, and each change written with
 // PUT /order-modes, one at a time and after the screen's other saves, so none is fenced out by another; as the page is
 // closed or hidden a change that waits leaves at once (../page-closing.ts). Excludes what is
 // asked (ordering-screen.tsx, times-screen.tsx) and the times' working out (../editors/order-times-model.ts).
@@ -9,6 +9,7 @@ import { contentPrint, orderModesPart } from "@/workers/phase1-foundation/src/do
 import { ownerStopsSource } from "@/apps/owner/order-stops/sources";
 import type { OwnerOrderModes } from "@/workers/phase1-foundation/src/domain/order-modes";
 import type { OrderStops } from "@/workers/phase1-foundation/src/domain/order-stops";
+import type { OrderRemote } from "@/workers/phase1-foundation/src/domain/order-later";
 import { parseOrderTimes, type OrderTimes } from "@/workers/phase1-foundation/src/domain/order-times";
 import { pick, type Locale } from "../copy";
 import type { EditorContext } from "../editors/photo-picker";
@@ -23,7 +24,7 @@ export type DraftWrites = {
   flush: () => Promise<void>;
   /** The draft revision the server holds, as far as this screen knows. */
   savedRevision: () => number;
-  adoptDraftRevision: (revision: number, patch: { orderModes: Mode[]; orderTimes: OrderTimes }) => void;
+  adoptDraftRevision: (revision: number, patch: Saved) => void;
   /** Reads the page again after another phone changed it. */
   reload: () => Promise<void>;
   /** The change asked for here, so the screen's own saves carry it until it is answered (../order-types-on-way.ts). */
@@ -32,7 +33,7 @@ export type DraftWrites = {
   orderTypesSent: () => unknown[];
 };
 
-type Saved = { orderModes: Mode[]; orderTimes: OrderTimes };
+type Saved = { orderModes: Mode[]; orderTimes: OrderTimes; /** Absent from an older Worker. */ orderRemote?: OrderRemote | undefined };
 
 /** How soon before the page goes a browser may cut a save off with no answer. */
 const CUT_MS = 2000;
@@ -58,7 +59,7 @@ export function useOrderModes(ctx: EditorContext, writes: DraftWrites, onSaved: 
     setLoadError(null);
     try {
       const value = await ownerGet<OwnerOrderModes>(businessId, pageId, "/order-modes");
-      const next = { orderModes: value.orderModes as Mode[], orderTimes: value.orderTimes };
+      const next = { orderModes: value.orderModes as Mode[], orderTimes: value.orderTimes, orderRemote: value.orderRemote };
       wanted.current = stored.current = next;
       onWay.forget();
       setData(value);
@@ -88,15 +89,15 @@ export function useOrderModes(ctx: EditorContext, writes: DraftWrites, onSaved: 
       try {
         // A closing page cannot wait: the screen's other saves may never answer.
         if (!closing()) await queue.unlessLeaving(writesRef.current.flush());
-        const result = await sendNoted(onWay, orderModesPart(next.orderModes, parseOrderTimes(next.orderTimes)), writesRef.current.savedRevision(),
+        const result = await sendNoted(onWay, orderModesPart(next.orderModes, parseOrderTimes(next.orderTimes), next.orderRemote), writesRef.current.savedRevision(),
           (fence) => {
             const after = orderTypesOnWay.after(fence.after, writesRef.current.orderTypesSent().map(contentPrint));
-            return ownerPut<{ draftRevision: number; orderModes: Mode[]; orderTimes: OrderTimes }>(businessId, pageId, "/order-modes",
-              { ...fence, ...(after ? { after } : {}), orderModes: next.orderModes, orderTimes: next.orderTimes }, { keepalive: true });
+            return ownerPut<{ draftRevision: number } & Saved>(businessId, pageId, "/order-modes",
+              { ...fence, ...(after ? { after } : {}), orderModes: next.orderModes, orderTimes: next.orderTimes, ...(next.orderRemote ? { orderRemote: next.orderRemote } : {}) }, { keepalive: true });
           });
         if (!result) return true;
         cut.current = null;
-        stored.current = { orderModes: result.orderModes, orderTimes: result.orderTimes };
+        stored.current = { orderModes: result.orderModes, orderTimes: result.orderTimes, orderRemote: result.orderRemote };
         writesRef.current.adoptDraftRevision(result.draftRevision, stored.current);
         if (wanted.current === next) writesRef.current.carryOrderTypes(null);
         onSaved();
@@ -122,5 +123,5 @@ export function useOrderModes(ctx: EditorContext, writes: DraftWrites, onSaved: 
     }, closing());
   }, [businessId, pageId, locale, onSaved, read, queue, onWay, closing]);
 
-  return { data, orderModes: saved.orderModes, orderTimes: saved.orderTimes, stops, loadError, reload: read, state, change };
+  return { data, orderModes: saved.orderModes, orderTimes: saved.orderTimes, orderRemote: saved.orderRemote, stops, loadError, reload: read, state, change };
 }

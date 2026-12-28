@@ -18,4 +18,5 @@ export const wifiNetworkPart = (network: { ssid?: unknown; password?: unknown; q
   [network.ssid ?? "", network.password ?? null, network.qrSvg ?? null];
 export const wifiFormPart = (form: { enabled: boolean; retentionDays: number; fields: ReadonlyArray<{ name: string; type: string; required: boolean; label: string }> }) =>
   [form.enabled, form.retentionDays, form.fields.map((field) => [field.name, field.type, field.required, field.label])];
-export const orderModesPart = (orderModes: unknown, orderTimes: unknown) => [orderModes ?? null, orderTimes ?? {}];
+/** `orderRemote` is printed only when there is one, so a page without it prints as an older app version prints it. */
+export const orderModesPart = (orderModes: unknown, orderTimes: unknown, orderRemote?: unknown) => [orderModes ?? null, orderTimes ?? {}, ...(orderRemote ? [orderRemote] : [])];

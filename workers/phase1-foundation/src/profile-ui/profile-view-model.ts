@@ -7,6 +7,7 @@ import type { PageCurrency, VisitorMessages } from "../domain/profile-visitor-se
 import type { ContactEntry } from "../domain/profile-contacts";
 import type { ProfileLabels } from "../domain/profile-labels";
 import type { ProfileCta } from "../domain/profile-cta";
+import type { OrderRemote } from "../domain/order-later";
 import type { OrderTimes } from "../domain/order-times";
 import type { OrderPlan } from "../domain/order-rule";
 
@@ -169,6 +170,8 @@ export interface BusinessProfileViewModel {
   openOverrideEndsAtUtc?: string | null;
   /** The owner's choice of when each order type can be sent (domain/order-times.ts); an absent type follows the hours. */
   orderTimes?: OrderTimes;
+  /** The owner's delivery and pickup settings (domain/order-later.ts); absent: its default. */
+  orderRemote?: OrderRemote;
   /** The ordering times compiled at publish from orderTimes, the hours and special dates; `at` is the publish time. */
   orderPlan?: OrderPlan & { at: number };
   branches: ProfileBranch[];

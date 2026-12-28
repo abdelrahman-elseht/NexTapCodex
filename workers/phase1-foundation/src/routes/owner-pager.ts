@@ -11,7 +11,7 @@ import { operatingPageCondition } from "../domain/operating-pages";
 import { orderBook } from "../domain/order-book";
 import { requireFeature, tierHasFeature, type PlanFeature } from "../domain/entitlements";
 import { confirmAnswer, confirmStampInput } from "./owner-loyalty";
-import { cancelAnswer, checkAnswer, readyAnswer } from "./order-made";
+import { cancelAnswer, checkAnswer, laterAnswer, readyAnswer, startAnswer } from "./order-made";
 
 type App = { Bindings: Env; Variables: AppVariables };
 const owner = "/owner/businesses/:businessId/pages/:pageId";
@@ -138,21 +138,28 @@ router.post(owner + "/pager/orders/:orderId", async (context) => {
   if ("denied" in access) return access.denied;
   // stamp: Confirm also gives the guest's loyalty stamp when its conditions are met (routes/owner-loyalty.ts confirmAnswer);
   // without it (an older owner app) the order is only confirmed.
-  const body = await input(context, z.object({ action: z.enum(["done", "ignore", "ready", "check"]), deviceId: z.string().regex(/^[A-Za-z0-9_-]{1,100}$/).optional(), stamp: confirmStampInput.optional() }).strict());
+  const body = await input(context, z.object({ action: z.enum(["done", "ignore", "start", "ready", "check"]), deviceId: z.string().regex(/^[A-Za-z0-9_-]{1,100}$/).optional(), stamp: confirmStampInput.optional() }).strict());
   const orderId = context.req.param("orderId") ?? "";
   if (!/^[0-9a-f-]{36}$/.test(orderId)) return context.notFound();
   const pageId = context.req.param("pageId") ?? "";
   if (body.action === "ready") return readyAnswer(context, pageId, orderId);
   if (body.action === "check") return checkAnswer(context, pageId, orderId);
-  const label = body.action === "done" && body.deviceId ? await context.env.DB.prepare("SELECT label FROM pager_push_subscriptions WHERE page_id=? AND id=?")
+  const label = (body.action === "done" || body.action === "start") && body.deviceId ? await context.env.DB.prepare("SELECT label FROM pager_push_subscriptions WHERE page_id=? AND id=?")
     .bind(pageId, body.deviceId).first<{ label: string | null }>() : null;
   if (body.action === "done" && body.stamp) {
     return confirmAnswer(context, orderId, label?.label ?? "", { businessId: context.req.param("businessId") ?? "", pageId, cashierId: null, cashierName: "Owner app" }, body.stamp,
       tierHasFeature(access.planTier, "loyalty") ? null : "feature_not_entitled");
   }
+  if (body.action === "start") return startAnswer(context, pageId, orderId, label?.label ?? "Owner app");
   const result = await orderBook(context.env, pageId).mark(orderId, body.action, label?.label ?? "");
   if (!result.ok) return context.notFound();
   return "already" in result ? context.json({ already: result.already }) : context.body(null, 204);
+});
+
+// The booked orders nobody started on (order-made.ts laterAnswer), for the owner app's own alerts.
+router.get(owner + "/pager/orders/later", async (context) => {
+  const denied = await authorizeBranch(context, "cashierRing");
+  return denied ?? laterAnswer(context, context.req.param("pageId") ?? "");
 });
 
 // Staff cancel an order they confirmed within a day of it coming (not received, or it never happened): its stamps go back.
