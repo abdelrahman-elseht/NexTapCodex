@@ -8,7 +8,8 @@ Parent: [owner app](../INDEX.md). Spec: [HELP_AND_LESSONS_SPEC.md](../../../docs
 - `types.ts`: the shape of a lesson and its steps (step kinds `tap`, `fill`, `see`, `done`, `read`), and of a topic as a document (`HelpDoc`).
 - [`topics/`](topics/INDEX.md): the lessons and documents, English and Arabic side by side. The pages that show them: [`screens/help/`](../screens/help/INDEX.md).
 - [`tour/`](tour/INDEX.md): the engine and the on-screen host.
-- `visible.ts`: who sees which topic (plan features from `plan-features.tsx`, orders in the store, owner or team member, stamps and delivery settings). Unknown (a failed read) stays reachable but is not put forward on Help home.
+- `access.ts`: what a helper may follow or read: the menu's rule (`mayUse`) for every screen a lesson walks, plus the grants its action needs on the server. A new lesson that saves or publishes something needs its grant here. The host and `visible.ts` both use it, so links, addresses and a half-done lesson cannot start what Help does not list.
+- `visible.ts`: who sees which topic (the helper's access, plan features from `plan-features.tsx`, orders in the store, owner or team member, stamps and delivery settings). Unknown (a failed read) stays reachable but is not put forward on Help home.
 - `counter.ts`: what Help on the cashier phone lists: documents marked `counter`, cut to what the signed-in person can do there (stamps on, manager, a camera that scans).
 - `search.ts`: search on the phone in both languages, Arabic spelling folded, small typos allowed. When only a topic this business does not have is called what was typed, the answer is nothing found (the contact line stays), not a topic that merely mentions it.
 - A topic's `missing` (one, or a list: `types.ts` `Lack`) says what a lesson shows instead of its steps when something is in the way, with an `offer` (another lesson) or a `doc` to open.

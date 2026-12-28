@@ -5,6 +5,7 @@ import { Link, useNavigate } from "react-router-dom";
 import { Button } from "@/apps/shared/components/ui/button";
 import { PublishingLabel, useSlowPublish, slowPublishText } from "../../publish-feedback";
 import { pathFor } from "../../ui";
+import { sendUnsent } from "../../unsent-page";
 import { publishEverything, publishIssueFrom } from "../live-editor/publish";
 import { useOrderTimesNotice } from "../live-editor/order-times-notice";
 import type { Locale } from "./texts";
@@ -25,8 +26,15 @@ export default function PublishLine({ businessId, pageId, locale, draftRevision,
 
   async function publish() {
     setState("publishing"); setProblem("");
+    // A change to the page still waiting on this phone goes first: an older page is never published without saying so.
+    const waited = await sendUnsent(businessId, pageId);
+    if (waited === false) {
+      setProblem(en ? "Nothing was published. A change on Your page isn't saved yet." : "لم يُنشر شيء. يوجد تعديل في «صفحتك» لم يُحفظ بعد.");
+      setState("idle");
+      return;
+    }
     try {
-      await publishEverything(businessId, pageId, draftRevision);
+      await publishEverything(businessId, pageId, waited ?? draftRevision);
       await onDone();
       setState("published");
       return;

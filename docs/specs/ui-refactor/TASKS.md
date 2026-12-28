@@ -433,7 +433,7 @@ State on 2026-12-24: step 1 done (F-4 built after the cashier page, not live). S
 | 7 | **Loyalty, team, sign-in** | Weekly work |
 | 8 | **Numbers** | First version from stored data; money after the owner's decision |
 | 9 | **NexTap staff app** | Used by NexTap only |
-| 10 | **Onboarding** (building, [design and build plan](ONBOARDING.md)) | Reuses the finished parts; all three parts of the drawings approved 2026-12-26 |
+| 10 | **Onboarding** (built, [design and build plan](ONBOARDING.md); separate test of the switch not done) | Reuses the finished parts; all three parts of the drawings approved 2026-12-26 |
 
 Each step: pictures to choose from, spec, build, tests, real pictures in both languages, lessons, documents, commit.
 

@@ -165,7 +165,7 @@ test("J6b on the red screen a send that fails comes back with why, and another p
     await expect(box).toContainText("Ben");
     await confirm.click(); // sends Ana's, which does not arrive
     await expect(box).toContainText("Cara");
-    await expect(line("Ana")).toContainText("No connection, so the order is not answered yet.");
+    await expect(line("Ana")).toContainText("Not saved, so the order is not answered yet.");
     await expect(screen).toContainText("3 new orders");
     await shot(page, SPEC, "00-red-screen-send-failed");
 
@@ -175,7 +175,7 @@ test("J6b on the red screen a send that fails comes back with why, and another p
     expect([200, 204], first.text).toContain(first.status);
     await confirm.click();
     await expect(box).toContainText("Ana");
-    await expect(box).toContainText("No connection");
+    await expect(box).toContainText("Not saved");
     down = false;
     await confirm.click(); // sends Cara's now, and Ana's is held again
     await expect(page.getByTestId("ring-notice")).toContainText("Already confirmed");
@@ -295,7 +295,7 @@ test("J6b a send that fails puts the order back in New with why, and Try again s
     await tabNamed(page, "Making 1").click();
     await expect(tabNamed(page, "New 1")).toBeVisible({ timeout: 10_000 });
     await expect(tabNamed(page, "Making 0")).toBeVisible();
-    await expect(page.getByTestId("send-failed")).toContainText("No connection, so the order is not answered yet.");
+    await expect(page.getByTestId("send-failed")).toContainText("Not saved, so the order is not answered yet.");
     await tabNamed(page, "New 1").click();
     await expect(open(page)).toContainText("Table 5 · Eva");
     await shot(page, SPEC, "02-send-failed");
@@ -308,13 +308,78 @@ test("J6b a send that fails puts the order back in New with why, and Try again s
     await armRing(page);
     await press(page, "confirm-order");
     await tabNamed(page, "Making 1").click();
-    await expect(page.getByTestId("send-failed")).toContainText("No connection", { timeout: 10_000 });
+    await expect(page.getByTestId("send-failed")).toContainText("Not saved", { timeout: 10_000 });
     await tabNamed(page, "New 1").click();
     down = false;
     await open(page).getByTestId("try-again").click();
     await expect(tabNamed(page, "Making 1")).toBeVisible({ timeout: 10_000 });
     await expect(page.getByTestId("send-failed")).toHaveCount(0);
     expect(sent.length).toBe(3);
+  } finally {
+    await context.close().catch(() => {});
+    await sink.close();
+  }
+});
+
+test("J6b a confirm whose reply is lost settles by itself, with no online event", async ({ browser, request }) => {
+  test.slow();
+  pushed = 0;
+  const { cafe, sink, context, page, sent } = await counter(browser, request);
+  try {
+    await order(page, cafe, sink, "8", "Karim");
+    await seeOrders(page);
+    // the request reaches the Worker and only its reply is lost; the check goes to the same address, so it is lost too
+    let cut = true;
+    await page.route(/\/counter\/orders\/[0-9a-f-]{36}$/, async (route) => {
+      if (!cut) return route.fallback();
+      await route.fetch();
+      await route.abort("internetdisconnected");
+    });
+    await press(page, "confirm-order");
+    await tabNamed(page, "Making 1").click();
+    await expect(page.getByTestId("send-failed")).toContainText("Checking this order", { timeout: 10_000 });
+    await tabNamed(page, "New 1").click();
+    await shot(page, SPEC, "02-reply-lost");
+    // the connection works again, and nothing tells the phone
+    cut = false;
+    await expect(tabNamed(page, "Making 1")).toBeVisible({ timeout: 40_000 });
+    await expect(tabNamed(page, "New 0")).toBeVisible();
+    await expect(page.getByTestId("send-failed")).toHaveCount(0);
+    expect(sent.length).toBe(1);
+    await shot(page, SPEC, "02-reply-lost-settled");
+  } finally {
+    await context.close().catch(() => {});
+    await sink.close();
+  }
+});
+
+test("J6b one lost reply is checked once, with the order's card open", async ({ browser, request }) => {
+  test.slow();
+  pushed = 0;
+  const { cafe, sink, context, page, sent } = await counter(browser, request);
+  try {
+    await order(page, cafe, sink, "3", "Rana");
+    await seeOrders(page);
+    let checks = 0;
+    page.on("request", (one) => { if (one.method() === "POST" && /\/counter\/orders\/[0-9a-f-]{36}$/.test(new URL(one.url()).pathname) && one.postData()?.includes("\"check\"")) checks += 1; });
+    let lost = false;
+    await page.route(/\/counter\/orders\/[0-9a-f-]{36}$/, async (route) => {
+      if (lost || !route.request().postData()?.includes("\"done\"")) return route.fallback();
+      lost = true;
+      await route.fetch();
+      await route.abort("internetdisconnected");
+    });
+    // the card opened as the order rang: only what is asked after Confirm counts
+    await expect(open(page)).toContainText("Table 3 · Rana");
+    await page.waitForTimeout(1000);
+    checks = 0;
+    await press(page, "confirm-order");
+    await expect(page.getByTestId("cashier-notice")).toContainText("Already confirmed by", { timeout: 15_000 });
+    await expect(tabNamed(page, "Making 1")).toBeVisible();
+    // past the first wait of the spaced checks: a settled order is not asked about again
+    await page.waitForTimeout(7_000);
+    expect(checks).toBe(1);
+    expect(sent.length).toBe(1);
   } finally {
     await context.close().catch(() => {});
     await sink.close();

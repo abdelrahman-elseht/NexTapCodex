@@ -3,7 +3,7 @@ import { toCatalogPayload, type CatalogDraft } from "@/apps/owner/screens/catalo
 import { validateCatalogInputForLanguage } from "@/workers/phase1-foundation/src/domain/catalog-validation";
 import { editJoined, flavourGroup, flavoursOf, joinAll, joinPicked, split, type Flavours } from "@/apps/owner/screens/setup/screens/menu-flavours";
 import { dropIdea, ideasFor, suggestSections, takeIdea } from "@/apps/owner/screens/setup/screens/menu-lists";
-import { addList, readList, removeSection, say, takeReading, unreadPages } from "@/apps/owner/screens/setup/screens/menu-model";
+import { addList, readList, readPaste, removeSection, say, takeReading, unreadPages } from "@/apps/owner/screens/setup/screens/menu-model";
 
 const empty = (): CatalogDraft => ({ categories: [], products: [], revision: 0 }) as unknown as CatalogDraft;
 const row = (section: string, name: string, price: string, extra: Record<string, unknown> = {}) => ({ values: { section, "name EN": name, price }, ...extra });
@@ -60,6 +60,14 @@ describe("new setup, menu by hand", () => {
     expect(readList("Waffle\nNutella 90 LE\nApple\nJuice 45le\nDouble\nShot ٤٠ ج").map((entry) => [entry.section, entry.name, entry.priceMinor])).toEqual([
       ["Waffle", "Nutella", 9000], ["Apple", "Juice", 4500], ["Double", "Shot", 4000],
     ]);
+  });
+
+  it("names a line with no price that nothing is under, and adds it as an item when asked", () => {
+    const list = "Coffee\nLatte 90\nBaklava";
+    expect(readPaste(list).empty).toEqual(["Baklava"]);
+    expect(readPaste(list, new Set(["Baklava"]))).toEqual({ empty: [], items: [
+      { section: "Coffee", name: "Latte", priceMinor: 9000 }, { section: "Coffee", name: "Baklava", priceMinor: null },
+    ] });
   });
 
   it("moves a deleted section's items into another one", () => {

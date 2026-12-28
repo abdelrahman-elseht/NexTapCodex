@@ -1,6 +1,6 @@
-// Covers the order plan through the Worker: only the owner's own Publish turns ordering times on, every other publish
-// keeps that and compiles the plan again from the live content, and the page data carries the snapshot's plan without its
-// publish time. Excludes the compile rules (tests/unit/order-times.test.ts) and the order route.
+// Covers the order plan through the Worker: a page's first publish (by anyone) and the owner's own Publish turn ordering
+// times on, every other publish keeps what was decided and compiles the plan again from the live content, and the page data
+// carries the snapshot's plan without its publish time. Excludes the compile rules (tests/unit/order-times.test.ts) and the order route.
 import { readFile, readdir } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { brotliCompressSync } from "node:zlib";
@@ -90,11 +90,22 @@ describe("ordering times on publish", () => {
   }
 
   const off = { on: 1, tz: "Africa/Cairo", m: {} };
+  /** A page that went live before first publishes turned the rule on: the flag is taken off its live publication. */
+  const asBefore = () => env.DB.prepare(`UPDATE page_publications SET snapshot_json=json_set(json_remove(snapshot_json,'$.orderHoursOn'),
+    '$.profile.orderPlan.m', json('{}')) WHERE page_id='np'`).run();
 
-  it("stays off through every other publish until the owner publishes, then keeps it on", async () => {
-    expect((await live()).times).toEqual(off);
+  it("is on from the first publish, so a page only staff published refuses orders while closed", async () => {
+    const first = await live();
+    expect(first.on).toBe(1);
+    expect(first.times.m.dine_in!.w).toEqual(week(540, 1380).map((day) => [day.weekday, 540, 1380]));
+  });
+
+  it("leaves a page that was already live without it off through every other publish until the owner publishes", async () => {
+    await asBefore();
     await soldOut(true, "sold-1");
     expect((await live()).times).toEqual(off);
+    expect((await live()).on).toBeUndefined();
+    await ok(`${admin}/publish`, "POST", { expectedDraftRevision: await revision(), operationId: "staff-again", idempotencyKey: "staff-again" });
     expect((await live()).on).toBeUndefined();
 
     await saveProfile({ ...profile, orderTimes: { delivery: { kind: "hours", open: 30, close: -30 } } });
@@ -155,6 +166,7 @@ describe("ordering times on publish", () => {
     const read = async () => (await app.request(`${mine}/order-modes`, { headers: owner }, env)).json() as Promise<Record<string, unknown>>;
     const save = async (body: Record<string, unknown>) => app.request(`${mine}/order-modes`, { method: "PUT", headers: owner,
       body: JSON.stringify({ expectedRevision: await revision(), ...body }) }, env);
+    await asBefore();
     const first = await read();
     expect(first).toMatchObject({ orderTimes: {}, followsTimes: false, ordering: true, liveOrders: false, booking: false, timezone: "Africa/Cairo",
       hours: { openingWeek: profile.openingWeek, openingExceptions: profile.openingExceptions } });

@@ -1,13 +1,16 @@
 // Owns a list card's words in the language the page is not written in: a named box for each, what guests see where one is
 // left empty, and the word suggestions (../translations/translate-button.tsx). Photos, prices and links are one for both
-// languages and stay in the page's own view. Excludes which fields have text per language (translation-fields.ts) and saving.
+// languages and stay in the page's own view. Also the line, in that view, for a service card the other language's guests
+// cannot see yet. Excludes which fields have text per language (translation-fields.ts) and saving.
 import { Input } from "@/apps/shared/components/ui/input";
 import { pick } from "../copy";
 import { AutoTextarea, Field } from "../editors/controls";
 import type { EditorProps } from "../editors/types";
 import { languageName } from "../translations/language-view";
 import { TranslateButton } from "../translations/translate-button";
-import { cardFields, sourceText, translatedText, withTranslation } from "../translations/translation-fields";
+import { cardFields, otherLanguage, sourceText, translatedText, withTranslation } from "../translations/translation-fields";
+import type { ProfileModel } from "../profile-model";
+import type { Locale } from "../copy";
 import type { ListView } from "./list-kinds";
 
 const SHARED: Record<ListView, [en: string, ar: string] | null> = {
@@ -16,6 +19,21 @@ const SHARED: Record<ListView, [en: string, ar: string] | null> = {
   branches: ["The photo and the links are the same in both languages.", "الصورة والروابط واحدة في اللغتين."],
   faq: null,
 };
+
+/** A service with no name in a language is left off that view (profile-language-bound.ts), so the card says so where the
+ *  page's own words are written; the other language's boxes say it themselves. */
+export function HiddenCardNote({ locale, model, index }: { locale: Locale; model: ProfileModel; index: number }) {
+  const other = otherLanguage(model.language);
+  const name = cardFields(model, "services", index).find((field) => field.field === "title");
+  if (!name || translatedText(model, name, other).trim()) return null;
+  return (
+    <p role="status" data-testid="card-hidden-note" className="rounded-xl bg-muted px-3 py-2 text-sm">
+      {other === "ar"
+        ? pick(locale, "Customers reading in Arabic don't see this card. Write its name under العربية to show it.", "العملاء الذين يقرؤون بالعربية لا يرون هذه البطاقة. اكتب اسمها تحت العربية لتظهر لهم.")
+        : pick(locale, "Customers reading in English don't see this card. Write its name under English to show it.", "العملاء الذين يقرؤون بالإنجليزية لا يرون هذه البطاقة. اكتب اسمها تحت English لتظهر لهم.")}
+    </p>
+  );
+}
 
 export function CardLanguageFields({ ctx, model, section, index, language, onChange }: EditorProps & { section: ListView; index: number; language: "en" | "ar" }) {
   const { locale } = ctx;

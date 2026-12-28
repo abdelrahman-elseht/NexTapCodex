@@ -15,12 +15,17 @@ export type CounterState = { program: Program; label: string | null; pageTitle: 
 export type Lock = { locked: false } | { locked: true; otherAccount: true } | { locked: true; otherAccount?: undefined; businessId: string; pageId: string; label: string | null };
 export type Answer<T> = { ok: true; data: T } | { ok: false; status: number; error: string; body: Record<string, unknown> };
 
+let cashierShown = false;
+/** Set while this screen shows a signed-in cashier: its writes say so, and the Worker refuses them once that sign-in is over
+ *  (routes/owner-counter.ts requireCounter). */
+export const showingCashier = (shown: boolean) => { cashierShown = shown; };
+
 /** `keepalive` lets a request started as the page is hidden or closed still arrive (a held Confirm or Ignore). */
 export async function counterCall<T>(path: string, body?: unknown, method = "POST", keepalive = false): Promise<Answer<T>> {
   let response: Response;
   try {
     response = await fetch(path, { method: body === undefined ? "GET" : method, credentials: "same-origin",
-      headers: body === undefined ? {} : { "content-type": "application/json" }, ...(body === undefined ? {} : { body: JSON.stringify(body) }), ...(keepalive ? { keepalive: true } : {}) });
+      headers: body === undefined ? {} : { "content-type": "application/json", ...(cashierShown ? { "x-nextap-cashier": "1" } : {}) }, ...(body === undefined ? {} : { body: JSON.stringify(body) }), ...(keepalive ? { keepalive: true } : {}) });
   } catch {
     return { ok: false, status: 0, error: "offline", body: {} };
   }

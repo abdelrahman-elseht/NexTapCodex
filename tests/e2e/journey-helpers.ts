@@ -190,6 +190,8 @@ export function cafeProfile(name: string, nameAr: string, options: CafeOptions =
     ...(options.noOrdering ? {} : {
       orderModes: ["onsite", "pickup", "delivery"],
       orderCharges: { delivery: { taxPercent: 14, deliveryFeeMinor: 1500 }, onsite: { taxPercent: 14, servicePercent: 12 }, pickup: { taxPercent: 14 } },
+      // Orders are taken at any hour, so a journey does not depend on when it runs (the opening hours above still show).
+      orderTimes: { onsite: { kind: "always" }, delivery: { kind: "always" }, pickup: { kind: "always" } },
     }),
   };
   if (options.update !== false) profile.update = { label: "TODAY'S UPDATE", age: "15 MIN AGO", message: "Fresh pastries are out at 7:30 AM." };

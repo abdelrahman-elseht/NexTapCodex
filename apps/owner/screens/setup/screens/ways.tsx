@@ -53,6 +53,9 @@ export default function Screen() {
     write: (text) => update((page) => ({ ...page, orderCharges: setDeliveryFee((page.orderCharges as OrderCharges | undefined) ?? {}, typedAmount(text) ?? undefined) })),
   });
 
+  // no number, or 0, is free; a refused one is neither
+  const free = !price.bad && !typedAmount(price.text);
+
   // The chosen times being changed in the window; written when the window or the screen is left.
   const [sheet, setSheet] = useState<OrderTimes | null>(null);
   const draftTimes = useRef<OrderTimes | null>(null);
@@ -77,6 +80,7 @@ export default function Screen() {
     keep: () => { commitTimes(); if (tablesShown) void tables.save(); },
     onPrimary: async () => {
       setHint("");
+      price.commit();
       if (price.bad && on.includes("delivery")) { setHint(t("Check the delivery price.", "راجع سعر التوصيل.")); return false; }
       if (tablesShown && !(await tables.save())) { setHint(tables.bad ? t("Check the number of tables.", "راجع عدد الطاولات.") : t("The number of tables was not saved. Try again.", "لم يُحفظ عدد الطاولات. حاول مرة أخرى.")); return false; }
       commitTimes();
@@ -104,7 +108,7 @@ export default function Screen() {
   const notes: Record<OrderMode, string> = {
     onsite: t("They type the table number", "يكتب رقم الطاولة"),
     delivery: t("Sent on WhatsApp", "يصلك على واتساب"),
-    pickup: booking ? t("They pick a time", "يختار الموعد") : t("They come and take it", "يأتي ليأخذه"),
+    pickup: booking ? t("They pick a time", "يختار الموعد") : t("They choose when to come", "يختار وقت الاستلام"),
   };
   function turn(mode: OrderMode) {
     const next = on.includes(mode) ? on.filter((each) => each !== mode) : [...on, mode];
@@ -201,11 +205,11 @@ export default function Screen() {
           {heading(t("Delivery", "التوصيل"))}
           <div className="w-full">
             <NumberBox testId="setup-delivery-price" label={t("Delivery price", "سعر التوصيل")} unit={currencyLabel(currency, locale)} value={price.text}
-              error={price.bad ? t("Enter a number in the allowed range.", "أدخل رقمًا ضمن الحد المسموح.") : undefined} onType={(text) => { setHint(""); price.type(text); }} />
+              error={price.bad ? t("Enter a number in the allowed range.", "أدخل رقمًا ضمن الحد المسموح.") : undefined} onType={(text) => { setHint(""); price.type(text); }} onDone={price.commit} />
           </div>
-          <button type="button" aria-pressed={!fee && !price.text} data-free-delivery
-            className={cn("min-h-11 rounded-xl px-4 text-sm outline-none focus-visible:ring-3 focus-visible:ring-ring/50", !fee && !price.text ? "bg-foreground font-semibold text-background" : "bg-muted")}
-            onClick={() => price.type("")}>{t("Free delivery", "التوصيل مجانًا")}</button>
+          <button type="button" aria-pressed={free} data-free-delivery
+            className={cn("min-h-11 rounded-xl px-4 text-sm outline-none focus-visible:ring-3 focus-visible:ring-ring/50", free ? "bg-foreground font-semibold text-background" : "bg-muted")}
+            onClick={() => { price.type(""); price.commit(); }}>{t("Free delivery", "التوصيل مجانًا")}</button>
         </section>
       )}
 

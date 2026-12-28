@@ -21,6 +21,8 @@ A bar at the bottom of every owner screen:
 - Customers: Wi-Fi sign-ups, and Page presses only for those who cannot open it inside Sales ([ANALYTICS_SCREEN.md](ANALYTICS_SCREEN.md))
 - Settings: Media, Wi-Fi setup, Change page link, People & access, Plan & usage, How to use, Contact NexTap
 
+A team member is offered only what their access opens (`apps/owner/destinations.ts`). Wi-Fi setup is the owner's alone, here and in every link and lesson to it: the screen reads what guests are asked, which the Worker gives no one else.
+
 The open tab is dark with white text. The side menu, the "Actions" button and the round + button are removed on phones. Wider screens keep the side menu; whether they also keep "Actions" and "Quick actions" was not asked, so they stay as today.
 
 ## Where everything goes

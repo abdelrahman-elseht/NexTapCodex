@@ -37,6 +37,7 @@ import {
   DropdownMenuTrigger,
 } from "@/apps/shared/components/ui/dropdown-menu";
 import type { DeferredMenuProps } from "@/apps/shared/deferred-menu";
+import { mayUse, type Access } from "./destinations";
 import { pathFor } from "./ui";
 import { quickActionsTrigger, type QuickActionsProps } from "./quick-actions";
 
@@ -82,9 +83,9 @@ const byScreen: Record<string, QuickAction[]> = {
 };
 
 /** The screen's own entries; a screen without any gets a short list of the screens owners open most. */
-export function screenQuickActions(screen: string, runsPager: boolean): QuickAction[] {
+export function screenQuickActions(screen: string, runsPager: boolean, access: Access = null): QuickAction[] {
   const own = byScreen[screen] ?? [toPager, toCatalog, toShare];
-  return own.filter((action) => !("go" in action) || runsPager || !pagerOnly.has(action.go));
+  return own.filter((action) => !("go" in action) || ((runsPager || !pagerOnly.has(action.go)) && mayUse(action.go, access)));
 }
 
 /** The screen part of an owner path: "catalog" in /owner/businesses/b/pages/p/catalog. */
@@ -127,6 +128,7 @@ export default function QuickActionsMenu({
   pageId,
   locale,
   runsPager,
+  access = null,
   defaultOpen,
 }: QuickActionsProps & DeferredMenuProps) {
   const navigate = useNavigate();
@@ -134,7 +136,7 @@ export default function QuickActionsMenu({
   const pressed = useRef(false);
   const en = locale === "en";
   const trigger = quickActionsTrigger(locale);
-  const actions = screenQuickActions(screenFromPath(pathname), runsPager);
+  const actions = screenQuickActions(screenFromPath(pathname), runsPager, access);
   return (
     <DropdownMenu defaultOpen={defaultOpen} onOpenChange={(open) => { if (open) pressed.current = false; }}>
       <DropdownMenuTrigger render={trigger.button}>

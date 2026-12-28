@@ -210,15 +210,14 @@ export class OrderBook implements OrderBookApi {
     return (await this.sql.all(`SELECT 1 AS x FROM order_book WHERE id=? AND page_id=? AND state<>'blocked' AND ${column}=?`, orderId, this.pageId, key)).length > 0;
   }
 
-  /** Confirm ('done', the first wins) or mark fake ('ignore'), as domain/pager-order-guard.ts describes. */
+  /** Confirm ('done', the first wins; it also takes back an Ignore) or mark fake ('ignore'), as domain/pager-order-guard.ts
+   * describes. Ignore never takes back a Confirm: a phone that had not heard of it is told who confirmed, and nothing changes
+   * (a confirmed order is called off with staffCancel). */
   async mark(orderId: string, action: "done" | "ignore", by = "", now = Date.now()): Promise<MarkResult> {
-    if (action === "ignore") {
-      const changed = await this.sql.run("UPDATE order_book SET state='ignored' WHERE id=? AND page_id=? AND state IN ('waiting','done','ignored') AND guest_cancelled=0 AND staff_cancelled_at IS NULL",
-        orderId, this.pageId);
-      return changed > 0 ? { ok: true } : { ok: false };
-    }
-    const changed = await this.sql.run("UPDATE order_book SET state='done',closed_by=?,closed_at=? WHERE id=? AND page_id=? AND state IN ('waiting','ignored')",
-      by.slice(0, 40), now, orderId, this.pageId);
+    const changed = action === "ignore"
+      ? await this.sql.run("UPDATE order_book SET state='ignored' WHERE id=? AND page_id=? AND state IN ('waiting','ignored')", orderId, this.pageId)
+      : await this.sql.run("UPDATE order_book SET state='done',closed_by=?,closed_at=? WHERE id=? AND page_id=? AND state IN ('waiting','ignored')",
+        by.slice(0, 40), now, orderId, this.pageId);
     if (changed > 0) return { ok: true };
     const row = (await this.sql.all<{ state: string; closed_by: string | null; guest_cancelled: number; staff: number | null }>(
       "SELECT state,closed_by,guest_cancelled,staff_cancelled_at AS staff FROM order_book WHERE id=? AND page_id=?", orderId, this.pageId))[0];

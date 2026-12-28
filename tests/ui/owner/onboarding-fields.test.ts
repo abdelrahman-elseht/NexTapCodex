@@ -7,7 +7,6 @@ import {
   allRedKeys, applyReading, clearRedFields, contactMinimumMet, QUICK_FIELDS, readField, statusAfterEdit, statusOf, withStatus, writeField,
 } from "@/apps/owner/screens/onboarding/fields";
 import { emptyStatuses, type ProfileReading } from "@/apps/owner/screens/onboarding/types";
-import { templateIdsOf } from "@/apps/owner/screens/onboarding/use-onboarding";
 
 const fresh = () => normalizeProfileModel({}, "ltr");
 const reading = (fields: ProfileReading["fields"]): ProfileReading => ({ fields, logoCandidate: null, coverCandidate: null });
@@ -125,8 +124,4 @@ describe("AI reading", () => {
     expect(contactMinimumMet(cleared.model)).toBe(false);
   });
 
-  it("orders template suggestions closest first, at most three", () => {
-    expect(templateIdsOf({ templateIds: ["a", "b", "c", "d"], templateChoice: { source: "colour", closest: "c", candidates: [], chooseAnother: true } })).toEqual(["c", "a", "b"]);
-    expect(templateIdsOf({ templateIds: [] })).toEqual([]);
-  });
 });

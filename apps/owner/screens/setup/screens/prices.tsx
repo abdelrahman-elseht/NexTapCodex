@@ -14,7 +14,9 @@ import { say } from "./menu-model";
 import { AddSheet, PagesSheet } from "./prices-add";
 import { GuestView } from "./prices-guest";
 import { ItemView } from "./prices-item";
-import { bulk, doubtfulFirst, itemsOf, type Bulk } from "./prices-model";
+import { unpricedAsked, unpricedShown } from "./prices-ask";
+import { bulk, doubtfulFirst, highestPrice, itemsOf, ownCurrency, tooHigh, unpricedOf, type Bulk } from "./prices-model";
+import { needsMainPrice } from "@/apps/owner/screens/catalog/catalog-model";
 import { PriceRow, Tabs, type Tab } from "./prices-row";
 import { SeveralSheet } from "./prices-several";
 import { useTyped, type TypedState } from "./prices-typed";
@@ -22,14 +24,14 @@ import { useMenu, type Menu } from "./use-menu";
 
 type View = { kind: "list" } | { kind: "item" | "guest"; id: string };
 /** What the list remembers while an item is open. */
-type Kept = { tab: string | null; seen: Set<string>; first: Set<string>; scroll: number; undo: { words: string; undo: Parameters<Menu["change"]>[0] } | null };
+type Kept = { tab: string | null; seen: Set<string>; first: Set<string>; /** The items with no price were pointed out. */ told: boolean; scroll: number; undo: { words: string; undo: Parameters<Menu["change"]>[0] } | null; unpriced?: Set<string> };
 
 export default function Screen() {
   const { locale, model } = useSetup();
   const menuState = useMenu();
   const typed = useTyped(menuState);
-  const [view, setView] = useState<View>({ kind: "list" });
-  const kept = useRef<Kept>({ tab: null, seen: new Set(), first: new Set(), scroll: 0, undo: null });
+  const [view, setView] = useState<View>(() => (typed.group && typed.group.at !== "add" ? { kind: "item", id: typed.group.at } : { kind: "list" }));
+  const kept = useRef<Kept>({ tab: null, seen: new Set(), first: new Set(), told: false, scroll: 0, undo: null });
   const { menu } = menuState;
 
   // what was typed before a reload and had not been saved yet
@@ -46,7 +48,7 @@ export default function Screen() {
     window.scrollTo?.(0, next.kind === "list" ? kept.current.scroll : 0);
   }
 
-  const currency = currencyLabel(pageCurrency(model), locale);
+  const currency = ownCurrency(currencyLabel(pageCurrency(model), locale));
   const product = view.kind !== "list" ? menu?.products.find((each) => each.id === view.id) : undefined;
 
   if (view.kind === "item" && menu && product) {
@@ -65,26 +67,41 @@ function ListView({ menuState, typed, currency, kept, onOpen }: { menuState: Men
   const uploads = useUploads();
   const { menu, marks } = menuState;
   const [chosen, setChosen] = useState(kept.tab);
-  const [open, setOpen] = useState<"add" | "several" | "pages" | null>(null);
+  const [open, setOpen] = useState<"add" | "several" | "pages" | null>(() => (typed.group?.at === "add" ? "add" : null));
   const [hint, setHint] = useState("");
   const [undo, setUndo] = useState(kept.undo);
   const ready = Boolean(menu) && !menuState.arriving;
+  // asked by the "menu-ready" checkpoint: the items with no price, from every section, until a section is picked
+  const [asked] = useState(unpricedAsked);
+  useEffect(unpricedShown, []);
+  if (asked && ready && !kept.unpriced) {
+    kept.unpriced = new Set(unpricedOf(menu!).map((product) => product.id));
+    kept.told = true; // that list points them out, so the main button does not again
+  }
+  const missing = chosen === null ? (menu?.products.filter((product) => kept.unpriced?.has(product.id)) ?? []) : [];
 
   const doubts = marks.unsure;
   const tabs: Tab[] = menu ? [...menu.categories.map((each) => ({ id: each.id, name: say(each.title, locale) })), { id: "", name: t("No section", "بلا قسم") }]
     .map((entry) => { const items = itemsOf(menu, entry.id); return { ...entry, count: items.length, doubted: items.some((item) => doubts[item.id]) }; })
     .filter((entry) => entry.id !== "" || entry.count > 0) : [];
   // the section with something to check, until the owner picks one
-  const section = tabs.find((tab) => tab.id === chosen)?.id ?? tabs.find((tab) => tab.doubted)?.id ?? tabs[0]?.id ?? "";
+  // "*" is the list of items with no price: no section's tab is pressed
+  const section = missing.length ? "*" : tabs.find((tab) => tab.id === chosen)?.id ?? tabs.find((tab) => tab.doubted)?.id ?? tabs[0]?.id ?? "";
   const pick = (id: string) => { setHint(""); setChosen(id); kept.tab = id; };
   if (ready) kept.seen.add(section);
   // what was hard to read stays at the top while it is fixed
   for (const id of Object.keys(doubts)) kept.first.add(id);
 
-  const items = menu ? doubtfulFirst(itemsOf(menu, section), kept.first) : [];
+  const items = missing.length ? missing : menu ? doubtfulFirst(itemsOf(menu, section), kept.first) : [];
   const priceDoubts = items.filter((item) => doubts[item.id]?.includes("price")).length;
   const nameDoubts = items.filter((item) => doubts[item.id]?.includes("name")).length;
-  const unpriced = menu?.products.filter((product) => product.priceMinor === null).length ?? 0;
+  // only what a guest can meet: shown, and in a section
+  const unpriced = menu ? unpricedOf(menu).map((product) => ({ tab: tabs.find((tab) => tab.id && itemsOf(menu, tab.id).some((item) => item.id === product.id))?.id ?? section, id: product.id })) : [];
+  // sized items: what they lack is the price the sizes add to
+  const main = menu ? unpricedOf(menu).some(needsMainPrice) : false;
+  const noPrice = unpriced.length === 1
+    ? t(`1 item has no ${main ? "main " : ""}price. Guests don’t see it until it has one.`, `صنف واحد بلا سعر${main ? " أساسي" : ""}. لا يراه العملاء قبل كتابة سعره${main ? " الأساسي" : ""}.`)
+    : t(`${unpriced.length} items have no ${main ? "main " : ""}price. Guests don’t see them until they have one.`, `${arCount(unpriced.length, ["صنف واحد", "صنفان", "أصناف", "صنفًا"])} بلا سعر${main ? " أساسي" : ""}. لا يظهر للعملاء صنف قبل كتابة سعره${main ? " الأساسي" : ""}.`);
   const pages = uploads.menu.flatMap((photo) => (photo.file && photo.url ? [photo.url] : []));
   const empty = ready && !menu!.products.length;
 
@@ -98,7 +115,7 @@ function ListView({ menuState, typed, currency, kept, onOpen }: { menuState: Men
       const wrong = menu!.products.find((product) => typed.items[product.id]?.price !== undefined && typed.bad(product.id).includes("price"));
       if (wrong) {
         pick(tabs.find((tab) => itemsOf(menu!, tab.id).some((item) => item.id === wrong.id))?.id ?? section);
-        setHint(t("Fix the price marked in red first.", "صحّح السعر المحدد بالأحمر أولًا."));
+        setHint(tooHigh(typed.items[wrong.id]!.price!) ? highestPrice(locale) : t("Fix the price marked in red first.", "صحّح السعر المحدد بالأحمر أولًا."));
         return false;
       }
       if (!(await menuState.flush())) { setHint(t("Your menu is not saved yet. Press again.", "لم تُحفظ قائمتك بعد. اضغط مرة أخرى.")); return false; }
@@ -108,6 +125,15 @@ function ListView({ menuState, typed, currency, kept, onOpen }: { menuState: Men
         pick(unseen.id);
         setHint(t("Check these too, then press again.", "راجع هذه أيضًا، ثم اضغط مرة أخرى."));
         window.scrollTo?.(0, 0);
+        return false;
+      }
+      // items with no price are pointed out once, then the owner may go on without them
+      if (unpriced.length && !kept.told) {
+        kept.told = true;
+        const first = unpriced.find((each) => each.tab === section) ?? unpriced[0]!;
+        pick(first.tab);
+        setHint(`${noPrice} ${t("Press again to go on.", "اضغط مرة أخرى للمتابعة.")}`);
+        requestAnimationFrame(() => document.querySelector(`[data-item="${CSS.escape(first.id)}"]`)?.scrollIntoView?.({ block: "center" }));
         return false;
       }
       menuState.mark((now) => ({ ...now, unsure: {} }));
@@ -180,17 +206,17 @@ function ListView({ menuState, typed, currency, kept, onOpen }: { menuState: Men
               <Button type="button" variant="ghost" size="touch" className="shrink-0 font-semibold" onClick={() => { change(undo.undo); keepUndo(null); }}>{t("Undo", "تراجع")}</Button>
             </div>
           )}
+          {missing.length > 0 && <h2 className="text-sm font-semibold" data-no-price-list>{missing.some(needsMainPrice) ? t("Items with no main price", "أصناف بلا سعر أساسي") : t("Items with no price", "أصناف بلا سعر")}</h2>}
           {items.length ? (
             <ul className="-mt-1 grid">
               {items.map((product) => (
                 <PriceRow key={product.id} product={product} currency={currency} typed={typed.items[product.id]?.price} bad={typed.items[product.id]?.price !== undefined && typed.bad(product.id).includes("price")}
-                  priceDoubt={Boolean(doubts[product.id]?.includes("price"))} nameDoubt={Boolean(doubts[product.id]?.includes("name"))}
+                  priceDoubt={Boolean(doubts[product.id]?.includes("price"))} nameDoubt={Boolean(doubts[product.id]?.includes("name"))} missing={kept.told && product.priceMinor === null}
                   onPrice={(price) => { setHint(""); typed.type(product.id, { price }); }} onLeave={() => typed.commit(product.id)} onOpen={() => { typed.commit(product.id); onOpen(product.id); }} />
               ))}
             </ul>
           ) : <p className="py-4 text-center text-sm text-muted-foreground">{t("No items in this section.", "لا توجد أصناف في هذا القسم.")}</p>}
-          {unpriced > 0 && <p className="text-xs text-muted-foreground" data-unpriced>{unpriced === 1 ? t("1 item has no price. Guests see it without one.", "صنف واحد بلا سعر. يراه العميل بدون سعر.")
-            : t(`${unpriced} items have no price. Guests see them without one.`, `${arCount(unpriced, ["صنف واحد", "صنفان", "أصناف", "صنفًا"])} بلا سعر. يراها العميل بدون سعر.`)}</p>}
+          {unpriced.length > 0 && <p className="text-xs text-muted-foreground" data-unpriced>{noPrice}</p>}
           <div className="grid grid-cols-2 gap-2">
             <Button type="button" variant="secondary" size="touch" data-add="item" className="h-auto min-h-12 rounded-xl px-2 text-[15px] font-semibold whitespace-normal" onClick={() => setOpen("add")}><Plus aria-hidden="true" />{t("Add an item", "أضف صنفًا")}</Button>
             <Button type="button" variant="secondary" size="touch" data-add="several" className="h-auto min-h-12 rounded-xl px-2 text-[15px] font-semibold whitespace-normal" onClick={() => { typed.commitAll(); setOpen("several"); }}><ListChecks aria-hidden="true" />{t("Choose several", "اختر عدة")}</Button>
@@ -199,7 +225,7 @@ function ListView({ menuState, typed, currency, kept, onOpen }: { menuState: Men
       )}
 
       {open === "add" && <AddSheet menu={menu} language={menuState.language} currency={currency} typed={typed} sectionId={section} onChange={change} onClose={() => setOpen(null)} />}
-      {open === "several" && <SeveralSheet menu={menu} currency={currency} tabs={tabs} section={section} onSection={pick} onDo={doToAll} onClose={() => setOpen(null)} />}
+      {open === "several" && <SeveralSheet menu={menu} currency={currency} tabs={tabs} section={missing.length ? tabs[0]?.id ?? "" : section} onSection={pick} onDo={doToAll} onClose={() => setOpen(null)} />}
       {open === "pages" && <PagesSheet pages={pages} onClose={() => setOpen(null)} />}
     </div>
   );

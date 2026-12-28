@@ -5,11 +5,15 @@ import { customerWords } from "../../order-words";
 import type { ShownNotice } from "./session";
 import { placeName } from "./words";
 
+export const alreadyText = (by: string, ar: boolean, notIgnored?: boolean) => ar
+  ? `تم تأكيده بالفعل${by ? ` بواسطة ${by}` : ""}${notIgnored ? "، فلم يتم تجاهله" : ""}.`
+  : `Already confirmed${by ? ` by ${by}` : ""}${notIgnored ? ", so it was not ignored" : ""}.`;
+
 export function noticeText(notice: ShownNotice, ar: boolean): string {
   const place = placeName(notice.order, ar ? "ar" : "en");
   const say = (text: string) => `${place} · ${customerWords(text)}`;
   switch (notice.kind) {
-    case "already": return say(ar ? `تم تأكيده بالفعل${notice.by ? ` بواسطة ${notice.by}` : ""}.` : `Already confirmed${notice.by ? ` by ${notice.by}` : ""}.`);
+    case "already": return say(alreadyText(notice.by, ar, notice.notIgnored));
     case "ignored_elsewhere": return say(ar ? "تم تجاهله من هاتف آخر." : "Ignored on another phone.");
     case "guest_cancelled": return say(ar ? "ألغى العميل هذا الطلب." : "The customer cancelled this order.");
     case "staff_cancelled": return say(ar ? "ألغى الموظفون هذا الطلب." : "Staff cancelled this order.");
@@ -24,4 +28,4 @@ export function noticeText(notice: ShownNotice, ar: boolean): string {
 }
 /** A notice that needs someone to look. */
 export const serious = (notice: ShownNotice) => notice.kind === "no_stamp" || notice.kind === "guest_cancelled" || notice.kind === "staff_cancelled"
-  || (notice.kind === "ready" && !notice.answer.open && !notice.answer.told);
+  || (notice.kind === "already" && Boolean(notice.notIgnored)) || (notice.kind === "ready" && !notice.answer.open && !notice.answer.told);

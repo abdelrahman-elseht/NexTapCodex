@@ -73,7 +73,8 @@ export default function SendScreen() {
   const socialUnrelated = problemsOf(social, ["unrelated"]);
   const socialProblems = socialUnclear.length + socialUnrelated.length;
   const menuUnclear = problemsOf(menu, ["nothing", "unreadable"]);
-  const down = ai && ((reading.socialFailed && social.length > 0) || (reading.menuFailed && menu.length > 0));
+  // with no screenshots the logo's colours are what the style is asked from
+  const down = ai && ((reading.socialFailed && (social.length > 0 || logo?.state === "ready")) || (reading.menuFailed && menu.length > 0));
 
   const picked = (kind: "social" | "menu", files: File[]) => {
     for (const id of replacing.current[kind]) (kind === "social" ? uploads.removeSocial : uploads.removeMenu)(id);

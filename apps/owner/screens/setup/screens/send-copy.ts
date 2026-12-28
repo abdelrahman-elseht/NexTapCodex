@@ -42,7 +42,7 @@ const en = {
     menu: (n: number, mb: number) => (n === 1 ? [`A menu file is ${mb}\u00a0MB.`, "Choose one under 20\u00a0MB."] : [`${n} menu files are over 20\u00a0MB.`, "Choose smaller ones."]),
   },
   full: {
-    social: (n: number, max: number) => [`${max} screenshots at most.`, `${n} not added.`],
+    social: (n: number, max: number) => [`${max} screenshots at most.`, `${n} not added. Remove one to add another.`],
     menu: (n: number, max: number) => [`${max} menu photos at most.`, `${n} not added.`],
   },
   pdfFailed: ["This PDF could not be opened.", "Send photos of its pages."],
@@ -113,7 +113,7 @@ const ar: SendCopy = {
     menu: (n, mb) => (n === 1 ? [`ملف في القائمة حجمه ${mb}\u00a0ميجابايت.`, "اختر ملفًا أقل من 20\u00a0ميجابايت."] : [`${arCount(n, FILES)} أكبر من 20\u00a0ميجابايت.`, "اختر ملفات أصغر."]),
   },
   full: {
-    social: (n, max) => [`${max} لقطة على الأكثر.`, `لم نضف ${arCount(n, ["لقطة واحدة", "لقطتين", "لقطات", "لقطة"])}.`],
+    social: (n, max) => [`${arCount(max, SHOTS)} على الأكثر.`, `لم نضف ${arCount(n, ["لقطة واحدة", "لقطتين", "لقطات", "لقطة"])}. أزل لقطة لتضيف أخرى.`],
     menu: (n, max) => [`${max} صورة للقائمة على الأكثر.`, `لم نضف ${arCount(n, ["صورة واحدة", "صورتين", "صور", "صورة"])}.`],
   },
   pdfFailed: ["تعذّر فتح ملف PDF.", "أرسل صورًا لصفحاته."],

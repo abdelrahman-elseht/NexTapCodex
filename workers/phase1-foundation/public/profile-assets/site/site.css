@@ -966,6 +966,7 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
     font: 400 var(--fs-caption)/normal 'Open Sans', sans-serif;
     white-space: nowrap;
     overflow: hidden;
+    text-overflow: ellipsis;   /* a line longer than the card says so with "…", never half a word */
   }
   .product-add {
     position: absolute;

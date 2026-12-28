@@ -26,6 +26,16 @@ describe("owner catalog editor", () => {
     expect(html).toMatch(/aria-haspopup="dialog"[^>]*>Delete<\/button>/);
   });
 
+  it("says it is the main price that is missing when an item's sizes have prices", () => {
+    const sized = { ...product, options: [{ id: "size", title: { en: "Size", ar: "الحجم" }, values: [{ label: "Small" }, { label: "Large", priceMinorDelta: 2000 }] }] };
+    for (const [locale, words] of [["en", "until it has a main price."], ["ar", "حتى تكتب سعره الأساسي."]] as const) {
+      expect(productPageHtml(sized, locale)).toContain(words);
+      expect(productPageHtml(product, locale)).not.toContain(words);
+      // choices that add nothing leave the usual words
+      expect(productPageHtml({ ...sized, options: [{ ...sized.options[0]!, values: [{ label: "Small", priceMinorDelta: 0 }] }] }, locale)).not.toContain(words);
+    }
+  });
+
   it("adds a suggested field through its definition endpoint", async () => {
     const put = vi.fn(async () => undefined);
     const field = await addSuggestedFieldRequest(put, { fieldKey: "size", label: { en: "Size", ar: "المقاس" }, valueType: "text" });

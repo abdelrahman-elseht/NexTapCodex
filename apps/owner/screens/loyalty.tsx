@@ -58,7 +58,8 @@ function LoyaltyEditor({ businessId, pageId, locale, cashierOnly, extras }: Cont
   const [settings, setSettings] = useState<Settings | null>(null);
   const [summary, setSummary] = useState<Summary | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [chosen, setChosen] = useState<Tab | null>(null);
+  // Another screen can open a tab here (the phones list sends the owner to Staff for the cashier phones).
+  const [chosen, setChosen] = useState<Tab | null>((location.state as { tab?: Tab } | null)?.tab ?? null);
   const [saved, setSaved] = useState<Saved | null>(null);
   const [help, setHelp] = useState(false);
 

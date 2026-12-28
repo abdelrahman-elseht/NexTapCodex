@@ -88,6 +88,14 @@ describe("new setup: sending photos", () => {
     expect(problemsNow({ ...uploads, menu: [page("a", "used")] }, reading, sendCopy("en"))).toEqual([]);
   });
 
+  it("says a failed reading when the logo's colours were all there was to ask from", () => {
+    const logo = { id: "l", state: "ready" } as PhotoItem;
+    const uploads = { logo, cover: null, social: [], menu: [], notices: [] };
+    const reading = { socialFailed: true, menuFailed: false };
+    expect(problemsNow(uploads, reading, sendCopy("en")).map((problem) => problem.text)).toEqual(["We could not read your photos"]);
+    expect(problemsNow({ ...uploads, logo: null }, reading, sendCopy("en"))).toEqual([]);
+  });
+
   it("takes a picture by its first bytes, not by its name", async () => {
     const of = (bytes: number[] | string) => new Blob([typeof bytes === "string" ? bytes : new Uint8Array(bytes)]);
     expect(await Promise.all([of([0xff, 0xd8, 0xff]), of([0x89, 0x50, 0x4e, 0x47]), of("RIFF0000WEBP"), of("0000ftypavif")].map(isPhotoFile))).toEqual([true, true, true, true]);

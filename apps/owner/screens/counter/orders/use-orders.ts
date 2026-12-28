@@ -6,7 +6,7 @@ import { useCounterRing } from "../../../counter-ring/store";
 import { askWhenWaiting, useLateMinutes, useLateTick } from "../../../counter-ring/late";
 import { KEPT_CHANGED, listKeptSince, type KeptOrder } from "../../../order-history/store";
 import type { PagerOrder } from "../../pager-order";
-import { answers } from "./answers";
+import { answers, checkUnsure } from "./answers";
 import { checkCalls, followCheck } from "./requests";
 import { sessionState, subscribeSession } from "./session";
 import { buildTabs, collect, type Entry } from "./tabs";
@@ -35,7 +35,9 @@ export function useOrders({ base, pageId, linked }: { base: string; pageId: stri
       () => { if (current) { setHistory((rows) => rows ?? []); setNow(Date.now()); } });
     const shown = () => { if (document.visibilityState === "visible") { void askWhenWaiting(base); read(); } };
     // an order kept while nothing rings: the service worker says so (public/pager-sw.js). Only this phone's store is read.
-    const kept = (event: MessageEvent) => { if ((event.data as { type?: unknown } | null)?.type === "nextap-order-kept") read(); };
+    const kept = (event: MessageEvent) => { if ((event.data as { type?: unknown } | null)?.type === "nextap-order-kept") { checkUnsure(); read(); } };
+    // as this opens and as an order rings: an answer that got no reply is asked about again (not by the timer below)
+    checkUnsure();
     read();
     navigator.serviceWorker?.addEventListener("message", kept);
     window.addEventListener(KEPT_CHANGED, read);

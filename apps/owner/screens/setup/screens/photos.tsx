@@ -8,11 +8,11 @@ import { LoadingState } from "@/apps/shared/data-state";
 import type { CatalogDraft } from "@/apps/owner/screens/catalog/catalog-model";
 import { useSetup, useStepFrame } from "../step";
 import { PhotoQuestion } from "./photos-check";
-import { useJob, type Job, type JobState } from "./photos-job";
-import { ItemPhotos } from "./photos-items";
-import { sectionsOf, type Section } from "./photos-model";
-import { Heading, problemWords, ReportLines } from "./photos-report";
-import { PhotoTiles } from "./photos-tiles";
+import { readSplits, useJob, type Job, type JobState } from "./photos-job";
+import { ItemPhotos, sectionName } from "./photos-items";
+import { sectionsOf, tilesOf, type Section } from "./photos-model";
+import { Heading, LostPhotos, problemWords, ReportLines } from "./photos-report";
+import { PhotoTiles, tileName } from "./photos-tiles";
 import { useMenu, type Menu } from "./use-menu";
 type View = { kind: "main" } | { kind: "check" } | { kind: "section"; id: string };
 
@@ -83,10 +83,17 @@ function NoItems() {
   );
 }
 
+/** `start`: a tile's key. From a tile the tabs are the tiles; without the reader they are the sections. */
 function ByHand({ menu, sections, start, job, state, onBack }: { menu: CatalogDraft; sections: Section[]; start: string; job: Job; state: JobState; onBack: (() => void) | undefined }) {
-  const { locale } = useSetup();
+  const { businessId, pageId, locale } = useSetup();
   const t = (en: string, ar: string) => (locale === "en" ? en : ar);
   const [chosen, setChosen] = useState(start);
+  const [splits] = useState(() => readSplits(businessId, pageId));
+  const { plain, big } = tilesOf(sections, splits);
+  const tabs = onBack
+    ? [...plain, ...big.flatMap((entry) => entry.tiles)].map((tile) => ({ id: tile.key, name: tileName(tile, locale), items: tile.items }))
+    : sections.map((section) => ({ id: section.id, name: sectionName(section, locale), items: section.items }));
+  const waiting = (tabs.find((tab) => tab.id === chosen) ?? tabs[0])?.items.some((item) => !item.imageAssetId);
   useStepFrame({
     hint: problemWords(state.problem, locale),
     ...(onBack ? { primary: t("Done", "تم"), skip: null, onBack, onPrimary: () => { onBack(); return false; } } : {}),
@@ -94,9 +101,10 @@ function ByHand({ menu, sections, start, job, state, onBack }: { menu: CatalogDr
   return (
     <div className="grid gap-2">
       <Heading />
-      <p className="text-sm text-muted-foreground">{t("Press + beside an item.", "اضغط + بجانب الصنف.")}</p>
+      <p className="text-sm text-muted-foreground">{waiting ? t("Press + beside an item.", "اضغط + بجانب الصنف.") : t("Press Change to swap or remove a photo.", "اضغط «غيّر» لتبديل الصورة أو حذفها.")}</p>
+      <LostPhotos job={job} state={state} sections={sections} />
       <ReportLines state={state} listed />
-      <ItemPhotos menu={menu} sections={sections} chosen={chosen} onChoose={setChosen} job={job} state={state} />
+      <ItemPhotos menu={menu} sections={sections} tabs={tabs} chosen={chosen} onChoose={setChosen} job={job} state={state} />
     </div>
   );
 }

@@ -5,6 +5,10 @@ import { asError } from "../../ui";
 /** The part of the screen an answer belongs to: a refused form names that form, never another's rule. */
 export type Spot = "top" | "program" | "cashiers" | "phones" | "guest";
 
+/** Said wherever a cashier phone needs a manager that is not there yet: the same words everywhere. */
+export const managerFirst = (ar: boolean): string => codes.manager_pin_required![ar ? 1 : 0];
+export const addManagerLabel = (ar: boolean): string => (ar ? "إضافة مدير" : "Add a manager");
+
 const codes: Record<string, [string, string]> = {
   cashier_name_taken: ["Another cashier has this name.", "يوجد كاشير آخر بهذا الاسم."],
   cashier_pin_taken: ["Another cashier uses this PIN. Pick a different one.", "كاشير آخر يستخدم هذا الرقم السري. اختر رقمًا آخر."],

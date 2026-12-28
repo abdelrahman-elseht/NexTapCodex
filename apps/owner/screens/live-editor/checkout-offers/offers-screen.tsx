@@ -23,7 +23,7 @@ import type { ProfileModel } from "../profile-model";
 import { CheckOwn, composeOwn, FirstQuestion, NO_ANSWERS, SecondQuestion, type Answers } from "./make-your-own";
 import { cardTitle, OfferCardBody, type CardContext, type CardLine } from "./offer-card";
 import { KindScreen, OfferList, StackingScreen, stackingWords, WhichScreen, type OfferRow } from "./offer-list";
-import { autoName, canMeet, EMPTY_MENU, itemName, money, shapeOf, stackingExample, stateLine, type CardShape, type Menu } from "./offer-model";
+import { autoName, canMeet, EMPTY_MENU, itemName, money, shapeOf, stackingExample, stateLine, type CardShape, type Menu, keptNames } from "./offer-model";
 import { ItemsScreen, NameScreen, TypesScreen, WhenScreen } from "./pickers";
 import { MainButton, Screen } from "./parts";
 
@@ -158,7 +158,9 @@ export function CheckoutOffersScreen({ ctx, model, update, onSaved, onBack, star
     if (!final) return "";
     if (editing!.shape === "gift" && !editing!.own && readWhole(final.get) === 0) return say("Say how many they get free, 1 or more.", "حدد عدد المنتجات المجانية، 1 أو أكثر.");
     const made = dealOf(final, locale);
-    return typeof made === "string" ? made : { ...made, name: final.name.trim() || autoName(final, language, items, nameUnit) };
+    if (typeof made === "string") return made;
+    const name = final.name.trim() || autoName(final, language, items, nameUnit);
+    return { ...made, name, ...keptNames(deals.find((one) => one.id === made.id), name) };
   }
   const meets = (deal: OrderDeal) => deals.find((other) => other.id !== deal.id && canMeet(other, deal));
 

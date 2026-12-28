@@ -1,6 +1,6 @@
 // Owns choosing a private media photo for one profile image field: pick from the page library or upload a new file.
 // Excludes card layout and the media screen (screens/media.tsx); uses the owner media endpoints and upload preparation.
-import { useEffect, useRef, useState, type ChangeEvent, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useRef, useState, type ChangeEvent, type MouseEvent, type ReactNode } from "react";
 import { ImagePlus } from "lucide-react";
 import { ownerGet, ownerPath, ownerRequestErrorCode } from "@/apps/owner/api";
 import { COMPANION_SLOTS, OwnerMediaUploadError, PHOTO_SLOT_PIXELS, type PhotoSlot } from "@/apps/owner/media-upload";
@@ -9,6 +9,7 @@ import { cn } from "@/apps/shared/utils";
 import { PhotoCropScreen, type CropRect } from "./photo-crop-screen";
 import { uploadPhoto } from "./photo-upload";
 import { pick, type Locale } from "../copy";
+import { arCount } from "@/apps/shared/plural";
 import type { ProfileImage } from "../profile-model";
 import type { OfferStart } from "./offer-start";
 import type { PageCurrency } from "@/workers/phase1-foundation/src/domain/profile-visitor-settings";
@@ -90,6 +91,14 @@ export function uploadFailureText(error: unknown, locale: Locale): string {
   return pick(locale, "The photo did not upload. Try again, or try a smaller photo.", "لم تُرفع الصورة. حاول مرة أخرى أو جرّب صورة أصغر.");
 }
 
+/** Set by a screen that knows the page's photos (../../catalog/photo-room.ts): whether `next` (null: a new upload) in
+ *  place of `current` would go over the plan's limit. Where unset, the Worker's refusal is what says it. */
+export const PhotoRoom = createContext<{ limit: number; over: (current: string | null, next: string | null) => boolean } | null>(null);
+
+export const noRoomText = (limit: number, locale: Locale): string => pick(locale,
+  `Your plan allows ${limit} photos on a page and they are all used, so this photo wasn't added. Remove a photo first, or ask NexTap about a bigger plan.`,
+  `تسمح باقتك بـ ${arCount(limit, ["صورة واحدة", "صورتين", "صور", "صورة"])} في الصفحة وكلها مستخدمة، لذلك لم تُضف هذه الصورة. احذف صورة أولًا أو اسأل NexTap عن باقة أكبر.`);
+
 function isAllowedType(value: string): value is "image/avif" | "image/webp" {
   return (ALLOWED_TYPES as readonly string[]).includes(value);
 }
@@ -136,7 +145,9 @@ export function PhotoPicker({ ctx, label, image, alt, slot, onChange, libraryLab
   const [open, setOpen] = useState(false);
   const [assets, setAssets] = useState<LibraryAsset[] | null>(null);
   const [busy, setBusy] = useState(false);
-  const [message, setMessage] = useState("");
+  // A refusal is kept as words still to be said, so it follows the app's language when that is switched.
+  const [message, setMessage] = useState<string | ((locale: Locale) => string)>("");
+  const said = typeof message === "function" ? message(locale) : message;
   const [cropStep, setCropStep] = useState<CropStep | null>(null);
   // The owner's crop, shown in the thumbnail while the photo is prepared and uploaded in the background.
   const [pendingUrl, setPendingUrl] = useState("");
@@ -147,6 +158,7 @@ export function PhotoPicker({ ctx, label, image, alt, slot, onChange, libraryLab
   const cropFile = cropStep?.file ?? null;
   const chooseButton = useRef<HTMLButtonElement>(null);
   const fileInput = useRef<HTMLInputElement>(null);
+  const room = useContext(PhotoRoom);
   const wasCropping = useRef(false);
   // A saved photo id carries no content type, which sets the preview extension; the library supplies it.
   const needsType = Boolean(image?.mediaAssetId && !image.mediaContentType);
@@ -172,6 +184,15 @@ export function PhotoPicker({ ctx, label, image, alt, slot, onChange, libraryLab
       chooseButton.current?.focus();
     }
   }, [cropFile]);
+
+  /** A photo that would not fit is refused here, with the reason, so it never joins what Save sends. */
+  function refused(next: string | null): boolean {
+    if (!room?.over(image?.mediaAssetId ?? null, next)) return false;
+    setMessage(() => (now: Locale) => noRoomText(room.limit, now));
+    return true;
+  }
+  /** On the file box: its chooser does not open when a new photo would not fit. */
+  const beforeChoosing = (event: MouseEvent<HTMLInputElement>) => { if (refused(null)) event.preventDefault(); };
 
   function choose(asset: LibraryAsset) {
     if (!isAllowedType(asset.contentType)) {
@@ -205,7 +226,7 @@ export function PhotoPicker({ ctx, label, image, alt, slot, onChange, libraryLab
       setAssets(null);
       choose(created);
     } catch (error) {
-      setMessage(uploadFailureText(error, locale));
+      setMessage(() => (now: Locale) => uploadFailureText(error, now));
       onFailed?.();
     } finally {
       uploaded();
@@ -242,7 +263,7 @@ export function PhotoPicker({ ctx, label, image, alt, slot, onChange, libraryLab
                 type="button"
                 aria-label={pick(locale, "Use this photo", "استخدام هذه الصورة")}
                 aria-pressed={selected}
-                onClick={() => choose(asset)}
+                onClick={() => { if (!refused(asset.id)) choose(asset); }}
                 className={cn("block aspect-square w-full overflow-hidden rounded-lg border-2 outline-none focus-visible:ring-3 focus-visible:ring-ring/50", selected ? "border-primary" : "border-transparent")}
               >
                 <img
@@ -267,11 +288,11 @@ export function PhotoPicker({ ctx, label, image, alt, slot, onChange, libraryLab
     <div className={cn("grid gap-2", look === "tile" && "content-start")} data-help={`photo.${slot}`}>
       <span className={cn("text-sm font-medium", look && "sr-only")}>{label}</span>
       {look === "inline" ? <div className="grid gap-3">
-        <input ref={fileInput} type="file" accept={ACCEPTED} disabled={busy} className="sr-only" tabIndex={-1} aria-hidden="true" onChange={pickFile} />
+        <input ref={fileInput} type="file" accept={ACCEPTED} disabled={busy} className="sr-only" tabIndex={-1} aria-hidden="true" onClick={beforeChoosing} onChange={pickFile} />
         <Button ref={chooseButton} type="button" size="touch-lg" className="w-full font-semibold" disabled={busy} onClick={() => fileInput.current?.click()}>
           {pick(locale, "Take or upload a photo", "التقط أو ارفع صورة")}
         </Button>
-        {message && <p role="status" className="text-sm text-muted-foreground">{message}</p>}
+        {said && <p role="status" className="text-sm text-muted-foreground">{said}</p>}
         <span className="text-sm text-muted-foreground">{pick(locale, "Your photos", "صورك")}</span>
         {library("grid-cols-4")}
       </div> : look === "tile" ? <div className="flex items-start gap-3"><div className="grid shrink-0 justify-items-center"><button ref={chooseButton} type="button" aria-expanded={open} aria-label={chooseWords} onClick={press}
@@ -291,16 +312,16 @@ export function PhotoPicker({ ctx, label, image, alt, slot, onChange, libraryLab
           {/* The browser's own file box is never shown: the button is its label. */}
           <label className={cn(buttonVariants({ variant: "outline", size: "touch" }), "w-full cursor-pointer font-semibold focus-within:ring-3 focus-within:ring-ring/50", busy && "pointer-events-none opacity-50")}>
             {pick(locale, "Upload a new photo", "رفع صورة جديدة")}
-            <input type="file" accept={ACCEPTED} disabled={busy} className="sr-only" onChange={pickFile} />
+            <input type="file" accept={ACCEPTED} disabled={busy} className="sr-only" onClick={beforeChoosing} onChange={pickFile} />
           </label>
           {removable && image?.mediaAssetId && !busy && <Button type="button" variant="ghost" size="touch" className="w-full text-destructive hover:text-destructive"
             onClick={() => { onChange({ src: "", alt }); setMessage(""); setOpen(false); chooseButton.current?.focus(); }}>{pick(locale, "Remove photo", "إزالة الصورة")}</Button>}
-          {message && <p role="status" className="text-sm text-muted-foreground">{message}</p>}
+          {said && <p role="status" className="text-sm text-muted-foreground">{said}</p>}
           {libraryLabel && <span className="text-sm">{libraryLabel}</span>}
           {library("grid-cols-3")}
         </div>
       )}
-      {!open && look !== "inline" && message && <p role="status" className="text-sm text-muted-foreground">{message}</p>}
+      {!open && look !== "inline" && said && <p role="status" className="text-sm text-muted-foreground">{said}</p>}
       {cropStep && !cropStep.card && <PhotoCropScreen key="card" file={cropStep.file} slot={slot} locale={locale} onCancel={() => setCropStep(null)} onConfirm={(crop) => {
         if (slot === "catalog" && windowCrop) { setCropStep({ file: cropStep.file, card: crop }); return; }
         setCropStep(null);

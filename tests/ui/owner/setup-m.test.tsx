@@ -4,9 +4,11 @@ import type { CatalogDraft } from "@/apps/owner/screens/catalog/catalog-model";
 import type { ProfileModel } from "@/apps/owner/screens/live-editor/profile-model";
 import { arriveCopy } from "@/apps/owner/screens/setup/screens/arrive-copy";
 import { exampleOrder, waysOf } from "@/apps/owner/screens/setup/screens/arrive-model";
+import { numberIn, numberWords } from "@/apps/owner/screens/setup/screens/reach-contacts";
+import { isAllZeros, recognise } from "@/apps/owner/screens/live-editor/contact/recognise";
 import { WhatsappBox } from "@/apps/owner/screens/setup/screens/arrive-parts";
 import { readyCopy } from "@/apps/owner/screens/setup/screens/ready-time-copy";
-import { exampleItems, readTyped, typedValue, untimedChips, writeTyped } from "@/apps/owner/screens/setup/screens/ready-time-model";
+import { exampleItems, readTyped, typedValue, untimedChips, withTyped, writeTyped } from "@/apps/owner/screens/setup/screens/ready-time-model";
 import { Example } from "@/apps/owner/screens/setup/screens/ready-time-parts";
 import { withPrepMinutes } from "@/workers/phase1-foundation/src/domain/prep-time";
 
@@ -61,7 +63,39 @@ describe("new setup, where orders arrive", () => {
   });
 });
 
+describe("new setup, a number of only zeros", () => {
+  it.each(["both", "calls", "whatsapp"] as const)("is refused in the %s box with \"Check this number\"", (key) => {
+    expect(numberIn(key, "0000000000")).toEqual({ problem: "number" });
+    expect(numberWords("0000000000", "en")).toBe("Check this number.");
+  });
+});
+
+describe("the add window, a number of only zeros", () => {
+  it("is told apart, so the window can say to check it", () => {
+    for (const zeros of ["0000000000", "000 000 0000", "+00000000", "٠٠٠٠٠٠٠٠"]) {
+      expect(recognise(zeros), zeros).toBeNull();
+      expect(isAllZeros(zeros), zeros).toBe(true);
+    }
+    for (const other of ["01001234567", "0", "abc000", ""]) expect(isAllZeros(other), other).toBe(other === "0");
+  });
+});
+
 describe("new setup, ready time", () => {
+  it("follows a number as it is typed, and keeps the last one while it is not allowed", () => {
+    const values = { extra: 5, untimed: 15, red: 5 };
+    expect(withTyped(values, { extra: "١٢" })).toEqual({ extra: 12, untimed: 15, red: 5 });
+    expect(withTyped(values, { extra: "99", red: "" })).toEqual(values);
+  });
+
+  it("words the extra minutes line after what is picked", () => {
+    expect(readyCopy("en").extraNote(5)).toBe("We start with 5 extra minutes. Choose more or less.");
+    expect(readyCopy("en").extraNote(10)).toBe("10 extra minutes are added. Choose more or less.");
+    expect(readyCopy("en").extraNote(1)).toBe("1 extra minute is added. Choose more or less.");
+    expect(readyCopy("en").extraNote(0)).toBe("No extra minutes are added. Choose more if you need them.");
+    expect(readyCopy("ar").extraNote(2)).toBe("نضيف دقيقتين إضافيتين. اختر أكثر أو أقل.");
+    expect(readyCopy("ar").extraNote(10)).toBe("نضيف 10 دقائق إضافية. اختر أكثر أو أقل.");
+  });
+
   it("shows the quickest and the slowest item that have a time", () => {
     const items = exampleItems(menu([{ name: "Flat white", minutes: 10 }, { name: "Water" }, { name: "Focaccia", minutes: 20 }, { name: "Latte", minutes: 15 }]), "en");
     expect(items).toEqual([{ name: "Flat white", minutes: 10 }, { name: "Focaccia", minutes: 20 }]);

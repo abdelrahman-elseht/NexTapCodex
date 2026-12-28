@@ -2,11 +2,11 @@
 // the notice before ordering times start); a name, a number or a detail still marked unsure stops it, with the way to the
 // screen that fixes it. Excludes each part's own rows (screens/*-ready.tsx) and the screen after publishing (published.tsx).
 import { useContext, useState, type ReactNode } from "react";
-import { ChevronRight, ListChecks } from "lucide-react";
+import { ChevronRight, Info, ListChecks } from "lucide-react";
 import { Sheet, SheetContent, SheetTitle } from "@/apps/shared/components/ui/sheet";
 import { Button } from "@/apps/shared/components/ui/button";
 import { useOrderTimesNotice } from "../live-editor/order-times-notice";
-import { allRedKeys, missingWithoutReds } from "../onboarding/fields";
+import { allRedKeys, clearRedFields, missingWithoutReds } from "../onboarding/fields";
 import { OrderTimesSheet } from "../onboarding/order-times-sheet";
 import { emptyStatuses, type TextFieldKey } from "../onboarding/types";
 import { setupCopy } from "./copy";
@@ -21,7 +21,10 @@ import { StepsContext, useSetup, useStepFrame } from "./step";
 /** The screen that holds each detail that can be marked unsure. */
 const HOLDS: Record<TextFieldKey, SetupScreen> = { nameAr: "cafe", nameEn: "cafe", area: "cafe", hours: "hours", phone: "reach", whatsapp: "reach", address: "reach" };
 
-type Props = { /** The part's own rows. */ children?: ReactNode; /** Shown instead of the page. */ preview?: ReactNode };
+type Props = {
+  /** The part's own rows. */ children?: ReactNode; /** Shown instead of the page. */ preview?: ReactNode;
+  /** Said under the title about what guests will miss; it stops nothing. */ warning?: string;
+};
 
 export function Checkpoint(props: Props) {
   // Each side sets the bottom bar itself (useStepFrame), so only one of them is mounted.
@@ -33,7 +36,7 @@ export function Checkpoint(props: Props) {
   return <Published part={part} following={parts[parts.indexOf(part) + 1]} />;
 }
 
-function Ready({ children, preview, onPublished }: Props & { onPublished: () => void }) {
+function Ready({ children, preview, warning, onPublished }: Props & { onPublished: () => void }) {
   const setup = useSetup();
   const { locale, position, plan, model, fields, draft, businessId, pageId } = setup;
   const t = setupCopy(locale);
@@ -52,7 +55,18 @@ function Ready({ children, preview, onPublished }: Props & { onPublished: () => 
   const badNumber = numberToCheck(model, readHeld(typeof localStorage === "undefined" ? null : localStorage, heldKey(businessId, pageId)).typed, locale);
   const fixes = [...new Set<SetupScreen>([...missing.map((what) => (what === "name" ? "cafe" as const : "reach" as const)), ...reds.map((key) => HOLDS[key]), ...(badNumber ? ["reach" as const] : [])])];
   const fixName = (screen: SetupScreen) => (screen === "cafe" ? t.openName : screen === "hours" ? t.openHours : t.openNumbers);
-  const hint = badNumber ?? (missing.length ? t.missingBasics : reds.length ? t.checkFirst : draft.publishIssue?.message ?? "");
+  // asks only for what is missing: a phone already there is never asked for
+  const lacking = missing.length > 1 ? t.missingBasics : missing[0] === "name" ? t.missingName : missing[0] ? t.missingNumber : "";
+  const hint = badNumber ?? (lacking ? lacking : reds.length ? t.checkFirst : draft.publishIssue?.message ?? "");
+
+  // A detail never confirmed is never published: the owner may leave such details out, when the page can do without them.
+  const mayLeaveOut = reds.length > 0 && !badNumber && missingWithoutReds(model, fields).length === 0;
+  async function leaveOut() {
+    const cleared = clearRedFields(model, fields);
+    setup.setFields(cleared.fields);
+    await draft.commit(cleared.model);
+    await publish();
+  }
 
   async function publish() {
     if (!(await draft.publish())) return;
@@ -79,11 +93,15 @@ function Ready({ children, preview, onPublished }: Props & { onPublished: () => 
         <h1 className="text-2xl font-semibold">{t.ready[part]}</h1>
         <p className="text-sm text-muted-foreground">{t.readyNote[part]}</p>
       </div>
+      {warning && <p role="status" data-warning className="flex items-start gap-2 rounded-2xl bg-muted px-3 py-3 text-sm"><Info aria-hidden="true" className="mt-0.5 size-4 shrink-0" />{warning}</p>}
       {fixes.length > 0 && (
         <ul className="grid gap-1.5">
           {fixes.map((screen) => (
             <li key={screen}><Button type="button" variant="outline" size="touch" data-fix={screen} className="w-full justify-between" onClick={() => setup.go(screen)}>{fixName(screen)}<ChevronRight aria-hidden="true" className="rtl:rotate-180" /></Button></li>
           ))}
+          {mayLeaveOut && (
+            <li><Button type="button" variant="ghost" size="touch" data-without className="w-full underline underline-offset-4" disabled={draft.publishing || notice.checking} onClick={() => { void notice.guard(() => void leaveOut()); }}>{t.without}</Button></li>
+          )}
         </ul>
       )}
       {preview ?? <PagePreview />}

@@ -7,10 +7,12 @@ import { Button } from "@/apps/shared/components/ui/button";
 import { cn } from "@/apps/shared/utils";
 import { pick } from "@/apps/owner/screens/live-editor/copy";
 import { PhotoCropScreen } from "@/apps/owner/screens/live-editor/editors/photo-crop-screen";
-import { imageUrl } from "@/apps/owner/screens/live-editor/editors/photo-picker";
+import { imageUrl, photoFileProblem } from "@/apps/owner/screens/live-editor/editors/photo-picker";
 import { OpenPhoto } from "@/apps/owner/screens/live-editor/photos/open-photo";
 import { roomFor, useGallery, type Spot } from "@/apps/owner/screens/live-editor/photos/use-gallery";
 import { galleryPhotoCount } from "@/apps/owner/screens/live-editor/validation";
+import { arCount, enCount } from "@/apps/shared/plural";
+import { bySize, MAX_PHOTO_BYTES, megabytes } from "../reading-files";
 import { useSetup } from "../step";
 import { SetupSheet } from "./setup-sheet";
 
@@ -28,13 +30,42 @@ export function PlacePhotos() {
   const into = useRef<number | null>(null);
   const shown = open !== null && gallery[open] ? open : null;
   const count = galleryPhotoCount(gallery);
-  const busy = Boolean(photos.batch);
+  /** Why each picked file that was not taken was not, all of them at once. */
+  const [refused, setRefused] = useState<string[]>([]);
+  const [checking, setChecking] = useState(false);
+  const busy = checking || Boolean(photos.batch);
+  const tooBigLine = (count: number) => t(`${enCount(count, "photo")} over ${megabytes(MAX_PHOTO_BYTES)} MB, so left out.`,
+    `لم نستخدم ${arCount(count, ["صورة واحدة", "صورتين", "صور", "صورة"])} لأن حجمها أكبر من ${megabytes(MAX_PHOTO_BYTES)} ميجابايت.`);
 
   const choose = (card: number | null) => { into.current = card; picker.current?.click(); };
   function picked(event: ChangeEvent<HTMLInputElement>) {
     const files = [...(event.currentTarget.files ?? [])];
     event.currentTarget.value = "";
-    void photos.add(files, into.current);
+    void take(files, into.current);
+  }
+  /** The setup's size limit and the page editor's file check first, then only the good ones go up. */
+  async function take(files: File[], card: number | null) {
+    if (!files.length || busy) return;
+    setRefused([]); setChecking(true);
+    const { fits, tooBig } = bySize(files);
+    const good: File[] = [];
+    const reasons = tooBig.length ? [tooBigLine(tooBig.length)] : [];
+    for (const file of fits) {
+      const problem = await photoFileProblem(file, locale);
+      if (problem) reasons.push(`${file.name}: ${problem}`); else good.push(file);
+    }
+    setRefused(reasons); setChecking(false);
+    await photos.add(good, card);
+  }
+  /** "Change" in the photo window takes its file with the page editor's own picker; the size limit is applied before it. */
+  function guardSize(event: ChangeEvent<HTMLDivElement>) {
+    const input = event.target as unknown as HTMLInputElement;
+    if (input.type !== "file" || !input.files?.length) return;
+    const { tooBig } = bySize([...input.files]);
+    setRefused(tooBig.length ? [tooBigLine(tooBig.length)] : []);
+    if (!tooBig.length) return;
+    event.stopPropagation();
+    input.value = "";
   }
   const undo = photos.last && (
     <div role="status" className="flex items-center gap-2 text-sm text-muted-foreground">
@@ -42,6 +73,8 @@ export function PlacePhotos() {
       <Button type="button" variant="link" className="min-h-11 px-1 font-semibold underline" onClick={() => void photos.undo()}>{t("Undo", "تراجع")}</Button>
     </div>
   );
+
+  const refusals = refused.length > 0 && <div role="status" className="grid gap-1 text-sm text-destructive">{refused.map((line, index) => <p key={index} className="break-words">{line}</p>)}</div>;
 
   return (
     <section className="grid gap-2" aria-label={t("Photos in your gallery", "صور المعرض")}>
@@ -73,18 +106,20 @@ export function PlacePhotos() {
         )}
       </ul>
       {photos.batch && <p role="status" className="text-sm font-semibold">{t(`Uploading your photos… ${photos.batch.done} of ${photos.batch.total} done`, `جارٍ رفع صورك… تم ${photos.batch.done} من ${photos.batch.total}`)}</p>}
+      {shown === null && refusals}
       {shown === null && photos.message && <p role="status" className="text-sm text-muted-foreground">{photos.message}</p>}
       {shown === null && undo}
       <SetupSheet open={shown !== null && !fitting} locale={locale} title={t("Photo", "الصورة")} onClose={() => setOpen(null)}>
         {shown !== null && (
-          <>
+          <div className="contents" onChangeCapture={guardSize}>
             <OpenPhoto key={shown} ctx={ctx} gallery={gallery} card={shown} photos={photos} busy={busy}
               onAdd={() => choose(shown)} onClose={() => setOpen(null)} onMoved={setOpen}
               onFit={(spot, image) => void photos.fileOf(image).then((file) => file && setFitting({ spot, file }))} />
+            {refusals}
             {photos.message && <p role="status" className="text-sm text-muted-foreground">{photos.message}</p>}
             {undo}
             <Button type="button" size="touch" className="h-[52px] rounded-xl text-base font-semibold" onClick={() => setOpen(null)}>{t("Done", "تم")}</Button>
-          </>
+          </div>
         )}
       </SetupSheet>
       {fitting && (

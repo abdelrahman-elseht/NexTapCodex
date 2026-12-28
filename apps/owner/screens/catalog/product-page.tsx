@@ -16,7 +16,7 @@ import { SoldOutSwitch, isSoldOutNow } from "../live-editor/editors/sold-out-swi
 import { PhotoPicker } from "../live-editor/editors/photo-picker";
 import { PrepTimeField } from "../live-editor/editors/prep-time-field";
 import type { OfferSchedule } from "../live-editor/editors/offers-api";
-import type { CatalogCategory, CatalogProduct, CustomField, Locale, OptionGroup, PhotoTypes } from "./catalog-model";
+import { needsMainPrice, noGuestPrice, type CatalogCategory, type CatalogProduct, type CustomField, type Locale, type OptionGroup, type PhotoTypes } from "./catalog-model";
 import { prepBoxProblem, priceBoxProblem, priceText, typedPrep, typedPrice, type Boxes } from "./boxes";
 import { GroupBox } from "./group-box";
 import { orderLimit } from "./option-model";
@@ -48,6 +48,8 @@ export type ProductPageProps = {
   offer: OfferCell | null; schedule: OfferSchedule | null; offerPays: number | null; onOffer: () => void;
   /** Guests certainly do not see this product now, so deleting it takes nothing from them. */
   unseenByGuests: boolean;
+  /** False: a helper without publish access, so no words say "you publish". */
+  mayPublish?: boolean;
   /** What deleting also does to the product's offer, said in the question. */
   offerNote?: string | undefined;
 };
@@ -105,7 +107,7 @@ export function ProductPage(props: ProductPageProps) {
       <div data-help="catalog.product.open" className="flex items-start justify-between gap-3">
         <h2 className="min-w-0 break-words text-2xl font-semibold tracking-tight">{title}</h2>
         <p className="shrink-0 pt-1 text-end tabular-nums">
-          {product.priceMinor === null ? <span className="text-sm text-muted-foreground">{text(locale, "No price", "بلا سعر")}</span> : <>
+          {product.priceMinor === null ? <span className="text-sm text-muted-foreground">{needsMainPrice(product) ? text(locale, "No main price", "بلا سعر أساسي") : text(locale, "No price", "بلا سعر")}</span> : <>
             {offerPays !== null && <><s className="me-1.5 text-sm text-muted-foreground">{money(product.priceMinor)}</s><span className="sr-only">{text(locale, "now", "الآن")} </span></>}
             <span className="text-xl font-semibold">{money(offerPays ?? product.priceMinor)}</span> <span className="text-sm font-medium">{currency}</span>
           </>}
@@ -120,6 +122,7 @@ export function ProductPage(props: ProductPageProps) {
       {wasHidden && !product.visible && <span className="sr-only" data-help="catalog.product.was-hidden" />}
       {nowhere && <span className="sr-only" data-help="catalog.product.category.nowhere" />}
       {props.place.count <= 1 && <span className="sr-only" data-help="catalog.product.place.alone" />}
+      {noGuestPrice(product) && <p className="text-sm text-muted-foreground">{needsMainPrice(product) ? text(locale, "Customers don’t see it until it has a main price.", "لا يراه العملاء حتى تكتب سعره الأساسي.") : text(locale, "Customers don’t see it until it has a price.", "لا يراه العملاء حتى تكتب سعره.")}</p>}
       {titleError && <p role="alert" className="text-sm text-destructive">{titleError}</p>}
       {priceError && <p role="alert" className="text-sm text-destructive">{priceError}</p>}
       {!chosen.length && <p className="text-sm text-muted-foreground">{text(locale, "Customers don’t see it: it is in no category.", "لا يراه العملاء: ليس في أي فئة.")}
@@ -159,7 +162,7 @@ export function ProductPage(props: ProductPageProps) {
       </QuietLine>
       <QuietLine label={text(locale, "Ready in", "جاهز خلال")} help="catalog.product.ready" bad={prepTyped !== null}
         value={prepTyped ?? prepWords ?? (minutes === null ? text(locale, "Not set", "غير محدد") : text(locale, `${minutes} min`, arMinutes(minutes)))} open={open === "ready" || prepTyped !== null} onToggle={() => toggle("ready")}>
-        <PrepTimeField id={`${product.id}-ready-in`} locale={locale} details={product.details} typed={prepTyped} onType={setPrep} />
+        <PrepTimeField id={`${product.id}-ready-in`} help="catalog.product.ready.input" locale={locale} details={product.details} typed={prepTyped} onType={setPrep} />
       </QuietLine>
       <div className="border-t py-0.5">
         {/* Sold out today saves by itself; it never waits for Save or Publish. */}
@@ -215,6 +218,7 @@ export function ProductPage(props: ProductPageProps) {
     <AlertDialog open={confirmDelete} onOpenChange={setConfirmDelete}>
       <AlertDialogContent><AlertDialogHeader><AlertDialogTitle className="break-words">{text(locale, `Delete ${title}?`, `هل تريد حذف «${title}»؟`)}</AlertDialogTitle><AlertDialogDescription>{props.unseenByGuests
         ? text(locale, "You can undo right after.", "يمكنك التراجع بعد الحذف مباشرة.")
+        : props.mayPublish === false ? text(locale, "Guests still see it until it is published. You can undo right after.", "سيظل العملاء يرونه حتى يتم النشر. ويمكنك التراجع بعد الحذف مباشرة.")
         : text(locale, "Guests still see it until you publish. You can undo right after.", "سيظل العملاء يرونه حتى تنشر. ويمكنك التراجع بعد الحذف مباشرة.")}{props.offerNote && ` ${props.offerNote}`}{hosts.length > 0 && ` ${text(locale, `It is a choice on ${hosts.map((host) => nameOf(host, locale)).join(", ")}, which will no longer show it.`, `هو اختيار في ${hosts.map((host) => nameOf(host, locale)).join("، ")}، ولن يظهر فيه بعد الآن.`)}`}</AlertDialogDescription></AlertDialogHeader>
         <AlertDialogFooter data-help="catalog.product.delete.confirm"><AlertDialogCancel>{text(locale, "Cancel", "إلغاء")}</AlertDialogCancel><AlertDialogAction variant="destructive" onClick={() => { setConfirmDelete(false); props.onDelete(); }}>{text(locale, "Delete", "حذف")}</AlertDialogAction></AlertDialogFooter>
       </AlertDialogContent>

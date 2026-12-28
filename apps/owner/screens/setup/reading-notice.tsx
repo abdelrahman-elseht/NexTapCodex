@@ -17,7 +17,7 @@ export function problemsNow(uploads: Pick<Uploads, "logo" | "cover" | "social" |
     if (items.length) found.push({ ids: items.map((item) => item.id), text: text(items.length) });
   };
   const menuFailed = reading.menuFailed && uploads.menu.length > 0;
-  const socialFailed = reading.socialFailed && uploads.social.length > 0;
+  const socialFailed = reading.socialFailed && (uploads.social.length > 0 || uploads.logo?.state === "ready");
   if (menuFailed) found.push({ ids: ["failed:menu"], text: t.down.title });
   if (socialFailed) found.push({ ids: ["failed:social"], text: t.down.title });
   add(unusable(uploads.menu, ["nothing", "unreadable"]), t.unclear.menu);

@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
+import { normalizeProfileModel } from "@/apps/owner/screens/live-editor/profile-normalize";
 import type { SetupPlan } from "@/apps/owner/screens/setup/flow";
+import { guestViewer } from "@/apps/owner/screens/setup/page-preview";
+import { aboutShownIn } from "@/apps/owner/screens/setup/screens/place-about";
 import { reviewWith, starsOf } from "@/apps/owner/screens/setup/screens/place-reviews";
 import { screenHolding } from "@/apps/owner/screens/setup/screens/ready-arrange";
 import { previewPageHtml, type PreviewContext } from "@/workers/phase1-foundation/src/domain/preview-page";
@@ -46,5 +49,21 @@ describe("new setup: the page in Move or hide parts", () => {
 
   it("leaves the page editor in the page's own language", () => {
     expect(editing(null)).toContain('<html lang="en"');
+  });
+});
+
+describe("new setup: an Arabic setup on a page guests read in English", () => {
+  const english = normalizeProfileModel({ language: "en", businessName: "Morning Bun", about: { body: "We bake every morning." } }, "ltr");
+  const both = { ...english, languageSwitch: true };
+
+  it("draws the page in the language guests read, where its words are", () => {
+    expect(guestViewer(english, "ar")).toBe("en");
+    expect(aboutShownIn(english, "ar")).toBe("en");
+  });
+
+  it("draws it in the setup's language once guests can read that", () => {
+    expect(guestViewer(both, "ar")).toBe("ar");
+    expect(aboutShownIn(both, "ar")).toBe("en");
+    expect(aboutShownIn({ ...both, about: { ...both.about, i18n: { ar: { body: "نخبز كل صباح." } } } as typeof both.about }, "ar")).toBe("ar");
   });
 });

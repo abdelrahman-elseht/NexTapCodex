@@ -9,6 +9,8 @@ import { BellRing, Info, QrCode, ScanLine, Smartphone } from "lucide-react";
 import { Button } from "@/apps/shared/components/ui/button";
 import { cn } from "@/apps/shared/utils";
 import type { CatalogDraft } from "@/apps/owner/screens/catalog/catalog-model";
+import { ownerPost } from "@/apps/owner/api";
+import { say } from "@/apps/owner/screens/loyalty-parts/errors";
 import { loadCatalog } from "@/apps/owner/screens/live-editor/editors/catalog-api";
 import { currencyLabel, pageCurrency } from "@/apps/owner/screens/live-editor/editors/currency";
 import { localWhatsapp } from "@/workers/phase1-foundation/src/domain/profile-contacts";
@@ -19,6 +21,9 @@ import { arriveCopy } from "./arrive-copy";
 import { exampleOrder, waysOf } from "./arrive-model";
 import { ConnectSheet, NumberSheet, WaiterSheet, WhatsappBox } from "./arrive-parts";
 import { usePhones } from "./arrive-phones";
+import { peopleCopy } from "./people-copy";
+import type { AddTyped } from "./people-model";
+import { AddStaffSheet, useStaff } from "./people-staff";
 import { numberIn, numberWords, spaced, statusesAfter, writeMain } from "./reach-contacts";
 import { SetupRow } from "./setup-row";
 
@@ -28,7 +33,7 @@ const readTyped = (key: string): string | null => { try { return localStorage.ge
 const LABEL = "pt-1 text-sm font-semibold text-muted-foreground";
 
 export default function Screen() {
-  const { locale, businessId, pageId, ctx, plan, model, draft, update, fields, setFields, confirm } = useSetup();
+  const { locale, businessId, pageId, ctx, plan, model, draft, update, fields, setFields, confirm, save, skip } = useSetup();
   const t = arriveCopy(locale);
   const ways = waysOf(model, draft.draft?.businessTypePresetId);
   const remote = ways.delivery || ways.pickup;
@@ -53,7 +58,7 @@ export default function Screen() {
     setTyped(value);
     try { if (value === null) localStorage.removeItem(key); else localStorage.setItem(key, value); } catch { /* storage refused: it lasts as long as the screen */ }
   }
-  const [open, setOpen] = useState<"number" | "phone" | "waiter" | null>(null);
+  const [open, setOpen] = useState<"number" | "phone" | "waiter" | "manager" | null>(null);
   const [numberProblem, setNumberProblem] = useState("");
   const number = model.contact.whatsapp?.trim() ?? "";
   const shown = spaced(localWhatsapp(number)); // a wa.me link reads as the number it opens
@@ -81,6 +86,13 @@ export default function Screen() {
   function closeNumber() { writeNumber(); setOpen(null); }
 
   const phones = usePhones(businessId, pageId, plan.ringing);
+  // Read as the screen opens, so it travels with the phones in one request. A cashier phone needs a manager's PIN.
+  const { staff, reload: reloadStaff } = useStaff(businessId, pageId, plan.ringing);
+  const active = (staff ?? []).filter((one) => one.active);
+  const noManager = staff !== null && !active.some((one) => one.role === "manager");
+  const [manager, setManager] = useState<AddTyped>({ name: "", role: "manager", tables: "" });
+  const [added, setAdded] = useState("");
+  const people = peopleCopy(locale);
   const list = phones.phones?.devices ?? [];
   const thisPhone = list.find((device) => device.thisDevice);
   const support = phones.support();
@@ -88,7 +100,8 @@ export default function Screen() {
   const here = !thisPhone ? (phones.phones?.lost ? t.lost : null) : broken ? t.willNotRing : thisPhone.quiet ? t.hereQuiet : t.here;
   const branches = phones.failed === "pager_branch_pages";
 
-  useStepFrame({ onPrimary: () => { writeNumber(); }, keep: () => { writeNumber(); } });
+  // "Do it later" sends the number to the server at once, as "Finish later" does: within a part the page waits to be saved.
+  useStepFrame({ onPrimary: () => { writeNumber(); }, keep: () => { writeNumber(); }, onSkip: () => { void save(); skip(); } });
 
   const unit = currencyLabel(pageCurrency(model), locale);
   const charges = model.orderCharges as OrderCharges | undefined;
@@ -163,7 +176,22 @@ export default function Screen() {
       <NumberSheet t={t} locale={locale} open={open === "number"} value={typed ?? shown} problem={numberProblem}
         onType={(value) => { setNumberProblem(""); type(value); }} onSave={saveNumber} onClose={closeNumber} />
       <ConnectSheet t={t} locale={locale} loyalty={plan.loyalty} open={open === "phone"} support={support} here={here} connected={Boolean(thisPhone)} broken={broken}
-        connecting={phones.connecting} problem={phones.connectProblem} onConnect={() => void phones.connect()} onClose={() => setOpen(null)} />
+        connecting={phones.connecting} problem={phones.connectProblem} onConnect={() => void phones.connect()} onClose={() => { setAdded(""); setOpen(null); }}
+        onAddManager={noManager ? () => setOpen("manager") : undefined} managerAdded={added} />
+      <AddStaffSheet t={people} locale={locale} waiterTables={false} tableCount={null} extras={plan.staffExtras} active={active} open={open === "manager"}
+        typed={manager} onType={setManager} onClose={() => setOpen("phone")}
+        onAdd={async (person) => {
+          try {
+            await ownerPost(businessId, pageId, "/loyalty/cashiers", person);
+          } catch (error) {
+            return say(error, locale === "ar", "cashiers");
+          }
+          await reloadStaff();
+          setManager({ name: "", role: "manager", tables: "" });
+          setAdded(people.saved(person.name));
+          setOpen("phone");
+          return null;
+        }} />
       <WaiterSheet t={t} locale={locale} businessId={businessId} pageId={pageId} open={open === "waiter"} onClose={() => setOpen(null)} />
     </div>
   );

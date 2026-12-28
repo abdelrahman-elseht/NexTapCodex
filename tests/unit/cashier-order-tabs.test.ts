@@ -59,12 +59,12 @@ describe("tab placement", () => {
   it("follows a held answer: confirmed goes to Making, ignored leaves, and a failed one is back in New with its reason", () => {
     const value = order(1);
     const ring = [rang(value)];
-    const held = (action: "done" | "ignore", hold: "held" | "sending" | "failed") => ({ ring, held: [{ id: id(1), action, hold, order: value, ...(hold === "failed" ? { problem: "offline" as const } : {}) }] });
+    const held = (action: "done" | "ignore", hold: "held" | "sending" | "failed") => ({ ring, held: [{ id: id(1), action, hold, order: value, ...(hold === "failed" ? { problem: "unsure" as const } : {}) }] });
     expect(tabs(held("done", "held"))).toEqual({ new: [], making: [id(1)], ready: [] });
     expect(tabs(held("done", "sending")).making).toEqual([id(1)]);
     expect(tabs(held("ignore", "held"))).toEqual({ new: [], making: [], ready: [] });
     expect(tabs(held("done", "failed"))).toEqual({ new: [id(1)], making: [], ready: [] });
-    expect(buildTabs(collect(known(held("done", "failed"))), NOW).new[0]).toMatchObject({ hold: "failed", problem: "offline" });
+    expect(buildTabs(collect(known(held("done", "failed"))), NOW).new[0]).toMatchObject({ hold: "failed", problem: "unsure" });
   });
 
   it("works with no order history: what this screen did places the order", () => {

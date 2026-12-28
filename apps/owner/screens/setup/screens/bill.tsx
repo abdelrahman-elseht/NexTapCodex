@@ -51,7 +51,7 @@ export default function Screen() {
   const write = (change: (charges: OrderCharges) => OrderCharges) => update((page) => ({ ...page, orderCharges: change((page.orderCharges as OrderCharges | undefined) ?? {}) }));
 
   const tax = useTypedNumber({
-    businessId, pageId, field: "tax", stored: taxes.length ? String(taxes[0]) : "",
+    businessId, pageId, field: "tax", ready: Boolean(ways.data), stored: taxes.length ? String(taxes[0]) : "",
     read: (text) => { const value = typedPercent(text); return typeof value === "number" ? String(value) : null; },
     write: (text) => { const value = typedPercent(text); if (typeof value === "number") write((now) => setTax(now, value, on)); },
   });
@@ -80,12 +80,12 @@ export default function Screen() {
   function setForm(next: ServiceForm) {
     formNow.current = next;
     setFormState(next);
-    if (extra.text) extra.type(extra.text);
+    if (extra.text) { extra.type(extra.text); extra.commit(); }
   }
   function closeSheet() {
-    // a typed 0 is no charge; anything else that cannot be a number is dropped
-    if (sheet === "tax" && typedPercent(tax.text) === undefined && tax.text) write(removeTax);
-    if (sheet === "service" && extra.text && typedPercent(extra.text) === undefined) write((now) => setService(now, formNow.current, undefined));
+    // a good number goes on the page, a refused one is dropped and the page keeps what it had; an emptied box or 0 is no charge
+    if (sheet === "tax") { tax.commit(); if (taxes.length && typedPercent(tax.text) === undefined) write(removeTax); }
+    if (sheet === "service") { extra.commit(); if (service && typedPercent(extra.text) === undefined) write((now) => setService(now, formNow.current, undefined)); }
     tax.forget();
     extra.forget();
     setWaiting(false);
@@ -115,10 +115,14 @@ export default function Screen() {
   const taxOn = taxed.length > 0;
   const taxNumber = taxes.length ? `${taxes.join("% / ")}%` : egypt ? `${DEFAULT_TAX}%` : "";
   const taxTitle = taxNumber ? t(`Tax ${taxNumber}`, `ضريبة ${taxNumber}`) : t("Tax", "الضريبة");
-  const usualTax = egypt && (!taxes.length || (taxes.length === 1 && taxes[0] === DEFAULT_TAX));
+  const usualTax = egypt && taxes.length === 1 && taxes[0] === DEFAULT_TAX;
   const serviceValue = !service ? t("None", "لا يوجد") : service.form === "percent" ? `${service.value}%` : `${service.value / 100} ${unit}`;
   const note = (words: string) => (
     <p className="flex gap-2 rounded-xl bg-muted p-3 text-sm"><Info aria-hidden="true" className="mt-0.5 size-4 shrink-0" /><span>{words}</span></p>
+  );
+  // the most the Ordering screen takes, and worth a second look
+  const doubles = (percent: number | null | undefined) => percent === 100 && (
+    <p role="status" className="text-sm font-medium text-amber-700" data-tax-warning>{t("A 100% tax doubles every bill. Check the number.", "ضريبة 100% تضاعف كل حساب. راجع الرقم.")}</p>
   );
   const vatNote = egypt && note(t("Add it only if your business is registered for VAT. Ask your accountant.", "أضفها فقط إذا كان نشاطك مسجلًا في الضريبة، واسأل محاسبك."));
   const done = <Button type="button" size="touch-lg" className="w-full text-base font-semibold" data-sheet-done onClick={closeSheet}>{t("Done", "تم")}</Button>;
@@ -143,13 +147,14 @@ export default function Screen() {
       ) : (
         <div>
           <SetupRow icon={Percent} title={taxTitle} testId="tax"
-            sub={usualTax ? t("Egypt's VAT rate", "ضريبة القيمة المضافة") : taxOn ? t("Added to the bill", "تُضاف على الحساب") : t("Not added", "لا تُضاف")}
+            sub={!taxOn ? t("Not added", "لا تُضاف") : usualTax ? t("Egypt's VAT rate", "ضريبة القيمة المضافة") : t("Added to the bill", "تُضاف على الحساب")}
             end={(
               <span className="flex shrink-0 items-center gap-1">
                 {taxOn && <button type="button" aria-label={t("Change the tax", "غيّر الضريبة")} data-edit-tax onClick={() => setSheet("tax")} className="grid size-11 place-content-center rounded-[10px] border outline-none focus-visible:ring-3 focus-visible:ring-ring/50"><Pencil aria-hidden="true" className="size-4" /></button>}
                 <Switch label={t("Add tax", "أضف الضريبة")} checked={taxOn} onCheckedChange={turnTax} />
               </span>
             )} />
+          {doubles(taxes.find((each) => each === 100))}
           {egypt && <div className="py-1.5">{vatNote}</div>}
           {on.includes("onsite") && (
             <div className="flex items-center gap-2 border-b" data-row="service">
@@ -168,8 +173,9 @@ export default function Screen() {
       )}
 
       <SetupSheet open={sheet === "tax"} locale={locale} title={t("Tax", "الضريبة")} onClose={closeSheet}>
-        <NumberBox testId="setup-tax" label={t("Tax", "الضريبة")} unit="%" value={tax.text} placeholder="0" error={range(tax.bad, tax.text)} onType={tax.type} />
+        <NumberBox testId="setup-tax" label={t("Tax", "الضريبة")} unit="%" value={tax.text} placeholder="0" error={range(tax.bad, tax.text)} onType={tax.type} onDone={tax.commit} />
         {taxes.length > 1 && <p className="text-sm text-muted-foreground">{t("Your order types hold different numbers. A new number replaces them all.", "طرق الطلب عندك بها أرقام مختلفة. الرقم الجديد يحل محلها كلها.")}</p>}
+        {doubles(typedPercent(tax.text))}
         {vatNote}
         {done}
       </SetupSheet>
@@ -188,7 +194,7 @@ export default function Screen() {
                   className={cn("min-h-12 rounded-lg text-sm outline-none focus-visible:ring-3 focus-visible:ring-ring/50", formNow.current === value ? "bg-foreground font-semibold text-background" : "")}>{words}</button>
               ))}
             </div>
-            <NumberBox testId="setup-service" label={t("Service", "الخدمة")} unit={formNow.current === "percent" ? "%" : unit} value={extra.text} error={range(extra.bad, extra.text)} onType={extra.type} />
+            <NumberBox testId="setup-service" label={t("Service", "الخدمة")} unit={formNow.current === "percent" ? "%" : unit} value={extra.text} error={range(extra.bad, extra.text)} onType={extra.type} onDone={extra.commit} />
             {egypt && formNow.current === "percent" && note(t("12% is common, not a legal rate. Only licensed tourist places are clearly allowed to charge it.", "12% نسبة شائعة وليست محددة بقانون. المسموح له بوضوح هو المنشآت السياحية المرخصة فقط."))}
           </>
         )}

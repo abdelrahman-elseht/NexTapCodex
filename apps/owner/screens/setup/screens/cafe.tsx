@@ -13,14 +13,14 @@ import { languagesShown, pageIn } from "../../live-editor/translations/language-
 import { statusOf } from "../../onboarding/fields";
 import { useReading, useUploads } from "../reading";
 import { useSetup, useStepFrame } from "../step";
-import { nameValue, typeName, type NameKey } from "./cafe-name";
+import { nameValue, placeValue, typeName, typePlace, type NameKey, type PlaceLanguage } from "./cafe-name";
 import { Box, PhotoChoice, PhotoLead, Row, type Removed } from "./cafe-parts";
 import { useLookColours } from "./use-look-colours";
 
 type RowId = "name" | "place" | "photos" | "rating";
 type Part = "cover" | "logo" | "name" | "location" | "rating";
 const ROW_OF: Record<Part, RowId> = { cover: "photos", logo: "photos", name: "name", location: "place", rating: "rating" };
-const BOX_OF: Partial<Record<RowId, string>> = { name: "nameEn", place: "area", rating: "rating" };
+const BOX_OF: Partial<Record<RowId, string>> = { name: "nameEn", place: "areaEn", rating: "rating" };
 
 const PENCIL = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#171717" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>';
 /** The top of the page with a pencil on it: the whole picture can be pressed. */
@@ -54,7 +54,16 @@ export default function Screen() {
   const found = (["nameAr", "nameEn", "area"] as const).some((key) => reading.found.includes(key));
   const typing = !isRead && !found;
 
-  const values: Record<NameKey, string> = { nameAr: nameValue(model, fields, "nameAr"), nameEn: nameValue(model, fields, "nameEn"), area: nameValue(model, fields, "area") };
+  const values: Record<Exclude<NameKey, "area">, string> = { nameAr: nameValue(model, fields, "nameAr"), nameEn: nameValue(model, fields, "nameEn") };
+  const places: Record<PlaceLanguage, string> = { en: placeValue(model, fields, "en"), ar: placeValue(model, fields, "ar") };
+  // what is in a place box while it is typed in: Latin letters typed in the Arabic box stay there until it is left
+  const [placing, setPlacing] = useState<{ language: PlaceLanguage; text: string } | null>(null);
+  const typePlaceIn = (language: PlaceLanguage, text: string) => {
+    setPlacing({ language, text });
+    update((current) => typePlace(current, fields, language, text).model);
+    setFields((current) => typePlace(model, current, language, text).fields);
+    setHint("");
+  };
   const type = (key: NameKey, value: string) => {
     update((current) => typeName(current, fields, key, value).model);
     setFields((current) => typeName(model, current, key, value).fields);
@@ -84,12 +93,20 @@ export default function Screen() {
   });
 
   const unsure = (key: NameKey) => (statusOf(fields, key) === "unsure" ? t("Not sure: check it.", "لسنا متأكدين: راجعه.") : undefined);
-  const box = (key: NameKey, label: string, dir: "auto" | "ltr" | "rtl") => (
+  const box = (key: Exclude<NameKey, "area">, label: string, dir: "auto" | "ltr" | "rtl") => (
     <Box id={key} label={label} value={values[key]} dir={dir} unsure={unsure(key)} onChange={(input) => type(key, input.value)}
       onBlur={() => { if (values[key] !== values[key].trim()) type(key, values[key].trim()); }} />
   );
   const nameBoxes = <>{box("nameEn", t("Name in English", "الاسم بالإنجليزية"), "ltr")}{box("nameAr", t("Name in Arabic", "الاسم بالعربية"), "rtl")}</>;
-  const placeBox = box("area", t("Place", "المكان"), "auto");
+  const placeBox = (language: PlaceLanguage, label: string, dir: "ltr" | "rtl") => {
+    const value = placing?.language === language ? placing.text : places[language];
+    return (
+      <Box id={language === "en" ? "areaEn" : "areaAr"} label={label} value={value} dir={dir} unsure={unsure("area")} onChange={(input) => typePlaceIn(language, input.value)}
+        onBlur={() => { if (value !== value.trim()) typePlaceIn(language, value.trim()); setPlacing(null); }} />
+    );
+  };
+  const placeBoxes = <>{placeBox("en", t("Place in English", "المكان بالإنجليزية"), "ltr")}{placeBox("ar", t("Place in Arabic", "المكان بالعربية"), "rtl")}</>;
+  const bothPlaces = [places[locale === "ar" ? "ar" : "en"], places[locale === "ar" ? "en" : "ar"]].filter(Boolean);
   const ratingBox = (
     <Box id="rating" label={t("Rating, from 1 to 5. Empty hides it.", "التقييم من 1 إلى 5. اتركه فارغًا لإخفائه.")} dir="ltr" mode="decimal" value={rating ?? String(model.rating ?? "")}
       error={badRating ? ratingProblem : undefined} onChange={typeRating} onBlur={() => { if (!badRating) setRating(null); }} />
@@ -108,9 +125,9 @@ export default function Screen() {
   );
   const placeRow = (
     <Row id="place" icon={MapPin} pencil={isRead} open={open === "place"} onPress={() => press("place")}
-      title={values.area ? <bdi>{values.area}</bdi> : isRead ? <>{t("Place", "المكان")}{shimmer}</> : t("Place", "المكان")}
-      sub={values.area ? t("Place under your name", "المكان تحت اسمك") : isRead ? undefined : t("Not written yet", "لم يُكتب بعد")} warn={unsure("area")}>
-      {placeBox}
+      title={bothPlaces.length ? bothPlaces.map((value, index) => <span key={index}>{index > 0 && " · "}<bdi>{value}</bdi></span>) : isRead ? <>{t("Place", "المكان")}{shimmer}</> : t("Place", "المكان")}
+      sub={bothPlaces.length ? t("Place under your name", "المكان تحت اسمك") : isRead ? undefined : t("Not written yet", "لم يُكتب بعد")} warn={unsure("area")}>
+      {placeBoxes}
     </Row>
   );
   // Not offered while the posts are read, nor while a photo from the first screen is on its way: it would replace this pick.
@@ -149,7 +166,7 @@ export default function Screen() {
         <h1 className="text-2xl font-semibold">{typing ? t("Your café", "مقهاك") : t("Is this your café?", "هل هذا مقهاك؟")}</h1>
         {typing && (
           <p className="text-sm text-muted-foreground">
-            {reading.socialFailed ? t("We could not read your posts: type it, watch the page fill.", "تعذّرت قراءة منشوراتك: اكتب وشاهد الصفحة تمتلئ.")
+            {reading.socialFailed && reading.socialCount > 0 ? t("We could not read your posts: type it, watch the page fill.", "تعذّرت قراءة منشوراتك: اكتب وشاهد الصفحة تمتلئ.")
               : t("No photos read: type it, watch the page fill.", "بدون قراءة الصور: اكتب وشاهد الصفحة تمتلئ.")}
           </p>
         )}
@@ -168,7 +185,7 @@ export default function Screen() {
       {typing ? (
         <div className="grid gap-2">
           {nameBoxes}
-          {placeBox}
+          {placeBoxes}
           <div className="grid">{photosRow}{ratingRow}</div>
         </div>
       ) : (

@@ -29,6 +29,8 @@ Two other shapes were shown and not chosen: one page with phones first, and a ta
 | + button: Connect this device, Send test ring, Counter mode | On wider screens, same entries; each opens the right tab. Phones have the bottom bar instead, and the page's own buttons |
 | Lessons and page tour | Updated to the two tabs, with new pictures |
 
+A cashier phone is in this list only once its order alerts are on. One line under the list says so and opens the Staff tab of Loyalty, where every cashier phone is listed (2026-12-27, full-test fix).
+
 ## Which phone rings
 
 Below tier 4 only one phone rings: the cashier phone's, else the oldest (`phonesForTier` in the Worker). The list names it and marks the others "Not ringing on your plan"; the Worker sends that mark with the list it already returns, so there is no new request. On tier 4 every phone rings, split by tables once one has its own; delivery and pickup ring all.
