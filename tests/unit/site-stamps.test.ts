@@ -316,7 +316,7 @@ describe("the one-time code", () => {
     const button = p.tap();
     expect([button.disabled, p.films.length]).toEqual([true, 0]);
     await settle();
-    expect(p.sent).toEqual([{ token: TOKEN, code: CODE }]);
+    expect(p.sent).toEqual([{ token: TOKEN, code: CODE, gift: 1 }]);
     expect([button.disabled, p.films.length]).toEqual([false, 1]);
     expect(p.kept()).toEqual({ at: NOW, t: TOKEN.slice(-8), card: won, d: 0, code: CODE });
   });
@@ -408,7 +408,7 @@ describe("the one-time code", () => {
     const p = page({ token: "", kept: keptCard(won, { t: "", at: NOW - 60 * MIN, code: CODE }), answers: [{ status: 200, body: { state: "pending", code: false } }], open: true });
     p.stamps();
     await settle();
-    expect(p.sent).toEqual([{ token: "", code: CODE }]);
+    expect(p.sent).toEqual([{ token: "", code: CODE, gift: 1 }]);
     expect(p.text()).toBe("");
     const newer = "N".repeat(44), two = page({ kept: keptCard(won, { code: CODE }), answers: [{ status: 200, body: { ...won, code: false } }] });
     two.stamps({});

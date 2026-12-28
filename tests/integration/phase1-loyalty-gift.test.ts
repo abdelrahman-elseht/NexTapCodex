@@ -161,6 +161,44 @@ describe("a loyalty gift used on an order", () => {
     expect((await shop.row())!.gift_hold_until).toBe(at + 3_600_000);
   });
 
+  describe("on a delivery booked for later", () => {
+    // tomorrow at noon in Cairo, as the page writes a chosen time
+    const wall = () => `${new Date(Date.now() + 86_400_000).toLocaleDateString("sv", { timeZone: "Africa/Cairo" })}T12:00`;
+    const book = async (device: string) => {
+      const sent = await shop.guest("pager/branch-a", { idempotencyKey: crypto.randomUUID(), mode: "delivery", phone: PHONE, customerName: "Sara", details: "26 July St", at: wall(),
+        items: [{ id: "latte-a", name: "Latte", quantity: 1 }, { id: "cake-a", name: "Cake", quantity: 1 }], gift: await shop.code() }, device);
+      expect(sent.status).toBe(202);
+      return (await json(sent)).orderId as string;
+    };
+
+    it("is held until an hour after the time the guest chose", async () => {
+      await book(crypto.randomUUID());
+      const row = (await shop.row())!, due = new Date(row.gift_hold_until - 3_600_000);
+      expect(due.toLocaleTimeString("sv", { timeZone: "Africa/Cairo", hour: "2-digit", minute: "2-digit" })).toBe("12:00");
+      expect(row.gift_hold_until - Date.now()).toBeGreaterThan(3_600_000);
+      expect(row.gift_hold_ref).toContain('"t":"delivery"');
+    });
+
+    it("is used by Start making too, when nobody confirmed first, and once", async () => {
+      const id = await book(crypto.randomUUID()), start = () => shop.staff(`branch-a/pager/orders/${id}`, { action: "start" }).then(json);
+      expect(await start()).toEqual({ started: true, gift: { state: "used", en: "A free latte", ar: "لاتيه مجاني" } });
+      expect(await start()).toMatchObject({ started: true, already: true, gift: { state: "used" } });
+      expect([(await shop.row())!.stamps, await shop.uses()]).toEqual([0, 1]);
+    });
+
+    it("comes back when the guest cancels the booked order, with a code that works, only to the phone that sent it", async () => {
+      const device = crypto.randomUUID(), id = await book(device);
+      expect((await shop.confirm(id)).status).toBe(200);
+      expect(await shop.uses()).toBe(1);
+      const cancelled = await json(await shop.guest("pager/branch-a/cancel", { orderId: id }, device));
+      expect(cancelled).toMatchObject({ state: "cancelled", card: { rewardsReady: 1, rewardEn: "A free latte", gift: 1 }, code: expect.stringMatching(/^[\w-]{44}$/) });
+      expect(await shop.uses()).toBe(0);
+      expect((await shop.send({ gift: cancelled.code, expectTotalMinor: WITH_GIFT })).status).toBe(202);
+      // another phone that knows the order's id gets no code
+      expect(await status(id, crypto.randomUUID())).not.toHaveProperty("code");
+    });
+  });
+
   it("the same order sent again after its gift was used is answered as received", async () => {
     const body = { idempotencyKey: crypto.randomUUID(), gift: await shop.code(), expectTotalMinor: WITH_GIFT };
     const { orderId } = await ordered(body);

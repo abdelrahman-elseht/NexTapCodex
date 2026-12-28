@@ -19,6 +19,8 @@
   if (globalThis.SiteStamps?.due) return;   // asked for twice while it loaded (cart.js and sent-order.js): one copy runs
   const data = globalThis.__nextapSiteData;
   const slug = data.publicPageSlug, { lang, dataset } = document.documentElement, ar = lang === 'ar', esc = SiteEscape.html;
+  // the English page sets its fonts on its texts, not on the body, where the film would look
+  const font = ar ? '' : 'Poppins,sans-serif';
   const KEY = `nextap:stamps:${slug}`, CARD_KEY = `nextap:card:${slug}`;
   // Arabic counts: 1 ختم, 2 ختمان, 3 to 10 أختام, from 11 ختمًا (the owner's target is 2 to 20)
   const w = ar
@@ -134,7 +136,7 @@
       write({ ...now, news: undefined });
       return new Promise(onClose => {
         const playing = StampCard.play({ lang, stamps, goal, added: news?.added, reward: rewardOf(card) || w.gift, qr, still,
-          name: data.settings?.business?.name || '', logo: document.querySelector('img.site-hero-logo'), chest: () => load('last-stamp'), font: ar ? '' : 'Poppins,sans-serif', onClose });
+          name: data.settings?.business?.name || '', logo: document.querySelector('img.site-hero-logo'), chest: () => load('last-stamp'), font, onClose });
         if (qr) film = playing;
       });
     }).catch(() => {}).then(() => { film = 0; });

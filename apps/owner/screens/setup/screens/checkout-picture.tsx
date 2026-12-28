@@ -17,31 +17,28 @@ export type Summary = {
 const esc = (text: string) => text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
 const WORDS = {
-  en: { summary: "Order Summary", total: "Total", name: "Your name", nameHint: "Your name", number: "WhatsApp number", optional: "(optional)" },
-  ar: { summary: "ملخص الطلب", total: "الإجمالي", name: "اسمك", nameHint: "الاسم على الطلب", number: "رقم واتساب", optional: "(اختياري)" },
+  en: { total: "Total", name: "Name", nameHint: "Your name", number: "WhatsApp", optional: "(optional)" },
+  ar: { total: "الإجمالي", name: "الاسم", nameHint: "اسمك", number: "واتساب", optional: "(اختياري)" },
 };
 
 const row = (label: string, value: string, note = "") =>
   `<div class="cart-sum-row"><span>${esc(label)}${note ? ` <small>${esc(note)}</small>` : ""}</span><span class="cart-sum-price"><bdi>${esc(value)}</bdi></span></div>`;
 
-/** The bill as the guest's cart draws it (public site cart.js `summaryHTML`), without its button. */
+/** The bill as the guest's cart draws it (public site cart.js `itemHTML` and `summaryHTML`), without its photos and its button. */
 export function summaryMarkup(summary: Summary, locale: "en" | "ar"): string {
   const t = WORDS[locale];
-  const lines = summary.lines?.length
-    ? `<p class="cart-card-title">${t.summary}</p><div class="cart-sum-lines"><div class="cart-sum-group">${summary.lines.map((line) => row(line.name, line.value, `×${line.qty}`)).join("")}</div>`
-    : `<div class="cart-sum-lines">`;
-  return `${lines}<div class="cart-sum-deals">${summary.rows.map((item) => row(item.label, item.value, item.note)).join("")}</div><div class="cart-sum-total"><span>${t.total}</span><span><bdi>${esc(summary.total)}</bdi></span></div></div>`;
+  const lines = (summary.lines ?? []).map((line) => `<div class="cart-item"><div class="cart-item-info"><div class="cart-line"><p class="cart-name">${esc(line.name)} <small>×${line.qty}</small></p><p class="cart-price"><bdi>${esc(line.value)}</bdi></p></div></div></div>`).join("");
+  return `${lines}<div class="cart-sum-lines">${summary.rows.map((item) => row(item.label, item.value, item.note)).join("")}</div><div class="bill-stub"><div class="cart-sum-total"><span class="cart-label">${t.total}</span><span><bdi>${esc(summary.total)}</bdi></span></div></div>`;
 }
 
-const box = (icon: string, inner: string) =>
-  `<div class="cart-box cart-box-soft"><div class="cart-box-left"><svg class="ico ico-${icon}" aria-hidden="true"><use href="#site-icon-${icon}"/></svg><div class="cart-detail-text">${inner}</div></div></div>`;
+/** One dotted line to write on, as the bill's details are. */
+const field = (label: string, attributes: string, hint: string, more = "") =>
+  `<div class="bill-line"><label class="cart-label">${label}</label><div class="cart-detail-text"><input class="cart-value cart-input" readonly ${attributes} placeholder="${hint}">${more}</div></div>`;
 
 /** The name and the optional number at checkout (cart.js and phone.js), with the stamp card's words under the number. */
 export function detailsMarkup(line: string, locale: "en" | "ar"): string {
   const t = WORDS[locale];
-  const name = box("user", `<label class="cart-label">${t.name}</label><input class="cart-value cart-input" readonly placeholder="${t.nameHint}">`);
-  const number = box("call", `<label class="cart-label">${t.number} <span class="cart-small">${t.optional}</span></label><input class="cart-value cart-input" type="tel" readonly placeholder="01x xxxx xxxx">${line ? `<p class="pay-note">${esc(line)}</p>` : ""}`);
-  return `<section class="cart-card">${name}${number}</section>`;
+  return `<div class="bill-in"><div class="bill-ask">${field(t.name, "", t.nameHint)}${field(t.number, 'type="tel"', `01x xxxx xxxx ${t.optional}`, line ? `<p class="pay-note">${esc(line)}</p>` : "")}</div></div>`;
 }
 
 /** Puts `markup` in the drawn page's cart and keeps only that. */
@@ -56,7 +53,8 @@ export function fillCart(doc: Document, target: "cart-summary" | "cart-details",
   element.closest(".cart-page")?.classList.remove("cart-is-empty");
   const kept = isolate(doc, `#${target}`);
   if (kept) {
-    kept.style.setProperty("margin", "0", "important");
+    // on the page these two have no box of their own (their parts are laid out in the bill): here the piece is the bill's own paper
+    for (const [name, value] of [["display", "block"], ["margin", "0"], ["padding", "0 16px"], ["background", "var(--paper)"], ["color", "var(--primary)"]] as const) kept.style.setProperty(name, value, "important");
     // the site's screen is a fixed stage of the phone's size: around this one piece it is a plain page, in the piece's
     // own colour so a rounded edge never shows another one
     for (let node = kept.parentElement; node && node !== doc.body; node = node.parentElement) {

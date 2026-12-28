@@ -93,7 +93,7 @@ const known: Record<string, Words> = {
   table_out_of_range: { en: "There is no table with that number.", ar: "لا توجد طاولة بهذا الرقم." },
   invalid_order_code: { en: "That order code isn't valid. Scan it again.", ar: "رمز الطلب غير صالح. امسحه مرة أخرى." },
   order_stops_changed: { en: "Someone else just changed this. Reload and try again.", ar: "غيّر شخص آخر هذا للتو. أعد التحميل وحاول مرة أخرى." },
-  ...each("invalid_order_modes invalid_order_times invalid_order_deals", "Check the order settings and try again.", "راجع إعدادات الطلبات وحاول مرة أخرى."),
+  ...each("invalid_order_modes invalid_order_times invalid_order_deals invalid_order_remote", "Check the order settings and try again.", "راجع إعدادات الطلبات وحاول مرة أخرى."),
   card_not_found: { en: "This card couldn't be found.", ar: "تعذّر العثور على هذه البطاقة." },
   ...each("card_code_invalid card_unavailable", "This card can't be read or used. Check it and try again.", "تعذر قراءة هذه البطاقة أو استخدامها. راجعها وحاول مرة أخرى."),
   card_changed: { en: "This card just changed. Look it up again.", ar: "تغيّرت هذه البطاقة للتو. ابحث عنها مرة أخرى." },

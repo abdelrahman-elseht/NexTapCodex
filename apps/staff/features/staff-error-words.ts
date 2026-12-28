@@ -119,6 +119,7 @@ const words: Record<string, Words> = {
   // Orders and payment
   invalid_order_modes: ["Check the order types and try again.", "راجع أنواع الطلبات ثم أعد المحاولة."],
   order_modes_unavailable: ["Order types aren't available for this page. Check its plan.", "أنواع الطلبات غير متاحة لهذه الصفحة. راجع خطتها."],
+  invalid_order_remote: ["Check the delivery and pickup settings and try again.", "راجع إعدادات التوصيل والاستلام ثم أعد المحاولة."],
   invalid_order_times: ["Check the order times and try again.", "راجع مواعيد الطلبات ثم أعد المحاولة."],
   invalid_order_deals: ["Check the order deals and try again.", "راجع عروض الطلبات ثم أعد المحاولة."],
   invalid_vodafone_cash_number: ["Enter a valid Vodafone Cash number.", "أدخل رقم فودافون كاش صحيحًا."],
