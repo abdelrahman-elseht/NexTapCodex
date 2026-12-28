@@ -16,7 +16,7 @@ The server, the owner app and `site/gift.js` are ready for these; none of the fi
 | the film and Show my code | A button "Use it now" beside the code. |
 | WhatsApp-only orders | No Confirm comes back, so the gift cannot be used there: show the code to the cashier instead. |
 | `free-item-page.ts` | "Use it in your order": keeps the code (the first 44 characters of the link's) under `nextap:stamps:<slug>` and opens the menu. |
-| `publication-site-assets.ts`, `scripts/export-local-publication.mjs`, `scripts/customer-view-baseline.json` | Add `gift.js`. Its size limit (about 1,350 B minified) is new and needs the owner's OK. |
+| `publication-site-assets.ts`, `scripts/export-local-publication.mjs` | Add `gift.js`. Its size limit in `scripts/customer-view-baseline.json` (1,345 B minified) is already there, with the owner's OK (2026-12-28). |
 
 # Plan: loyalty gift built by the owner, used in the cart (trial)
   
