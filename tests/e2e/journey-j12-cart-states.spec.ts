@@ -53,7 +53,7 @@ test("J12 a delivery is confirmed in the cashier app: Sent, Confirmed with one P
     await page.locator(".cf-overlay").waitFor({ timeout: 15_000 });
     await expect.poll(() => stampText(page), { timeout: 15_000 }).toBe("Sent");
     await closeReceipt(page);
-    await expect(orders(page)).toContainText("Waiting for the café to confirm");
+    await expect(orders(page)).toContainText("Waiting for confirmation");
     await expect(orders(page).locator(".oc-steps li")).toHaveText(["Sent", "Confirmed", "On its way"]);
     await shot(page, SPEC, "02-waiting");
 
@@ -150,6 +150,32 @@ test("J12 a pickup for a chosen time waits on the Later tab, and Time to start c
     await expect(orders(page)).not.toContainText("Booked for", { timeout: 15_000 });
     await shot(page, SPEC, "12-being-made");
     await context.close();
+  } finally {
+    await sink.close();
+  }
+});
+
+test("J12 a cart line swiped far enough goes, and the last one takes the bill with it", async ({ page, request }) => {
+  test.slow();
+  const { cafe, sink } = await createLiveCafe(request, { name: `Swipe Cafe ${uid()}`, menu: 4 });
+  try {
+    await openGuest(page, cafe.slug);
+    await addItem(page, "Espresso", 1);
+    await addItem(page, "Flat white", 1);
+    await tab(page, 2).click();
+    const lines = page.locator("#cart-items .cart-item");
+    await expect(lines).toHaveCount(2);
+    await page.waitForFunction(() => Boolean((window as never as { SiteCartRows?: unknown }).SiteCartRows));
+    const box = (await lines.first().locator(".cart-name").boundingBox())!, y = box.y + box.height / 2;
+    await page.mouse.move(340, y);
+    await page.mouse.down();
+    for (let x = 340; x > 60; x -= 20) await page.mouse.move(x, y);
+    await page.mouse.up();
+    await expect(lines).toHaveCount(1);
+    await expect(lines.first()).toContainText("Flat white");
+    await lines.first().locator('[data-step="-1"]').click();
+    await expect(page.locator("#cart-heading")).toHaveText("Your cart is empty");
+    await expect(send(page)).toBeHidden();
   } finally {
     await sink.close();
   }

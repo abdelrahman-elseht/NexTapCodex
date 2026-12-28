@@ -81,7 +81,7 @@ const wait: State = { state: "wait", canDrop: true };
 describe("an order the café has not confirmed yet", () => {
   it("shows where it is in three steps, its items with their photo, and one main button", () => {
     const html = page({ tip: "ring" }).card.sent(order(), wait), said = words(html);
-    expect(said).toContain("|Waiting for the café to confirm|Table 7 · sent at 2:59 PM|");
+    expect(said).toContain("|Waiting for confirmation|Table 7 · sent at 2:59 PM|");
     expect(said).toContain("|Sent|Confirmed|Ready|");
     expect(html).toContain('src="/media/m1.avif"');
     expect(html).toContain("Latte, 2 × &lt;Bun&gt;");

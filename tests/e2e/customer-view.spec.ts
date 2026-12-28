@@ -593,8 +593,8 @@ test.describe("customer view (repo page)", () => {
     await saveEdit(page);
     expect(await cartState(page), "lines and badge at the cap").toEqual({ lines: 1, badge: 99 });
     expect((await cartLine(page, 0)).qty, "capped quantity").toBe(99);
-    await expect(page.locator(".cart-item .cart-cap-note")).toHaveText("Max 99 per item");
-    await expect(page.locator(".cart-item .cart-cap-note")).toBeVisible();
+    await expect(page.locator(".cart-item [role=status]")).toHaveText("Max 99 per item");
+    await expect(page.locator(".cart-item [role=status]")).toBeVisible();
   });
 
   test("cart edit: Cancel leaves the line unchanged", async ({ page }) => {
@@ -644,9 +644,9 @@ test.describe("customer view (repo page)", () => {
     const capped = await cartLine(page, 0);
     expect({ qty: capped.qty, badge: (await cartState(page)).badge }, "quantity and badge after two more taps").toEqual({ qty: 99, badge: 99 });
     expect(capped.price, "line price at 99").toBeCloseTo(99 * unit, 2);
-    expect(Number(await page.locator(".cart-sum-row[data-sum=\"0\"] .cart-sum-price flow-number").getAttribute("value")), "summary line at 99").toBeCloseTo(99 * unit, 2);
-    await expect(page.locator(".cart-item .cart-cap-note")).toHaveText("Max 99 per item");
-    await expect(page.locator(".cart-item .cart-cap-note")).toBeVisible();
+    expect(Number(await page.locator(".cart-sum-total flow-number").getAttribute("value")), "the total counts all 99: 470.25 less the café's three offers, with fees and taxes").toBe(353.87);
+    await expect(page.locator(".cart-item [role=status]")).toHaveText("Max 99 per item");
+    await expect(page.locator(".cart-item [role=status]")).toBeVisible();
     await plus.focus();
     await expect(plus, "+ stays focusable at the cap").toBeFocused();
     await minus.tap();

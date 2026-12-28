@@ -179,7 +179,7 @@ describe("the Share cart with friends row of the bill", () => {
     expect(cart).toContain('<button class="cart-group" type="button" hidden><svg viewBox="0 0 24 24" aria-hidden="true">');
     expect(cart).toContain("${SiteCopy.t(friendLines().size ? 'Add another friend' : 'Share cart with friends')}</span>");
     const css = site("site.css");
-    expect(css).toContain(".cart-group { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 46px;");
+    expect(css).toContain(".cart-group { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 48px;");
     expect(css).not.toContain("text-decoration: underline; }\n\n  /* icons are the Figma");
   });
 });

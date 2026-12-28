@@ -246,6 +246,33 @@ describe("an order for a later time", () => {
     expect(row(id)).toMatchObject({ start_at: cairo("2027-01-13T08:50"), remind_at: cairo("2027-01-13T09:00") });
   });
 
+  it("judges a pickup for as soon as possible by this moment, as a delivery is, and one for a later time by that time", async () => {
+    await publish();
+    at(cairo("2027-01-12T23:30"));
+    const soon = await order({ mode: "pickup", query: "?t=1&l=en&c=1" });
+    expect([soon.status, soon.body.closed]).toEqual([429, 1]);
+    expect((await later("2027-01-13T10:00", { mode: "pickup" })).status).toBe(202);
+    at(noon);
+    expect((await order({ mode: "pickup", query: "?t=1&l=en&c=1" })).status).toBe(202);
+  });
+
+  it("tells the guest when staff will start, and is off the list and the alarm once the guest cancels it", async () => {
+    await publish(); await grants();
+    const cookie = `nx_pager=${crypto.randomUUID()}`, headers = { "content-type": "application/json", "cf-connecting-ip": "192.0.2.11", cookie };
+    const post = async (path: string, body: unknown) => (await app.request(`/api/pager/branch${path}`, { method: "POST", headers, body: JSON.stringify(body) }, env)).json() as Promise<Record<string, unknown>>;
+    const id = crypto.randomUUID(), due = cairo("2027-01-12T20:00");
+    await post("?t=1&l=en&c=1", { idempotencyKey: id, customerName: "Sara", mode: "pickup", phone: "01019999999", items: [{ name: "Latte", quantity: 1 }], at: "2027-01-12T20:00" });
+    await staff(id, { action: "done" });
+    expect(await post("/status", { orderId: id })).toMatchObject({ state: "confirmed", due, booked: true, start: due - 15 * 60_000 });
+    expect(await post("/cancel", { orderId: id })).toMatchObject({ state: "cancelled" });
+    expect((await staff("later")).body.orders).toEqual([]);
+    expect((await staff(id, { action: "start" })).status).toBe(409);
+    pushes.mockClear();
+    at(due - 15 * 60_000);
+    await book.objects.get("branch")!.alarm();
+    expect(pushes).not.toHaveBeenCalled();
+  });
+
   it("costs an order for now nothing more", async () => {
     await publish();
     await order(); const before = book.written.rowsWritten;

@@ -873,6 +873,7 @@
       const row = e.target.closest('.cart-item');
       if (!row) return;
       const item = ITEMS[Number(row.dataset.index)];
+      if (e.target.closest('[data-remove]')) { removeRow(row); return; }   // the bin a count of one shows is a step button too
       const step = e.target.closest('[data-step]');
       // The line's photo and its Edit button open the item window from the photo (data-md-trigger on the photo), so the
       // window grows out of the photo and shrinks back into it like a catalog card (owner, Dec 11). Edit taps the photo.
@@ -895,7 +896,7 @@
           saveCart();
         }
         paintOrder();
-      } else if (e.target.closest('[data-remove]')) removeRow(row);
+      }
     });
     // cart-rows.js swipes a line away and plays its going (and the order sections' with the last one); without it a line just goes
     const removeRow = itemsEl.removeRow = row => {
@@ -955,7 +956,8 @@
       segPill.move(next);
       asked = false;
       animateDetails();
-      paintOrder();
+      // the pill and the card answer the tap in the first frame; the bill's numbers, always in view, roll in the next one
+      requestAnimationFrame(() => setTimeout(paintOrder));
     };
 
     receiveEl.addEventListener('click', e => {
