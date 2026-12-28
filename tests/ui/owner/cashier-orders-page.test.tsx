@@ -25,7 +25,7 @@ function orders(history: KeptOrder[], holding = none): Orders {
   const held: Known["held"] = [...(holding.held ? [{ ...holding.held, hold: "held" as const, order: holding.held.payload.order }] : []),
     ...holding.failed.map((item) => ({ id: item.id, action: item.action, hold: "failed" as const, problem: item.problem, order: item.payload.order }))];
   const entries = collect({ ring: [], handled: [], history, records: [], held, linked: null });
-  return { ready: true, entries, tabs: buildTabs(entries, NOW), now: NOW, lateMinutes: 5, holding, session: { records: new Map(), notices: [], staff: null } };
+  return { ready: true, entries, tabs: buildTabs(entries, NOW), now: NOW, lateMinutes: 5, holding, session: { records: new Map(), notices: [], staff: null }, moreLater: 0 };
 }
 const place = (ar = false, loyalty = true) => ({ base: "/owner/businesses/b/pages/p/counter", ar, pageTitle: "Cafe", loyalty, onSignedOut: () => undefined });
 const page = (value: Orders, view: OrdersView = { tab: null, open: {} }, ar = false, loyalty = true) => renderToStaticMarkup(createElement(MemoryRouter, null,

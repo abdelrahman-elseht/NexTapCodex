@@ -2,6 +2,7 @@
 // whose content arrives is saved on this phone (keep.ts). Only the cashier's app answers, "saved", once it is: the Worker
 // then lets the content go. Used by cashier.tsx and owner.tsx.
 import { useCallback, useEffect, useRef, useState } from "react";
+import type { LaterMessage } from "../later/use-later";
 import { KEPT_CHANGED } from "../order-history/changed";
 import { cleanPagerOrder } from "../screens/pager-order";
 import { keepHeldOrder } from "./keep";
@@ -9,18 +10,19 @@ import { createLine } from "./line";
 import { askAccess, connectLive, socketUrl, type Live } from "./live";
 import { hello, NOTHING, put, readStaffMessage, remove, type Unrung } from "./state";
 
-export function useUnrung({ path, role, active, onStale, onGone }: {
+export function useUnrung({ path, role, active, onStale, onGone, onLater }: {
   /** The route and its query, read at each connect. */ path: () => string;
   role: "cashier" | "owner";
   /** Signed in, on a plan and page that takes orders. */ active: boolean;
   /** The fences in the address are old: they are read again. */ onStale?: () => void;
   /** Orders answered elsewhere (`cancelled`: by the customer). */ onGone?: (ids: string[], cancelled: boolean) => void;
+  /** The page's booked orders (../later/use-later.ts). */ onLater?: (message: LaterMessage) => void;
 }): { unrung: Unrung } {
   const [unrung, setUnrung] = useState<Unrung>(NOTHING);
   const current = useRef(unrung);
   const live = useRef<Live | null>(null);
-  const calls = useRef({ path, onStale, onGone });
-  calls.current = { path, onStale, onGone };
+  const calls = useRef({ path, onStale, onGone, onLater });
+  calls.current = { path, onStale, onGone, onLater };
   const change = useCallback((next: (state: Unrung) => Unrung) => { current.current = next(current.current); setUnrung(current.current); }, []);
 
   useEffect(() => {
@@ -30,7 +32,10 @@ export function useUnrung({ path, role, active, onStale, onGone }: {
       const message = readStaffMessage(data);
       if (!message) return;
       const now = Date.now();
+      if (message.type === "later") { calls.current.onLater?.(message); return; }
+      if (message.type === "booked") { calls.current.onLater?.({ booked: message.list }); return; }
       if (message.type === "hello") {
+        if (!message.later) calls.current.onLater?.({ booked: null });
         const next = hello(current.current, message, now);
         change(() => next.state);
         if (next.gone.length) calls.current.onGone?.(next.gone, false);

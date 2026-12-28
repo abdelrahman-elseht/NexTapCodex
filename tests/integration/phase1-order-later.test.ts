@@ -162,7 +162,7 @@ describe("an order for a later time", () => {
     const device = String(row(id).device_key), view = () => book.namespace.get("branch").guestView("branch", id, device);
     expect(await view()).toMatchObject({ state: "confirmed", due, booked: true });
     expect(await view()).not.toHaveProperty("made");
-    expect((await staff("later")).body).toMatchObject({ now: noon + 60_000, orders: [{ id, due, start, remind: false, kind: "delivery", who: { name: "Sara" } }] });
+    expect((await staff("later")).body).toMatchObject({ now: noon + 60_000, orders: [{ id, due, start, kind: "delivery", who: { name: "Sara" } }] });
     // time to start: one push, and the next reminder five minutes later
     pushes.mockClear();
     expect(await wake()).toBe(start);
@@ -178,7 +178,9 @@ describe("an order for a later time", () => {
     const started = await view();
     expect(started).toMatchObject({ state: "confirmed", due, made: 2 * 60_000 });
     expect(started).not.toHaveProperty("booked");
-    expect((await staff("later")).body.orders).toEqual([]);
+    // still on the list, as being made, so every phone shows it in Making
+    expect((await staff("later")).body.orders).toMatchObject([{ id, started: start + 6 * 60_000 }]);
+    expect((await staff("later")).body.orders[0]).not.toHaveProperty("remind");
     pushes.mockClear();
     await wake();
     expect(pushes).not.toHaveBeenCalled();
@@ -211,7 +213,6 @@ describe("an order for a later time", () => {
     at(noon + 30_000);
     expect((await staff(id, { action: "done" })).status).toBe(204);
     expect(row(id).started_at).toBe(noon + 30_000);
-    expect((await staff("later")).body.orders).toEqual([]);
   });
 
   it("can be readied and cancelled days after it came, and is never reminded of once cancelled", async () => {
@@ -221,7 +222,7 @@ describe("an order for a later time", () => {
     at(cairo("2027-01-15T19:31"));
     expect((await staff(`${second}/cancel`, {})).body).toMatchObject({ cancelled: true });
     expect((await staff(first, { action: "ready" })).body).toMatchObject({ ready: true });
-    expect((await staff("later")).body.orders).toEqual([]);
+    expect((await staff("later")).body.orders).toMatchObject([{ id: first, readyAt: Date.now() }]);
     expect(await book.namespace.get("branch").marks("branch", Date.now() - 3_600_000)).toMatchObject({ ready: [first] });
   });
 

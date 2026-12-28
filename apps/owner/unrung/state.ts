@@ -1,6 +1,7 @@
 // What the staff's live connection says about orders that rang no phone (docs/specs/ui-refactor/UNRUNG_ORDERS.md), and the
 // list of those still waiting, as this app knows it. Pure; tested in tests/unit/owner-unrung.test.ts. The messages are
 // written by the Worker's order book (workers/phase1-foundation/src/order-book-unrung.ts).
+import type { BookedStep } from "../later/store";
 import type { PagerOrder } from "../screens/pager-order";
 
 /** `since` is when the order came, on this phone's clock. `pending`: its content arrived and is being saved. */
@@ -9,9 +10,12 @@ export type Unrung = { /** Whether the page has a cashier phone set up (the owne
 export const NOTHING: Unrung = { cashierPhone: true, waiting: [] };
 
 export type StaffMessage =
-  | { type: "hello"; cashierPhone: boolean; open: Array<{ id: string; age: number }> }
+  /** `later`: the list of booked orders comes next. */
+  | { type: "hello"; cashierPhone: boolean; later?: boolean; open: Array<{ id: string; age: number }> }
   | { type: "order"; id: string; age: number; order: Record<string, unknown> }
-  | { type: "answered"; id: string; cancelled: boolean };
+  | { type: "answered"; id: string; cancelled: boolean }
+  /** The booked orders to start on soon, as the connection opens, and then one that changed (../later/store.ts). */
+  | { type: "booked"; list: unknown } | { type: "later"; step: BookedStep; remind: boolean };
 
 const ORDER_ID = /^[0-9a-f-]{36}$/;
 const isId = (value: unknown): value is string => typeof value === "string" && ORDER_ID.test(value);
@@ -23,10 +27,12 @@ export function readStaffMessage(data: unknown): StaffMessage | null {
   let raw: Record<string, unknown>;
   try { raw = JSON.parse(data) as Record<string, unknown>; } catch { return null; }
   if (raw.type === "hello" && Array.isArray(raw.open)) {
-    return { type: "hello", cashierPhone: raw.cashierPhone !== false,
+    return { type: "hello", cashierPhone: raw.cashierPhone !== false, ...(raw.later === true ? { later: true } : {}),
       open: (raw.open as Array<{ id?: unknown; age?: unknown }>).flatMap((entry) => (isId(entry?.id) ? [{ id: entry.id, age: ageOf(entry.age) }] : [])) };
   }
+  if (raw.type === "booked") return { type: "booked", list: raw };
   if (!isId(raw.id)) return null;
+  if (raw.type === "later" && typeof raw.now === "number") return { type: "later", step: raw as unknown as BookedStep, remind: raw.remind === true };
   if (raw.type === "order" && raw.order && typeof raw.order === "object") return { type: "order", id: raw.id, age: ageOf(raw.age), order: raw.order as Record<string, unknown> };
   return raw.type === "answered" ? { type: "answered", id: raw.id, cancelled: raw.cancelled === true } : null;
 }

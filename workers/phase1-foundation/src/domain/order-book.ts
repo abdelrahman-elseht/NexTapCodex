@@ -95,8 +95,8 @@ export interface OrderBookApi {
   savePush(orderId: string, device: string, push: string): Promise<boolean>;
   staffCancel(orderId: string, by: string, sinceMs: number, now?: number): Promise<made.StaffCancelResult>;
   stampRemoved(orderId: string): Promise<void>;
-  /** Booked orders nobody started on, soonest start first; `remind`: it is time. */
-  booked(now?: number): Promise<later.BookedOrder[]>;
+  /** Booked orders until the guest has them, soonest start first; `soon`: only those to start within a day, and how many come after. */
+  booked(now?: number, soon?: boolean): Promise<later.BookedList>;
   start(orderId: string, by: string, now?: number): Promise<later.StartResult>;
   /** Every order still on a row (the last two days), for the owner's history. */
   history(): Promise<SavedOrder[]>;
@@ -371,7 +371,8 @@ export class OrderBook implements OrderBookApi {
   staffCancel(orderId: string, by: string, sinceMs: number, now = Date.now()) { return made.staffCancel(this.sql, this.pageId, orderId, by, sinceMs, now); }
   stampRemoved(orderId: string) { return made.stampRemoved(this.sql, this.pageId, orderId); }
   // an order for a later time: domain/order-book-later.ts
-  booked(now = Date.now()) { return later.booked(this.sql, this.pageId, now); }
+  booked(now = Date.now(), soon = false) { return later.booked(this.sql, this.pageId, now, soon); }
+  bookedStep(id: string, now = Date.now()) { return later.bookedStep(this.sql, this.pageId, id, now); }
   start(orderId: string, by: string, now = Date.now()) { return later.start(this.sql, this.pageId, orderId, by, now); }
   nextReminder() { return later.nextReminder(this.sql, this.pageId); }
   takeReminders(now = Date.now()) { return later.takeReminders(this.sql, this.pageId, now); }

@@ -1,10 +1,12 @@
 // The owner app's side of orders that rang no phone: the owner is shown one when nobody answered it within 3 minutes, or at
 // once when the page has no cashier phone set up (docs/specs/ui-refactor/UNRUNG_ORDERS.md). Loaded by workspace.tsx for the
-// page on screen; mount it with that page as its key.
-import { useEffect, useState } from "react";
+// page on screen; mount it with that page as its key. The same connection brings the booked orders to start on (../later/).
+import { useEffect, useMemo, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
-import { currentRevision, ownerPath, ownerRequest } from "../api";
+import { currentRevision, ownerGet, ownerPath, ownerRequest, ownerRequestErrorCode } from "../api";
 import { queueOf, useCounterRing } from "../counter-ring/store";
+import { StartCards } from "../later/start-cards";
+import { useLater } from "../later/use-later";
 import { lockedTier, usePlanFeatures } from "../plan-features";
 import { pagerOrderHash, readPagerOrder } from "../screens/pager-order";
 import { keepOpened, openedOrders } from "./opened";
@@ -22,7 +24,13 @@ export default function OwnerUnrung({ businessId, pageId, locale }: { businessId
   const location = useLocation();
   const plan = usePlanFeatures(businessId);
   const ring = useCounterRing();
+  // booked orders: the owner sees "Time to start" too, and one press on any phone clears it on all; only the cashier's phone rings
+  const laterCalls = useMemo(() => ({ pageId, read: () => ownerGet<unknown>(businessId, pageId, "/pager/orders/later"),
+    start: (orderId: string) => ownerRequest<unknown>(ownerPath(businessId, pageId, `/pager/orders/${encodeURIComponent(orderId)}`), { method: "POST", body: JSON.stringify({ action: "start" }) })
+      .then(() => null, (error: unknown) => ownerRequestErrorCode(error)) }), [businessId, pageId]);
+  const later = useLater(laterCalls, { rings: false });
   const { unrung } = useUnrung({
+    onLater: later.heard,
     path: () => `${ownerPath(businessId, pageId, "/pager/live")}?${new URLSearchParams(Object.entries(FENCES).map(([short, name]) => [short, currentRevision(name, businessId, pageId)]))}`,
     role: "owner", active: plan !== undefined && lockedTier(plan, "cashierRing") === null,
     // a changed grant or service is read again, so the next try carries the current fences
@@ -58,6 +66,7 @@ export default function OwnerUnrung({ businessId, pageId, locale }: { businessId
   };
   return (
     <>
+      <StartCards due={later.due} now={later.now} ar={ar} />
       {view.line && <div className="mb-4 border-b pb-3"><UnrungLine ar={ar} count={view.count} onShow={view.show} /></div>}
       <UnrungWindow ar={ar} open={view.visible} count={view.count} why={why} onSee={see} onLater={view.later}
         oldest={first ? { order: first.order, since: first.since } : undefined}

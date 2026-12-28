@@ -1,6 +1,7 @@
 // The cashier phone's side of orders that rang no phone: they are saved on this phone, join New like any order, and the one
 // window says why nothing rang. Used by screens/counter/cashier-work.tsx, which puts `line` in the bottom bar.
 import type { ReactNode } from "react";
+import type { LaterMessage } from "../later/use-later";
 import { KEPT_CHANGED } from "../order-history/changed";
 import { markKeptFromWorker } from "../order-history/store";
 import { recheck, type Orders } from "../screens/counter/orders/use-orders";
@@ -16,12 +17,12 @@ function gone(ids: string[], cancelled: boolean) {
   window.dispatchEvent(new Event(KEPT_CHANGED));
 }
 
-export function useCashierUnrung({ ar, base, orders, alerts, turnOn, onAllow, onSee, hold }: {
+export function useCashierUnrung({ ar, base, orders, alerts, turnOn, onAllow, onSee, hold, onLater }: {
   ar: boolean; base: string; orders: Orders; alerts: Alerts; turnOn: () => Promise<void>;
   /** How to allow or set up alerts. */ onAllow: () => void; /** Shows the New tab. */ onSee: () => void;
-  /** Help, or a new order's red screen, is up. */ hold: boolean;
+  /** Help, or a new order's red screen, is up. */ hold: boolean; /** ../later/use-later.ts */ onLater: (message: LaterMessage) => void;
 }): { line: ReactNode; window: ReactNode } {
-  const { unrung } = useUnrung({ path: () => `${base}/live`, role: "cashier", active: true, onGone: gone });
+  const { unrung } = useUnrung({ path: () => `${base}/live`, role: "cashier", active: true, onGone: gone, onLater });
   // waiting here means still in New: a confirm or ignore on this phone takes it out at once
   const inNew = new Map(orders.tabs.new.map((entry) => [entry.id, entry]));
   const waiting = unrung.waiting.filter((one) => one.failed || inNew.has(one.id));

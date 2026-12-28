@@ -159,7 +159,7 @@ router.get(counter + "/orders/:orderId{[0-9a-f-]{36}}/lines", async (context) =>
   return items ? context.json({ items }) : context.notFound();
 });
 
-// The page's booked orders nobody started on, for the Later tab and "Time to start" (order-made.ts laterAnswer): a signed-in cashier,
+// The page's booked orders, for the Later tab and "Time to start" (order-made.ts laterAnswer): a signed-in cashier,
 // who gets the same orders by push.
 router.get(counter + "/orders/later", async (context) => {
   const denied = await requireCounter(context, "ring");

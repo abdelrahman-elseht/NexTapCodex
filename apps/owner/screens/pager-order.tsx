@@ -30,6 +30,7 @@ export type PagerOrder = { table: string; name: string; items: PagerOrderItem[];
   /** A table order with no number, loyalty on: staff can type the guest's WhatsApp number to stamp it. */ stampByPhone?: boolean;
   /** A group order: its stamp also stamps this many other guests' cards (names never come to staff). */ groupStamps?: number;
   /** The guest's countdown after a confirm, in minutes (`ri`). */ readyInMinutes?: number;
+  /** An order for a later time (`lt`, `ls`): when the guest wants it and when staff should start (ms). */ due?: number; start?: number;
   /** Opened from the guest's cancel notification (pager-sw.js); `receivedAt` is 0 when this phone no longer had the order. */ cancelled?: boolean };
 /** What Confirm or Stamp sends about the guests: a typed number (it goes on a card with the order's name), the other group
  *  guests stamped with it, and staff's word that the bill reached the owner's minimum. */
@@ -63,6 +64,7 @@ export function readPagerOrder(hash: string): PagerOrder | null {
 
 /** An amount in minor units as a priced order carries it. */
 const minor = (value: unknown): value is number => Number.isSafeInteger(value) && (value as number) >= 0 && (value as number) < 1e9;
+const when = (value: unknown): value is number => Number.isSafeInteger(value) && (value as number) > 1.6e12;
 /** Keeps only the order fields this app knows, in their limits. Also used for orders kept on the phone (order-history/). */
 export function cleanPagerOrder(raw: Record<string, unknown>): PagerOrder {
   const items = Array.isArray(raw.items) ? raw.items.slice(0, 40).flatMap((item): PagerOrderItem[] => {
@@ -98,6 +100,7 @@ export function cleanPagerOrder(raw: Record<string, unknown>): PagerOrder {
     ...(!mode && !phone && id && raw.stampByPhone === true ? { stampByPhone: true } : {}),
     ...(!mode && id && Number.isInteger(raw.groupStamps) && (raw.groupStamps as number) > 0 && (raw.groupStamps as number) <= 30 ? { groupStamps: raw.groupStamps as number } : {}),
     ...(id && Number.isInteger(raw.readyInMinutes) && (raw.readyInMinutes as number) > 0 && (raw.readyInMinutes as number) <= 240 ? { readyInMinutes: raw.readyInMinutes as number } : {}),
+    ...(mode && id && when(raw.due) && when(raw.start) && raw.start <= raw.due ? { due: raw.due, start: raw.start } : {}),
     ...(raw.cancelled === true ? { cancelled: true } : {}) };
 }
 

@@ -156,7 +156,7 @@ router.post(owner + "/pager/orders/:orderId", async (context) => {
   return "already" in result ? context.json({ already: result.already }) : context.body(null, 204);
 });
 
-// The booked orders nobody started on (order-made.ts laterAnswer), for the owner app's own alerts.
+// The booked orders (order-made.ts laterAnswer), for the owner app's own alerts.
 router.get(owner + "/pager/orders/later", async (context) => {
   const denied = await authorizeBranch(context, "cashierRing");
   return denied ?? laterAnswer(context, context.req.param("pageId") ?? "");

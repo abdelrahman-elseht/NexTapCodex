@@ -19,6 +19,35 @@ const tabs = (more: Partial<Known>, now = NOW) => {
   return { new: built.new.map((entry) => entry.key), making: built.making.map((entry) => entry.key), ready: built.ready.map((entry) => entry.key) };
 };
 
+describe("a booked order", () => {
+  const due = NOW + 3 * HOUR, start = due - HOUR, far = (n: number, more: Partial<PagerOrder> = {}) => order(n, { mode: "delivery", due, start, readyInMinutes: 45, ...more });
+  const later = (more: Partial<Known>, now = NOW) => buildTabs(collect(known(more)), now);
+  const row = (n: number, more: object = {}) => ({ ...far(n), key: id(n), pageId: "p", ...more }) as never;
+  const list = (...rows: never[]) => ({ readAt: NOW, rows, more: 0 });
+  it("waits in Later from its confirm until someone starts on it, then counts from there", () => {
+    expect(later({ history: [kept(far(1))] }).new).toHaveLength(1);
+    const confirmed = [kept(far(1), { state: "done", doneAt: NOW - HOUR })];
+    expect(later({ history: confirmed }).later).toHaveLength(1);
+    // held for Undo too
+    expect(later({ history: [kept(far(1))], held: [{ id: id(1), action: "done", hold: "held", order: far(1) }] }).later).toHaveLength(1);
+    const started = later({ history: confirmed, booked: list(row(1, { state: "done", doneAt: NOW - HOUR, startedAt: NOW - 5 * 60_000 })) });
+    expect([started.later, started.making.map((entry) => overdue(entry, NOW))]).toEqual([[], [-40]]);
+    // confirmed after its start: the Worker started it with the confirm
+    expect(later({ history: [kept(far(1), { state: "done", doneAt: start + 1 })] }, start + 2).making).toHaveLength(1);
+  });
+  it("comes from the Worker's list when this phone never had it, or had it days ago", () => {
+    const tabsNow = later({ booked: list(row(1, { receivedAt: NOW - 72 * HOUR, waiting: true }), row(2, { state: "done", doneAt: NOW - 70 * HOUR, start: start - HOUR }), row(3, { state: "done", doneAt: NOW - 70 * HOUR }),
+      row(4, { state: "done", doneAt: NOW - 70 * HOUR, startedAt: NOW - HOUR, readyAt: NOW - 1000 })) });
+    expect([tabsNow.new, tabsNow.later, tabsNow.ready].map((tab) => tab.map((entry) => entry.key))).toEqual([[id(1)], [id(2), id(3)], [id(4)]]);
+  });
+  it("leaves when a list read since no longer has it: cancelled or received on another phone", () => {
+    const old = kept(far(1), { receivedAt: NOW - HOUR, state: "done", doneAt: NOW - HOUR } as never);
+    expect(later({ history: [old], booked: list() }).later).toEqual([]);
+    // one answered as the list was read may not be on it yet
+    expect(later({ history: [kept(far(1), { state: "done", doneAt: NOW - 1000 })], booked: list() }).later).toHaveLength(1);
+  });
+});
+
 describe("tab placement", () => {
   it("puts each order in one tab, whichever sources know it", () => {
     const waiting = order(1), made = order(2), ready = order(3), ignored = order(4), closed = order(5);

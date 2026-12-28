@@ -1,10 +1,12 @@
 // The signed-in cashier's screen: Orders, Stamps and More behind the bottom bar, the header's ring state, and Help over
 // them. It keeps what was typed on each page while another is looked at. Held answers go out on every page change and on
 // sign out (orders/answers.ts). An order opened from its notification (#order=) opens in its tab.
-import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { HelpLauncher, startLesson } from "../../help/launcher";
 import { queueOf, useCounterRing } from "../../counter-ring/store";
+import { StartCards } from "../../later/start-cards";
+import { useLater } from "../../later/use-later";
 import { useCashierUnrung } from "../../unrung/cashier";
 import { readPagerOrder, type PagerOrder } from "../pager-order";
 import { BottomBar, type Page } from "./bottom-bar";
@@ -51,6 +53,10 @@ export function CashierWork({ ar, setLocale, lock, state, help, onSignedOut, onL
   const signedInId = state.signedIn?.id ?? "";
 
   const { alerts, turnOn } = useAlerts(lock, state);
+  // booked orders: the Later tab, and "Time to start" above every page
+  const laterCalls = useMemo(() => ({ pageId, read: async () => { const answer = await counterCall<unknown>(`${base}/orders/later`, undefined, "GET"); return answer.ok ? answer.data : null; },
+    start: async (orderId: string) => { const answer = await counterCall<unknown>(`${base}/orders/${encodeURIComponent(orderId)}`, { action: "start" }, "POST", true); return answer.ok ? null : answer.error; } }), [base, pageId]);
+  const later = useLater(laterCalls, { rings: true });
   const stops = useStops(base, onSignedOut, `${page} ${section}`);
   const orders = useOrders({ base, pageId, linked });
   const soldOut = useSoldOut(base, page === "more" && help === null, onSignedOut);
@@ -94,7 +100,7 @@ export function CashierWork({ ar, setLocale, lock, state, help, onSignedOut, onL
   const place = { base, ar, pageTitle: state.pageTitle, loyalty, onSignedOut };
   const helping = help !== null;
   // orders that rang no phone (docs/specs/ui-refactor/UNRUNG_ORDERS.md)
-  const unrung = useCashierUnrung({ ar, base, orders, alerts, turnOn, hold: helping || ring.calledOff.length > 0 || (ring.ringing && queueOf(ring.orders).length > 0),
+  const unrung = useCashierUnrung({ ar, base, orders, alerts, turnOn, onLater: later.heard, hold: helping || ring.calledOff.length > 0 || (ring.ringing && queueOf(ring.orders).length > 0),
     onAllow: () => go("more", "alerts"), onSee: () => { go("orders"); setView((last) => ({ tab: "new", open: last.open })); } });
 
   return (
@@ -102,6 +108,7 @@ export function CashierWork({ ar, setLocale, lock, state, help, onSignedOut, onL
       <style>{"html{scroll-padding-bottom:12rem}"}</style>
       <CashierHeader ar={ar} name={state.signedIn?.name} place={state.pageTitle} label={state.label} tables={tables} alerts={alerts} onState={() => go("more", "alerts")} />
       <main className="mx-auto w-full max-w-md px-4 pt-3 pb-6 min-[900px]:max-w-4xl">
+        <StartCards due={later.due} now={later.now} ar={ar} onTouch={later.quiet} />
         {helping ? (
           <Suspense fallback={<p className="text-sm text-muted-foreground">{ar ? "جارٍ التحميل…" : "Loading…"}</p>}>
             <CashierHelp locale={locale} topicId={help}

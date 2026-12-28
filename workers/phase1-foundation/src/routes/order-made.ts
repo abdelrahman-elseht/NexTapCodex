@@ -42,12 +42,12 @@ export async function readyAnswer(context: StaffContext, pageId: string, orderId
   return context.json({ ready: true, told, open: result.open === true, ...(result.already ? { already: true } : {}), ...(result.received ? { received: true } : {}) });
 }
 
-/** 200 { now, orders }: the booked orders nobody started on, soonest start first (domain/order-book-later.ts); `now` is the server's
- * clock, for a phone whose own is wrong. Each is as the staff's push gave it: the lines, the name, the number and the address. */
+/** 200 { now, orders }: the booked orders, to start on, being made and ready, soonest start first (domain/order-book-later.ts BookedList).
+ * Each is as the staff's push gave it: the lines, the name, the number and the address. The app is sent the next day's as it connects
+ * (order-book-unrung.ts) and asks here only for the rest, or for one it does not know. */
 export async function laterAnswer(context: StaffContext, pageId: string): Promise<Response> {
   context.header("cache-control", "private, no-store");
-  const now = Date.now();
-  return context.json({ now, orders: await orderBook(context.env, pageId).booked(now) });
+  return context.json(await orderBook(context.env, pageId).booked(Date.now()));
 }
 
 /** "Start making" on a booked order: 200 { started }, `already` when another phone pressed it first. A waiting one is confirmed too. */

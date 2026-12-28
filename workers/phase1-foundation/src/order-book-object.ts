@@ -82,9 +82,10 @@ export class OrderBookObject extends DurableObject<ObjectEnv> {
     if (url.pathname === "/staff") {
       const page = query.get("page"), role = query.get("role");
       if (request.headers.get("Upgrade") !== "websocket" || !page || (role !== "cashier" && role !== "owner")) return new Response(null, { status: 400 });
-      await this.of(page);
+      const book = await this.of(page), now = Date.now();
+      const booked = (this.booking ??= await anyBooked(this.sql, page, now)) ? await book.booked(now, true) : null;
       const signIn = OrderBookObject.app && signInOf(request.headers);
-      return this.unrung.connect(role satisfies StaffRole, query.get("cashierPhone") === "1", signIn ? { pageId: page, signIn } : null);
+      return this.unrung.connect(role satisfies StaffRole, query.get("cashierPhone") === "1", signIn ? { pageId: page, signIn } : null, booked);
     }
     if (url.pathname === "/friend") {
       const page = query.get("page");
@@ -168,25 +169,25 @@ export class OrderBookObject extends DurableObject<ObjectEnv> {
     const book = await this.of(pageId);
     const result = await book.guard(...args);
     await this.wake(book);
-    if (result.ok && args[0].later) await this.remindAt(args[0].later.remind);
+    if (result.ok && args[0].later) await this.remindAt(book, result.orderId, args[0].later.remind);
     if (!result.ok && result.reason === "known" && args[0].orderId && await this.unrung.has(args[0].orderId)) return { ...result, unrung: true };
     return result;
   }
-  /** A booked order came: the alarm comes no later than its reminder, and the staff's screens read their list again. */
-  private async remindAt(at: number): Promise<void> {
+  /** A booked order came: the alarm comes no later than its reminder, and the staff's open screens hear of it. */
+  private async remindAt(book: OrderBook, orderId: string, at: number): Promise<void> {
     const alarm = await this.ctx.storage.getAlarm();
     this.booking = true;
     if (alarm === null || at < alarm) {
       if (alarm !== null && await fullRunAt(this.sql) === null) await keepFullRun(this.sql, alarm);
       await this.ctx.storage.setAlarm(at);
     }
-    this.unrung.later();
+    await this.laterChanged(book, orderId);
   }
-  /** An order changed: the staff's lists of booked orders are read again, on a page that has any. */
-  private async laterChanged(book: OrderBook): Promise<void> {
-    if (!(this.booking ??= await anyBooked(this.sql, book.pageId))) return;
-    this.booking = null;
-    this.unrung.later();
+  /** An order changed: the staff's open screens hear where it stands, when it is a booked one. Nothing is read while none is open. */
+  private async laterChanged(book: OrderBook, orderId: string): Promise<void> {
+    if (!this.unrung.staffOpen || !(this.booking ??= await anyBooked(this.sql, book.pageId, Date.now()))) return;
+    const step = await book.bookedStep(orderId);
+    if (step) this.unrung.later(step);
   }
   async booked(pageId: string, ...args: Parameters<OrderBookApi["booked"]>) { return (await this.of(pageId)).booked(...args); }
   async start(pageId: string, ...args: Parameters<OrderBookApi["start"]>) {
@@ -195,7 +196,7 @@ export class OrderBookObject extends DurableObject<ObjectEnv> {
     if (!result.ok || result.already) return result;
     await this.unrung.answered(args[0]);
     await this.tell(book, args[0]);
-    await this.laterChanged(book);
+    await this.laterChanged(book, args[0]);
     return result;
   }
   /** Holds the content of an order that rang no phone (domain/order-held.ts); the alarm comes no later than its 24 hours. */
@@ -217,7 +218,7 @@ export class OrderBookObject extends DurableObject<ObjectEnv> {
     await (await this.of(pageId)).release(...args);
     // the order "never happened", so it is not held either
     await this.unrung.answered(args[0]);
-    this.booking = null;
+    if (this.booking && this.unrung.staffOpen) this.unrung.later({ id: args[0], now: Date.now(), gone: true });
   }
   async sentBy(pageId: string, ...args: Parameters<OrderBookApi["sentBy"]>) {
     const sent = await (await this.of(pageId)).sentBy(...args);
@@ -227,14 +228,14 @@ export class OrderBookObject extends DurableObject<ObjectEnv> {
     const book = await this.of(pageId);
     const result = await book.mark(...args);
     if (result.ok) await this.unrung.answered(args[0]);
-    if (result.ok && !("already" in result)) { await this.tell(book, args[0]); await this.laterChanged(book); }
+    if (result.ok && !("already" in result)) { await this.tell(book, args[0]); await this.laterChanged(book, args[0]); }
     return result;
   }
   async state(pageId: string, ...args: Parameters<OrderBookApi["state"]>) { return (await this.of(pageId)).state(...args); }
   async cancel(pageId: string, ...args: Parameters<OrderBookApi["cancel"]>) {
     const book = await this.of(pageId);
     const result = await book.cancel(...args);
-    if ("cancelled" in result) { await this.unrung.answered(args[0], true); await this.laterChanged(book); }
+    if ("cancelled" in result) { await this.unrung.answered(args[0], true); await this.laterChanged(book, args[0]); }
     return result;
   }
   async claimByPhone(pageId: string, ...args: Parameters<OrderBookApi["claimByPhone"]>) { return (await this.of(pageId)).claimByPhone(...args); }
@@ -243,7 +244,7 @@ export class OrderBookObject extends DurableObject<ObjectEnv> {
     const book = await this.of(pageId);
     const result = await book.confirm(...args);
     if (result.mark.ok) await this.unrung.answered(args[0]);
-    if (result.mark.ok && !("already" in result.mark)) { await this.tell(book, args[0]); await this.laterChanged(book); }
+    if (result.mark.ok && !("already" in result.mark)) { await this.tell(book, args[0]); await this.laterChanged(book, args[0]); }
     return result;
   }
   async ready(pageId: string, ...args: Parameters<OrderBookApi["ready"]>) {
@@ -251,7 +252,7 @@ export class OrderBookObject extends DurableObject<ObjectEnv> {
     const result = await book.ready(...args);
     if (!result.ok) return result;
     const open = this.seen(args[0]);
-    if (!result.already) { await this.tell(book, args[0]); await this.laterChanged(book); }
+    if (!result.already) { await this.tell(book, args[0]); await this.laterChanged(book, args[0]); }
     return { ...result, open };
   }
   async received(pageId: string, ...args: Parameters<OrderBookApi["received"]>) { return (await this.of(pageId)).received(...args); }
@@ -261,7 +262,7 @@ export class OrderBookObject extends DurableObject<ObjectEnv> {
   async staffCancel(pageId: string, ...args: Parameters<OrderBookApi["staffCancel"]>) {
     const book = await this.of(pageId);
     const result = await book.staffCancel(...args);
-    if (result.ok) { await this.tell(book, args[0]); await this.laterChanged(book); }
+    if (result.ok) { await this.tell(book, args[0]); await this.laterChanged(book, args[0]); }
     return result;
   }
   async stampRemoved(pageId: string, ...args: Parameters<OrderBookApi["stampRemoved"]>) {
@@ -304,7 +305,10 @@ export class OrderBookObject extends DurableObject<ObjectEnv> {
     this.alarmSet = false;
     const reminders = await book.takeReminders(now);
     if (reminders.length) {
-      this.unrung.later(true);
+      for (const { id } of reminders) {
+        const step = await book.bookedStep(id, now);
+        if (step) this.unrung.later(step, true);
+      }
       // after the next alarm is set: a push service that is slow or down never costs the page its next reminder
       this.ctx.waitUntil(remindStaff(this.env, pageId, reminders));
     }
@@ -316,6 +320,7 @@ export class OrderBookObject extends DurableObject<ObjectEnv> {
       return;
     }
     if (full !== null) await keepFullRun(this.sql, null);
+    this.booking = null;
     await this.unrung.expire(now);
     try {
       await book.nightly(this.env.DB, now);

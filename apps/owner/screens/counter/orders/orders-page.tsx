@@ -1,7 +1,8 @@
-// The cashier's Orders page: the New, Making and Ready tabs, one open order and the others as rows (from 900 px, the list
+// The cashier's Orders page: the New, Making, Ready and Later tabs, one open order and the others as rows (from 900 px, the list
 // on one side and the open order on the other). The open order is pinned: a new order joins the list and never replaces it.
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { cn } from "@/apps/shared/utils";
+import { refreshBooked } from "../../../later/store";
 import { answers } from "./answers";
 import { closeEntry, NewOrder } from "./new-order";
 import { MadeOrder } from "./made-order";
@@ -15,7 +16,7 @@ import { CafeTimes } from "../../../order-history/cafe-times";
 
 /** Kept by the screen above, so another page and back shows the same order. */
 export type OrdersView = { tab: Tab | null; open: Partial<Record<Tab, string | undefined>> };
-const TABS: Tab[] = ["new", "making", "ready"];
+const TABS: Tab[] = ["new", "making", "ready", "later"];
 const WIDE = "(min-width: 900px)";
 
 function useWide() {
@@ -76,7 +77,7 @@ export function OrdersPage({ orders, place, view, setView, show, onShown, again,
   const choose = (next: Tab) => {
     if (next === tab) return;
     void answers.flush();
-    // Making and Ready open again on what is due or waiting longest; New keeps what staff were on
+    // Making, Ready and Later open again on what is due or waiting longest; New keeps what staff were on
     setView((last) => ({ tab: next, open: { new: last.open.new } }));
   };
   const onKeys = (event: KeyboardEvent<HTMLDivElement>) => {
@@ -88,6 +89,8 @@ export function OrdersPage({ orders, place, view, setView, show, onShown, again,
     event.currentTarget.querySelector<HTMLElement>(`[data-tab="${next}"]`)?.focus();
   };
   const openOne = (key: string) => setView((last) => ({ tab, open: { ...last.open, [tab]: key } }));
+  // the days after tomorrow's orders are read only when someone looks
+  useEffect(() => { if (tab === "later" && orders.moreLater > 0) void refreshBooked(); }, [tab, orders.moreLater]);
   const rows = useLeaving(list, wide ? undefined : open?.key);
 
   const openView = open && (tab === "new"
@@ -101,12 +104,12 @@ export function OrdersPage({ orders, place, view, setView, show, onShown, again,
   return (
     <div className="grid gap-3">
       {notice}
-      <div role="tablist" aria-label={ar ? "الطلبات" : "Orders"} onKeyDown={onKeys} className="grid grid-cols-3 gap-1 rounded-xl bg-muted p-1">
+      <div role="tablist" aria-label={ar ? "الطلبات" : "Orders"} onKeyDown={onKeys} className="grid grid-cols-[repeat(4,auto)] gap-1 rounded-xl bg-muted p-1">
         {TABS.map((one) => (
           <button key={one} type="button" role="tab" id={`orders-tab-${one}`} data-tab={one} aria-selected={one === tab} aria-controls="orders-panel" tabIndex={one === tab ? 0 : -1}
-            onClick={() => choose(one)} className={cn("min-h-11 rounded-lg px-1 text-[0.8125rem] font-medium whitespace-nowrap min-[360px]:text-base outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
+            onClick={() => choose(one)} className={cn("min-h-11 rounded-lg px-1 text-[0.8125rem] font-medium whitespace-nowrap min-[400px]:text-base outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
               one === tab ? "bg-primary text-primary-foreground" : "text-muted-foreground")}>
-            {tabName[one][locale]} <span className="tabular-nums">{ready ? tabs[one].length : ""}</span>
+            {tabName[one][locale]} <span className="tabular-nums">{ready ? tabs[one].length + (one === "later" ? orders.moreLater : 0) : ""}</span>
           </button>
         ))}
       </div>

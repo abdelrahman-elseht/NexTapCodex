@@ -1,7 +1,8 @@
-// The cashier's three lists, live: joins the ring's lists, this phone's order history, the held answers and what was done
+// The cashier's four lists, live: joins the ring's lists, the booked orders (../../../later/), this phone's order history, the held answers and what was done
 // here (tabs.ts), and re-reads when any of them changes. An order known only from the history (the app was reopened) is
 // asked about once, so one already answered on another phone does not stay in New.
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { useBooked } from "../../../later/store";
 import { useCounterRing } from "../../../counter-ring/store";
 import { askWhenWaiting, useLateMinutes, useLateTick } from "../../../counter-ring/late";
 import { KEPT_CHANGED, listKeptSince, type KeptOrder } from "../../../order-history/store";
@@ -23,6 +24,7 @@ export function useOrders({ base, pageId, linked }: { base: string; pageId: stri
   const ring = useCounterRing();
   const holding = useSyncExternalStore(answers.subscribe, answers.get, answers.get);
   const session = useSyncExternalStore(subscribeSession, sessionState, sessionState);
+  const booked = useBooked();
   const [history, setHistory] = useState<KeptOrder[] | null>(null);
   const [now, setNow] = useState(() => Date.now());
 
@@ -48,11 +50,11 @@ export function useOrders({ base, pageId, linked }: { base: string; pageId: stri
   useEffect(() => { void askWhenWaiting(base); }, [base]);
 
   const entries = useMemo(() => collect({
-    ring: ring.orders, handled: ring.handled, history: history ?? [], records: [...session.records.values()], linked,
+    ring: ring.orders, handled: ring.handled, history: history ?? [], records: [...session.records.values()], linked, booked,
     held: [...(holding.held ? [{ ...holding.held, hold: "held" as const }] : []), ...holding.sending.map((item) => ({ ...item, hold: "sending" as const })),
       ...holding.failed.map((item) => ({ ...item, hold: "failed" as const }))].map(({ id, action, hold, payload, ...rest }) => ({ id, action, hold, order: payload.order,
         ...("problem" in rest ? { problem: rest.problem } : {}) })),
-  }), [ring.orders, ring.handled, history, session.records, holding, linked]);
+  }), [ring.orders, ring.handled, history, session.records, holding, linked, booked]);
   const tabs = useMemo(() => buildTabs(entries, Math.max(now, Date.now())), [entries, now]);
 
   const minutesOf = useLateMinutes([base]);
@@ -77,6 +79,6 @@ export function useOrders({ base, pageId, linked }: { base: string; pageId: stri
     })();
   }, [history, tabs.new, base]);
 
-  return { ready: history !== null, entries, tabs, now: Math.max(now, Date.now()), lateMinutes: minutesOf(base), holding, session };
+  return { ready: history !== null, entries, tabs, now: Math.max(now, Date.now()), lateMinutes: minutesOf(base), holding, session, moreLater: booked.more };
 }
 export type Orders = ReturnType<typeof useOrders>;

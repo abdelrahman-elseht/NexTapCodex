@@ -7,7 +7,8 @@ import { LateBadge } from "../../../counter-ring/late-badge";
 import { isLate } from "../../../counter-ring/late";
 import { orderHeading } from "../../order-lines";
 import type { OrderRecord } from "./session";
-import { overdue, type Entry, type Tab } from "./tabs";
+import { dayTime, dueLine, startsText } from "../../../later/words";
+import { madeFrom, overdue, type Entry, type Tab } from "./tabs";
 import { dueText, itemsLine, moreItems, problemText, readySince, sinceText, type Locale } from "./words";
 
 const LEAVE_MS = 180;
@@ -48,7 +49,8 @@ export function OrderRow({ entry, tab, locale, now, lateUrl, lateMinutes, record
   const meta = entry.hold === "held" || entry.hold === "sending" ? (ar ? "لم يُرسل بعد" : "Not sent yet")
     : tab === "new" ? sinceText(entry.at, now, ar)
     : tab === "ready" ? (entry.marks.gotAt ? (ar ? "تم الاستلام" : "Received") : readySince(entry.marks.readyAt ?? entry.at, now, ar))
-    : past !== null ? dueText(past, ar) : sinceText(entry.marks.doneAt ?? entry.at, now, ar);
+    : tab === "later" ? dayTime(entry.booked!.due, now, locale)
+    : past !== null ? dueText(past, ar) : sinceText(madeFrom(entry) ?? entry.at, now, ar);
   const title = order ? orderHeading(order, locale) : entry.test ? (ar ? "رنة تجريبية" : "Test ring") : entry.title || (ar ? "طلب جديد" : "New order");
   return (
     <div className="grid gap-1">
@@ -58,10 +60,12 @@ export function OrderRow({ entry, tab, locale, now, lateUrl, lateMinutes, record
           <span className="min-w-0 font-semibold break-words">{title}</span>
           <span className="ms-auto flex items-center gap-2 text-sm text-muted-foreground">
             {late && <LateBadge locale={locale} />}
-            <span className={tab === "making" && past !== null && past > 0 ? "font-semibold text-destructive" : ""}>{meta}</span>
+            <span className={tab === "later" ? "font-semibold text-foreground" : tab === "making" && past !== null && past > 0 ? "font-semibold text-destructive" : ""}>{meta}</span>
           </span>
         </span>
         {/* where a delivery goes, or when a pickup is wanted: a delivery has no name to tell it by */}
+        {tab === "later" ? <span className="text-sm text-muted-foreground">{startsText(entry.booked!.start, now, locale)}</span>
+          : entry.booked && tab !== "ready" && !cancelled && <span className="text-sm font-semibold">{dueLine(entry.booked.due, now, locale)}</span>}
         {order?.mode && order.details && <span className="truncate text-sm"><bdi>{order.details}</bdi></span>}
         <span className="line-clamp-2 text-sm break-words text-muted-foreground" dir="auto">{order ? itemsLine(order, locale) : entry.body}</span>
         {order && order.truncated > 0 && <span className="text-sm text-muted-foreground">{moreItems(order.truncated, locale)}</span>}

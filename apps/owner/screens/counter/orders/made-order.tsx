@@ -1,4 +1,4 @@
-// The open order in Making and in Ready: what Confirm's stamp did (with Undo, the WhatsApp message, the retry), then Ready,
+// The open order in Making, in Ready and in Later (when it is wanted, when to start and "Start making it now"): what Confirm's stamp did (with Undo, the WhatsApp message, the retry), then Ready,
 // or once ready what reached the customer and "Picked up", with "Details" and "Cancel order" as text. The stamp steps are the
 // order card's (order-card-state.ts, order-card-parts.tsx), Ready and Cancel are order-made.tsx. While its Confirm is still
 // held or on its way, it only says so.
@@ -12,11 +12,13 @@ import { orderStampKey, readConfirm } from "../../order-stamp";
 import { CancelStep, ReadyStep, readyMessage, readyText } from "../../order-made";
 import { MADE_FOR_MS } from "../../pager-order";
 import { customerWords } from "../../order-words";
+import { startBooked } from "../../../later/store";
+import { dueLine, laterWords, startsText } from "../../../later/words";
 import { closeEntry } from "./new-order";
 import { Details, DetailsToggle, headingId, Items, OrderHead, textButton } from "./open-parts";
 import { followCheck, orderRequests, type Place } from "./requests";
 import { record, sessionState, type OrderRecord } from "./session";
-import { overdue, type Entry, type Tab } from "./tabs";
+import { madeFrom, overdue, type Entry, type Tab } from "./tabs";
 import { dueText, readySince, sinceText, type Locale } from "./words";
 
 /** The stamp steps as they were left on this order, or as Confirm's answer starts them. */
@@ -59,24 +61,30 @@ function SentOrder({ entry, again, tab, place, now, onAnswered }: Props) {
   if (!order) return null;
 
   const past = overdue(entry, now);
-  const readyAt = entry.marks.readyAt, gotAt = entry.marks.gotAt;
+  const readyAt = entry.marks.readyAt, gotAt = entry.marks.gotAt, booked = entry.booked;
   const told = kept?.ready && !("error" in kept.ready) ? kept.ready : null;
   const reached = Boolean(told && (told.open || told.told));
   const chat = tab === "ready" && !gotAt && !reached && order.phone ? whatsappLink(order.phone, readyMessage(ar, order)) : null;
   // on this page "confirmed" goes without saying; only another phone's name or a cancel is worth a line
   const status = card.cancelled || card.already ? card.status : "";
-  const within = order.id && Date.now() - order.receivedAt < MADE_FOR_MS;
+  // the Worker counts a booked order's day from when it was due
+  const within = order.id && Date.now() - Math.max(order.receivedAt, booked?.due ?? 0) < MADE_FOR_MS;
   return (
     <article aria-labelledby={at} data-testid="open-order" data-order-key={entry.key} className="nx-open grid gap-3 py-2">
       <OrderHead order={order} title={entry.title} locale={locale} at={at}>
-        {tab === "ready" ? <span>{gotAt ? (ar ? "تم الاستلام" : "Received") : readySince(readyAt ?? entry.at, now, ar)}</span>
+        {tab === "later" ? null : tab === "ready" ? <span>{gotAt ? (ar ? "تم الاستلام" : "Received") : readySince(readyAt ?? entry.at, now, ar)}</span>
           : past !== null ? <span className={past > 0 ? "font-semibold text-destructive" : ""}>{dueText(past, ar)}</span>
-            : <span>{sinceText(entry.marks.doneAt ?? entry.at, now, ar)}</span>}
+            : <span>{sinceText(madeFrom(entry) ?? entry.at, now, ar)}</span>}
       </OrderHead>
+      {booked && !gotAt && <p className="-mt-1 grid gap-0.5"><span className="text-base font-semibold">{dueLine(booked.due, now, locale)}</span>
+        {tab === "later" && <span className="text-sm text-muted-foreground">{startsText(booked.start, now, locale)}</span>}</p>}
       <Items order={order} locale={locale} money={details} base={base} />
       <OrderWarnings order={order} ar={ar} />
       {status && <p role="status" className="rounded-md bg-muted p-2 text-sm font-medium">{customerWords(status)}</p>}
-      {tab === "making" ? <>
+      {tab === "later" ? <>
+        <StampRetry card={card} cashier />
+        <StartNow entry={entry} ar={ar} onStarted={onAnswered} />
+      </> : tab === "making" ? <>
         <StampRetry card={card} cashier />
         {requests && order.id && within && <ReadyStep key={order.id} ar={ar} order={order} ready={requests.made.ready} cashier />}
       </> : <>
@@ -102,4 +110,21 @@ function SentOrder({ entry, again, tab, place, now, onAnswered }: Props) {
       {details && <Details order={order} ar={ar} />}
     </article>
   );
+}
+
+/** Starting a booked order before its time; its reminder has the same button (../../../later/start-cards.tsx). */
+function StartNow({ entry, ar, onStarted }: { entry: Entry; ar: boolean; onStarted: () => void }) {
+  const t = laterWords(ar);
+  const [busy, setBusy] = useState(false), [error, setError] = useState<string | null>(null);
+  const press = async () => {
+    if (busy || !entry.id) return;
+    setBusy(true); setError(null);
+    const problem = await startBooked(entry.id);
+    setBusy(false); setError(problem);
+    if (!problem) onStarted();
+  };
+  return <div className="grid gap-1.5">
+    {error && <p role="alert" className="text-sm font-medium text-destructive">{error === "order_not_booked" ? t.gone : t.notSaved}</p>}
+    <Button type="button" variant="outline" size="touch-lg" className="w-full text-base" disabled={busy} data-testid="start-now" onClick={() => void press()}>{t.startNow}</Button>
+  </div>;
 }
