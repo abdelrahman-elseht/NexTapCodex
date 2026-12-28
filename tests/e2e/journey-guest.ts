@@ -68,7 +68,10 @@ export async function sendTableOrder(page: Page, details: { table: string; name:
   await tab(page, 2).click();
   await page.locator("#table-number").fill(details.table);
   await page.locator("#cart-name").fill(details.name);
-  if (details.note) await page.locator("#cart-note-text").fill(details.note);
+  if (details.note) {
+    await page.locator("#cart-add-note").click();
+    await page.locator("#cart-note-text").fill(details.note);
+  }
   await page.locator("#cart-summary .cart-confirm").click();
   await page.locator(".cf-overlay").waitFor({ timeout: 15_000 });
 }

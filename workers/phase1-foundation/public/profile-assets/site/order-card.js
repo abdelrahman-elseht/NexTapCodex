@@ -28,9 +28,13 @@
   };
   const read = key => { try { return JSON.parse(localStorage.getItem(key) || 'null'); } catch { return null; } };
   const write = (key, value) => { try { value ? localStorage.setItem(key, JSON.stringify(value)) : localStorage.removeItem(key); } catch { /* storage is optional */ } };
-  const locale = ar ? 'ar-EG-u-nu-latn' : 'en-US', clock = at => new Date(at).toLocaleTimeString(locale, { hour: 'numeric', minute: '2-digit' });
-  /** "tonight, 12:00 AM", "tomorrow, 9:00 AM", "Wed 30, 6:30 PM", by this phone's clock. */
-  const day = at => { const d = new Date(at), away = Math.round((new Date(at).setHours(0, 0, 0, 0) - new Date().setHours(0, 0, 0, 0)) / 864e5), h = d.getHours(); return away === 0 ? (h >= 18 ? w.tonight : w.today) : away === 1 ? (h < 6 && new Date().getHours() >= 6 ? w.tonight : w.tomorrow) : d.toLocaleDateString(locale, { weekday: 'short', day: 'numeric' }); };
+  // the café's clock, as the cart's time window writes it, where the page knows its zone
+  const zone = (() => { try { return { timeZone: data.settings.times?.tz || JSON.parse(document.querySelector('[data-hours]').dataset.hours).tz }; } catch { return {}; } })();
+  const locale = ar ? 'ar-EG-u-nu-latn' : 'en-US', clock = at => new Date(at).toLocaleTimeString(locale, { hour: 'numeric', minute: '2-digit', ...zone });
+  /** That moment on the café's clock, written as this phone's own time: only for its day and hour. */
+  const there = at => new Date(new Date(at).toLocaleString('en-US', zone));
+  /** "tonight, 12:00 AM", "tomorrow, 9:00 AM", "Wed 30, 6:30 PM". */
+  const day = at => { const d = there(at), now = there(Date.now()), h = d.getHours(), away = Math.round((new Date(d).setHours(0, 0, 0, 0) - new Date(now).setHours(0, 0, 0, 0)) / 864e5); return away === 0 ? (h >= 18 ? w.tonight : w.today) : away === 1 ? (h < 6 && now.getHours() >= 6 ? w.tonight : w.tomorrow) : d.toLocaleDateString(locale, { weekday: 'short', day: 'numeric' }); };
   const when = at => `${day(at)}${ar ? '، ' : ', '}${clock(at)}`;
   const mode = o => o.body?.mode || 'dine_in', way = o => o.ready && mode(o) === 'delivery';
 

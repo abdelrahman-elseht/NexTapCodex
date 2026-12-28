@@ -88,7 +88,7 @@
     p.set = (kind, k = 0, n = 0, all = 0) => {
       const now = performance.now(), was = p.kind, late = kind === 'count' && k >= 1, other = was !== kind; p.box.dataset.k = kind; p.kind = kind;
       if (kind !== 'count') { p.step = 5e3; if (other) { p.ring.calm(); if (p.rest) p.rest(kind); else p.ring.rest?.(kind); } return; }
-      if (other) p.ring.calm();
+      if (other) p.ring.calm(); if (was === 'booked') p.ink?.('');   // the word goes, the minutes take its place
       const turned = other || n !== p.n || late !== p.late || all !== p.all, gone = late ? 1 : 1 - n / all, colour = late ? shade(OVER, n, p.lift || 0) : shade(DUE, gone, p.lift || 0);
       if (turned) {
         const at = was && !still.matches; p.part = late ? 1 : n / all; p.colour = colour;   // the ring shows the number's own minutes, so the two can never differ
