@@ -155,12 +155,13 @@ export const siteBodyOverlaysMarkup = String.raw`</main>
 
     <label class="pay-field">
       <span class="group-label">Amount (EGP)</span>
-      <input class="pay-input" id="vf-amount" type="text" inputmode="numeric" enterkeyhint="done" autocomplete="off" maxlength="5" placeholder="0">
+      <input class="pay-input" id="vf-amount" type="text" inputmode="decimal" enterkeyhint="done" autocomplete="off" maxlength="20" placeholder="0">
     </label>
 
     <div class="pay-field">
       <span class="group-label">Full code</span>
       <p class="pay-code is-empty" id="vf-code" aria-live="polite"></p>
+      <p class="pay-note" role="status" hidden><span>This code sends whole pounds:</span> <b></b></p>
     </div>
 
     <button class="pay-btn primary" id="vf-dial" type="button" disabled>Open dialer</button>
