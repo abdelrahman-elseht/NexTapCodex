@@ -1,4 +1,4 @@
-> Built on 2026-12-28 without the cart's own step. What differs from this plan: migration 0060 and order book schema version 9; the code is held before the order is written, not after; a WhatsApp link carries the one-time code itself (64 characters, so published free-item pages keep working) instead of a lasting token; a hold follows a chosen pickup time; the settings answer has the gift beside the program, for older owner apps; "Only for stamps" replaces "Just a name"; `gift.js` wraps nothing global and only prices, the cart calls it.
+> Built on 2026-12-28 without the cart's own step. What differs from this plan: migration 0061 and order book schema version 9; the code is held before the order is written, not after; a WhatsApp link carries the one-time code itself (64 characters, so published free-item pages keep working) instead of a lasting token; a hold follows a chosen pickup time; the settings answer has the gift beside the program, for older owner apps; "Only for stamps" replaces "Just a name"; `gift.js` wraps nothing global and only prices, the cart calls it.
 
 ## What the cart's own step adds (hooks in the guest files)
 

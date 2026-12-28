@@ -240,7 +240,7 @@ Owner decision 2026-12-24: keep every order, with items and options, name and nu
 
 Without a migration, the hourly run moves the full snapshot of an old, not live menu version (`page_publications.snapshot_json`; the newest 3 of each page stay) to private R2, `private/<business>/publication-snapshots/<publication>.json.gz`, and leaves `{"archived":key,"sha256":…,"byteLength":…}`. Rolling back to such a version reads it back, checks its hash and puts it in the row in the same batch that moves the page's pointer (`domain/publication-archive.ts`). Nothing is deleted.
 
-## Migration 0060: the loyalty gift a guest uses on an order (`loyalty_gifts`, `ready_gifts`, `gift_hold_*`)
+## Migration 0061: the loyalty gift a guest uses on an order (`loyalty_gifts`, `ready_gifts`, `gift_hold_*`)
 
 Owner decision 2026-12-28, on a trial branch: a guest may use a full card's gift on their own order, with no scan, whenever they like, once at most. Additive only.
 

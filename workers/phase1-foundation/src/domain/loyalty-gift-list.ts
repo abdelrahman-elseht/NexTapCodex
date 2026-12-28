@@ -1,4 +1,4 @@
-// Owns the list of a card's ready gifts (loyalty_cards.ready_gifts, migration 0060): the ids of the gifts it earned, oldest first, so a
+// Owns the list of a card's ready gifts (loyalty_cards.ready_gifts, migration 0061): the ids of the gifts it earned, oldest first, so a
 // guest keeps the gift they earned when the owner changes it. Each piece is a SET part that joins the UPDATE a stamp, an undo, a gift given
 // or an owner's correction already runs: no written row of its own. It stays NULL until the business saves its first gift that works in the
 // cart; that save fills the list of every card with one ready (fillLists), so from then on it has an id for each. Excludes
