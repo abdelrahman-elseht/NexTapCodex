@@ -229,7 +229,7 @@
     const html = all ? `<p class="pay-note">${esc(W.push)}</p>`
       : `<p class="pay-note">${esc(W.open)}</p>${asked ? '' : `<button class="so-btn" type="button">${esc(W.ring)}</button>`}`;
     if (tip.innerHTML !== html) tip.innerHTML = html;
-    if (!tip.isConnected) document.getElementById('cart-items')?.before(tip);
+    if (!tip.isConnected) document.getElementById('cart-orders')?.append(tip);
     // notifications were allowed on an earlier visit: this order gets one too, with nothing to tap
     if (!all && canPush() && Notification.permission === 'granted') subscribe();
   };
@@ -309,7 +309,7 @@
         <div class="so-actions">${o.off && tel ? `<a class="so-btn so-alt" href="${esc(tel)}">${esc(W.call)}</a>` : ''}${o.off && /^https:\/\/(?:wa\.me|api\.whatsapp\.com)\//.test(wa || '') ? `<a class="so-btn so-alt" href="${esc(wa)}" target="_blank" rel="noopener">${esc(W.wa)}</a>` : ''}
           ${o.got ? got(0, W.undo) : got(1, o.off ? W.ok : W.got, bright)}</div>`;
       if (html !== was) host.innerHTML = was = html;   // unchanged: nothing is read out again, and nothing in it starts over
-      if (over) front(); else if (!host.isConnected) document.getElementById('cart-items')?.before(host);
+      if (over) front(); else if (!host.isConnected) document.getElementById('cart-orders')?.append(host);
       look(host, o);
       // the minutes left, and the card's own end; a hidden page paints when it is shown
       if (visible()) timer = setTimeout(paint, 3e4);
@@ -406,8 +406,8 @@
   addEventListener('pageshow', back);
   // the network is back: whatever was open before is not
   addEventListener('online', () => { for (const line of [...lines.values()]) if (visible()) { stop(line); line.opens = 0; connect(line); } setTimeout(flush, 3e3); });
-  const list = document.getElementById('cart-items');
-  if (list) new MutationObserver(tidy).observe(list.parentNode, { childList: true });
+  const list = document.getElementById('cart-orders');
+  if (list) new MutationObserver(tidy).observe(list, { childList: true });
   globalThis.SiteOrderReady = { take, watch, paint: () => cards.forEach(c => c.paint()) };
   save();
   for (const o of [...orders]) card(o.id);

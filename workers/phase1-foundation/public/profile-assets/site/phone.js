@@ -16,8 +16,8 @@
   const esc = globalThis.SiteEscape?.html;
   const ar = document.documentElement.lang === 'ar';
   const words = ar
-    ? { label: 'رقم واتساب', error: 'أدخل رقم واتساب', count: (n, of) => `معك ${n} من ${of} أختام`, ready: r => `هديتك جاهزة: ${r}، قل رقمك للكاشير`, add: 'ختم هذا الطلب يضيفه الكاشير' }
-    : { label: 'WhatsApp number', error: 'Enter your WhatsApp number', count: (n, of) => `You have ${n} of ${of} stamps`, ready: r => `Your ${r} is ready, tell the cashier your number`, add: "Staff add this order's stamp" };
+    ? { label: 'واتساب', error: 'أدخل رقم واتساب', count: (n, of) => `معك ${n} من ${of} أختام`, ready: r => `هديتك جاهزة: ${r}، قل رقمك للكاشير`, add: 'ختم هذا الطلب يضيفه الكاشير' }
+    : { label: 'WhatsApp', error: 'Enter your WhatsApp number', count: (n, of) => `You have ${n} of ${of} stamps`, ready: r => `Your ${r} is ready, tell the cashier your number`, add: "Staff add this order's stamp" };
   // Arabic-Indic digits are taken as the same number; spaces, brackets and dashes are allowed as typed
   const digits = v => String(v).replace(/[٠-٩۰-۹]/g, d => String(d.charCodeAt(0) & 15)).trim();
   const valid = v => /^\+?[\d ()-]{7,20}$/.test(digits(v));
@@ -46,14 +46,8 @@
     write(STAMPS_KEY, { ...(was?.t === t ? was : {}), at: Date.now(), t, d: 3 });   // another number's count is not this guest's
   };
 
-  // the same inset field as the cart's own (cart.js detailsHTML), with the loyalty line under it; on-site it says optional
-  const fieldHTML = (value, count, optional = false) => `
-        <div class="cart-box cart-box-soft">
-          <div class="cart-box-left">
-            <svg class="ico ico-call" aria-hidden="true"><use href="#site-icon-call"/></svg>
-            <div class="cart-detail-text"><label class="cart-label" for="cart-phone">${esc(words.label)}${optional ? ` <span class="cart-small">${esc(copy('(optional)'))}</span>` : ''}</label><input class="cart-value cart-input" id="cart-phone" data-field="phone" type="tel" name="tel" autocomplete="tel" autocorrect="off" spellcheck="false" maxlength="40" enterkeyhint="done" value="${esc(value)}" placeholder="01x xxxx xxxx"><p class="wifi-error pay-note" id="cart-phone-error" role="alert" hidden>${esc(words.error)}</p>${noteLines(loyalty).map(line => `<p class="pay-note">${esc(line)}</p>`).join('')}<p class="pay-note" data-stamps${count ? '' : ' hidden'}>${esc(count)}</p></div>
-          </div>
-        </div>`;
+  // the same line to write on as the cart's own (cart.js detailsHTML), with the loyalty line under it; on-site the hint says optional
+  const fieldHTML = (value, count, optional = false) => `<div class="bill-line"><label class="cart-label" for="cart-phone">${esc(words.label)}</label><div class="cart-detail-text"><input class="cart-value cart-input" id="cart-phone" data-field="phone" type="tel" name="tel" autocomplete="tel" autocorrect="off" spellcheck="false" maxlength="40" enterkeyhint="done" value="${esc(value)}" placeholder="01x xxxx xxxx${optional ? ` ${esc(copy('(optional)'))}` : ''}"><p class="wifi-error pay-note" id="cart-phone-error" role="alert" hidden>${esc(words.error)}</p>${noteLines(loyalty).map(line => `<p class="pay-note">${esc(line)}</p>`).join('')}<p class="pay-note" data-stamps${count ? '' : ' hidden'}>${esc(count)}</p></div></div>`;
 
   // The order for staff phones: the guest's number, what they ordered and where it goes (the WhatsApp message stays the
   // copy the shop answers). Both name the guest; delivery sends the street and area, the building / floor / apartment, its instructions (gate
@@ -78,26 +72,26 @@
   let phone = typeof guest.phone === 'string' ? guest.phone.slice(0, 40) : '';
   const input = () => document.getElementById('cart-phone');
   // the cart checks this rule with the rest; it reads the field itself, so a number filled in from last time counts
-  const rule = { key: 'phone', input: 'cart-phone', ok: () => valid(input()?.value || ''), message: words.error };
+  const rule = { key: 'phone', input: 'cart-phone', ok: () => valid(input()?.value || ''), message: words.error, label: words.label };
   rules.delivery.push(rule);
   rules.pickup.push(rule);
 
-  // the cart redraws its details card on every change of order type: the field goes back at the card's end each time.
-  // On-site (the card has the table number) it is optional and only for a business with loyalty on.
+  // the cart redraws its details on every change of order type: the field goes back after the name each time.
+  // On-site (the bill's head has the table number) it is optional and only for a business with loyalty on.
+  const slot = detailsEl.querySelector('.cart-slot');
   const mount = () => {
-    const card = detailsEl.querySelector('.cart-card');
-    const onsite = Boolean(detailsEl.querySelector('#table-number'));
-    if (!card || detailsEl.querySelector('#cart-phone') || (onsite && !loyalty)) return;
-    const before = card.offsetHeight;
-    card.insertAdjacentHTML('beforeend', fieldHTML(phone, countText(read(STAMPS_KEY)?.card), onsite));
-    // while the card's height animates (cart.js animateDetails), its end height grows by the field's own height (scrollHeight
-    // of the height-held element is its current height, so a shrinking card would never move and its height would stick)
-    if (detailsEl.style.height) detailsEl.style.height = `${parseFloat(detailsEl.style.height) + card.offsetHeight - before}px`;
-    // The cart checked Confirm before this field existed (it mounts after each redraw), so a saved number left Confirm
-    // dimmed though every detail was in (owner, Dec 13): check again now that the field and its number are here.
+    const ask = [...slot.querySelectorAll('.bill-ask')].pop(), onsite = Boolean(detailsEl.querySelector('#table-number'));
+    if (!ask || slot.querySelector('#cart-phone') || (onsite && !loyalty)) return;
+    const card = slot.firstElementChild, before = card.offsetHeight;
+    ask.insertAdjacentHTML('beforeend', fieldHTML(phone, countText(read(STAMPS_KEY)?.card), onsite));
+    detailsEl.fold?.();   // everything known: the details read as plain rows
+    // while the slot's height animates (cart.js animateDetails), its end height changes by what the field and the fold did (scrollHeight
+    // of the height-held element is its current height, so a shrinking slot would never move and its height would stick)
+    if (slot.style.height) slot.style.height = `${parseFloat(slot.style.height) + card.offsetHeight - before}px`;
+    // the cart checked its button before this field existed: check again now that the field and its number are here
     detailsEl.dispatchEvent(new Event('input', { bubbles: true }));
   };
-  new MutationObserver(mount).observe(detailsEl, { childList: true });
+  new MutationObserver(mount).observe(slot, { childList: true });
   mount();
   // typing takes the number's hint away (on-site it is shown by the cart's Confirm; delivery and pickup show it through their rule)
   detailsEl.addEventListener('input', e => {
@@ -114,19 +108,20 @@
   };
   globalThis.SitePhone.showCount = showCount;
 
-  // A WhatsApp receipt (delivery or pickup): the order goes to staff phones once, when the guest leaves for WhatsApp:
-  // a tap on Open WhatsApp, or one second before the countdown opens it. Cancel (the receipt goes) sends nothing.
+  // A booking type (salon, clinic) books on WhatsApp, and its request goes to staff phones once too, as the guest leaves for
+  // WhatsApp: a tap on Open WhatsApp, or one second before the countdown opens it. Cancel (the receipt goes) sends nothing. Every other
+  // delivery and pickup is sent by cart.js itself, or on WhatsApp alone when the owner chose that.
   // The menu is checked as the receipt opens: a cart price that changed before anything is sent closes the receipt.
   const app = document.querySelector('.app');
   const watch = host => {
     const link = host.querySelector?.('a.cf-done');
-    const mode = detailsEl.querySelector('#cart-address') ? 'delivery' : detailsEl.querySelector('#cart-pickup') ? 'pickup' : '';
+    const mode = detailsEl.querySelector('#table-number') ? '' : 'pickup';
     const number = input()?.value || '';
     const endpoint = globalThis.SitePagerRequest?.endpoint(data);
     if (!link || !mode || !valid(number)) return;
     globalThis.SiteOrderSending = 0;   // an earlier receipt's refusal must not keep this one from WhatsApp
     const value = id => (document.getElementById(id)?.value || '').trim();
-    const detail = mode === 'delivery' ? value('cart-address') : detailsEl.querySelector('.pickup-text')?.textContent || '';
+    const detail = detailsEl.at ? detailsEl.querySelector('[data-when]').textContent : '';
     const lines = globalThis.SiteCartOrder?.fromStored(read(`nextap:cart:${data.catalog?.pageId}`), Date.now()) || [];
     let sent = false;
     const send = () => {
@@ -134,8 +129,8 @@
       sent = true;
       if (!endpoint) return;
       write('nextap:guest', { ...(read('nextap:guest') || {}), phone: number.trim() });
-      const body = orderBody({ mode, phone: number, name: value('cart-name'), detail, building: value('cart-building'), instructions: value('cart-instructions'), note: value('cart-note-text'), lines });
-      const at = value('cart-pickup');   // the server judges a pickup by its time
+      const body = orderBody({ mode, phone: number, name: value('cart-name'), detail, note: value('cart-note-text'), lines });
+      const at = detailsEl.at;   // the server judges a pickup by its time
       // saved by the server: the order waits on this page until staff confirm it, as a table order does (cart.js SiteCartSent)
       // resolves true when the server refused the order as closed or stopped: cart.js then keeps WhatsApp shut
       // keepalive lets the send outlive the page, but a browser refuses it outright past 64 KB: a very big order goes without
@@ -167,5 +162,5 @@
     const count = host.querySelector('[data-cf-count]');
     if (count) new MutationObserver(() => { if (count.getAttribute('value') === '1') send(); }).observe(count, { attributes: true, attributeFilter: ['value'] });
   };
-  if (app) new MutationObserver(list => list.forEach(change => change.addedNodes.forEach(watch))).observe(app, { childList: true });
+  if (app && data.settings?.booking) new MutationObserver(list => list.forEach(change => change.addedNodes.forEach(watch))).observe(app, { childList: true });
 })();

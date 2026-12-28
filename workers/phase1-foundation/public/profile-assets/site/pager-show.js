@@ -173,7 +173,7 @@
   };
 
   // --- moving the page's sections, as the page itself moves them (its answers open and close so: site.css --faq-ease, 420 ms) ---
-  const list = doc.getElementById('cart-items')?.parentNode;
+  const list = doc.getElementById('cart-orders');
   const zoom = () => (app.getBoundingClientRect().width / app.offsetWidth) || 1, faq = getComputedStyle(root).getPropertyValue('--faq-ease').trim(), EASE = faq && window.CSS?.supports?.('transition-timing-function', faq) ? faq : 'cubic-bezier(.65,0,.35,1)';
   const slide = (e, by) => abs(by) > 1 && move(e, [{ transform: `translateY(${round(by)}px)` }, { transform: 'none' }], 420, 0, EASE);
   const others = () => { const all = [...list.children]; for (let n = list; n && n !== cart && n.parentElement; n = n.parentElement) all.push(...n.parentElement.children); return all.filter(e => !e.contains(list)); };
@@ -275,7 +275,7 @@
     // cancelled: order-ready.js's own plain card says it, over the page
     if (o.off) { r.ring?.box.remove(); r.ring?.drop?.(); r.say?.remove(); r.ring = r.due = null; host.classList.remove('pg-card'); for (const e of host.querySelectorAll('.pg-hush')) e.classList.remove('pg-hush'); return tick(); }
     // its place is on the cart page, above "Keep this page open"
-    const tip = host.previousElementSibling; if (host.parentNode !== list) list?.insertBefore(host, doc.getElementById('cart-items')); if (tip && !orders.has(tip) && tip.firstElementChild?.matches('.pay-note')) tip.before(host);
+    const tip = host.previousElementSibling; if (host.parentNode !== list) list?.append(host); if (tip && !orders.has(tip) && tip.firstElementChild?.matches('.pay-note')) tip.before(host);
     dress(r); talk(r); if (r.hot === 1) { r.ring.box.classList.add('is-held'); if (!r.film) { fade(r.say, 380); fade(host.querySelector('.so-actions'), 380); } }
     if (asked) (got ? take : back)(r);
     else if (o.ready && !r.opened && !r.ready && !got) {

@@ -146,7 +146,7 @@
       if (action === 'drop' || action === 'hide') { if (armed === action) { armed = ''; action === 'drop' ? drop() : close(); } else { armed = action; paint('wait'); } }
       if (action === 'code') { const o = order(); if (o) window.SiteWaiterCode?.(codeOf(o)); }
     });
-    document.getElementById('cart-items')?.before(host);
+    document.getElementById('cart-orders')?.append(host);
     cards.push(c);
     paint('wait');
     window.SiteOrderReady?.watch(c, answer, schedule);

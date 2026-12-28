@@ -91,10 +91,10 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
   .flip-head { display: flex; justify-content: space-between; align-items: baseline; gap: var(--space-2); }
   .flip-price { min-width: max-content; font: 600 var(--fs-body)/normal 'Poppins', sans-serif; white-space: nowrap; }
   /* empty cart: a short note about the shop and a button to the menu */
-  .cart-empty { align-items: stretch; animation: cart-empty-in 360ms ease-out 60ms both; }
-  .cart-empty .cart-card-title { font-size: var(--fs-body-lg); }
-  .cart-empty .cart-desc { font: 400 var(--fs-small)/1.4 'Open Sans', sans-serif; color: var(--small-txt); }
-  .cart-browse { margin-top: var(--space-2); }
+  .cart-empty { display: grid; gap: var(--space-2); padding: 0 0 20px; animation: cart-empty-in 360ms ease-out 60ms both; }
+  .bill .cart-empty::before { content: ""; height: 84px; margin-bottom: var(--space-2); background: linear-gradient(transparent 27px, rgb(0 0 0 / .2) 0) 0 0 / 100% 28px; }   /* three empty lines */
+  .cart-empty .cart-desc { font-size: var(--fs-body); }
+  .cart-browse { width: 100%; margin-top: var(--space-2); }
   /* the item count rides on the cart bubble: it copies the bubble's transform, so it moves and lifts with it */
   /* the item count: sits on the cart icon while another tab is open, on the cart bubble once it is open, and moves between them */
   .cart-badge { --flow-drop: 0; position: absolute; left: 0; top: 0; translate: -50% -50%; will-change: translate, transform; min-width: 15px; height: 15px; padding: 0 var(--space-1); box-sizing: border-box; display: flex; align-items: center; justify-content: center; border-radius: var(--radius-pill); background: var(--secondary); color: var(--primary); font: 600 var(--fs-small)/1 'Open Sans', sans-serif; pointer-events: none; }
@@ -103,10 +103,6 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
   /* The cart page shares .cat-screen, whose fixed 1564px height (Dec 11) is for the catalog only: on the cart it
      centred an empty cart's card far below the screen. The cart fills the screen above the navbar and grows with it. */
   .cat-screen.cart-page { min-height: calc(100% - var(--navbar-space)); }
-  /* an empty cart centres its empty-state card between the heading and the footer */
-  .cart-page.cart-is-empty .cart-screen { flex: 1; }
-  .cart-page.cart-is-empty .cart-block { flex: 1; }
-  .cart-page.cart-is-empty .cart-items { flex: 1; justify-content: center; }
   /* the CTA sits above the tap layer, so it can be pressed on the flipped card (same pattern as FlipCard's cta) */
   .flip-cta { text-decoration: none; position: absolute; left: var(--space-4); right: var(--space-4); bottom: 12px; height: var(--control-lg); z-index: 2; display: flex; align-items: center; justify-content: center; gap: var(--space-2); padding: 0 var(--space-4); border: 0; border-radius: var(--radius-button); background: var(--white); color: var(--primary); font: 600 var(--fs-body)/normal 'Open Sans', sans-serif; cursor: pointer; opacity: 0; visibility: hidden; transition: opacity 200ms ease-in, visibility 0s linear 200ms, transform 150ms var(--button-press-ease), filter 150ms ease; }
   .flip-cta:hover { background: var(--white); }
@@ -1598,104 +1594,116 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
   }
   .scroll-thumb.is-visible { opacity: 0.6; }
   #page-home { visibility: visible; opacity: 1; }
-  /* ---------- Cart: three screens (Figma 838:994 on-site, 844:1144 delivery, 835:498 pickup) ---------- */
-  /* one cart page: sections stack with 16px between them; only the details slot grows and shrinks */
-  .cart-screen { width: 390px; padding: var(--space-4); display: flex; flex-direction: column; }
-  .cart-part { margin-top: var(--space-4); }
-  .cart-slot { display: flow-root; overflow: hidden; }
-  .cart-slot > .cart-card { margin-top: var(--space-4); }
-  /* The order type and its details read as one card (owner, Dec 11): the choice on top, the chosen type's details opening
-     under it inside the same card, and changing to the next type's details when another type is picked. */
-  #cart-receive { border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
-  #cart-details > .cart-card { margin-top: 0; padding-top: var(--space-2); border-top-left-radius: 0; border-top-right-radius: 0; }
+  /* ---------- Cart: the order on the café's paper bill (owner, Dec 28) ---------- */
+  .cart-screen { width: 390px; padding: var(--space-4); display: flex; flex-direction: column; gap: var(--space-4); }
   .cart-screen p, .cart-screen h2 { margin: 0; }
-  /* Shared: a vertical stack of rows, 8px apart. */
-  .pay-field, .cart-block, .cart-items, .cart-sum-lines { display: flex; flex-direction: column; gap: var(--space-2); }
-  .cart-sum-deals { display: contents; }
-  .cart-heading { font: 600 var(--fs-price)/normal 'Poppins', sans-serif; color: var(--primary); }
+  .pay-field { display: flex; flex-direction: column; gap: var(--space-2); }
+  /* orders already sent stand above the cart; with nothing else in it they are all there is */
+  #cart-orders { display: flex; flex-direction: column; gap: var(--space-4); }
+  #cart-orders:empty, .cart-is-empty #cart-orders:not(:empty) ~ *, .cart-more { display: none; }
+  .cart-is-empty #cart-orders:not(:empty) ~ .cart-more { display: block; text-align: center; }
+  .cart-top, .cart-line, .cart-sum-row, .cart-from { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); }
+  .cart-heading { font: 600 var(--fs-price)/1.3 'Poppins', sans-serif; color: var(--primary); }
+  .cart-act { flex: none; display: inline-flex; align-items: center; gap: var(--space-2); min-height: 28px; color: var(--primary); font: 600 var(--fs-small)/1.4 'Open Sans', sans-serif; text-decoration: underline var(--accent); text-underline-offset: 4px; }
+  .cart-top .cart-act { text-decoration: none; }
+  .cart-line .cart-act, .bill-line .cart-act { position: relative; min-height: 0; }
+  .cart-line .cart-act::before, .bill-line .cart-act::before { content: ""; position: absolute; inset: -12px; }
+  .cart-act:disabled { opacity: .4; }
+  .cart-act .ico, .cart-group svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 
-  .cart-item { display: flex; height: 101px; background: var(--white); border-radius: var(--radius-card); box-shadow: var(--shadow-card); overflow: hidden; }
-  .cart-photo { flex: 0 0 122px; width: 122px; background-size: cover; background-position: center; cursor: pointer; }
-  .cart-item > .cart-photo { position: relative; }   /* only in the row: the window's flying copy of the photo keeps .md-photo-fly's absolute place */
-  .cart-photo .product-photo { border-radius: 0; }   /* the row's card rounds the corner; the window's flying copy rounds its own */
-  .cart-photo-honey {
-    --photo-fallback: url("./assets/pistachio-cloud-card.avif");
-  }
-  .cart-photo-croissant {
-    --photo-fallback: url("./assets/croissant-card.avif");
-  }
-  .cart-item-info { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; justify-content: space-between; padding: var(--space-2) var(--space-4) var(--space-2) var(--space-2); }
-  .cart-item-top { display: flex; flex-direction: column; gap: var(--space-1); }
-  .cart-line { display: flex; justify-content: space-between; align-items: flex-start; white-space: nowrap; }
-  .cart-name { font: 600 var(--fs-body)/normal 'Open Sans', sans-serif; color: var(--black); }
-  .cart-price { font: 400 var(--fs-body)/normal 'Open Sans', sans-serif; color: var(--primary); white-space: nowrap; }
-  .cart-desc, .cart-label { font: 400 var(--fs-caption)/normal 'Open Sans', sans-serif; color: var(--small-txt); }
-  /* Checkout details read at a glance (owner, Dec 12: the fields felt too thin): label 12px, typed value 14px. */
-  .cart-label { font-size: var(--fs-small); line-height: 1.3; }
-  .cart-cap-note { color: var(--announcement); }
-  .cart-desc.is-one-line { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .cart-item-bottom { display: flex; align-items: center; justify-content: space-between; }
-  /* "From: Mona" on a line a friend added by QR (cart.js fromOf); the card grows by that one line */
-  .cart-item.has-from { height: 117px; }
-  .cart-from { font: 600 var(--fs-caption)/normal 'Open Sans', sans-serif; color: var(--primary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  /* the paper: a torn top edge, and the receipt's own folds and grain once they are drawn (cart.js grain) */
+  .bill { --paper: #f5f1e9; position: relative; isolation: isolate; display: flex; flex-direction: column; margin-top: 6px; padding: 14px var(--space-4) 0; background: var(--paper); box-shadow: 0 6px 18px rgb(73 15 36 / .16); color: var(--primary); font: 400 var(--fs-body)/1.4 'Open Sans', sans-serif; }
+  .bill::before { content: ""; position: absolute; inset: -6px 0 auto; height: 6px; background: conic-gradient(from 135deg at 50% 0, var(--paper) 90deg, transparent 0) 50% 0 / 10px 6px; }
+  .bill-grain { position: absolute; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; }
+  .bill-grain canvas { display: block; width: 100%; opacity: 0; transition: opacity 400ms ease; }
+  .bill-grain .is-in { opacity: 1; }
+  #cart-details, .cart-summary, .cart-sum-deals { display: contents; }
+  .bill-head { display: flex; align-items: center; gap: 10px; padding-bottom: var(--space-3); border-bottom: 1.5px solid var(--primary); font: 600 15px/1.25 'Poppins', sans-serif; }
+  .bill-logo { flex: none; width: 34px; height: 34px; border-radius: 50%; object-fit: cover; }
+  .bill-shop { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+  .bill-where { flex: none; font-size: var(--fs-price); }
+  .table-number-input { width: 2.6em; margin: 0; padding: 0; border: 0; border-bottom: 1.5px dotted currentColor; border-radius: 0; background: none; color: inherit; font: inherit; text-align: center; outline: none; }
+  .cart-slot { display: flow-root; overflow: hidden; }
+  .bill-in { display: grid; gap: 10px; padding: var(--space-3) 0; border-bottom: 1px dotted rgb(0 0 0 / .33); }
+  .bill-ask { display: grid; gap: 10px; }
+  .is-folded .bill-ask, .cart-slot:not(.is-folded) .is-said { display: none; }
+  .bill-line { display: flex; align-items: baseline; gap: var(--space-3); }
+  .bill-line > .cart-label { flex: none; min-width: 66px; }
+  .bill-line > .cart-label:empty { display: none; }
+  .bill-line > b { flex: 1; min-width: 0; font-weight: 600; overflow-wrap: anywhere; }
+  .cart-detail-text { flex: 1; min-width: 0; display: grid; gap: 4px; }
+  .cart-input { display: block; width: 100%; min-width: 0; margin: 0; padding: 2px 0; border: 0; border-bottom: 1.5px dotted currentColor; border-radius: 0; background: none; color: inherit; font: 600 var(--fs-body)/1.4 'Open Sans', sans-serif; outline: none; }
+  .bill :is([aria-invalid], .wifi-error, .is-bad.is-bad) { color: #9b1c1c; }
+  .bill :is(input, textarea):focus-visible { border-bottom-style: solid; }
+  /* a guest's own name and number at a table, once known, go under the items */
+  .cart-items { order: 1; }
+  .is-folded.at-table, .cart-group, #cart-note { order: 2; }
+  .cart-sum-lines, .bill-stub { order: 3; }
+
+  .cart-item { position: relative; display: flex; gap: var(--space-3); padding: var(--space-3) 0; border-bottom: 1px dotted rgb(0 0 0 / .33); overflow: hidden; touch-action: pan-y; }
+  .cart-photo { width: 52px; height: 52px; border-radius: var(--radius-inner); background-size: cover; background-position: center; cursor: pointer; }
+  .cart-item > .cart-photo { position: relative; flex: none; }   /* only in the row: the window's flying copy of the photo keeps .md-photo-fly's absolute place */
+  .cart-photo .product-photo { border-radius: inherit; }
+  .cart-item-info { flex: 1; min-width: 0; }
+  .cart-name { min-width: 0; font: 600 var(--fs-body)/1.4 'Open Sans', sans-serif; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .cart-price, .cart-sum-price { flex: none; font: 600 var(--fs-body)/1.4 'Open Sans', sans-serif; white-space: nowrap; }
+  .cart-desc, .cart-label { color: var(--small-txt); font: 400 var(--fs-small)/1.4 'Open Sans', sans-serif; }
+  .cart-line .cart-desc { flex: 1; min-width: 0; display: flex; align-items: center; gap: var(--space-2); }
+  .is-one-line { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .cart-desc b { color: var(--primary); }
+  .is-out :is(.cart-photo, .cart-name, .cart-price) { opacity: .5; }
+  .is-out .cart-desc b { color: #9b1c1c; }
+  .cart-from { padding-top: var(--space-3); font: 600 var(--fs-small)/1.4 'Open Sans', sans-serif; }
+  .cart-from span { color: var(--small-txt); font-weight: 400; }
   /* Swipe to delete (cart.js, owner Dec 14): the photo and text slide toward the line's end over a Delete panel that
      widens with the finger; past half the line it is deleted. pan-y keeps the page's own scroll. */
-  .cart-item { position: relative; touch-action: pan-y; }
   .cart-item > .cart-photo, .cart-item > .cart-item-info { z-index: 1; }
-  .cart-item-info { position: relative; background: var(--white); }
+  .cart-item-info { position: relative; }
   .cart-item.is-swiped > .cart-photo, .cart-item.is-swiped > .cart-item-info { transform: translateX(var(--swipe, 0px)); }
+  .cart-item.is-swiped > .cart-item-info { background: var(--paper); }
   .cart-item.is-easing > .cart-photo, .cart-item.is-easing > .cart-item-info { transition: transform 240ms cubic-bezier(.4, 0, .2, 1); }
   .cart-swipe-del { position: absolute; inset-block: 0; inset-inline-end: 0; width: max(84px, var(--swipe-d, 0px)); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--space-1); border-radius: 0; background: var(--primary); box-shadow: none; color: var(--white); font: 600 var(--fs-caption)/normal 'Open Sans', sans-serif; visibility: hidden; }
   .cart-item.is-swiped .cart-swipe-del, .cart-item.is-easing .cart-swipe-del { visibility: visible; }
   .cart-swipe-del .ico { width: 20px; height: 20px; filter: brightness(0) invert(1); transition: transform 160ms ease; }
   .cart-item.is-past .cart-swipe-del .ico { transform: scale(1.2); }
-  .cart-qty { display: flex; align-items: center; justify-content: center; width: 82px; height: 27px; }
-  .cart-qty-btn { width: var(--control-xs); height: var(--control-xs); border-radius: var(--radius-pill); background: var(--primary); color: var(--white); display: flex; align-items: center; justify-content: center; }
-  .cart-qty-btn:disabled { opacity: 0.4; }
-  .cart-qty-num { display: flex; justify-content: center; width: 25px; font: 600 var(--fs-body)/normal 'Open Sans', sans-serif; color: var(--primary); }
-  .cart-actions { display: flex; align-items: center; gap: var(--space-3); }
-  .cart-act { display: flex; align-items: center; gap: var(--space-05); font: 400 var(--fs-caption)/normal 'Open Sans', sans-serif; color: var(--primary); }
+  .cart-qty { flex: none; display: flex; align-items: center; }
+  .cart-qty-btn { width: 28px; height: 28px; border-radius: 50%; background: none; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--primary) 28%, transparent); color: var(--primary); display: flex; align-items: center; justify-content: center; }
+  .cart-qty-btn[aria-disabled] { opacity: .4; }
+  .cart-qty-num { display: flex; justify-content: center; width: 28px; font: 600 var(--fs-body)/normal 'Open Sans', sans-serif; }
 
+  /* sent orders, the empty cart's extra cards and the sharing window stand on cards */
   .cart-card { background: var(--white); border-radius: var(--radius-card); padding: var(--space-4); display: flex; flex-direction: column; gap: var(--space-2); }
   .cart-card-title { font: 600 var(--fs-body)/normal 'Open Sans', sans-serif; color: var(--primary); }
   .cart-small { font: 400 var(--fs-caption)/normal 'Open Sans', sans-serif; }
-    /* one fixed outline around the three choices; it never moves or shrinks */
-  .cart-seg-row { position: relative; box-sizing: border-box; display: flex; align-items: center; justify-content: center; gap: var(--space-1); height: 78px; padding: var(--space-1); border: 1px solid var(--secondary); border-radius: var(--radius-card); }
-  .cart-seg { position: relative; z-index: 1; flex: 1 1 0; min-width: 0; height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--space-2); padding: var(--space-2) var(--space-4); border: 0; border-radius: var(--radius-inner); background: transparent; color: var(--primary); font: 600 var(--fs-caption)/normal 'Open Sans', sans-serif; }
+  /* one fixed outline around the choices; it never moves or shrinks */
+  .cart-seg-row { position: relative; box-sizing: border-box; display: flex; padding: var(--space-1); border-radius: 24px; background: var(--white); }
+  .cart-seg, .cart-seg-ink { display: flex; align-items: center; justify-content: center; gap: var(--space-2); color: var(--primary); font: 600 13px/1.2 'Open Sans', sans-serif; }
+  .cart-seg { position: relative; z-index: 1; flex: 1 1 0; min-width: 0; height: 40px; padding: 0 var(--space-2); border: 0; border-radius: 20px; background: transparent; }
+  .cart-seg .ico { max-width: 18px; max-height: 18px; }
   /* the white copy of label and icon; the script clips it to the part of the pill that covers it */
-  .cart-seg-ink { position: absolute; inset: 0; z-index: 2; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--space-2); padding: var(--space-2) var(--space-4); color: var(--white); font: 600 var(--fs-caption)/normal 'Open Sans', sans-serif; pointer-events: none; }
+  .cart-seg-ink { position: absolute; inset: 0; z-index: 2; padding: 0 var(--space-2); color: var(--white); pointer-events: none; }
   /* the shared pill (SelectPill): sits above the frames and below the white copies */
   .select-pill { position: absolute; left: 0; top: 0; z-index: 1; background: var(--primary); pointer-events: none; }
-  /* the moving pill behind the active segment (moved by the script, like the navbar bubble) */
-  /* the title row and every field use one layout: the icon centred in a 24px column, the text after a 12px gap.
-     Each field is an inset box (soft fill, 12 corners, 8/16 padding) with its icon inside; only the title row sits
-     on the card itself (owner, 2026-12-11) */
-  .cart-head, .cart-box-left { display: grid; grid-template-columns: var(--icon-lg) minmax(0, 1fr); align-items: center; column-gap: var(--space-3); }
-  .cart-box-left > .ico { justify-self: center; }
-  .cart-detail-text { display: flex; flex-direction: column; min-width: 0; }
-  .cart-value { font: 600 var(--fs-body)/1.4 'Open Sans', sans-serif; color: var(--black); }
-  .table-number-input { width: 100%; min-width: 0; padding: 0; border: 0; background: none; }
-  .cart-box { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); padding: var(--space-2) 0; border-radius: var(--radius-card); }
-  .cart-box-left { flex: 1; min-width: 0; }
-  /* a filled box (every detail field, the note) keeps its text 16px in from its own edge */
-  .cart-box-soft, .cart-note { background: var(--surface-soft); border-radius: var(--radius-card); padding: var(--space-2) var(--space-4); }
-  /* the note is typed freely: two lines to start, growing with the text where the browser can (field-sizing) */
-  .cart-note { display: block; width: 100%; min-height: calc(2lh + var(--space-4)); max-height: calc(6lh + var(--space-4)); margin: 0; border: 0; resize: none; field-sizing: content; font: 400 var(--fs-small)/1.4 'Open Sans', sans-serif; color: var(--black); }
+  /* the note is typed freely, growing with the text where the browser can (field-sizing) */
+  .cart-note { display: block; box-sizing: border-box; width: 100%; max-height: calc(6lh + var(--space-4)); margin: 0; padding: var(--space-3) 0; border: 0; border-bottom: 1px dotted rgb(0 0 0 / .33); border-radius: 0; resize: none; field-sizing: content; background: none; color: inherit; font: 400 var(--fs-body)/1.4 'Open Sans', sans-serif; outline: none; }
+  /* sharing the cart (group-cart.js) is one row of the bill */
+  .cart-group { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 46px; padding: 0; border-bottom: 1px dotted rgb(0 0 0 / .33); border-radius: 0; background: none; box-shadow: none; color: var(--primary); font: 600 var(--fs-body)/1.3 'Open Sans', sans-serif; text-align: start; }
+  .cart-group span { flex: 1; }
+  .cart-group svg { flex: none; }
 
-  .cart-sum-group { display: flex; flex-direction: column; gap: var(--space-1); padding-bottom: var(--space-2); border-bottom: 1px solid var(--secondary); }
-  .cart-sum-row { display: flex; justify-content: space-between; align-items: center; padding: 0 var(--space-1); font: 600 var(--fs-caption)/normal 'Open Sans', sans-serif; color: var(--black); }
-  .cart-sum-row small { font: 400 var(--fs-caption)/normal 'Open Sans', sans-serif; margin-left: var(--space-05); }
-  .cart-sum-price { color: var(--primary); white-space: nowrap; }
-  /* its soft box reaches 4px past the rows on both sides, so its words sit in the rows' column */
-  .cart-sum-total { display: flex; justify-content: space-between; align-items: center; margin-inline: -4px; padding: var(--space-2); border-radius: var(--radius-card); background: var(--surface-soft); font: 600 var(--fs-body)/normal 'Open Sans', sans-serif; color: var(--primary); }
-  .cart-confirm { height: var(--control-xl); width: 100%; border-radius: var(--radius-button); background: var(--primary); color: var(--white); font: 600 var(--fs-title)/normal 'Open Sans', sans-serif; }
-  /* details still missing: the button is dimmed (it stays tappable, and a tap shows what is missing) */
+  .cart-sum-lines { display: grid; gap: var(--space-1); padding: var(--space-3) 0 14px; }
+  .cart-sum-row { font: 400 13px/1.4 'Open Sans', sans-serif; color: var(--small-txt); }
+  .cart-sum-row small { font-size: inherit; }
+  .cart-sum-price { color: var(--primary); }
+  /* the stub: the total and Send order stay in view above the navbar while the bill scrolls behind it */
+  .bill-stub { position: sticky; bottom: 0; z-index: 2; isolation: isolate; display: grid; grid-template-columns: 1fr auto; align-items: end; gap: var(--space-2) var(--space-3); margin: 0 calc(-1 * var(--space-4)); padding: var(--space-3) var(--space-4) 14px; background: var(--paper); box-shadow: 0 -10px 14px -12px rgb(73 15 36 / .35); }
+  .bill-stub::before { content: ""; position: absolute; inset: 0 0 auto; height: 1px; background: repeating-linear-gradient(90deg, var(--primary) 0 6px, transparent 6px 11px); }
+  .bill-stub > .cart-desc { grid-column: 1 / -1; font-size: 13px; }
+  .bill-stub > .cart-desc:not(.is-bad) { color: var(--primary); }
+  .cart-sum-total { display: grid; font: 600 21px/1.25 'Poppins', sans-serif; color: var(--primary); }
+  .cart-confirm { height: var(--control-xl); min-width: 0; padding: 0 26px; border-radius: var(--radius-pill); background: var(--primary); color: var(--white); font: 600 var(--fs-body-lg)/1.2 'Open Sans', sans-serif; }
+  /* nothing can be sent now: the button is dimmed (it stays tappable, and a tap says why) */
   .cart-confirm[aria-disabled="true"] { opacity: .45; }
-  .cart-confirm-hint { margin-top: var(--space-2); text-align: center; }
-  /* group orders (group-cart.js): a full-width outlined button with a people icon under Confirm (owner picked it from three
-     mockups, Dec 14: the small link was hard to see); its window is styled by group-cart.js itself */
-  .cart-group { display: flex; align-items: center; justify-content: center; gap: var(--space-2); width: 100%; height: var(--control-lg); margin-top: var(--space-3); padding: 0 var(--space-3); border-radius: var(--radius-button); background: transparent; color: var(--primary); box-shadow: inset 0 0 0 1.5px var(--primary); font: 600 var(--fs-body)/normal 'Open Sans', sans-serif; }
-  .cart-group svg { flex: none; width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 
   /* icons are the Figma SVG files as background images; the active segment swaps in the white variant */
   .slot { display: flex; align-items: center; justify-content: center; width: 24px; height: 24px; flex: none; }
@@ -1703,11 +1711,11 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
      no icon files; they used to load 6 SVG files the moment the cart first drew */
   .ico { display: block; flex: none; width: 16px; height: 16px; }
   /* the pencil wiggles once when Edit is tapped (the tap adds is-play, see playOnce in the script) */
-  .ico-edit { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; transform-origin: 20% 80%; }
+  .ico-edit { transform-origin: 20% 80%; }
   .ico-edit.is-play { animation: ico-edit-wiggle 600ms ease-out 1; }
   @keyframes ico-edit-wiggle { 0% { transform: rotate(0); } 25% { transform: rotate(-14deg); } 55% { transform: rotate(8deg); } 80% { transform: rotate(-3deg); } 100% { transform: rotate(0); } }
   @media (prefers-reduced-motion: reduce) {
-    .see-chev.is-play, .pick-chev.is-play, .ico-edit.is-play, .contacts-btn .ico-plain { animation: none !important; }
+    .see-chev.is-play, .ico-edit.is-play, .contacts-btn .ico-plain { animation: none !important; }
   }
   .ico-delete { width: 14px; height: 14px; }
   .ico-knife { width: 14px; height: 22px; }
@@ -1719,13 +1727,6 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
   .ico-location { width: 20px; height: 20px; }
   .ico-building { width: 20px; height: 20px; }
   .ico-calendar { width: 22px; height: 22px; }
-  .ico-chevron { width: 24px; height: 24px; transform: rotate(90deg); }
-  /* the pickup picker's chevron does the same as SEE MORE's: down, then flipped up while the picker is open, and back when it closes */
-  .pick-chev.is-open { transform: rotateX(180deg) rotate(90deg); }
-  .pick-chev.is-play.is-open { animation: pick-open 600ms ease-in-out 1; }
-  .pick-chev.is-play:not(.is-open) { animation: pick-close 600ms ease-in-out 1; }
-  @keyframes pick-open { 0% { transform: translateY(0) rotateX(0deg) rotate(90deg); } 35% { transform: translateY(4px) rotateX(0deg) rotate(90deg); } 100% { transform: translateY(0) rotateX(180deg) rotate(90deg); } }
-  @keyframes pick-close { 0% { transform: translateY(0) rotateX(180deg) rotate(90deg); } 35% { transform: translateY(-4px) rotateX(180deg) rotate(90deg); } 100% { transform: translateY(0) rotateX(0deg) rotate(90deg); } }
   .ico-user { width: 22px; height: 22px; }
 
   /* ---------- Order code and the sent order's buttons (the receipt's own style is in receipt.js) ---------- */
@@ -1894,6 +1895,7 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
   .footer-logo { width: 104px; height: 11px; background: url(/profile-assets/site/assets/nextap-logo.svg) center / contain no-repeat; }
   .step-mark, .close-mark { position: relative; display: block; width: 10px; height: 10px; color: var(--white); pointer-events: none; }
   .step-mark::before, .step-mark.plus::after, .close-mark::before, .close-mark::after { content: ""; position: absolute; inset: 4px 0; border-radius: 1px; background: currentColor; }
+  .cart-qty .step-mark { color: inherit; }
   .step-mark.plus::after, .close-mark::after { transform: rotate(90deg); }
   .close-mark { color: inherit; transform: rotate(45deg); }
   .sheet-close-copy { pointer-events: none; }
@@ -1915,7 +1917,6 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
   :is(:disabled, [aria-disabled="true"]) > .tap-hit { pointer-events: none; }
   .cart-photo-warm { position: fixed; inset: 0 auto auto -1px; width: 1px; height: 1px; pointer-events: none; }
   .cart-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .cart-head .ico, .cart-box .ico { color: var(--primary); }
 .band[hidden] { display: none; }
 .site-head { position: relative; width: 390px; height: 66px; background: var(--primary); }
 
@@ -1995,10 +1996,6 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
 .text-1 { display: block; min-width: 0; max-width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .text-2 { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; min-width: 0; max-width: 100%; overflow: hidden; }
 .flip-list li > .text-1 { flex: 1 1 auto; }
-.cart-input { display: block; width: 100%; min-width: 0; margin: 0; padding: 2px 0; border: 0; border-radius: 0; background: transparent; color: var(--black); font: 600 var(--fs-body)/1.4 'Open Sans', sans-serif; outline: none; }
-.pickup-text.is-empty { color: var(--small-txt); font-weight: 400; opacity: .55; }
-.cart-box:has(.pickup-input) { position: relative; cursor: pointer; }
-.pickup-input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; padding: 0; border: 0; opacity: 0; cursor: pointer; }
 .cart-input::placeholder, .table-number-input::placeholder, .cart-note::placeholder, .pay-input::placeholder { color: var(--small-txt); font-weight: 400; opacity: .55; }
 .pay-input::placeholder { font-size: var(--fs-body); }   /* smaller than the typed value (18px), like the cart's hints */  /* a hint, never mistaken for typed text (owner) */
 .wifi-error { margin: 0; font: 400 var(--fs-small)/normal 'Open Sans', sans-serif; color: var(--announcement); }

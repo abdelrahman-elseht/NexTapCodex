@@ -36,9 +36,9 @@ export const PAGE_LABELS = {
   seeMore: { key: "SEE MORE", group: "menu", max: 14 },
   seeLess: { key: "SEE LESS", group: "menu", max: 14 },
   browseMenu: { key: "Browse the menu", group: "cart", max: 22 },
-  confirm: { key: "Confirm", group: "cart", max: 22 },
-  confirmWhatsapp: { key: "Confirm on whatsapp", group: "cart", max: 22 },
-  orderTogether: { key: "Order together", group: "cart", max: 18 },
+  confirm: { key: "Send order", group: "cart", max: 22 },
+  confirmWhatsapp: { key: "Send on WhatsApp", group: "cart", max: 22 },
+  orderTogether: { key: "Share cart with friends", group: "cart", max: 24 },
   getWifi: { key: "Get Wi-Fi", group: "cart", max: 18 },
 } as const satisfies Record<string, LabelDefinition>;
 

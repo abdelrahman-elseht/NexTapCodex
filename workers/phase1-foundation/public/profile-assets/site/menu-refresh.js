@@ -79,7 +79,7 @@
       mark();
       const note = Object.assign(document.createElement('p'), { className: 'add-note', textContent: SiteCopy.t('Menu updated') });
       note.setAttribute('role', 'status');
-      document.getElementById(itemSheet.open ? 'add-cart' : 'cart-items')?.before(note);
+      document.getElementById(itemSheet.open ? 'add-cart' : 'cart-bill')?.before(note);
       setTimeout(() => note.remove(), 6e3);
     } catch { /* offline or a missing file: the page stays as it is until the next check */ } finally { busy = false; }
   }
