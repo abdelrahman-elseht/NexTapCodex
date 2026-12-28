@@ -12,8 +12,6 @@ import { loadPublicationSchedules, type ScheduledTransition } from "./publicatio
 import { getEntitlements, tierHasFeature } from "./entitlements";
 import { getProgram } from "./loyalty";
 import { pageLoyalty } from "./loyalty-page-line";
-import { compileOrderPlan } from "./order-times";
-import { analyticsActionsFor } from "./profile-tracking";
 import { getBusinessBrandSettings } from "./staff-brand";
 import { validatePublishableProfile } from "./profile-validation";
 import { withProfileDraftDefaults } from "../profile-ui/profile-draft-defaults";
@@ -21,9 +19,9 @@ import { classicPaletteColors, presentationOf } from "./profile-presentation";
 import { resolveQuickActionsPerRow } from "./profile-quick-actions";
 import { liveMediaIds, livePublicationMedia, loadProfileContent, readPublishPage, type PageRow } from "./publication-reads";
 import { assetsSource, storeSiteAssets } from "./publication-site-assets";
-import { guestFirstProfile, languagePageManifest, renderPublicationPages, storeLanguagePage } from "./publication-pages";
+import { applyPageFacts, renderLivePages } from "./publication-page-facts";
+import { guestFirstProfile, languagePageManifest, storeLanguagePage } from "./publication-pages";
 import { mediaFileExtension, queueStaticPageStatement, refreshStaticPage, storeSharedStaticFiles, type StaticHostEnvironment } from "./public-static-host";
-import { publicProfileUrlForSlug } from "./public-page-url";
 import {
   addOfferPublicationMedia, applyBusinessBrandSettings, collectMediaIds, loadPublicationMedia, transformCatalogMedia,
   transformOfferMedia, transformProfileMedia,
@@ -164,7 +162,6 @@ export async function publishPage(env: PublicationEnvironment, input: PublishPag
   const content = await contentRead;
   const media = await mediaRead;
   const mediaBySourceId = new Map(media.map((asset) => [asset.id, asset]));
-  const entitlement = getEntitlements(page.plan_tier);
   const catalogRevision = await revisionRead;
   const catalog = await catalogRead;
   if (catalogRevision > 0 && !catalog) throw new DomainError("published_catalog_snapshot_missing", 409);
@@ -189,9 +186,6 @@ export async function publishPage(env: PublicationEnvironment, input: PublishPag
   if (effective.catalog) effective.catalog = transformOfferMedia(effective.catalog, mediaBySourceId);
   // Items the branch marked sold out today; each carries when it turns orderable again, which the page checks by itself.
   if (effective.catalog) effective.catalog = applySoldOut(effective.catalog, await soldOutRead);
-  effective.profile.catalogEnabled = entitlement.catalog;
-  // The analytics pack (T3/T4): every button marked and the tap counter on the page; other tiers get neither.
-  effective.profile.analyticsPageId = page.id;
   // Checkout offers run on the café's clock (the same zone the server checks them in, routes/pager.ts), not the guest's phone.
   // The owner's own pick of a zone wins over the page's clock and over hours a planned change wrote; no pick, no change.
   const picked = pickedZone(effective.profile.cafeTimeZone);
@@ -199,13 +193,9 @@ export async function publishPage(env: PublicationEnvironment, input: PublishPag
     effective.profile.pageTimeZone = picked;
     if (effective.profile.openingWeek) effective.profile.openingWeek = { ...effective.profile.openingWeek, timezone: picked };
   } else effective.profile.pageTimeZone = page.timezone ?? "Africa/Cairo";
-  // When guests' orders can be sent: the same plan goes into the snapshot (the order route) and the page data (the phone).
   // A page that was never live follows its times from the start; a live one is only turned on by its owner's own Publish.
   const orderHoursOn = input.ownerPublish === true || page.order_hours_on === 1 || page.published_publication_id === null;
-  effective.profile.orderPlan = compileOrderPlan(effective.profile, { now: new Date(), on: orderHoursOn }).plan;
-  effective.profile.analyticsActions = analyticsActionsFor(page.plan_tier, effective.profile);
-  effective.profile.analyticsEnabled = tierHasFeature(page.plan_tier, "analyticsPack");
-  effective.profile.waiterScan = tierHasFeature(page.plan_tier, "waiterScan");
+  applyPageFacts(effective.profile, page, { now: new Date(), orderHoursOn });
   // The page carries the loyalty line as it is now; a later change on the Loyalty screen reaches the page at the next publish.
   // Loyalty is tier 4: below it the page carries no loyalty line and asks for no stamps.
   const program = await programRead;
@@ -247,20 +237,8 @@ export async function publishPage(env: PublicationEnvironment, input: PublishPag
     scheduleEffects: effects,
   };
   if (effective.catalog) effective.profile.liveOffers = liveOffersOf(effective.catalog);
-  // The page in its own language and, with the owner's language switch on, the other one (publication-pages.ts).
-  const { primary, second } = await renderPublicationPages({
-    slug: page.slug, profile: effective.profile, manifestPrefix, pageUrl: publicProfileUrlForSlug(env, page.slug), assets: env.ASSETS,
-    render: (model, pageUrl) => template.renderProfile(model, {
-      catalog: effective.catalog,
-      // Live orders to the cashier (the pager) are tier 3 and up; a tier 2 page's dine-in cart shows the waiter's order code.
-      publicPageSlug: page.operates === 1 && tierHasFeature(page.plan_tier, "cashierRing") ? page.slug : null,
-      // The link preview's og:url and og:image need the public origin; without it the page carries the text tags only.
-      pageUrl,
-      // The page's menu version, for its `/v` file (public-static-version.ts): a guest with the page open sees menu changes without a reload.
-      version: true,
-      siteTemplateId: presentation.siteTemplate ?? null, // the business's guest page template; absent is the classic page
-    }),
-  });
+  const { primary, second } = await renderLivePages(env, template, page, { profile: effective.profile, catalog: effective.catalog,
+    siteTemplate: presentation.siteTemplate ?? null, manifestPrefix });
   const { files: siteFiles, bytes, sha256 } = primary;
   const languageManifest = languagePageManifest(siteFiles, second);
   const publicationId = crypto.randomUUID();
@@ -353,7 +331,7 @@ function loadProfile(row: { json: string; language: "en" | "ar" }, mediaIds: Rea
  * manifest_key with its SHA-256 in the row; D1 keeps the page HTML artifact, the catalog and the counts. Readers that
  * need the media list or the other artifacts read the R2 copy (`readFullManifest` in publication-rollback.ts).
  */
-function d1Manifest(manifest: unknown): unknown {
+export function d1Manifest(manifest: unknown): unknown {
   const full = manifest as { artifacts?: unknown[]; media?: unknown[] } & Record<string, unknown>;
   const { artifacts = [], media = [], ...rest } = full;
   return { ...rest, artifacts: artifacts.slice(0, 1), artifactCount: artifacts.length, mediaCount: media.length, fullManifestInR2: true };

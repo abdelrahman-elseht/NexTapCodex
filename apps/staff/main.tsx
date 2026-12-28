@@ -17,6 +17,7 @@ const BranchesScreen = lazy(() => import("./features/screens/branches").then((mo
 const ProfileFactoryScreen = lazy(() => import("./features/screens/profile-factory").then((module) => ({ default: module.ProfileFactoryScreen })));
 const StaffAccessScreen = lazy(() => import("./features/screens/staff-access").then((module) => ({ default: module.StaffAccessScreen })));
 const StaffOperationsScreen = lazy(() => import("./features/screens/operations").then((module) => ({ default: module.StaffOperationsScreen })));
+const PageRefreshScreen = lazy(() => import("./features/screens/page-refresh").then((module) => ({ default: module.PageRefreshScreen })));
 const PalettesScreen = lazy(() => import("./features/presentation").then((module) => ({ default: module.PalettesScreen })));
 
 function RouteLoading() { const locale = useLocale(); return <div role="status" className="text-sm text-muted-foreground">{staffLabels[locale].shell.loading}</div>; }
@@ -35,6 +36,7 @@ function StaffRoutes() {
     <Route path="/business/:businessId/branches" element={<Suspense fallback={<RouteLoading />}><BranchesScreen /></Suspense>} />
     <Route path="/business/:businessId/profile" element={<Suspense fallback={<RouteLoading />}><ProfileFactoryScreen /></Suspense>} />
     <Route path="/palettes" element={<PalettesRoute />} />
+    <Route path="/page-refresh" element={<Suspense fallback={<RouteLoading />}><PageRefreshScreen /></Suspense>} />
     <Route path="/staff-access" element={<Suspense fallback={<RouteLoading />}><StaffAccessScreen /></Suspense>} />
     <Route path="/business/:businessId/:section" element={<Suspense fallback={<RouteLoading />}><StaffOperationsScreen /></Suspense>} />
     <Route path="*" element={<NotAvailable businessId={businessId} />} />

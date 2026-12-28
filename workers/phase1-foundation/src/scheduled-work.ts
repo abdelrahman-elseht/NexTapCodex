@@ -1,5 +1,5 @@
 // The Worker's cron jobs. Every five minutes: scheduled starts and ends (offers, notices, hours), then catalog pointer
-// repairs, then static page repairs. Hourly: expired Wi-Fi leads, the loyalty log older than 14 days, free-item claims
+// repairs, then static page repairs, then a refresh of the live pages that staff started (domain/page-refresh-run.ts). Hourly: expired Wi-Fi leads, the loyalty log older than 14 days, free-item claims
 // older than 90 days, loyalty order claims and guest order-limit rows older than 2 days, each until caught up
 // (domain/prune-oldest.ts, at most 20 rounds each), and in the 03 UTC run loyalty totals and flags older than 400 days
 // (domain/loyalty-history.ts), full orders past 45 days and the packing of older days' sold items (domain/order-history-store.ts); then old publications' snapshots move to R2
@@ -16,6 +16,7 @@ import { telegramClient } from "./bot/telegram-api";
 import { BOT_PUBLISH_CRON, SCHEDULE_CATALOG_CRON, WIFI_LEAD_EXPIRY_CRON } from "./cron-schedules";
 import { expireWifiLeads } from "./domain/owner-features";
 import { publishPage } from "./domain/publication";
+import { OPEN_REFRESH_SQL, runDuePageRefresh } from "./domain/page-refresh-run";
 import { refreshQueuedStaticPages } from "./domain/public-static-host";
 import { repairCatalogReference } from "./domain/catalog-publication";
 import { claimDueScheduleWork, finishScheduleTransition, releaseScheduleWork, staleClaimBefore } from "./domain/schedules";
@@ -26,10 +27,10 @@ import { archiveOldSnapshots } from "./domain/publication-archive";
 import { rollupTaps } from "./domain/taps";
 import { budgetLimits, createSubrequestBudget, meterBindings, type SubrequestBudget } from "./domain/subrequest-budget";
 
-type Job = "publish" | "catalog" | "static";
+type Job = "publish" | "catalog" | "static" | "refresh";
 /** Fewest subrequests a job is allowed to start with. The largest cost seen in the run raises it. A publish of a page
  *  whose photos are all new costs about 40 plus 6 per photo; an unchanged page about 40. */
-const START_RESERVE: Record<Job, number> = { publish: 150, catalog: 10, static: 15 };
+const START_RESERVE: Record<Job, number> = { publish: 150, catalog: 10, static: 15, refresh: 150 };
 
 interface Run {
   env: Env & { fetchExternal: typeof fetch };
@@ -118,7 +119,7 @@ export async function processScheduledWork(rawEnv: Env, scheduledAt: number, cro
       WHERE state IN ('pending','failed') AND due_at_utc <= ?) OR
     EXISTS(SELECT 1 FROM page_schedule_work WHERE state = 'claimed' AND due_at_utc <= ? AND (claimed_at IS NULL OR claimed_at <= ?)) OR
     EXISTS(SELECT 1 FROM catalog_reference_reconciliation) OR
-    EXISTS(SELECT 1 FROM static_page_sync) AS due`).bind(now, now, staleClaimBefore(now)).first<{ due: number }>();
+    EXISTS(SELECT 1 FROM static_page_sync) OR EXISTS(${OPEN_REFRESH_SQL}) AS due`).bind(now, now, staleClaimBefore(now)).first<{ due: number }>();
   if (!due?.due) return;
   let stopped: Job | null = null;
   try {
@@ -140,6 +141,8 @@ export async function processScheduledWork(rawEnv: Env, scheduledAt: number, cro
         return false;
       });
     }
+    // Last, so an offer's start never waits behind it.
+    if (!stopped) await runDuePageRefresh(run.env, () => run.canStart("refresh"));
   } catch (error) {
     // A refused call ends the run; the job it cut short is still queued. Anything else is a real failure.
     if (!budget.exhausted) throw error;

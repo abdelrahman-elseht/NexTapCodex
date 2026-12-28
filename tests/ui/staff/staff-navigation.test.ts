@@ -6,7 +6,7 @@ const hrefs = (groups: ReturnType<typeof staffNavigationFor>) => groups.flatMap(
 describe("staff sidebar", () => {
   it("shows no business links before a business is picked", () => {
     const groups = staffNavigationFor("en", undefined);
-    expect(hrefs(groups)).toEqual(["/", "/palettes", "/staff-access"]);
+    expect(hrefs(groups)).toEqual(["/", "/palettes", "/page-refresh", "/staff-access"]);
     // No link may lead to "/business/" (the "This staff page is not available" screen).
     expect(hrefs(groups).some((href) => href.startsWith("/business"))).toBe(false);
     // The Operations group has only business links, so it is left out instead of showing as an empty heading.
