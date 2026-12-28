@@ -1,6 +1,6 @@
-// Owns "What is free?" (the card as customers see it, stamps needed, the free item as one line, the words under the phone
-// box) and "Pick the free item" (from the menu, with its categories in the Products order, or words written only for
-// stamps). A pick saves at once (use-program-save.ts). Spec: docs/specs/ui-refactor/LOYALTY_SCREEN.md.
+// Owns "What is the gift?" (the card as customers see it, stamps needed, the gift as one line with how it is used, the words under the phone
+// box) and "Pick the gift" (from the menu, with its categories in the Products order, a discount (gift-discount.tsx), or words written only
+// for stamps). A pick saves at once (use-program-save.ts). Spec: docs/specs/ui-refactor/LOYALTY_SCREEN.md.
 import { useEffect, useRef, useState } from "react";
 import { Check, ChevronRight, Coffee, Minus, Pencil, Plus, Search } from "lucide-react";
 import { Button } from "@/apps/shared/components/ui/button";
@@ -10,9 +10,12 @@ import { cn } from "@/apps/shared/utils";
 import type { CatalogCategory, CatalogProduct } from "../catalog/catalog-model";
 import { headingOf, matches, plainWords } from "../catalog/product-list";
 import { nameOf, ProductThumb } from "../catalog/product-row";
+import { SwitchRow } from "../live-editor/editors/controls";
 import type { Program } from "../counter/counter-api";
 import { StampRow, type LoyaltyView } from "./bits";
 import { categoryWords, itemWords, picked, priceWords, UNPICKED, type FreeWords, type Menu } from "./free-item";
+import { GiftDiscount } from "./gift-discount";
+import { categoryGift, giftOfPicked, isPlain, itemGift, onOrders, WORDS_ONLY, type Gift, type GiftPick } from "./gift-model";
 import { inSentence, limits, lineWords, programLine, stampsWords } from "./rules";
 import type { SaveState } from "./use-program-save";
 
@@ -63,7 +66,10 @@ export function FreeItem({ businessId, pageId, locale, program, state, menu, sav
   const name = product ? nameOf(product, locale) : on && "category" in on ? tr(`Any from ${categoryName(on.category, locale)}`, `أي صنف من ${categoryName(on.category, locale)}`) : reward;
   const price = product && menu ? priceWords(product, menu.currency) : "";
   const from = !menu ? "" : on ? `${tr("On your menu", "من قائمتك")}${price ? ` · ${price}` : ""}`
-    : program.rewardEn === UNPICKED ? tr("Press to pick from your menu", "اضغط لتختار من قائمتك") : tr("Only for stamps", "للأختام فقط");
+    : program.rewardEn === UNPICKED ? tr("Press to pick from your menu", "اضغط لتختار من قائمتك") : onOrders(program.gift) ? "" : tr("Only for stamps", "للأختام فقط");
+  const works = onOrders(program.gift) ? program.gift : null;
+  // a free item picked before gifts worked on orders: the menu still names it, so one press is enough
+  const couldWork = !works && on ? giftOfPicked(on) : null;
   return (
     <>
       <div className="grid justify-items-center gap-3 rounded-2xl bg-muted p-4">
@@ -79,7 +85,7 @@ export function FreeItem({ businessId, pageId, locale, program, state, menu, sav
         </div>
       </div>
       <div className="grid gap-1">
-        <p className="text-sm font-semibold">{tr("The free item", "الهدية")}</p>
+        <p className="text-sm font-semibold">{tr("The gift", "الهدية")}</p>
         <button type="button" data-help="loyalty.reward" onClick={() => openView("pick")}
           className="flex min-h-16 w-full items-center gap-3 rounded-xl border px-3 text-start transition-transform active:scale-[0.99]">
           <Thumb businessId={businessId} pageId={pageId} locale={locale} product={product} />
@@ -87,6 +93,12 @@ export function FreeItem({ businessId, pageId, locale, program, state, menu, sav
             {from && <span className="block text-sm text-muted-foreground">{from}</span>}</span>
           <ChevronRight aria-hidden="true" className="size-5 shrink-0 rtl:rotate-180" />
         </button>
+        {menu && program.rewardEn !== UNPICKED && <div className="grid gap-2 px-1 pt-1" data-testid="gift-use">
+          <p className="text-sm">{works ? tr("Customers use it in their order by themselves, or show its code to the cashier.", "يستخدمها العميل في طلبه بنفسه، أو يعرض كودها على الكاشير.")
+            : tr("Customers show its code to the cashier.", "يعرض العميل كودها على الكاشير.")}</p>
+          {couldWork && <Button type="button" variant="outline" size="touch" className="justify-self-start" disabled={state === "saving"} onClick={() => save({ gift: couldWork })}>{tr("Let customers use it in their order", "اسمح للعميل باستخدامها في طلبه")}</Button>}
+          {works && <SwitchRow checked={works.alone !== true} label={tr("Works together with your offers", "تعمل مع عروضك")} onCheckedChange={(both) => save({ gift: { ...works, alone: both ? undefined : true } as Gift })} />}
+        </div>}
       </div>
       <div className="grid gap-1">
         <p className="text-sm font-semibold">{tr("Words under the phone box", "الكلام تحت خانة الرقم")}</p>
@@ -104,19 +116,20 @@ export function FreeItem({ businessId, pageId, locale, program, state, menu, sav
 }
 
 /** onPick: the chosen words; the screen saves them and goes back. */
-export function PickItem({ businessId, pageId, locale, program, menu, retry, onPick, bare }: Shared & { onPick: (words: FreeWords) => void;
+export function PickItem({ businessId, pageId, locale, program, menu, retry, onPick, bare }: Shared & { onPick: (words: GiftPick) => void;
   /** Rows show only the items' own pictures, no cup (the new setup). */
   bare?: boolean;
 }) {
   const ar = locale === "ar";
   const tr = (en: string, arabic: string) => (ar ? arabic : en);
   const on = menu ? picked(program.rewardEn, menu) : null;
-  const custom = !!menu && !on && program.rewardEn !== UNPICKED;
-  const [chosen, setChosen] = useState<"menu" | "own" | null>(null);
+  const discount = onOrders(program.gift) && !isPlain(program.gift);
+  const custom = !!menu && !on && !discount && program.rewardEn !== UNPICKED;
+  const [chosen, setChosen] = useState<"menu" | "discount" | "own" | null>(null);
   const [query, setQuery] = useState("");
   const [tab, setTab] = useState("all");
   const [own, setOwn] = useState<FreeWords | null>(null);
-  const kind = chosen ?? (custom || (menu && !menu.products.length) ? "own" : "menu");
+  const kind = chosen ?? (discount && !bare ? "discount" : custom || (menu && !menu.products.length) ? "own" : "menu");
   const blank = !bare ? undefined : menu?.products.some((one) => one.imageAssetId) ? "space" : "none";
   const words = own ?? (custom ? { rewardEn: program.rewardEn, rewardAr: program.rewardAr } : { rewardEn: "", rewardAr: "" });
   const ready = !!words.rewardEn.trim() && !!words.rewardAr.trim();
@@ -162,8 +175,8 @@ export function PickItem({ businessId, pageId, locale, program, menu, retry, onP
           return (
             <section key={category.id} aria-label={title} className="grid gap-1">
               <h2 className="pt-2 text-sm text-muted-foreground">{title}</h2>
-              {any && row(`any-${category.id}`, tr(`Any from ${title}`, `أي صنف من ${title}`), "", !!on && "category" in on && on.category.id === category.id, undefined, () => onPick(categoryWords(category.title)))}
-              {rows.map((product) => row(product.id, nameOf(product, locale), priceWords(product, menu.currency), !!on && "product" in on && on.product.id === product.id, product, () => onPick(itemWords(product.title))))}
+              {any && row(`any-${category.id}`, tr(`Any from ${title}`, `أي صنف من ${title}`), "", !!on && "category" in on && on.category.id === category.id, undefined, () => onPick({ ...categoryWords(category.title), gift: categoryGift(category.id) }))}
+              {rows.map((product) => row(product.id, nameOf(product, locale), priceWords(product, menu.currency), !!on && "product" in on && on.product.id === product.id, product, () => onPick({ ...itemWords(product.title), gift: itemGift(product.id) })))}
             </section>
           );
         })}
@@ -174,17 +187,17 @@ export function PickItem({ businessId, pageId, locale, program, menu, retry, onP
 
   return (
     <div className="grid gap-3" data-help="loyalty.pick">
-      <div role="radiogroup" aria-label={tr("Where the free item comes from", "مصدر الهدية")} className="grid grid-cols-2 gap-2">
-        {(["menu", "own"] as const).map((one) => (
+      <div role="radiogroup" aria-label={tr("Where the free item comes from", "مصدر الهدية")} className={cn("grid gap-2", bare ? "grid-cols-2" : "grid-cols-3")}>
+        {(bare ? ["menu", "own"] as const : ["menu", "discount", "own"] as const).map((one) => (
           <button key={one} type="button" role="radio" aria-checked={kind === one} onClick={() => setChosen(one)}
             className={cn("min-h-12 rounded-lg px-2 text-sm font-medium transition-transform active:scale-[0.98]", kind === one ? "bg-primary text-primary-foreground" : "bg-muted")}>
-            {one === "menu" ? tr("On my menu", "من قائمتي") : tr("Only for stamps", "للأختام فقط")}
+            {one === "menu" ? tr("Free item", "صنف مجاني") : one === "discount" ? tr("A discount", "خصم") : tr("Only for stamps", "للأختام فقط")}
           </button>
         ))}
       </div>
-      {kind === "menu" ? list() : (
-        <form className="grid gap-3" onSubmit={(event) => { event.preventDefault(); if (ready) onPick({ rewardEn: words.rewardEn.trim(), rewardAr: words.rewardAr.trim() }); }}>
-          <p className="text-sm text-muted-foreground">{tr("Something that is not on your menu, made just for this card.", "شيء ليس في قائمتك، مخصص لهذه البطاقة فقط.")}</p>
+      {kind === "menu" || (kind === "discount" && !menu) ? list() : kind === "discount" ? <GiftDiscount locale={locale} gift={program.gift} menu={menu!} onPick={onPick} /> : (
+        <form className="grid gap-3" onSubmit={(event) => { event.preventDefault(); if (ready) onPick({ rewardEn: words.rewardEn.trim(), rewardAr: words.rewardAr.trim(), gift: WORDS_ONLY }); }}>
+          <p className="text-sm text-muted-foreground">{tr("Something that is not on your menu, made just for this card. Your staff give it: customers can't use it in their order.", "شيء ليس في قائمتك، مخصص لهذه البطاقة فقط. يعطيها موظفوك، ولا يستخدمها العميل في طلبه.")}</p>
           <label className="grid gap-1 text-sm font-semibold">{tr("Name in English", "الاسم بالإنجليزية")}
             <Input dir="ltr" className="h-12 rtl:text-right" value={words.rewardEn} maxLength={60} onChange={(event) => setOwn({ ...words, rewardEn: event.target.value })} /></label>
           <label className="grid gap-1 text-sm font-semibold">{tr("Name in Arabic", "الاسم بالعربية")}

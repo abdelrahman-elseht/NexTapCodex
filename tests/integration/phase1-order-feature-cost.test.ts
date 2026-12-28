@@ -363,4 +363,37 @@ describe("D1 cost of group stamps, the waiter's scan and the guest's cancel", ()
     expect(priced.read - plain.read).toBeLessThanOrEqual(1);
     expect([priced.calls, priced.written, priced.book]).toEqual([plain.calls, 0, 1]);
   });
+
+  it("a loyalty gift on an order costs one hold when it is sent, and the Confirm no more than giving it at the counter", async () => {
+    const menu = { catalog: { categories: [{ id: "c1", title: { en: "Drinks" } }], products: [{ id: "p1", title: { en: "Latte" }, priceMinor: 5000, categoryIds: ["c1"] }, { id: "p2", title: { en: "Cake" }, priceMinor: 8000, categoryIds: ["c1"] }] }, profile: {} };
+    const gift = { v: 1, kind: "deal", deal: { kind: "buy_get", productIds: ["p1"], buy: 0, get: 1 }, items: [{ id: "p1", en: "Latte", ar: "Latte" }] };
+    await raw.batch([raw.prepare("UPDATE page_publications SET snapshot_json=? WHERE id='cost-pub'").bind(JSON.stringify(menu)),
+      raw.prepare("INSERT INTO loyalty_gifts (id,business_id,name_en,name_ar,gift_json,created_at) VALUES ('gift0001','cost-business','A free latte','A free latte',?,'now')").bind(JSON.stringify(gift)),
+      raw.prepare("UPDATE loyalty_programs SET gift_id='gift0001'")]);
+    const stampsOf = async (phone: string) => { for (let n = 0; n < 5; n += 1) expect((await staff(counter + "/stamp", { phone, idempotencyKey: `gift-${phone}-${n}` })).status).toBe(201); };
+    const linkOf = async (phone: string) => (await (await staff(counter + "/card-link", { phone })).json() as { token: string }).token;
+    await stampsOf("01077777777"); await stampsOf("01088888888");
+    const lines = [{ id: "p1", name: "Latte", quantity: 1 }, { id: "p2", name: "Cake", quantity: 1 }];
+    const plain = await measure(() => order({ tableNumber: "14", items: lines, expectTotalMinor: 13000 }));
+    const plainConfirm = await measure(async () => staff(`${counter}/orders/${await lastOrder()}`, { action: "done" }));
+    const link = await linkOf("01077777777");
+    const sent = await measure(() => order({ tableNumber: "15", items: lines, gift: link.slice(0, 44), expectTotalMinor: 8000 }));
+    expect([plain.value.status, sent.value.status]).toEqual([202, 202]);
+    const used = await measure(async () => staff(`${counter}/orders/${await lastOrder()}`, { action: "done" }));
+    expect(await used.value.json()).toMatchObject({ gift: { state: "used" } });
+    const given = await measure(async () => staff(counter + "/redeem-token", { token: await linkOf("01088888888"), expectedRewardsRedeemed: 0, idempotencyKey: "gift-given-0001" }));
+    expect(given.value.status).toBeLessThan(300);
+    await stampsOf("01099999999");
+    const held = (await linkOf("01099999999")).slice(0, 44), phone = { "content-type": "application/json", "cf-connecting-ip": "192.0.2.253", cookie: `nx_pager=${crypto.randomUUID()}` }, orderId = crypto.randomUUID();
+    const post = (path: string, body: unknown) => app.request(`/api/pager/cost-branch${path}`, { method: "POST", body: JSON.stringify(body), headers: phone }, env);
+    expect((await post("", { idempotencyKey: orderId, customerName: "Sara", tableNumber: "16", items: lines, gift: held, expectTotalMinor: 8000 })).status).toBe(202);
+    const cancel = await measure(() => post("/cancel", { orderId }));
+    expect(cancel.value.status).toBe(200);
+    for (const [name, cost] of Object.entries({ "order, no gift": plain, "order with a gift": sent, "Confirm, no gift": plainConfirm, "Confirm that uses a gift": used, "gift given at the counter": given, "guest cancel, gift goes back": cancel })) line(name, cost);
+    if (process.env.COST_REPORT) await writeFile(process.env.COST_REPORT, report.join("\n") + "\n");
+    expect([plain.written, plainConfirm.written]).toEqual([0, 0]);
+    expect([sent.written, sent.book, cancel.written]).toEqual([1, 1, 1]);
+    expect(used.written).toBeLessThanOrEqual(given.written + 1);
+    expect(used.book).toBeLessThanOrEqual(2);
+  });
 });

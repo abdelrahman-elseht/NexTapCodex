@@ -67,6 +67,9 @@
   const total = c => c.rewardsReady * c.stampsNeeded + c.stamps;   // as stamps.js counts
   const post = (path, body) => fetch(`/api/pager/${encodeURIComponent(slug)}${path}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body), keepalive: true });
 
+  // the count and code after a gift came back: kept as they are, with no film for a gift won before
+  const returned = ({ card, code }) => { if (card) { write(STAMPS, { ...read(STAMPS), card, code, news: undefined }); window.SiteStamps?.(); } };
+
   // --- the live connections, one per order waiting for something; hear(reply) gets each status, hear(null) when there is none ---
   const lines = new Map();
   const stop = line => { clearInterval(line.ping); clearTimeout(line.later); line.later = 0; const { ws } = line; line.ws = null; try { ws?.close(); } catch { /* closed */ } };
@@ -343,7 +346,9 @@
       }
       if (reply.state === 'cancelled') {
         // its stamp goes back a moment later (held until then)
-        if (!reply.held) { unstamp(); unwatch(id); }
+        // a gift it used comes back a moment later still, with the count and a new code (until then the order says "used")
+        if (reply.card) returned(reply);
+        if (!reply.held && (reply.card || !o.body.gift || reply.gift === 'lost')) { if (!reply.card) unstamp(); unwatch(id); }
         if (o.off) return;
         // a receipt still open (the order code window was over it at the confirm) goes now, so it never says "Confirmed"
         document.getElementById(id)?.querySelector('button.cf-done')?.click();
@@ -358,6 +363,8 @@
       if (reply.card) { if (!o.stamp) { set({ stamp: total(reply.card) }); window.SiteStamps?.(reply, o.at); } }
       else if (reply.soon) { if (!live(id)) setTimeout(check, 4e3); }   // the stamp is being written
       else if (!reply.held) unstamp();
+      // its gift was given elsewhere first: the bill is what staff charge
+      if (reply.total && !o.lost) set({ lost: 1, bill: { ...o.bill, total: (o.bill?.total || '').replace(/[\d.,]*\d/, (reply.total / 100).toFixed(2)) } });
       if (first) { set({ ready: now - reply.ready }); if (!fresh(o)) return end(); setTimeout(spare, RING_FOR, id); paintTip(); document.title = `● ${window.SiteOrderCard?.say(get()) || W.ready}`; ring(o.body.mode === 'delivery' ? 1 : RING_FOR); }   // on its way: heard once
       awake();
       paint();
@@ -415,7 +422,7 @@
   addEventListener('online', () => { for (const line of [...lines.values()]) if (visible()) { stop(line); line.opens = 0; connect(line); } setTimeout(flush, 3e3); });
   const list = document.getElementById('cart-orders');
   if (list) new MutationObserver(tidy).observe(list, { childList: true });
-  globalThis.SiteOrderReady = { take, watch, paint: () => cards.forEach(c => c.paint()), end: id => cards.get(id)?.end(), ask: id => cards.get(id)?.check() };
+  globalThis.SiteOrderReady = { take, watch, paint: () => cards.forEach(c => c.paint()), end: id => cards.get(id)?.end(), ask: id => cards.get(id)?.check(), returned };
   save();
   for (const o of [...orders]) card(o.id);
   awake();

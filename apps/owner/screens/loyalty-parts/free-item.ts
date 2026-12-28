@@ -28,7 +28,8 @@ export function categoryWords(title: Partial<Localized>): FreeWords {
   return { rewardEn: fit(`A free item from ${name.en}`, name.en), rewardAr: fit(`صنف من ${name.ar} هدية`, name.ar) };
 }
 
-export type Menu = { categories: CatalogCategory[]; products: CatalogProduct[]; currency: string };
+export type Menu = { categories: CatalogCategory[]; products: CatalogProduct[]; currency: string;
+  /** The currency as each language writes it, for a gift's name. */ units?: { en: string; ar: string } };
 export type Picked = { product: CatalogProduct } | { category: CatalogCategory } | null;
 
 /** What the program's words name on the menu today; null for words written only for stamps. */
@@ -60,7 +61,8 @@ export function useMenu(businessId: string, pageId: string, locale: "en" | "ar",
     ]).then(([catalog, page]) => {
       if (!live) return;
       const content = page?.sections?.find((section) => section.kind === "profile-view")?.content;
-      setMenu({ categories: catalog.categories, products: seen(catalog.products, catalog.categories), currency: currencyLabel(pageCurrency(content), locale) });
+      setMenu({ categories: catalog.categories, products: seen(catalog.products, catalog.categories), currency: currencyLabel(pageCurrency(content), locale),
+        units: { en: currencyLabel(pageCurrency(content), "en"), ar: currencyLabel(pageCurrency(content), "ar") } });
     }, () => { if (live) setMenu(null); });
     return () => { live = false; };
   }, [businessId, pageId, locale, wanted, tries]);

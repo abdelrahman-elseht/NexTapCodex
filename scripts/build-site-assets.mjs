@@ -20,13 +20,15 @@ const vendorPrefix = "site/assets/vendor/";
 // The static export (export-local-publication.mjs) and the demo's first-view file (build-demo-public.mjs) use it too.
 export const siteScriptTarget = "es2020";
 
+// Arabic words stay as letters (charset utf8), not \uXXXX escapes: about 1.2 kB less Brotli across the site scripts (Dec 28). Every copy is
+// served as text/javascript with charset=utf-8 (publication-site-assets.ts, public-static-host.ts), on pages that are UTF-8 themselves.
 // Synchronous so the budget check can measure minified bytes in memory.
 // CSS goes through esbuild too, not lightningcss: lightningcss rewrote translate3d(-50%, 0, 0) to translate(-50%) and
 // dropped -webkit-backdrop-filter, and those are iOS Safari fixes (the offer text vanished during a swipe, Dec 11).
 // check-customer-view.mjs (minify-keeps-ios-fixes) fails if the minified CSS loses either again.
 export function minifySiteFile(source, bytes) {
   const loader = source.endsWith(".js") ? "js" : "css";
-  return Buffer.from(transformSync(bytes.toString("utf8"), { loader, minify: true, ...(loader === "js" ? { target: siteScriptTarget } : {}) }).code, "utf8");
+  return Buffer.from(transformSync(bytes.toString("utf8"), { loader, minify: true, charset: "utf8", ...(loader === "js" ? { target: siteScriptTarget } : {}) }).code, "utf8");
 }
 
 async function siteCodeSources(sourceRoot, directory = "site") {

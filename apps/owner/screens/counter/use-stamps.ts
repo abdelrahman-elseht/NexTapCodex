@@ -13,12 +13,13 @@ export type Found = { phone: string; last3: string; card: CardView | null; token
 export function useStamps({ ar, base, state, order, onSignedOut }: { ar: boolean; base: string; state: CounterState | null;
   /** The order open on the Orders page: its number and name fill the form. */ order: PagerOrder | null | undefined; onSignedOut: () => void }) {
   const tr = (en: string, arabic: string) => (ar ? arabic : en);
-  const reward = (ar ? state?.program.rewardAr : state?.program.rewardEn) ?? "";
   const orderName = order?.name ?? "";
   // Same rule as the order claim (routes/pager.ts): the first word, at most 40 characters, no control characters.
   const orderFirstName = orderName.replace(/\p{Cc}/gu, " ").trim().split(/\s+/)[0]?.slice(0, 40) ?? "";
   const [phone, setPhone] = useState("");
   const [found, setFound] = useState<Found | null>(null);
+  // a card with a gift ready names the one it earned; the owner may have changed it since
+  const reward = found?.card?.gift?.[ar ? "ar" : "en"] ?? (ar ? state?.program.rewardAr : state?.program.rewardEn) ?? "";
   const [firstName, setFirstName] = useState("");
   const [editingName, setEditingName] = useState(false);
   const [confirming, setConfirming] = useState(false);

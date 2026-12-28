@@ -64,10 +64,10 @@ export function undoInDaily(db: D1Database, eventId: string, undoneAt: string): 
     (SELECT ${DAILY_COLUMNS} FROM loyalty_events WHERE id=? AND undone_at=?) AND stamps>0`).bind(eventId, undoneAt);
 }
 
-/** The free item's claim, kept 90 days, written only when the batch wrote its event. */
-export function claimFromEvent(db: D1Database, eventId: string): D1PreparedStatement {
-  return db.prepare(`INSERT INTO loyalty_reward_claims (business_id,page_id,card_id,cashier_name,local_day,created_at)
-    SELECT business_id,page_id,card_id,cashier_name,local_day,created_at FROM loyalty_events WHERE id=? AND kind='redeem'`).bind(eventId);
+/** The free item's claim, kept 90 days, written only when the batch wrote its event; `how`: the order that used it (none: the counter) and which gift it was. */
+export function claimFromEvent(db: D1Database, eventId: string, how: { orderId?: string; giftId?: string | null } = {}): D1PreparedStatement {
+  return db.prepare(`INSERT INTO loyalty_reward_claims (business_id,page_id,card_id,cashier_name,local_day,created_at,order_id,gift_id)
+    SELECT business_id,page_id,card_id,cashier_name,local_day,created_at,?2,?3 FROM loyalty_events WHERE id=?1 AND kind='redeem'`).bind(eventId, how.orderId ?? null, how.giftId ?? null);
 }
 
 /** A flag when this stamp makes more than FLAG_STAMPS by one cashier on one card within FLAG_WINDOW_DAYS. Writes nothing

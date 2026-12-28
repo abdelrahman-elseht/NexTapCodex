@@ -2,7 +2,7 @@
 /* The waiter scan page (/b/<slug>/waiter, tier 2 and up; rendered by src/profile-ui/site/waiter-page.ts). Loads only there,
    never on a guest page. A waiter scans the order code a guest's cart shows for a table order (group-cart.js waiterCode:
    "NXO2:" + base45 of deflate-raw JSON, or "NXO1:" + base64url, 'z' deflated or 'j' plain; the JSON is
-   { i: order id, t: table, n: name, p: number, o: note, l: [[item name, quantity, ["Group: Choice", ...]], ...],
+   { i: order id, t: table, n: name, p: number, o: note, g: the code of a loyalty gift the guest uses (the cashier's scan takes it off; this page only says so), l: [[item name, quantity, ["Group: Choice", ...]], ...],
    a: the order's minute, ms / 60000; a code with none, older than 3 hours or from the future is refused,
    r: 1 when the order had already arrived: the open order says so, and says it is not known without it }).
    Time-based offers are priced at that minute, as the guest's cart did, not at the scan (Dec 15).
@@ -38,7 +38,7 @@
     soldOut: 'نفد', soldNote: 'بعض الأصناف نفدت الآن، وهي خارج الإجمالي. راجع العميل.', check: 'راجع هذا الطلب',
     items: 'الأصناف', service: 'الخدمة', tax: 'الضريبة', total: 'الإجمالي', empty: 'لا توجد طلبات مفتوحة. اطلب من العميل كود الطلب.',
     cashier: 'رقم واتساب الكاشير', save: 'حفظ', change: 'تغيير رقم الكاشير', badNumber: 'اكتب رقمًا صحيحًا.',
-    note: 'ملاحظة', order: 'طلب طاولة {t}', name: 'الاسم', phone: 'الرقم', offer: 'عرض',
+    gift: 'العميل يستخدم هدية. الكاشير يرى السعر بعد الهدية.', note: 'ملاحظة', order: 'طلب طاولة {t}', name: 'الاسم', phone: 'الرقم', offer: 'عرض',
     paste: 'أو الصق نص الكود (من تطبيق الكاميرا مثلًا)', add: 'إضافة الطلب', photo: 'التقط صورة للكود',
     help: 'مساعدة', noHelp: 'تعذر فتح المساعدة. تحقق من الإنترنت وحاول مرة أخرى.',
   } : {
@@ -57,7 +57,7 @@
     soldOut: 'Sold out', soldNote: 'Some items are sold out now, so they are left out of the total. Check with the guest.', check: 'Check this order',
     items: 'Items', service: 'Service', tax: 'Tax', total: 'Total', empty: 'No open orders. Ask the guest for their order code.',
     cashier: "Cashier's WhatsApp number", save: 'Save', change: 'Change cashier number', badNumber: 'Type a valid number.',
-    note: 'Note', order: 'Table {t} order', name: 'Name', phone: 'Number', offer: 'Offer',
+    gift: 'The guest uses a loyalty gift. The cashier sees the price with it.', note: 'Note', order: 'Table {t} order', name: 'Name', phone: 'Number', offer: 'Offer',
     paste: "Or paste the code's text (from the phone's camera app, for example)", add: 'Add order', photo: 'Take a photo of the code',
     help: 'Help', noHelp: 'Help did not open. Check the connection and try again.',
   };
@@ -117,7 +117,7 @@
       const ot = Number(value.a) * 6e4, age = Date.now() - ot;
       if (!(age <= 108e5 && age >= -9e5)) return { refused: age < -9e5 ? W.ahead : age > 108e5 ? W.old : W.noTime };
       // r: the guest's phone had the café's answer and a staff phone rang (site/group-cart.js). No r means not known, never not sent
-      return { i, t, n: str(value.n, 40), p: str(value.p, 40), o: str(value.o, 100), l, code, ot, got: value.r === 1 };
+      return { i, t, n: str(value.n, 40), p: str(value.p, 40), o: str(value.o, 100), l, code, ot, got: value.r === 1, ...(value.g ? { g: 1 } : {}) };
     } catch { return null; }
   };
 
@@ -202,7 +202,7 @@
   const times = (qty) => `<bdi dir="ltr">${qty}×</bdi>`;
   const flag = (line) => (line.missing ? W.notOnMenu : line.soldOut ? W.soldOut : '');
   const warnings = ({ missing, soldOut }) => `${missing ? `<p class="wp-miss">${esc(W.missing)}</p>` : ''}${soldOut ? `<p class="wp-miss">${esc(W.soldNote)}</p>` : ''}`;
-  const note = (entry) => (entry.o ? `<p class="wp-note"><span class="wp-sr">${esc(W.note)}: </span>${esc(entry.o)}</p>` : '');
+  const note = (entry) => (entry.o ? `<p class="wp-note"><span class="wp-sr">${esc(W.note)}: </span>${esc(entry.o)}</p>` : '') + (entry.g ? `<p class="wp-note">${esc(W.gift)}</p>` : '');
 
   // one order open in full, with its one button; its bill, the cashier's code and the rest are behind that button
   const openCard = (entry) => {

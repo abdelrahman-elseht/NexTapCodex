@@ -11,7 +11,7 @@ import { operatingPageCondition } from "../domain/operating-pages";
 import { orderBook } from "../domain/order-book";
 import { requireFeature, tierHasFeature, type PlanFeature } from "../domain/entitlements";
 import { confirmAnswer, confirmStampInput } from "./owner-loyalty";
-import { cancelAnswer, checkAnswer, laterAnswer, readyAnswer, startAnswer } from "./order-made";
+import { cancelAnswer, checkAnswer, laterAnswer, markAnswer, readyAnswer, startAnswer } from "./order-made";
 
 type App = { Bindings: Env; Variables: AppVariables };
 const owner = "/owner/businesses/:businessId/pages/:pageId";
@@ -150,10 +150,10 @@ router.post(owner + "/pager/orders/:orderId", async (context) => {
     return confirmAnswer(context, orderId, label?.label ?? "", { businessId: context.req.param("businessId") ?? "", pageId, cashierId: null, cashierName: "Owner app" }, body.stamp,
       tierHasFeature(access.planTier, "loyalty") ? null : "feature_not_entitled");
   }
-  if (body.action === "start") return startAnswer(context, pageId, orderId, label?.label ?? "Owner app");
+  const actor = { businessId: context.req.param("businessId") ?? "", pageId, cashierId: null, cashierName: "Owner app" };
+  if (body.action === "start") return startAnswer(context, actor, orderId, label?.label ?? "Owner app");
   const result = await orderBook(context.env, pageId).mark(orderId, body.action, label?.label ?? "");
-  if (!result.ok) return context.notFound();
-  return "already" in result ? context.json({ already: result.already }) : context.body(null, 204);
+  return markAnswer(context, actor, orderId, body.action, result);
 });
 
 // The booked orders (order-made.ts laterAnswer), for the owner app's own alerts.

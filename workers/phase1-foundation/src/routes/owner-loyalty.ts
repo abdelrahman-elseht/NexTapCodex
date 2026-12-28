@@ -7,10 +7,13 @@ import { z } from "zod";
 import type { AppVariables, Env } from "../env";
 import { createCashier, createLock, listCashiers, listLocks, revokeLock, updateCashier } from "../domain/counter";
 import { keepWithinPlan, staffOverPlan } from "../domain/staff-plan-keep";
-import { getProgram, loyaltySummary, pageTimezone, removeCard, saveProgram, setStampCount, type StampActor } from "../domain/loyalty";
+import { getProgram, loyaltySummary, pageTimezone, removeCard, setStampCount, type StampActor } from "../domain/loyalty";
 import { guestCardRequest, moveCardRequest } from "./owner-loyalty-move";
 import { claimOrderByPhone, createCardLink, MAX_GROUP_MEMBERS, stampGroupLater, stampOrder } from "../domain/loyalty-guest";
 import { confirmWithStamp, orderStampKey, undoOrderStamp } from "../domain/loyalty-confirm";
+import { giftForSaving, readGift, validateGift } from "../domain/loyalty-gift";
+import { settleBeforeStamp, settleConfirmed } from "../domain/loyalty-gift-settle";
+import { saveProgram } from "../domain/loyalty-program-save";
 import { orderBook } from "../domain/order-book";
 import { publicPageUrl } from "../domain/public-page-url";
 import { cardPhone, loyaltyCardSecret, loyaltyPhoneSecret, normalizePhone, normalizePin, phoneKey } from "../domain/loyalty-keys";
@@ -67,10 +70,12 @@ router.get(owner + "/settings", async (context) => {
   const denied = await authorizeBranch(context);
   if (denied) return denied;
   const businessId = businessOf(context);
-  const [program, cashiers, phones] = await Promise.all([getProgram(context.env.DB, businessId), listCashiers(context.env.DB, businessId), listLocks(context.env.DB, businessId)]);
+  const [{ giftId, ...program }, cashiers, phones] = await Promise.all([getProgram(context.env.DB, businessId), listCashiers(context.env.DB, businessId), listLocks(context.env.DB, businessId)]);
   // The café's time zone only while someone is locked by wrong PINs, to say until when: one more read, then only.
   const locked = cashiers.some((cashier) => cashier.lockedUntil && Date.parse(cashier.lockedUntil) > Date.now());
-  return context.json({ program, cashiers, phones, ...(locked ? { timezone: await pageTimezone(context.env.DB, context.req.param("pageId") ?? "") } : {}) });
+  // beside the program, not in it: an older owner app sends the whole program back, and nothing it does not know is accepted
+  const gift = await readGift(context.env.DB, businessId, giftId);
+  return context.json({ program, gift: gift?.gift ?? null, cashiers, phones, ...(locked ? { timezone: await pageTimezone(context.env.DB, context.req.param("pageId") ?? "") } : {}) });
 });
 
 router.put(owner + "/settings", async (context) => {
@@ -85,20 +90,23 @@ router.put(owner + "/settings", async (context) => {
     lineMode: z.enum(["default", "custom", "off"]).default("default"), lineEn: lineText.default(""), lineAr: lineText.default(""),
     // a group order (guests' items sent by QR to one phone): stamp only the guest who placed it, or each guest who added a number too
     groupStamps: z.enum(["owner", "members"]).default("owner"),
+    // what the gift does on an order (domain/loyalty-gift.ts); an older owner app sends none
+    gift: z.unknown().optional(),
     // older owner apps send how lowering treats cards; ignored since Dec 15 (see below)
     existingCards: z.enum(["reward", "cap"]).default("reward") }).strict()
     .refine((program) => program.lineMode !== "custom" || (program.lineEn !== "" && program.lineAr !== ""), { path: ["lineEn"], message: "required" }));
   // eslint-disable-next-line @typescript-eslint/no-unused-vars -- sent by older owner apps, ignored (see below)
-  const { existingCards, undoMinutes, minOrderMinor, ...rest } = body;
+  const { existingCards, undoMinutes, minOrderMinor, gift: asked, ...rest } = body;
   const before = await getProgram(context.env.DB, businessOf(context));
   // an older owner app sends no undoMinutes: the saved value stays
   const program = { ...rest, undoMinutes: undoMinutes ?? before.undoMinutes, minOrderMinor: minOrderMinor ?? before.minOrderMinor };
-  await saveProgram(context.env.DB, businessOf(context), program, new Date().toISOString(),
-    { actor: { identityId: context.get("ownerActor")!.identityId, role: access.role }, before });
+  const gift = asked === undefined ? undefined : await giftForSaving(context.env.DB, context.req.param("pageId") ?? "", validateGift(asked));
+  const { giftId, ...saved } = await saveProgram(context.env.DB, businessOf(context), program, new Date().toISOString(),
+    { actor: { identityId: context.get("ownerActor")!.identityId, role: access.role }, before }, gift);
   // A change of the stamps needed rewrites no card: each card moves to the new number at its next real stamp, keeping its
   // free items and carrying its progress, so a guest past a lowered number gets the free item with that stamp (owner,
   // Dec 15, job 7 item 12; domain/loyalty-target.ts). existingCards is still accepted from older owner apps and ignored.
-  return context.json({ program });
+  return context.json({ program: saved, gift: (await readGift(context.env.DB, businessOf(context), giftId))?.gift ?? null });
 });
 
 router.post(owner + "/cashiers", async (context) => {
@@ -212,9 +220,7 @@ router.post(owner + "/orders/:orderId/stamp", async (context) => {
   const orderId = context.req.param("orderId") ?? "";
   if (!/^[0-9a-f-]{36}$/.test(orderId)) return context.notFound();
   if (body.phone) await claimTypedNumber(context, ownerApp(context), orderId, body.phone, body.firstName);
-  const result = await stampOrder(context.env.DB, orderBook(context.env, context.req.param("pageId") ?? ""), loyaltyCardSecret(context.env), ownerApp(context),
-    orderId, body.idempotencyKey, new Date(), body.group ?? 0, body.meetsMinimum === true);
-  return context.json(await orderStampAnswer(context, result), 201);
+  return context.json(await stampRequest(context, ownerApp(context), orderId, body), 201);
 });
 
 // Undo of an order's stamp, and the group guests a Confirm left out (domain/loyalty-confirm.ts, loyalty-guest.ts).
@@ -268,13 +274,22 @@ export async function claimTypedNumber(context: OwnerContext, at: { businessId: 
     last3: phone.slice(-3), firstName: firstName?.split(/\s+/)[0]?.slice(0, 40) ?? null }, new Date());
 }
 
-/** Confirm with a stamp, as both staff routes answer it: 200 { already?, stamp }, 404 for an unknown order. `refused`: why this
+/** The one-tap stamp of both staff routes: the gift the order uses first, then its stamp. */
+export async function stampRequest(context: OwnerContext, actor: StampActor, orderId: string, asked: { idempotencyKey: string; group?: number | undefined; meetsMinimum?: boolean | undefined }) {
+  const orders = orderBook(context.env, actor.pageId), secret = loyaltyCardSecret(context.env);
+  const gift = await settleBeforeStamp(context.env.DB, orders, () => secret, actor, orderId, new Date());
+  const result = await stampOrder(context.env.DB, orders, secret, actor, orderId, asked.idempotencyKey, new Date(), asked.group ?? 0, asked.meetsMinimum === true);
+  return { ...await orderStampAnswer(context, result), ...(gift ? { gift } : {}) };
+}
+
+/** Confirm with a stamp, as both staff routes answer it: 200 { already?, gift?, stamp }, 404 for an unknown order. `refused`: why this
  * phone may not stamp (its plan, or no cashier signed in); the order still confirms. */
 export async function confirmAnswer(context: OwnerContext, orderId: string, by: string, actor: StampActor, stamp: z.infer<typeof confirmStampInput>, refused: string | null = null): Promise<Response> {
   const orders = orderBook(context.env, actor.pageId);
   if (refused) {
     const mark = await orders.mark(orderId, "done", by);
-    return mark.ok ? context.json({ ...("already" in mark ? { already: mark.already } : {}), stamp: { ok: false, error: refused } }) : context.notFound();
+    const gift = await settleConfirmed(context.env.DB, orders, () => loyaltyCardSecret(context.env), { ...actor, cashierName: actor.cashierName || by }, orderId, mark, new Date());
+    return mark.ok ? context.json({ ...("already" in mark ? { already: mark.already } : {}), ...(gift ? { gift } : {}), stamp: { ok: false, error: refused } }) : context.notFound();
   }
   // the card link's address is read while the stamp is written, so the answer waits for one of them only
   const pageUrl = publicPageUrl(context.env, businessOf(context), context.req.param("pageId") ?? "");
@@ -282,7 +297,7 @@ export async function confirmAnswer(context: OwnerContext, orderId: string, by: 
   const answer = await confirmWithStamp(context.env.DB, orders, orderId, by, { actor, secret: () => loyaltyCardSecret(context.env), group: stamp.group ?? 0, meetsMinimum: stamp.meetsMinimum === true,
     claim: stamp.phone ? () => claimTypedNumber(context, actor, orderId, stamp.phone!, stamp.firstName) : undefined }, new Date());
   if (!answer.mark.ok) return context.notFound();
-  return context.json({ ...("already" in answer.mark ? { already: answer.mark.already } : {}),
+  return context.json({ ...("already" in answer.mark ? { already: answer.mark.already } : {}), ...(answer.gift ? { gift: answer.gift } : {}),
     ...(answer.stamp ? { stamp: answer.stamp.ok ? { ok: true, ...await orderStampAnswer(context, answer.stamp.result, pageUrl) } : answer.stamp } : {}) });
 }
 

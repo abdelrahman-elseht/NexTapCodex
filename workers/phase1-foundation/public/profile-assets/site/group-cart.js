@@ -401,7 +401,7 @@
     // r: the café got this order and a staff phone rang, so the waiter page can say the cashier has it. Only a send's own
     // 202 answer keeps `unrung: false` with the order (cart.js): no answer, and `unrung: true`, leave no mark
     const id = body.idempotencyKey, r = [].concat(read(`nextap:sent:${slug}`)).some(o => o?.id === id && o.unrung === false) ? 1 : undefined;
-    const plain = { i: id, t: body.tableNumber, n: body.customerName || '', p: body.phone || '', o: body.note || '',
+    const plain = { i: id, t: body.tableNumber, n: body.customerName || '', p: body.phone || '', o: body.note || '', g: body.gift,
       l: body.items.map(i => [i.name, i.quantity, i.options || []]), r }, key = JSON.stringify(plain);
     let code = codes.get(key);
     if (!code) {

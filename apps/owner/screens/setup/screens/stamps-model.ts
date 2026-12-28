@@ -3,12 +3,14 @@
 // (PUT /loyalty/settings); its bounds, words and pages are loyalty-parts'. Excludes drawing (stamps.tsx).
 import type { CatalogDraft, CatalogProduct } from "@/apps/owner/screens/catalog/catalog-model";
 import type { Program } from "../../counter/counter-api";
+import { categoryGift, itemGift } from "../../loyalty-parts/gift-model";
+import type { GiftInput } from "@/workers/phase1-foundation/src/domain/loyalty-gift";
 import { itemWords, picked, seen, UNPICKED, type FreeWords, type Menu } from "../../loyalty-parts/free-item";
 import { programLine } from "../../loyalty-parts/rules";
 import { sectionOf, type Lang } from "./menu-model";
 import { sectionsOf } from "./offers-model";
 
-export type FreeChoice = { id: "drink" | "bakery"; label: { en: string; ar: string }; words: FreeWords };
+export type FreeChoice = { id: "drink" | "bakery"; label: { en: string; ar: string }; words: FreeWords & { gift?: GiftInput } };
 
 /** "A coffee" and "A croissant" from the menu's own sections; nothing for a kind the menu does not have. */
 export function freeChoices(catalog: CatalogDraft): FreeChoice[] {
@@ -17,16 +19,17 @@ export function freeChoices(catalog: CatalogDraft): FreeChoice[] {
   const choices: FreeChoice[] = [];
   if (sections.drink) {
     choices.push(sections.kinds[sections.drink] === "coffee"
-      ? { id: "drink", label: { en: "A coffee", ar: "قهوة" }, words: { rewardEn: "A free coffee", rewardAr: "قهوة مجانية" } }
-      : { id: "drink", label: { en: "A drink", ar: "مشروب" }, words: { rewardEn: "A free drink", rewardAr: "مشروب مجاني" } });
+      ? { id: "drink", label: { en: "A coffee", ar: "قهوة" }, words: { rewardEn: "A free coffee", rewardAr: "قهوة مجانية", gift: categoryGift(sections.drink) } }
+      : { id: "drink", label: { en: "A drink", ar: "مشروب" }, words: { rewardEn: "A free drink", rewardAr: "مشروب مجاني", gift: categoryGift(sections.drink) } });
   }
   const baked = shown.filter((product) => sectionOf(product) === sections.bakery);
   const named = (product: CatalogProduct) => `${product.title.en ?? ""} ${product.title.ar ?? ""}`;
-  if (baked.some((product) => /croissant|كرواسون/i.test(named(product)))) {
-    choices.push({ id: "bakery", label: { en: "A croissant", ar: "كرواسون" }, words: { rewardEn: "A free croissant", rewardAr: "كرواسون مجاني" } });
+  const croissants = baked.filter((product) => /croissant|كرواسون/i.test(named(product)));
+  if (croissants.length) {
+    choices.push({ id: "bakery", label: { en: "A croissant", ar: "كرواسون" }, words: { rewardEn: "A free croissant", rewardAr: "كرواسون مجاني", gift: { kind: "deal", deal: { kind: "buy_get", productIds: croissants.slice(0, 50).map((product) => product.id), buy: 0, get: 1 } } } });
   } else if (baked[0]) {
     const title = baked[0].title;
-    choices.push({ id: "bakery", label: { en: title.en || title.ar || "", ar: title.ar || title.en || "" }, words: itemWords(title) });
+    choices.push({ id: "bakery", label: { en: title.en || title.ar || "", ar: title.ar || title.en || "" }, words: { ...itemWords(title), gift: itemGift(baked[0].id) } });
   }
   return choices;
 }

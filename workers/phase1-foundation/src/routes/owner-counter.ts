@@ -11,7 +11,7 @@ import { basicStaffIds, checkPin, findLock, linkStaffPhonePush, listCashiers, re
 import { upsertPagerSubscription } from "../domain/pager-subscriptions";
 import { subscriptionInput } from "./owner-pager";
 import { cardPhone, cardTokenKey, cardTokenValid, counterTokenHash, loyaltyCardSecret, loyaltyPhoneSecret, normalizePhone, phoneKey } from "../domain/loyalty-keys";
-import { getProgram, lookupCard, redeemReward, renameCard, stampCard, undoStamp } from "../domain/loyalty";
+import { getProgram, lookupCard, renameCard, stampCard, undoStamp } from "../domain/loyalty";
 import { featureMinimumTier, tierHasFeature } from "../domain/entitlements";
 import { DomainError } from "../domain/errors";
 import { authenticateOwner, resolveOwnerClaims } from "../security/identity";
@@ -21,15 +21,18 @@ import { orderBook } from "../domain/order-book";
 import { pagerBackground, pagerPublicKeyCacheBust, sendPager } from "../domain/pager-push";
 import { tableNumberWithin } from "../domain/pager-tables";
 import { orderClaim } from "./pager";
-import { askedMarks, cancelAnswer, checkAnswer, laterAnswer, readyAnswer, startAnswer } from "./order-made";
-import { claimOrderByPhone, MAX_GROUP_MEMBERS, stampGroupLater, stampOrder } from "../domain/loyalty-guest";
-import { cardLink, confirmAnswer, confirmStampInput, orderStampAnswer, stampGroupInput, undoStampInput } from "./owner-loyalty";
+import { askedMarks, cancelAnswer, checkAnswer, laterAnswer, markAnswer, readyAnswer, startAnswer } from "./order-made";
+import { claimOrderByPhone, MAX_GROUP_MEMBERS, stampGroupLater } from "../domain/loyalty-guest";
+import { cardLink, confirmAnswer, confirmStampInput, stampGroupInput, stampRequest, undoStampInput } from "./owner-loyalty";
 import { orderStampKey, undoOrderStamp } from "../domain/loyalty-confirm";
-import { usedMark, winCodeCard } from "../domain/loyalty-win";
+import { holdForOrder, priceWithGift, type GiftedOrder } from "../domain/loyalty-gift-order";
+import { settleRefused } from "../domain/loyalty-gift-settle";
+import { redeemReward } from "../domain/loyalty-redeem";
+import { usedMark, WIN_CODE, winCodeCard } from "../domain/loyalty-win";
 import { getLateMinutes } from "../domain/late-order-settings";
 import { orderCodeProblem } from "../domain/order-code-age";
 import { orderPrepMinutes, pricingSource, PRICING_PATHS, stampTotalMinor } from "../domain/order-pricing";
-import { codeItemIds, priceOrderCode } from "../domain/order-code-pricing";
+import { codeItemIds, priceOrderCode, type ScannedPricedOrder } from "../domain/order-code-pricing";
 import { orderRecord } from "../domain/order-records";
 import { readyInMinutes } from "../domain/late-order";
 
@@ -136,7 +139,9 @@ router.post(counter + "/orders/:orderId{[0-9a-f-]{36}}", async (context) => {
   if (!/^[0-9a-f-]{36}$/.test(orderId)) return context.notFound();
   const lock = context.get("counterLock")!;
   if (body.action === "ready") return readyAnswer(context, lock.pageId, orderId);
-  if (body.action === "start") return startAnswer(context, lock.pageId, orderId, lock.cashierName ?? lock.label ?? "");
+  // a phone where nobody signed in still confirms and starts: a gift is then given in the phone's name
+  const phoneActor = { ...actorOf(context), cashierName: lock.cashierName ?? lock.label ?? "Counter" };
+  if (body.action === "start") return startAnswer(context, phoneActor, orderId, lock.cashierName ?? lock.label ?? "");
   if (body.action === "check") return checkAnswer(context, lock.pageId, orderId);
   // Confirm with the guest's stamp (routes/owner-loyalty.ts confirmAnswer): the stamp needs a signed-in cashier and tier 4
   if (body.action === "done" && body.stamp) {
@@ -144,8 +149,7 @@ router.post(counter + "/orders/:orderId{[0-9a-f-]{36}}", async (context) => {
       !lock.cashierId ? "cashier_sign_in_required" : tierHasFeature(context.get("counterPlanTier"), "loyalty") ? null : "feature_not_entitled");
   }
   const result = await orderBook(context.env, lock.pageId).mark(orderId, body.action, lock.cashierName ?? lock.label ?? "");
-  if (!result.ok) return context.notFound();
-  return "already" in result ? context.json({ already: result.already }) : context.body(null, 204);
+  return markAnswer(context, phoneActor, orderId, body.action, result);
 });
 
 // An order too big for one notification arrives with its last lines cut (domain/pager-push.ts). A signed-in cashier reads the
@@ -201,6 +205,8 @@ const scannedOrder = z.object({
   preview: z.literal(true).optional(),
   confirmFlagged: z.literal(true).optional(),
   expectTotalMinor: z.number().int().min(0).max(1e9).optional(),
+  // the loyalty gift the guest uses, as in routes/pager.ts: the one-time code of their own phone, in the order code
+  gift: z.string().regex(WIN_CODE).optional(),
 }).strict();
 router.post(counter + "/orders/scan", async (context) => {
   const denied = await requireCounter(context, "phone");
@@ -228,38 +234,47 @@ router.post(counter + "/orders/scan", async (context) => {
   // priced now, on the café's clock: what the staff charge is today's menu, sold-out items included
   const source = pricingSource(page.pricing);
   const when = { mode: "dine_in" as const, now: new Date(), timeZone: page.timezone ?? "Africa/Cairo", language: page.language === "ar" ? "ar" as const : "en" as const };
-  const priced = source ? priceOrderCode(source, order.items, when) : null;
+  const orderId = order.orderId.toLowerCase(), orders = orderBook(env, lock.pageId);
+  const place = { db: env.DB, books: (pageId: string) => orderBook(env, pageId), secret: () => loyaltyCardSecret(env), businessId: lock.businessId,
+    enabled: page.loyaltyOn === 1 && tierHasFeature(context.get("counterPlanTier"), "loyalty") };
+  const { priced, gift, missed }: GiftedOrder<ScannedPricedOrder | null> = source ? await priceWithGift(place, order.gift, orderId, source, when.language, (on) => priceOrderCode(source, order.items, { ...when, gift: on }), when.now)
+    : { priced: null, ...(order.gift ? { missed: "cart" } : {}) };
   const totals = priced ? { subtotalMinor: priced.subtotalMinor, serviceMinor: priced.serviceMinor, taxMinor: priced.taxMinor,
     deliveryFeeMinor: priced.deliveryFeeMinor, totalMinor: priced.totalMinor, currency: priced.currency } : null;
-  const view = priced && totals ? { lines: priced.lines, totals, offers: priced.offers.map(({ label, minor }) => ({ label, minor })) } : {};
+  const view = priced && totals ? { lines: priced.lines, totals, offers: priced.offers.map(({ label, minor }) => ({ label, minor })), ...(missed ? { giftMissed: missed } : {}) } : {};
   if (order.preview) return context.json(view);
   if (priced && priced.lines.some((line) => line.problem) && !order.confirmFlagged) return context.json({ error: "order_flagged", ...view }, 409);
   if (priced && order.expectTotalMinor !== undefined && priced.totalMinor !== order.expectTotalMinor) return context.json({ error: "prices_changed", ...view }, 409);
   if (!env.VAPID_PUBLIC_KEY || !env.VAPID_PRIVATE_KEY || !env.VAPID_SUBJECT) return context.json({ error: "staff_unavailable" }, 503);
   const phone = order.phone ? normalizePhone(order.phone) : null;
-  const orderId = order.orderId.toLowerCase();
   // With a number and loyalty on, the order's claim for the one-tap stamp goes on the order's own row.
-  const stamp = phone && page.loyaltyOn === 1 ? await orderClaim(env, { businessId: lock.businessId, phone, name: order.customerName ?? "" }) : null;
+  const earns = page.loyaltyOn === 1 && !(gift && stampTotalMinor(priced!) <= 0);
+  const stamp = phone && earns ? await orderClaim(env, { businessId: lock.businessId, phone, name: order.customerName ?? "" }) : null;
+  if (gift && !await holdForOrder(place, gift, { id: orderId, pageId: lock.pageId, where: order.tableNumber, name: order.customerName }, when.now.getTime())) {
+    // the code was read twice at once: the first copy has it (below); else someone else was first, and the card is read again
+    if (!await orders.state(orderId)) return context.json({ error: "prices_changed", ...view, giftMissed: "held" }, 409);
+  }
   // the guest's countdown after a confirm, as on an order the guest sent
   const readyIn = readyInMinutes(source ? orderPrepMinutes(source, codeItemIds(source, order.items, when)) : null, page.readyBuffer, page.defaultReady);
   // What the scanned order says, the same for the staff's push and for the record on its row (domain/order-records.ts).
   const content = { tableNumber: order.tableNumber,
     ...(order.customerName ? { customerName: order.customerName } : {}), ...(phone ? { phone } : {}), ...(order.note ? { note: order.note } : {}),
-    ...(stamp ? { stamp: true } : page.loyaltyOn === 1 ? { stampByPhone: true } : {}),
+    ...(stamp ? { stamp: true } : earns ? { stampByPhone: true } : {}), ...(gift || missed ? { gift: gift ? "used" as const : "missed" as const } : {}),
     // the same push as a priced guest order (routes/pager.ts): line prices or flags, the offers with amounts, the totals
     ...(priced && totals ? { ...(priced.offers.length ? { offers: priced.offers.map((offer) => offer.label), offerMinors: priced.offers.map((offer) => offer.minor) } : {}), prices: totals } : {}),
     items: priced ? priced.lines.map((line) => ({ name: line.name, quantity: line.quantity, ...(line.options ? { options: line.options } : {}),
       ...(line.lineMinor !== undefined ? { minor: line.lineMinor } : {}), ...(line.problem ? { problem: line.problem } : {}), ...(line.offer ? { offer: true } : {}) }))
       : order.items.map((i) => ({ name: i.name, quantity: i.quantity, ...(i.options ? { options: i.options } : {}) })) };
-  const orders = orderBook(env, lock.pageId);
   const taken = await orders.takeScanned({ readyInMinutes: readyIn, table: order.tableNumber, orderId, device: await deviceKey(lock.pageId, `staff:${lock.id}`, ""), claim: stamp, timeZone: page.timezone,
-    stampTotalMinor: priced ? stampTotalMinor(priced) : null, record: orderRecord({ ...content, readyInMinutes: readyIn }, priced?.detail) });
+    stampTotalMinor: priced ? stampTotalMinor(priced) : null, record: orderRecord({ ...content, readyInMinutes: readyIn }, priced?.detail), gift: gift ?? null });
   // A code the guest cancelled stops working: nothing is written or rung, and the waiter is told why.
+  if (taken === "cancelled") await settleRefused(env.DB, orderId, gift);
   if (taken !== "taken") return context.json(taken === "cancelled" ? { already: true, cancelled: true } : { already: true });
   const result = await sendPager(env.DB, lock.pageId, { businessId: lock.businessId, pageId: lock.pageId, orderId, ...(readyIn ? { readyInMinutes: readyIn } : {}), ...content },
     { publicKey: env.VAPID_PUBLIC_KEY, privateKey: env.VAPID_PRIVATE_KEY, subject: env.VAPID_SUBJECT }, fetch, table, pagerBackground(() => context.executionCtx));
   if (result.delivered) return context.json({ sent: true, ...view }, 201);
   await orders.release(orderId);
+  await settleRefused(env.DB, orderId, gift);
   return context.json({ error: "staff_unavailable" }, 503);
 });
 
@@ -281,9 +296,7 @@ router.post(counter + "/orders/:orderId/stamp", async (context) => {
     await claimOrderByPhone(context.env.DB, orderBook(context.env, lock.pageId), { orderId, businessId: lock.businessId, key: card.key, last3: card.last3,
       firstName: body.firstName?.split(/\s+/)[0]?.slice(0, 40) ?? null }, new Date());
   }
-  const actor = actorOf(context);
-  return context.json(await orderStampAnswer(context, await stampOrder(context.env.DB, orderBook(context.env, actor.pageId), loyaltyCardSecret(context.env), actor, orderId,
-    body.idempotencyKey, new Date(), body.group ?? 0, body.meetsMinimum === true)), 201);
+  return context.json(await stampRequest(context, actorOf(context), orderId, body), 201);
 });
 
 // Undo of an order's stamp, and the group guests a Confirm left out, by the signed-in cashier (as in owner-loyalty.ts).
@@ -415,7 +428,7 @@ router.post(counter + "/redeem", async (context) => {
   const body = await input(context, z.object({ phone, expectedRewardsRedeemed: z.number().int().min(0).max(1_000_000), idempotencyKey: key }).strict());
   const card = await cardKey(context, body.phone);
   return context.json({ card: await redeemReward(context.env.DB, actorOf(context), { key: card.key, expectedRewardsRedeemed: body.expectedRewardsRedeemed,
-    idempotencyKey: body.idempotencyKey }, new Date()) });
+    idempotencyKey: body.idempotencyKey }, new Date(), (pageId) => orderBook(context.env, pageId)) });
 });
 
 // The free-item code from the guest's page (profile-ui/site/free-item-page.ts), scanned by the cashier: the same answer
@@ -441,7 +454,7 @@ router.post(counter + "/redeem-token", async (context) => {
   const { key: cardKeyHex, used } = await tokenCard(context, body.token);
   if (used !== undefined && used !== usedMark(body.expectedRewardsRedeemed)) throw new DomainError("already_redeemed", 409);
   return context.json({ card: await redeemReward(context.env.DB, actorOf(context), { key: cardKeyHex, expectedRewardsRedeemed: body.expectedRewardsRedeemed,
-    idempotencyKey: body.idempotencyKey }, new Date()) });
+    idempotencyKey: body.idempotencyKey }, new Date(), (pageId) => orderBook(context.env, pageId)) });
 });
 
 // The guest asked to change (or drop, with null) the first name on their card.

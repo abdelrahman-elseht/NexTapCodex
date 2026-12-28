@@ -52,6 +52,16 @@ Pictures `free-item{,-more}-{en,ar}.png` (`draw-reward.mjs`), option 1.
 - Picking copies the item's name into the program's words; no database change.
 - Not built: "<item> is not on your menu now". The program keeps only words, so it cannot tell a removed item from words written only for stamps; it needs the picked item's id stored (a database change to ask the owner about).
 
+## The gift a customer can use in their order (owner's go-ahead 2026-12-28, trial branch)
+
+- "What is free?" reads "What is the gift?", and its picker "Pick the gift", with three tabs: **Free item** (the menu, as before), **A discount** and **Only for stamps**.
+- **A discount** is one of five: money off the order, free delivery, buy some get some free, percent off an item, items together at one price. The boxes are the checkout offers' own; days, hours and dates are left out, because a promised gift must not end. "The most it takes off" is optional. The name customers read is made from the choices in both languages.
+- A free item or a discount works in the customer's own order and at the counter. Words "Only for stamps" are given at the counter only.
+- A free item picked before this gets one line, "Let customers use it in their order": nothing changes for a business that does not press it.
+- "Works together with your offers" is on; off, the page's offers step aside for an order with the gift.
+- A change is for gifts earned from now on. A gift already earned stays what it was.
+- Staff: an order with a gift shows it first among its offers. When the gift was used elsewhere before Confirm they read what to charge. At the counter a gift that a waiting order holds has no Give button and says which order.
+
 ## The last 14 days (picked by the owner, 2026-12-25)
 
 The owner said the figures per staff member matter, must show without scrolling and must be tidier. Of two pictures (`last-14-days-staff-{en,ar}.png`) they picked **B, a switch**. Not chosen: A, the staff table with the days under it on one long page.

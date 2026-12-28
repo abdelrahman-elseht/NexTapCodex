@@ -184,7 +184,7 @@ export default function CashierRing({ locale }: { locale: "en" | "ar" }) {
         )}
         {news && <p key={news.n} className={`${bar} py-2`} role="alert" data-testid="ring-notice">{noticeText(news, ar)}</p>}
         <RingOrder key={open.tag} order={open} lines={whole} locale={locale} late={!cancelled && isLate(open, minutesOf(open.url))} warning={cancelled ? undefined : warningOf(open)}
-          before={lines && (lines.repeat || lines.flagged) ? <div data-ring-part className="grid gap-2 [&_p]:text-base [&_p]:font-semibold"><OrderWarnings order={lines} ar={ar} /></div> : undefined}>
+          before={lines && (lines.repeat || lines.flagged || lines.gift === "missed") ? <div data-ring-part className="grid gap-2 [&_p]:text-base [&_p]:font-semibold"><OrderWarnings order={lines} ar={ar} /></div> : undefined}>
           {kind === "confirm" && stamp && lines?.phone && <div data-ring-part className="flex flex-wrap items-center gap-x-3 text-lg font-semibold">
             <p>{tr("Also adds 1 stamp to ", "يضيف أيضًا ختمًا إلى ")}<span dir="ltr">{masked(lines.phone)}</span>{friendsText(friends, ar)}</p>
             {lines.groupStamps && <button type="button" data-testid="ring-friends" className="min-h-11 rounded-lg px-1 underline underline-offset-4 outline-none focus-visible:ring-4 focus-visible:ring-white"

@@ -6,8 +6,14 @@ import { ownerGet, ownerPut } from "../../api";
 import { pathFor } from "../../ui";
 import type { Program } from "../counter/counter-api";
 import type { Saved } from "./bits";
+import { WORDS_ONLY } from "./gift-model";
 import { say } from "./errors";
 import { pageChanges } from "./rules";
+
+type Answer = { program: Program; gift?: Program["gift"] };
+/** The settings route sends the gift beside the program, as older owner apps send the whole program back. */
+export const programOf = ({ program, gift }: Answer): Program => ({ ...program, gift: gift ?? null });
+const same = (a: unknown, b: unknown) => a === b || JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
 
 export type SaveState = "idle" | "saving" | "saved" | "failed";
 
@@ -20,12 +26,14 @@ export function useProgramSave({ businessId, pageId, locale, tell, onSaved }: { 
   const run = async (patch: Partial<Program>, undoing: boolean) => {
     setState("saving");
     try {
-      const { program: now } = await ownerGet<{ program: Program }>(businessId, pageId, "/loyalty/settings");
+      const read = await ownerGet<Answer>(businessId, pageId, "/loyalty/settings"), now: Program = programOf(read);
       const keys = Object.keys(patch) as Array<keyof Program>;
       // Nothing left to change (the same value left a box twice): no write, and the last answer stays.
-      if (keys.every((key) => now[key] === patch[key])) { onSaved(now); setState("saved"); return; }
-      const next = { ...now, ...patch };
-      await ownerPut(businessId, pageId, "/loyalty/settings", next);
+      if (keys.every((key) => same(now[key], patch[key]))) { onSaved(now); setState("saved"); return; }
+      // The gift goes only with a change of it: left out, the server keeps the one it has while its name stays.
+      const { gift, ...rules } = { ...now, ...patch };
+      const answer = await ownerPut<Answer | undefined>(businessId, pageId, "/loyalty/settings", { ...rules, ...("gift" in patch ? { gift: gift ?? WORDS_ONLY } : {}) });
+      const next: Program = answer?.program ? programOf(answer) : { ...now, ...patch };
       onSaved(next); setState("saved");
       const before = Object.fromEntries(keys.map((key) => [key, now[key]])) as Partial<Program>;
       const onPage = pageChanges(now, next);

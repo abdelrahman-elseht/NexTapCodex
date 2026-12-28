@@ -4,6 +4,7 @@
 // orders, migration 0036), and a flag on orders from a phone that staff ignored or that kept hitting the limits.
 // The checks read no order content; the order's own row also holds its record (domain/order-records.ts). The Worker's rate limiters (routes/pager.ts) still run first.
 import type { D1Database } from "@cloudflare/workers-types";
+import type { OrderGift } from "./order-book-gift";
 import { pruneOldest } from "./prune-oldest";
 
 /** An order staff never marked done stops counting as waiting after this long (staff often answer from the notification). */
@@ -65,7 +66,8 @@ export async function repeatKey(pageId: string, table: string, lines: Array<{ na
 /** How an order was closed before this tap: who confirmed it (a cashier's name or a phone's label, empty when it had
  * none), or that the guest cancelled it because a waiter took it by hand. */
 export type ClosedBefore = { by: string; guestCancelled: boolean; staffCancelled?: true };
-export type MarkResult = { ok: true } | { ok: true; already: ClosedBefore } | { ok: false };
+/** `gift`: the loyalty gift the order uses, for whoever settles it (loyalty-gift-settle.ts). */
+export type MarkResult = { ok: true; gift?: OrderGift } | { ok: true; already: ClosedBefore; gift?: OrderGift } | { ok: false };
 
 /** The page a public slug names (the guest's status and cancel calls carry the slug), or null. One D1 read. */
 export async function pageOfSlug(db: D1Database, slug: string): Promise<string | null> {

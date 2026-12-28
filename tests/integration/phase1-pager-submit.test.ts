@@ -542,7 +542,7 @@ describe("guest pager submission", () => {
       const flagged = await submit(soldOut);
       expect(flagged.status).toBe(429);
       // answered with words that name it, so the guest knows what to remove (the guest page shows them and keeps the cart)
-      expect(await flagged.json()).toEqual({ error: "not_orderable", message: "Sold out: Croissant. Remove it from your order, then confirm again." });
+      expect(await flagged.json()).toEqual({ error: "not_orderable", message: "Sold out: Croissant. Remove it from your order, then send it again." });
       expect(await book.state(soldOut.idempotencyKey)).toBeNull();
       expect(await pushes()).toBe(rung);
 
@@ -557,7 +557,7 @@ describe("guest pager submission", () => {
       const only = { ...order(3200), items: items.slice(1) };
       const kept = await submit(only);
       expect(kept.status).toBe(429);
-      expect(await kept.json()).toEqual({ error: "not_orderable", message: "Sold out: Croissant. Remove it from your order, then confirm again." });
+      expect(await kept.json()).toEqual({ error: "not_orderable", message: "Sold out: Croissant. Remove it from your order, then send it again." });
       expect(await book.state(only.idempotencyKey)).toBeNull();
       const arabic = await app.request(`${submitUrl}?l=ar`, { method: "POST", headers: { "content-type": "application/json", "cf-connecting-ip": "192.0.2.10", ...newPhone() }, body: JSON.stringify({ ...only, idempotencyKey: crypto.randomUUID() }) }, env);
       expect(await arabic.json()).toMatchObject({ message: "نفد: Croissant. احذف ما نفد من طلبك ثم اضغط تأكيد مرة أخرى." });

@@ -4,6 +4,7 @@
 // An order is booked while it has a due time and nobody started it: `BOOKED` names the order_book_due index's condition, so the reads
 // touch booked orders only. A due time counts only when it is after the order came: a Worker rolled back to a release without these
 // columns can leave an old one on a row a new order took over.
+import { withOrderGift, type OrderGift } from "./order-book-gift";
 import type { OrderSql } from "./order-book-schema";
 import type { LaterTimes } from "./order-later";
 import { HISTORY_COLUMNS, savedOrder, type HistoryRow, type SavedOrder } from "./order-records";
@@ -52,15 +53,16 @@ export async function bookedStep(sql: OrderSql, pageId: string, id: string, now:
     ...(row.started === null ? {} : { started: Number(row.started) }), ...(row.ready === null ? {} : { readyAt: Number(row.ready) }) };
 }
 
-export type StartResult = { ok: true; already?: true } | { ok: false };
-/** "Start making", from a confirmed or a still waiting order (which it confirms). The first press counts; a second answers `already`. */
+export type StartResult = { ok: true; already?: true; gift?: OrderGift } | { ok: false };
+/** "Start making", from a confirmed or a still waiting order (which it confirms, so its loyalty gift comes with the answer to be used). The
+ * first press counts; a second answers `already`. */
 export async function start(sql: OrderSql, pageId: string, orderId: string, by: string, now: number): Promise<StartResult> {
-  const changed = await sql.run(`UPDATE order_book SET started_at=?,remind_at=NULL,closed_by=CASE WHEN state='waiting' THEN ? ELSE closed_by END,
+  const changed = await sql.all<{ gift: string | null }>(`UPDATE order_book SET started_at=?,remind_at=NULL,closed_by=CASE WHEN state='waiting' THEN ? ELSE closed_by END,
       closed_at=CASE WHEN state='waiting' THEN ? ELSE closed_at END,state='done'
-    WHERE id=? AND page_id=? AND ${BOOKED} AND ${OPEN}`, now, by.slice(0, 40), now, orderId, pageId);
-  if (changed > 0) return { ok: true };
-  const row = (await sql.all("SELECT 1 AS x FROM order_book WHERE id=? AND page_id=? AND started_at IS NOT NULL AND state='done' AND guest_cancelled=0 AND staff_cancelled_at IS NULL", orderId, pageId))[0];
-  return row ? { ok: true, already: true } : { ok: false };
+    WHERE id=? AND page_id=? AND ${BOOKED} AND ${OPEN} RETURNING gift`, now, by.slice(0, 40), now, orderId, pageId);
+  if (changed[0]) return { ok: true, ...withOrderGift(changed[0].gift) };
+  const row = (await sql.all<{ gift: string | null }>("SELECT gift FROM order_book WHERE id=? AND page_id=? AND started_at IS NOT NULL AND state='done' AND guest_cancelled=0 AND staff_cancelled_at IS NULL", orderId, pageId))[0];
+  return row ? { ok: true, already: true, ...withOrderGift(row.gift) } : { ok: false };
 }
 
 /** Whether the page has a booked order the staff's list may show: one read of the index. */

@@ -27,6 +27,8 @@ const codes: Record<string, [string, string]> = {
   card_not_found: ["No card for this number.", "لا توجد بطاقة لهذا الرقم."],
   card_changed: ["This card changed just now. Check it, then press again.", "تغيّرت هذه البطاقة للتو. راجعها ثم اضغط مرة أخرى."],
   card_used: ["This card was used just now. Check it, then try again.", "استُخدمت هذه البطاقة للتو. راجعها ثم حاول مرة أخرى."],
+  gift_held: ["A waiting order is using this card's gift. Confirm or ignore that order, then try again.", "طلب ينتظر الرد يستخدم هدية هذه البطاقة. أكّد الطلب أو تجاهله، ثم حاول مرة أخرى."],
+  invalid_gift: ["This gift can't be saved. Pick its items again: one may have left your menu.", "تعذّر حفظ هذه الهدية. اختر أصنافها من جديد، فقد يكون أحدها حُذف من قائمتك."],
   card_moved: ["This card already moved.", "هذه البطاقة نُقلت بالفعل."],
   invalid_stamps: ["Choose a stamp count within the allowed range.", "اختر عدد أختام ضمن النطاق المسموح."],
   owner_only: ["You don't have access to change this. Ask the business owner.", "ليست لديك صلاحية لهذا التغيير. اطلبها من مالك النشاط."],

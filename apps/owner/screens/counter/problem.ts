@@ -25,6 +25,7 @@ export function problem(answer: Answer<unknown>, ar: boolean, rewardName: string
     undo_unavailable: ["That stamp can no longer be undone.", "لم يعد ممكنًا إلغاء هذا الختم."],
     stamp_too_old: ["This stamp was waiting more than a day, so it was not given. Stamp again if the customer is here.", "هذا الختم انتظر أكثر من يوم فلم يُسجَّل. اختم مرة أخرى لو العميل موجود."],
     already_redeemed: [`This ${rewardName} was already given.`, `تم تسليم ${rewardName} بالفعل.`],
+    gift_held: ["This gift is in an order that is waiting. Confirm or ignore that order first.", "هذه الهدية في طلب ينتظر الرد. أكّد الطلب أو تجاهله أولًا."],
     not_enough_stamps: ["Not enough stamps for a free item yet.", "الأختام لا تكفي لهدية بعد."],
     card_code_invalid: ["This code is not for this place, or it no longer works.", "هذا الكود ليس لهذا المكان، أو لم يعد صالحًا."],
     card_not_found: ["No card found for this customer.", "لا توجد بطاقة لهذا العميل."],

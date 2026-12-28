@@ -8,8 +8,9 @@ import { arMinuteWord } from "@/workers/phase1-foundation/src/domain/arabic-minu
 import type { Program } from "../counter/counter-api";
 import { minorFromTyped, typedFromMinor } from "../loyalty-minimum";
 import { SubHead, type LoyaltyView, type RuleView } from "./bits";
-import type { FreeWords, Menu } from "./free-item";
+import type { Menu } from "./free-item";
 import { FreeItem, PickItem } from "./free-pages";
+import type { GiftPick } from "./gift-model";
 import { gapFactor, gapLimits, gapShown, limits, programLine, wholeIn, type GapUnit } from "./rules";
 import type { SaveState } from "./use-program-save";
 
@@ -18,14 +19,14 @@ type Page = { locale: "en" | "ar"; program: Program; state: SaveState; save: (pa
 type Props = Page & {
   view: RuleView; businessId: string; pageId: string; menu: Menu | null | undefined; retry: () => void; openView: (view: LoyaltyView) => void;
   /** A free item picked: saved, turning stamps on too from "Turn stamps on" (view "start"). */
-  pick: (words: FreeWords) => void;
+  pick: (words: GiftPick) => void;
 };
 
 export function RulePage({ view, businessId, pageId, menu, retry, openView, pick, ...page }: Props) {
   const tr = (en: string, ar: string) => (page.locale === "ar" ? ar : en);
   const free = { ...page, businessId, pageId, menu, retry };
-  const picker: [string, ReactNode] = [tr("Pick the free item", "اختر الهدية"), <PickItem {...free} onPick={pick} />];
-  const [title, body]: [string, ReactNode] = view === "free" ? [tr("What is free?", "ما الهدية؟"), <FreeItem {...free} openView={openView} />]
+  const picker: [string, ReactNode] = [tr("Pick the gift", "اختر الهدية"), <PickItem {...free} onPick={pick} />];
+  const [title, body]: [string, ReactNode] = view === "free" ? [tr("What is the gift?", "ما الهدية؟"), <FreeItem {...free} openView={openView} />]
     : view === "pick" || view === "start" ? picker
     : view === "wait" ? [tr("Time between two stamps", "الوقت بين ختمين"), <Wait {...page} />]
     : view === "minimum" ? [tr("Smallest order for a stamp", "أقل طلب يأخذ ختمًا"), <Minimum {...page} />]

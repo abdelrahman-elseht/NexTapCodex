@@ -155,7 +155,7 @@ function OpenOrder({ order, locale, onMark, onStamp, onStep, made, whole, pageUr
                 {ar ? "إرسال \"طلبك جاهز\" على واتساب" : "Send \"your order is ready\" on WhatsApp"}</a>}
             </div>
           )}
-          <div className="grid gap-2 empty:hidden"><OrderWarnings order={order} ar={ar} /></div>
+          <div className="grid gap-2 empty:hidden"><OrderWarnings order={order} ar={ar} gift={card.gift} /></div>
           {(!order.cancelled || lines.items.length > 0) && <OrderLines order={lines} locale={locale} roomy money={false} page />}
           {order.phone && (
             <div className="flex flex-wrap items-center gap-2 text-base">

@@ -74,7 +74,8 @@
     }));
     // Offers run on the café's clock (CHARGES.tz), not the phone's: a Date whose own hours and day read the café's time.
     const cafeNow = () => { try { const d = new Date(new Date().toLocaleString('sv', { timeZone: CHARGES.tz, hourCycle: 'h23' }).replace(' ', 'T')); if (+d) return d; } catch {} return new Date(); };
-    const orderAmounts = m => SiteCartOrder.amounts(validItems(), CHARGES, SEGMENTS[m].id, cafeNow());
+    // with a loyalty gift on this phone, gift-line.js takes the gift off too; plain: without it
+    const orderAmounts = (m, plain) => (!plain && window.SiteGiftLine || SiteCartOrder).amounts(validItems(), CHARGES, SEGMENTS[m].id, cafeNow());
     // an applied owner offer's name, as the WhatsApp text writes it
     const dealText = d => SiteCartOrder.dealLabel(d, SiteCartOrder.words(language));
     // The sums are listed in the order they are worked out, so they add up from the top: the item and order offers, the service
@@ -509,7 +510,11 @@
       if (changed) saveCart(repriced = true);
     };
     restore();
-    window.Cart = { add: addItem, edit: updateItem, sync: () => { restore(); paintOrder(); } };
+    // gift: stamps.js read this phone's card; one with a gift that works in the cart asks for its line (gift-line.js on gift.js's prices)
+    window.Cart = { add: addItem, edit: updateItem, sync: () => { restore(); paintOrder(); }, gift: () => {
+      if (/"gift":/.test(localStorage.getItem(`nextap:stamps:${SITE_RAW.publicPageSlug}`))) { lateFile('gift'); lateFile('gift-line'); }
+      window.SiteGiftLine?.();
+    } };
     // a friend's code opened this page (#gc=), this phone is collecting a group order, or an order it could not send was
     // shown as a waiter's code: group-cart.js takes over from here
     try { if (location.hash.includes('gc=') || localStorage.getItem(`nextap:group:${SITE_RAW.catalog.pageId}`) || localStorage.getItem(`nextap:code:${SITE_RAW.publicPageSlug}`)) window.SiteGroup?.(); } catch { /* storage is optional */ }
@@ -554,7 +559,7 @@
         : SitePagerRequest.body({ tableNumber, customerName: details.name, note: details.note, items: ITEMS });
       const sig = JSON.stringify(remote ? [body.items, id, body.at, body.details] : [tableNumber, body.items]);
       body.idempotencyKey = lost.sig === sig ? lost.key : window.SiteWaiterCode?.id?.(sig) || nextKey;
-      return { sig, body: { ...body, ...(phoneText && !remote ? { phone: SitePhone.clean(phoneText) } : {}) } };
+      return { sig, body: { ...body, ...(phoneText && !remote ? { phone: SitePhone.clean(phoneText) } : {}), ...window.SiteGiftLine?.body() } };
     };
     // the order code drawn ahead in idle time, 0.6 s after the cart or a field last changed; only a changed order draws anew
     let aheadTimer = 0;
@@ -675,7 +680,7 @@
       const name = details.name.trim();
       const instructions = modeId === 'delivery' ? details.instructions.trim() : '';
       const when = remote && LATER && details.pickup, detail = SiteCartOrder.detailsText(modeId, language, addressText() + (when && modeId === 'delivery' ? ` · ${T.when}: ${when}` : ''), timeText(), SITE_RAW.messages);
-      const lines = ITEMS.map(lineOf), computed = orderAmounts(mode), rows = SiteCartOrder.chargeRows(CHARGES, modeId, computed);
+      const lines = ITEMS.map(lineOf), computed = orderAmounts(mode, viaWA && !pagerSent), rows = SiteCartOrder.chargeRows(CHARGES, modeId, computed);   // nothing holds a gift for an order that goes by WhatsApp
       const minor = n => money(n / 100);
       const label = SEGMENTS[mode].label;
       // only delivery and pickup hand off to WhatsApp; an on-site order may have no WhatsApp number at all
@@ -782,7 +787,7 @@
           body = AT_TABLE && { ...order.body, ...window.SiteGroupCart?.body() };
           if (endpoint) {
             // the ids of the offers the cart applied; the server keeps the published, live ones and names them for staff
-            const computed = orderAmounts(mode), offers = computed.deals.map(d => d.id);
+            const computed = orderAmounts(mode), offers = computed.deals.slice(body.gift ? 1 : 0).map(d => d.id);   // a gift comes first, and is no offer
             if (offers.length) body.offers = offers;
             // the total this cart shows: the server sends nothing on and rings no one when its own price differs (409 below)
             body.expectTotalMinor = agreed ?? computed.totalMinor;
@@ -822,6 +827,7 @@
             if (response.status === 409) {
               lost = {};
               agreed = reply.totals?.totalMinor;
+              window.SiteGiftLine?.(reply.gift);   // its gift could not be used: off, and why
               // (the page's own menu is as it was; after a reload or a menu update the lines take its price, cart-order.js)
               // the reply's lines are the lines sent, in order: a sold-out line (out) was not sent
               ITEMS.filter(it => !it.out).forEach((it, i) => {
