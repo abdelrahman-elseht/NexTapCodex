@@ -11,17 +11,23 @@ import { createCafe, evidenceDir, hasHorizontalScroll, openStaff, setTemplate, s
 import { addItem, cartBadge, openGuest, smallTargets, templateMarker } from "./journey-guest";
 
 const SPEC = "page-refresh";
+const SCREEN = "[data-testid=page-refresh]";
 const CART = resolve(process.cwd(), "workers/phase1-foundation/public/profile-assets/site/cart.js");
 const cartSource = readFileSync(CART, "utf8");
 const small = { tier: 1, menu: false, quick: { wifi: false } } as const;
 
+let problems: string[] = [];
+
 test.beforeAll(() => { evidenceDir(SPEC); });
 test.beforeEach(({ page }) => {
   test.setTimeout(300_000);
-  page.on("pageerror", (error) => { throw error; });
+  problems = [];
+  page.on("pageerror", (error) => problems.push(error.message));
+  page.on("console", (message) => { if (message.type() === "error" && !message.text().startsWith("Failed to load resource")) problems.push(message.text()); });
 });
 test.afterEach(async ({ request }) => {
   writeFileSync(CART, cartSource);
+  expect.soft(problems, "no errors in the browser console").toEqual([]);
   // A failed test must not leave its run open for the next one.
   const staff = staffApi(request);
   const { json } = await staff.get<{ run: { id: string; state: string } | null }>("/admin/page-refresh");
@@ -46,11 +52,16 @@ const slowSteps = (page: Page) => page.route(/\/admin\/page-refresh\/[^/]+\/step
 
 async function expectTidy(page: Page): Promise<void> {
   expect(await hasHorizontalScroll(page), "no sideways scroll").toBe(false);
-  expect(await smallTargets(page, "main"), "controls are 44 px or larger").toEqual([]);
+  expect(await smallTargets(page, SCREEN), "this screen's controls are 44 px or larger").toEqual([]);
+  // A card hides what sticks out of it, so the sideways scroll above cannot tell: every control ends inside its card.
+  expect(await page.locator(SCREEN).evaluate((screen) => [...screen.querySelectorAll<HTMLElement>("a[href], button, select")].filter((control) => {
+    const box = control.getBoundingClientRect(), card = (control.closest("[data-slot=card]") ?? screen).getBoundingClientRect();
+    return box.width > 0 && (box.left < card.left || box.right > card.right);
+  }).map((control) => control.textContent?.slice(0, 40)), "no control is cut off by its card")).toEqual([]);
 }
 
 test("staff refresh one page, look at it, refresh the rest, then go back", async ({ page, request, context }) => {
-  const first = await createCafe(request, { tier: 2, menu: 4, name: `Refresh First ${uid()}` });
+  const first = await createCafe(request, { tier: 2, menu: 4, name: `Refresh First The Long Named Corner Bakery and Coffee House of Zamalek ${uid()}` });
   const other = await createCafe(request, { tier: 2, menu: 4, name: `Refresh Other ${uid()}` });
   for (let index = 0; index < 11; index += 1) await createCafe(request, small);
   // Saved by the owner, never published: guests must not see it after a refresh.
@@ -103,6 +114,10 @@ test("staff refresh one page, look at it, refresh the rest, then go back", async
   await shot(guest, SPEC, shotName("en-5-guest-after"));
 
   await page.getByRole("button", { name: "Go back to the old version" }).click();
+  // The sheet slides in, so its picture waits until it stands still.
+  const ask = page.getByRole("dialog");
+  await expect(ask.getByRole("button", { name: "Not now" })).toBeInViewport({ ratio: 1 });
+  await ask.evaluate((sheet) => Promise.all(sheet.getAnimations({ subtree: true }).map((motion) => motion.finished)));
   await shot(page, SPEC, shotName("en-6-ask"));
   await page.getByRole("button", { name: "Go back", exact: true }).click();
   await expect(status.filter({ hasText: "Pages are back to the old version" })).toBeVisible({ timeout: 90_000 });

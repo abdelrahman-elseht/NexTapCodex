@@ -12,7 +12,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/app
 import { staffApi, type StaffPageRefresh } from "../staff-api";
 import { AsyncRegion as Region, failed, useRequest } from "../staff-state";
 import { ConfirmSheet } from "./confirm-sheet";
-import { isWorking, passed, refreshReason, refreshSummary } from "./page-refresh-model";
+import { isWorking, pages, passed, refreshReason, refreshSummary } from "./page-refresh-model";
 import { ScreenHeader, StillNeeded } from "./shared";
 
 type Action = "continue" | "stop" | "undo";
@@ -23,7 +23,7 @@ export function PageRefreshScreen() {
   const locale = useLocale(); const ar = locale === "ar";
   const loaded = useRequest((signal) => staffApi.pageRefresh(signal), "page-refresh");
   const denied = loaded.state.status === "error" && loaded.state.error.code === "forbidden";
-  return <div className="grid gap-5">
+  return <div className="grid gap-5" data-testid="page-refresh">
     <ScreenHeader title={ar ? "تحديث الصفحات" : "Refresh pages"} description={ar ? "يوصل آخر تحديث من NexTap إلى كل صفحة منشورة. ما لم ينشره المالك يبقى غير منشور." : "Brings NexTap's latest update to every live page. Anything an owner hasn't published stays unpublished."} />
     {denied ? <EmptyState title={ar ? "للمسؤولين فقط" : "Administrators only"} description={ar ? "اطلب من مسؤول NexTap تشغيل التحديث." : "Ask a NexTap administrator to run the refresh."} />
       : <Region state={loaded.state} retry={loaded.reload} empty={null}>{(data) => <RefreshPanel initial={data} />}</Region>}
@@ -65,10 +65,10 @@ export function RefreshPanel({ initial }: { initial: StaffPageRefresh }) {
   return <>
     {run && <Card>
       <CardHeader><CardTitle role="status">{summary.title}</CardTitle><CardDescription>{summary.text}</CardDescription></CardHeader>
-      <CardContent className="grid gap-4">
+      <CardContent className="grid grid-cols-[minmax(0,1fr)] gap-4">
         {run.state === "running" && <progress className="h-2 w-full accent-primary" max={Math.max(1, run.total)} value={passed(run)} aria-label={summary.title} />}
         {run.state === "check" && run.firstPage && (run.firstPage.url
-          ? <Button size="touch" variant="outline" className="justify-self-start" render={<a href={run.firstPage.url} target="_blank" rel="noreferrer" />}><ExternalLink aria-hidden="true" />{ar ? "افتح" : "Open"} <bdi>{run.firstPage.business}</bdi></Button>
+          ? <Button size="touch" variant="outline" className="max-w-full justify-self-start" nativeButton={false} render={<a href={run.firstPage.url} target="_blank" rel="noreferrer" />}><ExternalLink aria-hidden="true" />{ar ? "افتح" : "Open"} <bdi className="min-w-0 truncate">{run.firstPage.business}</bdi></Button>
           : <p className="text-sm">{run.firstPage.business} · {run.firstPage.title}</p>)}
         <div className="flex flex-wrap gap-2">
           {run.state === "check" && <Button type="button" size="touch" disabled={pending} onClick={() => act("continue")}>{ar ? `تبدو سليمة، حدّث الباقي (${left})` : `It looks right, refresh the other ${left}`}</Button>}
@@ -85,7 +85,7 @@ export function RefreshPanel({ initial }: { initial: StaffPageRefresh }) {
     {(!run || ["stopped", "done", "undone"].includes(run.state)) && <StartCard pending={pending} onStart={(pageId) => void send(() => staffApi.startPageRefresh(pageId))} />}
     <ConfirmSheet open={asking} locale={locale} destructive title={ar ? "الرجوع إلى النسخة القديمة؟" : "Go back to the old version?"} confirm={ar ? "ارجع" : "Go back"}
       onClose={() => setAsking(false)} onConfirm={() => act("undo")}>
-      <p>{ar ? `تعود الصفحات التي حدّثها هذا التشغيل إلى ما كانت عليه (${run?.refreshed ?? 0}). الصفحة التي نشرها مالكها بعد ذلك تبقى كما هي.` : `The ${run?.refreshed ?? 0} refreshed so far go back to what guests had before. A page its owner published since then stays as it is.`}</p>
+      <p>{ar ? `يعود ما حدّثه هذا التشغيل إلى ما كان عليه (${pages(run?.refreshed ?? 0, true)}). الصفحة التي نشرها مالكها بعد ذلك تبقى كما هي.` : `What this refresh changed goes back to what guests had before (${pages(run?.refreshed ?? 0, false)}). A page its owner published since then stays as it is.`}</p>
     </ConfirmSheet>
   </>;
 }
@@ -99,9 +99,9 @@ function StartCard({ pending, onStart }: { pending: boolean; onStart: (pageId: s
       <CardDescription>{ar ? "تتغير هذه الصفحة وحدها أولًا. بعد أن تراجعها، تختار تحديث الباقي أو الرجوع." : "Only this page changes at first. After you look at it, you choose to refresh the rest or go back."}</CardDescription></CardHeader>
     <CardContent><Region state={pages.state} retry={pages.reload} empty={null}>{(data) => data.pages.length === 0
       ? <EmptyState title={ar ? "لا توجد صفحات منشورة" : "No live pages"} description={ar ? "لا يوجد ما يُحدَّث بعد." : "There is nothing to refresh yet."} />
-      : <form className="grid gap-3" onSubmit={(event) => { event.preventDefault(); if (pageId) onStart(pageId); }}>
-        <label className="grid gap-1.5 text-sm font-medium" htmlFor="page-refresh-first">{ar ? "الصفحة الأولى" : "First page"}
-          <select id="page-refresh-first" value={pageId} onChange={(event) => setPageId(event.target.value)} required className="h-11 rounded-md border bg-background px-3 text-sm font-normal">
+      : <form className="grid grid-cols-[minmax(0,1fr)] gap-3" onSubmit={(event) => { event.preventDefault(); if (pageId) onStart(pageId); }}>
+        <label className="grid grid-cols-[minmax(0,1fr)] gap-1.5 text-sm font-medium" htmlFor="page-refresh-first">{ar ? "الصفحة الأولى" : "First page"}
+          <select id="page-refresh-first" value={pageId} onChange={(event) => setPageId(event.target.value)} required className="h-11 w-full min-w-0 rounded-md border bg-background px-3 text-sm font-normal">
             <option value="">{ar ? "اختر صفحة" : "Choose a page"}</option>
             {data.pages.map((page) => <option key={page.pageId} value={page.pageId}>{page.business} · {page.title} · /{page.slug}</option>)}
           </select></label>

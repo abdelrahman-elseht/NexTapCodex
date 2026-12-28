@@ -23,7 +23,7 @@ export const isWorking = (run: StaffPageRefreshRun | null): boolean => run !== n
 /** Pages the run is through with. */
 export const passed = (run: StaffPageRefreshRun): number => Math.min(run.total, run.refreshed + run.unchanged + run.skipped + run.failed);
 
-const pages = (count: number, ar: boolean) => ar ? arCount(count, ["صفحة واحدة", "صفحتان", "صفحات", "صفحة"]) : enCount(count, "page");
+export const pages = (count: number, ar: boolean) => ar ? arCount(count, ["صفحة واحدة", "صفحتان", "صفحات", "صفحة"]) : enCount(count, "page");
 
 export function refreshSummary(view: StaffPageRefresh, locale: Locale): { title: string; text: string } {
   const run = view.run, ar = locale === "ar";
