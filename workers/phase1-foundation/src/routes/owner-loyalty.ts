@@ -276,17 +276,21 @@ export async function confirmAnswer(context: OwnerContext, orderId: string, by: 
     const mark = await orders.mark(orderId, "done", by);
     return mark.ok ? context.json({ ...("already" in mark ? { already: mark.already } : {}), stamp: { ok: false, error: refused } }) : context.notFound();
   }
+  // the card link's address is read while the stamp is written, so the answer waits for one of them only
+  const pageUrl = publicPageUrl(context.env, businessOf(context), context.req.param("pageId") ?? "");
+  pageUrl.catch(() => undefined);
   const answer = await confirmWithStamp(context.env.DB, orders, orderId, by, { actor, secret: () => loyaltyCardSecret(context.env), group: stamp.group ?? 0, meetsMinimum: stamp.meetsMinimum === true,
     claim: stamp.phone ? () => claimTypedNumber(context, actor, orderId, stamp.phone!, stamp.firstName) : undefined }, new Date());
   if (!answer.mark.ok) return context.notFound();
   return context.json({ ...("already" in answer.mark ? { already: answer.mark.already } : {}),
-    ...(answer.stamp ? { stamp: answer.stamp.ok ? { ok: true, ...await orderStampAnswer(context, answer.stamp.result) } : answer.stamp } : {}) });
+    ...(answer.stamp ? { stamp: answer.stamp.ok ? { ok: true, ...await orderStampAnswer(context, answer.stamp.result, pageUrl) } : answer.stamp } : {}) });
 }
 
 export default router;
 
 /** An order stamp's answer: the card, the reward's name and the guest's card link for the WhatsApp message. */
-export async function orderStampAnswer(context: OwnerContext, result: Awaited<ReturnType<typeof stampOrder>>) {
+export async function orderStampAnswer(context: OwnerContext, result: Awaited<ReturnType<typeof stampOrder>>,
+  pageUrl = publicPageUrl(context.env, businessOf(context), context.req.param("pageId") ?? "")) {
   const { shareToken, ...rest } = result;
-  return { ...rest, link: { token: shareToken, url: await publicPageUrl(context.env, businessOf(context), context.req.param("pageId") ?? "") } };
+  return { ...rest, link: { token: shareToken, url: await pageUrl } };
 }

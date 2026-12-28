@@ -144,19 +144,18 @@ export async function setStampCount(db: D1Database, input: { businessId: string;
 export async function stampCard(db: D1Database, actor: StampActor, input: { key: string; last3: string; firstName?: string | null; idempotencyKey: string;
   meetsMinimum?: boolean; minimumChecked?: boolean }, now: Date): Promise<{ card: LoyaltyCardView; eventId: string; replayed: boolean; program: LoyaltyProgram;
   /** For the order's note (loyalty-win.ts): the card's id and the free items ready before this stamp. */ cardId?: string; readyBefore?: number }> {
-  const program = await getProgram(db, actor.businessId);
-  requireEnabled(program);
   const findReplay = () => db.prepare(`SELECT e.id,e.card_id FROM loyalty_events e JOIN loyalty_cards c ON c.id=e.card_id
     WHERE e.business_id=? AND e.idempotency_key=? AND e.kind='stamp' AND c.phone_key=?`).bind(actor.businessId, input.idempotencyKey, input.key).first<{ id: string }>();
-  const replay = await findReplay();
+  // read together, as none needs another; what each refuses comes in the order below
+  const [program, replay, timezone, existing] = await Promise.all([getProgram(db, actor.businessId), findReplay(), pageTimezone(db, actor.pageId), cardRow(db, actor.businessId, input.key)]);
+  requireEnabled(program);
   if (replay) return { card: await view(db, (await cardRow(db, actor.businessId, input.key))!, program, now), eventId: replay.id, replayed: true, program };
   if (keyTooOld(input.idempotencyKey, now)) throw new DomainError("stamp_too_old", 409);
   if (!input.minimumChecked) requireMinimum(program, null, input.meetsMinimum);
-  const day = localDay(now, await pageTimezone(db, actor.pageId));
+  const day = localDay(now, timezone);
   // Counted from the day's totals (loyalty-history.ts), so the log needs no index for it.
   const given = actor.cashierId ? await db.prepare(`SELECT ${givenTodaySql("?", "?", "?")} AS n`).bind(actor.businessId, day, actor.cashierName).first<{ n: number }>() : null;
   if (actor.cashierId && (given?.n ?? 0) >= program.cashierDailyCap) throw new DomainError("cashier_daily_cap", 409, undefined, { cap: program.cashierDailyCap });
-  const existing = await cardRow(db, actor.businessId, input.key);
   const at = now.toISOString();
   const cutoff = new Date(now.getTime() - program.cooldownMinutes * 60_000).toISOString();
   if (existing?.last_stamp_at && program.cooldownMinutes > 0 && existing.last_stamp_at > cutoff) {
@@ -180,8 +179,8 @@ export async function stampCard(db: D1Database, actor: StampActor, input: { key:
     addToDaily(db, [eventId], "stamps"),
     flagIfFrequent(db, eventId, now),
   ]);
-  const card = (await cardRow(db, actor.businessId, input.key))!;
-  const written = await db.prepare("SELECT id FROM loyalty_events WHERE id=?").bind(eventId).first();
+  const [stamped, written] = await Promise.all([cardRow(db, actor.businessId, input.key), db.prepare("SELECT id FROM loyalty_events WHERE id=?").bind(eventId).first()]);
+  const card = stamped!;
   if (!written) {
     // A retry that raced its first send: answer with the first send's stamp.
     const raced = await findReplay();
@@ -225,12 +224,11 @@ export async function undoStamp(db: D1Database, businessId: string, key: string,
 
 /** Gives one free item. expectedRewardsRedeemed comes from the card the cashier confirmed, so a second tap does nothing. */
 export async function redeemReward(db: D1Database, actor: StampActor, input: { key: string; expectedRewardsRedeemed: number; idempotencyKey: string }, now: Date): Promise<LoyaltyCardView> {
-  const program = await getProgram(db, actor.businessId);
+  const [program, card, timezone] = await Promise.all([getProgram(db, actor.businessId), cardRow(db, actor.businessId, input.key), pageTimezone(db, actor.pageId)]);
   requireEnabled(program);
-  const card = await cardRow(db, actor.businessId, input.key);
   if (!card) throw new DomainError("card_not_found", 404);
   const at = now.toISOString();
-  const day = localDay(now, await pageTimezone(db, actor.pageId));
+  const day = localDay(now, timezone);
   const eventId = crypto.randomUUID();
   await db.batch([
     // The free item uses the oldest stamps, so their dates go and the newest stay.

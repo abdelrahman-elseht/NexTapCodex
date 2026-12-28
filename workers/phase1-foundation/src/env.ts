@@ -1,4 +1,5 @@
 import type { CounterLock } from "./domain/counter";
+import type { VerifiedOwnerClaims } from "./security/identity";
 import type { AnalyticsEngineDataset, D1Database, DurableObjectNamespace, Fetcher, KVNamespace, R2Bucket, RateLimit } from "@cloudflare/workers-types";
 import type { TapRollupEnv } from "./domain/taps";
 
@@ -110,6 +111,8 @@ export interface OwnerActor {
 export interface AppVariables {
   actor: StaffActor;
   ownerActor?: OwnerActor;
+  /** This request's sign-in, already being read beside the cashier phone's lock (routes/owner-counter.ts counterGate). */
+  ownerClaims?: Promise<VerifiedOwnerClaims | null>;
   /** Set by security/identity.ts when the request's session cookie was ended by a sign-out. */
   sessionSignedOut?: boolean;
   // Set by routes/owner-counter.ts when this phone is in cashier mode (its cookie matches an active lock).

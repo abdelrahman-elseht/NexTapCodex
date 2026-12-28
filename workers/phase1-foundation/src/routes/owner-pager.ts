@@ -25,11 +25,11 @@ export const subscriptionInput = z.object({
  *  a business tier that includes it (403 `feature_not_entitled` with the tier it needs; domain/entitlements.ts). The tier
  *  comes in the same query as the page. */
 export async function branchAccess(context: Context<App>, feature?: PlanFeature, fences?: (name: string) => string | undefined): Promise<{ denied: Response } | { planTier: string | null }> {
-  const denied = await authorizeOwnerRoute(context, "page:edit", undefined, undefined, fences);
-  if (denied) return { denied };
-  const page = await context.env.DB.prepare(`SELECT b.plan_tier AS planTier FROM business_pages p JOIN businesses b ON b.id=p.business_id
+  // both read at once; the refusal comes first, as before
+  const [denied, page] = await Promise.all([authorizeOwnerRoute(context, "page:edit", undefined, undefined, fences), context.env.DB.prepare(`SELECT b.plan_tier AS planTier FROM business_pages p JOIN businesses b ON b.id=p.business_id
     WHERE p.id=? AND p.business_id=? AND ${operatingPageCondition("p")} AND p.deleted_at IS NULL AND p.archived_at IS NULL`)
-    .bind(context.req.param("pageId") ?? "", context.req.param("businessId") ?? "").first<{ planTier: string | null }>();
+    .bind(context.req.param("pageId") ?? "", context.req.param("businessId") ?? "").first<{ planTier: string | null }>()]);
+  if (denied) return { denied };
   if (!page) return { denied: await context.notFound() };
   if (feature) requireFeature(page.planTier, feature);
   return { planTier: page.planTier };

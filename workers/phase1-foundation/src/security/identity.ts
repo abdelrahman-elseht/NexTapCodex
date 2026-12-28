@@ -22,7 +22,10 @@ export interface VerifiedOwnerClaims {
   subject: string;
   email: string;
   emailKey: string;
+  /** The active identity these claims stand for (null: none), when it was read with them; undefined: not read yet. */
+  identity?: IdentityRow | null;
 }
+type IdentityRow = { id: string; issuer: string; subject: string; verified_email: string; email_key: string };
 
 /** Canonical email for invitation matching: preserve the local part, lowercase only the domain. */
 export function canonicalOwnerEmail(email: string): string | null {
@@ -99,16 +102,15 @@ export const authenticateOwner: MiddlewareHandler<{ Bindings: Env; Variables: Ap
     await next();
     return;
   }
-  const claims = await resolveOwnerClaims(context);
+  const claims = await (context.get("ownerClaims") ?? resolveOwnerClaims(context));
   // `signedOut`: this session was ended by a sign-out, not by age; the app then clears the phone fully
   if (!claims) return context.json({ error: "unauthorized", ...(context.get("sessionSignedOut") ? { signedOut: true } : {}) }, 401);
   if (claims.issuer === localOwnerDemo.issuer && claims.subject === localOwnerDemo.subject && claims.email === localOwnerDemo.email) {
     return context.json({ error: "local_owner_demo_unavailable" }, 503);
   }
-  const identity = await context.env.DB.prepare(`SELECT id, issuer, subject, verified_email, email_key
+  const identity = claims.identity !== undefined ? claims.identity : await context.env.DB.prepare(`SELECT id, issuer, subject, verified_email, email_key
     FROM owner_identities WHERE issuer = ? AND subject = ? AND active = 1`)
-    .bind(claims.issuer, claims.subject)
-    .first<{ id: string; issuer: string; subject: string; verified_email: string; email_key: string }>();
+    .bind(claims.issuer, claims.subject).first<IdentityRow>();
   if (!identity || identity.email_key !== claims.emailKey) return context.json({ error: "forbidden" }, 403);
   const actor: OwnerActor = {
     identityId: identity.id,

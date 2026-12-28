@@ -29,23 +29,25 @@ export async function cancelConfirmedOrder(db: D1Database, orders: OrderBookApi,
 
 async function takeBack(db: D1Database, businessId: string, orderId: string, stamp: HeldStamp, now: Date): Promise<{ removed: number; kept: number }> {
   // the order's own stamp: by the order's key (Confirm), or by its card and time (a stamp given again by hand after an Undo)
-  const own = await db.prepare(`SELECT e.id,e.idempotency_key AS k FROM loyalty_events e JOIN loyalty_cards c ON c.id=e.card_id WHERE c.business_id=? AND c.phone_key=?
+  const groupOf = (key: string) => {
+    // the group guests' stamps carry the order's key or the own stamp's, with ":g<n>" (loyalty-guest.ts)
+    const keys = Array.from({ length: MAX_GROUP_MEMBERS }, (_, index) => `${key.slice(0, 60)}:g${index + 1}`);
+    return db.prepare(`SELECT id FROM loyalty_events WHERE business_id=? AND kind='stamp' AND undone_at IS NULL
+      AND idempotency_key IN (${keys.map(() => "?").join(",")})`).bind(businessId, ...keys);
+  };
+  const [ownRows, groupRows] = await db.batch([db.prepare(`SELECT e.id,e.idempotency_key AS k FROM loyalty_events e JOIN loyalty_cards c ON c.id=e.card_id WHERE c.business_id=? AND c.phone_key=?
     AND e.kind='stamp' AND e.undone_at IS NULL AND (e.idempotency_key=? OR e.created_at=?) ORDER BY e.idempotency_key=? DESC LIMIT 1`)
-    .bind(businessId, stamp.cardKey, orderStampKey(orderId), stamp.at, orderStampKey(orderId)).first<{ id: string; k: string }>();
+    .bind(businessId, stamp.cardKey, orderStampKey(orderId), stamp.at, orderStampKey(orderId)), groupOf(orderStampKey(orderId))]);
+  const own = (ownRows!.results as Array<{ id: string; k: string }>)[0];
   // the order says it was stamped but no such stamp stands: staff are told to look at the count
   if (!own) return { removed: 0, kept: 1 };
-  // the group guests' stamps carry the order's key or the own stamp's, with ":g<n>" (loyalty-guest.ts)
-  const bases = [...new Set([orderStampKey(orderId), own.k])].map((key) => `${key.slice(0, 60)}:g`);
-  const keys = bases.flatMap((base) => Array.from({ length: MAX_GROUP_MEMBERS }, (_, index) => `${base}${index + 1}`));
-  const group = (await db.prepare(`SELECT id FROM loyalty_events WHERE business_id=? AND kind='stamp' AND undone_at IS NULL
-    AND idempotency_key IN (${keys.map(() => "?").join(",")})`).bind(businessId, ...keys).all<{ id: string }>()).results ?? [];
-  const ids = [own.id, ...group.map((row) => row.id)], at = now.toISOString();
-  await db.batch(ids.flatMap((id) => [
+  const group = [...groupRows!.results as Array<{ id: string }>, ...(own.k === orderStampKey(orderId) ? [] : (await groupOf(own.k).all<{ id: string }>()).results ?? [])];
+  const ids = [...new Set([own.id, ...group.map((row) => row.id)])], at = now.toISOString();
+  const done = await db.batch([...ids.flatMap((id) => [
     db.prepare(`UPDATE loyalty_events SET undone_at=? WHERE id=? AND undone_at IS NULL AND NOT EXISTS (SELECT 1 FROM loyalty_events l
       WHERE l.card_id=loyalty_events.card_id AND l.id!=loyalty_events.id AND l.created_at>=loyalty_events.created_at AND (l.kind='redeem' OR l.undone_at IS NULL))`).bind(at, id),
     ...undoneStampStatements(db, id, at),
-  ]));
-  const removed = Number((await db.prepare(`SELECT COUNT(*) AS n FROM loyalty_events WHERE undone_at=? AND id IN (${ids.map(() => "?").join(",")})`)
-    .bind(at, ...ids).first<{ n: number }>())?.n ?? 0);
+  ]), db.prepare(`SELECT COUNT(*) AS n FROM loyalty_events WHERE undone_at=? AND id IN (${ids.map(() => "?").join(",")})`).bind(at, ...ids)]);
+  const removed = Number((done.at(-1)?.results as Array<{ n: number }> | undefined)?.[0]?.n ?? 0);
   return { removed, kept: ids.length - removed };
 }

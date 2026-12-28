@@ -79,7 +79,7 @@ export async function startCafe({ root = resolve("."), entry, vars = {} }: { roo
     socket?.addEventListener("message", (event) => { if (event.data !== "pong") heard.push(JSON.parse(event.data) as Heard); });
     socket?.addEventListener("close", (event) => { closed = event.code; });
     socket?.accept();
-    const find = async (match: (message: Heard) => boolean) => { for (let i = 0; i < 300; i += 1) { const found = heard.find(match); if (found) return found; await new Promise((done) => setTimeout(done, 10)); } return null; };
+    const find = async (match: (message: Heard) => boolean) => { for (let i = 0; i < 2000; i += 1) { const found = heard.find(match); if (found) return found; await new Promise((done) => setTimeout(done, 1)); } return null; };
     let n = 0;
     /** One staff tap over the connection (order-book-staff-calls.ts), as { status, body }. */
     const call = async (path: string, body: unknown, more: Record<string, string> = FENCES) => {
