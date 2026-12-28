@@ -5,6 +5,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { priceOrder, pricingSource } from "../../workers/phase1-foundation/src/domain/order-pricing";
 import { readRegulars } from "../../workers/phase1-foundation/src/domain/order-sales";
+import { packOldDayItems } from "../../workers/phase1-foundation/src/domain/order-history-store";
 import { readHistory } from "../../workers/phase1-foundation/src/domain/order-history";
 import { fromServer, type ServerOrder } from "../../apps/owner/order-history/server";
 import { activeSteps, arabicNames, bestWeekday, busiestSquare, cell, change, daysIn, itemMoneyBefore, lostCompared, moneyBars, moneyBefore, neverSold, soldIn, summarise, summaryBefore, type SalesData } from "../../apps/owner/order-history/sales";
@@ -18,6 +19,31 @@ import { historyD1 } from "../fixtures/order-history-d1";
 const sumOf = (data: SalesData, range: "today" | "7" | "30" | "all" = "30", weekday: number | null = null) => summarise(daysIn(data, range, weekday), data.today);
 
 describe("what a day keeps", () => {
+  it("reads the same after an old day's items are packed, packs only days past the orders' keeping, and keeps the day when its packed items are damaged", async () => {
+    const { book, d1, send, read } = await cafe();
+    await send("a", at(1, 9), order([latte({ quantity: 2, minor: 16_000, options: ["حليب: شوفان"], optionMinors: [2_000] }), cake()], { total: 25_000 }));
+    await book.nightly(d1.db, night(1));
+    await book.prune(night(1));
+    await send("b", at(20, 9), order([cake()]));
+    await book.nightly(d1.db, night(20));
+    const later = at(1, 9) + 50 * 86_400_000, before = await read(later, true);
+    expect(await packOldDayItems(d1.db, new Date(at(1, 9) + 40 * 86_400_000))).toBe(0);
+    expect(await packOldDayItems(d1.db, new Date(later))).toBe(1);
+    expect(d1.file.prepare("SELECT day,items_json IS NULL AS packed,items_gz IS NULL AS whole FROM page_order_days ORDER BY day").all().map((row) => ({ ...row })))
+      .toEqual([{ day: "2026-12-01", packed: 1, whole: 0 }, { day: "2026-12-20", packed: 0, whole: 1 }]);
+    expect(await read(later, true)).toEqual(before);
+    expect(await packOldDayItems(d1.db, new Date(later))).toBe(0);
+    // the nightly run leaves a packed day as it is
+    await book.nightly(d1.db, later);
+    expect(await read(later, true)).toEqual(before);
+    d1.file.exec("UPDATE page_order_days SET items_gz=x'00' WHERE day='2026-12-01'");
+    const errors = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const damaged = await read(later, true);
+    expect(errors).toHaveBeenCalledOnce();
+    errors.mockRestore();
+    expect(damaged.days.map((day) => [day.day, day.orders, day.items.length])).toEqual(before.days.map((day) => [day.day, day.orders, day.day === "2026-12-01" ? 0 : day.items.length]));
+  });
+
   it("keeps items by their menu id with options, paid extras, meal offers, offers, lost money and what goes together", async () => {
     const { book, d1, send, read } = await cafe();
     await send("a", at(10, 9), order([latte({ quantity: 2, minor: 16_000, options: ["Milk: Oat", "Size: Large"], optionMinors: [2_000, 0] }), cake()],

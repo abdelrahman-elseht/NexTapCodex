@@ -44,6 +44,24 @@ describe("order book schema and keys", () => {
     expect(sql.file.prepare("SELECT value FROM order_book_meta WHERE name='schema_version'").get()).toEqual({ value: "8" });
   });
 
+  it("reads only the last day's rows for a new order, and still counts one from just inside it", async () => {
+    const sql = memorySql();
+    await migrateOrderBook(sql);
+    const asked: Array<[string, unknown[]]> = [];
+    const book = new OrderBook({ all: (query, ...args) => { asked.push([query, args]); return sql.all(query, ...args); }, run: sql.run }, "p");
+    const now = at(9, 30), day = 24 * 3_600_000, device = "a".repeat(32);
+    await book.guard({ table: "1", device, orderId: "old", now: now - day - 1 });
+    await book.mark("old", "ignore");
+    asked.length = 0;
+    expect(await book.guard({ table: "1", device, orderId: "new", now })).toMatchObject({ ok: true, flagged: false });
+    const [query, args] = asked.find(([text]) => text.includes("guest_cancelled FROM order_book"))!;
+    expect(sql.file.prepare(`EXPLAIN QUERY PLAN ${query}`).all(...(args as never[])).map((row) => String(row.detail))).toEqual(["SEARCH order_book USING INTEGER PRIMARY KEY (rowid>?)"]);
+    // an order ignored one millisecond inside the last day still flags the phone
+    await book.guard({ table: "2", device: "b".repeat(32), orderId: "edge", now: now + 60_000 });
+    await book.mark("edge", "ignore");
+    expect(await book.guard({ table: "2", device: "b".repeat(32), orderId: "after", now: now + 60_000 + day - 1 })).toMatchObject({ ok: true, flagged: true });
+  });
+
   it("keeps a priced order's total for the loyalty minimum and gives it back with the claim; an unpriced or older order gives null", async () => {
     const sql = memorySql();
     await migrateOrderBook(sql);
