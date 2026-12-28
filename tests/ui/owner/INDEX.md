@@ -49,3 +49,4 @@ It excludes Worker route/domain acceptance, shared runtime tests, and cross-role
 - `menu-contact.test.tsx`: the link at the bottom of the side menu: Contact NexTap with Help's WhatsApp chat in the owner app (English and Arabic), the email link where an app passes none (the staff app).
 - `loyalty-notice.test.tsx`: what the Loyalty screen answers to a press (Saved with Undo, delete), what a saved rule says (page waits for Publish, or works now), and the question before turning off the only manager.
 - `staff-place-list.test.tsx`: the staff phone list's search and type buttons, in both languages.
+- `setup-photo-reads.test.tsx`: in a browser with made-up answers, the new setup's screenshot reading: the limit is said and nothing is left unread, a failed style read is said and tried again alone, and the number of reads per press.

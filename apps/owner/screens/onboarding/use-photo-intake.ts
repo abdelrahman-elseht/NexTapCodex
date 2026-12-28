@@ -169,7 +169,9 @@ export function usePhotoIntake({ businessId, pageId, businessAlt, ai, arabicFirs
     // A screenshot the AI picked as the logo or cover fills that tile when the owner added none.
     if (reading && logoPick !== undefined && !logoItem && sent[logoPick]) void addSingle(sent[logoPick]!.file!, "logo");
     if (reading && coverPick !== undefined && !coverItem && sent[coverPick]) void addSingle(sent[coverPick]!.file!, "cover");
-    setPhase(readingFailed || (!reading && !suggestion) ? "failed" : "done");
+    // the style and services asked for and not answered is a failed reading too: it is said, and tried again alone
+    const suggestionFailed = judged !== null && brand.status === "rejected";
+    setPhase(readingFailed || suggestionFailed || (!reading && !suggestion) ? "failed" : "done");
     callbacks.current.onResult({ reading, suggestion });
   }, [businessId, pageId, addSingle, keyOfSocial, manual]);
 

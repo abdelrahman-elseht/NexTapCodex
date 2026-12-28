@@ -1,12 +1,13 @@
 // Owns what happens to a picked file before it is a photo to read: the size limit, how many photos each kind takes, and a
 // PDF menu turned into one picture per page on the owner's phone (browser-media/ai-pdf-pages.ts). Excludes the reading.
 import { makePdfReadingCopies } from "@/workers/phase1-foundation/src/browser-media/ai-pdf-pages";
+import { PROFILE_IMAGES } from "../onboarding/api";
 
 export const MAX_PHOTO_BYTES = 20 * 1024 * 1024;
 /** What the menu route takes in one reading. */
 export const MENU_PHOTOS_MAX = 20;
-/** What the saved progress keeps (onboarding/resume.ts); the reader reads the first six. */
-export const SOCIAL_PHOTOS_MAX = 12;
+/** What one reading takes. No more screenshots are added: one past it would never be read. */
+export const SOCIAL_PHOTOS_MAX = PROFILE_IMAGES;
 
 export const isPdf = (file: File): boolean => file.type === "application/pdf" || /\.pdf$/i.test(file.name);
 

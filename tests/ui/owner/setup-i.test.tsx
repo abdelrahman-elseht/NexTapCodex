@@ -49,6 +49,24 @@ describe("new setup, choices offered", () => {
   });
 });
 
+describe("new setup, one dish printed twice in one press, the second print with an extra", () => {
+  it("puts the extra on that dish alone, also once the suggested choices are ticked for the whole section", () => {
+    const shot: CatalogOption = { id: "extra-shot", title: { en: "Extra shot", ar: "جرعة إضافية" }, selection: "single", values: [{ label: { en: "Extra shot", ar: "جرعة إضافية" }, priceMinorDelta: 500 }] };
+    const row = (name: string, price: string, group?: CatalogOption) => ({ values: { section: "Coffee", "name EN": name, price }, ...(group ? { options: [group as never] } : {}) });
+    const taken = takeReading(menu(), { rows: [row("Cappuccino", "80"), row("Flat white", "65"), row("Cappuccino", "90", shot)] }, "en", new Set());
+    const section = taken.draft.categories[0]!.id;
+    const holders = (draft: CatalogDraft) => draft.products.filter((product) => product.options.some((group) => group.title.en === "Extra shot")).map((product) => product.title.en);
+    expect(holders(taken.draft)).toEqual(["Cappuccino"]);
+
+    const extras = looseExtras(taken.draft, taken.more, [], []);
+    expect(extras).toEqual([]);
+    let draft = taken.draft;
+    for (const offered of cardsFor(draft, section, { extras, ideas }).filter((entry) => !entry.on)) draft = tick(draft, section, offered).draft;
+    expect(holders(draft)).toEqual(["Cappuccino"]);
+    expect(cardsFor(draft, section, { ideas }).find((entry) => entry.key === "menu:extra_shot")!.holders).toEqual([draft.products[0]!.id]);
+  });
+});
+
 describe("new setup, a later page's choices for a dish already read", () => {
   const milk = (name: string): CatalogOption => ({ id: "read-0", title: { en: "Milk", ar: "الحليب" }, selection: "multi", max: 1, values: [{ label: { en: name, ar: name }, priceMinorDelta: 1500 }] });
   const row = (name: string, extra: string) => ({ values: { section: "Coffee", "name EN": name, price: "50" }, options: [milk(extra) as never] });

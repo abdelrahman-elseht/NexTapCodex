@@ -166,7 +166,7 @@ export default function Screen() {
         <h1 className="text-2xl font-semibold">{typing ? t("Your café", "مقهاك") : t("Is this your café?", "هل هذا مقهاك؟")}</h1>
         {typing && (
           <p className="text-sm text-muted-foreground">
-            {reading.socialFailed ? t("We could not read your posts: type it, watch the page fill.", "تعذّرت قراءة منشوراتك: اكتب وشاهد الصفحة تمتلئ.")
+            {reading.socialFailed && reading.socialCount > 0 ? t("We could not read your posts: type it, watch the page fill.", "تعذّرت قراءة منشوراتك: اكتب وشاهد الصفحة تمتلئ.")
               : t("No photos read: type it, watch the page fill.", "بدون قراءة الصور: اكتب وشاهد الصفحة تمتلئ.")}
           </p>
         )}
