@@ -117,9 +117,20 @@ export async function checkSignInCode(
  * `onSignedOut`: the session was ended by a sign-out, not by age, so the app can clear that phone fully. */
 export async function ownerSessionClaims(db: D1Database, token: string | undefined, now = new Date(), onSignedOut?: () => void): Promise<VerifiedOwnerClaims | null> {
   if (!token || !/^[A-Za-z0-9_-]{43}$/.test(token)) return null;
-  const digest = await sha256Hex(token);
-  const row = await db.prepare("SELECT issuer,subject,verified_email,email_key,expires_at,revoked_at FROM owner_sessions WHERE token_digest=?")
-    .bind(digest).first<{ issuer: string; subject: string; verified_email: string; email_key: string; expires_at: string; revoked_at: string | null }>();
+  return ownerSessionClaimsOf(db, await sha256Hex(token), now, onSignedOut);
+}
+
+/** What D1 keeps of a session cookie. */
+export const sessionDigest = (token: string) => sha256Hex(token);
+
+/** The same for a session known by its digest (order-book-staff-calls.ts). */
+export async function ownerSessionClaimsOf(db: D1Database, digest: string, now = new Date(), onSignedOut?: () => void): Promise<VerifiedOwnerClaims | null> {
+  // with the active identity it stands for (one per issuer and subject), so the sign-in check needs no second question
+  const row = await db.prepare(`SELECT s.issuer,s.subject,s.verified_email,s.email_key,s.expires_at,s.revoked_at,
+      i.id AS identity_id,i.verified_email AS identity_email,i.email_key AS identity_email_key
+    FROM owner_sessions s LEFT JOIN owner_identities i ON i.issuer=s.issuer AND i.subject=s.subject AND i.active=1 WHERE s.token_digest=?`)
+    .bind(digest).first<{ issuer: string; subject: string; verified_email: string; email_key: string; expires_at: string; revoked_at: string | null;
+      identity_id: string | null; identity_email: string; identity_email_key: string }>();
   if (!row) return null;
   if (row.revoked_at) { onSignedOut?.(); return null; }
   if (row.expires_at <= now.toISOString()) return null;
@@ -129,7 +140,8 @@ export async function ownerSessionClaims(db: D1Database, token: string | undefin
     await db.prepare("UPDATE owner_sessions SET expires_at=? WHERE token_digest=? AND revoked_at IS NULL AND expires_at=?")
       .bind(new Date(now.getTime() + OWNER_SESSION_DAYS * 86_400_000).toISOString(), digest, row.expires_at).run();
   }
-  return { issuer: row.issuer, subject: row.subject, email: row.verified_email, emailKey: row.email_key };
+  return { issuer: row.issuer, subject: row.subject, email: row.verified_email, emailKey: row.email_key,
+    identity: row.identity_id === null ? null : { id: row.identity_id, issuer: row.issuer, subject: row.subject, verified_email: row.identity_email, email_key: row.identity_email_key } };
 }
 
 /** Ends the session of this cookie, if any. */

@@ -138,7 +138,8 @@ export class OrderBook implements OrderBookApi {
     async (createdAt) => dayIn(createdAt, await this.timeZone()) <= await this.checkpoint());
   }
 
-  /** The order limits and flags (domain/pager-order-guard.ts): one read of the page's last day, then the order or, at most
+  /** The order limits and flags (domain/pager-order-guard.ts): one read of the page's last day (by the time-ordered key, never below
+   * created_at * 1000, so older rows are not read), then the order or, at most
    * once a minute per phone, one 'blocked' row. The first copy of an order id wins; a second answers 'known'. */
   async guard(input: GuardInput): Promise<GuardResult> {
     const now = input.now ?? Date.now();
@@ -152,7 +153,7 @@ export class OrderBook implements OrderBookApi {
     const byAddress = input.newDevice ? address : null;
     const deviceSince = now - deviceGapMs, waitingSince = now - waitingWindowMs, repeatSince = now - repeatWindowMs, addressSince = now - addressFlagWindowMs;
     const rows = await this.sql.all<Row>(`SELECT table_key,device_key,state,created_at,repeat_key,ip_key,guest_cancelled FROM order_book
-      WHERE page_id=? AND created_at>?`, this.pageId, now - flagWindowMs);
+      WHERE k>? AND page_id=? AND created_at>?`, (now - flagWindowMs) * 1000, this.pageId, now - flagWindowMs);
     let lastDevice: number | null = null, oldestWaiting: number | null = null, lastBlocked: number | null = null;
     let tableWaiting = 0, ignored = 0, blocked = 0, repeats = 0, addressIgnored = 0, addressBlocked = 0, cancelled = 0, addressCancelled = 0;
     for (const row of rows) {

@@ -4,9 +4,12 @@
 // same address asked as a plain request runs the same sign-in and page checks and answers 426: how an app learns why its
 // connection was refused (apps/owner/unrung/live.ts askAccess).
 import { Hono, type Context } from "hono";
+import { getCookie } from "hono/cookie";
 import type { AppVariables, Env } from "../env";
 import { hasOwnOrigin } from "../security/request-guards";
-import { requireCounter } from "./owner-counter";
+import { counterTokenHash } from "../domain/loyalty-keys";
+import { OWNER_SESSION_COOKIE, sessionDigest } from "../security/owner-sign-in";
+import { COUNTER_COOKIE, requireCounter } from "./owner-counter";
 import { branchAccess } from "./owner-pager";
 import type { StaffRole } from "../order-book-unrung";
 
@@ -24,11 +27,18 @@ const plain = (context: Context<App>) => context.json({ error: "websocket_requir
 const crossSite = (context: Context<App>) => upgrading(context) && !hasOwnOrigin(context.req.raw)
   ? context.json({ error: "cross_site_request" }, 403) : null;
 
+/** What lets this connection carry the staff's taps too (order-book-staff-calls.ts): its cookies' hashes, never the cookies. */
+async function signIn(context: Context<App>): Promise<Record<string, string>> {
+  const session = getCookie(context, OWNER_SESSION_COOKIE, "host"), counter = getCookie(context, COUNTER_COOKIE);
+  if (!session || context.env.STAFF_LINE === "off") return {};
+  return { "x-live-session": await sessionDigest(session), "x-live-origin": new URL(context.req.url).origin, ...(counter ? { "x-live-counter": await counterTokenHash(counter) } : {}) };
+}
+
 async function open(context: Context<App>, pageId: string, role: StaffRole, cashierPhone: boolean): Promise<Response> {
   const book = context.env.ORDER_BOOK;
   if (!book) return context.json({ error: "live_unavailable" }, 501);
   const query = new URLSearchParams({ page: pageId, role, cashierPhone: cashierPhone ? "1" : "0" });
-  return await book.get(book.idFromName(pageId)).fetch(`https://order-book/staff?${query}`, { headers: { Upgrade: "websocket" } }) as unknown as Response;
+  return await book.get(book.idFromName(pageId)).fetch(`https://order-book/staff?${query}`, { headers: { Upgrade: "websocket", ...await signIn(context) } }) as unknown as Response;
 }
 
 router.get(page + "/counter/live", async (context) => {

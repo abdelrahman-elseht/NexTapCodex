@@ -1,6 +1,7 @@
 // Owns D1's side of order history: the daily totals (page_order_days) and the day packs of full orders (page_order_records,
 // migration 0058). Every statement names the page. The rules over them are order-records.ts, order-book-nightly.ts and
 // order-history.ts. A pack holds customers' names and numbers: nothing here logs a row or an error's message.
+import { gunzipText, gzipText } from "./gzip-text";
 import type { D1Database, D1PreparedStatement } from "@cloudflare/workers-types";
 import type { DaySummary } from "./order-day-summary";
 import { oldestKeptDay, packOrders, shiftDay, unpackOrders, type SavedOrder } from "./order-records";
@@ -25,8 +26,17 @@ export type StoredSalesDay = StoredDay & { byHour: string; confirmSeconds: numbe
 
 /** The days from `from` on (every day without it), oldest first: the Sales page's one read of the totals. */
 export async function storedSalesDays(db: D1Database, pageId: string, from: string | null): Promise<StoredSalesDay[]> {
-  return (await db.prepare(`SELECT day,orders,confirmed,cancelled,ignored,blocked,sales_json AS sales,by_hour AS byHour,median_confirm_seconds AS confirmSeconds,
-      items_json AS items FROM page_order_days WHERE page_id=? AND day>=? ORDER BY day`).bind(pageId, from ?? "").all<StoredSalesDay>()).results ?? [];
+  const rows = (await db.prepare(`SELECT day,orders,confirmed,cancelled,ignored,blocked,sales_json AS sales,by_hour AS byHour,median_confirm_seconds AS confirmSeconds,
+      items_json AS items,items_gz AS packed FROM page_order_days WHERE page_id=? AND day>=? ORDER BY day`).bind(pageId, from ?? "")
+    .all<StoredSalesDay & { packed: number[] | ArrayBuffer | null }>()).results ?? [];
+  return Promise.all(rows.map(async ({ packed, ...row }) => {
+    if (row.items !== null || !packed) return row;
+    try { return { ...row, items: await gunzipText(packed) }; } catch {
+      // the day's money and counts still show; only its items are missing
+      console.error(JSON.stringify({ code: "order_day_items_unreadable", pageId, day: row.day }));
+      return row;
+    }
+  }));
 }
 
 /** The days that have a pack, newest first, from `from` up to before `before`, with their order counts. */
@@ -81,4 +91,25 @@ export async function dayWrites(db: D1Database, pageId: string, day: string, sum
 export async function pruneOrderRecords(db: D1Database, now: Date): Promise<number> {
   const before = shiftDay(oldestKeptDay(now.toISOString().slice(0, 10)), -1);
   return (await db.prepare("DELETE FROM page_order_records WHERE day<?").bind(before).run()).meta.changes ?? 0;
+}
+
+/** Days packed by one nightly cleanup, in rounds of PACK_ROUND. */
+const PACK_ROUND = 50, PACK_ROUNDS = 40;
+
+/** The cleanup (scheduled-work.ts): a day past the full orders' keeping is never written again, so its sold items (the largest
+ * part of the row) are kept compressed from then on. storedSalesDays reads both forms. Returns the days packed. */
+export async function packOldDayItems(db: D1Database, now: Date): Promise<number> {
+  const before = shiftDay(oldestKeptDay(now.toISOString().slice(0, 10)), -1);
+  let packed = 0;
+  for (let round = 0; round < PACK_ROUNDS; round += 1) {
+    const rows = (await db.prepare("SELECT page_id AS pageId,day,items_json AS items FROM page_order_days WHERE day<? AND items_json IS NOT NULL LIMIT ?")
+      .bind(before, PACK_ROUND).all<{ pageId: string; day: string; items: string }>()).results ?? [];
+    if (!rows.length) break;
+    // the text goes in the same statement that writes its packed form, and only while it is still that text
+    await db.batch(await Promise.all(rows.map(async (row) => db.prepare("UPDATE page_order_days SET items_gz=?,items_json=NULL WHERE page_id=? AND day=? AND items_json=?")
+      .bind(await gzipText(row.items), row.pageId, row.day, row.items))));
+    packed += rows.length;
+    if (rows.length < PACK_ROUND) break;
+  }
+  return packed;
 }

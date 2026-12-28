@@ -3,6 +3,8 @@
 // "ping" by itself). A refused one (signed out, no right to this page's orders) is not tried again until the app is next
 // shown or the network returns. Tested in tests/unit/owner-unrung.test.ts.
 
+import type { Line } from "./line";
+
 /** The Worker closes an older connection with this so the app signs in to it again: reconnect at once. */
 export const REAUTHORIZE = 4001;
 const PING_MS = 75_000;
@@ -15,7 +17,7 @@ export function waitFor(attempt: number): number {
   return attempt > 8 ? LONG_WAIT_MS : Math.min(MAX_WAIT_MS, FIRST_WAIT_MS * 2 ** attempt);
 }
 
-export type Live = { send: (message: string) => void; close: () => void };
+export type Live = { /** False when there is no open connection. */ send: (message: string) => boolean; close: () => void };
 
 /** Whether this app may open the connection: `true`, `false` (refused), `"stale"` (the revision fences in the address are
  * old) or `undefined` (the Worker could not be asked). A WebSocket tells a page nothing about why it was refused, so the
@@ -34,11 +36,13 @@ export async function askAccess(path: string): Promise<boolean | "stale" | undef
   }
 }
 
-export function connectLive({ url, onMessage, mayConnect }: {
+export function connectLive({ url, onMessage, mayConnect, line }: {
   /** Read at each connect, so changed revision fences are used. */ url: () => string;
   onMessage: (data: unknown) => void;
   /** Asked when a connection closes without ever opening, until it gets an answer; `false` stops the tries. */
   mayConnect?: () => Promise<boolean | undefined>;
+  /** The staff's taps over this connection (line.ts): told of its messages and when it goes; it stays open off screen until the last is answered. */
+  line?: Line;
 }): Live {
   let socket: WebSocket | null = null;
   let attempt = 0;
@@ -58,6 +62,7 @@ export function connectLive({ url, onMessage, mayConnect }: {
     if (!old) return;
     old.onopen = old.onmessage = old.onclose = null;
     try { old.close(1000); } catch { /* already closing */ }
+    line?.down();
   };
   const retry = (wait: number) => { stop(); if (!closed && onScreen()) waiting = window.setTimeout(open, wait); };
   const ask = () => {
@@ -90,7 +95,9 @@ export function connectLive({ url, onMessage, mayConnect }: {
       // a message, not just an open socket, shows the Worker took this connection
       attempt = 0;
       asked = false;
-      if (event.data !== "pong") onMessage(event.data);
+      if (event.data === "pong") return;
+      if (!line?.read(event.data)) onMessage(event.data);
+      else if (!onScreen() && !line.busy()) stop();
     };
     one.onclose = (event: CloseEvent) => {
       if (event.code === REAUTHORIZE) { retry(0); return; }
@@ -100,13 +107,17 @@ export function connectLive({ url, onMessage, mayConnect }: {
   }
   // the app is shown again, or the network is back: one fresh try, whatever the last answer was
   const again = () => { attempt = 0; asked = false; refused = false; open(); };
-  const shown = () => { if (onScreen()) again(); else stop(); };
+  const shown = () => {
+    if (onScreen()) { if (!line?.busy()) again(); return; }
+    line?.hidden();
+    if (!line?.busy()) stop();
+  };
   const online = () => again();
   document.addEventListener("visibilitychange", shown);
   window.addEventListener("online", online);
   open();
   return {
-    send: (message) => { if (socket?.readyState === 1) socket.send(message); },
+    send: (message) => { if (socket?.readyState !== 1) return false; socket.send(message); return true; },
     close: () => {
       closed = true;
       document.removeEventListener("visibilitychange", shown);

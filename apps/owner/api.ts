@@ -7,6 +7,7 @@ import { noteDeviceSignedIn } from "./sign-out/device-data";
 import { hasOwnerErrorText, ownerErrorText } from "./error-text";
 import { batchingFetch, requestTally } from "./api-batch";
 import { SAVED_EVENT } from "./saved";
+import { overLine } from "./unrung/line";
 
 export class OwnerAccessError extends Error {
   /** `code` carries the Worker error code, such as `catalog_not_entitled`, when screens need to tell denials apart. */
@@ -167,7 +168,8 @@ export function ownerErrorMissingFields(error: unknown): string[] {
 }
 
 // Quick reads and saves made in the same moment share one Worker request (api-batch.ts).
-const send = batchingFetch();
+// An order tap goes over the open staff connection when there is one (unrung/line.ts).
+const send = batchingFetch((input, init) => overLine(input, init, () => fetch(input, init)));
 if (typeof window !== "undefined" && import.meta.env?.DEV) (window as unknown as { __nextapRequests?: typeof requestTally }).__nextapRequests = requestTally;
 
 const api = createApiClient({

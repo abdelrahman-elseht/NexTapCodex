@@ -9,3 +9,4 @@ Important files: `phase1-owner-access-bootstrap.test.ts` (new-business invitatio
 Navigation: Parent [tests index](../INDEX.md).
 
 `phase1-order-history.test.ts` covers who may read a page's order history: never another café, a cashier phone or a signed-out one.
+`phase1-staff-line-runtime.test.ts`: staff order taps over the live connection answer as their requests do, with every sign-in check. `phase1-publication-archive.test.ts`: old menu versions moved to R2 and rolled back to.

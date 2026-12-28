@@ -1,6 +1,7 @@
 // Owns the cashier screen's requests to the Worker's cashier routes (routes/owner-counter.ts). Plain fetch keeps this
 // part small, and keeps error details (the card on too_soon, the time on pin_locked) that the shared owner client drops.
 import { clearDevice, noteDeviceSignedIn } from "../../sign-out/device-data";
+import { overLine } from "../../unrung/line";
 export type CardView = { last3: string; firstName: string | null; stamps: number; stampsNeeded: number; rewardsReady: number;
   rewardsRedeemed: number; nextStampAt: string | null; lastStampEventId: string | null };
 export type Program = { enabled: boolean; stampsNeeded: number; rewardEn: string; rewardAr: string; cooldownMinutes: number; cashierDailyCap: number; undoMinutes: number;
@@ -24,8 +25,9 @@ export const showingCashier = (shown: boolean) => { cashierShown = shown; };
 export async function counterCall<T>(path: string, body?: unknown, method = "POST", keepalive = false): Promise<Answer<T>> {
   let response: Response;
   try {
-    response = await fetch(path, { method: body === undefined ? "GET" : method, credentials: "same-origin",
-      headers: body === undefined ? {} : { "content-type": "application/json", ...(cashierShown ? { "x-nextap-cashier": "1" } : {}) }, ...(body === undefined ? {} : { body: JSON.stringify(body) }), ...(keepalive ? { keepalive: true } : {}) });
+    const init: RequestInit = { method: body === undefined ? "GET" : method, credentials: "same-origin",
+      headers: body === undefined ? {} : { "content-type": "application/json", ...(cashierShown ? { "x-nextap-cashier": "1" } : {}) }, ...(body === undefined ? {} : { body: JSON.stringify(body) }), ...(keepalive ? { keepalive: true } : {}) };
+    response = await overLine(path, init, () => fetch(path, init));
   } catch {
     return { ok: false, status: 0, error: "offline", body: {} };
   }

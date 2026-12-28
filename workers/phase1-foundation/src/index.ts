@@ -437,7 +437,10 @@ export const scheduled: ExportedHandlerScheduledHandler<Env> = async (controller
 
 // The order-check Durable Object class: each Worker entry exports it, so the Worker that owns it (local dev, the staff
 // Worker) can run it.
-export { OrderBookObject } from "./order-book-object";
+import { OrderBookObject } from "./order-book-object";
+export { OrderBookObject };
+// a staff tap over the live connection runs through this same app (order-book-staff-calls.ts)
+OrderBookObject.app = (request, env, context) => app.fetch(request, env, context as never);
 
 // Workers dispatches cron events to the default export's scheduled handler, so the named export alone never runs.
 export default Object.assign(app, { scheduled });

@@ -2,6 +2,7 @@
 // row, the saved form of one order, how a day's saved orders and the order book's rows come together and the compressed pack
 // a day's orders are stored as. A day's totals are order-day-summary.ts. No database here: the order book
 // (order-book-nightly.ts) and the owner's read (order-history.ts) use it through order-history-store.ts.
+import { gunzipText, gzipText } from "./gzip-text";
 
 /** How long full orders (items, name, number) are kept, in days, the day they came included. The daily totals, which name
  * nobody, stay. This is the one setting: the read, the nightly write and the cleanup all use it. */
@@ -115,10 +116,6 @@ export function mergeDays(saved: ReadonlyMap<string, SavedOrder[]>, rows: readon
   return new Map([...days].map(([day, orders]) => [day, [...orders.values()].sort(byTime)]));
 }
 
-const bytes = async (stream: ReadableStream<Uint8Array>) => new Uint8Array(await new Response(stream).arrayBuffer());
-const through = (data: Uint8Array, transform: CompressionStream | DecompressionStream) =>
-  bytes(new Response(data as Uint8Array<ArrayBuffer>).body!.pipeThrough(transform as unknown as TransformStream<Uint8Array, Uint8Array>));
-
 /** A day's orders as compressed parts, each a JSON list; an order is never split. */
 export async function packOrders(orders: readonly SavedOrder[]): Promise<Array<{ orders: number; data: Uint8Array }>> {
   const encoder = new TextEncoder(), groups: string[][] = [];
@@ -129,13 +126,12 @@ export async function packOrders(orders: readonly SavedOrder[]): Promise<Array<{
     groups[groups.length - 1]!.push(text);
     size += length;
   }
-  return Promise.all(groups.map(async (group) => ({ orders: group.length, data: await through(encoder.encode(`[${group.join(",")}]`), new CompressionStream("gzip")) })));
+  return Promise.all(groups.map(async (group) => ({ orders: group.length, data: await gzipText(`[${group.join(",")}]`) })));
 }
 
 /** One part's orders. D1 gives a BLOB back as an array of numbers. */
 export async function unpackOrders(data: ArrayBuffer | Uint8Array | number[]): Promise<SavedOrder[]> {
-  const packed = data instanceof Uint8Array ? data : new Uint8Array(data);
-  return JSON.parse(new TextDecoder().decode(await through(packed, new DecompressionStream("gzip")))) as SavedOrder[];
+  return JSON.parse(await gunzipText(data)) as SavedOrder[];
 }
 
 /** A local day (YYYY-MM-DD) moved by whole days. */

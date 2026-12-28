@@ -14,7 +14,7 @@ import { cardPhone, cardTokenKey, cardTokenValid, counterTokenHash, loyaltyCardS
 import { getProgram, lookupCard, redeemReward, renameCard, stampCard, undoStamp } from "../domain/loyalty";
 import { featureMinimumTier, tierHasFeature } from "../domain/entitlements";
 import { DomainError } from "../domain/errors";
-import { authenticateOwner } from "../security/identity";
+import { authenticateOwner, resolveOwnerClaims } from "../security/identity";
 import { input, type OwnerContext } from "./owner-route-helpers";
 import { deviceKey } from "../domain/pager-order-guard";
 import { orderBook } from "../domain/order-book";
@@ -48,9 +48,15 @@ export function setCounterCookie(context: OwnerContext, token: string) {
  * owner turned cashier mode off from another phone) is dropped and the phone is a normal owner phone again.
  */
 export const counterGate: MiddlewareHandler<App> = async (context, next) => {
-  const token = getCookie(context, COUNTER_COOKIE);
+  // a tap over a staff connection names its phone by the cookie's hash (order-book-staff-calls.ts)
+  const live = context.env.LIVE_SIGN_IN;
+  const token = live ? live.counter : getCookie(context, COUNTER_COOKIE);
   if (!token) return next();
-  const lock = /^[A-Za-z0-9_-]{20,100}$/.test(token) ? await findLock(context.env.DB, await counterTokenHash(token)) : null;
+  // the sign-in is read at the same time: every route a locked phone may use asks it next (security/identity.ts authenticateOwner)
+  const claims = resolveOwnerClaims(context);
+  claims.catch(() => undefined);
+  context.set("ownerClaims", claims);
+  const lock = live ? await findLock(context.env.DB, token) : /^[A-Za-z0-9_-]{20,100}$/.test(token) ? await findLock(context.env.DB, await counterTokenHash(token)) : null;
   if (!lock) {
     deleteCookie(context, COUNTER_COOKIE, { path: "/owner", secure: true });
     return next();
@@ -78,16 +84,15 @@ export async function requireCounter(context: OwnerContext, need: "phone" | "rin
     return context.json({ error: "forbidden" }, 403);
   }
   if (!lock.cashierId && context.req.method !== "GET" && context.req.header(CASHIER_HEADER)) return context.json({ error: "cashier_sign_in_required" }, 401);
-  const member = await context.env.DB.prepare(`SELECT b.plan_tier AS planTier FROM owner_memberships m JOIN owner_service_settings s ON s.business_id=m.business_id AND s.enabled=1
-    JOIN businesses b ON b.id=m.business_id WHERE m.identity_id=? AND m.business_id=? AND m.active=1`).bind(actor.identityId, lock.businessId).first<{ planTier: string | null }>();
-  if (!member) return context.json({ error: "forbidden" }, 403);
-  context.set("counterPlanTier", member.planTier);
+  // read with the lock, for the lock's identity and business, which are this request's (above)
+  if (!lock.member) return context.json({ error: "forbidden" }, 403);
+  context.set("counterPlanTier", lock.planTier);
   if (need === "phone") return null;
   if (!lock.cashierId) return context.json({ error: "cashier_sign_in_required" }, 401);
   // One cashier phone rings at tier 3; stamps and free items are tier 4 (owner, Dec 16). A phone left in cashier mode
   // after a move down can still read, sign in and leave with the manager PIN; what its tier lacks is refused.
   const feature = need === "ring" ? "cashierRing" : "loyalty";
-  if (!tierHasFeature(member.planTier, feature)) return context.json({ error: "feature_not_entitled", feature, requiredTier: featureMinimumTier(feature) }, 403);
+  if (!tierHasFeature(lock.planTier, feature)) return context.json({ error: "feature_not_entitled", feature, requiredTier: featureMinimumTier(feature) }, 403);
   return null;
 }
 

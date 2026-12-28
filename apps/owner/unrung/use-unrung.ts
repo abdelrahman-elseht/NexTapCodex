@@ -5,6 +5,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { KEPT_CHANGED } from "../order-history/changed";
 import { cleanPagerOrder } from "../screens/pager-order";
 import { keepHeldOrder } from "./keep";
+import { createLine } from "./line";
 import { askAccess, connectLive, socketUrl, type Live } from "./live";
 import { hello, NOTHING, put, readStaffMessage, remove, type Unrung } from "./state";
 
@@ -55,7 +56,9 @@ export function useUnrung({ path, role, active, onStale, onGone }: {
       calls.current.onStale?.();
       return undefined;
     };
-    live.current = connectLive({ url: () => socketUrl(calls.current.path()), onMessage, mayConnect });
+    // the page's own address, up to "counter/" or "pager/"
+    const line = createLine(calls.current.path().replace(/(?:counter|pager)\/live(?:\?.*)?$/, ""), (message) => live.current?.send(message) ?? false);
+    live.current = connectLive({ url: () => socketUrl(calls.current.path()), onMessage, mayConnect, line });
     return () => { stopped = true; live.current?.close(); live.current = null; change(() => NOTHING); };
   }, [active, role, change]);
 

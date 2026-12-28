@@ -6,6 +6,7 @@ import { DomainError } from "./errors";
 import { readIdempotentResult, requestDigest, verifyR2Object } from "./operations";
 import { sha256Hex } from "./digests";
 import { queueStaticPageStatement, refreshStaticPage } from "./public-static-host";
+import { restoreSnapshot, SNAPSHOT_WHOLE } from "./publication-archive";
 import type { PublicationEnvironment } from "./publication";
 
 interface PublicationRow {
@@ -68,10 +69,14 @@ export async function rollbackPublication(
 
   const now = new Date().toISOString();
   const manifestMedia = parsedManifest.media ?? [];
+  // An old version's snapshot may be in R2 (publication-archive.ts): it comes back in the same batch, ahead of the pointer, which moves
+  // only to a whole one (the cleanup may have moved it since this read; the next try then brings it back).
+  const restored = await restoreSnapshot(env, prior.id);
   const results = await env.DB.batch([
+    ...(restored ? [restored] : []),
     env.DB.prepare(`UPDATE business_pages SET published_publication_id = ?, updated_at = ?
       WHERE id = ? AND business_id = ? AND published_publication_id = ? AND availability_state != 'takedown' AND EXISTS
-        (SELECT 1 FROM page_publications WHERE id = ? AND page_id = ? AND verified_at IS NOT NULL)`)
+        (SELECT 1 FROM page_publications WHERE id = ? AND page_id = ? AND verified_at IS NOT NULL AND ${SNAPSHOT_WHOLE})`)
       .bind(prior.id, now, input.pageId, input.businessId, current.published_publication_id, prior.id, input.pageId),
     queueStaticPageStatement(env.DB, input.pageId, now),
     ...manifestMedia.map((asset) => env.DB.prepare(`INSERT OR IGNORE INTO publication_media
@@ -91,7 +96,7 @@ export async function rollbackPublication(
       .bind(input.actorId, input.operationId, input.idempotencyKey, await requestDigest(request),
         JSON.stringify({ publicationId: prior.id, version: prior.version }), now, input.pageId, input.businessId, prior.id),
   ]);
-  if (results.some((result) => !result.success) || results[0]?.meta.changes !== 1 || results.at(-2)?.meta.changes !== 1 ||
+  if (results.some((result) => !result.success) || results[restored ? 1 : 0]?.meta.changes !== 1 || results.at(-2)?.meta.changes !== 1 ||
       results.at(-1)?.meta.changes !== 1) {
     throw new DomainError("revision_conflict", 409);
   }

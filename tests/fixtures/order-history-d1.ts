@@ -1,4 +1,4 @@
-// A D1 stand-in over node:sqlite with the order history's real tables (migrations 0042 and 0058): what the order book's
+// A D1 stand-in over node:sqlite with the order history's real tables (migrations 0042, 0058 and 0059): what the order book's
 // nightly run writes and the owner's read reads. A batch is one transaction, as D1's is; `failNext` makes the next one fail
 // after its first statement, as a run cut off halfway would.
 import { readFileSync } from "node:fs";
@@ -6,7 +6,7 @@ import { DatabaseSync } from "node:sqlite";
 import { resolve } from "node:path";
 import type { D1Database } from "@cloudflare/workers-types";
 
-const MIGRATIONS = ["0042_page_order_days.sql", "0058_order_history.sql"];
+const MIGRATIONS = ["0042_page_order_days.sql", "0058_order_history.sql", "0059_order_day_items_packed.sql"];
 
 export type HistoryD1 = {
   db: D1Database; file: DatabaseSync;

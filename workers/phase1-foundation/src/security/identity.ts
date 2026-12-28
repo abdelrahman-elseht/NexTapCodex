@@ -3,7 +3,7 @@ import type { Context, MiddlewareHandler } from "hono";
 import { getCookie } from "hono/cookie";
 import type { AppVariables, Env, OwnerActor, StaffRole } from "../env";
 import { roleCapabilities } from "./capabilities";
-import { OWNER_SESSION_COOKIE, ownerSessionClaims } from "./owner-sign-in";
+import { OWNER_SESSION_COOKIE, ownerSessionClaims, ownerSessionClaimsOf } from "./owner-sign-in";
 
 const validRoles = new Set<StaffRole>(["administrator", "publisher", "editor", "inventory", "auditor"]);
 export const localOwnerDemo = {
@@ -22,7 +22,10 @@ export interface VerifiedOwnerClaims {
   subject: string;
   email: string;
   emailKey: string;
+  /** The active identity these claims stand for (null: none), when it was read with them; undefined: not read yet. */
+  identity?: IdentityRow | null;
 }
+type IdentityRow = { id: string; issuer: string; subject: string; verified_email: string; email_key: string };
 
 /** Canonical email for invitation matching: preserve the local part, lowercase only the domain. */
 export function canonicalOwnerEmail(email: string): string | null {
@@ -99,16 +102,15 @@ export const authenticateOwner: MiddlewareHandler<{ Bindings: Env; Variables: Ap
     await next();
     return;
   }
-  const claims = await resolveOwnerClaims(context);
+  const claims = await (context.get("ownerClaims") ?? resolveOwnerClaims(context));
   // `signedOut`: this session was ended by a sign-out, not by age; the app then clears the phone fully
   if (!claims) return context.json({ error: "unauthorized", ...(context.get("sessionSignedOut") ? { signedOut: true } : {}) }, 401);
   if (claims.issuer === localOwnerDemo.issuer && claims.subject === localOwnerDemo.subject && claims.email === localOwnerDemo.email) {
     return context.json({ error: "local_owner_demo_unavailable" }, 503);
   }
-  const identity = await context.env.DB.prepare(`SELECT id, issuer, subject, verified_email, email_key
+  const identity = claims.identity !== undefined ? claims.identity : await context.env.DB.prepare(`SELECT id, issuer, subject, verified_email, email_key
     FROM owner_identities WHERE issuer = ? AND subject = ? AND active = 1`)
-    .bind(claims.issuer, claims.subject)
-    .first<{ id: string; issuer: string; subject: string; verified_email: string; email_key: string }>();
+    .bind(claims.issuer, claims.subject).first<IdentityRow>();
   if (!identity || identity.email_key !== claims.emailKey) return context.json({ error: "forbidden" }, 403);
   const actor: OwnerActor = {
     identityId: identity.id,
@@ -123,7 +125,9 @@ export const authenticateOwner: MiddlewareHandler<{ Bindings: Env; Variables: Ap
 /** Owner claims for a request: the local test-auth headers when local test auth is on, otherwise the emailed-code session
  *  cookie (security/owner-sign-in.ts), otherwise a verified Access assertion where an older setup still configures one. */
 export async function resolveOwnerClaims(context: Context<{ Bindings: Env; Variables: AppVariables }>): Promise<VerifiedOwnerClaims | null> {
-  const { APP_ENV, LOCAL_TEST_AUTH, OWNER_ACCESS_ISSUER } = context.env;
+  const { APP_ENV, LOCAL_TEST_AUTH, OWNER_ACCESS_ISSUER, LIVE_SIGN_IN } = context.env;
+  // a tap over a staff connection: the session it was opened with, read again now
+  if (LIVE_SIGN_IN) return ownerSessionClaimsOf(context.env.DB, LIVE_SIGN_IN.session, new Date(), () => context.set("sessionSignedOut", true));
   if (APP_ENV === "local" && LOCAL_TEST_AUTH === "true") {
     const issuer = trustedAccessIssuer(OWNER_ACCESS_ISSUER ?? "");
     const subject = context.req.header("x-local-test-owner")?.trim();
