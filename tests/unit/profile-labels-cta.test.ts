@@ -51,7 +51,7 @@ describe("labels: on the guest page", () => {
   it("puts renamed menu and cart words in the scripts' copy and the static screens, and leaves the rest alone", () => {
     const model = page({ labels: { addToCart: "Add it", confirm: "Send", servicesTitle: "Our menu" } });
     const data = siteDataForProfile(model);
-    expect(data.copy).toEqual({ "Add to cart": "Add it", Confirm: "Send" });
+    expect(data.copy).toEqual({ "Add to cart": "Add it", "Send order": "Send" });
     expect(siteDataForProfile(base).copy).toEqual({});
     const html = renderSitePage(model);
     expect(html).toContain('id="add-cart" type="button">Add it</button>');
@@ -61,8 +61,8 @@ describe("labels: on the guest page", () => {
   });
 
   it("keeps a renamed text that reads like another built-in word as the owner wrote it", () => {
-    const markup = "<b>Add to cart</b><i>Confirm</i>";
-    expect(localizeStaticMarkup(markup, "ar", { "Add to cart": "Confirm" })).toBe("<b>Confirm</b><i>تأكيد</i>");
+    const markup = "<b>Add to cart</b><i>Send order</i>";
+    expect(localizeStaticMarkup(markup, "ar", { "Add to cart": "Send order" })).toBe("<b>Send order</b><i>أرسل الطلب</i>");
     expect(siteCopy("en", { Services: "{name} menu" })("Services", { name: "x" })).toBe("{name} menu");
   });
 

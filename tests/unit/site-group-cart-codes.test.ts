@@ -148,9 +148,10 @@ describe("an added code's flight and buzz", () => {
 });
 
 describe("the window's place, open and close, and the light QR", () => {
-  it("sits above the centre, morphs from its button and plays the QR at 1x before a sharp still", () => {
+  it("is a sheet from the bottom, morphs from its button and plays the QR at 1x before a sharp still", () => {
     const source = site("group-cart.js");
-    expect(source).toContain(".gc{border:0;border-radius:20px;padding:20px 16px;margin:auto;inset:0 0 16vh;");
+    expect(site("site.css")).toContain(".gc { box-sizing: border-box; inset: auto 0 0; width: 100%;");
+    expect(source).toContain("SiteCopy.t('Share cart with friends')");
     expect(source).toContain("dialog.addEventListener('cancel', e => { e.preventDefault(); hide(); });");
     expect(source).toContain("if (act === 'close') hide();");
     expect(source).toContain("const open = () => { menu(); show(document.querySelector('.cart-group')); };");
@@ -172,14 +173,13 @@ describe("the Scan reader's black-and-white frame", () => {
   });
 });
 
-describe("the Order together button under Confirm", () => {
-  it("is a full-width outlined button with a people icon, not a small link (owner pick, Dec 14)", () => {
+describe("the Share cart with friends row of the bill", () => {
+  it("is a full-width row with a people icon and an arrow, not a small link (owner pick, Dec 28)", () => {
     const cart = site("cart.js");
     expect(cart).toContain('<button class="cart-group" type="button" hidden><svg viewBox="0 0 24 24" aria-hidden="true">');
-    expect(cart).toContain("${SiteCopy.t('Ordering with friends?')} ${SiteCopy.t('Order together')}</button>");
+    expect(cart).toContain("${SiteCopy.t(friendLines().size ? 'Add another friend' : 'Share cart with friends')}</span>");
     const css = site("site.css");
-    expect(css).toContain(".cart-group { display: flex; align-items: center; justify-content: center; gap: var(--space-2); width: 100%; height: var(--control-lg);");
-    expect(css).toContain("box-shadow: inset 0 0 0 1.5px var(--primary)");
+    expect(css).toContain(".cart-group { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 46px;");
     expect(css).not.toContain("text-decoration: underline; }\n\n  /* icons are the Figma");
   });
 });
@@ -188,22 +188,26 @@ describe("cart lines: swipe to delete and whose a line is", () => {
   it("swipes a line toward its end to show Delete, and deletes past half the line (owner, Dec 14)", () => {
     const cart = site("cart.js");
     expect(cart).toContain('<button class="cart-swipe-del" type="button" data-remove tabindex="-1" aria-hidden="true">');
-    expect(cart).toContain("if (d > row.offsetWidth / 2) { shift(row, row.offsetWidth, true);");
+    const rows = site("cart-rows.js");
+    expect(rows).toContain("if (d > row.offsetWidth / 2) { shift(row, row.offsetWidth, true);");
     // only the delete direction is taken, so a pull the other way still moves the pages
-    expect(cart).toContain("if (dx < 0 && !swipe.from) { swipe = null; return; }");
-    expect(cart).toContain("e.stopPropagation();   // the pages stay put");
+    expect(rows).toContain("if (dx < 0 && !swipe.from) { swipe = null; return; }");
+    expect(rows).toContain("e.stopPropagation();   // the pages stay put");
+    // without that file (still on its way) a line taken out simply goes
+    expect(cart).toMatch(/if \(window\.SiteCartRows\) SiteCartRows\([^;]+, done\); else done\(\);/);
     const css = site("site.css");
-    expect(css).toContain(".cart-item { position: relative; touch-action: pan-y; }");
+    expect(css).toContain(".cart-item { position: relative; display: flex; gap: var(--space-3); padding: var(--space-3) 0; border-bottom: 1px dotted rgb(0 0 0 / .33); overflow: hidden; touch-action: pan-y; }");
     expect(css).toContain("inset-inline-end: 0; width: max(84px, var(--swipe-d, 0px));");
   });
 
   it("names the friend a line came from, read from the group record group-cart.js keeps", () => {
     const cart = site("cart.js");
     expect(cart).toContain("localStorage.getItem(`nextap:group:${SITE_RAW.catalog.pageId}`)");
-    expect(cart).toContain("${SiteCopy.t('From')}: ${[...e.names, ...(it.qty > e.qty ? [SiteCopy.t('you')] : [])]");
+    expect(cart).toContain("[...e.names, ...(it.qty > e.qty ? [SiteCopy.t('you')] : [])].join(SiteCopy.t(', '))");
     // the same line key as group-cart.js, so a friend's line is found in this cart
     expect(cart).toContain("const lineKey = it => JSON.stringify([it.productId, (it.options || []).map(o => [o.name, o.value])]);");
     expect(site("group-cart.js")).toContain("const lineKey = l => JSON.stringify([l.productId, l.options.map(o => [o.name, o.value])]);");
-    expect(site("site.css")).toContain(".cart-item.has-from { height: 117px; }");
+    // each person's lines stand together under their name, the guest's own first
+    expect(cart).toContain("return [...new Set(['', ...whose])].map(who =>");
   });
 });

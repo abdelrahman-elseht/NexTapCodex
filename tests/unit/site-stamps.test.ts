@@ -321,7 +321,7 @@ describe("the one-time code", () => {
     expect(p.kept()).toEqual({ at: NOW, t: TOKEN.slice(-8), card: won, d: 0, code: CODE });
   });
 
-  for (const [why, left, text] of [["staff undid the stamp", card(4), "|1 more stamp for a free coffee|Stamps: 4 of 5|"], ["it was used", card(0), "|5 more stamps for a free coffee|Stamps: 0 of 5|"],
+  for (const [why, left, text] of [["staff undid the stamp", card(4), "|1 more stamp for a free coffee|4 of 5|"], ["it was used", card(0), "|5 more stamps for a free coffee|0 of 5|"],
     ["it was used and another free item is ready", won, "|Your free item is ready: A free coffee|Tell the cashier your number to get it|"]] as const) {
     it(`opens nothing when ${why}, and the page shows the count as it is now`, async () => {
       const p = page({ kept: keptCard(won, { code: CODE }), answers: [{ status: 200, body: { ...left, code: false } }] });
@@ -484,7 +484,7 @@ describe("the stamps card under the empty cart", () => {
   const shown = (value: Card, lang: "en" | "ar" = "en") => { const p = page({ kept: keptCard(value), lang }); p.stamps(); return p; };
   it("says how many are left to the reward by name, with one place per stamp of the goal: had, next, empty, and the chest last", () => {
     const p = shown(card(3, { stampsNeeded: 8 }));
-    expect(p.text()).toBe("|5 more stamps for a free coffee|Stamps: 3 of 8|");
+    expect(p.text()).toBe("|5 more stamps for a free coffee|3 of 8|");
     expect(p.places()).toBe("sssn---c");
     expect(shown(card(4)).places()).toBe("ssssc");
     expect(shown(card(1, { stampsNeeded: 2 })).places()).toBe("sc");
@@ -521,7 +521,7 @@ describe("the stamps card under the empty cart", () => {
   it("says a ready reward and how to claim it instead, and keeps the count toward the next one when there is one", () => {
     expect(shown(won).text()).toBe("|Your free item is ready: A free coffee|Tell the cashier your number to get it|");
     expect(shown(won).places()).toBe("");
-    expect(shown(card(2, { rewardsReady: 1 })).text()).toContain("|Stamps: 2 of 5|");
+    expect(shown(card(2, { rewardsReady: 1 })).text()).toContain("|2 of 5|");
     expect(shown(won, "ar").text()).toBe("|هديتك جاهزة: قهوة مجانية|قل رقمك للكاشير لتحصل عليها|");
   });
 
@@ -541,6 +541,6 @@ describe("the stamps card under the empty cart", () => {
     const full = page({ kept: keptCard(card(3)) });
     full.setEmpty(false);
     full.stamps();
-    expect(full.host.parentNode).toBeNull();
+    expect(full.host.isConnected).toBe(false);
   });
 });
