@@ -48,9 +48,11 @@ export function setCounterCookie(context: OwnerContext, token: string) {
  * owner turned cashier mode off from another phone) is dropped and the phone is a normal owner phone again.
  */
 export const counterGate: MiddlewareHandler<App> = async (context, next) => {
-  const token = getCookie(context, COUNTER_COOKIE);
+  // a tap over a staff connection names its phone by the cookie's hash (order-book-staff-calls.ts)
+  const live = context.env.LIVE_SIGN_IN;
+  const token = live ? live.counter : getCookie(context, COUNTER_COOKIE);
   if (!token) return next();
-  const lock = /^[A-Za-z0-9_-]{20,100}$/.test(token) ? await findLock(context.env.DB, await counterTokenHash(token)) : null;
+  const lock = live ? await findLock(context.env.DB, token) : /^[A-Za-z0-9_-]{20,100}$/.test(token) ? await findLock(context.env.DB, await counterTokenHash(token)) : null;
   if (!lock) {
     deleteCookie(context, COUNTER_COOKIE, { path: "/owner", secure: true });
     return next();

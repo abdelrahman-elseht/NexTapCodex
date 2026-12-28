@@ -17,14 +17,16 @@
 // An order that rang no phone is also held here for the staff's screens, over their own connections (order-book-unrung.ts).
 import { DurableObject } from "cloudflare:workers";
 import type { D1Database } from "@cloudflare/workers-types";
+import type { Env } from "./env";
 import { migrateOrderBook, nextNightlyRun, OrderBook, type OrderBookApi, type OrderSql } from "./domain/order-book";
 import { guestStatus } from "./domain/loyalty-win";
 import { guardRetentionMs } from "./domain/pager-order-guard";
 import { HELD_FOR_MS } from "./domain/order-held";
 import { FriendPhones, isFriendSocket } from "./order-book-friend-sockets";
-import { isStaffSocket, UnrungOrders, type StaffRole } from "./order-book-unrung";
+import { answerCall, callEnv, isCall, signInOf, type AppFetch } from "./order-book-staff-calls";
+import { isStaffSocket, UnrungOrders, type StaffRole, type StaffSocket } from "./order-book-unrung";
 
-type ObjectEnv = { DB: D1Database };
+type ObjectEnv = { DB: D1Database } & Partial<Env>;
 const NIGHTLY_RETRY_MS = 3_600_000;
 /** Live connections one order keeps: a second tab or a reconnect is fine; an older one closes for a newer one. */
 const LIVE_MAX = 3;
@@ -50,6 +52,8 @@ function storageSql(sql: SqlStorage): OrderSql {
 }
 
 export class OrderBookObject extends DurableObject<ObjectEnv> {
+  /** The Worker's own app, for the staff's taps over their connection; set by index.ts, which exports this class. */
+  static app: AppFetch | null = null;
   private readonly sql: OrderSql;
   private book: OrderBook | null = null;
   private alarmSet = false;
@@ -74,7 +78,8 @@ export class OrderBookObject extends DurableObject<ObjectEnv> {
       const page = query.get("page"), role = query.get("role");
       if (request.headers.get("Upgrade") !== "websocket" || !page || (role !== "cashier" && role !== "owner")) return new Response(null, { status: 400 });
       await this.of(page);
-      return this.unrung.connect(role satisfies StaffRole, query.get("cashierPhone") === "1");
+      const signIn = OrderBookObject.app && signInOf(request.headers);
+      return this.unrung.connect(role satisfies StaffRole, query.get("cashierPhone") === "1", signIn ? { pageId: page, signIn } : null);
     }
     if (url.pathname === "/friend") {
       const page = query.get("page");
@@ -115,7 +120,7 @@ export class OrderBookObject extends DurableObject<ObjectEnv> {
    * any of its connections.
    * Anyone else is told nothing: staff read it when they open their list, and the phone's other tabs hear it on the phone. */
   override async webSocketMessage(socket: WebSocket, message: string | ArrayBuffer): Promise<void> {
-    if (isStaffSocket(socket.deserializeAttachment())) return this.unrung.said(socket, message);
+    if (isStaffSocket(socket.deserializeAttachment())) return await this.called(socket, message) ? undefined : this.unrung.said(socket, message);
     // a friend's phone only listens (its "ping" never reaches this)
     if (isFriendSocket(socket.deserializeAttachment())) return this.close(socket, 1008);
     const guest = socket.deserializeAttachment() as LiveGuest, said = (guest.said ?? 0) + 1;
@@ -124,6 +129,14 @@ export class OrderBookObject extends DurableObject<ObjectEnv> {
     socket.serializeAttachment({ ...guest, said } satisfies LiveGuest);
     const answer = await (await this.of(guest.pageId)).received(orderId, guest.device ?? "");
     try { socket.send(JSON.stringify(answer)); } catch { /* it just closed: the page says it again by request */ }
+  }
+  /** A staff tap in place of a request (order-book-staff-calls.ts). False: the message is not one this connection may send. */
+  private async called(socket: WebSocket, message: string | ArrayBuffer): Promise<boolean> {
+    const { staff, pageId, signIn } = socket.deserializeAttachment() as StaffSocket, app = OrderBookObject.app;
+    if (!isCall(message) || !app || !pageId || !signIn) return false;
+    await this.of(pageId);
+    const env = callEnv(this.env as Env, signIn, pageId, this), context = { waitUntil: (work: Promise<unknown>) => this.ctx.waitUntil(work), passThroughOnException: () => undefined };
+    return answerCall(socket, message, { pageId, role: staff, signIn }, async (request) => app(request, env, context as unknown as ExecutionContext));
   }
   override async webSocketClose(socket: WebSocket): Promise<void> { this.close(socket, 1000); }
   override async webSocketError(socket: WebSocket): Promise<void> { this.close(socket, 1011); }

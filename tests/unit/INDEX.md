@@ -61,3 +61,4 @@ Navigation: Parent [tests index](../INDEX.md).
 `order-history-edges.test.ts` covers order history's edge cases: missed, repeated and cut-off nightly runs, midnight and clock changes, late confirms, busy days, reading during a write and the 45 day limit.
 
 `owner-clock.test.ts` covers the times the owner and cashier screens print: AM and PM, ص and م in Arabic (`apps/shared/clock.ts`).
+`owner-line.test.ts`: when a staff tap goes over the live connection, and when the request goes out instead.

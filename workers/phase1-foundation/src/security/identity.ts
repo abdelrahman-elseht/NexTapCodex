@@ -3,7 +3,7 @@ import type { Context, MiddlewareHandler } from "hono";
 import { getCookie } from "hono/cookie";
 import type { AppVariables, Env, OwnerActor, StaffRole } from "../env";
 import { roleCapabilities } from "./capabilities";
-import { OWNER_SESSION_COOKIE, ownerSessionClaims } from "./owner-sign-in";
+import { OWNER_SESSION_COOKIE, ownerSessionClaims, ownerSessionClaimsOf } from "./owner-sign-in";
 
 const validRoles = new Set<StaffRole>(["administrator", "publisher", "editor", "inventory", "auditor"]);
 export const localOwnerDemo = {
@@ -123,7 +123,9 @@ export const authenticateOwner: MiddlewareHandler<{ Bindings: Env; Variables: Ap
 /** Owner claims for a request: the local test-auth headers when local test auth is on, otherwise the emailed-code session
  *  cookie (security/owner-sign-in.ts), otherwise a verified Access assertion where an older setup still configures one. */
 export async function resolveOwnerClaims(context: Context<{ Bindings: Env; Variables: AppVariables }>): Promise<VerifiedOwnerClaims | null> {
-  const { APP_ENV, LOCAL_TEST_AUTH, OWNER_ACCESS_ISSUER } = context.env;
+  const { APP_ENV, LOCAL_TEST_AUTH, OWNER_ACCESS_ISSUER, LIVE_SIGN_IN } = context.env;
+  // a tap over a staff connection: the session it was opened with, read again now
+  if (LIVE_SIGN_IN) return ownerSessionClaimsOf(context.env.DB, LIVE_SIGN_IN.session, new Date(), () => context.set("sessionSignedOut", true));
   if (APP_ENV === "local" && LOCAL_TEST_AUTH === "true") {
     const issuer = trustedAccessIssuer(OWNER_ACCESS_ISSUER ?? "");
     const subject = context.req.header("x-local-test-owner")?.trim();

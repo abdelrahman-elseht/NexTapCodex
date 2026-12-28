@@ -29,6 +29,11 @@ export interface Env {
   // The order-check Durable Object (order-book-object.ts), one per page; the owner Worker binds the staff Worker's class.
   // Unset (the tests): the same rules run on D1 (domain/order-book.ts).
   ORDER_BOOK?: DurableObjectNamespace;
+  /** Set only inside the order book object, for a tap over a staff connection (order-book-staff-calls.ts): the SHA-256 of the sign-in
+   * cookies the connection was opened with. Never a binding, so no request can bring it. */
+  LIVE_SIGN_IN?: { session: string; counter: string | null };
+  // "off" stops staff taps over their open connection (order-book-staff-calls.ts): each is a request again. Anything else, or unset, is on.
+  STAFF_LINE?: string;
   // "off" stops friends in a group order from waiting for their stamp (routes/pager-friend.ts); anything else, or unset, is on.
   FRIEND_STAMPS?: string;
   ASSETS: Fetcher;

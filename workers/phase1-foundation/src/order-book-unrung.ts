@@ -4,9 +4,11 @@
 // costs nothing, and the app's "ping" is answered by the runtime (order-book-object.ts).
 import { anyHeld, closeHeld, dropContent, expireHeld, holdOrder, isHeld, nextExpiry, openHeld, type HeldOrder } from "./domain/order-held";
 import type { OrderSql } from "./domain/order-book-schema";
+import type { StaffSignIn } from "./order-book-staff-calls";
 
 export type StaffRole = "cashier" | "owner";
-type StaffSocket = { staff: StaffRole; at: number };
+/** `signIn`: the connection may carry its staff's taps too (order-book-staff-calls.ts). */
+export type StaffSocket = { staff: StaffRole; at: number; pageId?: string; signIn?: StaffSignIn };
 const STAFF_TAG = "staff";
 /** Staff connections one page keeps; the oldest closes for a newer one. */
 export const STAFF_MAX = 10;
@@ -33,14 +35,14 @@ export class UnrungOrders {
   }
 
   /** A staff app's connection: it is told which unrung orders are unanswered, then sent those whose content is still here. */
-  async connect(role: StaffRole, cashierPhone: boolean, now = Date.now()): Promise<Response> {
+  async connect(role: StaffRole, cashierPhone: boolean, calls: { pageId: string; signIn: StaffSignIn } | null = null, now = Date.now()): Promise<Response> {
     const open = this.sockets();
     for (const old of open.slice(0, Math.max(0, open.length - STAFF_MAX + 1))) close(old, 4000);
     const pair = new WebSocketPair();
     this.ctx.acceptWebSocket(pair[1], [STAFF_TAG]);
-    pair[1].serializeAttachment({ staff: role, at: now } satisfies StaffSocket);
+    pair[1].serializeAttachment({ staff: role, at: now, ...calls } satisfies StaffSocket);
     const held = await openHeld(this.sql, now);
-    send(pair[1], { type: "hello", cashierPhone, open: held.map((order) => ({ id: order.id, age: ageOf(order, now) })) });
+    send(pair[1], { type: "hello", cashierPhone, ...(calls ? { calls: true } : {}), open: held.map((order) => ({ id: order.id, age: ageOf(order, now) })) });
     for (const order of held) if (order.content !== null) send(pair[1], orderMessage(order, now));
     return new Response(null, { status: 101, webSocket: pair[0] });
   }

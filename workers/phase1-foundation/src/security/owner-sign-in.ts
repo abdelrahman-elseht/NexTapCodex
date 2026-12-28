@@ -117,7 +117,14 @@ export async function checkSignInCode(
  * `onSignedOut`: the session was ended by a sign-out, not by age, so the app can clear that phone fully. */
 export async function ownerSessionClaims(db: D1Database, token: string | undefined, now = new Date(), onSignedOut?: () => void): Promise<VerifiedOwnerClaims | null> {
   if (!token || !/^[A-Za-z0-9_-]{43}$/.test(token)) return null;
-  const digest = await sha256Hex(token);
+  return ownerSessionClaimsOf(db, await sha256Hex(token), now, onSignedOut);
+}
+
+/** What D1 keeps of a session cookie. */
+export const sessionDigest = (token: string) => sha256Hex(token);
+
+/** The same for a session known by its digest (order-book-staff-calls.ts). */
+export async function ownerSessionClaimsOf(db: D1Database, digest: string, now = new Date(), onSignedOut?: () => void): Promise<VerifiedOwnerClaims | null> {
   const row = await db.prepare("SELECT issuer,subject,verified_email,email_key,expires_at,revoked_at FROM owner_sessions WHERE token_digest=?")
     .bind(digest).first<{ issuer: string; subject: string; verified_email: string; email_key: string; expires_at: string; revoked_at: string | null }>();
   if (!row) return null;
