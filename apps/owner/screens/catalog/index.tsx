@@ -89,10 +89,10 @@ function CatalogEditor({ businessId, pageId, locale, mayPublish = true }: Contex
   const [listed, setListed] = useState({ of: "catalog.product.duplicate", state: "idle" });
   const [notice, setNotice] = useState("");
   // What a deleted category did with its items, said above the bottom button: there is no way back to offer.
-  const [categoryGone, setCategoryGone] = useState("");
+  const [categoryGone, setCategoryGone] = useState<Record<Locale, string> | null>(null);
   useEffect(() => {
     if (!categoryGone) return;
-    const timer = setTimeout(() => setCategoryGone(""), UNDO_MS);
+    const timer = setTimeout(() => setCategoryGone(null), UNDO_MS);
     return () => clearTimeout(timer);
   }, [categoryGone]);
   // The plan's photo limit (already read for the screen's lock) and the page's counted photos outside the menu.
@@ -299,7 +299,7 @@ function CatalogEditor({ businessId, pageId, locale, mayPublish = true }: Contex
   /** Delete: the product leaves the screen now and is sent after the 10 seconds of Undo (use-held-delete.ts). */
   function remove(product: CatalogProduct) {
     view.close();
-    setNotice(""); setCategoryGone(""); setPublishOutcome(null);
+    setNotice(""); setCategoryGone(null); setPublishOutcome(null);
     setListed({ of: "catalog.product.delete.confirm", state: "saved" });
     hold.hold({ id: product.id, name: nameOf(product, locale) });
   }
@@ -342,9 +342,9 @@ function CatalogEditor({ businessId, pageId, locale, mayPublish = true }: Contex
     } else setAddMessage({ text: text(locale, `Added ${added}. Type the next one.`, `تمت إضافة ${added}. اكتب التالي.`), problem: false });
   }
 
-  async function saveCategories(categories: CatalogCategory[], products: CatalogProduct[], done = ""): Promise<string | null> {
+  async function saveCategories(categories: CatalogCategory[], products: CatalogProduct[], done: Record<Locale, string> | null = null): Promise<string | null> {
     let why = "";
-    setCategorySaved("saving"); setCategoryGone("");
+    setCategorySaved("saving"); setCategoryGone(null);
     const saved = await saveDraft({ ...catalog!, categories, products }, (words) => { why = words; });
     setCategorySaved(saved ? "saved" : "failed");
     if (saved) setCategoryGone(done);
@@ -479,7 +479,7 @@ function CatalogEditor({ businessId, pageId, locale, mayPublish = true }: Contex
       <PublishBar locale={locale} mayPublish={mayPublish} statusShown={publishing || publishOutcome !== null}
         status={<CatalogPublishStatus businessId={businessId} pageId={pageId} locale={locale} publishing={publishing} outcome={publishOutcome} newerChanges={publishOutcome !== null && "sent" in publishOutcome && content(catalog) !== publishOutcome.sent} />}
         extra={openProduct && <Button type="button" variant="outline" data-help="catalog.product.options.add" className={addButton} onClick={() => setFlow({ productId: openProduct.id })}><Plus aria-hidden="true" />{text(locale, "Add to this item", "أضف إلى هذا الصنف")}</Button>}
-        saved={barSave?.status === "saved" && !barSave.published} said={categoryGone}
+        saved={barSave?.status === "saved" && !barSave.published} said={categoryGone?.[locale] ?? ""}
         undo={hold.held && { name: hold.held.name, onUndo: () => { hold.undo(); setListed({ of: "catalog.product.delete.confirm", state: "undone" }); } }}
         save={toSave ? { state: barSave, disabled: saving || badIds().size > 0 || openTitleMissing, also: alsoSaved.map((product) => nameOf(product, locale)), problem: badIds().size ? text(locale, "Fix the number marked in red first.", "صحّح الرقم المحدد بالأحمر أولًا.") : openTitleMissing ? text(locale, "This item needs a name first.", "هذا الصنف يحتاج إلى اسم أولًا.") : "", onSave: () => void saves.run(saveKey, (refused) => saveDraft(catalog, refused)) } : null}
         publish={!unsavedMenu() && (menuWaiting || offerWaiting.length || publishing) ? { state: publishState, busy: publishing, disabled: saving || publishing, waiting: waitingLine(waiting, locale), onPublish: () => void publish() } : null} />

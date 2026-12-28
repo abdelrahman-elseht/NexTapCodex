@@ -145,7 +145,9 @@ export function PhotoPicker({ ctx, label, image, alt, slot, onChange, libraryLab
   const [open, setOpen] = useState(false);
   const [assets, setAssets] = useState<LibraryAsset[] | null>(null);
   const [busy, setBusy] = useState(false);
-  const [message, setMessage] = useState("");
+  // A refusal is kept as words still to be said, so it follows the app's language when that is switched.
+  const [message, setMessage] = useState<string | ((locale: Locale) => string)>("");
+  const said = typeof message === "function" ? message(locale) : message;
   const [cropStep, setCropStep] = useState<CropStep | null>(null);
   // The owner's crop, shown in the thumbnail while the photo is prepared and uploaded in the background.
   const [pendingUrl, setPendingUrl] = useState("");
@@ -186,7 +188,7 @@ export function PhotoPicker({ ctx, label, image, alt, slot, onChange, libraryLab
   /** A photo that would not fit is refused here, with the reason, so it never joins what Save sends. */
   function refused(next: string | null): boolean {
     if (!room?.over(image?.mediaAssetId ?? null, next)) return false;
-    setMessage(noRoomText(room.limit, locale));
+    setMessage(() => (now: Locale) => noRoomText(room.limit, now));
     return true;
   }
   /** On the file box: its chooser does not open when a new photo would not fit. */
@@ -224,7 +226,7 @@ export function PhotoPicker({ ctx, label, image, alt, slot, onChange, libraryLab
       setAssets(null);
       choose(created);
     } catch (error) {
-      setMessage(uploadFailureText(error, locale));
+      setMessage(() => (now: Locale) => uploadFailureText(error, now));
       onFailed?.();
     } finally {
       uploaded();
@@ -290,7 +292,7 @@ export function PhotoPicker({ ctx, label, image, alt, slot, onChange, libraryLab
         <Button ref={chooseButton} type="button" size="touch-lg" className="w-full font-semibold" disabled={busy} onClick={() => fileInput.current?.click()}>
           {pick(locale, "Take or upload a photo", "التقط أو ارفع صورة")}
         </Button>
-        {message && <p role="status" className="text-sm text-muted-foreground">{message}</p>}
+        {said && <p role="status" className="text-sm text-muted-foreground">{said}</p>}
         <span className="text-sm text-muted-foreground">{pick(locale, "Your photos", "صورك")}</span>
         {library("grid-cols-4")}
       </div> : look === "tile" ? <div className="flex items-start gap-3"><div className="grid shrink-0 justify-items-center"><button ref={chooseButton} type="button" aria-expanded={open} aria-label={chooseWords} onClick={press}
@@ -314,12 +316,12 @@ export function PhotoPicker({ ctx, label, image, alt, slot, onChange, libraryLab
           </label>
           {removable && image?.mediaAssetId && !busy && <Button type="button" variant="ghost" size="touch" className="w-full text-destructive hover:text-destructive"
             onClick={() => { onChange({ src: "", alt }); setMessage(""); setOpen(false); chooseButton.current?.focus(); }}>{pick(locale, "Remove photo", "إزالة الصورة")}</Button>}
-          {message && <p role="status" className="text-sm text-muted-foreground">{message}</p>}
+          {said && <p role="status" className="text-sm text-muted-foreground">{said}</p>}
           {libraryLabel && <span className="text-sm">{libraryLabel}</span>}
           {library("grid-cols-3")}
         </div>
       )}
-      {!open && look !== "inline" && message && <p role="status" className="text-sm text-muted-foreground">{message}</p>}
+      {!open && look !== "inline" && said && <p role="status" className="text-sm text-muted-foreground">{said}</p>}
       {cropStep && !cropStep.card && <PhotoCropScreen key="card" file={cropStep.file} slot={slot} locale={locale} onCancel={() => setCropStep(null)} onConfirm={(crop) => {
         if (slot === "catalog" && windowCrop) { setCropStep({ file: cropStep.file, card: crop }); return; }
         setCropStep(null);

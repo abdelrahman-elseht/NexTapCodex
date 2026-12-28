@@ -7,9 +7,10 @@ import { Button } from "@/apps/shared/components/ui/button";
 import { Input } from "@/apps/shared/components/ui/input";
 import { lockedTier } from "../../plan-features";
 import { ShowPage } from "../../ui";
-import { CASHIER_PHONE, JOB_ORDER, SCREEN_NAMES, SCREEN_ORDER } from "../../help/content";
+import { mayUse } from "../../destinations";
+import { CASHIER_PHONE, JOB_ORDER, SCREEN_NAMES, SCREEN_ORDER, WIFI_SIGNUPS } from "../../help/content";
 import { startLesson } from "../../help/launcher";
-import { screenPicture } from "../../help/pictures";
+import { picture, screenPicture } from "../../help/pictures";
 import { search } from "../../help/search";
 import type { HelpDoc, HelpScreen, Locale } from "../../help/types";
 import { certain, type HelpContext } from "../../help/visible";
@@ -28,15 +29,19 @@ export interface HomeProps {
   headingRef: (node: HTMLHeadingElement | null) => void;
 }
 
+/** The person has the Wi-Fi sign-ups but not the Wi-Fi setup screen. */
+const signupsOnly = (screen: HelpScreen, context: HelpContext) => screen === "wifi" && !mayUse("wifi", context.access ?? null);
+
 export function screenName(screen: HelpScreen, context: HelpContext, locale: Locale, short = false) {
+  if (signupsOnly(screen, context)) return WIFI_SIGNUPS[locale];
   if (screen === "loyalty" && context.plan && lockedTier(context.plan, "loyalty") !== null) return CASHIER_PHONE[locale];
   const name = SCREEN_NAMES[screen];
   return ((short && name.short) || name)[locale];
 }
 
 /** The screen's picture; a plan without stamps gets the Loyalty screen as it sees it. */
-const pictureOf = (screen: HelpScreen, context: HelpContext) =>
-  screenPicture(screen === "loyalty" && context.plan && lockedTier(context.plan, "loyalty") !== null ? "cashier-phone" : screen);
+const pictureOf = (screen: HelpScreen, context: HelpContext) => signupsOnly(screen, context) ? picture(WIFI_SIGNUPS.picture)
+  : screenPicture(screen === "loyalty" && context.plan && lockedTier(context.plan, "loyalty") !== null ? "cashier-phone" : screen);
 
 export function HelpHome({ docs, all: every, context, locale, base, onBack, headingRef }: HomeProps) {
   const words = helpWords[locale];

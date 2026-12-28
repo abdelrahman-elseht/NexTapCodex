@@ -666,9 +666,9 @@ describe("Undo after deleting a product", () => {
 
 
 it.each([
-  ["en", "Delete category", "Move and delete", "“Hot drinks” deleted. Its 2 items are now in Bakery."],
-  ["ar", "احذف الفئة", "انقل واحذف", "تم حذف «مشروبات ساخنة». منتجاتها الآن في «مخبوزات» (منتجان)."],
-] as const)("says where a deleted category's items went (%s)", async (language, remove, confirm, said) => {
+  ["en", "Delete category", "Move and delete", "“Hot drinks” deleted. Its 2 items are now in Bakery.", "ar", "تم حذف «مشروبات ساخنة». منتجاتها الآن في «مخبوزات» (منتجان)."],
+  ["ar", "احذف الفئة", "انقل واحذف", "تم حذف «مشروبات ساخنة». منتجاتها الآن في «مخبوزات» (منتجان).", "en", "“Hot drinks” deleted. Its 2 items are now in Bakery."],
+] as const)("says where a deleted category's items went, in the app's language (%s)", async (language, remove, confirm, said, switched, saidThen) => {
   const categories: CatalogCategory[] = [{ id: "hot", title: { en: "Hot drinks", ar: "مشروبات ساخنة" } }, { id: "bake", title: { en: "Bakery", ar: "مخبوزات" } }];
   stored = { revision: 1, categories, products: [product("tea", { categoryIds: ["hot"] }), product("cake", { categoryIds: ["hot"] })] };
   locale = language;
@@ -682,6 +682,8 @@ it.each([
   press(sheetOwn().find((element) => words(element) === confirm && element.props.onClick)!);
   await wait(0);
   expect(words(draw().find((element) => element.props["data-testid"] === "catalog-said"))).toBe(said);
+  locale = switched;
+  expect(words(draw().find((element) => element.props["data-testid"] === "catalog-said"))).toBe(saidThen);
   await wait(10_000);
   expect(draw().some((element) => element.props["data-testid"] === "catalog-said")).toBe(false);
 });

@@ -25,9 +25,9 @@ type Props = {
   /** Null: a new category. */
   category: CatalogCategory | null;
   saving: boolean;
-  /** Saves the draft with these categories (and products, when items moved). `done` is said once it is saved. Answers
-   *  why it could not, or null. */
-  onSave: (categories: CatalogCategory[], products: CatalogProduct[], done?: string) => Promise<string | null>;
+  /** Saves the draft with these categories (and products, when items moved). `done` is said once it is saved, in the
+   *  app's language of that moment. Answers why it could not, or null. */
+  onSave: (categories: CatalogCategory[], products: CatalogProduct[], done?: Record<Locale, string>) => Promise<string | null>;
   onClose: () => void;
   onDirty?: ((dirty: boolean) => void) | undefined;
 };
@@ -55,20 +55,20 @@ export function CategorySheet({ businessId, pageId, locale, pageLanguage, catego
 
   const others = categories.filter((entry) => entry.id !== value.id);
   const items = products.filter((product) => product.categoryIds?.includes(value.id));
-  const nameOfCategory = (entry: CatalogCategory) => entry.title[locale] || entry.title.en || entry.title.ar || entry.id;
+  const nameOfCategory = (entry: CatalogCategory, said: Locale = locale) => entry.title[said] || entry.title.en || entry.title.ar || entry.id;
   const close = () => { if (dirty) setLeaving(true); else onClose(); };
   const count = category ? categories.length : categories.length + 1;
 
   /** The line after a delete: what was deleted and, when it had items, where they are now. */
-  function deleted(into?: CatalogCategory): string {
-    const gone = nameOfCategory(category!);
-    if (!into) return text(locale, `“${gone}” deleted.`, `تم حذف «${gone}».`);
-    const many = items.length === 1;
-    return text(locale, `“${gone}” deleted. Its ${many ? "1 item is" : `${items.length} items are`} now in ${nameOfCategory(into)}.`,
-      `تم حذف «${gone}». ${many ? "منتجها الآن" : "منتجاتها الآن"} في «${nameOfCategory(into)}» (${arCount(items.length, ["منتج واحد", "منتجان", "منتجات", "منتج"])}).`);
+  function deleted(into?: CatalogCategory): Record<Locale, string> {
+    const en = nameOfCategory(category!, "en"), ar = nameOfCategory(category!, "ar");
+    if (!into) return { en: `“${en}” deleted.`, ar: `تم حذف «${ar}».` };
+    const one = items.length === 1;
+    return { en: `“${en}” deleted. Its ${one ? "1 item is" : `${items.length} items are`} now in ${nameOfCategory(into, "en")}.`,
+      ar: `تم حذف «${ar}». ${one ? "منتجها الآن" : "منتجاتها الآن"} في «${nameOfCategory(into, "ar")}» (${arCount(items.length, ["منتج واحد", "منتجان", "منتجات", "منتج"])}).` };
   }
 
-  async function commit(next: CatalogCategory[], nextProducts: CatalogProduct[], done?: string) {
+  async function commit(next: CatalogCategory[], nextProducts: CatalogProduct[], done?: Record<Locale, string>) {
     setError("");
     const why = await onSave(next, nextProducts, done);
     if (why === null) onClose(); else setError(why);
