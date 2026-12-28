@@ -7,6 +7,7 @@ import type { OrderPlan } from "../../domain/order-rule";
 import type { SitePageData } from "./site-page-data";
 import type { CatalogOptionGroup, CatalogOptionValue, CatalogProductDetails, PublishedCatalog, PublishedOffer } from "../../domain/catalog";
 import type { LiveOffers } from "../profile-view-model";
+import { withReadableMinutes } from "../../domain/prep-time";
 import { validMediaPreview } from "../../domain/media-preview";
 import { previewFrame } from "./photo-preview-svg";
 
@@ -190,7 +191,7 @@ function siteDetailsAndPhotos(product: PublishedCatalog["products"][number], med
   const details = product.details;
   if (!details) return {};
   const { photos: more, ...rest } = details;
-  const kept = Object.keys(rest).length ? { details: rest } : {};
+  const kept = Object.keys(rest).length ? { details: withReadableMinutes(rest) } : {};
   if (!more?.length || !product.imageAssetId) return kept;
   const own = product.imageWindowAssetId ? photoSrc(mediaBasePath, product.imageWindowAssetId, product.imageWindowContentType) : photoSrc(mediaBasePath, product.imageAssetId, product.imageContentType);
   return { ...kept, photos: [own, ...more.map((photo) => photoSrc(mediaBasePath, photo.imageAssetId, photo.imageContentType))] };
@@ -247,10 +248,10 @@ function offerPhotoMedia(offers: ReadonlyArray<Pick<PublishedOffer, "imageAssetI
  * see the one text, so the guest page carries nothing extra.
  */
 function siteBundleOffer(offer: Omit<SiteBundleOffer, "options"> & Pick<PublishedOffer, "titleAr" | "descriptionAr"> & { options?: PublishedOffer["options"] }, language: "en" | "ar"): SiteBundleOffer {
-  const { options, titleAr, descriptionAr, title, description, ...rest } = offer;
+  const { options, titleAr, descriptionAr, title, description, details, ...rest } = offer;
   const shownTitle = language === "ar" ? titleAr?.trim() || title : title;
   const shownDescription = language === "ar" ? descriptionAr?.trim() || description : description;
-  return { ...rest, ...(shownTitle ? { title: shownTitle } : {}), ...(shownDescription ? { description: shownDescription } : {}), ...(options ? { options: optionGroups(options) } : {}) };
+  return { ...rest, ...(details ? { details: withReadableMinutes(details) } : {}), ...(shownTitle ? { title: shownTitle } : {}), ...(shownDescription ? { description: shownDescription } : {}), ...(options ? { options: optionGroups(options) } : {}) };
 }
 
 /** The catalog's option groups as the guest page reads them (also the server's order pricing, domain/order-pricing.ts). */

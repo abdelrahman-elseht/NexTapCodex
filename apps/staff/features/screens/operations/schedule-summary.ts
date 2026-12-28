@@ -55,7 +55,10 @@ export function scheduleSummaryLines(record: Pick<StaffSchedule, "kind" | "state
     const count = draft.productIds.length;
     const products = ar ? arCount(count, ["منتج واحد", "منتجان", "منتجات", "منتجًا"]) : enCount(count, "product");
     const value = Number(draft.discount.value);
-    const discount = draft.discount.type === "percent" ? (ar ? `خصم ${value}%` : `${value}% off`) : (ar ? `خصم ${value}` : `${value} off`);
+    const money = (value / 100).toFixed(2);
+    const discount = draft.discount.type === "percent" ? (ar ? `خصم ${value}%` : `${value}% off`)
+      : draft.discount.type === "price" ? (ar ? `سعر جديد ${money} ج.م` : `new price ${money} EGP`)
+        : (ar ? `خصم ${money} ج.م` : `${money} EGP off`);
     lines.push(`${products} · ${discount}`);
   }
   if (record.kind !== "weekly_hours") { const range = dateRange(record, locale); if (range) lines.push(range); }

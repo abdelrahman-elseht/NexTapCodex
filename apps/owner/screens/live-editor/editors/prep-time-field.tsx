@@ -5,6 +5,7 @@ import { Button } from "@/apps/shared/components/ui/button";
 import { Input } from "@/apps/shared/components/ui/input";
 import type { CatalogDetails } from "@/apps/owner/screens/catalog/catalog-model";
 import { plainBox, readWhole } from "@/apps/owner/number-text";
+import { arMinuteWord } from "@/workers/phase1-foundation/src/domain/arabic-minutes";
 import { PREP_MINUTES_MAX, hasPrepRoom, prepMinutesOf, prepWordsOf, withPrepMinutes } from "@/workers/phase1-foundation/src/domain/prep-time";
 import { pick, type Locale } from "../copy";
 
@@ -21,8 +22,10 @@ export const withTypedPrep = (details: CatalogDetails, typed: string | null): Ca
   typed === null ? details : withPrepMinutes(details, readWhole(typed) || null) ?? {};
 
 /** `typed` is what the owner typed and `details` does not hold yet; null shows the stored time. */
-export function PrepTimeField({ id, locale, details, typed, onType }: {
+export function PrepTimeField({ id, locale, details, typed, onType, help }: {
   id: string; locale: Locale; details: CatalogDetails | undefined; typed: string | null; onType: (text: string) => void;
+  /** The box's Help marker, where a lesson points at it. */
+  help?: string;
 }) {
   const room = hasPrepRoom(details);
   const value = typed ?? String(prepMinutesOf(details) ?? "");
@@ -32,11 +35,11 @@ export function PrepTimeField({ id, locale, details, typed, onType }: {
     <div className="grid gap-1.5" data-testid="prep-time-field">
       <label htmlFor={id} className="text-sm font-medium">{pick(locale, "Ready in (optional)", "جاهز خلال (اختياري)")}</label>
       <div className="flex items-center gap-2">
-        <Input id={id} inputMode="numeric" autoComplete="off" disabled={!room} value={value}
+        <Input id={id} data-help={help} inputMode="numeric" autoComplete="off" disabled={!room} value={value}
           aria-invalid={Boolean(problem)} aria-describedby={`${id}-help`}
           onChange={(event) => onType(plainBox(event.target))}
           className="h-11 w-24 text-base tabular-nums" />
-        <span className="text-sm text-muted-foreground">{pick(locale, "minutes", "دقيقة")}</span>
+        <span className="text-sm text-muted-foreground">{pick(locale, "minutes", arMinuteWord(Number(value)))}</span>
       </div>
       <div id={`${id}-help`} className="grid gap-1.5 text-xs text-muted-foreground">
         {!room ? <p>{pick(locale, "This item already has 6 facts, the most it can have. Remove one (Products, under Product details) to add a time.", "في هذا الصنف ٦ معلومات بالفعل، وهذا أقصى عدد. احذف واحدة (من المنتجات، تحت تفاصيل المنتج) لتضيف وقتًا.")}</p>

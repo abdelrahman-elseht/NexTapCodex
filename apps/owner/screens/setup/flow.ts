@@ -54,16 +54,19 @@ const passing = (position: SetupPosition): SetupPart[] => (isCheckpoint(position
 
 /** Continue: the screen is done. */
 export function advance(position: SetupPosition, plan: SetupPlan): SetupPosition {
-  return { at: nextScreen(position.at, plan) ?? position.at, passed: passing(position), later: position.later.filter((screen) => screen !== position.at) };
+  return { ...position, at: nextScreen(position.at, plan) ?? position.at, passed: passing(position), later: position.later.filter((screen) => screen !== position.at) };
 }
 
 /** "Skip for now" or "Do it later": the screen is left for later. */
 export function skip(position: SetupPosition, plan: SetupPlan): SetupPosition {
-  return { at: nextScreen(position.at, plan) ?? position.at, passed: passing(position), later: unique([...position.later, position.at]) };
+  return { ...position, at: nextScreen(position.at, plan) ?? position.at, passed: passing(position), later: unique([...position.later, position.at]) };
 }
 
 export const markPassed = (position: SetupPosition, part: SetupPart): SetupPosition => ({ ...position, passed: unique([...position.passed, part]) });
 export const moveTo = (position: SetupPosition, screen: SetupScreen): SetupPosition => ({ ...position, at: screen });
+
+/** After a save was refused because another page saved first: the other's screen is the newer one, so this page goes there. A part passed on either stays passed. */
+export const rebased = (here: SetupPosition, saved: SetupPosition): SetupPosition => ({ ...saved, passed: unique([...saved.passed, ...here.passed]) });
 
 /** A part may be opened from the list once every part before it is passed, or when it was passed itself. */
 export function reachable(part: SetupPart, position: SetupPosition, plan: SetupPlan): boolean {
@@ -85,5 +88,5 @@ export function openAt(saved: SetupPosition | undefined, plan: SetupPlan): Setup
     at = all.slice(all.indexOf(at)).find((screen) => list.includes(screen)) ?? list.at(-1)!;
   }
   if (isCheckpoint(at) && saved.passed.includes(partOf(at))) at = nextScreen(at, plan) ?? at;
-  return { at, passed: saved.passed, later: saved.later };
+  return { ...saved, at };
 }

@@ -69,7 +69,7 @@ const known: Record<string, Words> = {
   invalid_wifi_network: { en: "Enter the Wi-Fi network name.", ar: "أدخل اسم شبكة الواي فاي." },
   invalid_wifi_password: { en: "Check the Wi-Fi password.", ar: "راجع كلمة سر الواي فاي." },
   ...each("invalid_wifi_fields invalid_wifi_qr", "Check the Wi-Fi details and try again.", "راجع بيانات الواي فاي وحاول مرة أخرى."),
-  invalid_lead_date_range: { en: "Choose a start date on or before the end date.", ar: "اختر تاريخ بداية لا يأتي بعد تاريخ النهاية." },
+  invalid_lead_date_range: { en: "Pick up to seven days, out of the last 7 days.", ar: "اختر سبعة أيام على الأكثر، من آخر 7 أيام." },
   ...each("catalog_not_entitled cart_not_entitled wifi_leads_not_entitled order_modes_unavailable", "Your plan doesn't include this. Ask NexTap to change your plan.", "باقتك لا تشمل هذا. اطلب من NexTap تغيير باقتك."),
   keep_over_plan_limit: { en: "That is more than your plan keeps. Choose fewer.", ar: "هذا أكثر مما تسمح به باقتك. اختر عددًا أقل." },
   staff_within_plan: { en: "Your team already fits your plan. There is nothing to choose.", ar: "فريقك ضمن حدود باقتك بالفعل. لا يوجد ما تختاره." },

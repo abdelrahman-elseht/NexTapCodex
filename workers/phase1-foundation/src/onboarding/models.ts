@@ -30,6 +30,8 @@ export interface DescriptionItemInput { key: string; name: string; section?: str
  * `limits` are the page's own character limits (brand-patch.ts BRAND_TEXT_LIMITS), so the writer aims at them. */
 export interface BrandCopyInput {
   businessName: string; tones: string[]; languages: Array<"ar" | "en">; amenities: string[]; ownerText: string[]; about: boolean;
+  /** A second voice to blend in, and a sample of the owner's own talk to follow in style only (quoted data). */
+  mix?: string; like?: string;
   services: Array<{ id: string; name: string }>;
   limits: { aboutHeading: number; aboutBody: number; serviceTitle: number; serviceDescription: number; actionLabel: number };
 }

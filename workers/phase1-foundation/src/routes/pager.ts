@@ -11,6 +11,7 @@ import { orderRecord } from "../domain/order-records";
 import { verifiedOfferLines } from "../domain/order-deals";
 import { isBookingType } from "../domain/business-type-wording";
 import { closedOrder } from "../domain/order-closed";
+import { arMinutes } from "../domain/arabic-minutes";
 import { cardStanding } from "../domain/loyalty-standing";
 import { orderPrepMinutes, priceOrder, type PricedLine, pricingSource, PRICING_PATHS, stampTotalMinor } from "../domain/order-pricing";
 import { readyInMinutes } from "../domain/late-order";
@@ -252,11 +253,12 @@ router.post("/api/pager/:slug", async (c) => {
     claim, timeZone: page.timezone, stampTotalMinor: priced ? stampTotalMinor(priced) : null, record: orderRecord({ ...content, readyInMinutes: readyIn }, priced?.detail) });
   if (!guard.ok) {
     if (guard.reason === "known") return c.json({ accepted: true, orderId, already: true, ...(guard.unrung ? { unrung: true } : {}) }, 202);
-    // The guest page shows `message` through its copy table (Arabic in site-copy.ts), with n in minutes.
+    // The guest page shows `message` through its copy table (Arabic in site-copy.ts), with n in minutes and nAr the same in Arabic words.
     // Pickup and delivery orders are counted by phone number, so their guest has no table to speak of.
     const waiting = remote ? "You already have orders waiting. Please contact us before you send another." : "This table already has orders waiting. Please ask a staff member.";
     const message = guard.reason === "table" ? waiting : "You just sent an order. You can send another in {n} min.";
-    return c.json({ error: "order_limit", reason: guard.reason, retryAfterSeconds: guard.retryAfterSeconds, n: Math.ceil(guard.retryAfterSeconds / 60), message },
+    const n = Math.ceil(guard.retryAfterSeconds / 60);
+    return c.json({ error: "order_limit", reason: guard.reason, retryAfterSeconds: guard.retryAfterSeconds, n, nAr: arMinutes(n), message },
       429, { "Retry-After": String(guard.retryAfterSeconds) });
   }
   const cardToken = claim ? await orderCardToken(loyaltyCardSecret(c.env), page.businessId, claim.key) : null;

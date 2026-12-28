@@ -1,9 +1,11 @@
 // The on-screen side of lessons and page tours, in its own lazy chunk: runs the engine, draws the dimmed page, the
 // bubble and the bar, moves focus and remembers a lesson left midway. It never presses, types or saves anything.
-import { useEffect, useLayoutEffect, useReducer, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useNavigate } from "react-router-dom";
+import type { Access } from "../../destinations";
 import { pathFor } from "../../ui";
+import { mayFollow } from "../access";
 import type { Locale } from "../types";
 import { topics as all } from "../topics";
 import { findAnchor, focusControl, HELP_ROOT, reveal, topDialog } from "./dom";
@@ -30,13 +32,17 @@ export interface HostProps {
   counter?: boolean;
   /** Something more urgent has the screen (an order): nothing of Help is drawn, and the lesson waits where it is. */
   aside?: boolean;
+  /** A team member's grants on this page: their lessons and tours only (../access.ts). Null or absent: all. */
+  access?: Access;
 }
 
 const lessonsFor = (counter: boolean) => Object.fromEntries(Object.entries(all).filter(([, topic]) => Boolean(topic.counter) === counter));
 const registries = { owner: lessonsFor(false), counter: lessonsFor(true) };
 
-export default function HelpHost({ businessId, pageId, screen, locale, request, onHandled, counter = false, aside = false }: HostProps) {
-  const topics = counter ? registries.counter : registries.owner;
+export default function HelpHost({ businessId, pageId, screen, locale, request, onHandled, counter = false, aside = false, access = null }: HostProps) {
+  // A lesson that is not theirs is not there: an address, a lesson left midway or another lesson's offer cannot open it.
+  const topics = useMemo(() => counter ? registries.counter
+    : Object.fromEntries(Object.entries(registries.owner).filter(([, topic]) => mayFollow(topic, access))), [counter, access]);
   const step = (state: State, event: EngineEvent) => reduce(state, event, topics);
   const [state, dispatch] = useReducer(step, null, () => {
     const resume = readResume(businessId, pageId);

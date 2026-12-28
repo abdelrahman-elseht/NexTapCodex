@@ -12,10 +12,11 @@ export const markKeptOrder = (id: string, state: "done" | "ignored" | "stamped" 
 /** Tells counter mode (when this phone uses it) that the order was answered, so its list stops showing Late. */
 export const markAnswered = (id: string) => { if (counterRingWanted()) void import("../counter-ring/store").then((store) => store.markOrderAnswered(id)).catch(() => undefined); };
 
-/** The mark a Confirm or Ignore leaves: another phone's answer wins, and a cancel stays a cancel. */
+/** The mark a Confirm or Ignore leaves: another phone's answer wins (an Ignore of a confirmed order changes nothing), and a
+ *  cancel stays a cancel. */
 export const answeredState = (action: "done" | "ignore", answer: { already?: MarkAlready | undefined; stamp?: { ok: boolean } | undefined }) =>
   answer.already?.guestCancelled ? "guest-cancelled" as const : answer.already?.staffCancelled ? "cancelled" as const
-    : action === "ignore" ? "ignored" as const : answer.stamp?.ok ? "stamped" as const : "done" as const;
+    : action === "ignore" && !answer.already ? "ignored" as const : answer.stamp?.ok ? "stamped" as const : "done" as const;
 
 /** This phone's history learns what the Worker said of an order, as from a cancel push or the late-order read. */
 export function recordCheck(id: string, answer: OrderNow): void {

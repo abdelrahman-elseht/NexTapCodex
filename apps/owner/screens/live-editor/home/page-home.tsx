@@ -27,7 +27,7 @@ type RowProps = {
 };
 
 /** One large row of the first screen: its picture, its name, what it holds now. */
-function BigRow({ help, title, value, mark, onPress, icon, image, outlined = false }: RowProps & { outlined?: boolean }) {
+function BigRow({ help, title, value, mark, onPress, icon, image, outlined = false, whole = false }: RowProps & { outlined?: boolean; whole?: boolean }) {
   return (
     <button type="button" data-help={help} onClick={onPress} className={`${outlined ? "border-2 border-foreground bg-background" : "bg-muted"} flex min-h-[4.5rem] w-full items-center gap-3 rounded-2xl p-3 text-start outline-none transition-transform focus-visible:ring-3 focus-visible:ring-ring/50 active:scale-[0.98] motion-reduce:transition-none`}>
       <span aria-hidden="true" className={`flex size-12 shrink-0 items-center justify-center overflow-hidden rounded-xl ${outlined ? "bg-muted" : "bg-background"} [&>svg]:size-5`}>
@@ -35,7 +35,7 @@ function BigRow({ help, title, value, mark, onPress, icon, image, outlined = fal
       </span>
       <span className="grid min-w-0 flex-1">
         <span className="flex items-baseline gap-2 text-base font-semibold">{title}{mark && <span className="text-xs font-normal text-muted-foreground">{mark}</span>}</span>
-        {value && <span className="truncate text-sm text-muted-foreground"><bdi>{value}</bdi></span>}
+        {value && <span className={`${whole ? "" : "truncate "}text-sm text-muted-foreground`}><bdi>{value}</bdi></span>}
       </span>
       <ChevronRight aria-hidden="true" className="size-5 shrink-0 text-muted-foreground rtl:-scale-x-100" />
     </button>
@@ -77,6 +77,8 @@ export type PageHomeProps = {
   samples: ReadonlySet<string>;
   /** The page style has not been chosen yet. */
   styleWaiting: boolean;
+  /** False for a team member the Wi-Fi screen would refuse: its row is not listed. */
+  wifiOpen?: boolean | undefined;
   onView: (view: PageView) => void;
   onOpen: (section: string) => void;
   onToggleLocale: () => void;
@@ -108,7 +110,7 @@ export function PageHome(props: PageHomeProps) {
         )}
         <div className="grid gap-2">
           <BigRow help="part.update" title={t("Today's news", "خبر اليوم")} value={newsValue(model, locale)} mark={mark("update")} icon={<Megaphone />} onPress={() => onOpen("update")} />
-          <BigRow help="part.opening-hours" title={t("Opening hours", "ساعات العمل")} value={hoursSummary(model, locale)} mark={mark("opening-hours")} icon={<Clock />} onPress={() => onOpen("opening-hours")} />
+          <BigRow help="part.opening-hours" whole title={t("Opening hours", "ساعات العمل")} value={hoursSummary(model, locale)} mark={mark("opening-hours")} icon={<Clock />} onPress={() => onOpen("opening-hours")} />
           <BigRow help="part.photos" title={t("Photos", "الصور")} value={photoCount(model.gallery.length, locale)} mark={example("gallery")} icon={<ImageIcon />}
             image={photo.src || photo.mediaAssetId ? imageUrl(ctx, photo) : undefined} onPress={() => onView("photos")} />
           <BigRow help="part.contact" title={t("Phone and links", "الأرقام والروابط")} value={phoneValue(model, locale)} icon={<Phone />} onPress={() => onView("contact")} />
@@ -135,7 +137,7 @@ export function PageHome(props: PageHomeProps) {
   );
 }
 
-function Everything({ businessId, locale, model, samples, onView, onProducts, part }: PageHomeProps & { part: PartOf }) {
+function Everything({ businessId, locale, model, samples, wifiOpen = true, onView, onProducts, part }: PageHomeProps & { part: PartOf }) {
   const t = (en: string, ar: string) => pick(locale, en, ar);
   const plan = usePlanFeatures(businessId);
   const has = (feature: "cart" | "catalog" | "offers") => lockedTier(plan, feature) === null;
@@ -152,7 +154,7 @@ function Everything({ businessId, locale, model, samples, onView, onProducts, pa
         <Row help="part.faq" {...part("faq", cardCount(samples.has("faq") ? 0 : model.faqs.length, locale), t("Questions", "الأسئلة"))} />
         <Row help="part.payment-options" {...part("payment-options", undefined, sectionTitle("payment-options", locale, false))} onPress={() => onView("payments")} />
         <Row help="part.profile-footer" {...part("profile-footer", undefined, t("Bottom of your page", "أسفل صفحتك"))} onPress={() => onView("page-bottom")} />
-        <Row help="part.wifi" {...part("wifi", undefined, sectionTitle("wifi", locale, false))} />
+        {wifiOpen && <Row help="part.wifi" {...part("wifi", undefined, sectionTitle("wifi", locale, false))} />}
       </Group>
       {has("catalog") && (
         <Group title={t("Menu and offers", "المنيو والعروض")}>

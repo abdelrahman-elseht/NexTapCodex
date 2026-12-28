@@ -80,6 +80,7 @@ export function QuestionScreen({ locale, testId, name, onBack, picture, title, s
         <div className="mx-auto grid w-full max-w-[430px] gap-2">
           {trouble || (save.status === "error" ? (
             <div role="alert" className="grid gap-2 text-sm text-destructive">
+              {save.message && save.retry && <p className="font-semibold">{t("Not saved yet", "لم يُحفظ بعد")}</p>}
               <p>{save.message ?? t("Not saved yet", "لم يُحفظ بعد")}</p>
               {save.onKeepMine && save.onTakeLatest && (
                 <div className="flex flex-wrap gap-2">

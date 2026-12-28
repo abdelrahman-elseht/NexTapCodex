@@ -1,6 +1,6 @@
-// Owns the page step's third screen, the page style: the style looked at in a swiped preview with its name and "See the full page", colour
+// Owns the page style screen (the page editor's Look): the style looked at in a swiped preview with its name and "See the full page", colour
 // circles ("for you" first), moods inside a colour, a strip of small pages, and a search that opens in place. A style chosen already (it
-// is one-time) shows alone and locked. Excludes the confirm sheet and the choice (wizard.tsx, use-onboarding.ts) and the full page
+// is one-time) shows alone and locked. Excludes the confirm sheet and the choice (live-editor/look/style-screen.tsx) and the full page
 // (template-preview.tsx).
 import { useState } from "react";
 import { Lock, Maximize2, Search, X } from "lucide-react";

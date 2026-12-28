@@ -42,10 +42,24 @@ export function shuffled<T>(list: readonly T[], salt: string): T[] {
 const ranked = (answers: readonly ClosedAnswer[] | null, id: string, allowed: ReadonlySet<string>) =>
   [...(answers?.find((answer) => answer.questionId === id)?.ranked ?? [])].filter((entry) => allowed.has(entry.optionId) && Number.isFinite(entry.confidence)).sort((a, b) => b.confidence - a.confidence);
 
+// `expected`: the items the owner added the photo for (a part of a big section). The whole category is still asked, in the same
+// two calls; those items are only listed first in look 1 and take most of look 2's places.
+const EXPECTED_PLACES = 4;
+const expectedFirst = <T extends { id: string }>(list: readonly T[], expected: ReadonlySet<string> | undefined) =>
+  expected?.size ? [...list.filter((item) => expected.has(item.id)), ...list.filter((item) => !expected.has(item.id))] : [...list];
+
+/** Look 2's items: look 1's best. With expected items, up to four of them and the best of the rest, so a photo added to the wrong part is still found. */
+function shortlistOf(best: readonly FlatItem[], expected: ReadonlySet<string> | undefined): FlatItem[] {
+  if (!expected?.size) return best.slice(0, SHORTLIST);
+  const inside = best.filter((item) => expected.has(item.id)), outside = best.filter((item) => !expected.has(item.id));
+  const own = inside.slice(0, Math.max(EXPECTED_PLACES, SHORTLIST - outside.length));
+  return [...own, ...outside.slice(0, SHORTLIST - own.length)];
+}
+
 /** Look 1's item question: every item of the category, shuffled; a one-item category also gets "none of these" (the model refuses a one-option choice). */
-export function lookOneQuestion(items: readonly FlatItem[], category: string, salt: string): ClosedQuestion {
+export function lookOneQuestion(items: readonly FlatItem[], category: string, salt: string, expected?: ReadonlySet<string>): ClosedQuestion {
   return { id: "item", prompt: `Which item from the café's "${category}" menu category is shown in this photo?`,
-    options: [...shuffled(items, `${salt}|1`).map((item) => ({ id: item.id, label: item.label })), ...(items.length < 2 ? [{ id: NONE, label: NONE_LABEL }] : [])] };
+    options: [...expectedFirst(shuffled(items, `${salt}|1`), expected).map((item) => ({ id: item.id, label: item.label })), ...(items.length < 2 ? [{ id: NONE, label: NONE_LABEL }] : [])] };
 }
 export function lookTwoQuestion(shortlist: readonly FlatItem[], category: string, salt: string): ClosedQuestion {
   return { id: "item2", prompt: `Which of these "${category}" menu items is shown in this photo?`,
@@ -69,20 +83,20 @@ export function decideFlat(look1: ReadonlyArray<{ optionId: string; confidence: 
 }
 
 /** Look 1's questions for one photo: the item question and each flavoured item's flavour question (at most 6 flavours). The caller sends them in its first call. */
-export function lookOne(items: readonly FlatItem[], category: string, salt: string, flavoured: ReturnType<typeof flavoursOf>): ClosedQuestion[] {
-  return [lookOneQuestion(items, category, salt), ...items.flatMap((item) => { const found = flavoured.get(item.id); return found && found.flavours.length <= 6 ? [{ ...flavourQuestion(found.name, found.flavours), id: `flavour:${item.id}` }] : []; })];
+export function lookOne(items: readonly FlatItem[], category: string, salt: string, flavoured: ReturnType<typeof flavoursOf>, expected?: ReadonlySet<string>): ClosedQuestion[] {
+  return [lookOneQuestion(items, category, salt, expected), ...items.flatMap((item) => { const found = flavoured.get(item.id); return found && found.flavours.length <= 6 ? [{ ...flavourQuestion(found.name, found.flavours), id: `flavour:${item.id}` }] : []; })];
 }
 
 /** Look 2 from look 1's answers, then the decision. `ask` sends look 2's question with the photo (null: the model is down, and the decision uses look 1 alone, never auto). */
 export async function finishFlat(items: readonly FlatItem[], category: string, salt: string, questions: readonly ClosedQuestion[], look1: readonly ClosedAnswer[],
-  ask: (questions: ClosedQuestion[]) => Promise<ClosedAnswer[] | null>): Promise<FlatResult> {
+  ask: (questions: ClosedQuestion[]) => Promise<ClosedAnswer[] | null>, expected?: ReadonlySet<string>): Promise<FlatResult> {
   const ids = new Set([...items.map((item) => item.id), NONE]);
   const ranked1 = ranked(look1, "item", ids);
-  const shortlist = ranked1.filter((entry) => entry.optionId !== NONE).slice(0, SHORTLIST).flatMap((entry) => items.filter((item) => item.id === entry.optionId));
+  const shortlist = shortlistOf(ranked1.flatMap((entry) => items.filter((item) => item.id === entry.optionId)), expected);
   const look2 = shortlist.length ? await ask([lookTwoQuestion(shortlist, category, salt)]) : [];
   const decided = decideFlat(ranked1, look2 ? ranked(look2, "item2", ids) : []);
   // always 3 to tap: a photo the model ranked few items for (or none, "not on the menu") gets the category's other items after the ranked ones (browser check 2026-12-22)
-  decided.candidates = [...decided.candidates, ...items.map((item) => item.id).filter((id) => !decided.candidates.includes(id))].slice(0, CLOSE_MAX);
+  decided.candidates = [...decided.candidates, ...expectedFirst(items, expected).map((item) => item.id).filter((id) => !decided.candidates.includes(id))].slice(0, CLOSE_MAX);
   const flavours = new Map<string, { decided?: number; likeliest?: number }>();
   for (const question of questions.filter((entry) => entry.id.startsWith("flavour:"))) {
     const answer = look1.find((entry) => entry.questionId === question.id);

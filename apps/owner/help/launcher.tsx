@@ -26,7 +26,8 @@ function leftMidway(businessId: string, pageId: string) {
   try { return Boolean(window.localStorage.getItem(helpKey(businessId, pageId))?.includes('"resume"')); } catch { return false; }
 }
 
-export function HelpLauncher(props: Omit<HostProps, "request" | "onHandled">) {
+/** `ready` false: who is looking is not known yet, so a lesson asked for waits (a team member gets only theirs). */
+export function HelpLauncher({ ready = true, ...props }: Omit<HostProps, "request" | "onHandled"> & { ready?: boolean }) {
   const [request, setRequest] = useState<HelpRequest | null>(null);
   const [Host, setHost] = useState<ComponentType<HostProps> | null>(null);
   const fromAddress = () => { const next = addressRequest(); if (next) setRequest(next); };
@@ -44,7 +45,7 @@ export function HelpLauncher(props: Omit<HostProps, "request" | "onHandled">) {
   useEffect(() => {
     if (!props.counter) void import("./tour/offer").then((module) => setOffer(() => module.default), () => undefined);
   }, [props.counter]);
-  const wanted = Boolean(request) || leftMidway(props.businessId, props.pageId);
+  const wanted = ready && (Boolean(request) || leftMidway(props.businessId, props.pageId));
   useEffect(() => {
     // A failed load (offline, an old cached app) leaves the app as it is.
     if (wanted && !Host) void import("./tour/host").then((module) => setHost(() => module.default), () => undefined);

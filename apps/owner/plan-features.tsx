@@ -1,4 +1,4 @@
-// Owns which plan features a business has, read once per business from /plan-usage, and the note a screen shows in place of a locked feature.
+// Owns which plan features a business has (and its photo limit), read once per business from /plan-usage, and the note a screen shows in place of a locked feature.
 import { useEffect, useState, type ReactNode } from "react";
 import { ownerBusinessPath, ownerRequest } from "@/apps/owner/api";
 import { PageHeader } from "@/apps/owner/ui";
@@ -10,6 +10,8 @@ export interface PlanFeatureState {
   tier: number | null;
   features: Partial<Record<PlanFeature, boolean>>;
   featureTiers: Partial<Record<PlanFeature, number>>;
+  /** Photos one page may hold; absent: no limit, or none known. */
+  imageLimit?: number;
 }
 
 /** The tier each feature starts at, used when the Worker's answer does not list it. Matches the Worker's featureFromTier. */
@@ -29,8 +31,8 @@ const reads = new Map<string, Promise<PlanFeatureState | null>>();
 export function readPlanFeatures(businessId: string): Promise<PlanFeatureState | null> {
   let read = reads.get(businessId);
   if (!read) {
-    read = ownerRequest<{ tier: number | null; entitlements: { features?: PlanFeatureState["features"] } | null; featureTiers?: PlanFeatureState["featureTiers"] }>(ownerBusinessPath(businessId, "/plan-usage"))
-      .then((plan) => ({ tier: plan.tier, features: plan.entitlements?.features ?? {}, featureTiers: plan.featureTiers ?? {} }))
+    read = ownerRequest<{ tier: number | null; entitlements: { features?: PlanFeatureState["features"] } | null; featureTiers?: PlanFeatureState["featureTiers"]; imageLimit?: number | null }>(ownerBusinessPath(businessId, "/plan-usage"))
+      .then((plan) => ({ tier: plan.tier, features: plan.entitlements?.features ?? {}, featureTiers: plan.featureTiers ?? {}, ...(plan.imageLimit ? { imageLimit: plan.imageLimit } : {}) }))
       .catch(() => { reads.delete(businessId); return null; });
     reads.set(businessId, read);
   }

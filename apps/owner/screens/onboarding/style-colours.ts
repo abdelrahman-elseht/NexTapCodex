@@ -1,6 +1,6 @@
 // Owns the style screen's colour grouping of the guest page's 37 styles (design docs/designs/onboarding-first-screens), the five colour
 // circles' swatches, the "for you" row and the style search. Moods are the existing template groups (domain/site-templates.ts). Excludes
-// the screen (steps/style.tsx) and the choice itself (use-onboarding.ts). Pure: no DOM, no network.
+// the screen (steps/style.tsx) and the choice itself (chooseOwnerTemplate). Pure: no DOM, no network.
 import { siteTemplate, siteTemplates, type SiteTemplateGroup } from "@/workers/phase1-foundation/src/domain/site-templates";
 
 export const STYLE_COLOURS = ["red", "brown", "green", "blue", "black"] as const;

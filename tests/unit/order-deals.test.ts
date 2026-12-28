@@ -52,6 +52,22 @@ describe("order deals validation", () => {
     [{ ...freeOver, minSubtotalMinor: 0 }],
     [{ ...freeOver, extra: 1 }],
   ])("refuses %j", (deal) => expect(() => validateOrderDeals([deal])).toThrow());
+  it("takes a name in the other language and nothing else beside it", () => {
+    expect(() => validateOrderDeals([{ ...bogo, name: "Two for one", i18n: { ar: { name: "اثنان بواحد" } } }])).not.toThrow();
+    for (const i18n of [{ fr: { name: "Deux" } }, { ar: { title: "x" } }, { ar: { name: " x " } }, { ar: { name: "x".repeat(41) } }, { ar: "x" }, "x", []])
+      expect(() => validateOrderDeals([{ ...bogo, i18n }]), JSON.stringify(i18n)).toThrow();
+  });
+
+  it("names a staff line in the language it is written in", () => {
+    const named: OrderDeal = { ...bogo, name: "Two for one", i18n: { ar: { name: "اثنان بواحد" } } };
+    // on a page shown first in Arabic the two are the other way round
+    const turned: OrderDeal = { ...bogo, name: "اثنان بواحد", i18n: { en: { name: "Two for one" } } };
+    const line = (deal: OrderDeal, language: "en" | "ar") => verifiedOfferLines([deal], ["bogo"], { mode: "dine_in", now: friday, timeZone: "Africa/Cairo", language });
+    expect([line(named, "en"), line(named, "ar")]).toEqual([["Two for one"], ["اثنان بواحد"]]);
+    expect([line(turned, "en"), line(turned, "ar")]).toEqual([["Two for one"], ["اثنان بواحد"]]);
+    expect(line({ ...bogo, name: "Two for one" }, "ar")).toEqual(["Two for one"]);
+  });
+
   it("takes the after-other-discounts box only as true, on an item offer with a minimum", () => {
     const gift = { ...bogo, id: "g", buy: 0, get: 1, minSubtotalMinor: 60_000 };
     expect(() => validateOrderDeals([{ ...gift, minAfterOffers: true }])).not.toThrow();

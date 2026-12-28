@@ -81,7 +81,10 @@ export function PagePublishBar(props: PublishBarProps) {
   const trouble = (problem || conflict) && (
     <div role="status" aria-live="polite" className="flex flex-wrap items-center gap-2 text-sm">
       {/* Wide buttons drop to their own line instead of squeezing the words into a column. */}
-      <span className="min-w-48 flex-1">{problem}</span>
+      <span className="min-w-48 flex-1">
+        {status === "error" && !conflict && <strong className="block">{t("Not saved yet", "لم يُحفظ بعد")}</strong>}
+        {problem}
+      </span>
       {conflict ? (
         <>
           <Button type="button" className="min-h-11" onClick={props.onKeepMine}>{t("Keep my change", "احتفظ بتعديلي")}</Button>
@@ -125,7 +128,8 @@ export function PagePublishBar(props: PublishBarProps) {
           </div>
         ) : (waiting || publishing || status === "saving") && (
           <>
-            {!issue && !conflict && (
+            {/* A failed save says "Not saved yet" above, with why. */}
+            {!issue && !conflict && !(status === "error" && problem) && (
               <div className="flex items-center justify-center gap-2">
                 <p role="status" aria-live="polite" className="text-center text-sm text-balance text-muted-foreground">
                   {(saved || undo) && status !== "saving" && status !== "error" && (undo || !canPublish || !props.neverPublished) && <Check aria-hidden="true" className="me-1.5 inline size-4 align-text-bottom" />}

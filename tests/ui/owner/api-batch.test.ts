@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { batchingFetch, joinable, requestTally, resetBatching } from "@/apps/owner/api-batch";
+import { OWNER_BATCH_MAX_BYTES } from "@/workers/phase1-foundation/src/routes/owner-batch";
 // The owner transport's batching: quick GET/PUT owner requests made in the same moment leave as one POST /owner/batch and each caller
 // still gets its own answer; previews, uploads, discovery, POSTs and page-leave saves go alone; a Worker without the route gets them one by one.
 
@@ -96,6 +97,28 @@ describe("owner request batching", () => {
     const big = JSON.stringify({ text: "x".repeat(70_000) });
     await Promise.all([send(`${page}/onboarding/progress`, { method: "PUT", body: "{}", keepalive: true }), send(`${page}/sections/profile-view`, { method: "PUT", body: big, keepalive: true })]);
     expect(fetcher.mock.calls.map((call) => String(call[0]))).toEqual([`${page}/onboarding/progress`, `${page}/sections/profile-view`]);
+  });
+
+  it("sends the screenshot reads one by one when together they are over the Worker's batch limit", async () => {
+    const fetcher = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (String(input) !== "/owner/batch") return json({ path: String(input) });
+      const text = String(init?.body);
+      if (text.length > OWNER_BATCH_MAX_BYTES) return json({ error: "batch_too_large" }, 413);
+      return json({ parts: (JSON.parse(text) as { parts: Array<{ path: string }> }).parts.map((part) => ({ status: 200, headers: {}, body: { path: part.path } })) });
+    });
+    const send = batchingFetch(fetcher as unknown as typeof fetch);
+    // both reads carry the same pictures, as the setup's profile and brand reads do
+    const read = async (share: number) => {
+      const body = JSON.stringify({ images: ["x".repeat(Math.round(OWNER_BATCH_MAX_BYTES * share))] });
+      const answers = await Promise.all([send(`${page}/onboarding/profile`, { method: "POST", body }), send(`${page}/onboarding/brand`, { method: "POST", body })]);
+      return Promise.all(answers.map(async (answer) => [answer.status, await answer.json()]));
+    };
+    const answered = [[200, { path: `${page}/onboarding/profile` }], [200, { path: `${page}/onboarding/brand` }]];
+    expect(await read(0.49)).toEqual(answered);
+    expect(fetcher.mock.calls.map((call) => String(call[0]))).toEqual(["/owner/batch"]);
+    fetcher.mockClear();
+    expect(await read(0.51)).toEqual(answered);
+    expect(fetcher.mock.calls.map((call) => String(call[0]))).toEqual([`${page}/onboarding/profile`, `${page}/onboarding/brand`]);
   });
 
   it("gives every part the batch's own refusal (sign-in gone) so each caller handles it as before", async () => {

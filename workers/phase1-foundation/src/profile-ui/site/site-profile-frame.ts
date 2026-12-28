@@ -64,7 +64,7 @@ const latinBox = "0 0 1000 152";
 /**
  * The wordmark's drawing box, in units of its 1000 width: the baseline is at 150. Latin capitals stand on it and fill the box.
  * Arabic reaches far below it (ج، ي، a kasra) and above it (أ, a shadda), and .footer-word clips at its edge for the reveal, so an
- * Arabic word gets a taller box, by what its own letters need, and its footer grows with it (.footer-tall).
+ * Arabic word gets a taller box, by what its own letters need, and its footer grows with it.
  * `stacked`: a face that piles joined letters upwards (بيت العجمي).
  */
 function wordmarkBox(word: string, stacked: boolean): string {
@@ -101,7 +101,7 @@ export function renderSiteFrame(model: BusinessProfileViewModel, stacked = false
     '</svg>',
     '<!-- The footer, written once. Every page with a [data-footer] slot gets a copy of it. -->',
     '<template id="footer-tpl">',
-    `  <footer class="footer${box === latinBox ? "" : " footer-tall"}">`,
+    '  <footer class="footer">',
     '    <div class="footer-top" data-reveal>',
     `      <ul class="footer-actions" aria-label="${escapeHtml(copy("Profile"))}">`,
     `        ${footerAction("#", actionGlyphs.share, copy("Share profile"), ` data-share-profile data-copied="${escapeHtml(copy("Link copied"))}"`)}`,

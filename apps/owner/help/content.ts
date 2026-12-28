@@ -26,14 +26,19 @@ export const SCREEN_NAMES: Record<HelpScreen, { en: string; ar: string; short?: 
   requests: { en: "Change page link", ar: "تغيير رابط الصفحة", short: { en: "Page link", ar: "رابط الصفحة" } },
 };
 
-/** Where each screen's picture is taken (scripts/help-shots.mjs): the route, and the marker it starts at when the top
- *  of the screen says too little. `cashier-phone` is the Loyalty screen as tier 3 has it. */
-export const SCREEN_PICTURES: Record<HelpScreen | "cashier-phone", { route: string; from?: Anchor }> = {
+/** Guest Wi-Fi is set up by the owner alone, so a team member's card under "wifi" holds only the sign-up jobs and is named
+ *  and pictured for them (screens/help/home.tsx). The picture is the sign-ups lesson's own, of their list. */
+export const WIFI_SIGNUPS = { en: "Wi-Fi sign-ups", ar: "تسجيلات الواي فاي", picture: "leads_leads-list" };
+
+/** Where each screen's picture is taken (scripts/help-shots.mjs): the route, a tab to press first, and the marker it starts
+ *  at when the top of the screen says too little. `cashier-phone` is the Loyalty screen as tier 3 has it; the pictures'
+ *  café has the tabs, so its Staff tab, which shows the same part, is opened. */
+export const SCREEN_PICTURES: Record<HelpScreen | "cashier-phone", { route: string; open?: Anchor; from?: Anchor }> = {
   catalog: { route: "catalog" },
   overview: { route: "overview" },
   share: { route: "share", from: "share.qr" },
   loyalty: { route: "loyalty" },
-  "cashier-phone": { route: "loyalty", from: "loyalty.cashiers" },
+  "cashier-phone": { route: "loyalty", open: "loyalty.tab-staff", from: "loyalty.cashiers" },
   pages: { route: "pages", from: "pages.screen" },
   wifi: { route: "wifi" },
   orders: { route: "pager-devices" },

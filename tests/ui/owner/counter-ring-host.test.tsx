@@ -55,7 +55,7 @@ describe("counter mode screen", () => {
     expect(markup).not.toContain("waiting");
     expect(render("ar")).toContain("اضغط في أي مكان لتشغيل الرنين");
     expect(button()).toBe("");
-    expect(card()).toContain("Counter mode is on.");
+    expect(card()).toContain("Counter mode is on for this phone.");
     expect(card()).not.toMatch(/Turn on ring|Turn ring on|Turn on counter mode|Tap anywhere/);
   });
 

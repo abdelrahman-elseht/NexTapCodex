@@ -13,16 +13,16 @@ import { HelpHome } from "./home";
 import { HelpTopicPage } from "./topic";
 import { helpWords } from "./words";
 
-type Props = ContextProps & { ready: boolean; store: boolean | null; role: HelpContext["role"] };
+type Props = ContextProps & { ready: boolean; store: boolean | null; role: HelpContext["role"]; access: NonNullable<HelpContext["access"]> | null };
 
-export default function Help({ businessId, pageId, locale, ready, store, role }: Props) {
+export default function Help({ businessId, pageId, locale, ready, store, role, access }: Props) {
   const [context, setContext] = useState<HelpContext | null>(null);
   useEffect(() => {
     if (!ready) return;
     let active = true;
-    void readHelpContext(businessId, pageId, store, role).then((read) => { if (active) setContext(read); });
+    void readHelpContext(businessId, pageId, store, role, access).then((read) => { if (active) setContext(read); });
     return () => { active = false; };
-  }, [businessId, pageId, ready, store, role]);
+  }, [businessId, pageId, ready, store, role, access]);
   const docs = useMemo(() => context && visibleDocs(helpDocs, context), [context]);
 
   const { "*": topicId = "" } = useParams();

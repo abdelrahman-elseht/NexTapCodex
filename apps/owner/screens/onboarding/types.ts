@@ -1,6 +1,6 @@
 // Owns the onboarding wizard's shared types: steps, field keys and statuses, and the Worker's progress and reading shapes.
 // Excludes requests (api.ts) and the pure field rules (fields.ts).
-import type { SetupPart, SetupScreen } from "@/workers/phase1-foundation/src/domain/setup-screens";
+import type { SetupPart, SetupScreen, SetupTimes } from "@/workers/phase1-foundation/src/domain/setup-screens";
 import type { AboutOption } from "./about";
 
 export type Locale = "en" | "ar";
@@ -38,7 +38,7 @@ export type TextFieldKey = "nameAr" | "nameEn" | "area" | "hours" | "phone" | "w
 /** One upload tile's photo as kept across a reload: its name and status only (the photo stays on the owner's phone). */
 export type ResumePhoto = { name: string; state: "used" | "unusable" | "ready" | "failed"; reason?: "unreadable" | "unrelated" | "nothing" | "logoPicked" | "coverPicked"; rows?: number };
 export type ResumePhotos = { logo?: ResumePhoto; cover?: ResumePhoto; social?: ResumePhoto[]; menu?: ResumePhoto[] };
-export type SetupPosition = { at: SetupScreen; passed: SetupPart[]; later: SetupScreen[] };
+export type SetupPosition = { at: SetupScreen; passed: SetupPart[]; later: SetupScreen[]; times?: SetupTimes };
 /** What the wizard keeps of its view across a reload (the Worker's `resume`, migration 0054): the style being looked at, the fields found in photos, the hours text the AI read that is not a week, and the photos' names and statuses. */
 export type Resume = { /** The new setup's position (screens/setup/flow.ts). */ setup?: SetupPosition; template?: string; found?: TextFieldKey[]; hoursHint?: string; photos?: ResumePhotos; /** The open screen of the `page` step (left out on its first). */ screen?: PageScreen; /** The `page` step's screens the owner skipped. */ unfinished?: PageScreen[] };
 
@@ -50,6 +50,8 @@ export type Progress = {
   completedAt: string | null;
   published: boolean;
   templateChosen: boolean;
+  /** When the stored progress last changed, as the Worker says it (the new setup sends it back with its saves). */
+  updatedAt?: string | null;
   resume: Resume;
 };
 
@@ -101,6 +103,7 @@ export function normalizeProgress(raw: Partial<Progress> | null | undefined): Pr
     completedAt: raw?.completedAt ?? null,
     published: raw?.published === true,
     templateChosen: raw?.templateChosen === true,
+    updatedAt: typeof raw?.updatedAt === "string" ? raw.updatedAt : null,
     resume: raw?.resume && typeof raw.resume === "object" ? raw.resume : {},
   };
 }

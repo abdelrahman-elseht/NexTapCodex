@@ -17,7 +17,7 @@ import { OwnerScheduleDraftFields, emptyScheduleDraft, ownerScheduleDraft, readO
 import { ownerScheduleSaveEnvelope } from "@/apps/owner/schedule-envelope";
 import { validateOfferDraft } from "@/apps/shared/offer-fields";
 import { LeaveGuard } from "../leave-guard";
-import { announcementOverlap, scheduleIsClosed, scheduleKindLabel, schedulePublishOutcome, scheduleRefusalText, scheduleSaveProblem, scheduleStateLabel, scheduleWhenLabel } from "@/apps/owner/schedule-labels";
+import { announcementOverlap, offerRowWords, scheduleIsClosed, scheduleKindLabel, schedulePublishOutcome, scheduleRefusalText, scheduleSaveProblem, scheduleStateLabel, scheduleWhenLabel } from "@/apps/owner/schedule-labels";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/apps/shared/components/ui/alert-dialog";
 
 /** The list; lessons read from its marker whether anything in it can still be changed. */
@@ -296,15 +296,20 @@ export default function Schedules({ businessId, pageId, locale }: ContextProps) 
           /></div>
         ) : (
           <ScheduleList open={items.some((item) => !scheduleIsClosed(item.state))}>
-            {items.map((item) => (
-              <div
+            {items.map((item) => {
+              // Two offers at the same time differ only by what they are on, so the row says it.
+              const offer = item.kind === "offer" ? offerRowWords(item.draft, products, locale) : null;
+              return <div
                 key={item.id}
+                data-testid="schedule-row"
                 className="flex flex-wrap items-center justify-between gap-2 border-b pb-3"
               >
-                <div>
-                  <p className="text-sm font-medium">
+                <div className="min-w-0 flex-1 basis-40">
+                  <p className="text-sm font-medium break-words">
                     {scheduleKindLabel(item.kind, locale)}
+                    {offer?.name && <>{" · "}<bdi>{offer.name}</bdi></>}
                   </p>
+                  {offer?.value && <p className="text-xs text-muted-foreground">{offer.value}</p>}
                   <p className="text-xs text-muted-foreground">
                     {scheduleWhenLabel({ ...item, timezone: cafeZone }, locale)}
                   </p>
@@ -332,8 +337,8 @@ export default function Schedules({ businessId, pageId, locale }: ContextProps) 
                     </Button>
                   )}
                 </div>
-              </div>
-            ))}
+              </div>;
+            })}
           </ScheduleList>
         )}
       </Frame>

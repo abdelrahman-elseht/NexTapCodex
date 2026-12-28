@@ -36,29 +36,29 @@ Status is one of: not started, in progress, done (with its commit). "Done" means
 
 | Piece | What | Screens (`screens/setup/screens/`) | Wave | Status |
 |---|---|---|---|---|
-| 0 | The frame and the Home card | all, as empty screens | 0 | done (`3fcb2929`); walked locally by the builder, separate test not done |
-| A | Send your photos, and reading them | `send` | 1 | not started |
-| C | Opening hours and how people reach you | `hours`, `reach` | 1 | not started |
-| E | Services and questions | `services`, `questions` | 1 | not started |
-| G | Sections and flavours | `sections`, `flavours` | 1 | not started |
-| B | Your café and its look | `cafe`, `look` | 2 | not started |
-| D | Tone of voice, and checking the words | `voice`, `words` | 2 | not started |
-| H | Names and prices | `prices` | 2 | not started |
-| I | Choices and extras | `choices` | 2 | not started |
-| F | About and photos, and the end of part 1 | `place`, `page-ready` | 3 | not started |
-| J | Item photos | `photos` | 3 | not started |
-| K | Time to make, and the end of part 2 | `times`, `menu-ready` | 3 | not started |
-| L | Ways to order and the bill | `ways`, `bill` | 3 | not started |
-| M | Where orders arrive, and ready time | `arrive`, `ready-time` | 4 | not started |
-| N | Offers and the stamp card | `offers`, `stamps` | 4 | not started |
-| O | Your team, the last checkpoint and lessons after publishing | `people`, `orders-ready`, `live-lessons` | 4 | not started |
-| P | Switch over from today's setup | none | 5 | not started |
+| 0 | The frame and the Home card | all, as empty screens | 0 | done (`3fcb2929`); tested separately, its three finds fixed by the builder, fixes not retested |
+| A | Send your photos, and reading them | `send` | 1 | done (`06c7a689`); walked locally by the builder, English and Arabic, at 390 and 320 px, with made-up reader answers; separately tested at `578f216e`, its four finds fixed (`b920666d`) and retested; the retest's three small finds fixed (`6c51f86e`); two left after that fixed (`05908705`) and a later page's new choice kept for its dish (`d361882b`), retested except one case; a later page's other price is now marked to check (`37be1594`), not yet retested |
+| C | Opening hours and how people reach you | `hours`, `reach` | 1 | done (`58a84a70`); tested separately, fixes in `de294458`; a half-typed branch is kept since `dd4311e4`, short numbers and a half-typed Wi-Fi password fixed in `6085c5aa`, not retested |
+| E | Services and questions | `services`, `questions` | 1 | done (`2998cde7`); walked locally by the builder, English and Arabic at 390 px, the list at 320 px; separate test done, its three findings fixed (`8951ef70`), fixes not retested |
+| G | Sections and flavours | `sections`, `flavours` | 1 | done (`7e945603`); walked locally by the builder, English and Arabic, at 390 and 320 px, with nothing read and with a reading put in by hand; separate test done, its findings fixed, fixes not retested |
+| B | Your café and its look | `cafe`, `look` | 2 | done (`7ac7d927`); separate test done, its three findings fixed (`7d680b94`), retest passed. A look has its own colours, so a pressed colour shows the looks closest to it |
+| D | Tone of voice, and checking the words | `voice`, `words` | 2 | done (`0a0e7ad7`); walked locally by the builder, English and Arabic, at 390 and 320 px, with nothing read and with a reading put in by hand; separate test done, what it found is fixed in `0d5c12ef`, retest passed; Undo and grey hints added after it, left for the final full test |
+| H | Names and prices | `prices` | 2 | done (`2962669a`); separate test done, its three finds and four questions fixed, retest asked; walked locally by the builder, English and Arabic, at 390 and 320 px, with the menu and the unclear prices put in by hand |
+| I | Choices and extras | `choices` | 2 | done (`97acc5be`); walked locally by the builder, English and Arabic, at 390 and 320 px, with a menu and a reading put in by hand and the writer's answer faked; separate test done (on `8262d056`), its five finds fixed in `8a9db461` (walked by the builder), fixes not retested |
+| F | About and photos, and the end of part 1 | `place`, `page-ready` | 3 | done (`029e44bc`); walked locally by the builder, English and Arabic, at 390 and 320 px, with the About words, reviews and café details put in by hand; separate test done, its finds fixed (`816f1de7`), retest asked |
+| J | Item photos | `photos` | 3 | done (`19546a53`); walked locally by the builder, English and Arabic, at 390 and 320 px, with the photo reader's answers faked, and without the reader; a big section's parts named from their items and tried first when matching (`ca1c53de`); separately tested at `19546a53`, its finds fixed (`aa118c84`); the retest passed those and found parts called "Group 1", now every part has a name; the names not yet retested |
+| K | Time to make, and the end of part 2 | `times`, `menu-ready` | 3 | done (`38be1325`); walked locally by the builder, English and Arabic, at 390 and 320 px, with a menu saved through the Worker; separate test done and its finds fixed, retest asked |
+| L | Ways to order and the bill | `ways`, `bill` | 3 | done (`0b21c4bb`); walked locally by the builder, English and Arabic, at 390 and 320 px, with a menu saved through the Worker; separate test done, its two bugs (a refused number saving part of itself, tax off not saying so) fixed in `942fbdc4`, retested. A later report of a delivery price not kept came from a test harness that drops the save sent on leaving the page; the typed numbers are now covered by `tests/e2e/owner-setup-numbers.spec.ts` |
+| M | Where orders arrive, and ready time | `arrive`, `ready-time` | 4 | done (the commit "build the new setup's order arrival and ready time screens"); walked locally by the builder, English and Arabic, at 390 and 320 px; not tried on a real phone; separate test done, its four finds fixed and retested |
+| N | Offers and the stamp card | `offers`, `stamps` | 4 | done (the commit "build the new setup's offers and stamp card screens"); walked locally by the builder, English and Arabic, at 390 and 320 px; separate test done, its findings fixed (`003aeaa0`), not yet retested. Ready-made offers are now saved with their name in both languages (an optional `i18n` name on the offer; walked by the builder on both guest pages and the WhatsApp message); a typed name has one language. Not yet retested |
+| O | Your team, the last checkpoint and lessons after publishing | `people`, `orders-ready`, `live-lessons` | 4 | done (the commit "build the new setup's team screen, last checkpoint and first lessons"); walked locally by the builder, English and Arabic, at 390 and 320 px; a helper's role is chosen after they join (see "Open for the owner"); not tried on a real phone or with a real email; separate test done, its finds fixed (the same email in other capitals keeps one invitation, a full name box says its limit, table buttons with no table count, the lesson row named as its lesson, no opening count on the small page picture), fixes not retested |
+| P | Switch over from today's setup | none | 5 | **built** ("make the new café setup the only one"), tested once by a separate session, its finds fixed, retest asked |
 
 Pieces of one wave can run at the same time: each changes only its own screen files and the files it adds beside them (at most four build sessions at once). B and D show what piece A reads, G shows the menu A reads, H to K work on the menu saved by G (a menu made any other way will do while G is not done).
 
 ## The frame each screen sits in
 
-Folder `apps/owner/screens/setup/` (see its `INDEX.md`). Until piece P it opens only at `/owner/businesses/:businessId/pages/:pageId/setup/new`; nothing in the app links to it. Home's card for someone already in it is built but switched off (`NEW_SETUP_LIVE` in `screens/onboarding/home-cards.tsx`), because this branch goes to staging before the setup is complete. Only piece P turns it on; to try the card, set it true on your own machine and do not commit that.
+Folder `apps/owner/screens/setup/` (see its `INDEX.md`). Since piece P it is the only setup, at `/owner/businesses/:businessId/pages/:pageId/setup`. Home opens it by itself for a café that is not live and has not begun it, and shows "Finish setting up" for one that is part way through it (`screens/onboarding/home-cards.tsx`, which also explains who gets which). A finished café that opens its address is sent to Home.
 
 - One screen is one file, `screens/<id>.tsx`, with a default export. A piece edits only its own; `screens/index.ts`, `frame.tsx`, `flow.ts` and `copy.ts` are the frame's.
 - `useSetup()` (`step.tsx`) gives the screen: `ctx`, `plan`, the page draft (`model`, `update`, `draft`), field statuses (`fields`, `setFields`, `confirm`), `aiAvailable`, and `go`, `save`.
@@ -66,14 +66,16 @@ Folder `apps/owner/screens/setup/` (see its `INDEX.md`). Until piece P it opens 
 - Only one mounted component may call `useStepFrame`. A screen that swaps between two views gives each view its own component; two callers loop until the page breaks.
 - `PagePreview` (`page-preview.tsx`) is the real page as guests see it.
 - `useReading()` (`reading.tsx`, piece A fills it) gives what was read from the photos: the menu reading, the photo names and the brand suggestion (colours, voices, services).
+- Nothing typed may be lost. A box that saves when it is left needs nothing: the frame leaves it before back, the step list, skip and a hidden or closed page. Typed text that only a button writes goes in `useStepFrame`'s `keep`, which the frame calls at the same moments (possibly twice).
 - A screen's own words live in its file or one beside it, in both languages. Tests: one file per piece, `tests/ui/owner/setup-<piece>.test.tsx`.
 
 What the frame already does:
 
 - Header "Your page · 3 of 9", one bar per screen of the part; pressing it lists every step, marks what is done or left for later, and has "Finish later" (Home). The drawings had no way out before a checkpoint; this is it.
 - Back, "Skip for now" (parts 1 and 2) and "Do it later" (part 3), or the screen's own words.
-- A plan shows only its screens: part 2 needs the menu, part 3 the cart too, `offers` needs offers and `stamps` needs loyalty. `arrive`, `ready-time` and `people` always show and say less on a smaller plan.
+- A plan shows only its screens: part 2 needs the menu, part 3 the cart too, `offers` needs offers and `stamps` needs loyalty. `arrive`, `ready-time` and `people` always show inside part 3, on a plan that has ordering, and say less on a smaller one.
 - Saving: the draft as the live editor saves it, the position in the progress's `resume.setup` (no migration). It saves when a part ends, at a checkpoint and when the page is left, with a copy in the browser in between, as today's setup does.
+- An old open page never writes over newer work: each save says what it last read, and the Worker refuses it if anything saved since. The page then goes to the stored screen, takes the stored marks and the newest draft, and says setup was continued on another page. "Finish later" stays on it that once.
 - Checkpoints: the real page, "Publish now" or "Keep going", then the live screen with the link and QR code. Nothing marked unsure is ever published.
 - Home: "Finish setting up", with what comes next. The drawing also said "about 6 minutes"; it is left out because nothing measures it.
 
@@ -98,13 +100,30 @@ Paths are under `apps/owner/screens/` unless they start with another folder. The
 | M | `pager-devices.tsx`, `apps/owner/pager-devices.ts`, `live-editor/contact/` | The WhatsApp message preview; the three steps to connect the counter phone (no connect by QR); test ring; what a smaller plan shows instead |
 | N | `live-editor/checkout-offers/`, `onboarding/offers.ts`, `use-offers.ts`, `loyalty-parts/stamp-card.tsx`, `rule-pages.tsx` | Offer ideas as fixed patterns filled from the menu; "give both or only the bigger one" |
 | O | `loyalty-parts/staff.tsx`, `staff-pages.tsx`, `collaborators.tsx`, `team/`, `help/` | Cashiers and waiters by name and PIN, helpers by email (no invite by phone), who to trust with admin; the last checkpoint's list; lesson rows after publishing |
-| P | | `/setup` opens the new one, today's wizard and its tests go, Home's old card and checklist, Help lessons and their pictures, TASKS.md, and a check against `inventory/` that nothing today's setup did is lost. Turns `NEW_SETUP_LIVE` on. Also: while the page is unpublished, Home's own "Publish your page" button competes with the setup card |
+| P | | `/setup` opens the new one, today's wizard and its tests go, Home's old card and checklist, Help lessons and their pictures, TASKS.md, and a check against `inventory/` that nothing today's setup did is lost. Turns `NEW_SETUP_LIVE` on. Also: decide where an owner part way through today's setup goes (no saved `resume.setup`, so the new one would open at its first screen, and a published one would get no card). Also: while the page is unpublished, Home's own "Publish your page" button competes with the setup card |
+
+## The switch (piece P)
+
+- The old wizard, its route and its tests are gone. `screens/onboarding/` keeps only what the new setup, the page editor and Home share.
+- A café part way through the old setup has no saved `resume.setup`. `screens/setup/from-old.ts` turns its old step into a place in the new one: what it passed counts as done, what it skipped is listed for later. The new order puts the look before the hours, so someone who stopped at hours or style opens on the look.
+- A café that is not live opens the setup by itself until it has begun this one: one that never began, and one part way through the old setup, as the app did before the switch. After that, and for a live café whose old setup was left unfinished, Home shows the "Finish setting up" card and hides its own "Publish your page" button. A finished one gets neither, and its setup address leads Home.
+- A menu checkpoint with no items says guests will see none, and still publishes.
+- "Publish without the marked details" is back at a checkpoint, as in the old setup: it leaves the unsure values out. It is not offered when the contact number is the problem.
+- Home's "Get your page ready" list stays, always folded, because [HOME_SCREEN.md](HOME_SCREEN.md) keeps it for new pages. No Help lesson or picture showed the old setup.
+
+What differs from the old setup, for the owner:
+
+- Service photos are added one by one on each service's card. The old photo step sorted several onto services by itself.
+- No spreadsheet file upload inside the setup (rows can be pasted; the file upload stays in Products).
+- The look screen has no search by style name (colours and "All looks" instead).
+- Timed and planned offers are not listed in the setup; they stay in Offers and Products.
 
 ## Open for the owner
 
 1. Menu photos: the drawing says 25, the reader takes 20 today. Five more cost about half a US cent per new café, once. Kept at 20 until the owner says yes.
 2. "Another way" under "Write your own way" asks the reader again, so it costs one more call each press. Left out until the owner says yes.
 3. Not answered: whether "the background of the services" meant the back of a service card (drawn) or its colour.
+4. The drawing picks a helper's role while inviting them. An invitation holds no role (that needs a new database column), so the setup says what each role can do at invite time and the owner chooses once the helper has joined, as the Team screen does.
 
 ## Part 1, your page (approved)
 

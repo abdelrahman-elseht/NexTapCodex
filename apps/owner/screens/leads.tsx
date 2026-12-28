@@ -12,10 +12,27 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem,
 
 
 import type { ContextProps, Lead } from "../types";
+import { mayUse, type Access } from "../destinations";
 import { dateClockTime, zoneWords } from "@/apps/shared/clock";
 import { Input } from "@/apps/shared/components/ui/input";
 
-export default function Leads({ businessId, pageId, locale }: ContextProps) {
+/** The earliest day the Worker lists, on the café's calendar (routes/owner.ts, resolveLeadFilter): 7 days before today. */
+export const earliestLeadDay = (today: string): string => new Date(Date.parse(`${today}T00:00:00Z`) - 7 * 86_400_000).toISOString().slice(0, 10);
+
+/** Why the Worker would refuse the picked days, in the owner's words; empty when it takes them. */
+export function leadDaysProblem(from: string, through: string, today: string, locale: "en" | "ar"): string {
+  if (!from || !through) return "";
+  const earliest = earliestLeadDay(today);
+  if (from < earliest || through < earliest || from > today || through > today) {
+    const named = new Intl.DateTimeFormat(locale === "ar" ? "ar-EG-u-nu-latn" : "en-GB", { day: "numeric", month: "short", timeZone: "UTC" }).format(new Date(`${earliest}T00:00:00Z`));
+    return locale === "en" ? `Only the last 7 days can be picked: from ${named} to today.` : `يمكن اختيار آخر 7 أيام فقط: من ${named} حتى اليوم.`;
+  }
+  if (through < from) return locale === "en" ? "Choose a start date on or before the end date." : "اختر تاريخ بداية لا يأتي بعد تاريخ النهاية.";
+  if (Date.parse(`${through}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`) > 6 * 86_400_000) return locale === "en" ? "Pick up to seven days." : "اختر سبعة أيام على الأكثر.";
+  return "";
+}
+
+export default function Leads({ businessId, pageId, locale, access = null }: ContextProps & { access?: Access }) {
   const [leads, setLeads] = useState<Lead[]>([]);
   const [sources, setSources] = useState<
     Array<{ formId: string; label: string }>
@@ -46,6 +63,7 @@ export default function Leads({ businessId, pageId, locale }: ContextProps) {
     if (formId) params.set("formId", formId);
     return params.toString();
   }
+  const daysProblem = cafe ? leadDaysProblem(fromDay, throughDay, cafe.today, locale) : "";
   async function load(query = queryString()) {
     setLoading(true);
     setError(null);
@@ -168,6 +186,7 @@ export default function Leads({ businessId, pageId, locale }: ContextProps) {
             type="date"
             aria-label={locale === "en" ? "From date" : "تاريخ البداية"}
             value={fromDay}
+            min={cafe && earliestLeadDay(cafe.today)}
             max={throughDay}
             onChange={(e) => setFromDay(e.target.value)}
           />
@@ -178,7 +197,7 @@ export default function Leads({ businessId, pageId, locale }: ContextProps) {
             type="date"
             aria-label={locale === "en" ? "Through date" : "تاريخ النهاية"}
             value={throughDay}
-            min={fromDay}
+            min={fromDay || (cafe && earliestLeadDay(cafe.today))}
             max={cafe?.today}
             onChange={(e) => setThroughDay(e.target.value)}
           />
@@ -187,19 +206,13 @@ export default function Leads({ businessId, pageId, locale }: ContextProps) {
           type="button"
           size="touch"
           variant="outline"
-          disabled={
-            !fromDay ||
-            !throughDay ||
-            (new Date(`${throughDay}T00:00:00Z`).getTime() -
-              new Date(`${fromDay}T00:00:00Z`).getTime()) /
-              86400000 >
-              6
-          }
+          disabled={!fromDay || !throughDay || Boolean(daysProblem)}
           onClick={() => void load()}
         >
           <Search aria-hidden="true" />
           {locale === "en" ? "Apply filters" : "تطبيق المرشحات"}
         </Button>
+        {daysProblem && <p role="alert" className="text-sm text-destructive sm:col-span-2 xl:col-span-5">{daysProblem}</p>}
         <p className="text-xs text-muted-foreground sm:col-span-2 xl:col-span-5">
           {locale === "en"
             ? "Pick up to seven days. Only visitors of this page are listed."
@@ -228,14 +241,14 @@ export default function Leads({ businessId, pageId, locale }: ContextProps) {
                 ? "Check that the form is turned on in Wi-Fi setup."
                 : "تأكد من تشغيل النموذج في إعداد الواي فاي."
             }
-            action={
+            action={mayUse("wifi", access) ? (
               <Link
                 className="text-sm font-medium underline underline-offset-4"
                 to={pathFor(businessId, pageId, "wifi")}
               >
                 {labels[locale].wifi}
               </Link>
-            }
+            ) : undefined}
           /></div>
         ) : (
           <div className="overflow-x-auto" data-help="leads.list">

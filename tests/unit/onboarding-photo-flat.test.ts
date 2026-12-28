@@ -3,7 +3,7 @@
 // auto only when both looks name the same item and look 2 gives it 0.85 or more with a 0.3 lead; "none of these" at 0.5 or more rejects; anything else is a
 // one-tap choice of the close items, the top pick first; a flavour is tagged only at its tight gate and is otherwise only pre-selected for the owner.
 import { describe, expect, it } from "vitest";
-import { decideFlat, shuffled } from "../../workers/phase1-foundation/src/onboarding/photo-flat";
+import { decideFlat, finishFlat, lookOne, shuffled } from "../../workers/phase1-foundation/src/onboarding/photo-flat";
 import { matchProductPhotos } from "../../workers/phase1-foundation/src/onboarding/product-photos";
 import type { LoadedTarget } from "../../workers/phase1-foundation/src/onboarding/photo-targets";
 import type { ClosedAnswer, DecisionInput, DecisionModel } from "../../workers/phase1-foundation/src/bot/models";
@@ -90,5 +90,31 @@ describe("one-category photo matching: two looks over the names", () => {
     expect(decideFlat([], [])).toMatchObject({ match: "none", candidates: [] });
     expect(shuffled(["a", "b", "c", "d", "e"], "p1")).toEqual(shuffled(["a", "b", "c", "d", "e"], "p1"));
     expect(new Set(["p1", "p2", "p3", "p4"].map((salt) => shuffled(["a", "b", "c", "d", "e"], salt).join(""))).size).toBeGreaterThan(1);
+  });
+});
+
+describe("one-category photo matching: items the photos are expected to show", () => {
+  const list = Array.from({ length: 12 }, (_, index) => ({ id: `i${index}`, label: `Item ${index}` }));
+  const expected = new Set(["i6", "i7", "i8", "i9", "i10", "i11"]);
+  const options = (question: { options: Array<{ id: string }> }) => question.options.map((option) => option.id);
+
+  it("lists them first in look 1, over the same whole category", () => {
+    const [plain] = lookOne(list, "Food", "p", new Map());
+    const [first] = lookOne(list, "Food", "p", new Map(), expected);
+    expect(options(first!).slice(0, 6).every((id) => expected.has(id))).toBe(true);
+    expect([...options(first!)].sort()).toEqual([...options(plain!)].sort());
+    expect(options(lookOne(list, "Food", "p", new Map(), new Set())[0]!)).toEqual(options(plain!));
+  });
+
+  it("gives them four of look 2's places and keeps the best of the rest, in the same one call", async () => {
+    // look 1 likes the other items best
+    const look1 = [answer("item", ...list.map((item, index): [string, number] => [item.id, 0.5 - index * 0.04]))];
+    const asked: string[][] = [];
+    const ask = async (questions: Array<{ options: Array<{ id: string }> }>) => { asked.push(options(questions[0]!)); return []; };
+    await finishFlat(list, "Food", "p", [], look1, ask, expected);
+    await finishFlat(list, "Food", "p", [], look1, ask);
+    expect(asked[0]!.sort()).toEqual(["i0", "i6", "i7", "i8", "i9", "none"]);
+    expect(asked[1]!.sort()).toEqual(["i0", "i1", "i2", "i3", "i4", "none"]);
+    expect(asked).toHaveLength(2);
   });
 });

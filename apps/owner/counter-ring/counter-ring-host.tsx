@@ -14,8 +14,10 @@ import { Button } from "@/apps/shared/components/ui/button";
 import { clockTime } from "@/apps/shared/clock";
 import { isCounterPhone } from "../counter-mode";
 import { cafeZone } from "../order-history/safety";
+import { alreadyText } from "../screens/counter/orders/notice-text";
 import { OrderKind, OrderLines } from "../screens/order-lines";
-import { readConfirm, stampedText, stampProblem, type ConfirmOutcome, type ConfirmReply, type StampOutcome } from "../screens/order-stamp";
+import { answeredState, markKeptOrder } from "../screens/order-record";
+import { readConfirm, stampedText, stampProblem, type ConfirmOutcome, type ConfirmReply, type MarkAlready, type StampOutcome } from "../screens/order-stamp";
 import { readPagerOrder, type PagerOrder } from "../screens/pager-order";
 import { ringCopy } from "./copy";
 import { isLate, useLateMinutes, useLateTick } from "./late";
@@ -49,15 +51,19 @@ async function answerFromList(order: CounterOrder, action: "done" | "ignore"): P
   const reply = await ownerRequest<ConfirmReply | undefined>(`${page[0]}pager/orders/${encodeURIComponent(id)}`, { method: "POST", body: JSON.stringify({ action, deviceId, stamp }) }).then((answer) => answer ?? {}, () => false as const);
   if (reply === false) return false;
   markOrderAnswered(id);
-  void import("../order-history/store").then((history) => reply.already?.guestCancelled ? history.markKeptFromWorker({ cancelled: [id] })
-    : history.markKeptOrder(id, reply.already?.staffCancelled ? "cancelled" : action === "ignore" ? "ignored" : reply.stamp?.ok ? "stamped" : "done")).catch(() => undefined);
+  markKeptOrder(id, answeredState(action, reply));
   return readConfirm(reply, false);
 }
 
+/** What an Ignore says when the order was answered elsewhere first, so nothing was ignored. */
+const notIgnored = ({ by, guestCancelled, staffCancelled }: MarkAlready, ar: boolean) => guestCancelled ? (ar ? "ألغى العميل هذا الطلب." : "The customer cancelled this order.")
+  : staffCancelled ? (ar ? "ألغى الموظفون هذا الطلب." : "Staff cancelled this order.") : alreadyText(by, ar, true);
+
 /** One earlier order, compact: swipe toward the end to confirm, toward the start to ignore (owner, Dec 13), or use its
  * buttons. A confirmed or ignored order leaves the list (it stays in order history). */
-function EarlierRow({ order, locale, late, time, onOpen, onStamp }: { order: CounterOrder; locale: "en" | "ar"; late: boolean; time: string; onOpen: () => void;
-  /** The row leaves the list once confirmed, so the list says what became of the stamp. */ onStamp: (stamp: StampOutcome) => void }) {
+function EarlierRow({ order, locale, late, time, onOpen, onStamp, onRefused }: { order: CounterOrder; locale: "en" | "ar"; late: boolean; time: string; onOpen: () => void;
+  /** The row leaves the list once confirmed, so the list says what became of the stamp. */ onStamp: (stamp: StampOutcome) => void;
+  /** And why an Ignore changed nothing. */ onRefused: (text: string) => void }) {
   const t = ringCopy[locale];
   const row = useRef<HTMLLIElement>(null);
   const drag = useRef<{ x: number; y: number; dx: number; on: boolean } | null>(null);
@@ -71,6 +77,7 @@ function EarlierRow({ order, locale, late, time, onOpen, onStamp }: { order: Cou
     const answer = await answerFromList(order, action);
     setBusy(false);
     if (answer && answer.stamp) onStamp(answer.stamp);
+    if (answer && answer.already && action === "ignore") onRefused(notIgnored(answer.already, locale === "ar"));
     if (!answer) { setFailed(true); if (row.current) row.current.style.transform = ""; }
   };
   const sign = locale === "ar" ? -1 : 1;   // toward the end of the line is right in English, left in Arabic
@@ -166,11 +173,14 @@ function OwnerRing({ locale }: { locale: "en" | "ar" }) {
   // What Confirm from the list did to the guest's card, for a few seconds; Open shows the order's card, with Undo.
   const [told, setTold] = useState<{ text: string; url: string | undefined } | null>(null);
   const toldTimer = useRef(0);
-  const tellStamp = (order: CounterOrder, stamp: StampOutcome) => {
-    const ar = locale === "ar";
-    setTold({ text: stamp.ok ? stampedText(stamp.card, ar) : `${ar ? "تم التأكيد بدون ختم." : "Confirmed, no stamp."} ${stampProblem(stamp.error, ar, stamp.nextStampAt)}`, url: order.url ?? undefined });
+  const tell = (order: CounterOrder, text: string) => {
+    setTold({ text, url: order.url ?? undefined });
     window.clearTimeout(toldTimer.current);
     toldTimer.current = window.setTimeout(() => setTold(null), 8000);
+  };
+  const tellStamp = (order: CounterOrder, stamp: StampOutcome) => {
+    const ar = locale === "ar";
+    tell(order, stamp.ok ? stampedText(stamp.card, ar) : `${ar ? "تم التأكيد بدون ختم." : "Confirmed, no stamp."} ${stampProblem(stamp.error, ar, stamp.nextStampAt)}`);
   };
   const t = ringCopy[locale];
   const dir = locale === "ar" ? "rtl" : "ltr";
@@ -295,7 +305,7 @@ function OwnerRing({ locale }: { locale: "en" | "ar" }) {
             {shown === "earlier" && <p className="text-xs text-muted-foreground">{t.swipeHelp}</p>}
             {shown === "earlier" ? list.map((order) => (
               <EarlierRow key={order.tag} order={order} locale={locale} late={lateOf(order)} time={time(order)}
-                onStamp={(stamp) => tellStamp(order, stamp)} onOpen={() => { setView(null); if (order.url) navigate(order.url); }} />
+                onStamp={(stamp) => tellStamp(order, stamp)} onRefused={(text) => tell(order, text)} onOpen={() => { setView(null); if (order.url) navigate(order.url); }} />
             )) : list.map((order, index) => (
               <li key={order.tag} className="grid min-w-0 gap-2 rounded-lg bg-muted/60 p-3">
                 <div className="flex items-center justify-between gap-3">

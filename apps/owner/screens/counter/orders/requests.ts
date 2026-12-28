@@ -14,8 +14,28 @@ export type Place = { base: string; ar: boolean; pageTitle: string; loyalty: boo
 
 const gone = (status: number, error: string) => status === 401 || error === "counter_required";
 
-export const checkCalls = (base: string): MadeCalls => madeCalls(`${base}/orders`, (path, body) =>
+const calls = (base: string): MadeCalls => madeCalls(`${base}/orders`, (path, body) =>
   counterCall<unknown>(path, body).then((answer) => answer.ok ? { data: answer.data } : { error: answer.error }));
+
+/** Checks on their way, one for each order: an open card (opening as its answer fails) and answers.ts ask at the same
+ *  moment, and share the one request. */
+const checking = new Map<string, Promise<OrderNow | null>>();
+
+/** A check asked before this order's answer ended may say less than happened, so the next one is a new request. */
+export const forgetCheck = (base: string, orderId: string): void => { checking.delete(`${base} ${orderId}`); };
+
+export function checkCalls(base: string): MadeCalls {
+  const made = calls(base);
+  return { ...made, check: (orderId) => {
+    const key = `${base} ${orderId}`;
+    let asked = checking.get(key);
+    if (!asked) {
+      asked = made.check!(orderId).finally(() => { if (checking.get(key) === asked) checking.delete(key); });
+      checking.set(key, asked);
+    }
+    return asked;
+  } };
+}
 
 export function orderRequests({ base, ar, pageTitle, loyalty, onSignedOut }: Place, entry: Entry) {
   const at = (orderId: string, step: string) => `${base}/orders/${encodeURIComponent(orderId)}/${step}`;
@@ -37,14 +57,14 @@ export function orderRequests({ base, ar, pageTitle, loyalty, onSignedOut }: Pla
     check: calls.check!,
     ready: async (orderId) => {
       const answer = await calls.ready(orderId);
-      if ("error" in answer) return answer;
+      if ("error" in answer) { if (answer.error === "cashier_sign_in_required") onSignedOut(); return answer; }
       record(entry.key, entry.order!, { ready: answer, marks: answer.received ? { gotAt: Date.now() } : { readyAt: Date.now() } });
       if (!answer.received) notify({ key: entry.key, order: entry.order!, kind: "ready", answer });
       return answer;
     },
     cancel: async (orderId) => {
       const answer = await calls.cancel(orderId);
-      if ("error" in answer) return answer;
+      if ("error" in answer) { if (answer.error === "cashier_sign_in_required") onSignedOut(); return answer; }
       record(entry.key, entry.order!, { marks: { state: "cancelled" } });
       notify({ key: entry.key, order: entry.order!, kind: "cancelled", ...answer });
       return answer;
@@ -61,7 +81,9 @@ export function followCheck(entry: Entry, answer: OrderNow, now = Date.now()): v
   markAnswered(id);
   if (answer.state === "ignored") {
     record(key, order, { marks: { state: "ignored" } });
-    if (!entry.marks.state && !entry.linked) notify({ key, order, kind: "ignored_elsewhere" });
+    // not when the Ignore was this phone's own, whose reply was lost
+    const own = entry.hold === "failed" && entry.holdAction === "ignore";
+    if (!entry.marks.state && !entry.linked && !own) notify({ key, order, kind: "ignored_elsewhere" });
   } else if (answer.state === "cancelled") {
     record(key, order, { marks: { state: "cancelled", ...(answer.cancelledBy === "guest" ? { byGuest: true } : {}) } });
     if (answer.cancelledBy === "staff" && entry.marks.state !== "cancelled") notify({ key, order, kind: "staff_cancelled" });

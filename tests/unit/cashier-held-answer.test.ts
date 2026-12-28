@@ -100,16 +100,34 @@ describe("an answer held for Undo", () => {
     expect(holder.get().failed).toEqual([]);
   });
 
-  it("reads a request that throws as no connection, and drops a failure that is answered anew", async () => {
+  it("reads a request that throws as unsure, and drops a failure that is answered anew", async () => {
     const { holder } = setup(async () => { throw new TypeError("Failed to fetch"); });
     holder.hold("a", "done", "1");
     await vi.advanceTimersByTimeAsync(HOLD_MS);
-    expect(holder.get().failed).toEqual([{ id: "a", action: "done", payload: "1", problem: "offline" }]);
+    expect(holder.get().failed).toEqual([{ id: "a", action: "done", payload: "1", problem: "unsure" }]);
     expect(holder.hold("a", "ignore", "1")).toBe(true);
     expect(holder.get().failed).toEqual([]);
     await vi.advanceTimersByTimeAsync(HOLD_MS);
     holder.drop("a");
     expect(holder.get().failed).toEqual([]);
+  });
+
+  it("settles an answer that got no reply by what the server says, unless it was sent again meanwhile", async () => {
+    const { holder, send, sent } = setup(async () => { throw new TypeError("Failed to fetch"); });
+    holder.hold("a", "done", "1");
+    await vi.advanceTimersByTimeAsync(HOLD_MS);
+    const first = holder.get().failed[0]!;
+    holder.settle(first, { ok: false, problem: "failed" });
+    expect(holder.get().failed).toEqual([{ id: "a", action: "done", payload: "1", problem: "failed" }]);
+    // an answer about an item that is no longer the listed one changes nothing
+    holder.settle(first, ok);
+    expect(sent).not.toHaveBeenCalled();
+    holder.settle(holder.get().failed[0]!, ok);
+    expect(sent).toHaveBeenCalledWith(expect.objectContaining({ id: "a" }), { n: 1 });
+    expect(holder.get().failed).toEqual([]);
+    // taken: it is never sent again
+    expect(holder.hold("a", "done", "1")).toBe(false);
+    expect(send).toHaveBeenCalledTimes(1);
   });
 
   it("tells its listeners of each change until they leave", () => {

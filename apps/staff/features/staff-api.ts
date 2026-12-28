@@ -273,8 +273,8 @@ export const staffApi = {
   schedules(businessId: string, pageId: string, signal?: AbortSignal) {
     return api.get<StaffSchedule[]>(`${pagePath(businessId, pageId)}/schedules`, requestOptions(signal)).then(unwrap);
   },
-  catalogProducts(businessId: string, pageId: string, signal?: AbortSignal): Promise<Array<{ id: string; title: string }>> {
-    return api.get<{ products: Array<{ id: string; title: { en?: string; ar?: string } }> }>(`${pagePath(businessId, pageId)}/catalog`, requestOptions(signal)).then(unwrap).then((response) => response.data.products.map((product) => ({ id: product.id, title: product.title.en || product.title.ar || product.id })));
+  catalogProducts(businessId: string, pageId: string, signal?: AbortSignal): Promise<Array<{ id: string; title: { en?: string; ar?: string } }>> {
+    return api.get<{ products: Array<{ id: string; title: { en?: string; ar?: string } }> }>(`${pagePath(businessId, pageId)}/catalog`, requestOptions(signal)).then(unwrap).then((response) => response.data.products);
   },
   saveSchedule(businessId: string, pageId: string, scheduleId: string, input: { kind: "weekly_hours" | "availability_override" | "announcement" | "offer"; expectedRevision: number; expectedGeneration: number; timezone: string; allDay: boolean; draft: unknown; idempotencyKey: string }) {
     const { localStart, localEnd, selectedUtcOffset, startsAtUtc, endsAtUtc, ...rest } = input as typeof input & { localStart?: string | null; localEnd?: string | null; selectedUtcOffset?: string | null; startsAtUtc?: string | null; endsAtUtc?: string | null };

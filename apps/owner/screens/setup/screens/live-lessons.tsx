@@ -1,17 +1,34 @@
-// The rows under "You are live": piece O of docs/specs/ui-refactor/ONBOARDING.md adds the short lessons. Until then, the way to Help.
-import { ChevronRight, CircleHelp } from "lucide-react";
-import { Link } from "react-router-dom";
+// The rows under "You are live" (piece O of docs/specs/ui-refactor/ONBOARDING.md): the two things done every day, each
+// opening its own Help, and the way to all lessons. Only what the plan includes is offered. Excludes the lessons (help/).
+import { CircleHelp, CirclePlay, type LucideIcon } from "lucide-react";
+import { useNavigate } from "react-router-dom";
 import { pathFor } from "@/apps/owner/ui";
 import { setupCopy } from "../copy";
 import { useSetup } from "../step";
+import { SetupRow } from "./setup-row";
 
 export function LiveLessons() {
-  const { businessId, pageId, locale } = useSetup();
+  const { businessId, pageId, locale, plan, save } = useSetup();
+  const t = (en: string, ar: string) => (locale === "en" ? en : ar);
+  const navigate = useNavigate();
+  /** Leaving setup: what is waiting is saved first. */
+  const open = (route: string) => { const go = () => navigate(pathFor(businessId, pageId, route)); void save().then(go, go); };
+  const how = t("Show me how", "أرني الطريقة");
+  const lessons: Array<{ key: string; icon: LucideIcon; title: string; route: string }> = [
+    // Help's page about a new order: the cashier phone and its ring start with that plan
+    ...(plan.ringing ? [{ key: "order", icon: CirclePlay, title: t("A new order arrives", "وصول طلب جديد"), route: "help/new-order" }] : []),
+    // the lesson that marks one item sold out, on Products (help/launcher.tsx reads the address)
+    ...(plan.catalog ? [{ key: "sold-out", icon: CirclePlay, title: t("Marking an item sold out", "إيقاف صنف نفد"), route: "catalog#lesson=sold-out" }] : []),
+  ];
   return (
-    <Link to={pathFor(businessId, pageId, "help")} className="flex min-h-14 w-full items-center gap-3 border-b text-start">
-      <CircleHelp aria-hidden="true" className="size-5" />
-      <span className="flex-1 text-sm font-medium">{setupCopy(locale).live.lessons}</span>
-      <ChevronRight aria-hidden="true" className="size-4 text-muted-foreground rtl:rotate-180" />
-    </Link>
+    <div className="grid w-full gap-1 text-start" data-lessons>
+      {lessons.length > 0 && <h2 className="text-xs font-semibold text-muted-foreground">{t("Learn in 2 minutes", "تعلّم في دقيقتين")}</h2>}
+      <ul className="grid">
+        {lessons.map((lesson) => (
+          <li key={lesson.key} className="border-b"><SetupRow icon={lesson.icon} testId={`lesson-${lesson.key}`} wrap title={lesson.title} sub={how} onPress={() => open(lesson.route)} /></li>
+        ))}
+        <li className="border-b"><SetupRow icon={CircleHelp} testId="lessons-all" wrap title={setupCopy(locale).live.lessons} onPress={() => open("help")} /></li>
+      </ul>
+    </div>
   );
 }

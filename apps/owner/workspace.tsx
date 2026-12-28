@@ -31,6 +31,7 @@ import { useAccessOff } from "./access-off/store";
 import { HelpLauncher } from "./help/launcher";
 import { whenIdleAfterLoad } from "@/apps/shared/when-idle";
 import { showCafe } from "./order-history/safety";
+import { useSendUnsent } from "./unsent-watch";
 // A phone in cashier mode loads only this screen (and never the rest of the owner app).
 // Shown in place of everything when the Worker says this phone is signed out.
 const AccessOffCover = latePart(() => import("./access-off/cover"));
@@ -45,8 +46,7 @@ const InvitationBlocked = lazy(() => import("./screens/access").then((m) => ({ d
 const Overview = lazy(() => import("./screens/overview"));
 const More = lazy(() => import("./screens/more"));
 const Account = lazy(() => import("./screens/account"));
-const Onboarding = lazy(() => import("./screens/onboarding/onboarding-screen"));
-const NewSetup = lazy(() => import("./screens/setup/setup-route"));
+const Setup = lazy(() => import("./screens/setup/setup-route"));
 const ShareScreen = lazy(() => import("./screens/share/share-screen"));
 const LiveEditor = lazy(() => import("./screens/live-editor/home/pages-route"));
 const Catalog = lazy(() => import("./screens/catalog"));
@@ -65,7 +65,6 @@ const Help = lazy(() => import("./screens/help"));
 // Counter mode (looping ring for new orders, counter-ring/) loads only on a phone that turned it on.
 const CounterRingHost = latePart(() => import("./counter-ring/counter-ring-host"));
 const OwnerPlanUsage = lazy(() => import("./plan-usage").then((m) => ({ default: m.OwnerPlanUsage })));
-export { parseCatalogPriceMinor, validateOwnerCatalog } from "./screens/catalog";
 
 /** A team member at the address of a screen their switches leave out: said in words, instead of the screen's failed reads. */
 export function NoAccessNote({ locale, edit }: { locale: "en" | "ar"; edit?: boolean }) {
@@ -167,10 +166,8 @@ export function OwnerApplication() {
         </Suspense>
       ) : (
       <Routes>
-        {/* The setup wizard is a full-screen flow of its own, outside the workspace shell. */}
-        <Route path="/owner/businesses/:businessId/pages/:pageId/setup" element={<Suspense fallback={<LoadingState />}><Onboarding locale={locale} setLocale={setLocale} /></Suspense>} />
-        {/* The new setup, while it is being built (screens/setup). */}
-        <Route path="/owner/businesses/:businessId/pages/:pageId/setup/new" element={<Suspense fallback={<LoadingState />}><NewSetup locale={locale} setLocale={setLocale} /></Suspense>} />
+        {/* The new café setup is a full-screen flow of its own, outside the workspace shell. */}
+        <Route path="/owner/businesses/:businessId/pages/:pageId/setup" element={<Suspense fallback={<LoadingState />}><Setup locale={locale} setLocale={setLocale} /></Suspense>} />
         <Route
           path="/owner/businesses/:businessId/pages/:pageId/*"
           element={<OwnerWorkspace locale={locale} setLocale={setLocale} />}
@@ -276,6 +273,8 @@ function OwnerWorkspace({
   const screenKey = /\/pages\/[^/]+\/([^/]+)/.exec(location.pathname)?.[1] ?? "";
   // A layout effect: before the new screen's own requests, which may be the ones that find the session gone.
   useLayoutEffect(() => { noteOwnerScreen(); }, [screenKey, pageId]);
+  // A change to the page that could not be sent goes from any screen; Your page sends its own.
+  useSendUnsent(businessId, pageId, screenKey === "pages", location.pathname);
   const [idle, setIdle] = useState(false);
   useEffect(() => whenIdleAfterLoad(() => setIdle(true)), []);
   const showExportReminder = idle && runsPager && !liveEditorRoute && !/\/order-history(?:\/|$)/.test(location.pathname);
@@ -350,14 +349,15 @@ function OwnerWorkspace({
         </div>
         <div className="flex min-w-0 max-w-full items-center gap-2">
           {switcher(false)}
-          {screenKey !== "help" && <QuickActions businessId={businessId} pageId={pageId} locale={locale} runsPager={runsPager} />}
+          {screenKey !== "help" && <QuickActions businessId={businessId} pageId={pageId} locale={locale} runsPager={runsPager} access={access} />}
         </div>
       </div>
       )}
       {screenKey === "order-history" && made}
       {/* Lessons and page tours (help/); the host loads only when one is asked for or was left midway. */}
       {/* Extras: if one breaks it simply does not show; the screen under it stays. */}
-      <ErrorBoundary resetKey={location.pathname} fallback={null}><HelpLauncher businessId={businessId} pageId={pageId} screen={screenKey} locale={locale} /></ErrorBoundary>
+      <ErrorBoundary resetKey={location.pathname} fallback={null}><HelpLauncher businessId={businessId} pageId={pageId} screen={screenKey} locale={locale}
+        access={access} ready={listRead || discoveryError !== null} /></ErrorBoundary>
       {showExportReminder && <ErrorBoundary resetKey={location.pathname} fallback={null}><Suspense fallback={null}><ExportReminder pageId={pageId} locale={locale} /></Suspense></ErrorBoundary>}
       {/* Keyed by screen so each screen rises in once when it opens (apps/owner/phone.css); the live editor keeps one key.
           On a phone the screen ends with room for the bottom bar, so it covers no last line. */}
@@ -401,7 +401,7 @@ function OwnerWorkspace({
         <Route
           path="catalog"
           element={
-            <Suspense fallback={<LoadingState />}><Catalog businessId={businessId} pageId={pageId} locale={locale} /></Suspense>
+            <Suspense fallback={<LoadingState />}><Catalog businessId={businessId} pageId={pageId} locale={locale} mayPublish={!access || access.has("page:publish")} /></Suspense>
           }
         />
         <Route
@@ -434,7 +434,7 @@ function OwnerWorkspace({
         <Route
           path="leads"
           element={
-            <Suspense fallback={<LoadingState />}><Leads businessId={businessId} pageId={pageId} locale={locale} /></Suspense>
+            <Suspense fallback={<LoadingState />}><Leads businessId={businessId} pageId={pageId} locale={locale} access={access} /></Suspense>
           }
         />
         <Route
@@ -494,7 +494,7 @@ function OwnerWorkspace({
           path="help/*"
           // Until the page list answers, Help cannot know whose topics to show; if it fails, it shows without that.
           element={<Suspense fallback={<LoadingState />}><Help businessId={businessId} pageId={pageId} locale={locale} ready={Boolean(activePage) || discoveryError !== null}
-            store={activePage ? runsPager : null} role={activeBusiness?.membershipKind ?? null} /></Suspense>}
+            store={activePage ? runsPager : null} role={activeBusiness?.membershipKind ?? null} access={access} /></Suspense>}
         />
         {/* A full address: "overview" alone is resolved under the unknown address and loops. */}
         <Route path="*" element={<Navigate to={pathFor(businessId, pageId, "overview")} replace />} />

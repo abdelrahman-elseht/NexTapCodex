@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { announcementOverlap, scheduleIsClosed, scheduleKindLabel, scheduleSaveProblem, scheduleStateLabel, scheduleWhenLabel } from "@/apps/owner/schedule-labels";
+import { announcementOverlap, offerRowWords, scheduleIsClosed, scheduleKindLabel, scheduleSaveProblem, scheduleStateLabel, scheduleWhenLabel } from "@/apps/owner/schedule-labels";
 
 describe("owner schedule wording", () => {
   it("names types and states in plain words in both languages", () => {
@@ -58,5 +58,35 @@ describe("owner schedule wording", () => {
     expect(announcementOverlap(items, { startsAtUtc: "", endsAtUtc: "" }, "en")).toContain("Eid hours");
     expect(announcementOverlap([notice("always", "active", null, null, "A very long announcement that keeps going on and on and on")],
       { startsAtUtc: "2030-01-01T00:00:00Z", endsAtUtc: "2030-01-02T00:00:00Z" }, "en")).toContain("“A very long announcement that keeps goi…”");
+  });
+});
+
+describe("what tells planned offers apart", () => {
+  const products = [
+    { id: "esp", title: { en: "Espresso", ar: "إسبريسو" } },
+    { id: "cro", title: { en: "Butter croissant", ar: "كرواسون بالزبدة" } },
+    { id: "bun", title: { en: "Cardamom bun" } },
+  ];
+  const percent = { type: "percent", value: 10 };
+
+  it("names the items and what is taken off, in the owner's language", () => {
+    expect(offerRowWords({ productIds: ["esp"], discount: percent }, products, "en")).toEqual({ name: "Espresso", value: "10% off" });
+    expect(offerRowWords({ productIds: ["cro"], discount: percent }, products, "ar")).toEqual({ name: "كرواسون بالزبدة", value: "خصم 10%" });
+    expect(offerRowWords({ productIds: ["esp", "cro", "bun"], discount: { type: "fixed", value: 1000 } }, products, "en"))
+      .toEqual({ name: "Espresso, Butter croissant and 1 more", value: "10.00 EGP off" });
+    expect(offerRowWords({ productIds: ["bun"], discount: percent }, products, "ar").name).toBe("Cardamom bun");
+  });
+
+  it("uses the offer's own name when it has one", () => {
+    const bundle = { productIds: ["esp", "cro"], discount: { type: "price", value: 9900 }, title: "Morning pair", titleAr: "فطار الصباح" };
+    expect(offerRowWords(bundle, products, "en")).toEqual({ name: "Morning pair", value: "Bundle price 99.00 EGP" });
+    expect(offerRowWords(bundle, products, "ar")).toEqual({ name: "فطار الصباح", value: "مجموعة بسعر 99.00 ج.م" });
+    expect(offerRowWords({ productIds: ["esp"], discount: { type: "price", value: 3500 } }, products, "en").value).toBe("New price 35.00 EGP");
+  });
+
+  it("says nothing it does not know", () => {
+    expect(offerRowWords({ productIds: ["gone"], discount: percent }, products, "en").name).toBe("");
+    expect(offerRowWords({ productIds: ["esp"], discount: percent }, [], "en").name).toBe("");
+    expect(offerRowWords(null, products, "en")).toEqual({ name: "", value: "" });
   });
 });

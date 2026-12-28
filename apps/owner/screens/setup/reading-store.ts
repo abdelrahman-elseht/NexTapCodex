@@ -3,17 +3,22 @@
 // Under the `nextap.setup.` names that signing out clears. Excludes the reading itself (reading.tsx).
 import { clearedAs } from "@/apps/owner/sign-out/device-data";
 import type { MenuReading } from "../onboarding/api";
+import type { KeptAddOn } from "../onboarding/menu-parts";
 import type { BrandSuggestion, ResumePhotos, TextFieldKey } from "../onboarding/types";
 
 export type SavedReading = {
   suggestion: BrandSuggestion | null;
   menu: MenuReading | null;
   menuPhotoNames: string[];
+  /** Every add-on group read off the menu photos; kept after the rows are in the menu. */
+  addOns?: KeptAddOn[];
   hoursHint: string;
   /** Page details that were filled from the photos. */
   found: TextFieldKey[];
   logoColours: string[];
   photos: ResumePhotos;
+  /** Photos picked and not saved (not read yet, or uploading): a reload lets the files go, so it says so. */
+  lost?: Partial<Record<"logo" | "cover" | "social" | "menu", number>>;
 };
 
 export const nothingSaved = (): SavedReading => ({ suggestion: null, menu: null, menuPhotoNames: [], hoursHint: "", found: [], logoColours: [], photos: {} });
@@ -31,16 +36,4 @@ export function readSaved(store: Store | null, businessId: string, pageId: strin
 export function writeSaved(store: Store | null, businessId: string, pageId: string, saved: SavedReading): void {
   if (clearedAs() === "all") return;
   try { store?.setItem(keyOf(businessId, pageId), JSON.stringify(saved)); } catch { /* full or blocked: the reading stays for this visit */ }
-}
-
-/** Two menu readings as one: `later` is pages added after `earlier` was read, when its photos are no longer held. */
-export function mergeMenu(earlier: MenuReading, later: MenuReading): MenuReading {
-  const rowsOfCsv = later.csv.split("\n").slice(1).join("\n");
-  return {
-    ...later,
-    rows: [...earlier.rows, ...later.rows],
-    addOns: [...(earlier.addOns ?? []), ...(later.addOns ?? [])],
-    images: [...earlier.images, ...later.images],
-    csv: rowsOfCsv ? `${earlier.csv.replace(/\n+$/, "")}\n${rowsOfCsv}` : earlier.csv,
-  };
 }

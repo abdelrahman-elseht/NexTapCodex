@@ -1,8 +1,11 @@
 // Owns controlled offer editing and validation shared by owner and staff schedule screens.
 import { Input } from "@/apps/shared/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/apps/shared/components/ui/select";
+import { isOneProductOffer } from "@/workers/phase1-foundation/src/domain/offer-kind";
 
-export type OfferDraft = { productIds: string[]; discount: { type: "percent" | "fixed"; value: number }; badge?: "hot" | "new" | "limited" | "bestseller" };
+/** "price" is a new price or a bundle, made in Offers or on the product. It holds more than these boxes (titles, photos,
+ *  choices), so it is shown as it is and saved back unchanged; only its dates are changed here. */
+export type OfferDraft = { productIds: string[]; discount: { type: "percent" | "fixed" | "price"; value: number }; badge?: "hot" | "new" | "limited" | "bestseller"; title?: string; titleAr?: string };
 type ErrorKey = "products_required" | "products_limit" | "products_invalid" | "discount_type" | "discount_value";
 export function validateOfferDraft(value: unknown): ErrorKey[] {
   if (!value || typeof value !== "object") return ["products_required", "discount_type", "discount_value"];
@@ -11,14 +14,31 @@ export function validateOfferDraft(value: unknown): ErrorKey[] {
   if (!Array.isArray(draft.productIds) || !draft.productIds.length) errors.push("products_required");
   else if (draft.productIds.length > 50) errors.push("products_limit");
   else if (draft.productIds.some((id) => typeof id !== "string") || new Set(draft.productIds).size !== draft.productIds.length) errors.push("products_invalid");
-  if (!draft.discount || !["percent", "fixed"].includes(draft.discount.type)) errors.push("discount_type");
+  if (!draft.discount || !["percent", "fixed", "price"].includes(draft.discount.type)) errors.push("discount_type");
   else if (!Number.isInteger(draft.discount.value) || (draft.discount.type === "percent" ? draft.discount.value < 1 || draft.discount.value > 90 : draft.discount.value < 1)) errors.push("discount_value");
   return errors;
 }
-export function OfferFields({ value, onChange, products, locale, disabled = false }: { value: OfferDraft; onChange: (value: OfferDraft) => void; products: Array<{ id: string; title: string }>; locale: "en" | "ar"; disabled?: boolean }) {
+/** A new price or a bundle: its items and price, to read. */
+function PriceOffer({ value, products, locale }: { value: OfferDraft; products: Array<{ id: string; title: string }>; locale: "en" | "ar" }) {
+  const ar = locale === "ar";
+  const ids = value.productIds ?? [];
+  const kind = isOneProductOffer(value) ? (ar ? "سعر جديد" : "New price") : (ar ? "مجموعة بسعر واحد" : "Bundle price");
+  const title = (ar ? value.titleAr || value.title : value.title || value.titleAr) ?? "";
+  const names = ids.map((id) => products.find((product) => product.id === id)?.title).filter(Boolean).join(ar ? "، " : ", ");
+  return <div className="grid gap-1 rounded-md border p-3 text-sm" dir={ar ? "rtl" : undefined}>
+    <p className="font-medium">{kind}: <bdi>{(value.discount.value / 100).toFixed(2)}</bdi> {ar ? "ج.م" : "EGP"}</p>
+    {title && <p dir="auto">{title}</p>}
+    {names && <p className="text-muted-foreground" dir="auto">{names}</p>}
+    <p className="text-xs text-muted-foreground">{ar ? "يمكنك تغيير تواريخه هنا. تبقى منتجاته وسعره كما هي." : "You can change its dates here. Its items and price stay as they are."}</p>
+  </div>;
+}
+export function OfferFields(props: { value: OfferDraft; onChange: (value: OfferDraft) => void; products: Array<{ id: string; title: string }>; locale: "en" | "ar"; disabled?: boolean }) {
+  return props.value.discount?.type === "price" ? <PriceOffer value={props.value} products={props.products} locale={props.locale} /> : <DiscountFields {...props} />;
+}
+function DiscountFields({ value, onChange, products, locale, disabled = false }: { value: OfferDraft; onChange: (value: OfferDraft) => void; products: Array<{ id: string; title: string }>; locale: "en" | "ar"; disabled?: boolean }) {
   const ar = locale === "ar";
   // Switching the type keeps the number typed: 30 stays 30, as a percent or as pounds (stored in piastres).
-  const [type, setType] = [value.discount?.type ?? "percent", (next: "percent" | "fixed") => {
+  const [type, setType] = [value.discount?.type === "fixed" ? "fixed" as const : "percent" as const, (next: "percent" | "fixed") => {
     const current = value.discount?.value ?? 0;
     if (next !== value.discount?.type) onChange({ ...value, discount: { type: next, value: next === "fixed" ? current * 100 : current / 100 } });
   }] as const;

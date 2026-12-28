@@ -40,13 +40,14 @@ import Catalog from "@/apps/owner/screens/catalog/index";
 import type { CatalogCategory, CatalogProduct, Locale } from "@/apps/owner/screens/catalog/catalog-model";
 
 type Element = ReactElement<Record<string, unknown>>;
-const OWN = new Set(["CatalogEditor", "ProductList", "ProductRow", "ProductPage", "PublishBar", "AddProductWindow", "SheetFrame", "QuietLine", "GroupBox", "ProductAdvanced"]);
+const OWN = new Set(["CatalogEditor", "ProductList", "ProductRow", "ProductPage", "PublishBar", "AddProductWindow", "CategorySheet", "SheetFrame", "QuietLine", "GroupBox", "ProductAdvanced"]);
 
 const product = (id: string, patch: Partial<CatalogProduct> = {}): CatalogProduct =>
   ({ id, productCode: id, title: { en: id, ar: "شاي" }, options: [], priceMinor: 500, visible: true, priceVisible: true, categoryIds: [], ...patch });
 let stored: { revision: number; categories: CatalogCategory[]; products: CatalogProduct[] };
 let effectDeps: Map<string, unknown[]>;
 let locale: Locale;
+let mayPublish: boolean;
 
 /** Draws the screen: every element under the root, with the screen's own components expanded. */
 function draw(): Element[] {
@@ -64,7 +65,7 @@ function draw(): Element[] {
     found.push(element);
     Object.entries(element.props).forEach(([name, value]) => walk(value, `${path}.${name}`));
   };
-  walk(Catalog({ businessId: "b1", pageId: "p1", locale }), "");
+  walk(Catalog({ businessId: "b1", pageId: "p1", locale, mayPublish }), "");
   for (const effect of react.effects) {
     const before = effectDeps.get(effect.key);
     effectDeps.set(effect.key, effect.deps);
@@ -117,7 +118,7 @@ async function open(products: CatalogProduct[], language: Locale = "en") {
 
 beforeEach(() => {
   vi.useFakeTimers();
-  react.slots.clear(); effectDeps = new Map(); shown.product = null; shown.adding = false;
+  react.slots.clear(); effectDeps = new Map(); shown.product = null; shown.adding = false; mayPublish = true;
   Object.values(api).forEach((mock) => mock.mockReset());
   api.ownerGet.mockImplementation((_business: string, _page: string, path: string) => Promise.resolve(
     path === "/catalog" ? stored : path === "/catalog/definitions" ? { customFields: [], optionGroups: [] } : {}));
@@ -248,6 +249,20 @@ it("refuses a save while an item has no code, or another item's code, and says s
     expect(view("cake").all.map(words)).toContain(why);
     expect(api.ownerPut).not.toHaveBeenCalled();
   }
+});
+
+it.each([
+  ["en", "Saved. Someone who can publish has to publish it."],
+  ["ar", "تم الحفظ. يلزم أن ينشره من له صلاحية النشر."],
+] as const)("gives a helper who may not publish no Publish button, only who has to (%s)", async (language, said) => {
+  mayPublish = false;
+  await open([product("tea")], language);
+  change("tea");
+  press(view("tea").button);
+  await wait(400);
+  expect(publishButton()).toBeUndefined();
+  expect(words(draw().find((element) => element.props["data-help"] === "catalog.ask-publisher"))).toBe(said);
+  expect(api.ownerPost).not.toHaveBeenCalled();
 });
 
 describe("Publish products outcome", () => {
@@ -391,6 +406,26 @@ it("keeps what was typed while a save ran, on any product, and saves it on the n
   expect(stored).toMatchObject({ products: [{ title: { en: "Green tea" } }, { title: { en: "Big cake" } }] });
 });
 
+it("says changes are missing from a publish only when some are", async () => {
+  await open([product("tea", { imageAssetId: "photo-1", imageContentType: "image/webp" })]);
+  // a save's answer names the photo without its type, as the Worker's does
+  api.ownerPut.mockImplementation(async (business: string, page: string, path: string, body: { products: CatalogProduct[] }) => {
+    const answer = await accept(business, page, path, body);
+    return { ...answer, products: answer.products.map((item) => { const named = { ...item }; delete named.imageContentType; return named; }) };
+  });
+  api.ownerPost.mockResolvedValue({ guestPage: "live" });
+  const leftOut = () => draw().find((element) => typeof element.type === "function" && element.type.name === "CatalogPublishStatus")!.props.newerChanges;
+  change("tea", "7");
+  press(view("tea").button);
+  await wait(400);
+  press(publishButton());
+  await wait(400);
+  expect(published()).toBe("published");
+  expect(leftOut()).toBe(false);
+  change("tea", "8");
+  expect(leftOut()).toBe(true);
+});
+
 it("sends one publish request for a double press", async () => {
   await open([product("tea")]);
   api.ownerPost.mockResolvedValue({ referenceStatus: "active", guestPage: "live" });
@@ -491,6 +526,8 @@ describe("the top of a product's page", () => {
 
   it.each<[string, Partial<CatalogProduct>, string]>([
     ["no category", { categoryIds: [] }, "Not shown: no category"],
+    ["no price", { categoryIds: [], priceMinor: null, priceVisible: false }, "Not shown: no price"],
+    ["sizes with prices and no main price", { categoryIds: [], priceMinor: null, options: [{ id: "size", title: { en: "Size", ar: "الحجم" }, values: [{ label: { en: "Small", ar: "صغير" } }, { label: { en: "Large", ar: "كبير" }, priceMinorDelta: 2000 }] }] }, "Not shown: no main price"],
     ["a missing title", { title: { en: "", ar: "" } }, "Needs a title"],
   ])("still marks %s on the list", async (_name, patch, sign) => {
     await open([product("tea", { ...listed, ...patch }), product("cake")]);
@@ -535,6 +572,7 @@ describe("the delete question", () => {
     ["no menu was ever published", {}, { published: 0 }, GONE],
     ["it was hidden in the published menu", { visible: false }, {}, GONE],
     ["it had no category in the published menu", { categoryIds: [] }, {}, GONE],
+    ["it had no price in the published menu", { priceMinor: null, priceVisible: false }, {}, GONE],
     // Hidden in the draft only: the published menu may still show it.
     ["it is hidden but the menu has unpublished changes", { visible: false }, { published: 9 }, STILL_SEEN],
   ])("when %s, says only what is true", async (_name, patch, state, body) => {
@@ -627,3 +665,26 @@ describe("Undo after deleting a product", () => {
   });
 });
 
+
+it.each([
+  ["en", "Delete category", "Move and delete", "“Hot drinks” deleted. Its 2 items are now in Bakery.", "ar", "تم حذف «مشروبات ساخنة». منتجاتها الآن في «مخبوزات» (منتجان)."],
+  ["ar", "احذف الفئة", "انقل واحذف", "تم حذف «مشروبات ساخنة». منتجاتها الآن في «مخبوزات» (منتجان).", "en", "“Hot drinks” deleted. Its 2 items are now in Bakery."],
+] as const)("says where a deleted category's items went, in the app's language (%s)", async (language, remove, confirm, said, switched, saidThen) => {
+  const categories: CatalogCategory[] = [{ id: "hot", title: { en: "Hot drinks", ar: "مشروبات ساخنة" } }, { id: "bake", title: { en: "Bakery", ar: "مخبوزات" } }];
+  stored = { revision: 1, categories, products: [product("tea", { categoryIds: ["hot"] }), product("cake", { categoryIds: ["hot"] })] };
+  locale = language;
+  api.ownerPut.mockImplementation(fenced);
+  draw(); await wait(0);
+  const sheetOwn = () => draw();
+  (draw().find((element) => element.props["data-help"] === "catalog.category.edit")!.props.onClick as () => void)();
+  press(sheetOwn().find((element) => words(element) === remove && element.props.onClick)!);
+  press(sheetOwn().find((element) => element.props.role === "radio" && words(element) === categories[1]!.title[language])!);
+  expect(draw().some((element) => element.props["data-testid"] === "catalog-said")).toBe(false);
+  press(sheetOwn().find((element) => words(element) === confirm && element.props.onClick)!);
+  await wait(0);
+  expect(words(draw().find((element) => element.props["data-testid"] === "catalog-said"))).toBe(said);
+  locale = switched;
+  expect(words(draw().find((element) => element.props["data-testid"] === "catalog-said"))).toBe(saidThen);
+  await wait(10_000);
+  expect(draw().some((element) => element.props["data-testid"] === "catalog-said")).toBe(false);
+});

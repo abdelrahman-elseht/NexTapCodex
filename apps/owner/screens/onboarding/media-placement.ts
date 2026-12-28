@@ -59,7 +59,7 @@ export async function attachMatched(ctx: EditorContext, target: "catalog" | "ser
 
 /** The route matches at most this many photos per call (`PHOTOS_PER_BATCH`, onboarding/product-photos.ts). */
 const MATCH_BATCH = 20;
-export type PlaceOptions = { categoryId?: string | undefined; onProgress?: ((done: number, total: number) => void) | undefined; /** Item names by id, to offer an automatic match as a pick when its upload fails. */ titles?: ReadonlyMap<string, string> | undefined };
+export type PlaceOptions = { categoryId?: string | undefined; /** Items of that section these photos are expected to show, tried first. */ itemIds?: string[] | undefined; onProgress?: ((done: number, total: number) => void) | undefined; /** Item names by id, to offer an automatic match as a pick when its upload fails. */ titles?: ReadonlyMap<string, string> | undefined };
 
 /** One call's matches. A call that fails as a whole is asked again photo by photo, so a bad photo (or a flaky moment) fails only itself. */
 async function matchBatch(ctx: EditorContext, images: ReadingImageLike[], target: PhotoTarget, earlier: readonly string[]): Promise<Array<PhotoMatch | undefined>> {
@@ -88,7 +88,7 @@ type ReadingImageLike = Awaited<ReturnType<typeof readingImage>>;
  *  the rest, suggestions included, wait for the owner's pick with the suggested item first. Each photo is prepared and uploaded on its own and every photo gets its own outcome:
  *  a photo that fails (opening, matching, compressing, uploading) is a `failed` outcome and never rejects the call or touches the others. The batch's matched photos are then attached with one catalog save (that save failing fails those photos). */
 export async function placeMatched(ctx: EditorContext, target: "catalog" | "services", files: File[], model: ProfileModel, options: PlaceOptions = {}): Promise<Placement> {
-  const photoTarget: PhotoTarget = target === "catalog" ? { kind: "catalog", ...(options.categoryId ? { categoryId: options.categoryId } : {}) } : { kind: "services" };
+  const photoTarget: PhotoTarget = target === "catalog" ? { kind: "catalog", ...(options.categoryId ? { categoryId: options.categoryId } : {}), ...(options.categoryId && options.itemIds ? { itemIds: options.itemIds } : {}) } : { kind: "services" };
   let next = model;
   const outcomes: PhotoOutcome[] = [];
   // every auto-matched catalog photo of this call, attached with one catalog save at the end

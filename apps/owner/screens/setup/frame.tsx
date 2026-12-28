@@ -1,7 +1,7 @@
 // Owns the new setup's frame on screen: the header (back, "Your page · 3 of 9", the language, the bars), the open screen,
 // the bottom bar (the one button, a second grey one on checkpoints, the quiet "skip" or "do it later") and the list of
 // all steps, which is also the way out. Excludes each screen (screens/), the walking rules (flow.ts) and the saving (use-setup.ts).
-import { Suspense, useCallback, useMemo, useRef, useState } from "react";
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Check, ChevronDown, ChevronRight, Loader2 } from "lucide-react";
 import { Button } from "@/apps/shared/components/ui/button";
 import { Sheet, SheetContent, SheetTitle } from "@/apps/shared/components/ui/sheet";
@@ -11,13 +11,14 @@ import type { Locale } from "../onboarding/types";
 import { setupCopy, type SetupCopy } from "./copy";
 import { headerCount, isCheckpoint, partOf, partScreens, partsFor, reachable, type SetupPart, type SetupScreen } from "./flow";
 import { ReadingProvider } from "./reading";
+import { ReadingNotice } from "./reading-notice";
 import { screens } from "./screens";
 import { SetupContext, StepFrameContext, StepsContext, type StepFrame } from "./step";
 import type { SetupState } from "./use-setup";
 
 /** What of a screen's frame changes how the frame looks: the presses themselves are read when they happen. */
 const looks = (frame: StepFrame | null) => frame
-  ? JSON.stringify([frame.primary, frame.disabled, frame.busy, frame.hint, frame.secondary?.label, frame.skip, frame.title, Boolean(frame.onBack), frame.bare, frame.noBack])
+  ? JSON.stringify([frame.primary, frame.disabled, frame.busy, frame.hint, frame.quietHint, frame.secondary?.label, frame.skip, frame.title, Boolean(frame.onBack), frame.bare, frame.noBack])
   : "";
 
 export function SetupFrame({ setup, onLocale, onLeave }: { setup: SetupState; onLocale: (value: Locale) => void; onLeave: () => void }) {
@@ -31,7 +32,18 @@ export function SetupFrame({ setup, onLocale, onLeave }: { setup: SetupState; on
     if (shown !== store.shown) { store.shown = shown; redraw((value) => value + 1); }
   }, [store]);
   const [listed, setListed] = useState(false);
-  const openSteps = useCallback(() => setListed(true), []);
+  // Nothing typed is lost: the box in use saves as it is left, then the screen writes what it still holds.
+  const keep = useCallback(() => { (document.activeElement as HTMLElement | null)?.blur(); store.frame?.keep?.(); }, [store]);
+  // Capture, so this runs before the listeners that send what is waiting (use-setup.ts).
+  useEffect(() => {
+    const hidden = () => { if (document.visibilityState === "hidden") keep(); };
+    document.addEventListener("visibilitychange", hidden, true);
+    window.addEventListener("pagehide", keep, true);
+    // the phone's own back, once something in the app links here: the page is not hidden then
+    window.addEventListener("popstate", keep, true);
+    return () => { document.removeEventListener("visibilitychange", hidden, true); window.removeEventListener("pagehide", keep, true); window.removeEventListener("popstate", keep, true); };
+  }, [keep]);
+  const openSteps = useCallback(() => { keep(); setListed(true); }, [keep]);
   const leaving = useRef(onLeave);
   leaving.current = onLeave;
   const steps = useMemo(() => ({ openSteps, leave: () => leaving.current() }), [openSteps]);
@@ -54,6 +66,7 @@ export function SetupFrame({ setup, onLocale, onLeave }: { setup: SetupState; on
     } finally { setWorking(false); }
   }
   function onSkip() {
+    keep();
     if (store.frame?.onSkip) store.frame.onSkip(); else setup.skip();
   }
 
@@ -66,7 +79,7 @@ export function SetupFrame({ setup, onLocale, onLeave }: { setup: SetupState; on
             <header className="grid gap-3 px-4 pt-3">
               <div className="grid grid-cols-[2.75rem_1fr_auto] items-center gap-2">
                 {back ? (
-                  <button type="button" aria-label={t.back} onClick={back} className="flex size-11 items-center justify-center rounded-[10px] border transition-transform active:scale-95">
+                  <button type="button" aria-label={t.back} onClick={() => { keep(); back(); }} className="flex size-11 items-center justify-center rounded-[10px] border transition-transform active:scale-95">
                     <ChevronRight aria-hidden="true" className="size-[18px] ltr:rotate-180" />
                   </button>
                 ) : <span />}
@@ -83,13 +96,15 @@ export function SetupFrame({ setup, onLocale, onLeave }: { setup: SetupState; on
                   {Array.from({ length: count.total }, (_, index) => <span key={index} data-bar={index < count.index ? "on" : "off"} className={cn("h-1 flex-1 rounded", index < count.index ? "bg-foreground" : "bg-border")} />)}
                 </div>
               )}
+              {setup.elsewhere && <p role="status" data-elsewhere className="rounded-xl bg-muted px-3 py-2 text-center text-sm">{t.elsewhere}</p>}
+              <ReadingNotice />
             </header>
-            <main key={position.at} className="flex flex-1 flex-col gap-3 px-4 pb-4 pt-4">
+            <main key={`${position.at}.${setup.reloads}`} className="flex flex-1 flex-col gap-3 px-4 pb-4 pt-4">
               <Suspense fallback={<LoadingState />}><Screen /></Suspense>
             </main>
             {frame && (
               <footer data-footer-bar className="sticky bottom-0 grid gap-1.5 border-t bg-background px-4 pb-4 pt-2.5">
-                {frame.hint && <p role="status" className="text-center text-sm text-red-800">{frame.hint}</p>}
+                {frame.hint && <p role="status" className={cn("text-center text-sm", frame.quietHint ? "text-muted-foreground" : "text-red-800")}>{frame.hint}</p>}
                 <Button type="button" size="touch" data-footer="primary" className="h-[52px] rounded-xl text-base font-semibold transition-transform active:scale-[0.99]"
                   disabled={frame.disabled || frame.busy || working} aria-busy={frame.busy || working} onClick={() => void primary()}>
                   {(frame.busy || working) && <Loader2 aria-hidden="true" className="motion-safe:animate-spin" />}
@@ -101,7 +116,7 @@ export function SetupFrame({ setup, onLocale, onLeave }: { setup: SetupState; on
                 {skipLabel && <button type="button" data-footer="skip" onClick={onSkip} className="min-h-12 text-sm text-muted-foreground underline-offset-4 hover:underline">{skipLabel}</button>}
               </footer>
             )}
-            <StepList setup={setup} t={t} open={listed} onClose={() => setListed(false)} onLeave={onLeave} />
+            <StepList setup={setup} t={t} open={listed} onClose={() => setListed(false)} onLeave={() => { setListed(false); onLeave(); }} />
           </div>
         </StepsContext.Provider>
       </StepFrameContext.Provider>

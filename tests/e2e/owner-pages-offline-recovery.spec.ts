@@ -16,7 +16,7 @@ const identityHeaders = {
 
 // The Pages screen is the live editor: the owner taps the About part of their own page, changes it on the About screen and
 // presses Done, which saves the profile-view draft.
-test("owner page editor retains edits after an offline save and reloads the persisted revision only on request", {
+test("owner page editor retains edits after an offline save and sends them after a reload", {
   tag: "@domain:owner-pages @risk:high @env:local @mutation:write",
 }, async ({ page }) => {
   await pickTemplateOnce(page, identityHeaders);
@@ -90,16 +90,24 @@ test("owner page editor retains edits after an offline save and reloads the pers
   await page.reload();
   await expect(editor).toHaveAttribute("data-page", "owner-pages");
   await ready();
+  const draft = async () => {
+    const reply = await page.request.get(`${workerOrigin}/owner/businesses/biz-test-001/pages/page-test-001/draft`, { headers: identityHeaders });
+    expect(reply.status()).toBe(200);
+    return await reply.json() as typeof latest;
+  };
+  const savedAbout = async () => (await draft()).sections.find((section) => section.kind === "profile-view")?.content.about;
+  // The words were kept on the phone: the reload sends them, once.
+  await expect.poll(async () => (await savedAbout())?.body).toBe(localEdits.body);
+  expect((await draft()).draftRevision).toBe(latest.draftRevision + 1);
   await openAbout();
-  await expect(headingField).toHaveValue(persisted!.heading || /^About /);
-  await expect(bodyField).toHaveValue(persisted!.body ?? "");
+  await expect(headingField).toHaveValue(localEdits.heading);
+  await expect(bodyField).toHaveValue(localEdits.body);
 
-  const refreshed = await page.request.get(
-    `${workerOrigin}/owner/businesses/biz-test-001/pages/page-test-001/draft`,
-    { headers: identityHeaders },
-  );
-  expect(refreshed.status()).toBe(200);
-  const recovered = await refreshed.json() as typeof latest;
-  expect(recovered).toMatchObject({ draftRevision: latest.draftRevision });
-  expect(recovered.sections.find((section) => section.kind === "profile-view")?.content.about).toEqual(persisted);
+  // The shared test page is left as it was found.
+  const after = await draft();
+  const content = after.sections.find((section) => section.kind === "profile-view")!.content;
+  const restored = await page.request.put(`${workerOrigin}/owner/businesses/biz-test-001/pages/page-test-001/sections/profile-view`, {
+    headers: identityHeaders, data: { expectedRevision: after.draftRevision, content: { ...content, about: persisted } },
+  });
+  expect(restored.status()).toBe(200);
 });

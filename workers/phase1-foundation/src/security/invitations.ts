@@ -104,7 +104,7 @@ export async function issueOwnerInvitation(db: D1Database, input: OwnerInvitatio
     .bind(issuedAt, input.businessId).run();
   await db.batch([
     db.prepare(`UPDATE owner_invitations SET revoked_at = ?
-      WHERE business_id = ? AND invited_email_key = ? AND membership_kind = ?
+      WHERE business_id = ? AND lower(invited_email_key) = lower(?) AND membership_kind = ?
         AND revoked_at IS NULL AND redeemed_at IS NULL
         AND EXISTS (SELECT 1 FROM owner_business_grant_state WHERE business_id = ? AND revision = ?)`)
       .bind(issuedAt, input.businessId, emailKey, input.membershipKind, input.businessId, input.expectedGrantRevision),
@@ -232,7 +232,8 @@ export async function issueOwnerInvitationOperation(
   const response = { invitationId, expiresAt, grantRevision, deliveryEventId: delivery.eventId, deliveryStatus: "pending" as const };
   const metadata = JSON.stringify({ invitationId, membershipKind: input.membershipKind, outcome: "succeeded" });
   const result = await db.batch([
-    db.prepare(`UPDATE owner_invitations SET revoked_at = ? WHERE business_id = ? AND invited_email_key = ?
+    // One address however its letters are written: the earlier invite goes, so a single one waits.
+    db.prepare(`UPDATE owner_invitations SET revoked_at = ? WHERE business_id = ? AND lower(invited_email_key) = lower(?)
       AND membership_kind = ? AND revoked_at IS NULL AND redeemed_at IS NULL`).bind(createdAt, input.businessId, emailKey, input.membershipKind),
     db.prepare(`INSERT INTO owner_invitations(token_digest,business_id,invited_email,invited_email_key,membership_kind,created_by,created_at,expires_at)
       SELECT ?,?,?,?,?,?,?,? WHERE EXISTS (SELECT 1 FROM owner_business_grant_state WHERE business_id = ? AND revision = ?)`)

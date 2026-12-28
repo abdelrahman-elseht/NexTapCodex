@@ -24,6 +24,8 @@ const TAKEN = [
   '[role="alert"]:not([data-slot="alert"])', '[role="status"].text-destructive', 'main [data-slot="skeleton"]',
   // The Products screen's bottom buttons (Save, Publish, "+ Add to this item"): the card would sit on them.
   '[data-testid="catalog-bar"] button',
+  // The same for Your page's bar: Publish, or why a change is not saved.
+  '[data-testid="page-bar"]',
 ].join(",");
 
 /** How many parts the tour has here now, or 0 while the screen is not free for the offer. */
