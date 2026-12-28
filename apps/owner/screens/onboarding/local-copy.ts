@@ -2,7 +2,7 @@
 // left (owner decision 2026-12-21, far fewer requests), the latest page draft and progress are kept in localStorage in between,
 // so a crash or a lost connection loses nothing. A copy is used on the next load only when it was made from the draft revision
 // the server still holds and the server's progress is the one it started from; otherwise the server's version wins and the copy
-// is dropped. The write waits until the owner pauses, so typing never pays for it. Excludes the saves themselves (use-onboarding.ts).
+// is dropped. The write waits until the owner pauses, so typing never pays for it. Excludes the saves themselves (setup/use-setup.ts).
 import { stableJson } from "@/apps/owner/autosave";
 import { clearedAs } from "@/apps/owner/sign-out/device-data";
 

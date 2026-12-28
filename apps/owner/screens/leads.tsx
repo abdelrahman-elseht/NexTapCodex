@@ -12,6 +12,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem,
 
 
 import type { ContextProps, Lead } from "../types";
+import { mayUse, type Access } from "../destinations";
 import { dateClockTime, zoneWords } from "@/apps/shared/clock";
 import { Input } from "@/apps/shared/components/ui/input";
 
@@ -31,7 +32,7 @@ export function leadDaysProblem(from: string, through: string, today: string, lo
   return "";
 }
 
-export default function Leads({ businessId, pageId, locale }: ContextProps) {
+export default function Leads({ businessId, pageId, locale, access = null }: ContextProps & { access?: Access }) {
   const [leads, setLeads] = useState<Lead[]>([]);
   const [sources, setSources] = useState<
     Array<{ formId: string; label: string }>
@@ -240,14 +241,14 @@ export default function Leads({ businessId, pageId, locale }: ContextProps) {
                 ? "Check that the form is turned on in Wi-Fi setup."
                 : "تأكد من تشغيل النموذج في إعداد الواي فاي."
             }
-            action={
+            action={mayUse("wifi", access) ? (
               <Link
                 className="text-sm font-medium underline underline-offset-4"
                 to={pathFor(businessId, pageId, "wifi")}
               >
                 {labels[locale].wifi}
               </Link>
-            }
+            ) : undefined}
           /></div>
         ) : (
           <div className="overflow-x-auto" data-help="leads.list">

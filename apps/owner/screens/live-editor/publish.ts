@@ -3,7 +3,8 @@
 import { ownerErrorMissingFields, ownerGet, ownerPost, ownerRequestErrorCode, OwnerAccessError } from "@/apps/owner/api";
 import { ApiRequestError } from "@/apps/shared/api-client";
 import { asError } from "@/apps/owner/ui";
-import { publishUnconfirmed, publishUnconfirmedText } from "@/apps/owner/publish-feedback";
+import { ownerErrorText } from "@/apps/owner/error-text";
+import { isOffline, publishUnconfirmed, publishUnconfirmedText } from "@/apps/owner/publish-feedback";
 import { pick, type Locale } from "./copy";
 import { DomainError } from "@/workers/phase1-foundation/src/domain/errors";
 import { validatePublishableProfile } from "@/workers/phase1-foundation/src/domain/profile-validation";
@@ -17,7 +18,8 @@ const sectionByField: Record<string, string> = {
   payments: "payment-options", vodafoneCash: "payment-options",
 };
 
-export type PublishIssue = { message: string; missingSections: string[] };
+/** `unsent`: nothing was published because a change is not saved; it goes once that change is. */
+export type PublishIssue = { message: string; missingSections: string[]; unsent?: boolean };
 
 /** What the owner has to do when the page has no number to publish with (validatePublishableProfile). */
 export const needNumberText = (locale: Locale) => pick(locale,
@@ -98,6 +100,8 @@ function missingFieldsOf(error: unknown): string[] {
 /** One user action: checks the page is ready, publishes the catalog when its draft changed, then the page. Stops at the first failing step. */
 /** Publishes the catalog (when it has unpublished changes) and then the page; resolves to the live page address, if any. */
 export async function publishEverything(businessId: string, pageId: string, expectedDraftRevision: number): Promise<string | null> {
+  // With no connection nothing is sent, so it can be said plainly that nothing was published.
+  if (isOffline()) throw new PublishStepError("page", new Error(ownerErrorText("offline", "")), false);
   // the two reads leave together (one Worker request, apps/owner/api-batch.ts); a page that is not ready still stops before the catalog step
   const [notReady, catalogRead] = await Promise.all([
     pageNotReady(businessId, pageId),

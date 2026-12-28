@@ -314,3 +314,39 @@ describe("what a staff card shows of an order it opens", () => {
     expect(await new OrderBook(sql, "page-2").staffView("a")).toBeNull();
   });
 });
+
+describe("two phones answering one order", () => {
+  async function book() {
+    const sql = memorySql();
+    await migrateOrderBook(sql);
+    const orders = new OrderBook(sql, "page-1");
+    for (const [index, id] of ["a", "b"].entries()) await orders.guard({ table: id, device: String(index).repeat(32), orderId: id, limits: { tableWaitingMax: 9, phoneGapMinutes: 0 } });
+    return { orders, row: (id: string) => sql.file.prepare("SELECT state,closed_by AS by FROM order_book WHERE id=?").get(id) };
+  }
+
+  it("never lets an Ignore take back a Confirm, and says who confirmed", async () => {
+    const { orders, row } = await book();
+    expect(await orders.mark("a", "done", "Sara")).toEqual({ ok: true });
+    expect(await orders.mark("a", "ignore", "Omar")).toEqual({ ok: true, already: { by: "Sara", guestCancelled: false } });
+    expect(row("a")).toEqual({ state: "done", by: "Sara" });
+    expect(await orders.state("a")).toBe("confirmed");
+    // a confirmed order is still called off on purpose, and a late Ignore then says that
+    expect(await orders.staffCancel("a", "Omar", 0)).toMatchObject({ ok: true });
+    expect(await orders.mark("a", "ignore", "Mona")).toEqual({ ok: true, already: { by: "Sara", guestCancelled: false, staffCancelled: true } });
+    expect(await orders.state("a")).toBe("cancelled");
+  });
+
+  it("keeps the other answers: the first Confirm wins, Ignore repeats, Confirm takes back an Ignore, a guest's cancel stands", async () => {
+    const { orders, row } = await book();
+    expect(await orders.mark("a", "ignore")).toEqual({ ok: true });
+    expect(await orders.mark("a", "ignore")).toEqual({ ok: true });
+    expect(await orders.state("a")).toBe("ignored");
+    expect(await orders.mark("a", "done", "Sara")).toEqual({ ok: true });
+    expect(await orders.mark("a", "done", "Omar")).toEqual({ ok: true, already: { by: "Sara", guestCancelled: false } });
+    expect(row("a")).toEqual({ state: "done", by: "Sara" });
+    await orders.cancel("b");
+    expect(await orders.mark("b", "ignore")).toEqual({ ok: true, already: { by: "", guestCancelled: true } });
+    expect(await orders.state("b")).toBe("cancelled");
+    expect(await orders.mark("missing", "ignore")).toEqual({ ok: false });
+  });
+});

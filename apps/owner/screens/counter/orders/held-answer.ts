@@ -5,8 +5,9 @@
 
 export const HOLD_MS = 5000;
 export type HoldAction = "done" | "ignore";
-/** Why an answer did not reach the server: no connection, the sign-in ended, the order is gone, or anything else. */
-export type SendProblem = "offline" | "signed_out" | "gone" | "failed";
+/** Why an answer is not known to be taken: no reply came (the server may or may not have it, so it is asked), the sign-in
+ *  ended, the order is gone, or anything else. `lost`: no reply, and the asking has stopped. */
+export type SendProblem = "unsure" | "lost" | "signed_out" | "gone" | "failed";
 export type Held<P> = { id: string; action: HoldAction; payload: P };
 export type Failed<P> = Held<P> & { problem: SendProblem };
 export type SendResult<R> = { ok: true; reply: R } | { ok: false; problem: SendProblem };
@@ -28,7 +29,7 @@ export function createHolder<P, R>({ send, sent, delay = HOLD_MS }: {
 
   function deliver(item: Held<P>): void {
     update({ sending: [...state.sending, item] });
-    const lost = (): SendResult<R> => ({ ok: false, problem: "offline" });
+    const lost = (): SendResult<R> => ({ ok: false, problem: "unsure" });
     let request: Promise<SendResult<R>>;
     try { request = send(item); } catch { request = Promise.resolve(lost()); }
     const done: Promise<void> = request.catch(lost).then((result) => {
@@ -74,6 +75,13 @@ export function createHolder<P, R>({ send, sent, delay = HOLD_MS }: {
       if (!item) return;
       update({ failed: state.failed.filter((one) => one !== item) });
       deliver({ id: item.id, action: item.action, payload: item.payload });
+    },
+    /** What the server said of an answer that got no reply: it was taken, or why the order still waits. Ignored when that
+     *  answer was sent again or forgotten since it was asked about. */
+    settle(item: Failed<P>, result: SendResult<R>): void {
+      if (!state.failed.includes(item)) return;
+      if (result.ok) { accepted.add(`${item.id}:${item.action}`); sent(item, result.reply); }
+      update({ failed: state.failed.flatMap((one) => one !== item ? [one] : result.ok ? [] : [{ ...one, problem: result.problem }]) });
     },
     /** Forgets a failure (the order was answered elsewhere, or removed). */
     drop(id: string): void {

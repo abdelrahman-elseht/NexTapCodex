@@ -205,6 +205,15 @@ export function useWifi(ctx: EditorContext, writes: WifiWrites, onSaved: () => v
     if (next.form) void saveForm(next.form);
   };
 
+  // The connection is back: the save that did not go through goes again, as "Try again" would.
+  const again = useRef<(() => void) | undefined>(undefined);
+  again.current = state.status === "error" ? state.retry : undefined;
+  useEffect(() => {
+    const online = () => again.current?.();
+    window.addEventListener("online", online);
+    return () => window.removeEventListener("online", online);
+  }, []);
+
   /** How the save on its way, or the last one, ended. A box saves when it is left, so Done asks here too. */
   const settled = useCallback((): Promise<boolean> => queue.settled(), [queue]);
 

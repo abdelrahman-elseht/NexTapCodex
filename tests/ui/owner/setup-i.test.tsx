@@ -1,8 +1,12 @@
+import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { toCatalogPayload, type CatalogDraft, type CatalogOption, type CatalogProduct } from "@/apps/owner/screens/catalog/catalog-model";
 import { validateCatalogInputForLanguage } from "@/workers/phase1-foundation/src/domain/catalog-validation";
+import { blanksIn, choiceKey, lacks, missingNames } from "@/apps/owner/screens/setup/screens/choice-checks";
 import { ruleIdeas } from "@/apps/owner/screens/setup/screens/choice-ideas";
-import { cardsFor, editGroup, itemsOf, looseExtras, setExtra, setItems, tick, untick } from "@/apps/owner/screens/setup/screens/menu-choices";
+import { GroupCard } from "@/apps/owner/screens/setup/screens/choice-parts";
+import { cardsFor, editGroup, itemsOf, looseExtras, putBack, setExtra, setItems, tick, untick } from "@/apps/owner/screens/setup/screens/menu-choices";
+import { takeReading } from "@/apps/owner/screens/setup/screens/menu-model";
 
 const size = (large: number): CatalogOption => ({ id: "read-size", title: { en: "Size", ar: "الحجم" }, selection: "single",
   values: [{ label: { en: "Small", ar: "صغير" }, priceMinorDelta: 0 }, { label: { en: "Large", ar: "كبير" }, priceMinorDelta: large }] });
@@ -42,6 +46,48 @@ describe("new setup, choices offered", () => {
     expect(looseExtras(printed, read, [], [])).toEqual([]);
     const { draft: off, shelf } = untick(printed, "coffee", cardsFor(printed, "coffee", {})[0]!);
     expect(looseExtras(off, read, [shelf], [])).toEqual([]);
+  });
+});
+
+describe("new setup, one dish printed twice in one press, the second print with an extra", () => {
+  it("puts the extra on that dish alone, also once the suggested choices are ticked for the whole section", () => {
+    const shot: CatalogOption = { id: "extra-shot", title: { en: "Extra shot", ar: "جرعة إضافية" }, selection: "single", values: [{ label: { en: "Extra shot", ar: "جرعة إضافية" }, priceMinorDelta: 500 }] };
+    const row = (name: string, price: string, group?: CatalogOption) => ({ values: { section: "Coffee", "name EN": name, price }, ...(group ? { options: [group as never] } : {}) });
+    const taken = takeReading(menu(), { rows: [row("Cappuccino", "80"), row("Flat white", "65"), row("Cappuccino", "90", shot)] }, "en", new Set());
+    const section = taken.draft.categories[0]!.id;
+    const holders = (draft: CatalogDraft) => draft.products.filter((product) => product.options.some((group) => group.title.en === "Extra shot")).map((product) => product.title.en);
+    expect(holders(taken.draft)).toEqual(["Cappuccino"]);
+
+    const extras = looseExtras(taken.draft, taken.more, [], []);
+    expect(extras).toEqual([]);
+    let draft = taken.draft;
+    for (const offered of cardsFor(draft, section, { extras, ideas }).filter((entry) => !entry.on)) draft = tick(draft, section, offered).draft;
+    expect(holders(draft)).toEqual(["Cappuccino"]);
+    expect(cardsFor(draft, section, { ideas }).find((entry) => entry.key === "menu:extra_shot")!.holders).toEqual([draft.products[0]!.id]);
+  });
+});
+
+describe("new setup, a later page's choices for a dish already read", () => {
+  const milk = (name: string): CatalogOption => ({ id: "read-0", title: { en: "Milk", ar: "الحليب" }, selection: "multi", max: 1, values: [{ label: { en: name, ar: name }, priceMinorDelta: 1500 }] });
+  const row = (name: string, extra: string) => ({ values: { section: "Coffee", "name EN": name, price: "50" }, options: [milk(extra) as never] });
+
+  it("offers it on the choices screen and, ticked, joins it to that dish's own group only", () => {
+    const first = takeReading(menu(), { rows: [row("Latte", "Oat"), row("Mocha", "Oat")] }, "en", new Set());
+    const both = { rows: [row("Latte", "Oat"), row("Mocha", "Oat"), row("Latte", "Almond")] };
+    const second = takeReading(first.draft, both, "en", new Set(first.keys));
+    expect(second.added).toEqual([]);
+    expect(second.more.map((addOn) => [addOn.dishes![0]!.en, addOn.group.values.length])).toEqual([["Latte", 1]]);
+    // read again, it is not offered twice
+    expect(takeReading(second.draft, both, "en", new Set([...first.keys, ...second.keys])).more).toEqual([]);
+
+    const section = second.draft.categories[0]!.id;
+    const extras = looseExtras(second.draft, second.more, [], []);
+    const offered = cardsFor(second.draft, section, { extras }).find((entry) => !entry.on)!;
+    expect(offered.only).toEqual([second.draft.products[0]!.id]);
+    const ticked = tick(second.draft, section, offered).draft;
+    expect(ticked.products.map((product) => product.options[0]!.values.length)).toEqual([2, 1]);
+    expect(accepted(ticked)).not.toThrow();
+    expect(cardsFor(ticked, section, { extras: looseExtras(ticked, second.more, [], []) }).map((entry) => entry.on)).toEqual([true]);
   });
 });
 
@@ -94,5 +140,40 @@ describe("new setup, choices on items", () => {
     expect(options(next, "latte").map((group) => group.title.en)).toEqual(["Size"]);
     expect(options(next, "espresso").map((group) => group.title.en)).toEqual(["Milk"]);
     expect(itemsOf(next.products, cardsFor(next, "coffee", { ideas }), [])).toEqual(["espresso"]);
+  });
+});
+
+describe("new setup, choices checked before moving on", () => {
+  it("asks about a choice with no price until the owner says it is free, never about the base size", () => {
+    const draft = tick(three(), "coffee", card(three(), "suggested:milk")).draft;
+    const priced = setExtra(draft, "coffee", card(draft, "suggested:milk").group.title, card(draft, "suggested:milk").group.values[0]!, 1500);
+    const blanks = blanksIn("coffee", cardsFor(priced, "coffee", { ideas }), []);
+    expect(blanks.map((entry) => entry.label.en)).toEqual(["Almond"]);
+    expect(blanksIn("coffee", cardsFor(priced, "coffee", { ideas }), [blanks[0]!.key])).toEqual([]);
+  });
+
+  it("writes the word free in the box of a choice said to be free, so a typed 0 does not look empty", () => {
+    const draft = tick(three(), "coffee", card(three(), "suggested:milk")).draft;
+    const milk = card(draft, "suggested:milk");
+    const nothing = () => undefined;
+    const box = (free: string[], locale: "en" | "ar") => renderToStaticMarkup(<GroupCard locale={locale} sectionId="coffee" card={milk} tag="" products={draft.products} typed={{}} free={free}
+      onToggle={nothing} onEdit={nothing} onType={nothing} onDone={nothing} />);
+    expect(box([], "en")).not.toContain('value="free"');
+    expect(box([choiceKey("coffee", milk.group.title, milk.group.values[0]!)], "en")).toContain('value="free"');
+    expect(box([choiceKey("coffee", milk.group.title, milk.group.values[0]!)], "ar")).toContain('value="مجانًا"');
+  });
+
+  it("puts a removed group back on the items that had it and no others", () => {
+    const draft = setItems(tick(three(), "coffee", card(three(), "suggested:milk")).draft, "coffee", cardsFor(tick(three(), "coffee", card(three(), "suggested:milk")).draft, "coffee", { ideas }), ["latte"]).draft;
+    const { draft: off, shelf } = untick(draft, "coffee", card(draft, "suggested:milk"));
+    const back = putBack(off, shelf);
+    expect(options(back, "latte")).toEqual(options(draft, "latte"));
+    expect(options(back, "mocha").map((group) => group.title.en)).toEqual(["Size"]);
+  });
+
+  it("says which names the screen's language lacks, a copy of the other language included", () => {
+    expect([lacks({ en: "Honey" }, "ar"), lacks({ en: "Honey", ar: "Honey" }, "ar"), lacks({ en: "Honey", ar: "عسل" }, "ar"), lacks({ en: "عسل", ar: "عسل" }, "en")]).toEqual([true, true, false, true]);
+    const draft = menu(item("latte", [{ id: "read-addon-1", title: { en: "Add-ons", ar: "الإضافات" }, selection: "multi", values: [{ en: "Honey" }] }]));
+    expect(missingNames(cardsFor(draft, "coffee", {})[0]!, "ar")).toEqual(["Honey"]);
   });
 });

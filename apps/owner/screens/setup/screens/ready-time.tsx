@@ -12,7 +12,7 @@ import type { CatalogDraft } from "@/apps/owner/screens/catalog/catalog-model";
 import { loadCatalog } from "@/apps/owner/screens/live-editor/editors/catalog-api";
 import { useSetup, useStepFrame } from "../step";
 import { readyCopy } from "./ready-time-copy";
-import { EXTRA_CHIPS, exampleItems, RED_CHIPS, untimedChips } from "./ready-time-model";
+import { EXTRA_CHIPS, exampleItems, RED_CHIPS, untimedChips, withTyped } from "./ready-time-model";
 import { Example, LimitsSheet, Question } from "./ready-time-parts";
 import { useReadySettings } from "./ready-time-settings";
 import { SetupRow } from "./setup-row";
@@ -50,6 +50,7 @@ export default function Screen() {
   });
 
   const items = exampleItems(menu ?? null, locale);
+  const shown = values && withTyped(values, settings.typed);
   return (
     <div className="grid gap-3" data-ready-time>
       <div className="grid gap-1">
@@ -57,7 +58,7 @@ export default function Screen() {
         <p className="text-sm text-muted-foreground">{plan.ringing ? t.sub : t.smallSub}</p>
       </div>
       {menu === undefined || (plan.ringing && !values && !settings.failed) ? <LoadingState />
-        : menu && (!plan.ringing || values) && <Example t={t} items={items} countdown={values ? { extra: values.extra!, untimed: values.untimed! } : null} />}
+        : menu && (!plan.ringing || values) && <Example t={t} items={items} countdown={shown ? { extra: shown.extra!, untimed: shown.untimed! } : null} />}
 
       {!plan.ringing && <p className="flex items-start gap-2 rounded-2xl bg-muted px-3 py-3 text-sm"><Info aria-hidden="true" className="mt-0.5 size-4 shrink-0" />{t.bigger}</p>}
 
@@ -71,7 +72,7 @@ export default function Screen() {
 
       {values && (
         <>
-          <Question t={t} name="extra" title={t.extra} note={t.extraNote} chips={EXTRA_CHIPS} chipText={String} settings={settings} />
+          <Question t={t} name="extra" title={t.extra} note={t.extraNote(shown!.extra!)} chips={EXTRA_CHIPS} chipText={String} settings={settings} />
           <Question t={t} name="untimed" title={t.untimed} chips={untimedChips(settings.saved!.untimed)} chipText={t.short} off={{ value: 0, label: t.noCountdown }} settings={settings} />
           {values.red !== undefined && <Question t={t} name="red" title={t.red} chips={RED_CHIPS} chipText={t.short} settings={settings} />}
           {values.table !== undefined && values.gap !== undefined && (

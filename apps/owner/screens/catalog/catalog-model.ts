@@ -90,8 +90,15 @@ export function duplicateProduct(product: CatalogProduct, ids = new Set<string>(
 
 /** The ids of the products a menu with these products does not show guests: hidden ones, and ones in no category. */
 export function notOnGuestMenu(products: CatalogProduct[]): string[] {
-  return products.filter((product) => !product.visible || !product.categoryIds?.length).map((product) => product.id);
+  return products.filter((product) => !product.visible || !product.categoryIds?.length || noGuestPrice(product)).map((product) => product.id);
 }
+
+/** No price the guest page can show: it leaves such an item off the menu (site/catalog-data.js), sizes or choices with
+ *  prices of their own or not. */
+export const noGuestPrice = (product: CatalogProduct): boolean => product.priceMinor === null || product.priceVisible === false;
+/** No main price, though its sizes or choices add prices to one: the owner is told it is the main price that is missing. */
+export const needsMainPrice = (product: CatalogProduct): boolean =>
+  product.priceMinor === null && product.options.some((group) => group.values.some((choice) => typeof choice === "object" && "priceMinorDelta" in choice && Boolean(choice.priceMinorDelta)));
 
 /** The page's own language from its draft (the profile-view section's `language`), or undefined when the draft does not say. */
 export function pageLanguageOfDraft(draft: { sections?: Array<{ kind?: string; content?: { language?: unknown } }> } | null | undefined): Locale | undefined {

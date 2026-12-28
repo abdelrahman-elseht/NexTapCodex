@@ -25,8 +25,9 @@ type Props = {
   /** Null: a new category. */
   category: CatalogCategory | null;
   saving: boolean;
-  /** Saves the draft with these categories (and products, when items moved). Answers why it could not, or null. */
-  onSave: (categories: CatalogCategory[], products: CatalogProduct[]) => Promise<string | null>;
+  /** Saves the draft with these categories (and products, when items moved). `done` is said once it is saved, in the
+   *  app's language of that moment. Answers why it could not, or null. */
+  onSave: (categories: CatalogCategory[], products: CatalogProduct[], done?: Record<Locale, string>) => Promise<string | null>;
   onClose: () => void;
   onDirty?: ((dirty: boolean) => void) | undefined;
 };
@@ -54,13 +55,22 @@ export function CategorySheet({ businessId, pageId, locale, pageLanguage, catego
 
   const others = categories.filter((entry) => entry.id !== value.id);
   const items = products.filter((product) => product.categoryIds?.includes(value.id));
-  const nameOfCategory = (entry: CatalogCategory) => entry.title[locale] || entry.title.en || entry.title.ar || entry.id;
+  const nameOfCategory = (entry: CatalogCategory, said: Locale = locale) => entry.title[said] || entry.title.en || entry.title.ar || entry.id;
   const close = () => { if (dirty) setLeaving(true); else onClose(); };
   const count = category ? categories.length : categories.length + 1;
 
-  async function commit(next: CatalogCategory[], nextProducts: CatalogProduct[]) {
+  /** The line after a delete: what was deleted and, when it had items, where they are now. */
+  function deleted(into?: CatalogCategory): Record<Locale, string> {
+    const en = nameOfCategory(category!, "en"), ar = nameOfCategory(category!, "ar");
+    if (!into) return { en: `“${en}” deleted.`, ar: `تم حذف «${ar}».` };
+    const one = items.length === 1;
+    return { en: `“${en}” deleted. Its ${one ? "1 item is" : `${items.length} items are`} now in ${nameOfCategory(into, "en")}.`,
+      ar: `تم حذف «${ar}». ${one ? "منتجها الآن" : "منتجاتها الآن"} في «${nameOfCategory(into, "ar")}» (${arCount(items.length, ["منتج واحد", "منتجان", "منتجات", "منتج"])}).` };
+  }
+
+  async function commit(next: CatalogCategory[], nextProducts: CatalogProduct[], done?: Record<Locale, string>) {
     setError("");
-    const why = await onSave(next, nextProducts);
+    const why = await onSave(next, nextProducts, done);
     if (why === null) onClose(); else setError(why);
   }
 
@@ -81,12 +91,13 @@ export function CategorySheet({ businessId, pageId, locale, pageLanguage, catego
         <Button type="button" size="touch-lg" data-help="catalog.categories.save" className="w-full text-base font-semibold" disabled={categorySaveBlocked(saving, uploads)} onClick={save}>{saving ? text(locale, "Saving…", "جارٍ الحفظ…") : text(locale, "Save category", "احفظ الفئة")}</Button>
       </>}>
       <div data-help="catalog.category" data-help-item={value.id} className="grid gap-4">
-        <div ref={boxes} data-help="catalog.category.names" className="grid gap-1.5">
-          <span className="text-sm font-medium">{text(locale, "Name", "الاسم")}</span>
-          {([language, language === "en" ? "ar" : "en"] as const).map((lang) => <Input key={lang} dir={lang === "ar" ? "rtl" : "ltr"} data-help={NAME_BOX[lang].help} maxLength={200} value={value.title[lang] ?? ""} className="h-11"
-            aria-label={lang === "en" ? text(locale, "English category name", "اسم الفئة بالإنجليزية") : text(locale, "Arabic category name", "اسم الفئة بالعربية")} placeholder={lang === "en" ? "In English, like Coffee" : "بالعربية، مثل القهوة"}
-            {...(unnamed && lang === language ? { "aria-invalid": true, "aria-describedby": "category-problem" } : {})}
-            onChange={(event) => { setError(""); setUnnamed(0); setValue({ ...value, title: { ...value.title, [lang]: event.target.value } }); }} />)}
+        <div ref={boxes} data-help="catalog.category.names" className="grid gap-3">
+          {([language, language === "en" ? "ar" : "en"] as const).map((lang) => <label key={lang} className="grid gap-1 text-sm font-medium">
+            {lang === "en" ? text(locale, "Name in English", "الاسم بالإنجليزية") : text(locale, "Name in Arabic", "الاسم بالعربية")}
+            <Input dir={lang === "ar" ? "rtl" : "ltr"} lang={lang} data-help={NAME_BOX[lang].help} maxLength={200} value={value.title[lang] ?? ""} className="h-11" placeholder={lang === "en" ? "In English, like Coffee" : "بالعربية، مثل القهوة"}
+              {...(unnamed && lang === language ? { "aria-invalid": true, "aria-describedby": "category-problem" } : {})}
+              onChange={(event) => { setError(""); setUnnamed(0); setValue({ ...value, title: { ...value.title, [lang]: event.target.value } }); }} />
+          </label>)}
         </div>
         <CategoryPhotoField ctx={{ businessId, pageId, locale }} category={value} onChange={setValue} />
         {count > 1 && <div data-help="catalog.category.place" className="grid gap-1.5">
@@ -110,14 +121,14 @@ export function CategorySheet({ businessId, pageId, locale, pageLanguage, catego
           <div className="flex gap-2">
             <Button type="button" variant="secondary" size="touch" onClick={() => { setMoving(false); setTarget(""); }}>{text(locale, "Cancel", "إلغاء")}</Button>
             {others.length > 0 && <Button type="button" variant="destructive" size="touch" data-help="catalog.category.delete.yes" disabled={!target || saving}
-              onClick={() => void commit(others, moveItems(products, value.id, target))}>{text(locale, "Move and delete", "انقل واحذف")}</Button>}
+              onClick={() => void commit(others, moveItems(products, value.id, target), deleted(others.find((entry) => entry.id === target)))}>{text(locale, "Move and delete", "انقل واحذف")}</Button>}
           </div>
         </div>}
       </div>
     </SheetFrame>
     <AlertDialog open={asking} onOpenChange={setAsking}>
       <AlertDialogContent dir={locale === "ar" ? "rtl" : "ltr"}><AlertDialogHeader><AlertDialogTitle>{text(locale, "Delete category?", "حذف الفئة؟")}</AlertDialogTitle><AlertDialogDescription>{category && nameOfCategory(category)}</AlertDialogDescription></AlertDialogHeader>
-        <AlertDialogFooter data-help="catalog.category.delete.dialog"><AlertDialogCancel>{text(locale, "Cancel", "إلغاء")}</AlertDialogCancel><AlertDialogAction variant="destructive" data-help="catalog.category.delete.yes" onClick={() => { setAsking(false); void commit(others, products); }}>{text(locale, "Delete", "حذف")}</AlertDialogAction></AlertDialogFooter></AlertDialogContent>
+        <AlertDialogFooter data-help="catalog.category.delete.dialog"><AlertDialogCancel>{text(locale, "Cancel", "إلغاء")}</AlertDialogCancel><AlertDialogAction variant="destructive" data-help="catalog.category.delete.yes" onClick={() => { setAsking(false); void commit(others, products, deleted()); }}>{text(locale, "Delete", "حذف")}</AlertDialogAction></AlertDialogFooter></AlertDialogContent>
     </AlertDialog>
     <DiscardQuestion locale={locale} open={leaving} onKeep={() => setLeaving(false)} onDiscard={onClose} />
   </BottomSheet>;

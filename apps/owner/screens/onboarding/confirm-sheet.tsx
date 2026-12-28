@@ -1,5 +1,5 @@
-// Owns the wizard's confirm sheet: a bottom sheet with a title, one sentence and two or three buttons.
-// Excludes what each confirmation does (onboarding-screen.tsx decides).
+// Owns the confirm sheet (café setup and Home): a bottom sheet with a title, one sentence and two or three buttons.
+// Excludes what each confirmation does (the screen that opens it decides).
 import { Loader2 } from "lucide-react";
 import { Button } from "@/apps/shared/components/ui/button";
 import { useSlowPublish } from "@/apps/owner/publish-feedback";

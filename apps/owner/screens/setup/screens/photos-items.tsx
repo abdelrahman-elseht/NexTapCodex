@@ -1,7 +1,7 @@
 // Owns the items of one section with their photos ("Press + beside an item"): the screen's whole view without the reader, and
 // what a section's tile opens with it. A photo can be changed, moved to another item or removed here. Also the window that
 // picks an item, which "Which item is this?" uses too. Excludes saving (photos-job.ts).
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ArrowLeftRight, ImagePlus, Loader2, Plus, Trash2 } from "lucide-react";
 import { Button } from "@/apps/shared/components/ui/button";
 import { Input } from "@/apps/shared/components/ui/input";
@@ -14,8 +14,9 @@ import { SetupRow } from "./setup-row";
 import { SetupSheet } from "./setup-sheet";
 import { photoUrl } from "./menu-fields";
 import { say } from "./menu-model";
-import { movePhoto, putOnItem, removePhoto, type Job, type JobState } from "./photos-job";
+import { putOnItem, type Job, type JobState } from "./photos-job";
 import type { Section } from "./photos-model";
+import { forgetUndo, movePhoto, removePhoto, undoPhoto } from "./photos-undo";
 
 export const sectionName = (section: { title: Section["title"] }, locale: "en" | "ar") =>
   section.title ? say(section.title, locale) : locale === "en" ? "No section" : "بلا قسم";
@@ -52,9 +53,14 @@ export function PickItemSheet({ open, title, menu, sections, note, onPick, onClo
   );
 }
 
-type Props = { menu: CatalogDraft; sections: Section[]; chosen: string; onChoose: (id: string) => void; job: Job; state: JobState };
+/** A list the owner can switch to: a section, or one part of a big one. */
+export type Tab = { id: string; name: string; items: CatalogProduct[] };
+type Props = { menu: CatalogDraft; sections: Section[]; tabs: Tab[]; chosen: string; onChoose: (id: string) => void; job: Job; state: JobState };
 
-export function ItemPhotos({ menu, sections, chosen, onChoose, job, state }: Props) {
+// the items with no photo first, in the order found when the list was opened, so a row does not move as its photo is added
+const orderOf = (tab: Tab | undefined) => ({ key: tab?.id ?? "", ids: [...(tab?.items ?? [])].sort((a, b) => Number(Boolean(a.imageAssetId)) - Number(Boolean(b.imageAssetId))).map((item) => item.id) });
+
+export function ItemPhotos({ menu, sections, tabs, chosen, onChoose, job, state }: Props) {
   const { businessId, pageId, locale, ctx, model } = useSetup();
   const t = (en: string, ar: string) => (locale === "en" ? en : ar);
   const input = useRef<HTMLInputElement>(null);
@@ -62,9 +68,17 @@ export function ItemPhotos({ menu, sections, chosen, onChoose, job, state }: Pro
   const [changing, setChanging] = useState<string | null>(null);
   const [shown, setShown] = useState<string | null>(null);
   const [moving, setMoving] = useState(false);
-  const section = sections.find((each) => each.id === chosen) ?? sections[0];
-  if (!section) return null;
+  // Undo is for what was just done here: leaving the list lets it go
+  useEffect(() => () => forgetUndo(job), [job]);
+  const tab = tabs.find((each) => each.id === chosen) ?? tabs[0];
+  const [order, setOrder] = useState(() => orderOf(tab));
+  if (tab && order.key !== tab.id) setOrder(orderOf(tab));
+  if (!tab) return null;
+  const place = (id: string) => { const at = order.ids.indexOf(id); return at < 0 ? order.ids.length : at; };
+  const listed = [...tab.items].sort((a, b) => place(a.id) - place(b.id));
+  const waiting = tab.items.filter((product) => !product.imageAssetId).length;
 
+  const nameOf = (id: string) => { const found = menu.products.find((product) => product.id === id); return found ? say(found.title, locale) : ""; };
   const item = menu.products.find((product) => product.id === changing);
   const photos = item ? [item.imageAssetId, ...(item.details?.photos ?? []).map((photo) => photo.imageAssetId)].filter((id): id is string => Boolean(id)) : [];
   const photo = photos.find((id) => id === shown) ?? photos[0];
@@ -76,20 +90,30 @@ export function ItemPhotos({ menu, sections, chosen, onChoose, job, state }: Pro
       <input ref={input} type="file" accept="image/*" hidden data-one-photo onChange={(event) => {
         const file = event.target.files?.[0];
         event.target.value = "";
-        if (file) void putOnItem(job, ctx, target.current, file);
+        const product = menu.products.find((each) => each.id === target.current);
+        if (file && product) void putOnItem(job, ctx, product, file);
       }} />
       <div role="group" aria-label={t("Sections", "الأقسام")} className="-mx-4 flex gap-1.5 overflow-x-auto px-4 py-0.5">
-        {sections.map((each) => (
-          <button key={each.id} type="button" aria-pressed={each.id === section.id} data-tab={each.id} onClick={() => onChoose(each.id)}
-            ref={each.id === section.id ? (node) => node?.scrollIntoView?.({ block: "nearest", inline: "nearest" }) : undefined}
+        {tabs.map((each) => (
+          <button key={each.id} type="button" aria-pressed={each.id === tab.id} data-tab={each.id} onClick={() => onChoose(each.id)}
+            ref={each.id === tab.id ? (node) => node?.scrollIntoView?.({ block: "nearest", inline: "nearest" }) : undefined}
             className={cn("min-h-11 shrink-0 rounded-xl px-4 text-sm font-medium whitespace-nowrap outline-none transition-transform focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset active:scale-[0.97]",
-              each.id === section.id ? "bg-foreground text-background" : "bg-muted")}>
-            <bdi>{sectionName(each, locale)}</bdi>
+              each.id === tab.id ? "bg-foreground text-background" : "bg-muted")}>
+            <bdi>{each.name}</bdi>
           </button>
         ))}
       </div>
+      {state.undo && (
+        <div role="status" data-undo className="sticky top-2 z-10 flex items-center justify-between gap-3 rounded-xl bg-muted py-1 ps-3 pe-1 text-sm shadow-sm">
+          <span className="min-w-0 break-words">{state.undo.kind === "moved"
+            ? <>{t("Photo moved to ", "نقلنا الصورة إلى ")}<bdi>{nameOf(state.undo.itemId)}</bdi>.</>
+            : <>{t("Photo removed from ", "حذفنا الصورة من ")}<bdi>{nameOf(state.undo.itemId)}</bdi>.</>}</span>
+          <Button type="button" variant="ghost" size="touch" className="shrink-0 font-semibold" onClick={() => undoPhoto(job, ctx)}>{t("Undo", "تراجع")}</Button>
+        </div>
+      )}
+      <p data-left className="text-sm text-muted-foreground">{waiting ? t(`${waiting} of ${tab.items.length} still need a photo`, `${waiting} من ${tab.items.length} بلا صورة`) : t("Every item has a photo.", "لكل صنف صورة.")}</p>
       <ul className="grid">
-        {section.items.map((product) => {
+        {listed.map((product) => {
           const name = say(product.title, locale);
           const more = product.details?.photos?.length ?? 0;
           return (

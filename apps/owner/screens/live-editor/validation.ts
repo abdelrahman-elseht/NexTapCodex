@@ -91,7 +91,11 @@ export function editValidation(section: string, model: ProfileModel, index: numb
     case "reviews": {
       const item = model.testimonials[index!];
       if (!item) return null;
-      if (!item.quote.trim() || !item.author.trim()) return pick(locale, "Add the quote and the author's name.", "أضف الاقتباس واسم صاحبه.");
+      // Names the box that is empty, in that box's own words (editors/review-editor.tsx).
+      const quoted = item.quote.trim(), named = item.author.trim();
+      if (!quoted && !named) return pick(locale, "Add what the customer said and the customer name.", "أضف ما قاله العميل واسم العميل.");
+      if (!quoted) return pick(locale, "Add what the customer said.", "أضف ما قاله العميل.");
+      if (!named) return pick(locale, "Add the customer name.", "أضف اسم العميل.");
       return firstOverLimit([[TEXT_LIMITS.reviewNote, item.note ?? ""]], locale);
     }
     case "gallery": {

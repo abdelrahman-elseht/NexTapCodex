@@ -37,6 +37,13 @@ describe("change a price", () => {
     expect(run(state, list).step).toBe(1);
   });
 
+  it("lights Products when the lesson starts on an item's own page, where the list is not coming", () => {
+    const page = world("catalog", ["nav.catalog", "nav.menu", "catalog.back", "catalog.product.words"]);
+    const state = started(page);
+    expect(view(state, topics)).toMatchObject({ anchor: "nav.catalog", say: { en: "Tap Products." } });
+    expect(run(state, list).step).toBe(1);
+  });
+
   it("skips the menu steps when the owner is already on Products", () => {
     expect(started(list)).toMatchObject({ status: "running", step: 1 });
     expect(started(open())).toMatchObject({ status: "running", step: 1 });
@@ -50,6 +57,13 @@ describe("change a price", () => {
     expect(run(save, bare, open()).step).toBe(2);
     // one Save covers every price on the list, so another product's row changes nothing
     expect(run(save, bare, open({}, "p2")).step).toBe(2);
+  });
+
+  it("stays on the price on an item's own page: through Edit while the box is closed, on the box once it is open", () => {
+    const page = world("catalog", ["catalog.back", "catalog.product.words"]);
+    expect(view(run(started(), list, page), topics)).toMatchObject({ anchor: "catalog.product.words" });
+    const window = world("catalog", ["catalog.back", "catalog.product.words", "catalog.product.price"]);
+    expect(view(run(started(), list, page, window), topics)).toMatchObject({ anchor: "catalog.product.price" });
   });
 
   it("counts a save only when the button changes to saved, and shows the wait meanwhile", () => {

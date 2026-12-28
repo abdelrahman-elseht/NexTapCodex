@@ -102,9 +102,9 @@ describe("the cashier's Orders page", () => {
     const value = order(1);
     const held = orders([kept(value)], { ...none, held: { id: value.id!, action: "done", payload: payload(value) } });
     expect(page(held, { tab: "making", open: {} })).toContain("The confirm is not sent yet.");
-    const failed = orders([kept(value)], { ...none, failed: [{ id: value.id!, action: "done", payload: payload(value), problem: "offline" }] });
+    const failed = orders([kept(value)], { ...none, failed: [{ id: value.id!, action: "done", payload: payload(value), problem: "unsure" }] });
     const html = page(failed);
-    expect(html).toContain("No connection, so the order is not answered yet.");
+    expect(html).toContain("Connection lost. Checking this order.");
     expect(html).toContain('data-testid="try-again"');
   });
 

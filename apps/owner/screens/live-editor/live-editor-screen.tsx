@@ -42,7 +42,7 @@ import { isListView } from "./lists/list-kinds";
 import { AboutScreen } from "./about/about-screen";
 import { NewsScreen } from "./news/news-screen";
 import { useReplaceOldNews } from "./news/use-replace-old-news";
-import type { Access } from "@/apps/owner/destinations";
+import { mayUse, type Access } from "@/apps/owner/destinations";
 import { OrderingScreen, type OrderingAsk } from "./ordering/ordering-screen";
 import { MayPublish } from "./question-screen/question-screen";
 import { WifiScreen } from "./wifi/wifi-screen";
@@ -226,6 +226,8 @@ export default function LiveEditor({ businessId, pageId, locale, onToggleLocale,
     if (message.type === "nextap-editor:panel") return arrange.switched(message.panel);
     if (!model) return;
     if (message.type === "nextap-editor:section") return arrange.press(message.section, message.action, message.past);
+    // Wi-Fi setup is the owner's alone: for a team member a press on it does nothing, as on any part with nothing to change.
+    if (message.section === "wifi" && !mayUse("wifi", access)) return;
     // The cart's summary lines are answered on the ordering screen; the offers have their row there.
     const screen = message.section === "order-charges" ? "ordering" : SCREEN_OF[message.section];
     if (screen) return setView(screen);
@@ -440,7 +442,7 @@ export default function LiveEditor({ businessId, pageId, locale, onToggleLocale,
               </div>
             ) : (
               <PageHome businessId={businessId} locale={locale} view={view} model={model} ctx={{ businessId, pageId, locale, presetId: draft.draft?.businessTypePresetId ?? null }}
-                samples={samples} styleWaiting={style.waiting} onView={setView} onOpen={openPart} onToggleLocale={onToggleLocale} onProducts={onProducts} />
+                samples={samples} styleWaiting={style.waiting} wifiOpen={mayUse("wifi", access)} onView={setView} onOpen={openPart} onToggleLocale={onToggleLocale} onProducts={onProducts} />
             )}
           </div>
           {model && !draft.loadError && publishBar()}
@@ -620,7 +622,7 @@ export default function LiveEditor({ businessId, pageId, locale, onToggleLocale,
               key={active.visit}
               locale={locale}
               error={activeError}
-              failure={failed?.visit === active.visit ? {
+              failure={failed?.visit === active.visit && draft.status !== "saved" ? {
                 message: failed.message,
                 // Saved elsewhere meanwhile: Done alone cannot get past it, the owner says which version stays.
                 ...(draft.conflict ? { choices: [

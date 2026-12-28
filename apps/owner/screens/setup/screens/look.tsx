@@ -16,6 +16,7 @@ import { useBrowserPreview, type DrawOptions } from "../../onboarding/browser-pr
 import { ConfirmSheet } from "../../onboarding/confirm-sheet";
 import { StyleCarousel, StylePage } from "../../onboarding/style-carousel";
 import { StylePreview } from "../../onboarding/template-preview";
+import { guestViewer } from "../page-preview";
 import { useReading } from "../reading";
 import { useSetup, useStepFrame } from "../step";
 import { firstStyles, logoDots, OTHER_COLOURS, postDots, stylesNear, type Dot } from "./look-colours";
@@ -60,6 +61,10 @@ export default function Screen() {
     return html === null ? null : withoutIntro(html);
   }, [locale]);
   const target = { businessId, pageId, viewer: locale };
+  // The full page is the demo business; when that cannot be drawn it is the owner's own page, drawn in a language guests
+  // read so that its About and service cards are on it.
+  const viewer = guestViewer(model, locale);
+  const drawOwn = useCallback((options?: DrawOptions) => draw({ viewer, ...options }), [draw, viewer]);
   const frames = { t: words, target, nonce: 0, ready: true, draw: browser.ready ? draw : null, waiting: browser.pending };
   const [full, setFull] = useState<number | null>(null);
   const [asking, setAsking] = useState(false);
@@ -159,7 +164,7 @@ export default function Screen() {
           { label: t("Look at others", "شاهد أشكالًا أخرى"), variant: "outline", disabled: choice.busy, onPress: () => setAsking(false) },
         ]} />
       {full !== null && (
-        <StylePreview t={{ ...words, styles: { ...words.styles, use: t("Use this look", "استخدم هذا الشكل") } }} locale={locale} target={target} nonce={0} draw={browser.ready ? draw : null} waiting={browser.pending} tidy={withoutIntro} ids={ids} index={full} listLabel={t("Looks", "الأشكال")}
+        <StylePreview t={{ ...words, styles: { ...words.styles, use: t("Use this look", "استخدم هذا الشكل") } }} locale={locale} target={{ ...target, viewer }} nonce={0} draw={browser.ready ? drawOwn : null} waiting={browser.pending} tidy={withoutIntro} ids={ids} index={full} listLabel={t("Looks", "الأشكال")}
           demo={browser.context ? { model, context: browser.context, language: locale, name, area: model.location ?? "", fallbackName: words.styles.demoName } : null}
           onIndex={setFull} onClose={() => setFull(null)}
           {...(fixed ? {} : { onChoose: (style: string) => { keep({ ...picked, style }); setFull(null); choice.clearError(); setAsking(true); } })} />

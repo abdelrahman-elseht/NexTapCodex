@@ -70,6 +70,7 @@ export interface PublishPageInput {
   auditOperation?: "publication.activate" | "publication.plan_tier_republish";
   /**
    * The owner's own Publish (routes/owner.ts, and nothing else): turns on ordering times for the page (order-times.ts).
+   * So does a page's first publish, whoever makes it (staff, or the AI check's trial page): nobody has ordered from it yet.
    * Every other publish keeps what the live publication decided, and compiles the plan again from the current hours.
    */
   ownerPublish?: boolean;
@@ -199,7 +200,8 @@ export async function publishPage(env: PublicationEnvironment, input: PublishPag
     if (effective.profile.openingWeek) effective.profile.openingWeek = { ...effective.profile.openingWeek, timezone: picked };
   } else effective.profile.pageTimeZone = page.timezone ?? "Africa/Cairo";
   // When guests' orders can be sent: the same plan goes into the snapshot (the order route) and the page data (the phone).
-  const orderHoursOn = input.ownerPublish === true || page.order_hours_on === 1;
+  // A page that was never live follows its times from the start; a live one is only turned on by its owner's own Publish.
+  const orderHoursOn = input.ownerPublish === true || page.order_hours_on === 1 || page.published_publication_id === null;
   effective.profile.orderPlan = compileOrderPlan(effective.profile, { now: new Date(), on: orderHoursOn }).plan;
   effective.profile.analyticsActions = analyticsActionsFor(page.plan_tier, effective.profile);
   effective.profile.analyticsEnabled = tierHasFeature(page.plan_tier, "analyticsPack");

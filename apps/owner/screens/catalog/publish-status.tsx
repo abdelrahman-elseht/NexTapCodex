@@ -1,8 +1,9 @@
 // Owns the lines above the Products page's bottom button while publishing and after it: what is true for guests now, with a link there.
 // Also turns the publish answer, or its failure, into what is shown. Excludes sending it (index.tsx) and the busy label (../../publish-feedback.tsx).
 import { Link } from "react-router-dom";
-import { publishingText, publishUnconfirmed, publishUnconfirmedText, slowPublishText, useSlowPublish } from "../../publish-feedback";
+import { isOffline, publishingText, publishUnconfirmed, publishUnconfirmedText, slowPublishText, useSlowPublish } from "../../publish-feedback";
 import { ownerRequestErrorCode } from "../../api";
+import { ownerErrorText } from "../../error-text";
 import { asError, pathFor } from "../../ui";
 import type { Locale } from "./catalog-model";
 
@@ -16,6 +17,8 @@ export type CatalogPublishOutcome =
 export type CatalogPublishAnswer = { guestPage?: "live" | "delayed" | "not_published"; publicUrl?: string | null };
 
 export async function catalogPublishOutcome(send: () => Promise<CatalogPublishAnswer>, sent: string): Promise<CatalogPublishOutcome> {
+  // With no connection nothing is sent, so it is "Not published", not "it may have been".
+  if (isOffline()) return { kind: "failed", reason: ownerErrorText("offline", "") };
   try {
     const answer = await send();
     // an answer that does not say is not taken as "guests see it now"

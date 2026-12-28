@@ -3,10 +3,10 @@
 // suggested, or the owner's. Ticking puts the group on items, unticking takes it off, and a price is only what the owner
 // typed or the menu printed. Pure: no screen, no network. The saving is use-menu.ts; what is offered is choice-ideas.ts.
 import type { CatalogDraft, CatalogOption, CatalogProduct, Localized, OptionChoice } from "@/apps/owner/screens/catalog/catalog-model";
+import type { KeptAddOn } from "@/apps/owner/screens/onboarding/menu-parts";
 import { isPricedChoice } from "@/apps/owner/screens/catalog/catalog-model";
 import { optionsProblem } from "@/apps/owner/screens/catalog/option-model";
 import { FLAVOUR_GROUP_ID } from "@/workers/phase1-foundation/src/onboarding/flavour-families";
-import type { ReadAddOn } from "@/workers/phase1-foundation/src/onboarding/menu-extras";
 import { foldWords } from "@/workers/phase1-foundation/src/onboarding/section-names";
 import { itemsIn } from "./menu-model";
 
@@ -26,12 +26,14 @@ export type ChoiceCard = {
   holders: string[];
   /** Indexes of choices whose extra price is not the same on every item. */
   varies: number[];
+  /** A later page printed it on these items only: ticking puts it on them, joined to a group of the same name. */
+  only?: string[];
 };
 
 /** A group taken off, with what each item had, so ticking it again puts the same prices back. */
 export type Shelf = { origin: Origin; slug: string; byItem: Record<string, CatalogOption> };
 
-export type Offered = { slug: string; group: CatalogOption };
+export type Offered = { slug: string; group: CatalogOption; dishes?: Array<Partial<Localized>> };
 
 const TAGS = { extra: "setup-xtra-", suggested: "setup-sug-", own: "setup-own-" } as const;
 const originOfId = (id: string): Origin => (Object.entries(TAGS).find(([, tag]) => id.startsWith(tag))?.[0] as Origin | undefined) ?? "menu";
@@ -119,7 +121,13 @@ export function cardsFor(menu: CatalogDraft, sectionId: string, offered: { extra
   }
   const names = cards.filter((card) => card.on).flatMap((card) => card.group.values.map(labelOf));
   for (const [origin, list] of [["extra", extras], ["suggested", ideas]] as const) {
-    for (const { slug, group } of list) {
+    for (const { slug, group, dishes } of list) {
+      if (dishes) {
+        const on = items.filter((item) => dishes.some((dish) => sameName(item.title, dish)));
+        const values = group.values.filter((choice) => on.some((item) => !groupsOf(item).some((own) => own.values.some((each) => sameName(labelOf(each), labelOf(choice))))));
+        if (values.length) cards.push({ key: `${origin}:${slug}`, origin, slug, on: false, holders: [], varies: [], only: on.map((item) => item.id), group: clampMax({ ...group, values }) });
+        continue;
+      }
       // a choice the items already have is not offered again
       const values = group.values.filter((choice) => !names.some((name) => sameName(name, labelOf(choice))));
       if (!values.length || there(origin, slug, group.title)) continue;
@@ -163,18 +171,38 @@ function onItems(menu: CatalogDraft, put: (product: CatalogProduct) => CatalogPr
   return { draft: changed ? { ...menu, products } : menu, full };
 }
 
+/** `copy`'s choices on an item that prints them: joined to its group of the same name, else a group of its own. */
+function withChoices(product: CatalogProduct, copy: CatalogOption): CatalogProduct | "full" | null {
+  const own = groupOn(product, copy.title);
+  if (!own) return withGroup(product, "menu", "", copy);
+  const more = copy.values.filter((choice) => !own.values.some((each) => sameName(labelOf(each), labelOf(choice))));
+  if (!more.length) return null;
+  const values = [...own.values, ...more];
+  const group = clampMax({ ...own, values, ...(own.selection === "multi" && own.max === own.values.length ? { max: values.length } : {}) });
+  const next = product.options.map((each) => (each === own ? group : each));
+  return optionsProblem(next, product.options, "en") ? "full" : { ...product, options: next };
+}
+
 /**
  * Ticks a card. One taken off before goes back as each item had it. A group the owner places goes on every item of the
  * section that is not in `without`.
  */
-export function tick(menu: CatalogDraft, sectionId: string, card: Pick<ChoiceCard, "origin" | "slug" | "group">, without: readonly string[] = [], shelf?: Shelf): Change {
+export function tick(menu: CatalogDraft, sectionId: string, card: Pick<ChoiceCard, "origin" | "slug" | "group" | "only">, without: readonly string[] = [], shelf?: Shelf): Change {
+  const { only } = card;
+  if (only) return onItems(menu, (product) => (only.includes(product.id) ? withChoices(product, card.group) : null));
   return onItems(menu, (product) => {
     if (!product.categoryIds?.includes(sectionId)) return null;
     const had = shelf?.byItem[product.id];
-    if (had) return withGroup(product, card.origin, card.slug, had);
+    // a later page's choice may have made the group since: what was taken off joins it
+    if (had) return groupOn(product, had.title) ? withChoices(product, had) : withGroup(product, card.origin, card.slug, had);
     if (card.origin === "menu" || without.includes(product.id)) return null;
     return withGroup(product, card.origin, card.slug, card.group);
   });
+}
+
+/** Puts a removed group back on the items that had it, and on no others. */
+export function putBack(menu: CatalogDraft, shelf: Shelf): CatalogDraft {
+  return onItems(menu, (product) => (shelf.byItem[product.id] ? withGroup(product, shelf.origin, shelf.slug, shelf.byItem[product.id]!) : null)).draft;
 }
 
 /** Unticks a card: off every item of the section, remembering what each had. */
@@ -269,7 +297,7 @@ export function itemsOf(items: readonly CatalogProduct[], cards: readonly Choice
  * named no section. Nothing holds them until the owner places them. Same-named ones are one group. A printed group the
  * owner unticked (`off`) or removed (`gone`) is not one of these.
  */
-export function looseExtras(menu: CatalogDraft, read: readonly ReadAddOn[], off: readonly Shelf[], gone: readonly string[]): Offered[] {
+export function looseExtras(menu: CatalogDraft, read: readonly KeptAddOn[], off: readonly Shelf[], gone: readonly string[]): Offered[] {
   const printed = [...menu.products.flatMap(groupsOf), ...off.filter((entry) => entry.origin === "menu").flatMap((entry) => Object.values(entry.byItem))]
     .filter((group) => originOfId(group.id) === "menu");
   const has = (values: readonly OptionChoice[], choice: OptionChoice) => values.some((each) => sameName(labelOf(each), labelOf(choice)));
@@ -277,8 +305,17 @@ export function looseExtras(menu: CatalogDraft, read: readonly ReadAddOn[], off:
   for (const addOn of read) {
     const group = addOn.group as CatalogOption;
     const slug = slugOf(group.title);
+    const { dishes } = addOn;
+    if (dishes) {
+      // a later page's choice for a dish: its own card, by group and dish; an id no first reading uses
+      const key = `${slug}_${slugOf(dishes[0]!)}`.slice(0, 40);
+      const same = found.find((entry) => entry.slug === key);
+      if (!same) found.push({ slug: key, dishes, group: { ...group, id: `read-more-${key}` } });
+      else same.group = { ...same.group, values: [...same.group.values, ...group.values.filter((choice) => !has(same.group.values, choice))] };
+      continue;
+    }
     if (printed.some((each) => group.values.every((choice) => has(each.values, choice))) || gone.includes(`menu:${slug}`)) continue;
-    const same = found.find((entry) => sameName(entry.group.title, group.title));
+    const same = found.find((entry) => !entry.dishes && sameName(entry.group.title, group.title));
     if (!same) { found.push({ slug, group: { ...group, id: `${TAGS.extra}${slug}` } }); continue; }
     const values = [...same.group.values, ...group.values.filter((choice) => !has(same.group.values, choice))];
     same.group = { ...same.group, values, ...(same.group.selection === "multi" ? { max: Math.max(same.group.max ?? 1, group.max ?? 1) } : {}) };

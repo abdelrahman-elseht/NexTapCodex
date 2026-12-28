@@ -69,11 +69,14 @@ export default function Overview({ businessId, pageId, locale, runsPager = false
   const { copied, copy } = useCopyEditingLink(businessId, pageId);
   const mayEdit = access === null || access.has("page:edit");
   const [hadChanges, setHadChanges] = useState("");
+  // while the setup card is here it is the one way to publish a page that is not live yet
+  const [setupCard, setSetupCard] = useState("");
+  const onSetupCard = useCallback((shown: boolean) => setSetupCard(shown ? pageId : ""), [pageId]);
   if (summary?.unpublished && hadChanges !== pageId) setHadChanges(pageId);
   return (
     <div data-testid="owner-main" data-page="owner-overview" className="mx-auto grid w-full max-w-xl min-w-0 gap-4">
       <h1 className="sr-only">{labels[locale].overview}</h1>
-      <HomeStatus businessId={businessId} pageId={pageId} locale={locale} summary={summary} failed={failed} mayEdit={mayEdit} onRetry={() => void read()} />
+      <HomeStatus businessId={businessId} pageId={pageId} locale={locale} summary={summary} failed={failed} mayEdit={mayEdit} inSetup={setupCard === pageId} onRetry={() => void read()} />
       {/* Loaded once changes wait, and kept so it can say "Published". */}
       {summary?.canPublish && (summary.unpublished || hadChanges === pageId) && (
         <Suspense fallback={null}><PublishLine key={pageId} businessId={businessId} pageId={pageId} locale={locale} draftRevision={summary.draftRevision} waiting={summary.unpublished} onDone={read} /></Suspense>
@@ -86,7 +89,7 @@ export default function Overview({ businessId, pageId, locale, runsPager = false
         </div>
       )}
       {made && <div className="empty:hidden [&>details]:mb-0">{made}</div>}
-      {!failed && <div className="empty:hidden [&>div]:mb-0"><OnboardingHome businessId={businessId} pageId={pageId} locale={locale} /></div>}
+      {!failed && <div className="empty:hidden [&>div]:mb-0"><OnboardingHome businessId={businessId} pageId={pageId} locale={locale} access={access} onSetupCard={onSetupCard} /></div>}
       <HomeTiles businessId={businessId} pageId={pageId} locale={locale} runsPager={runsPager} access={access} summary={summary} />
       <div className="flex flex-wrap items-center justify-between gap-2">
         <ShowPage />

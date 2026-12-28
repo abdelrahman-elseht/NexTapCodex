@@ -141,6 +141,10 @@ export function stateLine(deal: OrderDeal, now: Date, timeZone: string, draft: D
   return [say("Not on now", "لا يعمل الآن"), when, minimum].filter(Boolean).join(" · ");
 }
 
+/** The other language's name of an offer stays only while its own name does, so a renamed offer leaves none behind. */
+export const keptNames = (before: OrderDeal | undefined, name: string): Pick<OrderDeal, "i18n"> =>
+  before?.i18n && before.name === name ? { i18n: before.i18n } : {};
+
 /** True when one order can fit both: their order types, days, hours and dates all overlap. */
 export function canMeet(a: OrderDeal, b: OrderDeal): boolean {
   if (!a.on || !b.on || a.kind !== "order_off" || b.kind !== "order_off") return false;

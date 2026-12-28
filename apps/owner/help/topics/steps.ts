@@ -126,6 +126,7 @@ export const publishProducts = (more: Partial<Step> = {}): Step => done("catalog
   w("Publish now? Tap Publish changes.", "للنشر الآن، اضغط «نشر التغييرات»."), {
     ...publishing,
     ...notSent,
+    or: "catalog.ask-publisher",
     fine: w("This sends all your saved product changes.", "سيُنشر كل ما حفظته من تعديلات المنتجات."),
     line: w("Now customers see it.", "الآن يراه العملاء."),
     careful: w("This sends all your saved product changes, not only this one.", "يُنشر كل ما حفظته من تعديلات المنتجات، وليس هذا التعديل فقط."),

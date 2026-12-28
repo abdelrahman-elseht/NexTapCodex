@@ -21,7 +21,7 @@ import { PagePicture } from "../picture/page-picture";
 import { LanguageSwitch, languagesShown, pageIn } from "../translations/language-view";
 import { translatedText, withTranslation, type PageLanguage } from "../translations/translation-fields";
 import type { ProfileModel } from "../profile-model";
-import { CardLanguageFields } from "./card-language";
+import { CardLanguageFields, HiddenCardNote } from "./card-language";
 import { itemsOf, LIST_CUTS, LIST_WORDS, rowOf, standIn, type ListView } from "./list-kinds";
 import { showCard } from "./list-picture";
 import { putItem, useList } from "./use-list";
@@ -171,6 +171,7 @@ export function ListScreen({ section, ctx, model, update, onSaved, onBack, start
               onKeyDown={(event) => { if (event.key === "Enter" && (event.target as Element).matches("input")) saveSoon(); }}>
               {two && !part && !uploading && <LanguageSwitch locale={locale} value={language} languages={languages}
                 onChange={(next) => { saveSoon(); setPicked({ index: card.index, language: next }); }} />}
+              {section === "services" && two && !foreign && !part && <HiddenCardNote locale={locale} model={putItem(model, section, card.index, card.item)} index={card.index} />}
               <div>
                 {foreign && !part ? (
                   <CardLanguageFields key={`${card.visit}-${language}`} section={section} ctx={ctx} index={card.index} language={language}

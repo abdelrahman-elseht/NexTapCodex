@@ -24,6 +24,7 @@ A mix of two drawings: the card with "Edit" on each group, and one button that a
 - Each choice group is a box as the customer sees it: name, Required or Optional, "Choose 1" or "Choose up to 2", its choices, and **Edit**.
 - At the bottom: **+ Add to this item**, then "Save".
 - Add asks "What are you adding?": **A choice they must make** (starts as required, one), **Extras** (starts as optional, several), **Items from your menu** (optional).
+- Items from your menu (2026-12-27, full-test fix): the new group's title is above the list's main button as "Title guests see", filled in both languages ("Add something with it"); a press opens the two boxes. Before, the boxes were under the whole menu and owners never saw them.
 - The group window (from Add or Edit): group name; "Must the customer pick?"; "How many can they pick?" with "Up to"; each choice with its added price and remove; "+ Type a choice" and "+ From your menu"; "Done".
 - Menu items are picked from a list with photos. Each takes its menu price, is free, or has another price.
 - Not drawn, and nothing on today's product may be lost: Arabic names per choice and group, sold out and photo per choice, and the rest of the product's fields.
@@ -58,6 +59,10 @@ The owner's condition: no added cost. No new saved data, no database change, no 
 - Ends Undo and sends the delete at once: saving the menu (the delete goes in the same request), saving an offer, Publish (delete first, then publish), deleting a second product (it gets its own 10 seconds) and leaving the Products screen. The sold-out switch saves only itself, so Undo stays.
 - At the end of the 10 seconds only the deletion is saved; things typed on other products stay unsaved. A delete that cannot be sent (no connection) brings the product back and says it was not deleted.
 
+**After deleting a category.** It saves at once and has no Undo (holding it back would need its own rules for moved items, unlike one product). The question says where to pick; after it, one line above the bottom button says it for 10 seconds: "“Breakfast” deleted. Its 3 items are now in Bakery."
+
+**A photo over the plan's limit.** Refused as it is added, not at Save: "Upload a new photo" does not open the file chooser and says why. The count comes from what the screen already holds (menu, page draft, offers; limit from the plan already read), with the Worker's rule: a swap is allowed, one more is not. No new request. The Worker still decides.
+
 ## The offer sticker (chosen in the offer sheet)
 
 - Styles: Hot deal, New, Limited, Family deal, Combo, Off, Best seller, or the owner's own picture. Words up to 16 characters in each language.
@@ -79,6 +84,7 @@ The owner's condition: no added cost. No new saved data, no database change, no 
 ## Built as proposed, the owner has not answered
 
 - One large button at the bottom is always the next step: save what was typed, then "Publish changes". None when nothing is waiting.
+- A helper without publish access gets no "Publish changes" button: its place says "Someone who can publish has to publish it.", as on Your page. No line on the screen tells them "you publish". The Products lessons end there, and Home says the same about a page that is not live, with no "Publish your page" button.
 - Products customers cannot see (no category, a missing name) are grouped at the top under "Customers don't see these".
 - On phones the round quick actions button is gone and the bottom bar replaces the side menu ([MENUS.md](MENUS.md)); "Publish" sits above the bar.
 

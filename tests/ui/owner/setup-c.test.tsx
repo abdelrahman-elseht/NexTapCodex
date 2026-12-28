@@ -158,6 +158,14 @@ describe("new setup, what is too short to publish", () => {
     expect(numberToCheck(writeMain(empty(), "both", "01001234567"), { calls: "12" }, "en")).toBeNull();
   });
 
+  it("does not take a number of only zeros, typed or already on the page, as the only number", () => {
+    expect(numberIn("both", "0000000000")).toEqual({ problem: "number" });
+    expect(numberToCheck(empty(), { both: "0000000000" }, "en")).toBe("Check this number.");
+    for (const contact of [{ phone: "0000000000" }, { phone: "", whatsapp: "https://wa.me/200000000000" }]) {
+      expect(numberToCheck({ ...empty(), contact } as ProfileModel, {}, "en"), JSON.stringify(contact)).toBe("Check this number.");
+    }
+  });
+
   it("never leaves a network without a password on the page while one is being typed", () => {
     const open = holdWifi(empty(), { ssid: "Dar El Bon", password: "" });
     expect(open.wifi).toMatchObject({ ssid: "Dar El Bon" });

@@ -12,6 +12,8 @@ export type QuickActionsProps = {
   pageId: string;
   locale: "en" | "ar";
   runsPager: boolean;
+  /** A team member's grants; null or absent for the owner. */
+  access?: ReadonlySet<string> | null;
 };
 
 /** The trigger button (without its content) and its content, shared by the placeholder and the loaded menu. */

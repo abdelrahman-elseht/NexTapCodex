@@ -161,7 +161,7 @@ export function PhotoQuestion({ item, number, total, menu, sections, language, j
               ))}
             </div>
           )}
-          <p className="text-sm text-muted-foreground">{t("It has no price until you type one in “Names and prices”.", "يظهر بلا سعر إلى أن تكتبه في «الأسماء والأسعار».")}</p>
+          <p className="text-sm text-muted-foreground">{t("Guests don’t see it until you type its price in “Names and prices”.", "لا يراه العملاء حتى تكتب سعره في «الأسماء والأسعار».")}</p>
           <Button type="submit" size="touch" className="h-[52px] rounded-xl text-base font-semibold" disabled={!name.trim()}>{t("Add it", "أضفه")}</Button>
         </form>
       </SetupSheet>

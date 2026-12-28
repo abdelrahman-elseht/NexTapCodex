@@ -14,7 +14,7 @@ import { pageSrc, ScaledSiteFrame } from "../../onboarding/site-frame";
 import { previewKeys, usePreviewNonce } from "../../onboarding/use-preview-nonce";
 import { Checkpoint } from "../checkpoint";
 import { setupCopy } from "../copy";
-import { PagePreview } from "../page-preview";
+import { guestViewer, PagePreview } from "../page-preview";
 import { useSetup } from "../step";
 import { PHONE_PAGE_HEIGHT, PhoneFrame } from "./phone-frame";
 import { ReadyArrange } from "./ready-arrange";
@@ -29,10 +29,11 @@ function PhonePicture({ onPress }: { onPress: () => void }) {
   const noSave = useCallback(() => Promise.resolve(), []);
   const keys = useMemo(() => previewKeys(model), [model]);
   const preview = usePreviewNonce(true, keys.page, browser.ready ? noSave : draft.flush);
-  const target = { businessId, pageId, viewer: locale };
+  const viewer = guestViewer(model, locale);
+  const target = { businessId, pageId, viewer };
   return (
     <PhoneFrame label={pick(locale, "Scroll through my page", "تصفّح صفحتي")} onPress={onPress}>
-      <ScaledSiteFrame key={preview.nonce} src={pageSrc(target, { nonce: preview.nonce })} draw={browser.ready ? () => browser.draw({ viewer: locale }) : null}
+      <ScaledSiteFrame key={preview.nonce} src={pageSrc(target, { nonce: preview.nonce })} draw={browser.ready ? () => browser.draw({ viewer }) : null}
         waiting={browser.pending || !preview.ready} title={t.preview} loadingLabel={t.loading} height={PHONE_PAGE_HEIGHT} />
     </PhoneFrame>
   );

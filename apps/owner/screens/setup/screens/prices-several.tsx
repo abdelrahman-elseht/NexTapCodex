@@ -6,12 +6,12 @@ import { Button } from "@/apps/shared/components/ui/button";
 import { Sheet, SheetContent, SheetTitle } from "@/apps/shared/components/ui/sheet";
 import { cn } from "@/apps/shared/utils";
 import { arCount, enCount } from "@/apps/shared/plural";
-import type { CatalogDraft } from "@/apps/owner/screens/catalog/catalog-model";
+import { needsMainPrice, type CatalogDraft } from "@/apps/owner/screens/catalog/catalog-model";
 import { ProductThumb } from "@/apps/owner/screens/catalog/product-row";
 import { useSetup } from "../step";
 import { Chips, PriceBox, priceWords, readPrice, Tick } from "./menu-fields";
 import { say } from "./menu-model";
-import { itemsOf, type Bulk } from "./prices-model";
+import { highestPrice, itemsOf, tooHigh, type Bulk } from "./prices-model";
 import { Tabs, type Tab } from "./prices-row";
 
 type Props = {
@@ -45,7 +45,7 @@ export function SeveralSheet({ menu, currency, tabs, section, onSection, onDo, o
 
   function setOne() {
     const minor = readPrice(price);
-    if (minor === null || minor === undefined) { setWrong(true); return; }
+    if (minor === null || minor === undefined || tooHigh(price)) { setWrong(true); return; }
     done({ kind: "price", priceMinor: minor });
   }
 
@@ -66,7 +66,7 @@ export function SeveralSheet({ menu, currency, tabs, section, onSection, onDo, o
                   <ProductThumb businessId={businessId} pageId={pageId} locale={locale} product={product} className="size-10 rounded-xl" />
                   <span className="grid min-w-0 flex-1"><span className="font-semibold break-words"><bdi>{say(product.title, locale)}</bdi></span>
                     {!product.visible && <span className="text-xs text-muted-foreground">{t("Hidden from guests", "مخفي عن العملاء")}</span>}</span>
-                  <span className="shrink-0 text-sm text-muted-foreground tabular-nums">{product.priceMinor === null ? t("No price", "بلا سعر") : `${priceWords(product.priceMinor)} ${currency}`}</span>
+                  <span className="shrink-0 text-sm text-muted-foreground tabular-nums">{product.priceMinor === null ? (needsMainPrice(product) ? t("No main price", "بلا سعر أساسي") : t("No price", "بلا سعر")) : `${priceWords(product.priceMinor)} ${currency}`}</span>
                 </button>
               </li>
             ))}
@@ -87,7 +87,7 @@ export function SeveralSheet({ menu, currency, tabs, section, onSection, onDo, o
                   <PriceBox label={t(`New price (${currency})`, `السعر الجديد (${currency})`)} value={price} wrong={wrong} className="h-12" onChange={(next) => { setWrong(false); setPrice(next); }} />
                   <Button type="button" size="touch" className="h-12 rounded-xl font-semibold" data-set-price onClick={setOne}>{t(`Set for ${items(count)}`, `طبّق على ${items(count)}`)}</Button>
                 </div>
-                {wrong && <p role="alert" className="text-sm text-destructive">{t("Type a price such as 75 or 12.50.", "اكتب سعرًا مثل 75 أو 12.50.")}</p>}
+                {wrong && <p role="alert" className="text-sm text-destructive">{tooHigh(price) ? highestPrice(locale) : t("Type a price such as 75 or 12.50.", "اكتب سعرًا مثل 75 أو 12.50.")}</p>}
               </div>
             )}
             {asking === "delete" && count > 0 && (

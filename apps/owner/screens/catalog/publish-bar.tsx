@@ -1,6 +1,6 @@
 // Owns the one large button at the bottom of the Products page, which is always the next step: save what was typed, then
 // publish what waits. Nothing is shown when nothing waits. The result of a publish is said above it, and "Undo" after a
-// delete sits on top.
+// product's delete (or what a category's delete did) sits on top.
 import type { ReactNode } from "react";
 import { Loader2, RotateCw } from "lucide-react";
 import { Button } from "@/apps/shared/components/ui/button";
@@ -52,17 +52,22 @@ type Props = {
   saved?: boolean;
   /** A delete still held: who it was, and the way back (use-held-delete.ts). */
   undo?: { name: string; onUndo: () => void } | null;
+  /** Something done that cannot be taken back, in one line: where a deleted category's items went. */
+  said?: string;
+  /** False: this person may not publish, so the line says who has to, in the button's place (as on Your page). */
+  mayPublish?: boolean;
 };
 
-export function PublishBar({ locale, status, statusShown, save, publish, extra, saved, undo }: Props) {
+export function PublishBar({ locale, status, statusShown, save, publish, extra, saved, undo, said, mayPublish = true }: Props) {
   const shown = statusShown || save !== null || publish !== null || Boolean(extra);
   // Just signed in again over this page: the save that was refused is not "failed" any more, only still to be pressed.
   const back = useSignedInAgain() && save !== null;
   useOwnSignedInLine(back);
   const saving = save?.state?.status === "saving", failed = !back && save?.state?.status === "failed";
-  return <div data-pinned-bar className={shown || undo ? "sticky bottom-[var(--nx-bar,0px)] z-30 -mx-4 -mb-4 mt-4 sm:-mx-6 sm:-mb-6" : undefined}>
+  return <div data-pinned-bar className={shown || undo || said ? "sticky bottom-[var(--nx-bar,0px)] z-30 -mx-4 -mb-4 mt-4 sm:-mx-6 sm:-mb-6" : undefined}>
     {/* Kept in place for a screen reader, so the words are read when they appear. */}
-    <div role="status">{undo && <div data-help="catalog.product.delete.held" className="mx-3 mb-2 flex items-center gap-3 rounded-xl bg-foreground py-2 pe-2 ps-4 text-background shadow-lg">
+    <div role="status">{!undo && said && <div data-testid="catalog-said" className="mx-3 mb-2 break-words rounded-xl bg-foreground px-4 py-3 text-sm font-semibold text-background shadow-lg">{said}</div>}
+    {undo && <div data-help="catalog.product.delete.held" className="mx-3 mb-2 flex items-center gap-3 rounded-xl bg-foreground py-2 pe-2 ps-4 text-background shadow-lg">
       <span className="min-w-0 flex-1 break-words text-sm font-semibold">{text(locale, `${undo.name} deleted`, `تم حذف «${undo.name}»`)}</span>
       <Button type="button" variant="ghost" size="touch" data-testid="undo-delete" className="shrink-0 bg-background/15 font-semibold text-background hover:bg-background/25 hover:text-background" onClick={undo.onUndo}>{text(locale, "Undo", "تراجع")}</Button>
     </div>}</div>
@@ -81,13 +86,16 @@ export function PublishBar({ locale, status, statusShown, save, publish, extra, 
           : failed ? <><RotateCw aria-hidden="true" />{text(locale, "Not saved. Try again", "لم يُحفظ. حاول مرة أخرى")}</>
             : text(locale, "Save changes", "حفظ التغييرات")}
       </Button>
-    </div> : publish && <div className="grid gap-1.5">
+    </div> : publish && (!mayPublish ? <div className="grid gap-1.5 text-center text-sm text-muted-foreground" aria-live="polite">
+      {!saved && <p>{publish.waiting}</p>}
+      <p data-help="catalog.ask-publisher">{saved && text(locale, "Saved. ", "تم الحفظ. ")}{text(locale, "Someone who can publish has to publish it.", "يلزم أن ينشره من له صلاحية النشر.")}</p>
+    </div> : <div className="grid gap-1.5">
       <p aria-live="polite" className="text-center text-sm text-muted-foreground">{saved ? text(locale, "Saved. Only you see it until you publish.", "تم الحفظ. لا يراه غيرك حتى تنشر.") : publish.waiting}</p>
       <Button type="button" size="touch-lg" className="w-full text-base font-semibold" data-help="catalog.publish" data-help-state={publish.state}
         disabled={publish.disabled} aria-busy={publish.busy} onClick={publish.onPublish}>
         {publish.busy ? <PublishingLabel locale={locale} /> : text(locale, "Publish changes", "نشر التغييرات")}
       </Button>
-    </div>}
+    </div>)}
     {/* Read by a screen reader, and by the lesson that would otherwise wait for a Publish button. */}
     {!save && !publish && <span className="sr-only" data-help="catalog.nothing-waiting">{text(locale, "Nothing waits to be published.", "لا يوجد ما ينتظر النشر.")}</span>}
     </div>

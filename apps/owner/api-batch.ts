@@ -3,7 +3,8 @@
 // It sits under the owner transport (api.ts) as its fetch: every caller still gets its own Response (status, fences, body),
 // so fences, errors and retries behave as before. Requests join while new ones keep arriving within a few microtasks. GET and PUT JSON requests to owner paths join; previews, uploads,
 // discovery and every POST but the onboarding AI suggestions that save nothing (the menu read, photo matching, publishing) go alone. The AI suggestions take long, so they join only each other, never the quick reads and saves. Page-leave saves (keepalive) join too: the batch then leaves as
-// keepalive when it fits the browser's 64 KB, and otherwise each goes alone as asked. A Worker without the
+// keepalive when it fits the browser's 64 KB, and otherwise each goes alone as asked. A batch over the Worker's own size limit
+// also goes one by one: the profile and brand reads each carry the screenshots, so a few of them pass it. A Worker without the
 // batch route (404) gets the requests one by one. Excludes what is sent (the callers) and the fences (api.ts).
 
 type Waiting = { input: RequestInfo | URL; init: RequestInit; url: URL; method: "GET" | "PUT" | "POST"; headers: Headers; body: unknown; resolve: (response: Response) => void; reject: (error: unknown) => void };
@@ -12,6 +13,8 @@ type Waiting = { input: RequestInfo | URL; init: RequestInit; url: URL; method: 
 const KEEPALIVE_BYTES = 60_000;
 /** Most parts the Worker takes in one batch (OWNER_BATCH_MAX_PARTS). */
 const MAX_PARTS = 16;
+/** Largest batch body the Worker takes (OWNER_BATCH_MAX_BYTES). */
+const MAX_BYTES = 2_000_000;
 /** Requests the batch never carries: discovery (its fences must arrive before the rest leave), previews and photo uploads. */
 const ALONE_PATH = /^\/owner\/(discovery|batch)\b|\/preview(\/|\?|$)|\/media(\/|\?|$)/;
 /** The onboarding AI suggestions, which save nothing (the Worker's READ_ONLY_POST): the only POSTs that join, and the Worker runs them side by side. */
@@ -62,8 +65,9 @@ async function send(group: Waiting[], fetcher: typeof fetch): Promise<void> {
   });
   const body = JSON.stringify({ parts });
   const keepalive = group.some((item) => item.init.keepalive === true);
-  if (keepalive && new TextEncoder().encode(body).length >= KEEPALIVE_BYTES) {
-    // a page-leave batch over the browser's keepalive limit: each goes alone, as asked (the large ones then leave without keepalive, as before)
+  const size = new TextEncoder().encode(body).length;
+  if (size > MAX_BYTES || (keepalive && size >= KEEPALIVE_BYTES)) {
+    // over the Worker's limit, or a page-leave batch over the browser's keepalive limit: each goes alone, as asked (the large ones then leave without keepalive, as before)
     for (const item of group) { requestTally.requests += 1; Promise.resolve().then(() => fetcher(item.input, item.init)).then(item.resolve, item.reject); }
     return;
   }

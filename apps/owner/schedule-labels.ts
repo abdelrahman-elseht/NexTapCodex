@@ -3,6 +3,8 @@
 import { dateClockTime } from "@/apps/shared/clock";
 import type { OwnerScheduleKind } from "@/apps/owner/schedule-editor";
 import { ownerRequestErrorCode } from "@/apps/owner/api";
+import type { OfferDraft } from "@/apps/shared/offer-fields";
+import { isOneProductOffer } from "@/workers/phase1-foundation/src/domain/offer-kind";
 
 type Locale = "en" | "ar";
 
@@ -46,6 +48,28 @@ export function scheduleWhenLabel(item: { kind: OwnerScheduleKind; timezone: str
     } catch { return value; }
   };
   return `${format(item.startsAtUtc)} – ${format(item.endsAtUtc)}`;
+}
+
+/** What tells one planned offer from another in the list: the name the owner gave it, else its items, and what it takes
+ *  off. From the offer and the menu already read; the name is "" until the menu is in, or when its items are gone. */
+export function offerRowWords(draft: unknown, products: ReadonlyArray<{ id: string; title: { en?: string; ar?: string } }>, locale: Locale): { name: string; value: string } {
+  const offer = (draft ?? {}) as Partial<OfferDraft>;
+  const ar = locale === "ar";
+  const ids = Array.isArray(offer.productIds) ? offer.productIds : [];
+  const items = ids.map((id) => products.find((product) => product.id === id)?.title)
+    .map((title) => (ar ? title?.ar || title?.en : title?.en || title?.ar)?.trim()).filter((name): name is string => Boolean(name));
+  const more = items.length - 2;
+  const listed = `${items.slice(0, 2).join(ar ? "، " : ", ")}${more > 0 ? (ar ? ` و${more} غيرها` : ` and ${more} more`) : ""}`;
+  const own = (ar ? offer.titleAr : offer.title)?.trim(), other = (ar ? offer.title : offer.titleAr)?.trim();
+  const { type, value } = offer.discount ?? {};
+  const pounds = typeof value === "number" ? (value / 100).toFixed(2) : "";
+  const taken = typeof value !== "number" ? ""
+    : type === "percent" ? (ar ? `خصم ${value}%` : `${value}% off`)
+      : type === "fixed" ? (ar ? `خصم ${pounds} ج.م` : `${pounds} EGP off`)
+        : type !== "price" ? ""
+          : isOneProductOffer({ ...offer, productIds: ids }) ? (ar ? `سعر جديد ${pounds} ج.م` : `New price ${pounds} EGP`)
+            : (ar ? `مجموعة بسعر ${pounds} ج.م` : `Bundle price ${pounds} EGP`);
+  return { name: own || listed || other || "", value: taken };
 }
 
 /** What Publish schedule did. `published`: guests see it now (weekly hours, or a start that is now or past). `sent`:

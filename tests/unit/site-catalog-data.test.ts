@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { createContext, runInContext } from "node:vm";
 import { describe, expect, it } from "vitest";
+import { noGuestPrice, type CatalogProduct } from "../../apps/owner/screens/catalog/catalog-model";
 import { siteDataFixture } from "../../workers/phase1-foundation/src/profile-ui/site/site-data-fixture";
 import { siteCatalogData, type SiteData } from "../../workers/phase1-foundation/src/profile-ui/site/site-data";
 
@@ -69,6 +70,16 @@ const PROTOTYPE_OFFERS = [
 ];
 
 describe("site catalog adapter", () => {
+  it("leaves an item with no price off the menu, as the owner's screens say (noGuestPrice)", () => {
+    const item = (id: string, priceMinor: number | null, priceVisible: boolean, options: unknown[] = []) => ({ id, title: { en: id }, categoryIds: ["c"], position: 0, visible: true, priceVisible, options, ...(priceMinor === null ? {} : { priceMinor }) });
+    const sizes = [{ id: "size", title: { en: "Size" }, values: [{ label: { en: "Large" }, priceMinorDelta: 2000 }] }];
+    const products = [item("priced", 4500, true), item("free", 0, true), item("unpriced", null, false), item("sized", null, false, sizes), item("price-hidden", 4500, false)];
+    const data = { ...siteDataFixture, liveOffers: undefined, catalog: { categories: [{ id: "c", title: { en: "Coffee" }, position: 0 }], products, offers: [] } } as unknown as SiteData;
+    const shown = adapter.map(data, NOW).PRODUCTS.map((product) => product.id);
+    expect(shown).toEqual(["priced", "free"]);
+    expect(products.filter((product) => !noGuestPrice({ priceMinor: null, ...product } as unknown as CatalogProduct)).map((product) => product.id)).toEqual(shown);
+  });
+
   it("maps the demo fixture to the prototype constants", () => {
     const mapped = adapter.map(siteDataFixture, NOW);
     expect(mapped.CURRENCY).toBe("EGP");

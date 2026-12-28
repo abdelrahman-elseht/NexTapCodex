@@ -1,5 +1,5 @@
 // The About part of the "place" screen: the real part of the page with a pencil, and the window that changes its title
-// and words, in each language guests read. Saved when a box is left and when the window closes. The words and rules are
+// and words, in each language guests read. Saved as it is typed. The words and rules are
 // the page editor's About screen's (live-editor/about/); the voice screen may already have written them.
 import { useMemo, useState } from "react";
 import { Pencil } from "lucide-react";
@@ -30,6 +30,14 @@ function aboutPart(doc: Document): HTMLElement | null {
 
 type Words = { title: string; body: string };
 
+/** The language the About picture is drawn in: the setup's own when guests can read it and it has words, else one that
+ *  has words. A page drawn in a language without them has no About part to show. */
+export function aboutShownIn(model: ProfileModel, locale: PageLanguage): PageLanguage {
+  const languages = aboutLanguages(model);
+  const written = languages.filter((value) => aboutIn(model, value).body.trim());
+  return written.includes(locale) ? locale : written[0] ?? languages[0]!;
+}
+
 export function PlaceAbout() {
   const { businessId, pageId, locale, model, update } = useSetup();
   const t = (en: string, ar: string) => pick(locale, en, ar);
@@ -38,32 +46,31 @@ export function PlaceAbout() {
   const [chosen, setChosen] = useState<PageLanguage | null>(null);
   // the window opens on the language this screen is in, when guests read it
   const language = chosen && languages.includes(chosen) ? chosen : languages.includes(locale) ? locale : languages[0]!;
-  /** Only what is typed and not yet on the page. */
+  // What is in the boxes, as typed; the page takes every letter at once (it drops spaces at the ends), so closing the
+  // browser loses nothing. The draft keeps the browser's copy and sends it as for any other change.
   const [typed, setTyped] = useState<Partial<Record<PageLanguage, Words>>>({});
   const shown = typed[language] ?? aboutIn(model, language);
-  const type = (words: Partial<Words>) => setTyped((all) => ({ ...all, [language]: { ...(all[language] ?? aboutIn(model, language)), ...words } }));
-
-  function keep() {
-    const written = Object.entries(typed) as Array<[PageLanguage, Words]>;
-    if (!written.length) return;
-    setTyped({});
-    update((current) => written.reduce((next, [value, words]) => withAboutIn(next, value, words), current));
+  function type(change: Partial<Words>) {
+    const words = { ...shown, ...change };
+    setTyped((all) => ({ ...all, [language]: words }));
+    update((current) => withAboutIn(current, language, words));
   }
-  function close() { keep(); setOpen(false); }
+  function close() { setTyped({}); setOpen(false); }
 
   const written = languages.some((value) => aboutIn(model, value).body.trim());
   // a part the owner hid on the checkpoint is still shown to them here
   // only the About part is shown, so the other lists are left out and adding a photo or a review does not draw it again
   const drawn = useMemo<ProfileModel>(() => ({ ...model, gallery: [], testimonials: [], hiddenSections: (model.hiddenSections ?? []).filter((id) => id !== "about") }), [model]);
-  const { html, failed } = usePageDrawing({ model: drawn, businessId, pageId, viewer: locale });
+  const shownIn = aboutShownIn(model, locale);
+  const { html, failed } = usePageDrawing({ model: drawn, businessId, pageId, viewer: shownIn });
   const inPicture = written && !failed;
-  const own = aboutIn(model, languages.includes(locale) ? locale : languages[0]!);
+  const own = aboutIn(model, shownIn);
   const ar = language === "ar";
 
   return (
     <>
       {written ? (
-        <div className="relative" data-about>
+        <div className="relative" dir={shownIn === "ar" ? "rtl" : "ltr"} data-about>
           {inPicture ? (
             <div className="max-h-[36svh] overflow-hidden rounded-2xl">
               <PartPicture html={html} prepare={aboutPart} ratio={0.7} label={t("Your About part", "جزء «عن المكان» في صفحتك")} />
@@ -85,12 +92,15 @@ export function PlaceAbout() {
         </button>
       )}
       <SetupSheet open={open} locale={locale} title={t("About your place", "عن مكانك")} onClose={close}>
-        {languages.length > 1 && <LanguageSwitch locale={locale} value={language} languages={languages} onChange={(next) => { keep(); setChosen(next); }} />}
-        <TextBox id="setup-about-title" label={t("Title", "العنوان")} dir={ar ? "rtl" : "ltr"} lang={language} value={shown.title} enterKeyHint="done"
-          onChange={(event) => type({ title: event.target.value })} onBlur={keep} />
-        <WordsBox id="setup-about-body" label={t("Your words", "كلامك")} dir={ar ? "rtl" : "ltr"} lang={language} rows={5} value={shown.body}
+        {languages.length > 1 && <LanguageSwitch locale={locale} value={language} languages={languages} onChange={setChosen} />}
+        {!languages.includes(locale) && (
+          <p className="text-sm text-muted-foreground">{language === "en" ? t("Guests read your page in English.", "يقرأ العملاء صفحتك بالإنجليزية.") : t("Guests read your page in Arabic.", "يقرأ العملاء صفحتك بالعربية.")}</p>
+        )}
+        <TextBox id="setup-about-title" label={t("Title", "العنوان")} dir={languages.length > 1 ? (ar ? "rtl" : "ltr") : "auto"} lang={language} value={shown.title} enterKeyHint="done"
+          onChange={(event) => type({ title: event.target.value })} />
+        <WordsBox id="setup-about-body" label={t("Your words", "كلامك")} dir={languages.length > 1 ? (ar ? "rtl" : "ltr") : "auto"} lang={language} rows={5} value={shown.body}
           placeholder={ar ? "مثال: مقهى في الحي. نخبز كل صباح." : "For example: a neighbourhood café. We bake every morning."}
-          onChange={(event) => type({ body: event.target.value })} onBlur={keep} />
+          onChange={(event) => type({ body: event.target.value })} />
         <Button type="button" size="touch" className="h-[52px] rounded-xl text-base font-semibold" onClick={close}>{t("Done", "تم")}</Button>
       </SetupSheet>
     </>

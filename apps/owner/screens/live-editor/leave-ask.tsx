@@ -11,9 +11,12 @@ import type { ProfileModel } from "./profile-model";
 
 export type OpenWindow = { open: boolean; visit: number; working: ProfileModel };
 
+/** For a screen that is only a view in the address (`?view=`): the phone's own Back to another view is leaving it too. */
+export const viewToo = (pathname: string) => pathname + window.location.search;
+
 /** `shown` is the open editor window, `saved` the page as saved. A window that keeps its own state (products, offers,
  *  Wi-Fi) calls `typed` on input and `stored` once that is saved. `request` is what the window's ways out call. */
-export function useLeaveAsk(shown: OpenWindow | null, saved: ProfileModel | null, locale: Locale, close: () => void) {
+export function useLeaveAsk(shown: OpenWindow | null, saved: ProfileModel | null, locale: Locale, close: () => void, screenOf?: (pathname: string) => string) {
   const opened = useRef({ visit: -1, text: "" });
   if (shown && opened.current.visit !== shown.visit) opened.current = { visit: shown.visit, text: JSON.stringify(shown.working) };
   const typedIn = useRef(-1);
@@ -31,7 +34,7 @@ export function useLeaveAsk(shown: OpenWindow | null, saved: ProfileModel | null
 
   const navigator = useContext(UNSAFE_NavigationContext)?.navigator;
   useEffect(() => navigator && guardLeaving({ navigator, win: window, hearHistory: hearHistoryFirst,
-    unsaved: () => latest.current(), ask: (go) => setAsk({ go }) }), [navigator]);
+    unsaved: () => latest.current(), ask: (go) => setAsk({ go }), screenOf }), [navigator]);
 
   return {
     typed: () => { if (shown) typedIn.current = shown.visit; },

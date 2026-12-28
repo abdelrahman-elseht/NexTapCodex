@@ -11,7 +11,7 @@ import { applyReading, holdsOwnText, PAGE_FIELDS, QUICK_FIELDS, statusOf, withBi
 import { resumePhotoOf } from "../onboarding/resume";
 import type { BrandSuggestion, ResumePhotos, TextFieldKey } from "../onboarding/types";
 import { usePhotoIntake, type IntakeResult, type PhotoItem } from "../onboarding/use-photo-intake";
-import { joinAddOns, mergeMenu } from "../onboarding/menu-parts";
+import { joinAddOns, mergeMenu, type KeptAddOn } from "../onboarding/menu-parts";
 import { bySize, isPdf, isPhotoFile, megabytes, MENU_PHOTOS_MAX, pdfPhotos, SOCIAL_PHOTOS_MAX } from "./reading-files";
 import { readSaved, writeSaved } from "./reading-store";
 import type { SetupScreen } from "./flow";
@@ -22,8 +22,11 @@ export type Reading = {
   menu: MenuReading | null;
   menuPhotoNames: string[];
   /** Every add-on group read off the menu photos, with the sections it was printed for (none when its page was read by
-   *  itself); ids are unique in this list only. Kept after `menu` is taken. */
-  addOns: ReadAddOn[];
+   *  itself) and, for a later page's choice on a dish already there, the `dishes`; ids are unique in this list only. Kept
+   *  after `menu` is taken. */
+  addOns: KeptAddOn[];
+  /** The menu step found choices for dishes it already had. */
+  keepAddOns: (more: readonly KeptAddOn[]) => void;
   /** Colours, voices, services and About the reader suggests. */
   suggestion: BrandSuggestion | null;
   /** A photo is being uploaded or read. */
@@ -80,7 +83,7 @@ export type Uploads = {
 };
 
 const NOTHING: Reading = {
-  menu: null, menuPhotoNames: [], addOns: [], suggestion: null, busy: false, socialBusy: false, menuBusy: false, socialFailed: false, menuFailed: false,
+  menu: null, menuPhotoNames: [], addOns: [], keepAddOns: () => undefined, suggestion: null, busy: false, socialBusy: false, menuBusy: false, socialFailed: false, menuFailed: false,
   socialCount: 0, menuCount: 0, logoColours: [], socialFiles: [], found: [], hoursHint: "", menuTaken: () => undefined,
 };
 const ReadingContext = createContext<Reading>(NOTHING);
@@ -105,7 +108,8 @@ export function ReadingProvider({ children }: { children: ReactNode }) {
   const [suggestion, setSuggestion] = useState(first.suggestion);
   const [menu, setMenu] = useState(first.menu);
   const [menuPhotoNames, setMenuPhotoNames] = useState(first.menuPhotoNames);
-  const [addOns, setAddOns] = useState<ReadAddOn[]>(first.addOns ?? []);
+  const [addOns, setAddOns] = useState<KeptAddOn[]>(first.addOns ?? []);
+  const keepAddOns = useCallback((more: readonly KeptAddOn[]) => setAddOns((current) => joinAddOns(current, more)), []);
   /** The add-on groups of an earlier visit, whose pages are not read again. */
   const earlierAddOns = useRef(first.addOns ?? []);
   const [hoursHint, setHoursHint] = useState(first.hoursHint);
@@ -153,7 +157,8 @@ export function ReadingProvider({ children }: { children: ReactNode }) {
     }
     // a reading that did not come back keeps the one already held
     if (!reading) return;
-    setAddOns(joinAddOns(earlierAddOns.current, (reading.addOns ?? []) as ReadAddOn[]));
+    // what the menu step added for dishes it already had stays: a later reading does not say it again
+    setAddOns((current) => joinAddOns(joinAddOns(earlierAddOns.current, (reading.addOns ?? []) as ReadAddOn[]), current.filter((addOn) => addOn.dishes)));
     const kept = items.current.some((item) => !item.file) ? earlier.current : null;
     const names = items.current.filter((item) => item.file).map((item) => item.name);
     setMenu(kept?.menu ? mergeMenu(kept.menu, reading) : reading);
@@ -292,7 +297,7 @@ export function ReadingProvider({ children }: { children: ReactNode }) {
   const socialBusy = ai && intake.social.length > 0 && (asked || intake.phase === "reading");
   const socialFiles = useMemo(() => intake.social.flatMap((item) => item.file ?? []), [intake.social]);
   const reading: Reading = {
-    menu, menuPhotoNames, addOns, suggestion, busy: asked || intake.reading || opening > 0, socialBusy, menuBusy: intake.menuWaiting || (ai && asked && intake.menu.length > 0),
+    menu, menuPhotoNames, addOns, keepAddOns, suggestion, busy: asked || intake.reading || opening > 0, socialBusy, menuBusy: intake.menuWaiting || (ai && asked && intake.menu.length > 0),
     socialFailed: intake.phase === "failed", menuFailed: intake.menuPhase === "failed", socialCount: intake.social.length, menuCount: intake.menu.length,
     logoColours, socialFiles, found, hoursHint, menuTaken,
   };

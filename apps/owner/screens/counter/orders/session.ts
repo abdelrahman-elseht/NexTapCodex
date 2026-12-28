@@ -12,7 +12,8 @@ export type OrderRecord = { key: string; order: PagerOrder; marks: Marks; /** Th
   fields?: StampFields | undefined; ready?: ReadyAnswer | undefined };
 
 export type Notice = { order: PagerOrder; key: string } & (
-  | { kind: "already"; by: string } | { kind: "guest_cancelled" | "staff_cancelled" | "ignored_elsewhere" }
+  /** `notIgnored`: this phone pressed Ignore on an order another had confirmed. */
+  | { kind: "already"; by: string; notIgnored?: true } | { kind: "guest_cancelled" | "staff_cancelled" | "ignored_elsewhere" }
   | { kind: "no_stamp"; error: string; nextStampAt?: string | null | undefined; groupStamped?: number | undefined }
   | { kind: "stamped"; card: OrderStampCard; groupStamped?: number | undefined; group: number }
   | { kind: "ready"; answer: Exclude<ReadyAnswer, { error: string }> } | { kind: "cancelled"; stampsRemoved: number; stampsKept: number });
@@ -20,7 +21,7 @@ export type ShownNotice = Notice & { n: number };
 
 /** A notice that needs nothing done leaves by itself. */
 export const PASSING_MS = 8000;
-const passing = (notice: Notice) => notice.kind === "stamped" || notice.kind === "cancelled" || notice.kind === "already" || (notice.kind === "ready" && (notice.answer.open || notice.answer.told));
+const passing = (notice: Notice) => notice.kind === "stamped" || notice.kind === "cancelled" || (notice.kind === "already" && !notice.notIgnored) || (notice.kind === "ready" && (notice.answer.open || notice.answer.told));
 
 /** The signed-in cashier's screen, for the ringing screen: nothing can be confirmed before someone signed in. */
 export type Staff = { loyalty: boolean } | null;

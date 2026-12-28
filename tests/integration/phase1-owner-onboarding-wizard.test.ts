@@ -105,6 +105,16 @@ describe("owner onboarding wizard", () => {
     }
   });
 
+  it("keeps the times screen's moves and hand-set items with the position, also when today's setup saves", async () => {
+    const times = { moved: [["1a2b3c4d5e6f", "ready"]], at: { ready: 10, big: 25 }, hand: ["6f5e4d3c2b1a"] };
+    const setup = { at: "times", passed: ["page"], later: [], times };
+    const put = (body: object) => app.request(progress, { method: "PUT", headers: owner, body: JSON.stringify({ merge: true, ...body }) }, env);
+    expect((await put({ resume: { setup } })).status).toBe(200);
+    const saved = await (await put({ resume: { screen: "hours" } })).json() as { resume: unknown };
+    expect(saved.resume).toEqual({ screen: "hours", setup });
+    expect((await put({ resume: { setup: { ...setup, times: { ...times, hand: ["x".repeat(13)] } } } })).status).toBe(400);
+  });
+
   it("refuses a save that started from older progress than the stored one, and writes nothing of it", async () => {
     const put = (body: object) => app.request(progress, { method: "PUT", headers: owner, body: JSON.stringify({ merge: true, ...body }) }, env);
     const first = await put({ fields: { phone: "ok" }, seen: null });

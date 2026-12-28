@@ -9,7 +9,7 @@ import { pathFor } from "../../../ui";
 import { pick } from "../copy";
 import { SwitchRow } from "../editors/controls";
 import type { EditorContext } from "../editors/photo-picker";
-import { useCloseWarning, useLeaveAsk } from "../leave-ask";
+import { useCloseWarning, useLeaveAsk, viewToo } from "../leave-ask";
 import { useSaveOnPageLeave } from "../use-save-on-page-leave";
 import { PagePicture } from "../picture/page-picture";
 import type { ProfileModel } from "../profile-model";
@@ -117,10 +117,11 @@ function Network({ ctx, onBack, onAsk, wifi, picture }: WifiScreenProps & { wifi
   leaving.current = saveTyped;
   useEffect(() => () => { void leaving.current(); }, []);
   useSaveOnPageLeave(() => unsaved && saveTyped());
-  const leave = useLeaveAsk({ open: true, visit: 1, working: NOTHING }, NOTHING, locale, () => onBack?.());
-  // Leaving before choosing would drop what was typed, so it asks first.
-  useEffect(() => { if ((unsaved && !good) || wifi.clashed) leave.typed(); else leave.stored(); });
-  useCloseWarning(() => unsaved);
+  const leave = useLeaveAsk({ open: true, visit: 1, working: NOTHING }, NOTHING, locale, () => onBack?.(), viewToo);
+  // Leaving before choosing, or after a save that did not go through, would drop what was typed, so it asks first.
+  const failed = wifi.state.status === "error";
+  useEffect(() => { if ((unsaved && !good) || wifi.clashed || failed) leave.typed(); else leave.stored(); });
+  useCloseWarning(() => unsaved || failed);
 
   const shownPassword = open ? null : password;
   const code = useMemo(() => (ssid.trim() ? wifiCode({ ssid: ssid.trim(), password: open ? null : password || null }) : null), [ssid, password, open]);

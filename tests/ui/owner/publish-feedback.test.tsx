@@ -7,9 +7,6 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { OwnerAccessError, OwnerConflictError } from "@/apps/owner/api";
 import { createSingleRun, publishUnconfirmed, PublishingLabel, SLOW_PUBLISH_MS, whenSlow } from "@/apps/owner/publish-feedback";
 import { catalogPublishOutcome, CatalogPublishStatus, type CatalogPublishOutcome } from "@/apps/owner/screens/catalog/publish-status";
-import { ConfirmBody } from "@/apps/owner/screens/onboarding/confirm-sheet";
-import { copyFor } from "@/apps/owner/screens/onboarding/copy";
-import { publishSheet } from "@/apps/owner/screens/onboarding/sheets";
 import { PagePublishBar, type PublishBarProps } from "@/apps/owner/screens/live-editor/home/publish-bar";
 import { ApiRequestError } from "@/apps/shared/api-client";
 
@@ -70,16 +67,6 @@ describe("while publishing", () => {
     expect(html).toContain("Publishing…");
   });
 
-  it("shows it inside the setup wizard's publish sheet too, with Cancel off", () => {
-    const on = { review: () => undefined, without: () => undefined, publish: () => undefined, cancel: () => undefined };
-    for (const reds of [0, 2]) {
-      const sheet = publishSheet(copyFor("en"), { reds, url: "x", busy: true }, on);
-      expect(sheet.actions.filter((action) => action.busy).map((action) => action.label)).toEqual(["Publishing…"]);
-      expect(sheet.actions.every((action) => action.disabled)).toBe(true);
-      expect(renderToStaticMarkup(<ConfirmBody {...sheet} />)).toContain("animate-spin");
-    }
-    expect(publishSheet(copyFor("ar"), { reds: 0, url: "x", busy: true }, on).slowText).toBe("لا يزال النشر جاريًا. اترك هذه الشاشة مفتوحة.");
-  });
 });
 
 describe("when the products publish ends", () => {

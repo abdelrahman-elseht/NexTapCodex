@@ -1,14 +1,14 @@
 // The signed-in cashier's screen: Orders, Stamps and More behind the bottom bar, the header's ring state, and Help over
 // them. It keeps what was typed on each page while another is looked at. Held answers go out on every page change and on
 // sign out (orders/answers.ts). An order opened from its notification (#order=) opens in its tab.
-import { lazy, Suspense, useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { HelpLauncher, startLesson } from "../../help/launcher";
 import { queueOf, useCounterRing } from "../../counter-ring/store";
 import { useCashierUnrung } from "../../unrung/cashier";
 import { readPagerOrder, type PagerOrder } from "../pager-order";
 import { BottomBar, type Page } from "./bottom-bar";
-import { counterBase, counterCall, type CounterState, type Lock } from "./counter-api";
+import { counterBase, counterCall, showingCashier, type CounterState, type Lock } from "./counter-api";
 import { canScanFreeCodes } from "./free-code-scan";
 import { CashierHeader } from "./header";
 import { MorePage, type MoreSection } from "./more-page";
@@ -32,7 +32,8 @@ const CashierHelp = lazy(() => import("../help/counter"));
 export type CashierWorkProps = {
   ar: boolean; setLocale: (value: "en" | "ar") => void; lock: Extract<Lock, { locked: true; otherAccount?: undefined }>; state: CounterState;
   /** The Help topic on screen ("" the list), or null when Help is closed. */ help: string | null;
-  onSignedOut: () => void; onLeave: () => void;
+  /** `chosen`: the cashier pressed "Change cashier"; otherwise the Worker said the sign-in is over. */
+  onSignedOut: (chosen?: boolean) => void; onLeave: () => void;
 };
 
 export function CashierWork({ ar, setLocale, lock, state, help, onSignedOut, onLeave }: CashierWorkProps) {
@@ -64,7 +65,8 @@ export function CashierWork({ ar, setLocale, lock, state, help, onSignedOut, onL
   };
   const showOrder = (key: string) => { go("orders"); if (key) setShow(key); };
 
-  useEffect(() => { setStaff({ loyalty }); return () => { setStaff(null); void answers.flush(); }; }, [loyalty]);
+  // a held answer leaves while this screen still counts as the cashier's
+  useEffect(() => { setStaff({ loyalty }); showingCashier(true); return () => { setStaff(null); void answers.flush(); showingCashier(false); }; }, [loyalty]);
   useEffect(() => onAskToShow((key) => { setPage("orders"); if (key) setShow(key); else setView((last) => ({ tab: "new", open: last.open })); }), []);
   // The order a notification opened; its details leave the address, so the same notification can open it again.
   useEffect(() => {
@@ -75,14 +77,18 @@ export function CashierWork({ ar, setLocale, lock, state, help, onSignedOut, onL
     setPage("orders");
     navigate(location.pathname + location.search, { replace: true });
   }, [location.hash]);
-  // the sign-in ended under a held answer: ask the phone who is signed in
-  useEffect(() => { if (orders.holding.failed.some((item) => item.problem === "signed_out")) onSignedOut(); },
-    [orders.holding.failed.filter((item) => item.problem === "signed_out").length]);
+  // the sign-in ended under a held answer: ask the phone who is signed in. Not for one left from before this sign-in.
+  const refused = orders.holding.failed.filter((item) => item.problem === "signed_out").length;
+  const refusedBefore = useRef(refused);
+  useEffect(() => {
+    if (refused > refusedBefore.current) onSignedOut();
+    refusedBefore.current = refused;
+  }, [refused]);
 
   const signOut = async () => {
     await answers.flush();
     await counterCall(base + "/sign-out", {});
-    onSignedOut();
+    onSignedOut(true);
   };
   const tables = state.signedIn?.tables;
   const place = { base, ar, pageTitle: state.pageTitle, loyalty, onSignedOut };

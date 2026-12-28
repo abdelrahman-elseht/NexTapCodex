@@ -7,7 +7,7 @@ import { Button } from "@/apps/shared/components/ui/button";
 import { plainBox, readWhole } from "@/apps/owner/number-text";
 import { pick, type Locale } from "../copy";
 import { Segmented, SwitchRow } from "../editors/controls";
-import { useCloseWarning, useLeaveAsk } from "../leave-ask";
+import { useCloseWarning, useLeaveAsk, viewToo } from "../leave-ask";
 import { useSaveOnPageLeave } from "../use-save-on-page-leave";
 import type { ProfileModel } from "../profile-model";
 import { TextBox, ValueLine } from "../question-screen/answers";
@@ -60,9 +60,10 @@ export function WifiAsk({ locale, language, form, state, save, settled, clashed,
   leaving.current = () => { if (changed && good) void commit(); };
   useEffect(() => () => { leaving.current(); }, []);
   useSaveOnPageLeave(() => leaving.current());
-  const leave = useLeaveAsk({ open: true, visit: 1, working: NOTHING }, NOTHING, locale, onBack);
-  useEffect(() => { if ((changed && !good) || clashed) leave.typed(); else leave.stored(); });
-  useCloseWarning(() => changed);
+  const leave = useLeaveAsk({ open: true, visit: 1, working: NOTHING }, NOTHING, locale, onBack, viewToo);
+  const failed = state.status === "error";
+  useEffect(() => { if ((changed && !good) || clashed || failed) leave.typed(); else leave.stored(); });
+  useCloseWarning(() => changed || failed);
 
   const change = (next: WifiField[]) => { setFields(next); void commit(next); };
   const update = (name: string, patch: Partial<WifiField>) => fields.map((field) => (field.name === name ? { ...field, ...patch } : field));

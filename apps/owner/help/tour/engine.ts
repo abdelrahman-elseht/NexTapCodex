@@ -115,14 +115,20 @@ function detour(world: World, anchor: Anchor): { anchor: Anchor; say: Step["say"
   return panel && world.panel && panel !== world.panel ? { anchor: `page.tab.${panel}`, say: detourWords.tab } : null;
 }
 
+/** What a step lights: its `light`, else its own control. The Products list opens an item's own page, where the list is
+ *  gone and the step's control may still be: the control is lit there, and the lesson stays on its step. */
+const litOf = (world: World, step: Step): Anchor =>
+  step.light === "catalog.list" && !has(world, step.light) && has(world, step.anchor) ? step.anchor : step.light ?? step.anchor;
+
 /** A step's control or goal the preview cannot answer for yet, or one the owner only has to be led back to. */
 const unknown = (world: World, anchor: Anchor | undefined) =>
   anchor !== undefined && ((inPreview(anchor) && world.preview === "loading") || detour(world, anchor) !== null);
 const stateOf = (world: World, step: Step | undefined) => (step?.kind === "done" ? world.states[step.anchor] ?? "idle" : null);
 /** The `done` control is saving, or has said something new since the lesson came to it. */
 const answers = (now: string | null, seen: string | null) => now !== null && (BUSY.has(now) || (SUCCESS.has(now) && now !== seen));
-/** The screen this step opens is here and still loading: nothing to light yet, and nothing is lost. */
-const arriving = (world: World, step: Step) => step.opens === world.screen && !has(world, step.appears);
+/** The screen this step opens is here and still loading: nothing to light yet, and nothing is lost. An item's own page is
+ *  Products too, but its list is not coming: the menu button stays lit there, and it opens the list. */
+const arriving = (world: World, step: Step) => step.opens === world.screen && !has(world, step.appears) && !has(world, "catalog.back");
 /** The next step's Done is switched off (the window says why), so what this step asked for is not finished. */
 function unfinished(state: State, topic: Topic) {
   const next = topic.steps[state.step + 1];
@@ -207,7 +213,7 @@ function settle(start: State, topics: Topics): State {
     // Done closes its window while it saves, or after it: the answer still counts.
     // A step that leads to a screen is never sent back: its menu is on every screen, so no earlier step opens it. Nor
     // is one that holds.
-    const lit = step.light ?? step.anchor;
+    const lit = litOf(world, step);
     if (!step.opens && !step.holds && !has(world, lit) && !answers(now, state.seen) && !state.waiting && !unknown(world, lit)) {
       // Back to the earliest step that opens what this one needs (the product was closed, the list reloaded).
       const earlier = topic.steps.findIndex((one, index) => index < state.step && one.kind === "see" && one.appears !== undefined
@@ -301,7 +307,7 @@ export function view(state: State, topics: Topics) {
   const after = state.waiting && !held(state, step) ? step.next : undefined;
   const via = step.via && (step.via.over ? has(world, step.via.anchor) : !has(world, step.anchor)) ? step.via : undefined;
   // A via that is a part of the preview can be on another tab or behind Customer view, so it has a way of its own.
-  const lit = step.light ?? step.anchor;
+  const lit = litOf(world, step);
   const asked = step.ask && has(world, step.ask.anchor) ? step.ask : undefined;
   const hidden = asked ?? detour(world, lit) ?? (via && ((via.over ? null : detour(world, via.anchor)) ?? via));
   const loading = arriving(world, step)

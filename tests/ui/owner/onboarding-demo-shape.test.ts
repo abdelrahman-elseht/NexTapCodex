@@ -5,10 +5,8 @@ import { describe, expect, it } from "vitest";
 import { normalizeProfileModel } from "@/apps/owner/screens/live-editor/profile-normalize";
 import { pickAboutOption, readAbout, withAboutOption, writeAbout, type AboutOption } from "@/apps/owner/screens/onboarding/about";
 import {
-  clearHours, DEFAULT_TIMES, emptyWeek, everyDay, hasHours, weekOf, withWeek,
+  DEFAULT_TIMES, everyDay, hasHours, weekOf, withWeek,
 } from "@/apps/owner/screens/onboarding/hours-week";
-import { closeDays, groupRows, openDays, WEEK_ORDER } from "@/apps/owner/screens/onboarding/hours-groups";
-import { handleOf, readExtras, writeExtras, writeQuick, readQuick } from "@/apps/owner/screens/onboarding/quick-actions";
 import { finishBody } from "@/apps/owner/screens/onboarding/services";
 import { emptyStatuses, normalizeProgress, FIELD_KEYS } from "@/apps/owner/screens/onboarding/types";
 import { readWifi, wifiProblem, writeWifi } from "@/apps/owner/screens/onboarding/wifi";
@@ -28,27 +26,6 @@ describe("opening week", () => {
   it("keeps special dates the live editor set", () => {
     const exceptions = [{ from: "2026-12-31", to: "2026-12-31", hours: [] }];
     expect(withWeek({ ...fresh(), openingExceptions: exceptions }, everyDay(DEFAULT_TIMES)).openingExceptions).toEqual(exceptions);
-  });
-
-  it("opens days together, gives some their own hours, and re-times only the days named", () => {
-    let rows = openDays(emptyWeek(), [5, 6, 4], { start: "10:00", end: "00:00" });
-    expect(rows.filter((row) => row.open)).toHaveLength(3);
-    rows = openDays(rows, [4], { start: "14:00", end: "00:00" });
-    expect(groupRows(rows, WEEK_ORDER.en)).toHaveLength(2);
-    rows = openDays(rows, [5, 6], { start: "11:00", end: "01:00" });
-    expect(rows[5]).toEqual({ open: true, start: "11:00", end: "01:00" });
-    expect(rows[4]).toEqual({ open: true, start: "14:00", end: "00:00" });
-    expect(closeDays(rows, [5])[5]).toMatchObject({ open: false });
-    const model = withWeek(fresh(), rows);
-    expect(weekOf(model)).toEqual(rows.map((row) => (row.open ? row : { ...row, start: "09:00", end: "17:00" })));
-  });
-
-  it("a week with no open day is no hours at all", () => {
-    const model = withWeek(withWeek(fresh(), everyDay(DEFAULT_TIMES)), emptyWeek());
-    expect(hasHours(model)).toBe(false);
-    expect(model.openingWeek).toBeUndefined();
-    expect(weekOf(model)).toBeNull();
-    expect(clearHours(withWeek(fresh(), everyDay(DEFAULT_TIMES))).openingHours).toEqual([]);
   });
 
   it("reads hours written as text rows by an earlier build the way AI text is read", () => {
@@ -90,36 +67,6 @@ describe("About section", () => {
 });
 
 describe("one phone, one WhatsApp, the links and Wi-Fi", () => {
-  it("writes the phone and WhatsApp as the page's two buttons and no extra number tiles", () => {
-    const model = writeQuick(fresh(), { phone: "01000000000", whatsapp: "01011111111", instapay: [], vodafone: "", links: [] });
-    expect(model.contact).toMatchObject({ phone: "01000000000", whatsapp: "01011111111" });
-    expect(model.socialLinks).toEqual([]);
-    expect(Object.keys(readQuick(model)).sort()).toEqual(["instapay", "links", "phone", "vodafone", "whatsapp"]);
-    expect(Object.keys(readExtras(model)).sort()).toEqual(["instapay", "links", "vodafone"]);
-  });
-
-  it("keeps the phone and WhatsApp typed meanwhile, and the number tiles already on the page", () => {
-    const base = normalizeProfileModel({ businessName: "Cafe", contact: { phone: "01000000000", whatsapp: "01011111111" }, socialLinks: [
-      { label: "Phone", href: "tel:+20233333333", handle: "02 3333 3333" }, { label: "WhatsApp", href: "https://wa.me/201022222222" }, { label: "Instagram", href: "https://www.instagram.com/old/" }] }, "ltr");
-    const next = writeExtras(base, { instapay: [], vodafone: "01004060919", links: ["https://www.tiktok.com/@cafe"] });
-    expect(next.contact).toMatchObject({ phone: "01000000000", whatsapp: "01011111111" });
-    expect(next.socialLinks.map((link) => link.href)).toEqual(["tel:+20233333333", "https://wa.me/201022222222", "https://www.tiktok.com/@cafe"]);
-    expect(next.vodafoneCash).toEqual({ number: "01004060919" });
-    expect(next.payments.map((payment) => payment.alt)).toEqual(["Vodafone Cash"]);
-  });
-
-  it("makes Instagram, TikTok and Facebook tiles with their icon and name like the demo's", () => {
-    const next = writeExtras(fresh(), { instapay: ["https://ipn.eg/S/cafe"], vodafone: "", links: ["instagram.com/northside/", "https://www.tiktok.com/@northsidecoffee", "https://www.facebook.com/northsidecoffee", "https://cafe.example"] });
-    expect(next.socialLinks).toEqual([
-      { label: "InstaPay", href: "https://ipn.eg/S/cafe", icon: "/profile-assets/site/assets/icon-instapay.svg" },
-      { label: "Instagram", href: "https://instagram.com/northside/", icon: "/profile-assets/site/assets/icon-instagram.svg", handle: "@northside" },
-      { label: "TikTok", href: "https://www.tiktok.com/@northsidecoffee", icon: "/profile-assets/site/assets/icon-tiktok.svg", handle: "@northsidecoffee" },
-      { label: "Facebook", href: "https://www.facebook.com/northsidecoffee", icon: "/profile-assets/site/assets/icon-facebook.svg", handle: "northsidecoffee" },
-      { href: "https://cafe.example", label: "cafe.example" },
-    ]);
-    expect(handleOf("https://www.instagram.com/p/abc/")).toBe("");
-    expect(handleOf("not a link")).toBe("");
-  });
 
   it("writes the Wi-Fi as the page's own, with the Worker's rules, and an empty name removes it", () => {
     const model = writeWifi(fresh(), { ssid: " Northside-Guest ", password: "northside-guest-2026" });

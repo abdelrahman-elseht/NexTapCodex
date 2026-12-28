@@ -8,6 +8,7 @@ import { helpDocs } from "@/apps/owner/help/topics/docs";
 import { visibleDocs, type HelpContext } from "@/apps/owner/help/visible";
 import { defaultFeatureTiers } from "@/apps/owner/plan-features";
 import { HelpHome } from "@/apps/owner/screens/help/home";
+import { ROLES } from "@/apps/owner/screens/team/model";
 
 const context = { plan: null, store: true, role: "owner" as const, loyaltyOn: true, delivery: true };
 const home = (locale: "en" | "ar", state?: { gone: true }) => renderToStaticMarkup(
@@ -37,6 +38,27 @@ describe("what Help home puts forward", () => {
 
   it.each([1, 2, 3, 4])("offers guest Wi-Fi and the QR code among tier %i's jobs", (at) => {
     expect(shown(at, "tour.help.jobs")).toEqual(expect.arrayContaining(["set up guest Wi-Fi", "print my QR code"]));
+  });
+});
+
+/** The screen cards of a team member with every page access, or of the owner (null). */
+function cards(access: ReadonlySet<string> | null, locale: "en" | "ar") {
+  const who: HelpContext = { ...tier(4), role: access ? "staff" : "owner", access };
+  const html = renderToStaticMarkup(<MemoryRouter initialEntries={["/help?all=screens"]}><HelpHome docs={visibleDocs(helpDocs, who)} all={helpDocs}
+    context={who} locale={locale} base="/help" onBack={() => undefined} headingRef={() => undefined} /></MemoryRouter>);
+  return Array.from(html.matchAll(/<button[^>]*>(.*?)<\/button>/g), (found) => found[1]!)
+    .filter((inside) => inside.includes("break-words"))
+    .map((inside) => ({ name: inside.replace(/<[^>]*>/g, ""), picture: /src="[^"]*\/([^"/?]+)\.(?:en|ar)\.webp/.exec(inside)?.[1] }));
+}
+
+describe("the Wi-Fi card for a team member, who has the sign-ups and never the setup", () => {
+  it.each([["en", "Wi-Fi sign-ups", "Wi-Fi setup"], ["ar", "تسجيلات الواي فاي", "إعداد Wi-Fi"]] as const)("names what is inside (%s)", (locale, signups, setup) => {
+    const member = cards(new Set(ROLES.admin), locale);
+    expect(member.map((card) => card.name)).toContain(signups);
+    expect(member.map((card) => card.name)).not.toContain(setup);
+    expect(member.find((card) => card.name === signups)!.picture).toBe("leads_leads-list");
+    expect(cards(null, locale).find((card) => card.name === setup)!.picture).toBe("screen-wifi");
+    expect(cards(null, locale).map((card) => card.name)).not.toContain(signups);
   });
 });
 

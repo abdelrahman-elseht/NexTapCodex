@@ -7,11 +7,12 @@ export type ScreenId = "overview" | "order-history" | "loyalty" | "pager-devices
   | "analytics" | "leads" | "wifi" | "requests" | "collaborators" | "usage";
 
 /** What a team member needs for a screen to be of use: a page grant, or `owner` for the owner alone. The server checks
- *  the same on every request (routes/); this only keeps a member from being offered what would be refused. */
+ *  the same on every request (routes/); this only keeps a member from being offered what would be refused. Wi-Fi is the
+ *  owner's: its screen reads what guests are asked (GET /wifi-form), which the Worker gives no one else. */
 const needs: Partial<Record<ScreenId, string>> = {
   "order-history": "page:edit", loyalty: "page:edit", "pager-devices": "page:edit", share: "page:read", pages: "page:edit",
   catalog: "catalog:products_edit", schedules: "schedule:manage", media: "media:upload", analytics: "tracking:manage",
-  leads: "leads:read", wifi: "page:edit", requests: "page:edit", collaborators: "owner",
+  leads: "leads:read", wifi: "owner", requests: "page:edit", collaborators: "owner",
 };
 
 /** Orders, stamps and order phones: only on a page that takes orders. */

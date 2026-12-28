@@ -268,6 +268,39 @@ describe("Confirm gives the stamp", () => {
     expect(await events()).toBe(1);
   });
 
+  it("keeps a Confirm when a second phone, which has not heard of it, presses Ignore", async () => {
+    const { cookie } = await signedIn();
+    const id = await order({ phone });
+    expect((await confirm(id, cookie)).status).toBe(200);
+    const late = await call(`${counter}/orders/${id}`, { body: { action: "ignore" }, cookie });
+    expect(late.status).toBe(200);
+    expect(await json(late)).toEqual({ already: { by: "Mona", guestCancelled: false } });
+    expect(await json(await call(`${page}/pager/orders/${id}`, { body: { action: "ignore" } }))).toEqual({ already: { by: "Mona", guestCancelled: false } });
+    expect((await status(id)).state).toBe("confirmed");
+    // cancelling on purpose works as before
+    expect((await call(`${counter}/orders/${id}/cancel`, { body: {}, cookie })).status).toBe(200);
+    expect(await status(id)).toMatchObject({ state: "cancelled", by: "staff" });
+  });
+
+  it("refuses a screen whose cashier the owner turned off, at once, and only a screen that had one", async () => {
+    const { cookie, mona } = await signedIn();
+    const shown = { ...owner, "x-nextap-cashier": "1" };
+    const press = (path: string, body: object, headers: Record<string, string> = shown) => call(`${counter}/orders/${path}`, { body, cookie, headers });
+    const confirmed = await order(), waiting = await order();
+    expect((await press(confirmed, { action: "done" })).status).toBe(204);
+    expect((await call(`${settings}/cashiers/${mona}`, { method: "PATCH", body: { active: false } })).status).toBeLessThan(300);
+    for (const [path, body] of [[waiting, { action: "done" }], [waiting, { action: "ignore" }], [confirmed, { action: "ready" }], [`${confirmed}/cancel`, {}]] as const) {
+      const refused = await press(path, body);
+      expect(refused.status).toBe(401);
+      expect(await json(refused)).toEqual({ error: "cashier_sign_in_required" });
+    }
+    expect(await stateOf(waiting)).toBe("waiting");
+    expect((await status(confirmed)).state).toBe("confirmed");
+    // the phone can still load, to show who may sign in, and a phone where nobody signed in still answers orders
+    expect((await call(counter + "/state", { cookie, headers: shown })).status).toBe(200);
+    expect((await press(waiting, { action: "done" }, owner)).status).toBe(204);
+  });
+
   describe("Undo", () => {
     const undo = (orderId: string, eventId: string, cookie: string) => call(`${counter}/orders/${orderId}/undo-stamp`, { body: { eventId }, cookie });
 

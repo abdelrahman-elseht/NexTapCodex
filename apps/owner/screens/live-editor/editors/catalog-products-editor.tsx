@@ -222,7 +222,7 @@ export function CatalogProductsEditor({ ctx, item, context, onSaved, onCancel }:
         <Field id="product-description" label={pick(locale, "Description", "الوصف")} hint={pick(locale, "Optional. Shown when a customer opens the product.", "اختياري. يظهر عندما يفتح العميل المنتج.")}>
           <AutoTextarea id="product-description" rows={3} maxLength={DESCRIPTION_MAX} value={description} onChange={(event) => setDescription(event.target.value)} />
         </Field>
-        <Field id="product-price" label={pick(locale, `Price (${unit})`, `السعر (${unit})`)} hint={pick(locale, "Leave empty to hide the price.", "اتركه فارغًا لإخفاء السعر.")} {...(priceProblem(priceText, locale) ? { error: priceProblem(priceText, locale)! } : {})}>
+        <Field id="product-price" label={pick(locale, `Price (${unit})`, `السعر (${unit})`)} hint={pick(locale, "Without a price, guests don’t see the item.", "بدون سعر لا يرى العملاء الصنف.")} {...(priceProblem(priceText, locale) ? { error: priceProblem(priceText, locale)! } : {})}>
           <Input id="product-price" inputMode="decimal" value={priceText} aria-invalid={Boolean(priceProblem(priceText, locale))} onChange={(event) => setPriceText(plainDigits(event.target.value))} className="min-h-11 text-lg tabular-nums" />
         </Field>
         <PrepTimeField id="product-ready-in" locale={locale} details={existing?.details} typed={prepTyped} onType={setPrepTyped} />

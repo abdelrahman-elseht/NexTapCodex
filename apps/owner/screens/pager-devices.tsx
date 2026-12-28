@@ -5,7 +5,7 @@
 // Owns the screen state and copy only; browser support checks and device API calls live in ../pager-devices.ts.
 import { dateClockTime } from "@/apps/shared/clock";
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
-import { useLocation, useNavigate } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import { Button } from "@/apps/shared/components/ui/button";
 import {
   AlertDialog,
@@ -19,7 +19,7 @@ import {
 } from "@/apps/shared/components/ui/alert-dialog";
 import { LoadingState, ErrorState } from "@/apps/shared/data-state";
 import { cn } from "@/apps/shared/utils";
-import { asError, pathFor, PageHeader } from "../ui";
+import { asError, pathFor, PageHeader, textLink } from "../ui";
 import { tap, TapHit } from "../haptic";
 import {
   connectThisDevice,
@@ -89,6 +89,8 @@ const en = {
   saved: "Saved.",
   emptyTitle: "No phone is connected",
   emptyBody: "Connect the phone of whoever takes orders, so it rings when an order comes.",
+  cashierShows: "A cashier phone shows here once its alerts are on.",
+  cashierAll: "See all cashier phones",
   testRing: "Send a test ring",
   testing: "Sending…",
   testSent: "Test ring sent.",
@@ -107,8 +109,9 @@ const en = {
   permissionDenied: "Notifications are blocked for this site. Allow them in the browser settings, then try again.",
   pushUnavailable: "This browser cannot receive pager alerts. Use a current Chrome, Edge, Firefox or Safari.",
   stopOrders: "Stop orders",
-  counterOn: "On",
-  counterOff: "Off",
+  // Counter mode is a switch of the phone in the hand; cashier phones ring by their own.
+  counterOn: "This phone: On",
+  counterOff: "This phone: Off",
   noLimit: "No limit",
 };
 
@@ -144,6 +147,8 @@ const copy: Record<"en" | "ar", typeof en> = {
     removed: "تمت إزالة الهاتف.",
     saved: "تم الحفظ.",
     emptyTitle: "لا يوجد هاتف مرتبط",
+    cashierShows: "يظهر هاتف الكاشير هنا بعد تشغيل التنبيهات عليه.",
+    cashierAll: "عرض كل هواتف الكاشير",
     emptyBody: "اربط هاتف من يستقبل الطلبات حتى يرن عند وصول طلب.",
     testRing: "إرسال جرس تجريبي",
     testing: "جار الإرسال…",
@@ -163,8 +168,8 @@ const copy: Record<"en" | "ar", typeof en> = {
     permissionDenied: "الإشعارات محظورة لهذا الموقع. اسمح بها من إعدادات المتصفح ثم حاول مرة أخرى.",
     pushUnavailable: "لا يستطيع هذا المتصفح استقبال تنبيهات الاستدعاء. استخدم إصدارًا حديثًا من Chrome أو Edge أو Firefox أو Safari.",
     stopOrders: "إيقاف الطلبات",
-    counterOn: "يعمل",
-    counterOff: "متوقف",
+    counterOn: "هذا الهاتف: يعمل",
+    counterOff: "هذا الهاتف: متوقف",
     noLimit: "بلا حد",
   },
 };
@@ -458,6 +463,11 @@ export default function PagerDevices({ businessId, pageId, locale }: ContextProp
         <div role="tabpanel" id="pager-panel-phones" aria-labelledby="pager-tab-phones" hidden={tab !== "phones"} className="grid gap-4">
           {!planLoading && staffLock !== null && <KeepWithinPlan businessId={businessId} pageId={pageId} locale={locale} onDone={() => void fetchDevices()} />}
           <div data-help="tour.pager.devices">{renderPhones()}</div>
+          {/* A cashier phone is in this list only once its alerts are on; all of them are under Loyalty, Staff. */}
+          {ringOpen && devices !== null && <p className={cn("text-sm text-muted-foreground", !devices.length && "text-center")}>
+            {t.cashierShows}{" "}
+            <Link to={pathFor(businessId, pageId, "loyalty")} state={{ tab: "staff" }} className={cn(textLink, "align-middle")}>{t.cashierAll}</Link>
+          </p>}
           {said}
           <div className="grid gap-2">
             {support && supportText[support] && (
