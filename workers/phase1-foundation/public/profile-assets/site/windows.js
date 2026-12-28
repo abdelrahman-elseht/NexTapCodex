@@ -41,14 +41,21 @@
   const latinDigits = (v) => v.replace(/[\u0660-\u0669\u06f0-\u06f9]/g, (d) => String(d.charCodeAt(0) & 15));
 
   // ---------- Wallets ----------
-  // One window per wallet, its dial code up to the amount in data-ussd (site-wallet-window.ts).
+  // One window per wallet, its dial code up to the amount in data-ussd (site-wallet-window.ts). The codes take whole pounds:
+  // piastres are rounded up, so the business is never short, and the window says so. A dropped point once made 121.90 into 12190.
+  const walletAmount = (v) => {
+    const typed = (latinDigits(v).replace(/\u066b/g, ".").replace(/[\u060c\u066c]|\s(?=\d{3})/g, ",").match(/\d[\d,]*\.?\d*/) || [""])[0];
+    const sum = +typed.replace(/,(?=\d{3}(?!\d))/g, "").replace(",", "."), whole = Math.ceil(sum);
+    return { typed, whole: whole < 1e5 ? whole : 0, rounded: whole > sum };   // a comma before three digits groups thousands, any other is a point
+  };
   document.querySelectorAll("[data-ussd]").forEach((dlg) => {
-    const [amount, code, dial, copy] = dlg.querySelectorAll("input,.pay-code,.pay-btn");
+    const [amount, code, note, dial, copy] = dlg.querySelectorAll("input,.pay-code,[role=status],.pay-btn");
     const update = () => {
-      const digits = latinDigits(amount.value).replace(/\D/g, "").slice(0, 5);
-      amount.value = digits;
-      const ok = digits > 0;
-      code.textContent = dlg.dataset.ussd + (ok ? +digits : "…") + "#";
+      const { typed, whole, rounded } = walletAmount(amount.value), ok = whole > 0;
+      amount.value = typed;
+      code.textContent = dlg.dataset.ussd + (ok ? whole : "…") + "#";
+      note.textContent = SiteCopy.t("This code sends whole pounds: {n} EGP", { n: whole });
+      note.hidden = !ok || !rounded;
       code.classList.toggle("is-empty", !ok);
       dial.disabled = copy.disabled = !ok;
     };

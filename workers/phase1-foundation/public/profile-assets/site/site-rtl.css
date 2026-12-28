@@ -66,8 +66,8 @@ html[dir="rtl"] .carousel > * { direction: rtl; }
 html[dir="rtl"] .stepper, html[dir="rtl"] .cart-qty { direction: ltr; }
 /* A percentage in a charge label ("Taxes (14%)") and the "x2" quantity keep their left-to-right order. */
 html[dir="rtl"] .cart-sum-row small { direction: ltr; unicode-bidi: isolate; }
-/* The Instagram field is a URL: it reads left to right, with its Arabic placeholder after the domain. */
-html[dir="rtl"] .pay-input[type="url"] { direction: ltr; text-align: right; }
+/* The Instagram field is a URL: it reads left to right, with its Arabic placeholder after the domain. So does an amount, or "121." shows as ".121". */
+html[dir="rtl"] .pay-input:is([type="url"], [inputmode="decimal"]) { direction: ltr; text-align: right; }
 /* The Vodafone dial code is left-to-right text: it stays in its order and keeps the Arabic alignment. */
 html[dir="rtl"] .pay-code { direction: ltr; text-align: right; unicode-bidi: isolate; }
 
