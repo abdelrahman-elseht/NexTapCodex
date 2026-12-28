@@ -81,7 +81,7 @@ type DialogState = {
 
 /** Parts with a screen of their own instead of a window. */
 const SCREEN_OF: Partial<Record<string, PageView>> = { update: "news", about: "about", wifi: "wifi", "order-modes": "ordering", "order-charges": "checkout-offers" };
-const OWN_SCREENS: ReadonlySet<PageView> = new Set(["identity", "photos", "checkout-offers", "news", "about", "wifi", "wifi-ask", "ordering", "ordering-delivery", "ordering-tax", "ordering-service", "ordering-times"]);
+const OWN_SCREENS: ReadonlySet<PageView> = new Set(["identity", "photos", "checkout-offers", "news", "about", "wifi", "wifi-ask", "ordering", "ordering-delivery", "ordering-tax", "ordering-service", "ordering-times", "ordering-remote"]);
 
 type Props = ContextProps & {
   onToggleLocale: () => void;
