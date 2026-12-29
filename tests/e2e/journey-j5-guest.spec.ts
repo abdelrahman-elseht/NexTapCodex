@@ -51,6 +51,12 @@ test("J5 guest browses, searches, filters, orders at a table and the staff phone
     await expect(page.locator("#sections > .section")).toHaveCount(1);
     await expect.poll(() => page.locator("#sections .product").count()).toBe(3);
     await shot(page, SPEC, "03-filter-bakery");
+    // the ring around the + is the button too: whatever stands under a finger there, it is never the card, which opens the window
+    const under = await page.locator("#sections .product-add").first().evaluate((add) => {
+      const box = add.getBoundingClientRect(), reach = (box.width / 48) * 31;
+      return [180, 225, 270].map((deg) => (deg * Math.PI) / 180).map((a) => document.elementFromPoint(box.x + box.width / 2 + Math.cos(a) * reach, box.y + box.height / 2 + Math.sin(a) * reach)?.className);
+    });
+    expect(under).toEqual(["product-add", "product-add", "product-add"]);
 
     // filters work on the whole menu from any category (All to start with), and open exactly what the button counts
     const pageItems = async () => page.locator("#sections .product").count();

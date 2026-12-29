@@ -2,8 +2,8 @@
    Owns what the + on a card does, and the small things around it:
    - an item with nothing to choose goes straight in: its photo flies to the cart and the + turns into the count;
    - an item with choices turns its card over, required or not. All its choices are on the back when they fit the screen, else
-     the required ones; required choices alone add it with the last one, optional ones wait for Add. What is too big for
-     the screen even so opens the item window;
+     the required ones; required choices alone add it with the last one, optional ones wait for Add. What is too tall for
+     the screen even so scrolls on the back: the + never opens the item window by itself;
    - the count opens to − and +, and closes by itself;
    - the cart button opens to the count and the total after an add, and goes back to its shape 5 s after the last one;
    - the chosen category's list of names, and the two items a sold-out window offers instead.
@@ -134,6 +134,7 @@ globalThis.SiteQuick = (() => {
   const priceFlow = price.firstChild;
   priceFlow.format = NF_MONEY;
   let open = null;   // the card that is turned: { p, card, runs, go, timer }
+  const tall = (on) => { host.classList.toggle('is-tall', on); host.style.maxHeight = ''; };
   const turning = (on) => box.classList.toggle('is-turning', on);
   const priceNow = () => priceFlow.setAttribute('value', Math.round((current.price + optionDelta()) * 100) / 100);
 
@@ -175,18 +176,24 @@ globalThis.SiteQuick = (() => {
     const add = copyCard(card);
     box.showModal();
     const H = box.clientHeight, must = p.options.filter((group) => group.required);
-    if (!fill(p, p.options, H - 48) && !fill(p, must, H - 48)) { box.close(); return card.querySelector('.pc').click(); }
+    tall(false);
+    if (!fill(p, p.options, H - 48) && !fill(p, must, H - 48)) {
+      if (!must.length) fill(p, p.options, 0);
+      tall(true);
+      host.style.maxHeight = `${H - 48 - back.offsetHeight + host.offsetHeight}px`;
+      host.scrollTop = 0;
+    }
     priceNow();
     // one read of the page: the card, the back's own height, the screen
-    const z = zoom(), a = card.getBoundingClientRect(), left = app.getBoundingClientRect().left, h = back.offsetHeight, w = a.width / z, tall = a.height / z;
-    const middle = a.top / z + tall / 2, y = h > H - 184 ? (H - h) / 2 : Math.max(80, Math.min(H - 104 - h, middle - h / 2));
+    const z = zoom(), a = card.getBoundingClientRect(), left = app.getBoundingClientRect().left, h = back.offsetHeight, w = a.width / z, high = a.height / z;
+    const middle = a.top / z + high / 2, y = h > H - 184 ? (H - h) / 2 : Math.max(80, Math.min(H - 104 - h, middle - h / 2));
     frame.style.height = `${h}px`;
-    front.style.cssText += `;left:${(358 - w) / 2}px;top:${(h - tall) / 2}px;width:${w}px;height:${tall}px`;
+    front.style.cssText += `;left:${(358 - w) / 2}px;top:${(h - high) / 2}px;width:${w}px;height:${high}px`;
     frame.style.transform = `translate3d(16px,${y}px,0)`;
     card.style.visibility = 'hidden';
     turning(true);
     // each side turns by itself (no shared 3D space, which Safari draws anew on every frame), the back half a turn behind
-    const side = (deg, k = 1) => `perspective(1400px) rotateY(${deg}deg) scale(${k})`, half = 90 * RTL, k = tall / h;
+    const side = (deg, k = 1) => `perspective(1400px) rotateY(${deg}deg) scale(${k})`, half = 90 * RTL, k = high / h;
     const steps = [
       [frame, 'transform', `translate3d(${(a.left - left) / z + w / 2 - 179}px,${middle - h / 2}px,0)`, frame.style.transform],
       [front, 'transform', side(0), side(2 * half)],
@@ -209,7 +216,8 @@ globalThis.SiteQuick = (() => {
     };
   }
   function put() {
-    if (!open || askMissing()) return;
+    if (!open) return;
+    if (askMissing()) return host.querySelector('.is-missing')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
     const { p, card } = open, chosen = selectedOptions();
     turnBack(() => drop(p, card, chosen));
   }

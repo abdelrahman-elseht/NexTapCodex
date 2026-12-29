@@ -139,7 +139,10 @@
     if (add) {
       add.dataset.i = p.id;
       paintAdd(add, item);
-      add.addEventListener('click', () => quick().then((q) => q.plus(item, card), () => open.click()));
+      add.addEventListener('click', () => {
+        if (turn?.runs) turn.runs.forEach((run) => run.finish());   // the page takes its place first, so the card turns where it stays
+        if (card.isConnected && !card.closest('.is-leaving')) quick().then((q) => q.plus(item, card), () => open.click());
+      });
     }
     if (img) { blur(img); near?.observe(img); }
     productOf.set(open, item);
@@ -372,6 +375,8 @@
   // on the finished page: nothing is put right on the last frame (owner, Dec 29).
   const W = 390;
   let shownPage = null, chipIndex = 0, turn = null;
+  // a finger that misses the + of a page still sliding opens no item window
+  sectionsEl.addEventListener('click', (e) => { if (turn && e.target.closest('.pc')) e.stopPropagation(); }, true);
   const barAt = () => topEl.offsetHeight;   // how far the page scrolls until the category bar reaches the header
 
   function startTurn(to, y = pageEl.scrollTop, bar = barAt()) {
