@@ -40,11 +40,14 @@ html:not([data-arrange]) [data-edit-hidden=true]{opacity:.45}
 .nextap-editor-add-card span{opacity:.85}
 .faq > .nextap-editor-add-card{flex:none;width:auto;height:48px}
 .nextap-editor-add-card.is-flex-row{flex:1 1 0;min-width:60px;height:auto}
-.nextap-editor-add-product{flex:1 1 0;min-width:1px;height:220px;border-radius:14px;color:#fff}
-.section.is-expanded .nextap-editor-add-product{flex:0 0 175px}
-.section[data-edit-full=true]:not(.is-expanded) .nextap-editor-add-product{display:none}
-.offers .nextap-editor-add-offer{height:auto;align-self:stretch}
+.nextap-editor-add-product{height:236px;border-radius:20px}
+/* the categories stand one under another here: each one's top wave is the colour of the one above it */
+.tone-cream + .section > .wave{fill:var(--secondary)}
+.tone-gold + .section > .wave{fill:var(--accent)}
+.tone-wine + .section > .wave{fill:var(--announcement)}
+.tone-light + .section > .wave{fill:var(--white)}
+.offers .nextap-editor-add-offer{height:168px;align-self:flex-start;color:var(--white)}
 .nextap-editor-add-chip{flex:0 0 auto;align-self:center;display:grid;place-items:center;height:44px;padding:0 14px;box-sizing:border-box;border:1.5px dashed currentColor;border-radius:999px;color:inherit;font:600 13px/1 system-ui,sans-serif;cursor:pointer}
 .nextap-editor-sample{pointer-events:none}
 /* The example offer (no offers yet) carries a sample photo, like the sample services, so it never shows as an empty dark card. */
-.offer.nextap-editor-sample{background:rgb(var(--g-base)) url(/profile-assets/site/assets/croissant-offer.avif) center/cover no-repeat}
+.is-offer.nextap-editor-sample .pc{background:rgb(var(--g-base)) url(/profile-assets/site/assets/croissant-offer.avif) center/cover no-repeat}

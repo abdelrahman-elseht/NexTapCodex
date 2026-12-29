@@ -92,7 +92,10 @@ test.describe("customer view (repo page)", () => {
   async function openItemWindow(page: Page) {
     await page.locator('.tabbar .tab[data-index="1"]').tap();
     await page.waitForTimeout(900);
-    const photo = page.locator('#page-catalog .product-photo').first();
+    // the same first item of the menu every time, from its own category (All opens with a few items of each)
+    await page.locator('#chips .chip[aria-pressed="false"]', { hasText: "Coffee" }).tap({ timeout: 2_000 }).catch(() => {});
+    await page.waitForTimeout(1_200);
+    const photo = page.locator('#sections .product-photo').first();
     await photo.scrollIntoViewIfNeeded();
     await photo.tap();
     await page.locator("dialog.sheet-dialog[open]").waitFor({ timeout: 5_000 });

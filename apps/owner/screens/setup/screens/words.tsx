@@ -79,7 +79,7 @@ export default function Screen() {
       {tab === "titles" && (
         <>
           <div className="grid grid-cols-2 gap-2">
-            {titleIds(plan).map((id) => (
+            {titleIds().map((id) => (
               <button key={id} type="button" data-title={id} aria-label={t.change(said(id))} onClick={() => setOpen([id])}
                 className="flex min-h-12 min-w-0 items-center gap-2 rounded-xl border px-2.5 py-1 text-start transition-transform active:scale-95 motion-reduce:transition-none">
                 <span dir="auto" className="line-clamp-2 min-w-0 flex-1 text-start text-sm font-semibold break-words rtl:text-right">{said(id)}</span>

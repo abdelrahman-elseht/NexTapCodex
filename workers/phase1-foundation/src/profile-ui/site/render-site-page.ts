@@ -11,6 +11,7 @@ import { sitePageColor } from "./site-page-color";
 import { sitePalette, type SitePalette } from "./site-palette";
 import { sitePriceStyle, siteTemplateMarkup } from "./site-template";
 import { appFitScript, renderSiteProfileBody } from "./site-body-profile";
+import { siteImageSources } from "./site-profile-helpers";
 import { tapBeaconScript } from "./site-tap-beacon";
 import type { BusinessProfileViewModel } from "../profile-view-model";
 import { escapeHtml } from "../profile-view-model";
@@ -175,7 +176,7 @@ function documentShell({ title, shareMeta = [], bodyClass, body, siteData, fontL
     ...revealPreloads,
     ...(rtl ? [`<link rel="stylesheet" href="${arabicStylesheet}">`] : []),
     ...(templateFonts ? [templateFonts] : []), // after the stylesheets: a later face of a family wins
-    ...(editor ? ['<link rel="stylesheet" href="/profile-assets/editor/editor-bridge.css">'] : []),
+    ...(editor ? [`<link rel="stylesheet" href="${siteAssetBase}/site-overlay.css">`, '<link rel="stylesheet" href="/profile-assets/editor/editor-bridge.css">'] : []),
     ...(editor ? ['<script src="/profile-assets/editor/editor-bridge.js" defer></script>'] : []),
     ...head.map(deferScripts ? deferScriptTag : scriptTag),
     "</head>",
@@ -241,6 +242,9 @@ export function renderSitePage(input: BusinessProfileViewModel, options: { edito
   const overlayCopy = { ...(search ? { [BUILT_IN_SEARCH_PLACEHOLDER]: search } : {}), ...labelCopy(model.labels, SCRIPT_LABEL_GROUPS) };
   let overlays = localizeStaticMarkup(siteBodyOverlaysMarkup, language, overlayCopy).replace('aria-label="Northside Coffee catalog"', `aria-label="${escapeHtml(catalogLabel)}"`);
   if (editor) overlays = editorOverlays(overlays);
+  // the menu page's header: the logo file Home already loaded, the name, and the open line (written by open-status.js)
+  const logo = model.logo.src || model.logo.mediaAssetId ? `<img class="cat-logo"${siteImageSources(model.mediaBasePath, model.logo)} alt="">` : "";
+  overlays = overlays.replace('<div class="cat-who" data-cat-who></div>', () => `<div class="cat-who">${logo}<div><p dir="auto" class="cat-name">${escapeHtml(model.brandName)}</p><p dir="auto" class="cat-open" data-open-line></p></div></div>`);
   overlays = walletWindows(overlays, wallets(pageModel));
   // The form says where the answers go. A sign-up is kept 7 days at most (routes' retentionDays, domain/owner-features.ts),
   // so the line stays true when the owner picks fewer days without publishing again.

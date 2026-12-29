@@ -77,10 +77,10 @@ function openPage(initial = dataFor("aaaaaaaaaaaaaa"), served: { version: string
     const itemSheet = { open: false };
     let current = null;
     const sheetPrice = { firstElementChild: { firstChild: { data: '' } } };
-    const productCard = (p) => makeCard(p);
+    const productCard = (p) => { const card = makeCard(p); (p.nodes ||= []).push(card); return card; };
     const syncOptionGroups = () => hook('sync');
     const updatePrice = () => hook('price');
-    PRODUCTS.forEach((p) => { p.node = makeCard(p); });
+    PRODUCTS.forEach(productCard);
   `, Object.assign(context, {
     hook: (name: string) => calls.push(name),
     makeCard: (p: { id: string; price: number; soldOut?: boolean }) => {
@@ -88,7 +88,7 @@ function openPage(initial = dataFor("aaaaaaaaaaaaaa"), served: { version: string
       const card = { id: p.id, label: `${p.id} ${p.price}${p.soldOut ? " sold" : ""}`, childNodes: [photo], classes: new Set<string>(), attrs: {} as Record<string, string>,
         querySelector: () => photo, replaceChildren: (...nodes: unknown[]) => { void nodes; repainted.push(p.id); },
         setAttribute(k: string, v: string) { this.attrs[k] = v; }, getAttribute: () => `${p.id} ${p.price}${p.soldOut ? " sold" : ""}`,
-        classList: { toggle: (name: string, on: boolean) => { if (on) card.classes.add(name); else card.classes.delete(name); } } };
+        classList: { contains: () => false, toggle: (name: string, on: boolean) => { if (on) card.classes.add(name); else card.classes.delete(name); } } };
       return card;
     },
   }));

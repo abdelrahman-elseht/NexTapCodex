@@ -55,14 +55,15 @@
       tell();
       const changed = patch(SiteCatalogData.map(next, Date.now()));
       if (!changed.length) return;
-      changed.forEach((p) => {
-        const old = p.node, card = old && productCard(p);
-        if (!card) return;
-        card.querySelector('.product-photo').replaceWith(old.querySelector('.product-photo'));
+      // every card of the item, on whichever page it stands, takes the new price and sticker and keeps its photo
+      changed.forEach((p) => p.nodes?.slice().forEach((old) => {
+        if (old.classList.contains('is-offer')) return;   // an offer's card shows the offer's own price
+        const card = productCard(p), photo = old.querySelector('.product-photo');
+        p.nodes.pop();   // the new card only lends its parts
+        if (photo) card.querySelector('.product-photo')?.replaceWith(photo);
         old.replaceChildren(...card.childNodes);
-        old.setAttribute('aria-label', card.getAttribute('aria-label'));
         old.classList.toggle('is-sold-out', !!p.soldOut);
-      });
+      }));
       if (current && itemSheet.open) {
         sheetPrice.firstElementChild.firstChild.data = `${current.price.toFixed(2)} `;
         syncOptionGroups();

@@ -19,9 +19,8 @@ export function buttonRows(plan: SetupPlan): WordRow[] {
 }
 
 /** The titles as tiles, in the order of the drawing. */
-export function titleIds(plan: SetupPlan): LabelId[] {
-  return ["servicesTitle", ...(plan.offers ? ["offersTitle" as const] : []), "reviewsTitle", "galleryTitle", "socialTitle", "hoursTitle", "locationsTitle", "faqTitle", "paymentsTitle",
-    ...(plan.catalog ? ["menuTitle" as const, "categoriesTitle" as const] : [])];
+export function titleIds(): LabelId[] {
+  return ["servicesTitle", "reviewsTitle", "galleryTitle", "socialTitle", "hoursTitle", "locationsTitle", "faqTitle", "paymentsTitle"];
 }
 
 export const cartRows = (plan: SetupPlan): WordRow[] => (plan.cart ? [{ ids: ["confirm", "confirmWhatsapp"], where: "send" }, { ids: ["browseMenu"], where: "empty" }] : []);

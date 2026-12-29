@@ -137,6 +137,9 @@ export function orderAmounts(lines: Array<Unit & { qty: number }>, source: Pick<
   return { ...computed, discountMinor: off, applied };
 }
 
+/** The guest's own note on an item (site/cart-order.js isNote): the line's last option, free words with no price. */
+export const isItemNote = (option: string): boolean => /^(?:Note|ملاحظة): \S/.test(option);
+
 /**
  * Prices the guest's lines from the published page, or returns null when any line has no item id (a guest page from before
  * server pricing): the route then sends the order as before, unpriced. `now` decides live product offers, bundles, sold-out
@@ -210,6 +213,7 @@ export function priceOrder(source: PricingSource, items: readonly PricingItem[],
           break;
         }
       }
+      if (!match && index === labels.length - 1 && isItemNote(option)) { optionMinors.push(0); continue; }
       if (!match) { problem = "option"; break; }
       if (match.soldOut) { problem = "sold_out"; soldChoice = option; break; }
       deltaMinor += match.delta;

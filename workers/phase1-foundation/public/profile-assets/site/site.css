@@ -565,13 +565,10 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
 
   [hidden] { display: none !important; }
 
-  /* ---------- Screen (390 wide, 1564 tall when collapsed, Figma 813:1194) ---------- */
-  /* A fixed height again (Dec 11, 14:01): with a height that followed each category, every switch changed the page's
-     height and laid out the whole page and the footer again, which the owner felt as lag. */
+  /* ---------- Screen (390 wide) ---------- */
   .cat-screen {
     position: relative;
     width: 390px;
-    min-height: 1564px;
     flex: 0 0 auto;
     background: var(--secondary);
     color: var(--primary);
@@ -580,6 +577,10 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
     display: flex;
     flex-direction: column;
   }
+
+  /* The menu page's own look is in site-overlay.css, which loads with the menu's code just after the first screen; until it
+     is in, the page shows only its colour, never its parts unstyled. */
+  #page-catalog > .cat-screen { visibility: var(--cat, hidden); }
 
   /* ---------- Brand bar ---------- */
   .brandbar {
@@ -597,22 +598,7 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
     font: 600 var(--fs-title)/normal 'Open Sans', sans-serif;
   }
 
-  /* ---------- Hero: title, search, offers ---------- */
-  .hero {
-    height: 437px;
-    flex: 0 0 auto;
-    background: var(--primary);
-    padding: var(--space-8) 0 var(--space-4);
-    display: flex;
-    flex-direction: column;
-  }
-  .hero-title {
-    margin-left: var(--space-4);
-    width: 357px;
-    height: 51px;
-    color: var(--white);
-    font: 600 var(--fs-display)/normal 'Poppins', sans-serif;
-  }
+  /* ---------- Search field (the menu's search layer) ---------- */
   .search {
     margin-left: var(--space-4);
     width: 358px;
@@ -635,33 +621,6 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
     color: var(--black);
   }
   .search-field input::placeholder { color: var(--small-txt); opacity: 1; }
-  .filter-btn {
-    width: var(--control-lg);
-    height: var(--control-lg);
-    border-radius: var(--radius-pill);
-    background: var(--accent);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    flex: 0 0 auto;
-  }
-  .filter-btn :is(svg, img) { width: var(--icon-lg); height: var(--icon-lg); }
-
-  .offers-section { position: relative; margin-top: var(--space-4); display: flex; flex-direction: column; gap: var(--space-3); }
-  .offers-head {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    padding: 0 var(--space-4);
-    height: 36px;
-  }
-  .offers-head h2 {
-    width: 256px;
-    color: var(--white);
-    font: 600 var(--fs-h2)/normal 'Poppins', sans-serif;
-  }
-  .offers-count { color: var(--accent); font: 400 var(--fs-caption)/normal 'Open Sans', sans-serif; text-align: right; }
-
   /* the spring carousel moves the items with transform; the row only clips and passes vertical swipes to the page */
   .scroll-row {
     display: flex;
@@ -671,10 +630,6 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
     touch-action: pan-y;
   }
 
-  .offers { padding-left: var(--space-4); height: 215px; }
-  /* the dots sit under the row, centred in the room left above the hero's bottom edge (owner, Dec 11: the title gap was
-     11px tighter, which made that room); absolute so the hero's fixed height holds */
-  .offers-dots { position: absolute; left: 0; top: calc(100% + var(--space-2) + var(--space-05)); width: 390px; }
   .offers-dots .dot { background: color-mix(in srgb, var(--white) 40%, transparent); }
   .offers-dots .dot.is-active { background: var(--accent); }
 
@@ -782,209 +737,8 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
   .offer .glass { top: 10px; bottom: 3px; }
   .offer::after { content: ""; position: absolute; left: 0; right: 0; bottom: -2px; height: 7px; background: rgb(var(--g-base)); pointer-events: none; }
 
-  /* ---------- Categories ---------- */
-  .categories {
-    height: 114px;
-    flex: 0 0 auto;
-    padding: var(--space-4);
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-2);
-  }
-  .section-title {
-    height: 30px;
-    color: var(--primary);
-    font: 600 var(--fs-price)/normal 'Poppins', sans-serif;
-  }
-  .chips {
-    position: relative;      /* the shared pill lives inside this row */
-    isolation: isolate;
-    width: 390px;
-    margin-left: -16px;
-    padding-left: var(--space-4);
-    height: 44px;
-    display: flex;
-    gap: var(--space-4);
-    overflow-x: auto;
-    scrollbar-width: none;
-  }
-  .chips::-webkit-scrollbar { display: none; }
-  /* a chip is its photo (always visible) plus a label that opens only for the selected chip.
-     The label sits inside the pill: the pill starts under the photo and runs to the end of the label. */
-  .chip {
-    position: relative;
-    flex: 0 0 auto;
-    height: 44px;
-    display: flex;
-    align-items: center;
-    padding: 0 0 0 var(--space-1);
-    background: none;
-    border: 0;
-  }
-  .chip-photo {
-    position: relative;
-    z-index: 2;          /* the photo stays above the pill as it passes */
-    flex: 0 0 auto;
-    border: 1px solid var(--secondary);
-    border-radius: var(--radius-pill);
-    object-fit: cover;
-  }
-  span.chip-photo { display: grid; place-items: center; background: var(--white); border-color: color-mix(in srgb, var(--primary) 18%, var(--secondary)); color: var(--primary); font: 600 16px/1 'Poppins', 'Open Sans', sans-serif; }
-  .chip-label {
-    position: relative;
-    height: 44px;
-    width: 0;
-    overflow: hidden;
-    color: transparent;  /* the visible text is the white copy inside the pill */
-    white-space: nowrap;
-    transition: width 900ms cubic-bezier(0.65, 0, 0.35, 1);
-  }
-  .chip-text {
-    display: inline-block;
-    padding: 0 var(--space-4) 0 var(--space-2);
-    font: 600 var(--fs-caption)/44px 'Open Sans', sans-serif;
-  }
-  /* the white copy of the label, clipped by the script to the part of the pill that covers it */
-  .chip-ink {
-    position: absolute;
-    z-index: 2;          /* above the pill (z 1) */
-    left: 0;
-    top: 0;
-    height: 44px;
-    color: var(--white);
-    white-space: nowrap;
-    pointer-events: none;
-  }
-
-  /* users who ask for less motion get no label or scrollbar fades */
-  @media (prefers-reduced-motion: reduce) {
-    .chip-label, .scroll-thumb { transition: none !important; }
-  }
-
-  /* ---------- Recommended sections (Figma 813:1330 etc.) ---------- */
-  .section {
-    flex: 0 0 auto;
-    height: 308px;            /* collapsed: two-line header + two items (290px + the 18px the two-line header adds) */
-    overflow: hidden;         /* the height animates; the content is clipped while it moves */
-  }
-  .section.is-expanded { height: auto; }
-  .section-inner {
-    padding: var(--space-4);
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-2);
-  }
-  .section.is-expanded .section-inner { padding-bottom: var(--space-6); }
-  .section-head {
-    min-height: 30px;
-    display: flex;
-    justify-content: space-between;
-    align-items: flex-start;   /* SEE MORE sits on the heading's first line ("Recommended in"); the category name is under it (owner) */
-    color: var(--primary);
-  }
-  .section-head h2 {
-    font: 600 var(--fs-price)/24px 'Poppins', sans-serif;   /* two lines: "Recommended in" / category */
-  }
-  .see-more { display: inline-flex; align-items: center; gap: var(--space-1); min-height: 24px; font: 400 var(--fs-caption)/normal 'Open Sans', sans-serif; color: var(--primary); white-space: nowrap; }
-  .see-more[hidden] { display: none; }
-  /* One chevron: down for SEE MORE, flipped up for SEE LESS. The tap moves it the way the list goes and then flips it
-     over to point back (owner): SEE MORE nudges down, then flips up; SEE LESS nudges up, then flips down. */
-  .see-more .see-chev { width: var(--icon-sm); height: var(--icon-sm); flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-  .see-more[aria-expanded="true"] .see-chev { transform: rotateX(180deg); }
-  .see-more[aria-expanded="true"] .see-chev.is-play { animation: chev-open 600ms ease-in-out 1; }
-  .see-more[aria-expanded="false"] .see-chev.is-play { animation: chev-close 600ms ease-in-out 1; }
-  @keyframes chev-open { 0% { transform: translateY(0) rotateX(0deg); } 35% { transform: translateY(4px) rotateX(0deg); } 100% { transform: translateY(0) rotateX(180deg); } }
-  @keyframes chev-close { 0% { transform: translateY(0) rotateX(180deg); } 35% { transform: translateY(-4px) rotateX(180deg); } 100% { transform: translateY(0) rotateX(0deg); } }
-  .section-row { display: flex; gap: var(--space-2); width: 358px; height: 220px; }
-  .section.is-expanded .section-row { height: auto; flex-wrap: wrap; row-gap: var(--space-2); }
-  .section.is-expanded .product { flex: 0 0 175px; }
-
-  .sections-wrap { position: relative; }
-  /* while a category wipe runs, the old list is a frozen copy laid over the new one */
-  .wipe-old { position: absolute; left: 0; top: 0; width: 100%; pointer-events: none; will-change: transform; }
-  /* The list keeps its own layer between switches: it was made a layer as each push began and dropped as it ended, and
-     the browser drew the list again at both moments, which showed as a quick blink on a phone (owner, Dec 14). */
-  #sections { will-change: transform; }
-  .empty { flex: 0 0 auto; overflow: hidden; }   /* its height animates like a section */
-  .empty p {
-    padding: var(--space-4);
-    color: var(--primary);
-    font: 400 var(--fs-body)/normal 'Open Sans', sans-serif;
-  }
-
-  /* ---------- Product card (Figma 899:205 glass, 813:1281 card) ---------- */
-  .product {
-    position: relative;
-    isolation: isolate;
-    flex: 1 1 0;
-    min-width: 1px;
-    height: 220px;
-    border-radius: var(--radius-card);
-    overflow: hidden;
-    color: var(--white);
-    cursor: pointer;
-    /* a soft blurred stand-in in the page colours, seen only until the card's photo arrives (it is drawn over it) */
-    background-color: var(--secondary);
-    background-image: radial-gradient(90% 70% at 30% 25%, rgb(255 255 255 / 0.45), transparent 70%), radial-gradient(80% 60% at 75% 85%, rgb(var(--tint-shade) / 0.12), transparent 70%);
-  }
-  .product-photo { border-radius: var(--radius-card); }
-  .product .glass { top: 38px; }
-  /* anchored to the card's bottom: a name that wraps to more lines grows upward, and the description always stays inside the card */
-  .product-info {
-    position: absolute;
-    z-index: 1;          /* above the glass on iOS Safari too (see .offer-body) */
-    inset-inline: var(--space-2);   /* 8px from both edges at any card width: a lone product fills the row */
-    bottom: var(--space-2);
-    transform: translate3d(0, 0, 0);
-    /* a real layer, like the + (which stayed on screen): a Xiaomi phone left one card with only its photo and +, the text under the glass */
-    will-change: transform;
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-05);
-  }
-  .product-head { display: flex; justify-content: space-between; align-items: baseline; }   /* the name and the price (plain or gold deal price, another font) share one text line */
-  /* the name always holds exactly two lines of space, wrapped as evenly as the width allows.
-     One word on a line or two lines: the price and the description stay where they are. */
-  .product-name {
-    width: 92px;
-    height: 2.75em;   /* browsers without the lh unit */
-    height: 2lh;
-    overflow: hidden;
-    color: var(--card-name-color);
-    font: 600 var(--fs-body)/normal 'Open Sans', sans-serif;
-    text-wrap: balance;
-  }
-  .product-price { color: var(--price-color); font: 400 var(--fs-body)/normal 'Open Sans', sans-serif; white-space: nowrap; }
-  .product-desc {
-    margin-top: 5px;   /* lifts the name and prices above it, so the old price clears the add button; the description keeps its place */
-    width: calc(100% - 28px);   /* stops before the + */
-    color: var(--white);
-    font: 400 var(--fs-caption)/normal 'Open Sans', sans-serif;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;   /* a line longer than the card says so with "…", never half a word */
-  }
-  .product-add {
-    position: absolute;
-    z-index: 1;
-    inset-inline-end: var(--space-2);   /* the card's bottom end corner, 8px in, at any card width */
-    bottom: var(--space-2);
-    width: 25px;
-    height: 25px;
-    border-radius: var(--radius-button);
-    background: var(--accent);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    /* its own layer, like .product-info: iOS Safari otherwise drops it under the glass for a moment while a page
-       slides or a category is swapped. The plus is inline SVG, so a newly built card has nothing left to decode. */
-    will-change: transform;
-  }
-  /* "Sold out today": the add button's corner reads Sold out, and the price fades. */
-  .product-sold { width: auto; padding-inline: var(--space-2); color: var(--ink); font-size: var(--fs-caption); font-weight: 600; line-height: 1; white-space: nowrap; }
-  .is-sold-out .product-price { opacity: .5; }
   /* Shared: the 16px icon inside small round buttons. */
-  .product-add :is(svg, img), .md-close-lift svg, .sheet-close svg, .step-btn svg { width: var(--icon-sm); height: var(--icon-sm); }
+  .md-close-lift svg, .sheet-close svg, .step-btn svg { width: var(--icon-sm); height: var(--icon-sm); }
 
   /* ---------- Discount: round gold sticker, struck old price, gold new price, savings line ---------- */
   .deal-badge {
@@ -1016,8 +770,6 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
   .b-new .o { background: var(--accent); color: var(--primary); font-family: 'Poppins', sans-serif; }
   .b-combo { left: auto; right: -44px; top: 32px; width: 170px; padding: 3px 38px; overflow-wrap: anywhere; text-wrap: balance; text-align: center; transform: rotate(45deg); background: var(--primary); color: var(--accent); font: 600 9px/1.2 'Open Sans', sans-serif; letter-spacing: 0.1em; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35); }
   .offer-deal-badge b { font-size: 17px; }
-  /* product card: new price sits top-right like the plain price, in gold; the old price is struck through under the name */
-  .product-price.deal-now { color: var(--accent); font: 600 var(--fs-body)/1.2 'Poppins', sans-serif; }
   .deal-was { font: 400 var(--fs-caption)/1.2 'Open Sans', sans-serif; color: var(--on-dark-muted); text-decoration: line-through; text-decoration-thickness: 1px; white-space: nowrap; }
   .deal-price { display: flex; align-items: baseline; gap: var(--space-15); min-width: max-content; font: 400 var(--fs-body)/1.2 'Open Sans', sans-serif; color: var(--white); white-space: nowrap; }
   .deal-price s { font-size: var(--fs-small); color: var(--on-dark-muted); text-decoration-thickness: 1.5px; }
@@ -1203,10 +955,10 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
     align-items: center;
   }
   @supports (height: 100dvh) { .sheet-dialog { --sheet-base: calc((100dvh - 153px) * 0.92 * 0.85); } }
-  .sheet-dialog .sheet { width: 334px; max-height: calc(var(--sheet-base) * 1.342); }
+  .sheet-dialog .sheet { width: 354px; max-height: calc(var(--sheet-base) * 1.3); }
   /* The photo block sits 12px over the text and the photo 12px over its dots; one photo has no dots, so their row goes too (owner, Dec 11). */
-  .sheet-dialog .sheet-photos { height: 175px; gap: var(--space-3); }
-  .sheet-dialog .sheet-photos.is-single { height: 153px; }
+  .sheet-dialog .sheet-photos { height: 188px; gap: var(--space-3); }
+  .sheet-dialog .sheet-photos.is-single { height: 166px; }
   .sheet-photos.is-single .photo-dots { display: none; }
   .sheet-dialog .sheet-info { position: relative; margin-top: calc(-1 * var(--space-1)); }
   /* With options, the description keeps to 3 lines (fewer when catalog.js finds the first group would not show) and a
@@ -1216,11 +968,11 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
   .sheet-more { position: absolute; bottom: 0; inset-inline-end: 0; padding: 0 0 0 28px; border: 0; background: linear-gradient(90deg, transparent, var(--white) 24px); color: var(--primary); font: 600 var(--fs-body)/1.36 'Open Sans', sans-serif; cursor: pointer; --hit: -10px; }
   /* See less sits on its own line under the opened description, at the same end */
   .sheet-dialog .sheet-desc.is-open + .sheet-more { position: relative; bottom: auto; display: block; margin-inline-start: auto; padding: 0; background: none; }
-  .sheet-dialog .photo-track { width: 302px; height: 153px; }
+  .sheet-dialog .photo-track { width: 322px; height: 166px; }
   /* a photo is narrower than the track, so the edge of the next one shows and says there is more to swipe (owner); a lone
      photo fills the track. The carousel stops the last photo at the track's end, where the previous one's edge shows. */
-  .sheet-dialog .photo-slide { flex: 0 0 282px; height: 153px; }
-  .sheet-dialog .photo-slide:only-child { flex-basis: 302px; }
+  .sheet-dialog .photo-slide { flex: 0 0 296px; height: 166px; }
+  .sheet-dialog .photo-slide:only-child { flex-basis: 322px; }
   /* the items keep their size when the content is taller than the window, so Add to cart and the price row never shrink */
   .sheet > * { flex-shrink: 0; }
   /* the X stays pinned to the window's top end corner while the content scrolls; its box takes no room in the column */
@@ -1250,10 +1002,9 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
      reach stays clear of the next control (the steppers' pairs keep a gap between their areas). */
   /* Job 7 call 10: the filter pills, the receipt's Order code, the sent order's Remove and the recent search's X too. */
   :is(.step-btn, .cart-qty-btn, .offer-cta, .wifi-copy, .ftag, .nx-code, .so-drop, .sg-forget) { position: relative; }
-  :is(.sheet-close, .step-btn, .cart-qty-btn, .product-add, .offer-cta, .wifi-copy, .sheet-more, .ftag, .nx-code, .so-drop, .sg-forget)::before { content: ""; position: absolute; inset: var(--hit, -7px); border-radius: inherit; }
+  :is(.sheet-close, .step-btn, .cart-qty-btn, .offer-cta, .wifi-copy, .sheet-more, .ftag, .nx-code, .so-drop, .sg-forget)::before { content: ""; position: absolute; inset: var(--hit, -7px); border-radius: inherit; }
   .sheet-close, .sg-forget { --hit: -8px; }
   .cart-qty-btn { --hit: -11px; }
-  .product-add { --hit: -9px; }
   .wifi-copy, .ftag, .nx-code, .so-drop { --hit: -4px; }
 
   .sheet-photos { display: flex; flex-direction: column; gap: var(--space-4); height: 189px; }
@@ -1303,13 +1054,16 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
   .option-group .group-label { display: flex; align-items: center; gap: var(--space-2); color: var(--black); font: 600 var(--fs-body)/normal 'Open Sans', sans-serif; text-transform: none; }
   .og-req { padding: var(--space-05) var(--space-2); border: 1px solid var(--secondary); border-radius: var(--radius-pill); color: var(--small-txt); font: 400 var(--fs-caption)/1.4 'Open Sans', sans-serif; }
   .og-req.is-required { border-color: var(--primary); background: var(--primary); color: var(--white); }
+  /* a required choice still open when Add to cart is pressed (catalog.js, askMissing) */
+  .option-group.is-missing { padding: var(--space-2); margin: calc(-1 * var(--space-2)); border-radius: var(--radius-card); box-shadow: inset 0 0 0 2px #9b1c1c; }
+  .is-missing .group-label { color: #9b1c1c; }
+  .is-missing .og-req { border-color: #9b1c1c; background: #9b1c1c; color: #fff; }
   .og-help { color: var(--small-txt); font: 400 var(--fs-small)/1.3 'Open Sans', sans-serif; }
   /* Three choices to a row, always (owner). The column gap is --space-2 and the circle-to-name gap is --space-15 (the
-     scale's icon-to-label step), leaving each name 67px. Every item's choices use --fs-small, one size everywhere
-     (owner), so the longest demo word (Cappuccino, about 65px) fits. A word never breaks inside (see catalog.js). */
+     scale's icon-to-label step), leaving each name 72px at 14px, one size everywhere (owner). A word never breaks inside (see catalog.js). */
   .options { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0 var(--space-2); }
   .options > * { min-width: 0; width: 100%; }
-  .options .sel-row { gap: var(--space-15); font-size: var(--fs-small); }
+  .options .sel-row { gap: var(--space-15); }
 
   /* ---------- Selection row component: radio and checkbox choices. Rows are div elements, not buttons, so no
      button depth, jelly or press effects reach them. The fill and check timings are shared tokens. ---------- */
@@ -1328,7 +1082,7 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
   .sel-row[aria-disabled="true"] { cursor: default; }
   /* The owner's hand-drawn scribble fill: one stroke (pathLength 1) drawn in by stroke-dashoffset, played back out on
      uncheck. The path lives once in the page sprite (#sc-radio / #sc-box); stroke properties inherit through <use>. */
-  .sel-ctl { flex: none; position: relative; width: 18px; height: 18px; border: 1.5px solid var(--small-txt); border-radius: 50%; transition: border-color calc(var(--sel-fill-ms) * .4) ease; }
+  .sel-ctl { flex: none; position: relative; width: 22px; height: 22px; border: 1.5px solid var(--small-txt); border-radius: 50%; transition: border-color calc(var(--sel-fill-ms) * .4) ease; }
   .sel-row[role="checkbox"] .sel-ctl { border-radius: var(--radius-xs); }
   .sel-ctl svg { position: absolute; inset: 1px; width: calc(100% - 2px); height: calc(100% - 2px); overflow: visible; fill: none; stroke: var(--primary); stroke-width: 13px; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 1 10; stroke-dashoffset: 1; transition: stroke-dashoffset var(--sel-fill-ms) var(--sel-fill-ease-radio); pointer-events: none; }
   .sel-row[role="checkbox"] .sel-ctl svg { stroke-width: 8px; transition-timing-function: var(--sel-fill-ease-box); }
@@ -1572,6 +1326,8 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
     will-change: transform;  /* a GPU layer ready before the first slide: a switch moves it, never repaints it */
   }
   .page::-webkit-scrollbar { display: none; }
+  /* a page that is not on screen rests: these two run without end, and each frame of theirs cost the page on show */
+  .page[inert] :is(.ico-plain, .tape__track) { animation-play-state: paused; }
   /* pull-to-refresh sign (shell.js): a zero-height row at the top of the stage, under the page layer; the script moves it to
      the middle of the gap the pull opens and sets its wording (pull, release to refresh, release to cancel, refreshing) */
   .ptr { position: absolute; top: 0; left: 0; right: 0; height: 0; display: flex; align-items: center; justify-content: center; gap: var(--space-2); color: var(--white); font: 600 var(--fs-small)/normal 'Open Sans', sans-serif; opacity: 0; pointer-events: none; }

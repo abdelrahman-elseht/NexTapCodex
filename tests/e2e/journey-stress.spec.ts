@@ -93,33 +93,28 @@ test("S-a 100 products in 12 categories: 20 added in the owner screen, the edito
   // search and filter over 100 products, then a cart of 50 lines
   await openGuest(page, cafe.slug);
   await tab(page, 1).click();
-  // each category shows its first 2 items until SEE MORE (catalog.js PREVIEW_COUNT): 12 categories show 24 of the 100,
-  // so the guest opens every category first (and the 9 espressos all sit in the first one)
-  await expect.poll(() => page.locator(".product").count(), { timeout: 30_000 }).toBeGreaterThanOrEqual(100);
-  await expect.poll(() => page.locator(".product:visible").count(), { timeout: 30_000 }).toBe(24);
-  const seeMore = page.locator('.see-more[aria-expanded="false"]:visible');
-  for (let open = await seeMore.count(); open > 0; open = await seeMore.count()) {
-    await seeMore.first().click();
-    await expect.poll(() => seeMore.count()).toBe(open - 1);
-  }
-  await expect.poll(() => page.locator(".product:visible").count(), { timeout: 30_000 }).toBeGreaterThanOrEqual(100);
+  // 12 categories: every band under All, and every item once its category is open
+  await expect.poll(() => page.locator("#sections .door").count(), { timeout: 30_000 }).toBe(12);
+  await page.locator("#search-open").click();
   const expected = menu.products.filter((product) => (product.title.en ?? "").toLowerCase().includes("espresso")).length;
   const searchStart = Date.now();
   await page.locator("#search").fill("espresso");
-  await expect.poll(() => page.locator(".product:visible").count(), { timeout: 10_000 }).toBe(expected);
+  await expect.poll(() => page.locator("#search-results .product").count(), { timeout: 10_000 }).toBe(expected);
   const searchMs = Date.now() - searchStart;
-  await page.locator("#search").fill("");
-  await expect.poll(() => page.locator(".product:visible").count()).toBeGreaterThanOrEqual(100);
-  // a card's + opens the item window like the card itself (no quick add, also on base 25e413a): each line is the
-  // window's Add to cart, then the window is closed
-  const adds = page.locator(".product:visible:has(button.product-add)");
-  const addable = await adds.count();
-  for (let index = 0; index < 50; index += 1) {
-    await adds.nth(index).click();
-    await page.locator("dialog.sheet-dialog[open]").waitFor({ timeout: 10_000 });
-    await page.locator("#add-cart").click();
-    await page.locator("#sheet-close").click();
-    await expect(page.locator("dialog.sheet-dialog[open]")).toHaveCount(0, { timeout: 10_000 });
+  await page.locator("#search-close").click();
+  await expect(page.locator("#search-layer[open]")).toHaveCount(0);
+  // an item with nothing to choose goes straight into the cart from its +: every item, category by category, until 50 are in
+  const chips = page.locator("#chips .chip");
+  let addable = 0;
+  for (let i = 1; i < (await chips.count()) && addable < 50; i += 1) {
+    await chips.nth(i).click();
+    await page.waitForTimeout(1500);
+    const adds = page.locator("#sections .product-add");
+    for (let n = 0; n < (await adds.count()) && addable < 50; n += 1) {
+      await adds.nth(n).click();
+      await expect(adds.nth(n)).toHaveText("1", { timeout: 10_000 });
+      addable += 1;
+    }
   }
   await tab(page, 2).click();
   const lines = await page.locator("#cart-items .cart-item").count();

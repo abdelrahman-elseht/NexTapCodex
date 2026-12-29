@@ -112,11 +112,14 @@
   // value. Its price is not asked: the line takes today's (itemFromLine), so a reprice never leaves it out of the total.
   // The line carries the product's name (itemFromLine and the item window give it): a bundle offer's id is its place in the
   // offers list, where another offer may stand now, and a line kept for the old offer keeps the old name.
+  // The guest's own note on an item (catalog.js, the item window) travels as one more choice named Note, so two lines with different
+  // notes stay apart and staff, the receipt, WhatsApp and a friend's code all carry it; it has no price (domain/order-pricing.ts).
+  const isNote = (option) => option.name === 'Note' || option.name === 'ملاحظة';
   const isValidLine = (line, products) => {
     const product = products.find((product) => product.id === line.productId);
     return Boolean(product) && !product.soldOut
       && line.name === product.name
-      && line.options.every((option) => product.options.some((group) => group.label === option.name
+      && line.options.every((option) => isNote(option) || product.options.some((group) => group.label === option.name
         && group.choices.some((choice) => choice.label === option.value)));
   };
 
@@ -226,7 +229,7 @@
 
   globalThis.SiteCartOrder = Object.freeze({
     optionSummary,
-    segments, chargeSettings, amounts, chargeRows, dealLabel, words: (language) => WORDS[language] ?? WORDS.en, isValidLine, optionsFromKey, itemFromLine,
+    segments, chargeSettings, amounts, chargeRows, dealLabel, words: (language) => WORDS[language] ?? WORDS.en, isValidLine, isNote, optionsFromKey, itemFromLine,
     toStored, fromStored, detailsText, isHandoffDestination, whatsappUrl, orderMessage,
   });
 })();

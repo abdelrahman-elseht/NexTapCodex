@@ -81,12 +81,16 @@
   try { data = JSON.parse(hero.getAttribute('data-hours')); new Intl.DateTimeFormat('en', { timeZone: data.tz }); } catch { return; }
   const lang = document.documentElement.lang;
   function paint() {
-    const w = words(state(data, Date.now()), lang);
+    const now = state(data, Date.now()), w = words(now, lang);
     const parts = hero.querySelectorAll('span');
     if (parts[0]) parts[0].textContent = w.status;
     if (parts[1]) { parts[1].textContent = w.detail; parts[1].hidden = !w.detail; }
-    const band = document.querySelector('[data-open-line]');
-    if (band) band.textContent = w.line;
+    document.querySelectorAll('[data-open-line]').forEach((line) => { line.textContent = w.line; });
+    // the menu page says it on top while closed (catalog.js)
+    const was = globalThis.SiteOpenNow;
+    if (was?.open === now.open && was.detail === w.detail) return;
+    globalThis.SiteOpenNow = { open: now.open, detail: w.detail };
+    dispatchEvent(new Event('nextap:open'));
   }
   paint();
   setInterval(paint, 30000);

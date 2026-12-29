@@ -5,7 +5,7 @@
 import { expect, test } from "@playwright/test";
 import { counterApi, createLiveCafe, createStaff, lockCounterPhone, setLoyalty } from "./journey-cashier";
 import { evidenceDir, isPhoneProject, MOBILE, ownerApi, record, republish, saveVideo, shot, uid, WORKER } from "./journey-helpers";
-import { addItem, cartBadge, openGuest, sendTableOrder, stampText, tab, topLayout, waitReady } from "./journey-guest";
+import { addItem, cartBadge, itemCard, openGuest, sendTableOrder, stampText, tab, topLayout, waitReady } from "./journey-guest";
 import { waitForPushes } from "./journey-push";
 
 const SPEC = "journey-j5-guest";
@@ -23,34 +23,33 @@ test("J5 guest browses, searches, filters, orders at a table and the staff phone
     await openGuest(page, cafe.slug);
     await shot(page, SPEC, "01-home");
 
-    // browse: search and category pills with 12 items in 4 categories. Each category shows its first 2 items until SEE
-    // MORE (catalog.js PREVIEW_COUNT), so 8 show and all 12 are on the page.
+    // browse: search and category pills with 12 items in 4 categories. All shows a few items and a band for each category.
     await tab(page, 1).click();
-    await expect.poll(() => page.locator(".product").count(), { timeout: 15_000 }).toBeGreaterThanOrEqual(12);
-    await expect.poll(() => page.locator(".product:visible").count(), { timeout: 15_000 }).toBe(8);
+    const found = page.locator("#search-results .product");
+    await expect.poll(() => page.locator("#sections .door").count(), { timeout: 15_000 }).toBe(4);
+    await page.locator("#search-open").click();
     // the search forgives one typo (owner, Dec 11), so "flat" also finds "Iced caramel latte" (flat -> lat-te); the
     // whole name finds only Flat white
     await page.locator("#search").fill("flat white");
-    await expect.poll(() => page.locator(".product:visible").count()).toBe(1);
-    await expect(page.locator(".product:visible").first()).toContainText("Flat white");
+    await expect.poll(() => found.count()).toBe(1);
+    await expect(found.first()).toContainText("Flat white");
     await shot(page, SPEC, "02-search-flat");
     await page.locator("#search").fill("zzzz-no-such-item");
-    await expect.poll(() => page.locator(".product:visible").count()).toBe(0);
-    await page.locator("#search").fill("");
-    await expect.poll(() => page.locator(".product:visible").count()).toBe(8);
-    // in "All" a category shows 2 items and a SEE MORE button until it is tapped
-    await expect.poll(() => page.locator('.see-more[aria-expanded="false"]:visible').count()).toBeGreaterThan(0);
+    await expect.poll(() => found.count()).toBe(0);
+    await expect(page.locator(".search-none")).toBeVisible();
+    await page.locator("#search-close").click();
+    await expect(page.locator("#search-layer[open]")).toHaveCount(0);
     const chip = page.locator("#chips button").filter({ hasText: "Bakery" }).first();
     await chip.click();
-    // a chosen category shows all its items at once (Bakery has 3) and hides SEE MORE
-    await expect.poll(() => page.locator(".product:visible").count()).toBe(3);
-    await expect(page.locator(".see-more:visible")).toHaveCount(0);
+    // a chosen category shows all its items (Bakery has 3), and once it has turned in it is the only page there
+    await expect(page.locator("#sections > .section")).toHaveCount(1);
+    await expect.poll(() => page.locator("#sections .product").count()).toBe(3);
     await shot(page, SPEC, "03-filter-bakery");
     await page.locator("#chips button").first().click();
 
     // item window, quantities, cart badge
     await addItem(page, "Flat white", 2);
-    await addItem(page, "Butter croissant", 1);
+    await addItem(page, "Butter croissant", 1, "Warm, please");
     expect(await cartBadge(page)).toBe("3");
     await tab(page, 2).click();
     await expect(page.locator("#cart-items .cart-item")).toHaveCount(2);
@@ -66,7 +65,9 @@ test("J5 guest browses, searches, filters, orders at a table and the staff phone
 
     // the staff phone got the order, with the right table, name, lines and the server's total
     const pushes = await waitForPushes(sink, 1);
-    const order = pushes[0]!.payload as { table?: string; name?: string; items?: Array<{ n: string; q: number }>; pr?: { t: number }; note?: string };
+    const order = pushes[0]!.payload as { table?: string; name?: string; items?: Array<{ n: string; q: number; o?: string[]; x?: string }>; pr?: { t: number }; note?: string };
+    expect(order.items?.find((item) => item.n === "Butter croissant")).toMatchObject({ q: 1, o: ["Note: Warm, please"] });
+    expect(order.items?.some((item) => item.x)).toBe(false);
     expect(order.table).toBe("5");
     expect(order.name).toBe("Mona");
     expect(order.items?.map((item) => `${item.q} x ${item.n}`).sort()).toEqual(["1 x Butter croissant", "2 x Flat white"]);
@@ -104,7 +105,7 @@ test("J5 language switch to Arabic gives a right to left page with the Arabic na
     expect(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1), "no sideways scroll in Arabic").toBe(false);
     await shot(page, SPEC, "08-arabic-home");
     await tab(page, 1).click();
-    await expect(page.locator('.product[aria-label^="فلات وايت"]').first()).toBeVisible({ timeout: 15_000 });
+    await expect(await itemCard(page, "فلات وايت")).toBeVisible({ timeout: 15_000 });
     await shot(page, SPEC, "09-arabic-menu");
     // and back to English through the same switch
     await tab(page, 0).click();

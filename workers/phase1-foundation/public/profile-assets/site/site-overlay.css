@@ -1,2 +1,235 @@
-/* Deferred overlay layer. The base sheet keeps geometry stable; this layer is a separately cacheable readiness boundary. */
+/* The menu page (Big words, owner Dec 29). It loads with the menu's own code, just after the first screen (lazy-loader.js), so
+   Home never waits for it; until it is in, the page shows only its colour. Owns the header, the offers row, the category bar, the
+   category pages and their cards, search, and what the + opens. Excludes the item window, the stickers' shapes and Home's
+   offer card (site.css). Anything that moves here moves by transform, translate, opacity or clip-path. */
 :where(.md-dialog, .cf-overlay, .cart-page) { contain: layout style; }
+#page-catalog { --cat: visible; --head: 66px; --bar: 88px; --deep: rgb(var(--tint-deep)); --dim: color-mix(in srgb, var(--white) 76%, var(--primary)); }
+#page-catalog .cat-screen { min-height: 0; background: none; }
+:is(.cat-head, .chips, .product-add, .count-steps, .cart-total, .ct-close) svg { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+
+/* ---------- Header: logo, name, open line, search, filters ---------- */
+.cat-head { position: sticky; top: 0; z-index: 7; display: flex; align-items: center; gap: 10px; height: var(--head); padding: 0 var(--space-4); background: var(--primary); color: var(--white); }
+.cat-who { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; }
+.cat-logo { flex: none; width: 36px; height: 36px; border-radius: 50%; object-fit: cover; }
+.cat-name { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 600 17px/1.3 'Poppins', sans-serif; }
+.cat-open { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--dim); font: 400 12.5px/1.3 'Open Sans', sans-serif; }
+.cat-open:empty { display: none; }
+.cat-who > div { min-width: 0; }
+.cat-btn { flex: none; width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--white) 32%, transparent); background: none; color: var(--white); }
+.cat-btn svg { width: 22px; height: 22px; }
+.cat-btn .knob { fill: currentColor; }
+.cat-btn.is-on::after { background: var(--accent); }
+
+/* ---------- On top: closed or offline, then the offers ---------- */
+.cat-top { padding: var(--space-1) 0 var(--space-2); background: var(--primary); }
+.cat-say { padding: 0 18px 14px; color: var(--white); font: 400 15px/1.45 'Open Sans', sans-serif; }
+.cat-say b { display: inline-block; color: var(--accent); font: 600 16px/1.4 'Open Sans', sans-serif; }
+.cat-say b::first-letter { text-transform: uppercase; }
+.say-word { margin: 2px 0 8px -3px; white-space: nowrap; font: 600 72px/1 'Poppins', sans-serif; letter-spacing: calc(var(--pull, -.05) * 1em); }
+.cat-say.is-small .say-word { font-size: 34px; letter-spacing: -.02em; }
+#page-catalog .offers-section { position: relative; margin: 0; display: block; }
+#page-catalog .offers { gap: var(--space-3); height: 176px; padding: 0 var(--space-4); }
+#page-catalog .offers-dots { position: static; width: auto; height: 14px; }
+
+/* ---------- Category bar: sideways only, as tall as a two-line name needs ---------- */
+.chips-bar { position: sticky; top: var(--head); z-index: 6; height: var(--bar); background: var(--primary); }
+#page-catalog .chips { display: flex; align-items: flex-start; gap: var(--space-1); width: auto; height: var(--bar); margin: 0; padding: var(--space-2) var(--space-3) 0; overflow: auto hidden; overscroll-behavior-x: contain; scrollbar-width: none; }
+.chips::-webkit-scrollbar { display: none; }
+.chip-in { display: block; }
+#page-catalog .chip { flex: none; width: 70px; height: auto; display: block; padding: 0; color: var(--dim); text-align: center; touch-action: manipulation; }
+#page-catalog .chip-photo { display: block; width: 40px; height: 40px; margin: 0 auto 4px; border: 0; border-radius: 50%; object-fit: cover; }
+#page-catalog span.chip-photo { background: var(--announcement); color: var(--accent); font: 600 18px/40px 'Poppins', 'Open Sans', sans-serif; }
+#page-catalog .chip-text { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; padding: 0; font: 400 12.5px/1.15 'Open Sans', sans-serif; }
+.chip-list { display: none; width: 18px; height: 18px; flex: none; }
+#page-catalog .chip[aria-pressed="true"] { width: auto; margin-inline: 2px; overflow: hidden; overflow: clip; border-radius: var(--radius-pill); color: var(--ink); }
+.chip[aria-pressed="true"] > .chip-in { max-width: 300px; height: 54px; display: flex; align-items: center; gap: 9px; padding: 5px; padding-inline-end: 15px; border-radius: var(--radius-pill); background: var(--accent); }
+#page-catalog [aria-pressed="true"] .chip-photo { flex: none; width: 44px; height: 44px; margin: 0; line-height: 44px; }
+#page-catalog [aria-pressed="true"] .chip-text { display: block; min-width: 0; text-overflow: ellipsis; white-space: nowrap; font: 600 15.5px/1.2 'Open Sans', sans-serif; }
+.chip[aria-pressed="true"] .chip-list { display: block; }
+
+/* ---------- A category's page ---------- */
+.sections-wrap { position: relative; overflow: hidden; overflow: clip; touch-action: pan-y; background: var(--secondary); }
+#sections { position: relative; }
+.section { position: relative; width: 390px; min-height: 700px; padding-top: 23px; background: var(--tone); color: var(--on); }
+.section.is-leaving { position: absolute; left: 0; top: 0; z-index: 1; }
+[data-nextap-editor] .section { min-height: 0; padding-bottom: 20px; }
+.tone-cream { --tone: var(--secondary); --on: var(--primary); }
+.tone-gold { --tone: var(--accent); --on: var(--ink); }
+.tone-wine { --tone: var(--announcement); --on: var(--white); }
+.tone-light { --tone: var(--white); --on: var(--primary); }
+.wave { position: absolute; left: 0; top: -1px; z-index: 1; width: 390px; height: 27px; fill: var(--primary); }
+/* the page's own colour, with the same wave down its two edges: what shows between two pages as one turns into the other */
+.edge { position: absolute; inset: 0 auto 0 -25px; width: 26px; background: var(--tone); pointer-events: none; -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='26' height='150'%3E%3Cpath d='M26 0C26 26 4 44 4 75S26 124 26 150Z'/%3E%3C/svg%3E") 0 0/26px 150px repeat-y; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='26' height='150'%3E%3Cpath d='M26 0C26 26 4 44 4 75S26 124 26 150Z'/%3E%3C/svg%3E") 0 0/26px 150px repeat-y; }
+.edge.is-end { left: auto; right: -25px; transform: scaleX(-1); }
+.big-word { display: table; margin: 0 0 -22px 14px; white-space: nowrap; font: 600 88px/.95 'Poppins', sans-serif; letter-spacing: calc(var(--pull, -.05) * 1em); }
+.is-plain > .big-word { margin-bottom: 6px; }
+.big-word.wraps { display: block; margin: 4px 14px 10px; white-space: normal; letter-spacing: -.02em; overflow-wrap: anywhere; }
+.section-row { position: relative; z-index: 1; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-3); padding: 0 var(--space-4) 62px; }
+.section .empty { grid-column: 1 / -1; padding: 34px 0; font: 400 16px/1.45 'Open Sans', sans-serif; }
+
+/* ---------- A card ---------- */
+.product { position: relative; height: 236px; }
+.product.is-low { top: 34px; }
+.is-low + .no-photo { margin-top: 34px; }
+.pc { position: absolute; inset: 0; overflow: hidden; overflow: clip; border-radius: 20px; background: var(--deep); color: var(--white); cursor: pointer; }
+.pc > .product-photo { inset: -8% 0; height: 116%; border-radius: 0; }
+.pc-shade { position: absolute; inset: 34% 0 0; background: linear-gradient(transparent, rgb(var(--tint-deep) / .74) 44%, var(--deep) 88%); }
+.product-info { position: absolute; inset: auto 14px 13px; padding-inline-end: 40px; }
+.product-name { max-height: 3.6em; overflow: hidden; font: 600 16.5px/1.2 'Open Sans', sans-serif; text-align: match-parent; overflow-wrap: anywhere; }
+.product-desc { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; margin-top: 3px; font: 400 13px/1.35 'Open Sans', sans-serif; text-align: match-parent; }
+.product-price { margin-top: 4px; color: var(--accent); font: 600 15px/1.2 'Open Sans', sans-serif; }
+.product-price > span { white-space: nowrap; unicode-bidi: isolate; }
+.product-price .deal-was { display: block; color: var(--white); font: 400 13px/1.2 'Open Sans', sans-serif; opacity: .9; }
+.is-sold-out .product-photo { filter: grayscale(1) brightness(.8); }
+.pc-sold { position: absolute; z-index: 1; inset-inline: 12px; bottom: 60px; font: 600 34px/.95 'Poppins', sans-serif; }
+/* the ring in the page's own colour cuts the card's corner around the button (a mask on every card would cost a layer each) */
+.product > .product-add { position: absolute; z-index: 2; inset-inline-end: -4px; bottom: -4px; width: 48px; height: 48px; box-shadow: 0 0 0 8px var(--tone, var(--secondary)); display: grid; place-items: center; border-radius: 50%; background: var(--accent); color: var(--ink); font: 600 18px/1 'Open Sans', sans-serif; touch-action: manipulation; }
+.product-add svg { width: 22px; height: 22px; }
+.tone-gold > .section-row .product > .product-add { background: var(--primary); color: var(--white); }
+.product > .product-add.has-count { background: var(--white); color: var(--primary); }
+:is(.tone-cream, .tone-light) > .section-row .product > .has-count { background: var(--primary); color: var(--white); }
+/* no photo: a line of its own across the page */
+.product.no-photo { grid-column: 1 / -1; height: auto; min-height: 96px; }
+.no-photo > .pc { position: relative; min-height: 96px; background: color-mix(in srgb, var(--on, var(--primary)) 9%, transparent); color: inherit; }
+.no-photo .pc-shade { display: none; }
+.no-photo .product-info { position: relative; inset: 0; padding: var(--space-4); padding-inline-end: 80px; }
+.no-photo :is(.product-price, .deal-was) { color: inherit; }
+.no-photo :is(.product-price .deal-was) { display: inline; margin-inline-end: 7px; }
+.no-photo > .product-add { box-shadow: none; inset-inline-end: 16px; bottom: calc(50% - 24px); }
+.no-photo :is(.deal-badge, .deal-kind) { display: none; }
+.no-photo .pc-sold { position: static; display: block; padding: 0 var(--space-4) var(--space-4); font-size: 24px; }
+/* an offer: the wide card of the row on top */
+.is-offer > .product-add.product-add { box-shadow: 0 0 0 8px var(--primary); }
+.product.is-offer { flex: 0 0 316px; width: 316px; height: 168px; }
+.is-offer .product-photo { inset: 0; height: 100%; }
+.is-offer .product-name { font: 600 21px/1.15 'Poppins', sans-serif; }
+.is-offer .product-price { font-size: 17px; }
+.is-offer .product-price .deal-was { display: inline; margin-inline-end: 7px; font-size: 14px; }
+/* the stickers owners pick, with words large enough to read */
+.product :is(.deal-badge, .deal-kind) { z-index: 1; left: auto; right: auto; inset-inline-start: 9px; top: 9px; font-size: 12px; letter-spacing: 0; }
+.product .deal-badge { width: max-content; min-width: 62px; padding: 9px; color: var(--ink); outline-color: var(--ink); outline-offset: -5px; }
+.product .deal-badge b, .product .b-family b { font-size: 17px; }
+.product .b-family { padding: 7px 11px; border-radius: 12px; }
+.product .b-limited { top: 14px; padding: 7px 10px; font-size: 13px; }
+.product .b-new { border-radius: 9px; font-size: 13px; }
+.product .b-new span { padding: 7px 9px; }
+.product .b-new .o { color: var(--ink); }
+.product .b-combo { inset: 24px -44px auto auto; width: 170px; padding: 6px 40px; font-size: 12px; }
+
+/* ---------- The coloured bands that lead to a category ---------- */
+.door { position: relative; width: 390px; height: 132px; margin-top: -1px; overflow: hidden; background: var(--tone); color: var(--on); cursor: pointer; }
+.door.is-end { height: 252px; }
+#page-catalog .from-cream > .wave { fill: var(--secondary); }
+#page-catalog .from-gold > .wave { fill: var(--accent); }
+#page-catalog .from-wine > .wave { fill: var(--announcement); }
+#page-catalog .from-light > .wave { fill: var(--white); }
+.door small { position: absolute; inset-inline-start: 18px; top: 26px; font: 600 14px/1.2 'Open Sans', sans-serif; }
+.door b { position: absolute; inset-inline-start: 15px; top: 44px; white-space: nowrap; font: 600 54px/1.05 'Poppins', sans-serif; letter-spacing: calc(var(--pull, -.05) * 1em); }
+.door b.wraps { max-width: 240px; white-space: normal; }
+.door img { position: absolute; inset-inline-end: 16px; top: 22px; width: 92px; height: 140px; border-radius: 18px; object-fit: cover; }
+.door.is-end small { top: 44px; }
+.door.is-end b { top: 66px; }
+.door.is-end img { width: 120px; height: 170px; }
+
+/* What the guest scrolls moves a little on its own, with no script: a photo drifts in its card, the big name slides along its
+   line. Both follow the place on the screen (catalog.js, drift, for browsers without this). */
+@media (prefers-reduced-motion: no-preference) {
+  @supports (animation-timeline: view()) {
+    .pc > img.product-photo { animation: photo-drift linear both; animation-timeline: view(); }
+    .is-offer > .pc > img.product-photo { animation: none; }
+    .section > .big-word { animation: word-slide linear both; animation-timeline: view(); animation-range: cover 50% cover 105%; }
+    [data-nextap-editor] :is(.pc > img.product-photo, .big-word) { animation: none; }
+  }
+}
+@keyframes photo-drift { from { transform: translate3d(0, -5.2%, 0); } to { transform: translate3d(0, 5.2%, 0); } }
+@keyframes word-slide { to { transform: translate3d(var(--room, 0), 0, 0); } }
+/* the copy that flies into the item window is a plain card, its photo where the window has it */
+.md-photo-fly.pc { position: absolute; inset: auto; }
+.md-photo-fly > .product-photo { inset: 0; height: 100%; animation: none; }
+
+/* ---------- Search ---------- */
+.search-layer { position: fixed; inset: 0; width: 100%; max-width: none; height: 100%; max-height: none; margin: 0; padding: 0; border: 0; overflow: hidden auto; scrollbar-width: none; background: var(--secondary); color: var(--primary); --on: var(--primary); --deep: rgb(var(--tint-deep)); }
+.search-bar { position: sticky; top: 0; z-index: 4; display: flex; align-items: center; gap: var(--space-3); padding: var(--space-3) var(--space-4); background: var(--primary); color: var(--white); }
+.search-bar .search { flex: 1; width: auto; margin: 0; }
+.search-bar .search-field { flex: 1; width: auto; }
+.search-bar .search-field input { flex: 1; width: 100%; font-size: 16px; }
+#search-close { flex: none; min-height: 44px; font: 600 15px/1 'Open Sans', sans-serif; }
+.search-results { padding: 22px 0 120px; }
+.search-field input::-webkit-search-cancel-button { display: none; }
+.search-results .ftag + .section-row { margin-top: var(--space-3); }
+.search-results .ftag { margin: 0 0 8px; margin-inline-start: 16px; height: 44px; padding: 0 16px; font-size: 14px; }
+.search-none { padding: 0 var(--space-4); font: 600 34px/1.1 'Poppins', sans-serif; letter-spacing: -.02em; overflow-wrap: anywhere; }
+.search-help { padding: 8px var(--space-4) 16px; color: var(--black); font: 400 15px/1.4 'Open Sans', sans-serif; }
+
+/* ---------- The count's − and +, and the pill for extras ---------- */
+.count-steps { position: absolute; z-index: 3; inset-inline-end: -4px; bottom: -4px; width: 148px; height: 48px; display: flex; align-items: center; justify-content: space-between; border-radius: var(--radius-pill); background: var(--white); color: var(--primary); font: 600 18px/1 'Open Sans', sans-serif; direction: ltr; }
+.tone-light .count-steps { background: var(--secondary); }
+.count-steps button { width: 46px; height: 48px; display: grid; place-items: center; touch-action: manipulation; }
+.count-steps svg { width: 20px; height: 20px; }
+.no-photo > .count-steps { inset-inline-end: 16px; bottom: calc(50% - 24px); }
+.add-extras { position: absolute; z-index: 3; inset-inline: 12px; top: 62px; height: 44px; border-radius: var(--radius-pill); background: var(--white); color: var(--primary); font: 600 14px/44px 'Open Sans', sans-serif; text-align: center; }
+.card-fly { position: fixed; z-index: 1000; border-radius: 20px; background-size: cover; background-position: center; pointer-events: none; }
+
+/* ---------- The cart button, open to the total ---------- */
+.cart-total { position: absolute; z-index: 3; right: 14px; top: 44px; height: 46px; display: flex; align-items: center; gap: 8px; padding: 0 14px 0 12px; border-radius: var(--radius-pill); background: var(--accent); color: var(--ink); font: 600 15px/1 'Open Sans', sans-serif; white-space: nowrap; direction: ltr; pointer-events: none; }
+.cart-total[hidden] { display: none; }
+.cart-total b { min-width: 22px; height: 22px; padding: 0 5px; display: grid; place-items: center; border-radius: var(--radius-pill); background: var(--primary); color: var(--white); font-size: 12.5px; }
+.cart-total svg { width: 24px; height: 24px; }
+
+/* ---------- The card that turns over ---------- */
+.card-turn { position: fixed; inset: 0; width: 390px; max-width: none; height: 100%; max-height: none; margin: 0; padding: 0; border: 0; overflow: hidden; background: none; }
+.card-turn::backdrop { background: none; }
+.ct-dim { position: absolute; inset: 0; background: rgb(14 9 9 / .5); }
+.ct-box { position: absolute; left: 0; top: 0; width: 358px; transform-origin: 0 0; perspective: 1400px; }
+.ct-in { position: relative; height: 100%; transform-style: preserve-3d; }
+.ct-front, .ct-back { border-radius: 24px; -webkit-backface-visibility: hidden; backface-visibility: hidden; }
+.ct-front { position: absolute; inset: 0; background: rgb(var(--tint-deep)) center / cover; }
+.ct-back { position: relative; padding: 14px 16px 12px; background: var(--white); color: var(--black); transform: rotateY(180deg); }
+.ct-head { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; color: var(--primary); }
+.ct-head b { flex: 1; min-width: 0; font: 600 18px/1.2 'Poppins', sans-serif; }
+.ct-price { font: 600 18px/1.2 'Poppins', sans-serif; white-space: nowrap; }
+.ct-close { width: 44px; height: 44px; margin: -8px; margin-inline-start: 0; display: grid; place-items: center; }
+.ct-close svg { width: 20px; height: 20px; }
+.ct-groups { display: flex; flex-direction: column; gap: var(--space-3); }
+.ct-foot { display: flex; align-items: center; justify-content: space-between; gap: 14px; margin-top: 4px; color: var(--small-txt); font: 400 13.5px/1.3 'Open Sans', sans-serif; }
+.ct-foot button { flex: none; min-height: 44px; color: var(--primary); font: 600 14px/1.2 'Open Sans', sans-serif; text-decoration: underline; text-underline-offset: 3px; }
+
+/* ---------- The list of names ---------- */
+.names-sheet .pay-title { padding-inline-end: 44px; font-size: 26px; }
+.names-list { display: flex; flex-direction: column; }
+.name-row { min-height: 48px; display: flex; align-items: center; gap: var(--space-3); padding: 8px 0; border-top: 1px solid color-mix(in srgb, var(--primary) 14%, transparent); color: var(--black); font: 400 15.5px/1.3 'Open Sans', sans-serif; text-align: start; }
+.name-row span { flex: 1; min-width: 0; text-align: match-parent; }
+.name-row b { color: var(--primary); font-weight: 600; white-space: nowrap; }
+.name-row s { margin-inline-end: 8px; color: var(--small-txt); font-size: 13px; font-weight: 400; }
+
+/* ---------- The guest's note on the item ---------- */
+.sheet-note { display: flex; align-items: center; gap: 10px; margin-top: var(--space-3); border-block: 1px solid var(--secondary); color: var(--primary); }
+.sheet-note[hidden] { display: none; }
+.sheet-note svg { flex: none; width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linejoin: round; }
+.sheet-note input { flex: 1; min-width: 0; height: 48px; border: 0; outline: none; background: none; color: var(--black); font: 400 15px/1.3 'Open Sans', sans-serif; }
+.sheet-note input::placeholder { color: var(--small-txt); opacity: 1; }
+.sheet-note:focus-within { border-color: var(--primary); }
+
+/* ---------- A sold-out window ---------- */
+.sheet.is-sold-out :is(.option-groups, .sheet-note, .sheet-foot, .sheet-price) { display: none; }
+.sheet.is-sold-out .photo-slide img { filter: grayscale(1); }
+.sheet-near { color: var(--primary); font: 600 15px/1.4 'Open Sans', sans-serif; }
+.near-word { margin-bottom: 8px; font: 600 54px/1 'Poppins', sans-serif; letter-spacing: calc(var(--pull, -.05) * 1em); }
+.near-row { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-3); margin-top: var(--space-3); }
+.near-card { position: relative; display: flex; flex-direction: column; justify-content: flex-end; height: 200px; padding: 12px; overflow: hidden; border-radius: 18px; background: rgb(var(--tint-deep)); color: var(--white); cursor: pointer; }
+.near-card img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.near-card::after { content: ""; position: absolute; inset: 34% 0 0; background: linear-gradient(transparent, rgb(var(--tint-deep) / .9) 70%); }
+.near-card :is(b, span) { z-index: 1; }
+.near-card > span { color: var(--accent); }
+
+/* Arabic: the names stand at the right, unsqueezed */
+[dir="rtl"] :is(.big-word, .say-word, .door b, .near-word, .search-none) { letter-spacing: 0; }
+[dir="rtl"] .big-word { margin: 0 14px -4px 0; font-size: 76px; line-height: 1.12; }
+[dir="rtl"] .is-plain > .big-word { margin-bottom: 6px; }
+.big-word.wraps { margin: 4px 14px 10px; }
+[dir="rtl"] .say-word { margin: 2px -3px 8px 0; line-height: 1.15; }
+[dir="rtl"] .door small { top: 22px; }
+[dir="rtl"] .door b { top: 42px; font-size: 48px; line-height: 1.3; }
+[dir="rtl"] .door.is-end small { top: 40px; }
+[dir="rtl"] .door.is-end b { top: 62px; }
+[dir="rtl"] .product .b-combo { inset: 24px -44px auto auto; }

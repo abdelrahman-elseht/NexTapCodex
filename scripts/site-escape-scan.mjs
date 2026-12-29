@@ -26,6 +26,9 @@ export const HELPER_OUTPUT = new Set([
   "reach(wa, 'whatsapp', w.wa, !code, 1)", "reach(tel, 'call', w.call, !code && !wa)",
   // empty-cart.js: names() escapes each item's count and name
   "names(add)", "names(out)",
+  // catalog.js: the card's sticker and the closed line escape their words in their own templates; quick-add.js: the end of a row in
+  // the list of names (a price or "Sold out", escaped by its caller)
+  "sticker", "later", "end",
   // cart-time.js: chip() escapes its words and its value; its class is fixed copy
   "slots.map(s => chip('at', s, clock(t.minute(s)), s === at ? ' on' : '')).join('')", "t.nearest(at).map(s => chip('at', s, t.words(s))).join('')",
   // order-card.js: pieces its own helpers (below) made
@@ -35,8 +38,8 @@ export const HELPER_OUTPUT = new Set([
 
 // Helpers whose templates escape every value they are given, whatever it is: a call of one, whole, is escaped output.
 // order-card.js: icon, use, button, link (its attributes are fixed copy), attr, row, pile, items, steps, waysHTML (copies of the page's own
-// tiles, written out by the browser); cart.js: field, errorLine, said, row
-const HELPER_CALL = /^(?:icon|use|button|link|attr|row|pile|items|steps|waysHTML|got|field|errorLine|said)\(/;
+// tiles, written out by the browser); cart.js: field, errorLine, said, row; catalog.js: priceHTML, wave (a drawing); quick-add.js: money
+const HELPER_CALL = /^(?:icon|use|button|link|attr|row|pile|items|steps|waysHTML|got|field|errorLine|said|priceHTML|wave|money)\(/;
 
 export const STATIC_VALUES = new Set([
   "i", "i === mode", "it.qty", "qty", "c.size", "s.icon", "r2(v)",
@@ -52,6 +55,8 @@ export const STATIC_VALUES = new Set([
   "SiteCopy.t(ROWS[0]?.id ? 'Add another friend' : 'Share cart with friends')",
   // group-after.js: the stamp's drawing and the two fixed lines under it, written in the file
   "seal", "line",
+  // catalog.js: the wave's two drawings; quick-add.js: its drawings, a count and a number
+  "WAVES[i % 2]", "MINUS", "PLUS", "CROSS", "PEOPLE", "CART", "count", "d", "n.toFixed(2)", "'<button class=\"product-add\" type=\"button\"></button>'",
 ]);
 
 const ESCAPE_CALL = /^(?:esc|SiteEscape\.html)\(/;
@@ -184,7 +189,7 @@ function closesAtEnd(text) {
 // "escaped", "static" or "unescaped" for one written part
 export function classifyPart(part) {
   if (part === "") return "static";
-  if (/^(['"])[^'"]*\1$/.test(part)) return "static";
+  if (/^(['"])[^'"]*\1$/.test(part) || /^\d+$/.test(part)) return "static";
   if (ESCAPE_CALL.test(part) && closesAtEnd(part)) return "escaped";
   if (HELPER_OUTPUT.has(part) || (HELPER_CALL.test(part) && closesAtEnd(part))) return "escaped";
   if (STATIC_VALUES.has(part) || FIXED_COPY.test(part)) return "static";

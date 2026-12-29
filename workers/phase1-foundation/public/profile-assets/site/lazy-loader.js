@@ -28,7 +28,7 @@
   const requiredGroups = (element) => {
     const groups = [];
     if (element.closest('.tab[data-index="1"], .offer, [data-md-trigger]')) groups.push('catalog');
-    if (element.closest('.tab[data-index="2"], #add-cart')) groups.push('cart');
+    if (element.closest('.tab[data-index="2"], #add-cart, .product-add')) groups.push('cart');
     if (element.closest('[aria-controls="wifi-sheet"]')) groups.push('windows');
     return groups;
   };
