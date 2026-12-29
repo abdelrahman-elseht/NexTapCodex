@@ -103,7 +103,7 @@ export const stampText = async (page: Page) => ((await page.locator(".cf-stamp")
 /** Bounding boxes of the pieces of the profile top, in page pixels (null when the piece is not drawn). */
 export type TopLayout = {
   hero: DOMRectLike | null; cover: DOMRectLike | null; logo: DOMRectLike | null; band: DOMRectLike | null; update: DOMRectLike | null;
-  /** The update's visible message strip (.tape, the top 44 px of the 83 px update band). */
+  /** The update's visible message strip (.tape). */
   tape: DOMRectLike | null;
   quick: DOMRectLike | null; tiles: DOMRectLike[]; viewportWidth: number; scrollWidth: number;
 };
@@ -124,7 +124,7 @@ export function topLayout(page: Page): Promise<TopLayout> {
       return { top: r.top + scroll, bottom: r.bottom + scroll, left: r.left, right: r.right, width: r.width, height: r.height };
     });
     return {
-      hero: box(".site-hero"), cover: box(".site-hero-cover"), logo: box(".site-hero-logo-btn"), band: box(".contacts-band"), update: box("section.update"), tape: box("section.update .tape"),
+      hero: box(".site-hero"), cover: box(".site-hero-cover > img"), logo: box(".site-hero-logo-btn"), band: box(".contacts-band"), update: box("section.update"), tape: box("section.update .tape"),
       quick: box("section.quick"), tiles, viewportWidth: window.innerWidth, scrollWidth: document.documentElement.scrollWidth,
     };
   });
@@ -132,9 +132,7 @@ export function topLayout(page: Page): Promise<TopLayout> {
 
 /**
  * The empty-field layout rule: the quick-action tiles start below the Add to contacts band, below the update's message
- * strip (when drawn), and below the hero. By design (live demo and staging, site.css .qa-row top:-23px) the tiles rise
- * into the plain lower part of the 83 px update band, which has the quick row's own colour, so the band's box bottom is
- * not a visible edge: the message strip (.tape) is. Returns the numbers so the spec can record them.
+ * strip (when drawn), and below the hero. Returns the numbers so the spec can record them.
  */
 export function assertQuickRowBelowBands(layout: TopLayout): { gapToBand: number | null; gapToUpdate: number | null; gapToHero: number | null } {
   expect(layout.tiles.length, "quick action tiles drawn").toBeGreaterThan(0);

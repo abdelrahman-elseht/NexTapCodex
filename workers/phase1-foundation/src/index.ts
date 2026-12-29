@@ -17,7 +17,7 @@ import { isCrossSiteWrite } from "./security/request-guards";
 import { logRequestCompleted, logRequestFailure, shouldLogRequest } from "./security/logger";
 import type { BusinessProfileViewModel } from "./profile-ui/profile-view-model";
 import { northsideDemoProfile } from "./profile-ui/demo-fixtures";
-import { renderSitePage, renderSitePageRaw } from "./profile-ui/site/render-site-page";
+import { renderSitePage } from "./profile-ui/site/render-site-page";
 import { northsideDemoProfileAr } from "./profile-ui/site/site-demo-ar";
 import { withDemoLanguageSwitch } from "./routes/local-demo-page";
 import { getProfileTemplate } from "./profile-templates";
@@ -154,13 +154,6 @@ app.get("/local/preview/site", authenticateStaff, async (context) => {
   if (context.req.query("sheet") === "file") return context.html(html);
   const source = assetsSource(context.env.ASSETS);
   return context.html(inlineSiteStylesheet(html, await readSiteStylesheet(source), await readSiteStylesheet(source, SITE_RTL_SHEET)));
-});
-
-app.get("/local/preview/site-raw", authenticateStaff, (context) => {
-  const denied = requireCapability(context, "read");
-  if (denied) return denied;
-  if (context.env.APP_ENV !== "local") return context.json({ error: "not_found" }, 404);
-  return context.html(renderSitePageRaw());
 });
 
 app.get("/local/preview/demo/contact.vcf", authenticateStaff, (context) => {

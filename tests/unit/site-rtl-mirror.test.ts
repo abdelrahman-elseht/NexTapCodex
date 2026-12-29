@@ -24,13 +24,10 @@ describe("site page RTL mirroring", () => {
     expect(en).not.toContain("site-rtl.css");
   });
 
-  it("mirrors the inline offsets on Arabic pages and keeps the English ones", () => {
-    const brandBar = 'dir="auto" class="abs os-sb body-lg site-brand-name" style="left:16px; top:20.5px; width:358px; color:var(--white); text-align:left;"';
-    expect(en).toContain(brandBar);
-    expect(ar).toContain('dir="auto" class="abs os-sb body-lg site-brand-name" style="right:16px; top:20.5px; width:358px; color:var(--white); text-align:right;"');
-    expect(en).toContain('<a class="qa" href="tel:');
-    // the quick row is laid out by the style sheet, so it follows the page's direction with no offsets of its own
-    expect(en).toContain('<div class="qa-row qa-flow"><a class="qa" href="tel:');
+  it("lays the home page out with no sides of its own, so it follows the page's direction", () => {
+    const home = (html: string) => html.slice(html.indexOf('<header class="site-head"'), html.indexOf('<template id="footer-tpl"'));
+    for (const page of [en, ar]) expect(home(page)).not.toMatch(/style="[^"]*(?:left|right):/);
+    expect(en).toContain('<div class="qa-row" style="--cols:5"><a class="qa" href="tel:');
     expect(ar).toContain('aria-label="اتصال"');
     expect(ar).toContain('aria-label="الاتجاهات"');
   });
@@ -46,12 +43,12 @@ describe("site page RTL mirroring", () => {
   it("keeps the announcement loop unbroken and each Arabic message readable", () => {
     const css = readFileSync(resolve("workers/phase1-foundation/public/profile-assets/site/site.css"), "utf8");
     expect(css).toMatch(/\.tape \{[^}]*direction: ltr;/);
-    // the dot keeps its gap from an Arabic message too (the item reads in its own direction)
-    expect(css).toMatch(/\.tape__item::after \{[^}]*margin-inline-start: var\(--tape-gap\)/);
+    // the icon keeps its gap from an Arabic message too (the item reads in its own direction)
+    expect(css).toMatch(/\.tape__item \{[^}]*gap: /);
     // with reduced motion the still message sits at the page's start, and a long one is cut at its end, not its start
     expect(ar).toContain('<div class="tape__track" dir="rtl">');
     expect(en).toContain('<div class="tape__track" dir="ltr">');
-    expect(css).toMatch(/\.tape__group \{ padding: 0 var\(--space-4\); min-width: 0; flex-shrink: 1; \}/);
+    expect(css).toMatch(/\.tape__group \{ padding: 0 var\(--space-4\) 0 26px; min-width: 0; flex-shrink: 1; \}/);
   });
 
   // Arabic faces set digits high in a 1em line: they were cut off in the rolling window and sat above "ج.م", and every

@@ -1,4 +1,4 @@
-// Templates 26 to 37 of the guest site template catalog, in catalog order (chefgreen to tangerine): data only, converted from
+// Templates 26 to 38 of the guest site template catalog, in catalog order (chefgreen to plum): data only. All but plum (owner, Dec 29) converted from
 // docs/mockups/guest-templates/data/templates-v2.json (owner-approved tokens, touches, heading font metrics and contrast); site-templates.ts owns the type, the full ordered list and the lookup.
 import type { SiteTemplate } from "./site-templates";
 export const siteTemplatesPart3: SiteTemplate[] = [
@@ -270,6 +270,27 @@ export const siteTemplatesPart3: SiteTemplate[] = [
       "Text on main colour": 16.06, "Icons/labels on tiles": 16.06, "Headings on page": 8.28,
       "Accent with main": 12.51, "Body text on page": 9.42, "Small grey text on page": 6.84,
       "Small grey on tiles": 13.27, "Text on announcement band": 14.15, "Main on soft panels": 11.53
+    }
+  },
+  {
+    "id": "plum", "group": "calm", "nameEn": "Plum", "body": null,
+    "colors": {"main": "#3a2340", "onMain": "#fbf6f7", "page": "#ecdfe3", "accent": "#efb4bd", "ink": "#221625", "muted": "#66566a"},
+    "tokens": {
+      "--primary": "#3a2340", "--secondary": "#ecdfe3", "--white": "#fbf6f7", "--accent": "#efb4bd",
+      "--announcement": "#55365d", "--black": "#221625", "--ink-dark": "#221425", "--small-txt": "#66566a",
+      "--surface-soft": "#f4ebed", "--line": "#5f525e", "--badge-ink": "#fbf6f7", "--badge-ring": "#fbf6f7",
+      "--on-dark-muted": "rgb(251 246 247 / 0.7)", "--shadow-card": "0 2px 2.5px #cec1c7", "--g-deep": "46 28 51", "--g-lift": "64 42 70",
+      "--g-shade": "42 26 47", "--g-base": "27 16 30", "--g-sheen": "123 108 127", "--ink": "#241628",
+      "--tint-deep": "26 16 29", "--tint-panel": "36 22 40", "--tint-hero": "26 15 28", "--tint-shade": "25 15 28"
+    },
+    "touches": {},
+    "latin": null,
+    "arabic": null,
+    "intro": {"scale": 1, "digits": null},
+    "contrast": {
+      "Text on main colour": 13.13, "Icons/labels on tiles": 13.13, "Headings on page": 10.86,
+      "Accent with main": 7.99, "Body text on page": 13.42, "Small grey text on page": 5.23,
+      "Small grey on tiles": 6.32, "Text on announcement band": 9.47, "Main on soft panels": 12.01
     }
   }
 ];

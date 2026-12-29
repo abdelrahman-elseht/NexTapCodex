@@ -7,8 +7,9 @@ import { sitePreloaderGatedMarkup } from "./site-body-preloader";
 import { renderSiteFrame, siteFooterHost } from "./site-profile-frame";
 import { publicMarks, type EditorMarks } from "./site-editor-marks";
 import { renderSiteBands } from "./site-profile-bands";
-import { buttonEntries, renderSiteTop } from "./site-profile-top";
+import { buttonEntries, renderHomeCap, renderSiteTop } from "./site-profile-top";
 import { hasContactList } from "../../domain/profile-contacts";
+import { headingFace } from "./heading-fit";
 import { pageCopy } from "./site-copy";
 import { siteImageSrc } from "./site-profile-helpers";
 
@@ -37,7 +38,8 @@ function pullToRefreshMarkup(copy: ReturnType<typeof pageCopy>): string {
  * gate (site-body-preloader.ts) plays the intro once more when it changes (owner, Dec 12: replay for a change a guest
  * would notice, not for small edits). Open status, rating, hours and the sections below are left out on purpose. */
 export function firstScreenLook(model: BusinessProfileViewModel): string {
-  const parts = [model.businessName, model.language, siteImageSrc(model.mediaBasePath, model.cover), siteImageSrc(model.mediaBasePath, model.logo),
+  const parts = ["home:2026-12-29", // the design of Home itself: a new date when it is redesigned, so the intro covers its new parts loading once
+    model.businessName, model.language, siteImageSrc(model.mediaBasePath, model.cover), siteImageSrc(model.mediaBasePath, model.logo),
     model.contact.phone.trim() ? "call" : "", model.contact.whatsapp ? "whatsapp" : "", model.actions.reviews ? "reviews" : "", model.wifi ? "wifi" : "",
     // the owner's own buttons, once there is a list; a page without one keeps its mark
     ...(hasContactList(model) ? buttonEntries(model).map((entry) => `${entry.kind}:${entry.name ?? ""}`) : [])];
@@ -46,23 +48,25 @@ export function firstScreenLook(model: BusinessProfileViewModel): string {
   return (hash >>> 0).toString(36);
 }
 
-export function renderSiteProfileBody(model: BusinessProfileViewModel, options: { preloader?: boolean; marks?: EditorMarks; introStyle?: string; stackedArabic?: boolean | undefined } = {}): string {
+export function renderSiteProfileBody(model: BusinessProfileViewModel, options: { preloader?: boolean; marks?: EditorMarks; introStyle?: string; stackedArabic?: boolean | undefined; template?: string } = {}): string {
   const marks = options.marks ?? publicMarks;
   const copy = pageCopy(model);
+  const face = headingFace(model.language, options.template);
   const analyticsPage = model.analyticsPageId ? ` data-analytics-page-id="${escapeHtml(model.analyticsPageId)}"` : "";
   return [
     // introStyle: a template's fit of the intro word and counter, right after the intro's own style (same first paint)
     options.preloader === false ? "" : sitePreloaderGatedMarkup.replace('<div id="preloader" hidden', `${options.introStyle ?? ""}<div id="preloader" hidden data-look="${firstScreenLook(model)}"`),
     '<!-- site stylesheet -->',
-    renderSiteFrame(model, options.stackedArabic),
+    renderSiteFrame(model, options.stackedArabic, face),
     '<div class="app">',
     appFitScript,
     '<div class="stage">',
     pullToRefreshMarkup(copy),
     '<div class="page" id="page-home">',
+    marks.on ? "" : renderHomeCap(model),
     `<main class="screen" aria-label="${escapeHtml(copy("{name} profile", { name: model.businessName }))}"${analyticsPage}>`,
-    renderSiteTop(model, marks),
-    renderSiteBands(model, marks),
+    renderSiteTop(model, marks, face),
+    renderSiteBands(model, marks, face),
     siteFooterHost(marks),
     "",
   ].join("\n");

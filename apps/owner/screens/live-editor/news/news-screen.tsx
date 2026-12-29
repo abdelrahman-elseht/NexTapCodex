@@ -59,6 +59,7 @@ function emptyPlace(words: string): (doc: Document) => void {
     place.textContent = words;
     bar.replaceChildren(place);
     bar.setAttribute("style", "height:auto;animation:none");
+    bar.closest<HTMLElement>(".update")?.style.setProperty("height", "auto");
   };
 }
 

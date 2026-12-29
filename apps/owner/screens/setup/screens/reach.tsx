@@ -24,19 +24,14 @@ import { addEntries, groupsOf, mainBoxes, numberIn, numberWords, spaced, statuse
 import { branchMissing, started, unfinishedChanges, useHeld } from "./reach-held";
 import { branchesProblem, NEW_BRANCH, ReachPlace, wifiWords, type PlaceRow } from "./reach-place";
 
-/** The page's row of buttons alone: on the page they overlap the photo above, so here they are moved down into their band. */
+/** The page's rows of buttons alone, on the light block they stand on. */
 const BUTTONS_CUT: PictureCut = {
   target: "section.quick",
   head: false,
   adjust: (doc) => {
     // the cut keeps a top bar that carries icon drawings (the language switch), so it is hidden here
     doc.querySelector<HTMLElement>(".site-head")?.style.setProperty("display", "none");
-    const band = doc.querySelector<HTMLElement>("section.quick");
-    const row = band?.querySelector<HTMLElement>(".qa-row");
-    if (!band || !row) return;
-    band.style.marginTop = "0";
-    row.style.top = "0";
-    if (!row.classList.contains("qa-flow")) { band.style.height = "94px"; row.style.top = "8px"; }
+    doc.querySelector<HTMLElement>(".home-do")?.style.setProperty("padding-block", "16px");
   },
 };
 

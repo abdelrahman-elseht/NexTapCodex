@@ -1,3 +1,4 @@
+import { fitName, headingFace, textWidth } from "../../workers/phase1-foundation/src/profile-ui/site/heading-fit";
 import { describe, expect, it } from "vitest";
 import { renderSiteProfileBody } from "../../workers/phase1-foundation/src/profile-ui/site/site-body-profile";
 import { northsideDemoProfile } from "../../workers/phase1-foundation/src/profile-ui/demo-fixtures";
@@ -164,8 +165,12 @@ describe("bound site profile body", () => {
   });
 
   it("wraps a long café name inside the hero instead of running off the screen (job 7)", () => {
-    const css = readFileSync("workers/phase1-foundation/public/profile-assets/site/site.css", "utf8");
-    expect(css.match(/\.site-hero-name \{[^}]*\}/)?.[0]).toContain("overflow-wrap: anywhere");
+    // each line is sized to the page when it is published (heading-fit.ts), so no line is wider than it
+    for (const name of ["The Very Long Neighbourhood Coffee Roastery Company", "Donaudampfschifffahrtsgesellschaft"]) {
+      const { size, lines } = fitName(name, headingFace("en"));
+      expect(renderSiteProfileBody({ ...northsideDemoProfile, businessName: name })).toContain(`<h1 class="site-hero-name pop-sb" style="font-size:${size}px">`);
+      for (const line of lines) expect((textWidth(line, headingFace("en")) - 0.05 * line.length) * size).toBeLessThanOrEqual(362);
+    }
   });
 
   it("places the stylesheet after the preloader and before the page content", () => {
@@ -365,10 +370,10 @@ describe("bound site profile body", () => {
 
   it("renders the prototype profile sections from the northside fixture", () => {
     const html = renderSiteProfileBody(northsideDemoProfile);
-    expect(html).toContain('<p dir="auto" class="abs os-sb body-lg site-brand-name" style="left:16px; top:20.5px; width:358px; color:var(--white); text-align:left;">Northside Coffee</p>');
-    for (const heading of [...sectionHeadings, "About Northside"]) expect(html).toContain(`>${heading}</h2>`);
+    expect(html).toMatch(/<h1 class="site-hero-name pop-sb"[^>]*><span dir="auto" class="site-hero-line">Northside<\/span> <span dir="auto" class="site-hero-line">Coffee<\/span><\/h1>/);
+    for (const heading of [...sectionHeadings, "About Northside"]) expect(html).toContain(`<span>${heading}</span></h2>`);
     expect(html.match(/class="flip"/g)).toHaveLength(3);
-    // Top picks is filled by catalog.js from the live offers (the demo has six), so only the three locations are server-rendered cards.
+    // Top picks is filled by catalog.js with the menu's own cards, so only the three locations are server-rendered cards.
     expect(html).toContain("id=\"home-offers\"");
     expect(html.match(/class="photo-card"/g)).toHaveLength(3);
     expect(html.match(/class="review"/g)).toHaveLength(3);
@@ -408,30 +413,30 @@ describe("bound site profile body", () => {
 
   it("shows the review note as the second line under the author, and omits it when empty", () => {
     const html = renderSiteProfileBody(northsideDemoProfile);
-    expect(html).toMatch(/MAYA R\.<\/p>\s*<p dir="auto" class="os-rg caption">Regular since 2022<\/p>/);
+    expect(html).toContain('<b dir="auto">MAYA R.</b><span dir="auto">Regular since 2022</span>');
     const noNote = renderSiteProfileBody({ ...northsideDemoProfile, testimonials: [{ quote: "Plain", author: "ANA", rating: "4.0" }] });
     expect(noNote).toContain("ANA");
-    expect(noNote).not.toContain('<p class="os-rg caption"></p>');
+    expect(noNote).toContain('<b dir="auto">ANA</b></p>');
   });
 
   it("uses the custom About heading when set, otherwise About <business name>", () => {
-    expect(renderSiteProfileBody({ ...northsideDemoProfile, about: { heading: "", body: "Hello" } })).toContain(">About Northside Coffee</h2>");
-    expect(renderSiteProfileBody({ ...northsideDemoProfile, about: { body: "Hello" } })).toContain(">About Northside Coffee</h2>");
-    expect(renderSiteProfileBody(northsideDemoProfile)).toContain(">About Northside</h2>");
+    expect(renderSiteProfileBody({ ...northsideDemoProfile, about: { heading: "", body: "Hello" } })).toContain("<span>About Northside Coffee</span></h2>");
+    expect(renderSiteProfileBody({ ...northsideDemoProfile, about: { body: "Hello" } })).toContain("<span>About Northside Coffee</span></h2>");
+    expect(renderSiteProfileBody(northsideDemoProfile)).toContain("<span>About Northside</span></h2>");
   });
 
-  it("shows Top picks only on a page with a catalog, as the catalog's offer cards", () => {
+  it("shows Top picks only on a page with a catalog, for catalog.js to fill", () => {
     const withCatalog = renderSiteProfileBody(northsideDemoProfile);
-    expect(withCatalog).toContain(">Top picks</h2>");
+    expect(withCatalog).toContain("<span>Top picks</span></h2>");
     expect(withCatalog).toContain('id="home-offers"');
     const withoutCatalog = renderSiteProfileBody(withoutLiveOffers());
-    expect(withoutCatalog).not.toContain(">Top picks</h2>");
+    expect(withoutCatalog).not.toContain("<span>Top picks</span></h2>");
     expect(withoutCatalog).not.toContain('id="home-offers"');
   });
 
   it("makes the logo a button that opens the larger logo in a morph window", () => {
     const html = renderSiteProfileBody(northsideDemoProfile);
-    expect(html).toContain('class="site-hero-logo-btn" type="button" data-md-trigger aria-controls="logo-view" aria-haspopup="dialog" aria-label="Show the logo larger"');
+    expect(html).toContain('class="hero-logo site-hero-logo-btn" type="button" data-md-trigger aria-controls="logo-view" aria-haspopup="dialog" aria-label="Show the logo larger"');
     expect(html).toContain('<dialog class="md-dialog is-center" id="logo-view"');
     expect(html).toContain('<div class="md-surface logo-view" data-part="surface" data-md-picture>');
     expect(html).toContain('/profile-assets/site/assets/logo-photo-view.avif');
@@ -461,7 +466,9 @@ describe("profile content validation", () => {
 describe("site profile body without photos", () => {
   it("draws no cover box and no empty image when the business has no cover photo", () => {
     const html = renderSiteProfileBody({ ...sparse, cover: { src: "", alt: "" } });
-    expect(html).not.toContain('class="site-hero-cover"');
+    // the logo stands on the page's own colours in the cover's place
+    expect(html).toContain('<section class="site-hero is-plain">');
+    expect(html).toContain('<div class="site-hero-cover"></div><button class="hero-logo');
     expect(html).not.toContain('src=""');
   });
 });

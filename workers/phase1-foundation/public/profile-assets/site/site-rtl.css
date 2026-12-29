@@ -29,29 +29,18 @@ html[dir="rtl"] *:not(svg):not(svg *) {
 /* Mirroring (slice 4b). Inline offsets are mirrored by the server (inlineStart, mirrorTabbar). These rules mirror the
    class-based physical left/right, padding, margin, text-align and origin rules that the Arabic layout needs. Each value
    keeps its distance from the start edge; site.css stays verbatim. */
-html[dir="rtl"] .contacts-btn { left: auto; right: 16px; }
-html[dir="rtl"] .site-hero-meta { padding-left: 0; padding-right: 113px; }
-html[dir="rtl"] .site-hero-line-2 { margin-left: 0; margin-right: 2.79px; }
-html[dir="rtl"] .flip-ptxt { left: auto; right: 12px; }
 /* the bullet arrows point at their text: in Arabic the text sits to the left of the arrow, so the arrow faces left */
 html[dir="rtl"] .flip-list svg { transform: scaleX(-1); }
-html[dir="rtl"] .faq-q { text-align: right; border-radius: 18px 18px 6px 18px; }
-html[dir="rtl"] .pay { padding-left: 0; padding-right: 12px; }
-html[dir="rtl"] button.pay { padding: 0 12px 0 0; text-align: right; }
 html[dir="rtl"] .search { padding-left: 0; padding-right: 16px; }
-html[dir="rtl"] .offer-label { left: auto; right: 12px; }
-html[dir="rtl"] .offer-panel { left: auto; right: 0; }
-html[dir="rtl"] .glass { left: auto; right: -8px; }
 html[dir="rtl"] .sheet-close { left: auto; right: 302px; }
 html[dir="rtl"] .scroll-thumb { right: auto; left: 2px; }
 html[dir="rtl"] .pay-head, html[dir="rtl"] .wifi-front .pay-title { padding-right: 0; padding-left: 44px; }
 html[dir="rtl"] .gc-way::after { rotate: -135deg; }
-html[dir="rtl"] .hours-row .time { text-align: left; }
 
-/* The review card keeps English's 16 px start inset and 40 px end inset: mirrored, the 40 px goes on the left. */
-html[dir="rtl"] .review { padding: 16px 16px 16px 40px; }
-/* Arabic names use Tajawal in the wordmark and read in the box's own direction, so the wordmark starts at the same edge as the English one.
-   The wordmark is the business name's Latin word (NORTHSIDE), which Tajawal sets in the same bold face as the page. */
+/* big Arabic letters need more height and are never pulled together: they join */
+html[dir="rtl"] .site-hero-name { line-height: 1.2; letter-spacing: 0; }
+html[dir="rtl"] .band-title { line-height: 1.15; letter-spacing: 0; }
+/* Arabic names use Tajawal in the wordmark. Its drawing runs left to right; an Arabic line inside it keeps its own order (site-profile-frame.ts). */
 html[dir="rtl"] .footer-word text { font-family: "Tajawal", system-ui, sans-serif; font-weight: 700; direction: ltr; }
 /* Motion parity: the FAQ answer scales from the same origin and the service text slides in from the same side as on English pages. */
 /* Carousel rows run left to right on Arabic pages too, so a swipe or auto-advance moves the same way; each item keeps its own direction. */

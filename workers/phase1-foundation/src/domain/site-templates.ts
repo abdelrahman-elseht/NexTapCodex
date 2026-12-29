@@ -1,6 +1,6 @@
-// Owns the guest site's 37 owner-approved visual templates and their copied font metadata.
-// Converted from docs/mockups/guest-templates/data/templates-v2.json; rendering lives in profile-ui/site/site-template.ts.
-// The template data itself is in site-templates-data-1.ts (templates 1 to 13), site-templates-data-2.ts (14 to 25) and site-templates-data-3.ts (26 to 37).
+// Owns the guest site's 38 owner-approved visual templates and their copied font metadata.
+// All but plum (owner, Dec 29) converted from docs/mockups/guest-templates/data/templates-v2.json; rendering lives in profile-ui/site/site-template.ts.
+// The template data itself is in site-templates-data-1.ts (templates 1 to 13), site-templates-data-2.ts (14 to 25) and site-templates-data-3.ts (26 to 38).
 import { siteTemplatesPart1 } from "./site-templates-data-1";
 import { siteTemplatesPart2 } from "./site-templates-data-2";
 import { siteTemplatesPart3 } from "./site-templates-data-3";
@@ -18,19 +18,19 @@ export interface SiteTemplate {
   // English only in every language (owner decision): pickers and settings show it as it is.
   nameEn: string;
   colors: { main: string; onMain: string; page: string; accent: string; ink: string; muted: string };
-  // Family of the body text (siteTemplateBodyFonts); null for classic, which keeps the page's own body fonts.
+  // Family of the body text (siteTemplateBodyFonts); null for classic and plum, which keep the page's own fonts.
   body: SiteTemplateBody | null;
   // All CSS variables the template sets: palette, --ink-dark, --primary, --accent, the --g-* hero gradient and --tint-* shades, radii.
   tokens: Record<string, string>;
   touches: SiteTemplateTouches;
   latin: SiteTemplateLatinFont | null;
-  // Null: the Arabic page has no heading face of its own, so all its Arabic text, headings too, is the body face (classic; `candy`, `chefgreen` and `sweetshop` by owner decision).
+  // Null: the Arabic page has no heading face of its own, so all its Arabic text, headings too, is the body face (classic, plum; `candy`, `chefgreen` and `sweetshop` by owner decision).
   // `stacked`: the face piles joined letters upwards, so the footer word needs more room (site-profile-frame.ts).
   arabic: { file: string; sizeAdjust: number; stacked?: true } | null;
   // The same Latin file again for buttons and labels, at its own size-adjust (10 templates); `uiPlain` keeps those labels in the page's plain face instead.
   ui?: { sizeAdjust: number; ascent: number; descent: number };
   uiPlain?: boolean;
-  // Welcome intro: `scale` shrinks the intro word (1 = unchanged) so it stays within 4.4 em; `digits` are the em offsets of the hundreds, tens and ones counting columns (null for classic).
+  // Welcome intro: `scale` shrinks the intro word (1 = unchanged) so it stays within 4.4 em; `digits` are the em offsets of the hundreds, tens and ones counting columns (null for classic and plum).
   intro: { scale: number; digits: [number, number, number] | null };
   contrast: Record<string, number>;
 }

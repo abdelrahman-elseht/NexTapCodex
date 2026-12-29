@@ -1,7 +1,7 @@
 // Validates the movable section identifiers accepted in profile drafts.
 import { DomainError } from "../domain/errors";
 
-export const movableProfileSectionIds = ["add-contact", "update", "contact-actions", "services", "top-picks", "reviews", "about", "gallery", "social-links", "opening-hours", "branches", "faq", "payment-options", "wifi"] as const;
+export const movableProfileSectionIds = ["add-contact", "update", "contact-actions", "top-picks", "services", "reviews", "about", "gallery", "social-links", "opening-hours", "branches", "faq", "payment-options", "wifi"] as const;
 
 export function validateProfileSectionLists(value: { sectionOrder?: unknown; hiddenSections?: unknown }): void {
   for (const key of ["sectionOrder", "hiddenSections"] as const) {

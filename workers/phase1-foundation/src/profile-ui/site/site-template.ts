@@ -2,6 +2,7 @@
 // trim line and the intro fit. site-templates.ts owns the catalog; site-template-css.ts the CSS every template shares.
 // A template page loads only its own fonts: the heading face (Latin; Arabic on an Arabic page, when it has one) and its body family. It leaves
 // out the page's default font sheet (Open Sans, Poppins, Tajawal), whose family names the template's own faces take over.
+// A template with no faces of its own (plum) changes colours only: the page keeps its default font sheet, sizes and intro.
 // Classic returns nothing, so its page stays as it was. Map: siteTemplateMarkup, then the face, role and intro builders.
 import { siteTemplate, type SiteTemplate } from "../../domain/site-templates";
 import { siteTemplateBodyFonts } from "../../domain/site-template-body-fonts";
@@ -25,6 +26,8 @@ export interface SiteTemplateMarkup {
   style: string;
   /** Preloads of the template's own fonts, replacing the page's default ones. */
   preloads: string[];
+  /** False when the page keeps its default font sheet (classic, and a template that changes colours only). */
+  ownFonts: boolean;
   colors: { main: string; accent: string };
   /** The Arabic heading face piles joined letters upwards, so the footer word needs more room (site-profile-frame.ts). */
   stackedArabic?: boolean;
@@ -100,21 +103,22 @@ function introCss(template: SiteTemplate, language: SiteTemplateLanguage): strin
 export function siteTemplateMarkup(id?: string | null, language: SiteTemplateLanguage = "en"): SiteTemplateMarkup {
   const template = siteTemplate(id);
   const colors = { main: template.colors.main, accent: template.colors.accent };
-  if (template.id === "classic") return { id: template.id, vars: "", fontStyle: "", introStyle: "", style: "", preloads: [], colors };
+  if (template.id === "classic") return { id: template.id, vars: "", fontStyle: "", introStyle: "", style: "", preloads: [], ownFonts: false, colors };
   // --primary and --accent come from sitePalette (render-site-page.ts), which shows a main colour that misses a contrast pair
   // in its nearest readable version (readablePalette); the other tokens, derived from that version, are the template's own.
   const vars = Object.entries(template.tokens).filter(([key]) => key !== "--primary" && key !== "--accent").map(([key, value]) => `${key}:${value}`).join(";");
+  if (!template.body && !template.latin) return { id: template.id, vars, fontStyle: "", introStyle: "", style: `<style>${iconRecolorCss}</style>`, preloads: [], ownFonts: false, colors };
   const body = template.body ? siteTemplateBodyFonts[template.body] : null;
   let css = pageFixCss + typeScaleCss + roleCss(template, language);
   if (language === "en" && template.touches.caps) css += `html:not([dir=rtl]) :is(${capsSelectors}){text-transform:uppercase}`;
   css += iconRecolorCss;
-  if (template.touches.strip) css += `.update{background:${stripCss[template.touches.strip]},var(--secondary)}`;
+  if (template.touches.strip) css += `.home-do{padding-bottom:40px}.home-do::after{content:"";position:absolute;inset:auto 0 0;height:19px;background:${stripCss[template.touches.strip]}}`;
   // Preload order follows the page's first view: body text, then the heading (English); Arabic adds its heading and body cuts.
   const preloads = language === "en"
     ? [body && preload(body.latin.files[400]), template.latin && preload(template.latin.file), body && preload(body.latin.files[600])]
     : [template.latin && preload(template.latin.file), template.arabic && preload(template.arabic.file), body && preload(body.arabic.files[400]), body && preload(body.arabic.files[600])];
   return {
-    id: template.id, vars, colors, stackedArabic: language === "ar" && template.arabic?.stacked === true,
+    id: template.id, vars, colors, ownFonts: true, stackedArabic: language === "ar" && template.arabic?.stacked === true,
     fontStyle: `<style>${fontFaces(template, language)}</style>`,
     introStyle: `<style>${introCss(template, language)}</style>`,
     style: `<style>${css}</style>`,

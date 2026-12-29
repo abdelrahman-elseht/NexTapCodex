@@ -1,6 +1,6 @@
 // Bound footer and brand-bar templates of the site page, plus the footer host the scripts fill from #footer-tpl.
-// The footer follows final-next: profile actions and social icons on one row, the wordmark from the business name, and the bottom line with the NexTap logo.
-// Excludes the page sections (site-profile-top.ts, site-profile-bands.ts) and the raw comparison page (site-body-profile-raw.ts).
+// The footer follows final-next: profile actions and social icons on one row, the business name across the full width, and the bottom line with the NexTap logo.
+// Excludes the page sections (site-profile-top.ts, site-profile-bands.ts).
 import { escapeHtml, safeHref, type BusinessProfileViewModel } from "../profile-view-model";
 import { socialPlatform } from "../../domain/profile-tracking";
 import { defaultFooterWord } from "../../domain/profile-labels";
@@ -8,6 +8,7 @@ import { publicMarks, sectionAttrs, type EditorMarks } from "./site-editor-marks
 import { pageCopy } from "./site-copy";
 import { analyticsAttr, siteIconSrc } from "./site-profile-helpers";
 import { contactEntries, contactHref, hasContactList, isPaymentKind, kindName } from "../../domain/profile-contacts";
+import { footerLines, headingFace, type FooterLine, type HeadingFace } from "./heading-fit";
 import { contactIconSvg } from "../../domain/profile-contact-icons";
 import { hasSomethingToSave } from "./site-saved-contact";
 
@@ -59,43 +60,47 @@ function footerSocials(model: BusinessProfileViewModel, copy: (key: string) => s
   return items.length ? `<ul aria-label="${copy("Social links")}" class="footer-socials">${items.join("")}</ul>` : "";
 }
 
-const latinBox = "0 0 1000 152";
+const EM = 100;
 
 /**
- * The wordmark's drawing box, in units of its 1000 width: the baseline is at 150. Latin capitals stand on it and fill the box.
- * Arabic reaches far below it (ج، ي، a kasra) and above it (أ, a shadda), and .footer-word clips at its edge for the reveal, so an
- * Arabic word gets a taller box, by what its own letters need, and its footer grows with it.
+ * One line of the big name as a drawing exactly as wide as the page: the browser sets the letters to the box's width (textLength), and
+ * the box is already the width they take, so nothing is stretched out of shape and nothing is measured on the phone. `up` makes a long
+ * line's letters taller, as the footer's word has always been; a short one is tall enough.
+ * The box is as high as the line's own letters need, because .footer-word clips at its edge for the reveal: Latin capitals stand on the
+ * baseline and fill it, Arabic reaches far below it (ج، ي، a kasra) and above it (أ, a shadda).
  * `stacked`: a face that piles joined letters upwards (بيت العجمي).
  */
-function wordmarkBox(word: string, stacked: boolean): string {
-  if (!/[\u0600-\u06FF]/.test(word)) return latinBox;
-  // that face's letters are tall even alone (ك), and ج ح خ م after a joined letter lift everything before them
-  const above = stacked && /[ئبت-خس-غف-نهيپچکگی][\u064B-\u065F]*[ج-خمچ]/.test(word) ? 270 : /[\u064B\u064C\u064E\u064F\u0651-\u0654]/.test(word) ? 170 : stacked ? 110 : 45;
-  // ر ز و descend wherever they are; ج ع م ي and their kind only at the end of a word
-  // a kasra under a letter that already hangs low, or a kasratan, goes lowest
-  const below = /\u064D|[ئج-خرزعغيچی]\u0651?\u0650/.test(word) ? 180 : /[\u0650\u064Dإرزژوؤ]|[ئج-خعغمىيچی](?![\u064B-\u065F]*[\u0621-\u064Aپچژکگی])/.test(word) ? 125 : 80;
-  return `0 ${-above} 1000 ${above + 150 + below}`;
+function wordmarkLine({ text, width }: FooterLine, stacked: boolean): string {
+  const arabic = /[\u0600-\u06FF]/.test(text), up = arabic || text.length < 6 ? 1 : 1.26;
+  let above = /[À-Þ]/.test(text) ? 94 : 72, below = /[Q,;J]/.test(text) ? 14 : 1;
+  if (arabic) {
+    // that face's letters are tall even alone (ك), and ج ح خ م after a joined letter lift everything before them
+    above = stacked && /[ئبت-خس-غف-نهيپچکگی][\u064B-\u065F]*[ج-خمچ]/.test(text) ? 196 : /[\u064B\u064C\u064E\u064F\u0651-\u0654]/.test(text) ? 150 : stacked ? 122 : 91;
+    // ر ز و descend wherever they are; ج ع م ي and their kind only at the end of a word
+    // a kasra under a letter that already hangs low, or a kasratan, goes lowest
+    below = /\u064D|[ئج-خرزعغيچی]\u0651?\u0650/.test(text) ? 84 : /[\u0650\u064Dإرزژوؤ]|[ئج-خعغمىيچی](?![\u064B-\u065F]*[\u0621-\u064Aپچژکگی])/.test(text) ? 59 : 38;
+  }
+  const w = Math.round(width * EM), head = Math.round(above * up), foot = Math.round(below * up);
+  // an Arabic line keeps its order beside a Latin word, inside the left-to-right drawing (site-rtl.css)
+  const line = escapeHtml(arabic ? `\u2067${text}\u2069` : text);
+  return `<svg viewBox="0 ${-head} ${w} ${head + foot}" focusable="false"><text${up === 1 ? "" : ` transform="scale(1 ${up})"`} textLength="${w}" lengthAdjust="spacingAndGlyphs">${line}</text></svg>`;
 }
 
-export function renderSiteFrame(model: BusinessProfileViewModel, stacked = false): string {
+export function renderSiteFrame(model: BusinessProfileViewModel, stacked = false, face: HeadingFace = headingFace(model.language)): string {
   const copy = pageCopy(model);
-  // The wordmark is the owner's footer word (labels.footerWord) when set, else one word of the business name
-  // (domain/profile-labels.ts defaultFooterWord). Arabic letters, or a word too long to letter-space, are stretched
-  // rather than letter-spaced so the glyphs stay joined and never overlap.
+  // The big word is the owner's footer word (labels.footerWord) when set, else the business name (domain/profile-labels.ts
+  // defaultFooterWord): one or two words on one line, a longer name on two (heading-fit.ts footerLines), always the page's full width.
   const own = typeof model.labels?.footerWord === "string" ? model.labels.footerWord.trim() : "";
-  const word = own ? own.toUpperCase() : defaultFooterWord(model.brandName, model.language);
-  const stretched = /[\u0600-\u06FF]/.test(word) || word.length > 9;
-  const wordmark = escapeHtml(word);
+  const word = own ? own.toUpperCase() : defaultFooterWord(model.brandName);
   const vcard = model.contact.vcard?.trim();
   const note = model.footerText?.trim();
-  const box = wordmarkBox(word, stacked);
   return [
     '<!-- The gradient for the footer wordmark, written once (every footer copy points at it). -->',
     '<svg width="0" height="0" focusable="false" aria-hidden="true" style="position:absolute">',
     '  <defs>',
     '    <linearGradient id="fwr-fade" x1="0" y1="1" x2="0" y2="0">',
-    '      <stop offset="0" stop-color="#f8f4ec" stop-opacity="0.45"/>',
-    '      <stop offset="1" stop-color="#f8f4ec" stop-opacity="1"/>',
+    '      <stop offset="0" style="stop-color:color-mix(in srgb,var(--white) 45%,var(--primary))"/>',
+    '      <stop offset="1" style="stop-color:var(--white)"/>',
     '    </linearGradient>',
     '  </defs>',
     '</svg>',
@@ -114,9 +119,7 @@ export function renderSiteFrame(model: BusinessProfileViewModel, stacked = false
     `      ${footerSocials(model, copy)}`,
     "    </div>",
     `    <p aria-hidden="true" class="footer-word" data-reveal>`,
-    `      <svg viewBox="${box}" focusable="false">`,
-    `        <text transform="translate(0 150) scale(1 1.26)" textLength="1000" lengthAdjust="${stretched ? "spacingAndGlyphs" : "spacing"}">${wordmark}</text>`,
-    "      </svg>",
+    `      ${footerLines(word, face).map((line) => wordmarkLine(line, stacked)).join("")}`,
     "    </p>",
     '    <div class="footer-bottom" data-reveal>',
     note ? `      <p dir="auto" class="footer-text">${escapeHtml(note)}</p>` : "",

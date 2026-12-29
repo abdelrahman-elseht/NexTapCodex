@@ -14,8 +14,8 @@ export function buttonRows(plan: SetupPlan): WordRow[] {
   const rows: WordRow[] = [
     { ids: ["addContact"], where: "big" }, { ids: ["bookNow"], where: "cards" }, { ids: ["call", "whatsapp"], where: "small" }, { ids: ["directions", "wifi"], where: "small" },
   ];
-  if (plan.catalog) rows.push({ ids: plan.offers ? (plan.cart ? ["getOffer", "addToCart"] : ["getOffer"]) : (plan.cart ? ["addToCart"] : []), where: "menu" });
-  return rows.filter((row) => row.ids.length);
+  if (plan.catalog && plan.cart) rows.push({ ids: ["addToCart"], where: "menu" });
+  return rows;
 }
 
 /** The titles as tiles, in the order of the drawing. */

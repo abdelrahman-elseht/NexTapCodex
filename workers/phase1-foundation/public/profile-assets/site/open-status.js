@@ -1,4 +1,4 @@
-/* Open status: the hero's "Open now · until 5:00 PM" line and the Opening hours band's top line, worked out on the
+/* Open status: the hero's "Open now, until 5:00 PM" line, the Opening hours band's top line and the pen around its row for today, worked out on the
    guest's phone from the café's hours, with no server call. The hours ride on the hero's status line as data-hours
    (built by src/profile-ui/site/opening-schedule.ts): tz, the café's time zone; w, weekly [weekday (0 Sunday), start
    minute, end minute], an end at or before the start closing after midnight; x, special dates [from, to, [[start, end]]],
@@ -30,7 +30,8 @@
   const isoDay = (now, offset) => new Date(Date.UTC(now.y, now.m - 1, now.d + offset)).toISOString().slice(0, 10);
 
   /** Open or closed at ms: { open, at } where at is the closing minute (open) or the next opening minute (closed),
-   *  counted from the start of the café's today; at is null when it does not close or open again within a week. */
+   *  counted from the start of the café's today; at is null when it does not close or open again within a week; row is the
+   *  weekday whose hours count now. */
   function state(data, ms) {
     const now = localNow(ms, data.tz);
     const ranges = [];
@@ -40,6 +41,9 @@
       const hours = special ? special[2] : (data.w || []).filter((entry) => entry[0] === (now.wd + k + 7) % 7).map((entry) => [entry[1], entry[2]]);
       for (const [start, end] of hours) ranges.push([k * DAY + start, k * DAY + (end > start ? end : end + DAY)]);
     }
+    // whose hours these are: a café open past midnight is still on yesterday's row until it closes
+    const on = ranges.filter((range) => range[0] <= now.min && now.min < range[1]).reduce((last, range) => Math.max(last, Math.floor(range[0] / DAY)), -Infinity);
+    const row = (now.wd + (on === -Infinity ? 0 : on) + 7) % 7;
     ranges.sort((a, b) => a[0] - b[0]);
     const merged = [];
     for (const range of ranges) {
@@ -48,9 +52,9 @@
       else merged.push(range.slice());
     }
     const current = merged.find((range) => range[0] <= now.min && now.min < range[1]);
-    if (current) return { open: true, at: current[1] >= 8 * DAY ? null : current[1], wd: now.wd };
+    if (current) return { open: true, at: current[1] >= 8 * DAY ? null : current[1], wd: now.wd, row };
     const next = merged.find((range) => range[0] > now.min);
-    return { open: false, at: next ? next[0] : null, wd: now.wd };
+    return { open: false, at: next ? next[0] : null, wd: now.wd, row };
   }
 
   function clock(minute, c) {
@@ -80,11 +84,27 @@
   let data;
   try { data = JSON.parse(hero.getAttribute('data-hours')); new Intl.DateTimeFormat('en', { timeZone: data.tz }); } catch { return; }
   const lang = document.documentElement.lang;
+
+  // The pen circles the row of the café's own day in Opening hours; nothing is written while the day stays the same.
+  let penned = -1;
+  function circle(day) {
+    if (day === penned) return;
+    penned = day;
+    const rows = [...document.querySelectorAll('.hours-row')], today = rows.find((one) => one.dataset.days?.includes(day));
+    rows.forEach((one) => { one.classList.toggle('is-today', one === today); one.querySelector('.hours-pen')?.remove(); one.removeAttribute('aria-current'); });
+    today?.setAttribute('aria-current', 'date');
+    today?.insertAdjacentHTML('beforeend', '<svg class="hours-pen" viewBox="0 0 340 74" preserveAspectRatio="none" aria-hidden="true"><path pathLength="1" d="M46 14C120 2 262 1 312 14C346 24 338 56 292 64C214 76 74 74 28 60C-2 50 2 24 44 12C92 1 176 3 226 7"/></svg>');
+  }
+
   function paint() {
     const now = state(data, Date.now()), w = words(now, lang);
     const parts = hero.querySelectorAll('span');
-    if (parts[0]) parts[0].textContent = w.status;
-    if (parts[1]) { parts[1].textContent = w.detail; parts[1].hidden = !w.detail; }
+    // the stars share this line: with a day in it the English words are cut short ("Closed, opens Wed 10:30 AM") so both stay on it
+    const far = lang === 'ar' ? null : /^opens (tomorrow|\w+day) at (.+)$/.exec(w.detail);
+    if (parts[0]) parts[0].textContent = far ? 'Closed' : w.status;
+    if (parts[1]) { parts[1].textContent = far ? `opens ${far[1].replace(/^([A-Z]\w\w)\w*/, '$1')} ${far[2]}` : w.detail; parts[1].hidden = !w.detail; }
+    hero.classList.toggle('is-shut', !now.open);
+    circle(now.row);
     document.querySelectorAll('[data-open-line]').forEach((line) => { line.textContent = w.line; });
     // the menu page says it on top while closed (catalog.js)
     const was = globalThis.SiteOpenNow;

@@ -108,8 +108,8 @@ describe("language switch on the guest page", () => {
     const withSwitch = { ...northsideDemoProfile, languageSwitchHref: "?lang=ar#lang" };
     const page = renderSitePage(withSwitch);
     expect(page).toContain('class="site-lang"');
-    // the name gives the switch its room
-    expect(page).toMatch(/site-brand-name" style="[^"]*width:282px/);
+    // beside the address on the first line, so it covers nothing
+    expect(page).toMatch(/<header class="site-head">[\s\S]*class="site-place"[\s\S]*class="site-lang"[\s\S]*<\/header>/);
     expect(renderSitePage(withSwitch, { editor: true })).not.toContain('class="site-lang"');
   });
 });

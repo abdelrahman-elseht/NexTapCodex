@@ -41,7 +41,7 @@ On a phone the `page` step was about 10,600 px tall (about 12 screens). With no 
 
 ### Style
 
-- Colours: red and pink, brown and orange, green, blue and purple, black. This is a new grouping of the 37 styles. Moods are the existing four groups (`site-templates.ts`) and are the sub-choice inside a colour.
+- Colours: red and pink, brown and orange, green, blue and purple, black. This is a new grouping of the 38 styles. Moods are the existing four groups (`site-templates.ts`) and are the sub-choice inside a colour.
 - "For you" shows the suggested styles, closest to the logo first. The brand assistant suggests up to three; the row is filled to five with the nearest colours.
 - Search matches the style name, colour and mood in both languages.
 - Style names stay English in both languages (existing owner decision).

@@ -164,7 +164,7 @@ export function IdentityScreen({ ctx, model, onCommit, onBack, start, bar, unsav
     { part: "cover", selector: ".site-hero", label: t("Change the cover photo", "تغيير صورة الغلاف"), inset: true },
     { part: "logo", selector: ".site-hero-logo", label: t("Change the logo", "تغيير الشعار") },
     { part: "name", selector: ".site-hero-name", label: t("Change the name", "تغيير الاسم") },
-    { part: "location", selector: ".site-hero-meta .site-hero-row:has(p:not([data-hours])):not(.site-hero-rating)", label: t("Change the location", "تغيير الموقع") },
+    { part: "location", selector: ".site-head .site-place", label: t("Change the location", "تغيير الموقع") },
     { part: "rating", selector: ".site-hero-rating", label: t("Change the rating", "تغيير التقييم") },
   ];
   const titles: Record<Row, string> = {

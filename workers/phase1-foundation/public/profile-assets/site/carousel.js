@@ -1,6 +1,8 @@
 /* Spring carousel for the home rows marked data-carousel: Top picks, Services, Reviews, Locations and Gallery.
-   Drag or swipe moves one item at a time with a spring (rows showing several cards glide on by the flick's speed); the dots named by data-dots follow the position (Top picks and Services only).
-   data-autoplay advances every 3 s while the row is on screen and no finger is on it; a finger on the row pauses it, and it moves on again 3 s after the finger lifts (Top picks only).
+   Drag or swipe moves one item at a time with a spring (rows showing several cards glide on by the flick's speed); the dots named by data-dots follow the position (Top picks and Services).
+   data-autoplay advances every 3 s (or its own number of milliseconds) while the row is on screen and no finger is on it; a finger on the row
+   pauses it, and it moves on again as long after the finger lifts. A row with its own number, and Top picks, move only while they are in the
+   middle of the screen, so one row moves at a time; a service card that was turned over stops its row.
    Arabic (dir=rtl) runs mirrored: forward is to the left. Reduced motion snaps and never auto-advances.
    Excludes the page swipe (shell.js skips .carousel). Mirrors final-next's makeCarousel (src/app.js). */
 (() => {
@@ -229,6 +231,9 @@
     let holding = false;
     let inView = false;
     let direction = 1;
+    let done = false;
+    const every = Number(carousel.row.dataset.autoplay) || AUTOPLAY_MS;
+    const home = Boolean(carousel.row.closest('.band'));
 
     const tick = () => {
       const count = carousel.count();
@@ -243,20 +248,21 @@
 
     const sync = () => {
       clearInterval(timer);
-      timer = inView && !holding && !document.hidden ? setInterval(tick, AUTOPLAY_MS) : 0;
+      timer = inView && !holding && !done && !document.hidden ? setInterval(tick, every) : 0;
     };
 
     carousel.hooks.hold = () => {
       holding = true;
       sync();
     };
-    // The finger lifted: the interval starts again from now, so the next move comes one interval (3 s) later.
+    // The finger lifted: the interval starts again from now, so the next move comes one interval later.
     // (It used to wait 4 s before restarting the 3 s interval, 7 s in all after the finger lifted.)
     carousel.hooks.resume = () => {
       holding = false;
       sync();
     };
 
+    carousel.row.addEventListener('change', () => { done = true; sync(); });   // a card turned over is being read
     document.addEventListener('visibilitychange', sync);
     if ('IntersectionObserver' in window) {
       new IntersectionObserver((entries) => {
@@ -267,7 +273,7 @@
           if (window.afterSlide) window.afterSlide(carousel.row, () => apply(on));
           else apply(on);
         }
-      }, { threshold: 0.4 }).observe(carousel.row);   // a sliver behind the menu's bars is not on screen
+      }, home ? { rootMargin: '-42% 0px' } : { threshold: 0.4 }).observe(carousel.row);   // a sliver behind the menu's bars is not on screen
     } else {
       inView = true;
       sync();

@@ -28,7 +28,7 @@ const paletteRadio = (html: string) => html.match(/<input[^>]*name="brand-palett
 describe("staff business page template settings", () => {
   afterEach(() => vi.unstubAllGlobals());
 
-  it("renders Classic first, then the four ordered groups with 36 templates", () => {
+  it("renders Classic first, then the four ordered groups with 37 templates", () => {
     const html = render();
     const classic = html.indexOf(">Classic</option>");
     const groupLabels = ["Calm &amp; classic", "Playful &amp; bold", "Street &amp; poster", "Bright &amp; blue"];
@@ -36,8 +36,8 @@ describe("staff business page template settings", () => {
     const groupPositions = groupLabels.map((label) => html.indexOf(`<optgroup label="${label}">`));
     expect(groupPositions.every((position) => position > classic)).toBe(true);
     expect(groupPositions).toEqual([...groupPositions].sort((a, b) => a - b));
-    expect(siteTemplates.filter((template) => template.id !== "classic")).toHaveLength(36);
-    expect((html.match(/<option value="(?!classic)[^"]+"/g) ?? []).length).toBe(36);
+    expect(siteTemplates.filter((template) => template.id !== "classic")).toHaveLength(37);
+    expect((html.match(/<option value="(?!classic)[^"]+"/g) ?? []).length).toBe(37);
   });
 
   it("renders English template names and Arabic group labels in Arabic locale", () => {

@@ -118,7 +118,7 @@ describe("new setup: words", () => {
 
   it("lists only the words the plan's page shows", () => {
     expect(buttonRows(plan({})).map((row) => row.where)).toEqual(["big", "cards", "small", "small"]);
-    expect(buttonRows(plan({ catalog: true, offers: true })).at(-1)?.ids).toEqual(["getOffer"]);
+    expect(buttonRows(plan({ catalog: true, cart: true, offers: true })).at(-1)?.ids).toEqual(["addToCart"]);
     expect(cartRows(plan({ catalog: true }))).toEqual([]);
     expect(titleIds()).not.toContain("menuTitle");
   });
