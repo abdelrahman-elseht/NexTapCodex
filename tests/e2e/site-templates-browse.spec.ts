@@ -1,4 +1,4 @@
-// Owner template picker, browsing only (no pick is made): group tabs, one preview dialog for all 37 templates (N of 37, arrows,
+// Owner template picker, browsing only (no pick is made): group tabs, one preview dialog for all 38 templates (N of 38, arrows,
 // keys, swipe, stops at the ends), one iframe, preview size and colours, white strip, pinned Use button, keyboard, RTL,
 // tap targets, reduced motion, slow network. The one-time pick itself is site-templates-pick.spec.ts.
 // Run: npx.cmd playwright test -c tests/e2e/playwright.config.ts tests/e2e/site-templates-browse.spec.ts --workers=1
@@ -19,7 +19,7 @@ test.describe("picker browsing, desktop project", () => {
   // eslint-disable-next-line no-empty-pattern
   test.beforeEach(({}, info) => { test.skip(info.project.name !== "desktop-chromium", "desktop-chromium only"); });
 
-  test("the card shows 4 group tabs in order; each tab shows only its own swatches (10 + 11 + 7 + 9 = 37)", async ({ page }) => {
+  test("the card shows 4 group tabs in order; each tab shows only its own swatches (11 + 11 + 7 + 9 = 38)", async ({ page }) => {
     const findings = observe(page);
     const shots = evidenceDir("browse-tabs");
     await page.setViewportSize({ width: 1440, height: 900 });
@@ -41,7 +41,7 @@ test.describe("picker browsing, desktop project", () => {
       seen.push(...ids);
       await page.screenshot({ path: `${shots}/tab-${group}.png` });
     }
-    expect(seen, "all 37 swatches across the 4 tabs, in the brief's order").toEqual(BRIEF_ORDER);
+    expect(seen, "all 38 swatches across the 4 tabs, in the brief's order").toEqual(BRIEF_ORDER);
     expectNoFindings(findings);
   });
 
@@ -80,9 +80,9 @@ test.describe("picker browsing, desktop project", () => {
     expectNoFindings(findings);
   });
 
-  test("one dialog browses all 37 in order with Next and Previous: N of 37, one iframe, stops at both ends, template colours on screen", async ({ page }) => {
+  test("one dialog browses all 38 in order with Next and Previous: N of 38, one iframe, stops at both ends, template colours on screen", async ({ page }) => {
     const findings = observe(page);
-    const shots = evidenceDir("browse-all-37");
+    const shots = evidenceDir("browse-all-38");
     await page.setViewportSize({ width: 390, height: 844 });
     await openEditor(page);
     const baselineFrames = await iframeCount(page);
@@ -107,7 +107,7 @@ test.describe("picker browsing, desktop project", () => {
       if (index === 0) await expect(previousButton(page), "Previous is disabled on the first").toBeDisabled();
       if (index < BRIEF_ORDER.length - 1) await nextButton(page).click();
     }
-    saveJson("browse-all-37", "primary-catalog-vs-screen", table);
+    saveJson("browse-all-38", "primary-catalog-vs-screen", table);
     await expect(nextButton(page), "Next is disabled on the last").toBeDisabled();
     await page.keyboard.press("ArrowRight");
     await expect(counterOf(page), "ArrowRight on the last does not wrap").toHaveText(`${TEMPLATE_COUNT} of ${TEMPLATE_COUNT}`);

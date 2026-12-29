@@ -69,7 +69,7 @@ export function PageBottomScreen({ ctx, locale, model, update, onSaved, onBack, 
       <div className="grid gap-4" data-help="editor.fields">
         <label className="grid gap-1.5">
           <span className="text-sm text-muted-foreground">{t("Big word", "الكلمة الكبيرة")}</span>
-          <Input dir="auto" maxLength={12} className={box} placeholder={defaultFooterWord(model.brandName, model.language)} value={value.word} onChange={(event) => setTyped({ ...value, word: event.currentTarget.value })} />
+          <Input dir="auto" maxLength={12} className={box} placeholder={defaultFooterWord(model.brandName)} value={value.word} onChange={(event) => setTyped({ ...value, word: event.currentTarget.value })} />
         </label>
         <label className="grid gap-1.5">
           <span className="text-sm text-muted-foreground">{t("Your text", "كلامك")}</span>

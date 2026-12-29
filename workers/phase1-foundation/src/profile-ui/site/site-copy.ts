@@ -10,7 +10,6 @@ export type SiteCopyLanguage = "en" | "ar";
 
 /** English prototype text to Arabic. "{name}" placeholders are filled by the caller. */
 export const SITE_COPY_AR: Readonly<Record<string, string>> = {
-  "Pickup date & time": "وقت الاستلام",
   "Find your next favorite.": "اعثر على مفضلتك القادمة.",
   "Search coffee and pastries": "ابحث عن القهوة والمعجنات",
   "Search": "بحث",
@@ -90,7 +89,6 @@ export const SITE_COPY_AR: Readonly<Record<string, string>> = {
   "Add another": "أضف واحدًا آخر",
   "In your cart. Change the choices to add another kind.": "أُضيف إلى سلتك. غيّر الاختيارات لإضافة نوع آخر.",
   ", ": "، ",
-  "You save {amount}": "وفّرت {amount}",
   "{pct}% OFF": "خصم {pct}%",
   "instagram.com/yourname": "instagram.com/اسمك",
   "Update item": "تحديث الصنف",
@@ -128,6 +126,9 @@ export const SITE_COPY_AR: Readonly<Record<string, string>> = {
   "Main": "التنقل الرئيسي",
   "Home": "الرئيسية",
   "Catalog": "القائمة",
+  "Menu": "القائمة",
+  "See all": "عرض الكل",
+  "{n} of {of} stamps": "{n} من {of} أختام",
   "Profile": "الملف الشخصي",
   "{name} profile": "الملف الشخصي لـ{name}",
   "Share profile": "مشاركة الملف",
@@ -177,7 +178,6 @@ export const SITE_COPY_AR: Readonly<Record<string, string>> = {
   "Browse the menu": "تصفح القائمة",
   "How to receive your order": "طريقة استلام طلبك",
   "Add a note for your order...": "أضف ملاحظة لطلبك...",
-  "Order Summary": "ملخص الطلب",
   "Taxes": "الضرائب",
   "Service fees": "رسوم الخدمة",
   "Delivery Fees": "رسوم التوصيل",

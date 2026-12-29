@@ -25,7 +25,7 @@ export const LABEL_NAMES: Record<LabelId, { en: string; ar: string; defaultAr: s
   locationsTitle: { en: "Branches", ar: "الفروع", defaultAr: "الفروع" },
   faqTitle: { en: "FAQs", ar: "الأسئلة الشائعة", defaultAr: "الأسئلة الشائعة" },
   paymentsTitle: { en: "Payment options", ar: "طرق الدفع", defaultAr: "طرق الدفع" },
-  // its built-in text is a word of the business name (footerWordDefault), so it has no fixed default
+  // its built-in text is the business name (footerWordDefault), so it has no fixed default
   footerWord: { en: "Big word in the footer", ar: "الكلمة الكبيرة في آخر الصفحة", defaultAr: "" },
   addContact: { en: "Save contact button", ar: "زر حفظ جهة الاتصال", defaultAr: "إضافة إلى جهات الاتصال" },
   bookNow: { en: "Book now button on services", ar: "زر الحجز في الخدمات", defaultAr: "احجز الآن" },
@@ -58,7 +58,7 @@ export const labelDefault = (id: LabelId, language: "en" | "ar", presetId?: stri
 
 /** The footer word the page shows when the owner leaves it empty: one word of the business name (the page's own rule). */
 export const footerWordDefault = (model: ProfileModel): string =>
-  defaultFooterWord(model.brandName || model.businessName, model.language);
+  defaultFooterWord(model.brandName || model.businessName);
 
 type LabelBag = Record<string, unknown>;
 

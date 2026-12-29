@@ -5,91 +5,297 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
 *, ::before, ::after { -webkit-tap-highlight-color: transparent; }
 :focus, :focus-visible { outline: none; }
 
-
   /* type styles from the Figma file */
   .pop-sb { font-family: 'Poppins', sans-serif; font-weight: 600; }
   .pop-md { font-family: 'Poppins', sans-serif; font-weight: 500; }
   .os-rg  { font-family: 'Open Sans', sans-serif; font-weight: 400; }
   .os-sb  { font-family: 'Open Sans', sans-serif; font-weight: 600; }
   .ti-sb  { font-family: 'Open Sans', sans-serif; font-weight: 600; font-size: var(--fs-body); }
-  .h2 { font-size: var(--fs-h2); line-height: normal; white-space: nowrap; }
+  
   .body-lg { font-size: var(--fs-title); line-height: normal; }
   .body { font-size: var(--fs-body); line-height: normal; }
   .caption { font-size: var(--fs-caption); line-height: normal; }
   .smalltxt { font-size: var(--fs-caption); line-height: normal; }
   .nowrap { white-space: nowrap; }
 
-  /* vertical sections: padding 16px, column flow with 8px gaps, like the Figma auto-layout */
-  .band {
-    position: relative;   /* in normal flow; the raw comparison page (.raw-abs) places each band at its prototype top */
-    left: 0;
-    width: 390px;
-    padding: var(--space-4);
-    display: flex;
-    flex-direction: column;
-    align-items: flex-start;
-    gap: var(--space-2);
-    overflow: hidden;
-  }
-  .band > * { flex-shrink: 0; }
+  /* ---------- Home (owner, Dec 29): the name first and huge, then sections in turn, each its own colour with its title in big letters.
+     It moves by CSS alone; the big words' sizes are worked out when the page is published (heading-fit.ts). ---------- */
+  .site-head { position: relative; width: 390px; min-height: 16px; background: var(--primary); }
+  .site-place { display: flex; align-items: center; gap: var(--space-15); height: 52px; margin-inline-end: 96px; padding-inline-start: 15px; color: var(--white); }
+  .site-place svg { flex: none; width: 13px; height: 13px; }
+  .site-place span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .site-hero { position: relative; background: var(--primary); color: var(--white); overflow: hidden; overflow: clip; }
+  .site-hero-name { position: relative; z-index: 2; padding: 0 14px; line-height: .92; letter-spacing: calc(var(--pull, -.05) * 1em); }
+  .site-hero-line { display: block; width: fit-content; white-space: nowrap; }
+  /* physical sides: a line's own direction (a Latin name on an Arabic page) must not turn it round */
+  .site-hero-line:nth-child(even) { margin-left: auto; }
+  [dir="rtl"] .site-hero-line:nth-child(even) { margin: 0 auto 0 0; }
+  /* one quiet line under the name: a dot (green open, an empty ring closed), the words, and the stars */
+  .hero-line { position: relative; z-index: 3; display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--space-3); min-height: 44px; padding: 6px var(--space-4) 2px; font: 400 15px/1.35 'Open Sans', sans-serif; }
+  .hero-open::before { content: ""; display: inline-block; width: 10.5px; height: 10.5px; margin-inline-end: 9px; border-radius: 50%; background: #7ee2a3; }
+  .hero-open.is-shut::before { background: none; box-shadow: inset 0 0 0 2px var(--white); }
+  .hero-open > :first-child { font-size: 16.5px; font-weight: 600; }
+  .hero-open > :first-child:has(+ :not([hidden]))::after { content: ","; font-weight: 400; }
+  [dir="rtl"] .hero-open > :first-child:has(+ :not([hidden]))::after { content: "،"; }
+  .hero-stars { display: inline-flex; align-items: center; gap: 5px; min-height: 36px; font: 600 16px/1 'Open Sans', sans-serif; }
+  .hero-stars::before { content: "★"; color: var(--accent); font-size: 18px; }
+  .hero-open + .hero-stars { padding-inline-start: var(--space-3); background: linear-gradient(currentColor, currentColor) 0 50% / 1px 15px no-repeat; }
+  [dir="rtl"] .hero-open + .hero-stars { background-position-x: 100%; }
+  .site-hero-cover { position: relative; height: 252px; overflow: hidden; overflow: clip; }
+  .site-hero-cover > img { position: absolute; inset: 0; width: 100%; height: calc(100% + 30px); object-fit: cover; }
+  .site-hero-cover::after { content: ""; position: absolute; inset: 0; background: linear-gradient(var(--primary), rgb(var(--tint-deep) / .12) 40%, rgb(var(--tint-deep) / .5)); }
+  .site-hero.is-plain .site-hero-cover { height: 188px; }
+  .is-plain .site-hero-cover::after { background: linear-gradient(var(--primary), var(--announcement)); }
+  /* the logo opens the enlarged logo window (#logo-view); the owner preview shows the plain picture in the same place */
+  .hero-logo { position: absolute; z-index: 3; inset-inline-end: 16px; bottom: 40px; width: 112px; height: 112px; padding: 0; border-radius: 50%; box-shadow: 0 0 0 2px var(--accent); }
+  .site-hero-logo-btn { cursor: zoom-in; }
+  .site-hero-logo { display: block; width: 112px; height: 112px; border-radius: 50%; object-fit: cover; }
+  /* the news on a gold ribbon across the photo's lower edge; only transform moves, and shell.js clones the message to fill the width */
+  .update { position: relative; z-index: 4; height: 46px; margin: -23px -10px -8px; background: var(--accent); color: var(--ink); transform: rotate(-1.6deg); }
+  @keyframes tape-scroll { from { transform: translateX(0); } to { transform: translateX(-50%); } }
+  .tape { --tape-gap: 34px; position: relative; direction: ltr; width: 100%; height: 100%; overflow: hidden; contain: content; }
+  .tape__track { display: flex; width: max-content; height: 100%; align-items: center; animation: tape-scroll 18.95s linear infinite; will-change: transform; }
+  .tape__group { display: flex; align-items: center; flex-shrink: 0; gap: var(--tape-gap); padding-right: var(--tape-gap); margin: 0; list-style: none; }
+  .tape__item { display: inline-flex; align-items: center; gap: 10px; white-space: nowrap; font: 600 17px/1 'Open Sans', sans-serif; }
+  .tape__item svg { width: 22px; height: 22px; }
+  [dir="rtl"] .tape__item svg { scale: -1 1; }
+  /* a tap holds the tape for 1.5 s, then it carries on from the same place; a mouse hover holds it while it is over the bar */
+  .tape.is-tapped .tape__track, .tape.is-offscreen .tape__track { animation-play-state: paused; }
+  @media (hover: hover) { .tape:hover .tape__track { animation-play-state: paused; } }
 
-  /* horizontal carousels: scroll natively, hidden scrollbar */
-  .carousel {
-    display: flex;
-    gap: var(--space-2);
-    width: 358px;
-    overflow-x: auto;
-    scrollbar-width: none;
-    overflow: hidden;
-    touch-action: pan-y;
-  }
-  .carousel::-webkit-scrollbar { display: none; }
-  /* stop: always = one flick moves exactly one item, however hard it is swiped */
-  .carousel > * { flex: 0 0 auto; scroll-snap-align: start; scroll-snap-stop: always; }
+  /* the light block under it: a returning guest's last order, Add to contacts, the quick buttons */
+  .home-do { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-3); padding: 26px var(--space-4) 30px; background: var(--secondary); color: var(--primary); }
+  .home-do:empty { display: none; }
+  .contacts-band { display: flex; gap: 10px; }
+  .contacts-btn, .menu-btn { display: flex; align-items: center; justify-content: center; gap: 10px; height: 56px; border-radius: 18px; background: var(--primary); color: var(--white); font: 600 17px/1.1 'Open Sans', sans-serif; white-space: nowrap; }
+  .contacts-btn { flex: 1; min-width: 0; }
+  .contacts-btn:not(:only-child) { gap: var(--space-2); font-size: 16px; }
+  /* Add to contacts: a person that bobs while it is not added; after the tap it is a person with a tick, still, no animation */
+  .contacts-ico { width: var(--icon-lg); height: var(--icon-lg); flex: 0 0 auto; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  .contacts-btn .ico-done, .contacts-btn.is-added .ico-plain { display: none; }
+  .contacts-btn.is-added .ico-done { display: inline; }
+  .contacts-btn:not(.is-added) .ico-plain { animation: person-bob 1.8s ease-in-out infinite; }
+  @keyframes person-bob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-2px); } }
+  .menu-btn { flex: none; padding: 0 18px; background: var(--accent); color: var(--ink); }
+  .menu-btn svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+  [dir="rtl"] .menu-btn svg { scale: -1 1; }
+  /* beside Top picks' title it is a pill; the one beside Add to contacts shows only when no Top picks do */
+  .band-head > .menu-btn { height: 44px; padding: 0 14px 0 16px; border-radius: var(--radius-pill); background: var(--primary); color: var(--white); font-size: 16px; }
+  .screen:has(> #home-picks:not([hidden])) :is(.contacts-btn + .menu-btn, .contacts-band:not(:has(.contacts-btn))) { display: none; }
+  .contacts-band > .menu-btn:only-child { flex: 1; }
+  .qa-row { display: flex; flex-wrap: wrap; gap: 7px; }
+  .qa { flex: 1 0 calc(100% / var(--cols, 5) - 7px); min-width: 0; display: grid; justify-items: center; align-content: center; gap: var(--space-15); height: 70px; border-radius: 20px; background: var(--white); color: var(--primary); text-align: center; }
+  .qa .qa-icon { width: var(--icon-lg); height: var(--icon-lg); }
+  .qa .qa-label { width: 100%; padding: 0 1px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 400 12.2px/1.2 'Open Sans', sans-serif; }
+  .last-order { display: flex; align-items: center; gap: var(--space-3); padding: 13px 14px; border-radius: 18px; background: var(--announcement); color: var(--white); animation: fade-in .3s; }
+  .last-order > div { flex: 1; min-width: 0; font: 400 12.5px/1.35 'Open Sans', sans-serif; }
+  .last-order b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 15px; font-weight: 600; }
+  .last-order button { flex: none; height: 44px; padding: 0 14px; border-radius: 14px; background: var(--accent); color: var(--ink); font: 600 14px/1 'Open Sans', sans-serif; }
+  .last-stamps { display: flex; align-items: center; gap: 3px; margin-top: 5px; }
+  .last-stamps i { flex: none; width: 12px; height: 12px; border-radius: 50%; box-shadow: inset 0 0 0 1.4px color-mix(in srgb, var(--white) 55%, transparent); }
+  .last-stamps .is-in { background: radial-gradient(circle, var(--announcement) 34%, var(--accent) 38%); box-shadow: none; }
+  .last-stamps span { margin-inline-start: 4px; white-space: nowrap; }
+  @keyframes fade-in { from { opacity: 0; } }
 
-  a.photo-card { display: block; text-decoration: none; }
-  .photo-card {
-    position: relative;
-    overflow: hidden;
-    border-radius: var(--radius-card);
+  /* a section: a plain straight edge, its own colour, and its title, which slides in as it arrives and is never covered.
+     The light colours take turns by the section's place; reviews and social links keep their own dark ones. */
+  .band { position: relative; width: 390px; padding: 30px var(--space-4) 34px; overflow: hidden; overflow: clip; background: var(--bg); color: var(--on); }
+  .band[hidden] { display: none; }
+  .band[id] { scroll-margin-top: 40px; }
+  .bg-page { --bg: var(--secondary); --on: var(--primary); }
+  .bg-paper { --bg: var(--white); --on: var(--primary); }
+  .bg-gold { --bg: var(--accent); --on: var(--ink); }
+  .bg-news { --bg: var(--announcement); --on: var(--white); }
+  .bg-main { --bg: var(--primary); --on: var(--white); }
+  .band-title { margin-bottom: var(--space-4); line-height: 1; letter-spacing: calc(var(--pull, -.05) * 1em); white-space: nowrap; }
+  .band-title.wraps { white-space: normal; }
+  .band-title > span { display: inline-block; padding-bottom: .08em; }
+  .band-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); margin-bottom: var(--space-4); }
+  .band-head > .band-title { margin: 0; }
+  /* Longhands only: the minifier (lightningcss) folds animation-timeline into the shorthand and drops it. */
+  @supports (animation-timeline: view()) {
+    /* not in the owner's preview and pictures, where a part stands still */
+    html:not([data-nextap-editor]) .band-title > span { animation-name: title-in; animation-timing-function: linear; animation-fill-mode: both; animation-timeline: view(); animation-range: cover 0% cover 42%; }
+    .site-hero-line { animation-name: name-out; animation-timing-function: linear; animation-fill-mode: both; animation-timeline: scroll(nearest); animation-range: 0 420px; }
+    .site-hero-line:nth-child(even) { --side: -1; }
+    .site-hero-cover > img { animation-name: cover-down; animation-timing-function: linear; animation-fill-mode: both; animation-timeline: scroll(nearest); animation-range: 0 420px; }
+    @keyframes title-in { from { transform: translateX(calc(120px * var(--way, 1))); } }
+    @keyframes name-out { to { transform: translateX(calc(110px * var(--side, 1) * var(--way, 1))); } }
+    @keyframes cover-down { from { transform: translateY(-30px); } to { transform: none; } }
+    [dir="rtl"] { --way: -1; }
+    .band-head { --way: -.4; }   /* it comes from its own side, so it never passes over the button beside it */
+    [dir="rtl"] .band-head { --way: .4; }
   }
-  /* Let the image retain its existing position and flex behavior inside <picture>. */
-  .responsive-photo { display: contents; }
-  /* Shared: an image that fills its frame. */
-  .photo-card img.photo, .flip-img, .photo-slide img, .site-hero-cover img, .gallery-card img, .product-photo { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
-  .tint {
-    position: absolute;
-    inset: 0;
-    background: linear-gradient(180deg, rgb(var(--tint-deep) / 16%) 0%, rgb(var(--tint-deep) / 10%) 30%, rgb(var(--tint-deep) / 70%) 55%, rgb(var(--tint-deep) / 94%) 100%);
-  }
-  .ptxt {
-    position: absolute;
-    display: flex;
-    flex-direction: column;
-    color: var(--white);
-    width: 299px;
-  }
+
+  /* rows of cards: carousel.js moves the cards with transform; the row reaches both edges of the page */
+  .carousel { display: flex; gap: var(--space-3); width: 390px; margin: 0 calc(-1 * var(--space-4)); padding: 0 var(--space-4) var(--space-15); overflow: hidden; overflow: clip; touch-action: pan-y; }
+  .carousel > * { flex: 0 0 auto; }
+  .scroll-row { display: flex; overflow: hidden; touch-action: pan-y; }
+  .offers-dots .dot { background: color-mix(in srgb, var(--white) 40%, transparent); }
+  .offers-dots .dot.is-active { background: var(--accent); }
+  .home-dots { margin-top: var(--space-2); }
+  .band .dot { background: color-mix(in srgb, var(--on) 28%, transparent); }
+  .band .dot.is-active { background: var(--on); }
+  .band .photo-dots:empty { display: none; }
+  #home-offers { --deep: rgb(var(--tint-deep)); height: 174px; }
+  #home-offers .is-offer > .product-add.product-add { box-shadow: 0 0 0 8px var(--bg); }
+
+  /* a photo card with its name over the photo and a round mark in its corner */
+  .photo-card { position: relative; display: block; width: 276px; height: 236px; color: var(--white); text-decoration: none; }
+  .photo-card:only-child { width: 358px; }
+  .photo-in, .flip-front { position: absolute; inset: 0; overflow: hidden; border-radius: 20px; background: rgb(var(--tint-deep)); }
+  .photo-in img, .flip-img, .photo-slide img, .gallery-card img, .product-photo { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+  .tint { position: absolute; inset: 30% 0 0; background: linear-gradient(transparent, rgb(var(--tint-deep) / .74) 44%, rgb(var(--tint-deep)) 90%); }
+  .ptxt { position: absolute; z-index: 1; inset: auto 16px 15px; padding-inline-end: 44px; color: var(--white); pointer-events: none; }
+  .ptxt .text-1 { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; font-size: 22px; line-height: 1.14; white-space: normal; text-overflow: clip; }
+  .ptxt .text-2 { margin-top: 3px; font: 400 13px/1.35 'Open Sans', sans-serif; }
+  .card-mark { position: absolute; z-index: 1; inset-inline-end: -4px; bottom: -4px; display: grid; place-items: center; width: 48px; height: 48px; border-radius: 50%; background: var(--accent); color: var(--ink); box-shadow: 0 0 0 8px var(--bg); pointer-events: none; }
+  .bg-gold .card-mark { background: var(--primary); color: var(--white); }
+  .card-mark svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
 
   /* services: flip cards (flip-card component, pure CSS). Tap a card to flip it; the hidden checkbox holds the state. */
-  .flip { position: relative; width: 323px; height: 226px; flex: 0 0 auto; perspective: 1000px; border-radius: var(--radius-card); }
-  .flip-hit { position: absolute; inset: 0; z-index: 1; cursor: pointer; border-radius: var(--radius-card); }
+  .flip { position: relative; width: 276px; height: 274px; perspective: 1100px; }
+  .flip:only-child { width: 358px; }
+  .flip-hit { position: absolute; inset: 0; z-index: 1; cursor: pointer; border-radius: 20px; }
   .flip-toggle { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; opacity: 0; pointer-events: none; }
-  .flip-card { position: relative; width: 100%; height: 100%; transform-style: preserve-3d; transition: transform 750ms cubic-bezier(0.33, 0, 0.2, 1); }
+  .flip-card { position: absolute; inset: 0; transform-style: preserve-3d; transition: transform 750ms cubic-bezier(0.33, 0, 0.2, 1); }
   .flip:has(.flip-toggle:checked) .flip-card { transform: rotateY(180deg); }
   /* the flip hint (services.js): tips over and back, settling with a little give */
   .flip-card.is-peek { animation: flip-peek 650ms cubic-bezier(0.33, 0, 0.2, 1); }
   @keyframes flip-peek { 40% { transform: rotateY(32deg); } 72% { transform: rotateY(-5deg); } }
-  .flip-face { position: absolute; inset: 0; overflow: hidden; border-radius: var(--radius-card); backface-visibility: hidden; -webkit-backface-visibility: hidden; }
+  .flip-face { backface-visibility: hidden; -webkit-backface-visibility: hidden; }
   .flip-front { transform: rotateY(0deg); visibility: visible; transition: visibility 0s linear 0s; }
-  .flip-back { display: flex; flex-direction: column; justify-content: flex-start; gap: var(--space-3); padding: 20px 20px 72px; transform: rotateY(180deg); visibility: hidden; transition: visibility 0s linear 600ms; background: var(--primary); color: var(--white); }
+  .flip-front.is-plain { background: var(--primary); }
+  .flip-front.is-plain .ptxt { inset: 20px 18px auto; padding: 0; }
+  .flip-front.is-plain .text-1 { color: var(--accent); font-size: 32px; }
+  .flip-front.is-plain .text-2 { margin-top: var(--space-2); font-size: 16px; }
+  .flip-back { position: absolute; inset: 0; display: flex; flex-direction: column; gap: var(--space-3); padding: 20px 18px 76px; border-radius: 20px; transform: rotateY(180deg); visibility: hidden; transition: visibility 0s linear 600ms; background: var(--primary); color: var(--white); }
   .flip:has(.flip-toggle:checked) .flip-front { visibility: hidden; transition: visibility 0s linear 600ms; }
   .flip:has(.flip-toggle:checked) .flip-back { visibility: visible; transition: visibility 0s linear 0s; }
-  .flip-ptxt { position: absolute; left: 12px; top: 159px; display: flex; flex-direction: column; gap: var(--space-3); width: 299px; color: var(--white); }
-  .flip-list { display: flex; flex-direction: column; gap: var(--space-15); margin: 0; padding: 0; list-style: none; font: 400 var(--fs-small)/normal 'Open Sans', sans-serif; }
-  .flip-list li { display: flex; align-items: center; gap: var(--space-2); }
-  .flip-list svg { width: var(--icon-xs); height: var(--icon-xs); flex: none; fill: none; stroke: currentColor; }
-  .flip-head { display: flex; justify-content: space-between; align-items: baseline; gap: var(--space-2); }
-  .flip-price { min-width: max-content; font: 600 var(--fs-body)/normal 'Poppins', sans-serif; white-space: nowrap; }
+  .flip-back .flip-title { font-size: 23px; line-height: 1.12; }
+  .flip-list { display: grid; gap: 7px; margin: 0; padding: 0; list-style: none; font: 400 14px/1.3 'Open Sans', sans-serif; }
+  .flip-list li { display: flex; align-items: center; gap: 9px; }
+  .flip-list li > .text-1 { flex: 1 1 auto; }
+  .flip-list svg { flex: none; width: var(--icon-xs); height: var(--icon-xs); fill: none; stroke: var(--accent); }
+  .flip-price { color: var(--accent); font: 600 18px/1.2 'Poppins', sans-serif; white-space: nowrap; }
+  /* the CTA sits above the tap layer, so it can be pressed on the flipped card */
+  .flip-cta { text-decoration: none; position: absolute; inset: auto 16px 16px; height: 50px; z-index: 2; display: flex; align-items: center; justify-content: center; padding: 0 var(--space-4); border-radius: 16px; background: var(--accent); color: var(--ink); font: 600 16px/1.1 'Open Sans', sans-serif; cursor: pointer; opacity: 0; visibility: hidden; transition: opacity 200ms ease-in, visibility 0s linear 200ms, transform 150ms var(--button-press-ease), filter 150ms ease; }
+  .flip-cta:hover { background: var(--white); }
+  .flip:has(.flip-toggle:checked) .flip-cta { opacity: 1; visibility: visible; transition: opacity 450ms ease-out 260ms, visibility 0s linear 0s, transform 150ms var(--button-press-ease), filter 150ms ease; }
+  .flip > .card-mark { transition: opacity .2s; }
+  .flip:has(.flip-toggle:checked) > .card-mark { opacity: 0; }
+  .flip-item { opacity: 0; transform: translateX(-24px); transition: opacity 200ms ease-in calc(var(--i) * 30ms), transform 200ms ease-in calc(var(--i) * 30ms); }
+  .flip:has(.flip-toggle:checked) .flip-item { opacity: 1; transform: none; transition: opacity 450ms ease-out calc(180ms + var(--i) * 80ms), transform 450ms ease-out calc(180ms + var(--i) * 80ms); }
+  @media (prefers-reduced-motion: reduce) { .flip-card, .flip-front, .flip-back, .flip-item { transition: none !important; } }
+
+  /* reviews: plain cards in three colours in turn */
+  .review { display: flex; flex-direction: column; width: 290px; padding: 20px 18px 18px; border-radius: 20px; background: var(--white); color: var(--primary); }
+  .review:only-child { width: 358px; }
+  .review:nth-child(3n + 2) { background: var(--accent); color: var(--ink); }
+  .review:nth-child(3n) { background: var(--primary); color: var(--white); }
+  .review-stars { font: 400 16px/1 'Open Sans', sans-serif; letter-spacing: 2px; }
+  .review:nth-child(3n) .review-stars { color: var(--accent); }
+  .review-text { flex: 1; margin: var(--space-3) 0 18px; font: 600 17px/1.42 'Open Sans', sans-serif; overflow-wrap: anywhere; }
+  .review-who { display: flex; align-items: center; gap: 11px; font: 400 13px/1.35 'Open Sans', sans-serif; }
+  .review-who i { flex: none; display: grid; place-items: center; width: 42px; height: 42px; border-radius: 50%; background: var(--accent); color: var(--ink); font-size: 19px; font-style: normal; }
+  .review:nth-child(3n + 2) i { background: var(--primary); color: var(--white); }
+  .review-who b { display: block; font-size: 15px; font-weight: 600; }
+
+  /* About: the words fill with colour as they are read, from the browser's own scroll position */
+  .about-hl { view-timeline: --about-para; font: 600 24px/1.32 'Open Sans', sans-serif; overflow-wrap: anywhere; }
+  @supports (animation-timeline: view()) {
+    .about-hl span { color: color-mix(in srgb, var(--on) 34%, transparent); background: linear-gradient(var(--on), var(--on)) no-repeat 0 0 / 0% 100%; -webkit-background-clip: text; background-clip: text; animation-name: about-fill; animation-timing-function: linear; animation-fill-mode: forwards; animation-timeline: --about-para; animation-range: cover 15% cover 55%; }
+    @keyframes about-fill { to { background-size: 100% 100%; } }
+  }
+
+  /* gallery: one large, then two small on top of each other, and so on; each photo opens the photo window (#gallery-view) */
+  .gallery-row { gap: 10px; }
+  .gallery-pair { display: grid; gap: 10px; }
+  .gallery-card { position: relative; display: block; width: 236px; height: 240px; padding: 0; border-radius: 20px; overflow: hidden; background: rgb(var(--tint-deep)); }
+  .gallery-pair > .gallery-card { width: 176px; height: 115px; }
+  .gallery-card:only-child { width: 358px; }
+  .gallery-more { position: absolute; inset-inline-end: 10px; bottom: 10px; min-width: 44px; padding: 0 10px; border-radius: var(--radius-pill); background: var(--white); color: var(--primary); font: 600 15px/34px 'Poppins', sans-serif; text-align: center; }
+
+  /* opening hours: a pen circles today, by the café's own clock (open-status.js) */
+  .hours-line { margin-bottom: var(--space-2); font: 600 15px/1.3 'Open Sans', sans-serif; }
+  .hours-row { position: relative; display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); min-height: 52px; border-top: 1px solid color-mix(in srgb, var(--on) 20%, transparent); font: 400 16px/1.25 'Open Sans', sans-serif; }
+  .hours-row .time { text-align: end; }
+  .hours-row:first-of-type, .hours-row.is-today, .hours-row.is-today + .hours-row { border-color: transparent; }
+  .hours-row.is-today { min-height: 78px; padding: 0 20px; font-size: 19px; font-weight: 600; }
+  .hours-pen { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; fill: none; stroke: var(--on); stroke-width: 2.6; stroke-linecap: round; pointer-events: none; }
+  .hours-pen path { vector-effect: non-scaling-stroke; stroke-dasharray: 1 1; }
+  .pen-waits .hours-pen path { stroke-dashoffset: 1; }
+  .is-seen .hours-pen path { animation: pen-round 1.1s .25s cubic-bezier(.5, .1, .3, 1) both; }
+  @keyframes pen-round { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+
+  /* FAQ: the CSS-only accordion (faq component). Closed answers stay in the page, hidden; one answer opens at a time. */
+  .faq { display: grid; gap: 10px; }
+  .faq-item { display: grid; justify-items: start; }
+  .faq-q { max-width: 320px; padding: 13px 18px; border-radius: 22px 22px 22px 5px; background: var(--white); color: var(--primary); font: 600 16px/1.3 'Open Sans', sans-serif; text-align: start; transition: transform 150ms var(--button-press-ease), filter 150ms ease, background-color 0.2s ease-out; }
+  [dir="rtl"] .faq-q { border-radius: 22px 22px 5px 22px; }
+  .bg-paper .faq-q { background: var(--secondary); }
+  .faq-q[aria-expanded="true"] { background: var(--accent); color: var(--ink); }
+  .bg-gold .faq-q[aria-expanded="true"] { background: var(--primary); color: var(--white); }
+  .faq-q:active { transform: scale(0.97); box-shadow: var(--shadow-button-pressed); filter: none; }
+  /* The slot and the section change in one step and faq.js glides what is below with transforms (no layout per frame).
+     A closing answer fades out first (data-closing), then its slot closes. */
+  .faq-track { display: grid; grid-template-rows: 0fr; width: 100%; }
+  .faq-track[data-open] { grid-template-rows: 1fr; }
+  .faq-clip { min-height: 0; overflow: hidden; padding-bottom: var(--space-6); margin-bottom: -24px; visibility: hidden; }
+  .faq-track[data-open] .faq-clip { visibility: visible; }
+  .faq-row { display: flex; align-items: flex-end; justify-content: flex-end; gap: var(--space-2); padding-top: var(--space-3); transform-origin: right bottom; opacity: 0; }
+  .faq-track[data-open] .faq-row { opacity: 1; animation: faq-pop 0.57s linear(0 0%, 0.038 4.2%, 0.131 8.3%, 0.253 12.5%, 0.386 16.7%, 0.516 20.8%, 0.635 25%, 0.739 29.2%, 0.825 33.3%, 0.894 37.5%, 0.946 41.7%, 0.984 45.8%, 1.01 50%, 1.026 54.2%, 1.035 58.3%, 1.038 62.5%, 1.038 66.7%, 1.035 70.8%, 1.03 75%, 1.025 79.2%, 1.02 83.3%, 1.015 87.5%, 1.011 91.7%, 1.008 95.8%, 1 100%); }
+  .faq-track[data-open][data-closing] .faq-row { opacity: 0; transform: scale(0.9); animation: none; transition: opacity 0.16s cubic-bezier(0.4, 0, 1, 1), transform 0.16s cubic-bezier(0.4, 0, 1, 1); }
+  @keyframes faq-pop { from { opacity: 0; transform: translateY(0.75rem) scale(0.6); } to { opacity: 1; transform: none; } }
+  .faq-a { max-width: 300px; padding: 13px 18px; border-radius: 22px 22px 5px; background: var(--primary); color: var(--white); font: 400 15px/1.45 'Open Sans', sans-serif; overflow-wrap: anywhere; }
+  .faq-avatar { flex: none; display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; background: color-mix(in srgb, var(--on) 14%, transparent); }
+  .faq-avatar svg { width: var(--icon-md); height: var(--icon-md); }
+  @media (prefers-reduced-motion: reduce) { .faq-q, .faq-row, .faq-track[data-open] .faq-row { transition: none; animation: none; } }
+
+  /* social links in one row (a second one past four): the mark, its name small in gold, the handle */
+  .social-row { display: flex; flex-wrap: wrap; gap: 14px var(--space-2); }
+  .social { flex: 1 0 calc(25% - 6px); min-width: 0; display: grid; justify-items: center; align-content: center; min-height: 72px; text-align: center; }
+  .social .s-icon { width: var(--icon-lg); height: var(--icon-lg); color: var(--white); }
+  .social .s-label { max-width: 100%; margin-top: var(--space-15); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--accent); font: 400 12px/1.3 'Open Sans', sans-serif; text-transform: uppercase; }
+  .social .s-handle { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 600 12.6px/1.4 'Open Sans', sans-serif; }
+
+  .pay-row { display: flex; flex-wrap: wrap; gap: 10px; }
+  .pay { flex: 1 0 40%; min-width: 0; display: flex; align-items: center; gap: 10px; height: 64px; padding: 0 14px; border-radius: 20px; background: var(--white); color: var(--primary); text-align: start; }
+  .bg-paper .pay { background: var(--secondary); }
+  .pay svg { flex: none; width: 30px; height: 30px; }
+  .pay span { overflow: hidden; text-align: start; text-overflow: ellipsis; font: 600 15.5px/1.2 'Open Sans', sans-serif; }
+
+  /* the small header that comes down once the big name has gone up (home.js) */
+  .home-top { position: sticky; z-index: 5; top: 0; height: 0; }
+  .home-cap { position: absolute; inset: 0 0 auto; padding: 9px var(--space-4) 10px; background: var(--primary); color: var(--white); box-shadow: 0 6px 16px rgb(var(--tint-deep) / .25); transform: translateY(-115%); visibility: hidden; transition: transform .28s cubic-bezier(.3, .9, .4, 1), visibility 0s .28s; }
+  .home-cap.is-on { transform: none; visibility: visible; transition: transform .28s cubic-bezier(.3, .9, .4, 1); }
+  .home-cap p { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 400 12.5px/1.35 'Open Sans', sans-serif; }
+  .home-cap .pop-sb { font: 600 17px/1.25 'Poppins', sans-serif; }
+
+  /* Enlarged logo window: the round logo opens into a 302px square (its larger file is 480px, sharp at this size).
+     morph-dialog.js flies a copy of the logo from the circle to the square, so the window never shows an empty box; the
+     small logo (already on the page) sits under the large file, which shows once it has loaded and decoded. */
+  .md-surface.logo-view { position: relative; width: 302px; height: 302px; border-radius: 28px; background: var(--primary); }
+  .logo-view-small, .logo-view-large { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+  .logo-view-large { transition: opacity 0.2s ease-out; }
+  .logo-view-large:not(.is-ready) { opacity: 0; }
+  .md-dialog:is(.md-flying, .md-opening, .md-closing) [data-md-picture] { background: transparent; }
+  @media (prefers-reduced-motion: reduce) {
+    .pen-waits .hours-pen path { stroke-dashoffset: 0; }
+    html .band-title > span, .site-hero-line, .site-hero-cover > img, .last-order, .contacts-btn .ico-plain, .is-seen .hours-pen path { animation: none !important; }
+    .about-hl span { animation: none; background-size: 100% 100%; }
+    .tape__track { animation: none; width: auto; }
+    .tape__group { padding: 0 var(--space-4) 0 26px; min-width: 0; flex-shrink: 1; }   /* a long message is cut at its own end */
+    .tape__item { min-width: 0; }
+    .tape__group[aria-hidden="true"] { display: none; }
+    .home-cap { transition: none; }
+  }
+
+  a.photo-card { display: block; text-decoration: none; }
+
+  /* Shared: an image that fills its frame. */
+  .photo-slide img, .product-photo { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+
   /* empty cart: a short note about the shop and a button to the menu */
   .cart-empty { display: grid; gap: var(--space-2); padding: 0 0 20px; }
   .cart-empty, .is-again section, #cart-stamps > section { animation: cart-empty-in 360ms ease-out 60ms both; }
@@ -104,284 +310,9 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
   /* The cart page shares .cat-screen, whose fixed 1564px height (Dec 11) is for the catalog only: on the cart it
      centred an empty cart's card far below the screen. The cart fills the screen above the navbar and grows with it. */
   .cat-screen.cart-page { min-height: calc(100% - var(--navbar-space)); }
-  /* the CTA sits above the tap layer, so it can be pressed on the flipped card (same pattern as FlipCard's cta) */
-  .flip-cta { text-decoration: none; position: absolute; left: var(--space-4); right: var(--space-4); bottom: 12px; height: var(--control-lg); z-index: 2; display: flex; align-items: center; justify-content: center; gap: var(--space-2); padding: 0 var(--space-4); border: 0; border-radius: var(--radius-button); background: var(--white); color: var(--primary); font: 600 var(--fs-body)/normal 'Open Sans', sans-serif; cursor: pointer; opacity: 0; visibility: hidden; transition: opacity 200ms ease-in, visibility 0s linear 200ms, transform 150ms var(--button-press-ease), filter 150ms ease; }
-  .flip-cta:hover { background: var(--white); }
-  .flip-cta svg { width: var(--icon-sm); height: var(--icon-sm); flex: none; fill: none; stroke: currentColor; transition: transform 300ms; }
-  .flip-cta:hover svg { transform: translateX(4px); }
-  .flip:has(.flip-toggle:checked) .flip-cta { opacity: 1; visibility: visible; transition: opacity 450ms ease-out 260ms, visibility 0s linear 0s, transform 150ms var(--button-press-ease), filter 150ms ease; }
-  .flip-item { opacity: 0; transform: translateX(-24px); transition: opacity 200ms ease-in calc(var(--i) * 30ms), transform 200ms ease-in calc(var(--i) * 30ms); }
-  .flip:has(.flip-toggle:checked) .flip-item { opacity: 1; transform: none; transition: opacity 450ms ease-out calc(180ms + var(--i) * 80ms), transform 450ms ease-out calc(180ms + var(--i) * 80ms); }
-  @media (prefers-reduced-motion: reduce) {
-    .flip-card, .flip-front, .flip-back, .flip-item { transition: none !important; }
-  }
 
-  /* quick actions */
-  .qa {
-    position: absolute;
-    top: 11.5px;
-    width: 68px;
-    height: 55px;
-    background: var(--white);
-    border-radius: var(--radius-tile);
-    overflow: hidden;
-    display: block;
-  }
-  .qa .qa-label {
-    position: absolute;
-    left: 0;
-    top: 35.5px;
-    width: 68px;
-    height: 13px;
-    text-align: center;
-    font-size: var(--fs-caption);
-    line-height: normal;
-    color: var(--primary);
-    white-space: nowrap;
-  }
-  .qa .qa-icon { position: absolute; left: 22px; top: 7.5px; width: 24px; height: 24px; }
-
-  /* pick cards */
-  .pick-row {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    width: 100%;
-    margin-bottom: -5px;
-    color: var(--white);
-  }
-  .pick-head { display: flex; flex-direction: column; width: 100%; }
-
-  /* reviews */
-  /* at least the prototype's 168px, taller when a quote and note need it; the row stretches every card to the tallest */
-  .review {
-    width: 208px;
-    min-height: 168px;
-    border-radius: var(--radius-card);
-    padding: 16px 40px 16px 16px;
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-2);
-    overflow: hidden;
-    flex: 0 0 auto;
-  }
-  .review p { width: 152px; }
-
-  /* gallery */
-  .gallery-card {
-    position: relative;
-    width: 230px;
-    height: 132px;
-    border-radius: var(--radius-card);
-    overflow: hidden;
-    flex: 0 0 auto;
-  }
-  .gallery-card img { border-radius: var(--radius-card); }
-
-  /* social */
-  .social .s-label { text-transform: uppercase; }
-  .social {
-    flex: 1 1 0;
-    min-width: 1px;
-    height: 58px;
-    position: relative;
-    overflow: hidden;
-    background: var(--primary);
-    border: 1px solid var(--line);
-    border-radius: var(--radius-tile);
-  }
-  .social .s-label {
-    position: absolute;
-    left: 50%;
-    transform: translateX(-50%);
-    top: 25px;
-    width: 102px;
-    text-align: center;
-    font-size: var(--fs-micro);
-    line-height: normal;
-    color: var(--accent);
-    white-space: nowrap;
-  }
-  .social .s-handle {
-    position: absolute;
-    left: 50%;
-    transform: translateX(-50%);
-    top: 39px;
-    width: 102px;
-    text-align: center;
-    font-size: var(--fs-caption);
-    font-weight: 600;
-    line-height: normal;
-    color: var(--white);
-    white-space: nowrap;
-  }
-  .social .s-icon {
-    position: absolute;
-    left: 50%;
-    transform: translateX(-50%);
-    top: 5px;
-    width: 16px;
-    height: 16px;
-  }
-
-  /* hours */
-  .hours-row {
-    display: flex;
-    align-items: center;
-    gap: var(--space-1);
-    width: 344px;
-    height: 34px;
-    font-size: var(--fs-caption);
-    font-weight: 600;
-    line-height: normal;
-  }
-  .hours-row .day { width: 130px; }
-  .hours-row .time { width: 210px; text-align: right; }
-
-  /* FAQ: the CSS-only accordion (faq component). Closed answers stay in the page, hidden; one answer opens at a time. */
-  .faq { width: 358px; display: flex; flex-direction: column; gap: var(--space-3); }
-  .faq-item { display: flex; flex-direction: column; }
-  .faq-q {
-    align-self: flex-start;
-    max-width: 85%;
-    padding: 10px var(--space-4);
-    border: 0;
-    border-radius: 18px 18px 18px 6px;
-    background: var(--white);
-    color: var(--primary);
-    font: 600 var(--fs-body)/1.4 'Open Sans', sans-serif;
-    text-align: left;
-    cursor: pointer;
-    transition: transform 150ms var(--button-press-ease), filter 150ms ease, background-color 0.2s ease-out;
-  }
-  .faq-q[aria-expanded="true"] { background: var(--accent); }
-  .faq-q:active { transform: scale(0.97); box-shadow: var(--shadow-button-pressed); filter: none; }
-  /* the slot grows from 0 to the answer's height; bubbles below slide down */
-  .faq-track {
-    display: grid;
-    grid-template-rows: 0fr;
-    transition: grid-template-rows 0.42s linear(0 0%, 0.023 4.2%, 0.08 8.3%, 0.157 12.5%, 0.244 16.7%, 0.334 20.8%, 0.422 25%, 0.505 29.2%, 0.582 33.3%, 0.65 37.5%, 0.71 41.7%, 0.763 45.8%, 0.807 50%, 0.845 54.2%, 0.877 58.3%, 0.903 62.5%, 0.925 66.7%, 0.942 70.8%, 0.956 75%, 0.967 79.2%, 0.976 83.3%, 0.983 87.5%, 0.988 91.7%, 0.992 95.8%, 1 100%) 0.16s;
-  }
-  .faq-track[data-open] {
-    grid-template-rows: 1fr;
-    transition: grid-template-rows 0.42s linear(0 0%, 0.023 4.2%, 0.08 8.3%, 0.157 12.5%, 0.244 16.7%, 0.334 20.8%, 0.422 25%, 0.505 29.2%, 0.582 33.3%, 0.65 37.5%, 0.71 41.7%, 0.763 45.8%, 0.807 50%, 0.845 54.2%, 0.877 58.3%, 0.903 62.5%, 0.925 66.7%, 0.942 70.8%, 0.956 75%, 0.967 79.2%, 0.976 83.3%, 0.983 87.5%, 0.988 91.7%, 0.992 95.8%, 1 100%);
-  }
-  .faq-clip { min-height: 0; overflow: hidden; padding-bottom: var(--space-6); margin-bottom: -24px; visibility: hidden; transition: visibility 0s linear 0.58s; }
-  /* The section moves with its answer track: same curve, same delays (0.16s when closing, none when opening),
-     so the answer never runs past the section's bottom. The sections below move by --faq-shift. */
-  /* raw page only: the bound page is in flow, so the sections below the FAQ move with its height */
-  .raw-abs #payment-band, .raw-abs #footer-host { transform: translateY(var(--faq-shift, 0px)); transition: transform 0.42s var(--faq-ease) 0.16s; }
-  #faq-band { transition: height 0.42s var(--faq-ease) 0.16s; }
-  html[data-faq-open] #faq-band { transition: height 0.42s var(--faq-ease); }
-  html[data-faq-open] .raw-abs #payment-band, html[data-faq-open] .raw-abs #footer-host { transition: transform 0.42s var(--faq-ease); }
-  html:not(.faq-ready) #faq-band, html:not(.faq-ready) .raw-abs #payment-band, html:not(.faq-ready) .raw-abs #footer-host { transition: none; }
-  @media (prefers-reduced-motion: reduce) {
-    #faq-band, .raw-abs #payment-band, .raw-abs #footer-host { transition: none; }
-  }
-  .faq-track[data-open] .faq-clip { visibility: visible; transition: none; }
-  /* Bound page: the slot and the section change in one step and faq.js glides what is below with transforms (no
-     layout per frame). A closing answer fades out first (data-closing), then its slot closes. */
-  #faq-band.faq-flip, #faq-band.faq-flip .faq-track, #faq-band.faq-flip .faq-clip { transition: none; }
-  .faq-track[data-open][data-closing] .faq-row { opacity: 0; transform: scale(0.9); animation: none; transition: opacity 0.16s cubic-bezier(0.4, 0, 1, 1), transform 0.16s cubic-bezier(0.4, 0, 1, 1); }
-  .faq-row {
-    display: flex;
-    align-items: flex-end;
-    justify-content: flex-end;
-    gap: var(--space-2);
-    padding-top: var(--space-3);
-    transform-origin: right bottom;
-    opacity: 0;
-    transform: scale(0.9);
-    transition: opacity 0.16s cubic-bezier(0.4, 0, 1, 1), transform 0.16s cubic-bezier(0.4, 0, 1, 1);
-  }
-  .faq-track[data-open] .faq-row {
-    opacity: 1;
-    transform: none;
-    transition: none;
-    animation: faq-pop 0.57s linear(0 0%, 0.038 4.2%, 0.131 8.3%, 0.253 12.5%, 0.386 16.7%, 0.516 20.8%, 0.635 25%, 0.739 29.2%, 0.825 33.3%, 0.894 37.5%, 0.946 41.7%, 0.984 45.8%, 1.01 50%, 1.026 54.2%, 1.035 58.3%, 1.038 62.5%, 1.038 66.7%, 1.035 70.8%, 1.03 75%, 1.025 79.2%, 1.02 83.3%, 1.015 87.5%, 1.011 91.7%, 1.008 95.8%, 1 100%);
-  }
-  @keyframes faq-pop {
-    from { opacity: 0; transform: translateY(0.75rem) scale(0.6); }
-    to { opacity: 1; transform: none; }
-  }
-  .faq-a {
-    box-shadow: var(--shadow-button-elevated);
-    max-width: 85%;
-    padding: 10px var(--space-4);
-    border-radius: 18px 18px 6px 18px;
-    background: var(--primary);
-    color: var(--white);
-    font: 400 var(--fs-body)/1.45 'Open Sans', sans-serif;
-  }
-  .faq-avatar {
-    display: flex;
-    flex: none;
-    align-items: center;
-    justify-content: center;
-    width: 32px;
-    height: 32px;
-    border-radius: var(--radius-pill);
-    background: rgba(255, 255, 255, 0.6);
-    color: var(--primary);
-    box-shadow: 0 12px 32px -12px rgba(0, 0, 0, 0.15);
-    backdrop-filter: blur(40px) saturate(1.5);
-    overflow: hidden;
-  }
-  .faq-avatar svg { width: var(--icon-md); height: var(--icon-md); }
-  @media (prefers-reduced-motion: reduce) {
-    .faq-q, .faq-q:active, .faq-track, .faq-track[data-open], .faq-clip, .faq-row, .faq-track[data-open] .faq-row { transition: none; animation: none; }
-    .faq-q:active { transform: none; }
-    .faq-track[data-open] .faq-row { opacity: 1; transform: none; }
-  }
-
-  /* payment options */
-  /* each option is its own size container: the icon and label scale with the option's width, so three in a row shrink
-     and the icon and label stay centred together */
-  .pay {
-    flex: 1 1 0;
-    min-width: 1px;
-    height: 39px;
-    background: var(--white);
-    border-radius: var(--radius-tile);
-    padding: 0 var(--space-2);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: var(--space-15);
-    overflow: hidden;
-    color: var(--primary);
-    font-size: var(--fs-caption);
-    font-weight: 600;
-    white-space: nowrap;
-    container-type: inline-size;
-  }
-  .pay svg { width: clamp(14px, 14cqi, 24px); height: auto; flex: 0 0 auto; }
-  .pay span { font-size: clamp(9px, 5.8cqi, 10px); }
   button.pay { border: 0; font-family: inherit; text-align: center; cursor: pointer; }
-  .pay-rows .pay { flex: 1 0 calc(100% / 3 - var(--space-2)); }
-  .social svg.s-icon { color: var(--accent); }
 
-  .contacts-btn {
-    position: absolute;
-    left: 16px;
-    top: 8px;
-    width: 358px;
-    height: var(--control-xl);
-    background: var(--primary);
-    border-radius: var(--radius-button);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: var(--space-2);
-    color: var(--white);
-  }
-  /* Add to contacts: a person that bobs while it is not added; after the tap it is a person with a tick, still, no animation */
-  .contacts-ico { width: var(--icon-lg); height: var(--icon-lg); flex: 0 0 auto; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-  .contacts-btn .ico-done, .contacts-btn.is-added .ico-plain { display: none; }
-  .contacts-btn.is-added .ico-done { display: inline; }
-  .contacts-btn:not(.is-added) .ico-plain { animation: person-bob 1.8s ease-in-out infinite; }
-  @keyframes person-bob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-2px); } }
-  .contacts-btn span { color: var(--white); font-size: var(--fs-title); font-weight: 600; line-height: normal; white-space: nowrap; }
   /* bottom navigation (Figma node 888:208, scaled from 430px to the 390px screen) */
   /* the pages scroll inside .page, so the body needs no bottom padding */
   /* a one-page business (no catalog and no cart, render-site-page.ts) has no bottom navigation, so its pages need no room for it */
@@ -481,8 +412,6 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
     /* The dark burgundy tints over photos and the offer panel (same reason: not a mix of --primary with black). The palette
        sets them from the primary (site-palette.ts), as it does the glass tones. */
     --tint-deep: 33 9 22;
-    --tint-panel: 45 9 23;
-    --tint-hero: 32 7 19;
     --glass-gradient:
       linear-gradient(180deg, transparent 25%, rgb(var(--g-deep) / 3.5%) 35%, rgb(var(--g-deep) / 30%) 49%, rgb(var(--g-lift) / 70%) 63%, rgb(var(--g-shade) / 92%) 82%, rgb(var(--g-base) / 98%)),
       linear-gradient(180deg, transparent 39%, rgb(var(--g-sheen) / 6.5%) 54%, rgb(var(--g-sheen) / 2.5%) 66%, transparent 81%);
@@ -506,11 +435,7 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
     --fs-body-lg: 16px;
     --fs-title: 18px;
     --fs-price: 20px;
-    --fs-lead: 22px;
-    --fs-h2: 24px;
     --fs-display: 28px;
-    --fs-hero: 60px;
-    --fs-wordmark: 170px;
     /* One scale for every component (owner, 2026-12-11): a value off these steps is a bug, not a style.
        Spacing (gaps and paddings), on a 4px grid with 2 and 6 for hairline and icon-to-label gaps. */
     --space-05: 2px;
@@ -622,121 +547,6 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
     color: var(--black);
   }
   .search-field input::placeholder { color: var(--small-txt); opacity: 1; }
-  /* the spring carousel moves the items with transform; the row only clips and passes vertical swipes to the page */
-  .scroll-row {
-    display: flex;
-    gap: var(--space-2);
-    width: 390px;
-    overflow: hidden;
-    touch-action: pan-y;
-  }
-
-  .offers-dots .dot { background: color-mix(in srgb, var(--white) 40%, transparent); }
-  .offers-dots .dot.is-active { background: var(--accent); }
-
-  /* Offer card (Figma 813:1212 / 813:1223), 8:5 at 344 x 215: the same card in the catalog and in the home Top picks */
-  .offer {
-    position: relative;
-    isolation: isolate;   /* the glass, text and sticker layers stay inside the card */
-    flex: 0 0 344px;
-    height: 215px;
-    border-radius: var(--radius-card);
-    overflow: hidden;
-    /* iOS Safari does not cut a blurred (backdrop-filter) layer to rounded overflow, so the glass's overhang showed as a
-       blurred strip of photo under the card's bottom edge and at its sides. A mask cuts every layer to the card's shape. */
-    -webkit-mask-image: linear-gradient(#000, #000);
-    mask-image: linear-gradient(#000, #000);
-    /* At rest iOS Safari snaps the card's clip and its layers to the screen's pixels separately (the page is zoomed to the
-       phone's width), so the photo could reach a pixel row below the glass, a thin sharp line along the bottom that came
-       back a moment after a swipe settled. The photo now stops 3px short of the bottom and the card's own colour is the
-       glass's base tone, so whatever the rounding, the last rows are that tone and never photo. */
-    background: rgb(var(--g-base));
-    color: var(--white);
-  }
-  .offer-img[src=""] { visibility: hidden; }
-  .offer-img {
-    position: absolute;
-    top: 0;
-    left: 0;
-    width: 344px;
-    height: 212px;
-    object-fit: cover;
-    border-radius: var(--radius-card);
-    /* Under the blur (the lower half) the photo stops 2px short of the sides too. Safari can draw the blur a device
-       pixel short of a side once a swipe settles, and the photo then showed raw there, a light line along the right
-       edge. The two masks add up: the whole width in the top half, and all but the side 2px below it, so those
-       pixels are the card's own colour. */
-    -webkit-mask-image: linear-gradient(#000 50%, transparent 50%), linear-gradient(90deg, transparent 2px, #000 2px, #000 calc(100% - 2px), transparent calc(100% - 2px));
-    mask-image: linear-gradient(#000 50%, transparent 50%), linear-gradient(90deg, transparent 2px, #000 2px, #000 calc(100% - 2px), transparent calc(100% - 2px));
-  }
-  /* The text sits on its own layer above the blurred glass (z-index and a 3D transform). iOS Safari otherwise sometimes
-     paints the text under the glass while the carousel moves the card, and the card shows only its photo and shade. */
-  .offer-body {
-    position: absolute;
-    z-index: 1;
-    left: 50%;
-    transform: translate3d(-50%, 0, 0);
-    width: 312px;
-    display: flex;
-    flex-direction: column;
-  }
-  .offer-body.glass-variant { top: 149px; height: 66px; }
-  .offer-body.panel-variant { top: 144px; }
-  .offer-title-row { display: flex; justify-content: space-between; align-items: center; height: 36px; }
-  .offer-title { font: 600 var(--fs-title)/normal 'Open Sans', sans-serif; width: 137px; }
-  .offer-panel-variant .offer-title { width: 163px; }
-  .offer-price { font: 400 var(--fs-body)/normal 'Open Sans', sans-serif; color: var(--white); white-space: nowrap; }
-  .offer-detail-row { display: flex; justify-content: space-between; align-items: center; height: 19px; }
-  .offer-detail { font: 400 var(--fs-caption)/normal 'Open Sans', sans-serif; width: 167px; }
-  .offer-panel-variant .offer-detail-row { height: 30px; }
-  .offer-panel-variant .offer-detail { height: 30px; }
-  .offer-cta {
-    width: 122px;
-    height: var(--control-sm);
-    border-radius: var(--radius-button);
-    background: var(--accent);
-    color: var(--primary);
-    font: 600 var(--fs-body)/normal 'Open Sans', sans-serif;
-    flex: 0 0 auto;
-  }
-  .offer-label {
-    position: absolute;
-    left: var(--space-3);
-    top: var(--space-3);
-    color: var(--accent);
-    font: 400 var(--fs-caption)/normal 'Open Sans', sans-serif;
-  }
-  .offer-panel {
-    position: absolute;
-    left: 0;
-    top: 141px;
-    width: 344px;
-    height: 74px;
-    background: rgb(var(--tint-panel) / 90%);
-  }
-
-  /* ---------- Glass overlay (reusable: product cards, offers) ---------- */
-  .glass {
-    position: absolute;
-    /* runs 1px past both sides and 2px past the bottom; the card's overflow:hidden trims it,
-       so no sliver of the photo can show at the edges */
-    left: -8px;
-    width: calc(100% + 16px);
-    bottom: -4px;
-    border-radius: 0;   /* the card's own rounded corners clip the glass; a matching radius here leaves a sliver of photo at each corner */
-    -webkit-backdrop-filter: blur(var(--glass-blur));
-    backdrop-filter: blur(var(--glass-blur));
-    /* progressive blur: none in the top quarter, full strength in the lower half (Figma 899:205) */
-    -webkit-mask-image: var(--glass-mask);
-    mask-image: var(--glass-mask);
-    background-image: var(--glass-gradient);
-    pointer-events: none;
-  }
-  /* The blur ends 3px inside the card, where the photo ends, and a strip in the card's colour runs over the last rows
-     and past the edge. The settled-card screenshot showed the line was the blur's own edge (blurred photo in the card's
-     last pixel row), so a longer blur would only move it; with no blur at the edge there is nothing to show. */
-  .offer .glass { top: 10px; bottom: 3px; }
-  .offer::after { content: ""; position: absolute; left: 0; right: 0; bottom: -2px; height: 7px; background: rgb(var(--g-base)); pointer-events: none; }
 
   /* Shared: the 16px icon inside small round buttons. */
   .md-close-lift svg, .sheet-close svg, .step-btn svg { width: var(--icon-sm); height: var(--icon-sm); }
@@ -755,7 +565,6 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
   }
   .deal-badge span { max-width: 5.2em; line-height: 1.1; overflow-wrap: anywhere; text-wrap: balance; }
   .deal-badge b { font: 600 14px/1 'Poppins', sans-serif; letter-spacing: 0; }
-  .offer-deal-badge { left: auto; right: var(--space-3); top: var(--space-3); min-width: 52px; }
 
   /* other badge kinds (picked on the badge page): family, limited, new, combo. Sticker stays round. */
   .deal-kind { position: absolute; left: var(--space-2); top: var(--space-2); z-index: 2; pointer-events: none; }
@@ -770,16 +579,7 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
   .b-new .n { background: var(--white); color: var(--primary); }
   .b-new .o { background: var(--accent); color: var(--primary); font-family: 'Poppins', sans-serif; }
   .b-combo { left: auto; right: -44px; top: 32px; width: 170px; padding: 3px 38px; overflow-wrap: anywhere; text-wrap: balance; text-align: center; transform: rotate(45deg); background: var(--primary); color: var(--accent); font: 600 9px/1.2 'Open Sans', sans-serif; letter-spacing: 0.1em; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35); }
-  .offer-deal-badge b { font-size: 17px; }
   .deal-was { font: 400 var(--fs-caption)/1.2 'Open Sans', sans-serif; color: var(--on-dark-muted); text-decoration: line-through; text-decoration-thickness: 1px; white-space: nowrap; }
-  .deal-price { display: flex; align-items: baseline; gap: var(--space-15); min-width: max-content; font: 400 var(--fs-body)/1.2 'Open Sans', sans-serif; color: var(--white); white-space: nowrap; }
-  .deal-price s { font-size: var(--fs-small); color: var(--on-dark-muted); text-decoration-thickness: 1.5px; }
-  .deal-price b { font: 600 var(--fs-body-lg)/1.2 'Poppins', sans-serif; color: var(--accent); }
-  .deal-save { font: 600 var(--fs-small)/1.2 'Open Sans', sans-serif; color: var(--accent); white-space: nowrap; }   /* "You save", amount and currency stay on one line */
-  /* discounted offers keep the plain offer's body, so title and price sit on the same line; the savings text goes into the detail line */
-  .offer-body.glass-variant.is-deal .offer-title { width: auto; white-space: nowrap; }
-  .offer-body.glass-variant.is-deal .offer-title-row { gap: var(--space-2); }
-  .deal-prices { display: flex; flex-direction: column; align-items: flex-end; }
 
   /* ---------- Footer: one component (template #footer-tpl), same size on every page ---------- */
   .footer-slot, .brandbar-slot { display: contents; }
@@ -837,10 +637,11 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
   .footer-top, .footer-socials { flex-wrap: wrap; }
   .footer-text { font: 400 var(--fs-caption)/1.5 'Open Sans', sans-serif; color: var(--white); text-align: center; overflow-wrap: anywhere; }
   @media (prefers-reduced-motion: reduce) { .footer-social:active { transform: none; } }
-  /* the wordmark: two lines, stretched to the full width with textLength, so no JS measures it */
+  /* the big name: a drawing a line, already as wide as its letters (site-profile-frame.ts), so no script measures it */
   .footer-word { margin-top: 14px; overflow: clip; pointer-events: none; user-select: none; }
+  .footer-word svg + svg { margin-top: 10px; }
   .footer-word svg { display: block; width: 100%; height: auto; overflow: visible; }
-  .footer-word text { font-family: 'Open Sans', sans-serif; font-size: var(--fs-wordmark); font-weight: 600; fill: url(#fwr-fade); }   /* the business name font and weight */
+  .footer-word text { font-family: 'Open Sans', sans-serif; font-size: 100px; font-weight: 600; fill: url(#fwr-fade); }   /* the business name font and weight */
   .footer-bottom { margin-top: auto; display: flex; flex-direction: column; gap: 10px; padding-top: 14px; border-top: 1px solid color-mix(in srgb, var(--white) 12%, transparent); }
   .footer-meta { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px 16px; }
   .footer-notice, .footer-powered { font: 600 var(--fs-caption)/normal 'Open Sans', sans-serif; letter-spacing: 0.14em; text-transform: uppercase; color: var(--on-dark-muted); white-space: nowrap; }
@@ -922,9 +723,7 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
   /* a copy keeps its trigger's classes (a cart photo's flex size and place among them): it never joins the window's flex row */
   .md-dialog > .md-photo-fly { position: absolute; flex: none; }
   canvas.md-photo-fly { object-fit: cover; }
-  /* The flying card's box changes size every frame; a live blur on it is redrawn each frame and made the flight
-     stutter on iPhones. The copy shows the glass shade without the blur, and a close crossfades it to the real card. */
-  .md-photo-fly .glass { -webkit-backdrop-filter: none; backdrop-filter: none; }
+  
   /* the window's X while a morph flight runs: a copy above the flying photo (see liftClose in app.js) */
   .md-close-lift { position: absolute; left: 0; top: 0; width: var(--control-close); height: var(--control-close); margin: 0; border-radius: var(--radius-pill); background: var(--primary); color: var(--white); display: flex; align-items: center; justify-content: center; transform-origin: 0 0; pointer-events: none; z-index: 3; }
   .md-photo-tint { position: absolute; inset: 0; background: rgb(var(--tint-shade) / 0.14); }
@@ -1002,8 +801,8 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
   /* Tap areas: small controls keep their drawn size and take taps over about 44px through an invisible layer; each
      reach stays clear of the next control (the steppers' pairs keep a gap between their areas). */
   /* Job 7 call 10: the filter pills, the receipt's Order code, the sent order's Remove and the recent search's X too. */
-  :is(.step-btn, .cart-qty-btn, .offer-cta, .wifi-copy, .ftag, .nx-code, .so-drop, .sg-forget) { position: relative; }
-  :is(.sheet-close, .step-btn, .cart-qty-btn, .offer-cta, .wifi-copy, .sheet-more, .ftag, .nx-code, .so-drop, .sg-forget)::before { content: ""; position: absolute; inset: var(--hit, -7px); border-radius: inherit; }
+  :is(.step-btn, .cart-qty-btn, .wifi-copy, .ftag, .nx-code, .so-drop, .sg-forget) { position: relative; }
+  :is(.sheet-close, .step-btn, .cart-qty-btn, .wifi-copy, .sheet-more, .ftag, .nx-code, .so-drop, .sg-forget)::before { content: ""; position: absolute; inset: var(--hit, -7px); border-radius: inherit; }
   .sheet-close, .sg-forget { --hit: -8px; }
   .cart-qty-btn { --hit: -11px; }
   .wifi-copy, .ftag, .nx-code, .so-drop { --hit: -4px; }
@@ -1205,10 +1004,10 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
      0.98 while pressed. The tactile buttons below override it for buttons; the choice rows are role=radio/checkbox.
      The category chips are left out: a pressed chip's scale gave it its own layer order, which put its photo and label
      under the shared pill, so the selected chip showed as an empty pill while a finger held it (a swipe of the row). */
-  :where(button:not(:disabled, .see-more, .text-link, .cart-act, .cart-seg, .chip), [role="button"], .offer) { transition: transform 160ms cubic-bezier(0.2, 0, 0, 1); }
-  :where(button:not(:disabled, .see-more, .text-link, .cart-act, .cart-seg, .chip), [role="button"], .offer):active { transform: scale(0.98); }
+  :where(button:not(:disabled, .see-more, .text-link, .cart-act, .cart-seg, .chip), [role="button"]) { transition: transform 160ms cubic-bezier(0.2, 0, 0, 1); }
+  :where(button:not(:disabled, .see-more, .text-link, .cart-act, .cart-seg, .chip), [role="button"]):active { transform: scale(0.98); }
   @media (prefers-reduced-motion: reduce) {
-    :where(button:not(:disabled, .see-more, .text-link, .cart-act, .cart-seg, .chip), [role="button"], .offer):active { transform: none; }
+    :where(button:not(:disabled, .see-more, .text-link, .cart-act, .cart-seg, .chip), [role="button"]):active { transform: none; }
   }
 
   /* ---------- Primary buttons: layered "tactile" depth. The stack is defined once here and shared.
@@ -1234,14 +1033,7 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
     :where(button, .qa, .flip-cta):not(.tab, .chip, .see-more, .text-link, .cart-act, .cart-seg, .sel-row) { transition: filter 150ms ease; }
     :where(button:not(:disabled), .qa, .flip-cta):not(.tab, .chip, .see-more, .text-link, .cart-act, .cart-seg, .sel-row):active { transform: none; }
   }
-  /* quick-action tiles keep their own resting shadow in press too (final-next's .qa rule comes after the shared depth) */
-  .qa {
-    box-shadow:
-      inset 0 1px 0 0 rgba(255, 255, 255, 0.21),
-      inset 0 0 0 1px rgba(255, 255, 255, 0.072),
-      0 1px 2px 0 rgba(0, 0, 0, 0.108),
-      0 6px 16px -4px rgba(0, 0, 0, 0.106);
-  }
+  
   /* quick-action boxes: the float 10% softer again, then the same 25% lighter as the rest */
 
   /* ---------- Payment window (Vodafone Cash) and Wi-Fi window: the same morphing dialog as the item window ---------- */
@@ -1505,7 +1297,7 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
   .ico-edit.is-play { animation: ico-edit-wiggle 600ms ease-out 1; }
   @keyframes ico-edit-wiggle { 0% { transform: rotate(0); } 25% { transform: rotate(-14deg); } 55% { transform: rotate(8deg); } 80% { transform: rotate(-3deg); } 100% { transform: rotate(0); } }
   @media (prefers-reduced-motion: reduce) {
-    .see-chev.is-play, .ico-edit.is-play, .contacts-btn .ico-plain { animation: none !important; }
+    .see-chev.is-play, .ico-edit.is-play { animation: none !important; }
   }
   .ico-delete { width: 14px; height: 14px; }
   .ico-knife { width: 14px; height: 22px; }
@@ -1536,57 +1328,6 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
   .so-alt svg { color: currentColor; }
   /* Cancel order and Remove from my screen: a full-width outlined pill, a step smaller than the rest (owner, Dec 13) */
   .so-drop { grid-column: 1 / -1; height: var(--control-md); font-size: var(--fs-small); }
-
-  /* ---------- Today's update: infinite tape. Only transform moves; the script clones the message to fill the width. ---------- */
-  @keyframes tape-scroll { from { transform: translateX(0); } to { transform: translateX(-50%); } }
-  .tape {
-    --tape-gap: 24px;
-    position: absolute; left: 0; top: 0; width: 390px; height: 44px;
-    direction: ltr; /* the over-wide track starts at the left on Arabic pages too; each message keeps its own direction */
-    overflow: hidden;
-    background: var(--primary);
-    color: var(--white);
-    contain: layout paint;
-  }
-  .tape__track { display: flex; width: max-content; height: 100%; align-items: center; animation: tape-scroll 18.95s linear infinite; will-change: transform; }
-  .tape__group { display: flex; align-items: center; flex-shrink: 0; gap: var(--tape-gap); padding-right: var(--tape-gap); margin: 0; list-style: none; }
-  .tape__item { display: inline-flex; align-items: center; white-space: nowrap; font: 600 var(--fs-title)/1 'Open Sans', sans-serif; }
-  .tape__item::after { content: ""; width: 6px; height: 6px; margin-inline-start: var(--tape-gap); border-radius: 50%; background: var(--accent); }
-  /* a tap holds the tape for 1.5 s, then it carries on from the same place; a mouse hover holds it while it is over the bar */
-  .tape.is-tapped .tape__track, .tape.is-offscreen .tape__track { animation-play-state: paused; }
-  @media (hover: hover) { .tape:hover .tape__track { animation-play-state: paused; } }
-  @media (prefers-reduced-motion: reduce) {
-    .tape__track { animation: none; width: auto; }
-    .tape__group { padding: 0 var(--space-4); min-width: 0; flex-shrink: 1; } /* a long message is cut at its own end */
-    .tape__item { min-width: 0; }
-    .tape__group[aria-hidden="true"] { display: none; }
-    .tape__item::after { display: none; }
-  }
-
-  /* ---------- About: scroll-linked text highlight (CSS only). Each paragraph is a view timeline; its one span shows a
-     ribbon (0% to 100% wide) over a dim tint, clipped to the letters. ---------- */
-  .about-hl { view-timeline: --about-para; width: 358px; font: 600 var(--fs-lead)/1.3 'Open Sans', sans-serif; }
-  .about-hl span {
-    color: transparent;
-    /* Longhands only: a background shorthand here would reset background-clip. */
-    background-color: color-mix(in srgb, var(--primary) 22%, transparent);
-    background-image: linear-gradient(var(--primary), var(--primary));
-    background-repeat: no-repeat;
-    background-position: 0 0;
-    background-size: 0% 100%;
-    -webkit-background-clip: text; background-clip: text;
-    /* Longhands only: the minifier (lightningcss) folds animation-timeline into the shorthand and drops it. */
-    animation-name: about-fill;
-    animation-timing-function: linear;
-    animation-fill-mode: forwards;
-    animation-timeline: --about-para;
-    animation-range: cover 15% cover 55%;   /* same start; range about 28% longer than the last version, so it runs about 22% slower */
-  }
-  @keyframes about-fill { from { background-size: 0% 100%; } to { background-size: 100% 100%; } }
-  /* Browsers without scroll-driven animations: fully lit text. */
-  @supports not (animation-timeline: view()) { .about-hl span { color: var(--primary); background: none; animation: none; } }
-  /* Reduced motion: no animation, fully lit text. */
-  @media (prefers-reduced-motion: reduce) { .about-hl span { animation: none; background-size: 100% 100%; } }
 
   /* ---------- Cart: vaporize on remove ---------- */
   .cart-item.is-vanishing {
@@ -1633,10 +1374,7 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
     .cart-empty, .is-again section, #cart-stamps > section { animation: none; }
   }
 
-  /* ---------- Dots under Services and the home offers; the home offers fill their band (no gap under them) ---------- */
-  .services-dots { position: absolute; left: 0; top: 294px; width: 390px; height: 8px; }
-  .home-dots { position: absolute; left: 0; top: 283px; width: 390px; height: 8px; }   /* 8px under the 215px offer cards */
-  .services-dots .dot:not(.is-active), .home-dots .dot:not(.is-active) { background: color-mix(in srgb, var(--primary) 30%, transparent); }   /* the resting dots only; the active pill keeps burgundy */
+        /* the resting dots only; the active pill keeps burgundy */
 
   svg[data-asset-icon] { display:block; }
   [data-asset-icon="nextap-logo"] { background: url("./assets/nextap-logo.svg") center / 100% 100% no-repeat; }
@@ -1665,15 +1403,7 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
   }
 
   .abs { position: absolute; }
-  .qa-directions { display: block; width: 100%; height: 100%; }
-  .pay img { width: var(--icon-lg); height: var(--icon-lg); flex: 0 0 auto; }
-  .contacts-btn :is(img,svg) { width: var(--icon-lg); height: var(--icon-lg); flex: 0 0 auto; }
 
-  .scroll-row::-webkit-scrollbar { display: none; }
-  .footer-disclaimer { font: 400 var(--fs-caption)/normal 'Open Sans', sans-serif; width: 358px; height: 28px; }
-  .footer-row { display: flex; justify-content: flex-end; align-items: flex-start; gap: var(--space-2); width: 358px; height: 14px; }
-  .footer-row p { width: 246px; color: var(--white); font: 400 var(--fs-caption)/normal 'Open Sans', sans-serif; white-space: pre; }
-  .footer-logo { width: 104px; height: 11px; background: url(/profile-assets/site/assets/nextap-logo.svg) center / contain no-repeat; }
   .step-mark, .close-mark { position: relative; display: block; width: 10px; height: 10px; color: var(--white); pointer-events: none; }
   .step-mark::before, .step-mark.plus::after, .close-mark::before, .close-mark::after { content: ""; position: absolute; inset: 4px 0; border-radius: 1px; background: currentColor; }
   .cart-qty .step-mark { color: inherit; }
@@ -1698,85 +1428,19 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
   :is(:disabled, [aria-disabled="true"]) > .tap-hit { pointer-events: none; }
   .cart-photo-warm { position: fixed; inset: 0 auto auto -1px; width: 1px; height: 1px; pointer-events: none; }
   .cart-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.band[hidden] { display: none; }
-.site-head { position: relative; width: 390px; height: 66px; background: var(--primary); }
 
-.site-hero {
-  position: relative;
-  min-height: 394px;
-  padding-top: 7px;
-  background: var(--primary);
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  overflow: hidden;
-}
-.site-hero-cover { position: absolute; left: 0; right: 0; top: 205px; bottom: 0; }
-.site-hero-tint { position: absolute; inset: 0; background: rgb(var(--tint-hero) / 48%); }
-/* The logo is a 111px circle (its file is 222px). It grows about its own centre: the hero's top padding and the name's
-   margin each give 6px, so the name and everything under it stay where they were with the 99px logo. */
-.site-hero-logo { position: relative; width: 111px; height: 111px; border-radius: 50%; object-fit: cover; }
-/* the logo opens the enlarged logo window (#logo-view); the button adds no box of its own around the logo. It sits 2% of
-   the page (8px) right of centre, with a 2px gold ring outside its circle (the ring fades with the logo as it opens).
-   The owner preview shows the plain logo, so it gets the same place and ring. */
-.site-hero-logo, .site-hero-logo-btn { left: 8px; box-shadow: 0 0 0 2px var(--accent); }
-.site-hero-logo-btn { position: relative; display: block; width: 111px; height: 111px; padding: 0; border: 0; border-radius: 50%; background: none; cursor: zoom-in; }
-.site-hero-logo-btn .site-hero-logo { display: block; left: 0; box-shadow: none; }
 /* Enlarged logo window: the round logo opens into a 302px square (its larger file is 480px, sharp at this size).
    morph-dialog.js flies a copy of the logo from the circle to the square, so the window never shows an empty box; the
    small logo (already on the page) sits under the large file, which shows once it has loaded and decoded. */
 .md-surface.logo-view { position: relative; width: 302px; height: 302px; border-radius: 28px; background: var(--primary); }
-.logo-view-small, .logo-view-large { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
-.logo-view-large { transition: opacity 0.2s ease-out; }
-.logo-view-large:not(.is-ready) { opacity: 0; }
+
 .md-dialog:is(.md-flying, .md-opening, .md-closing) [data-md-picture] { background: transparent; }
-.site-hero-name {
-  position: relative;
-  width: 358px;
-  margin-top: 35.5px;
-  font-size: var(--fs-hero);
-  line-height: 55px;
-  font-weight: 600;
-  color: var(--white);
-  text-align: center;
-  overflow-wrap: anywhere;
-}
-.site-hero-line { display: block; }
-.site-hero-line-2 { width: 352.63px; margin-left: 2.79px; }
-.site-hero-meta { position: relative; width: 390px; margin-top: 57.5px; padding-left: 113px; }
-.site-hero-row { display: flex; align-items: flex-start; gap: 4px; width: 277px; }
-.site-hero-row + .site-hero-row { margin-top: 4px; }
-.site-hero-icon { width: 12px; height: 12px; margin-top: 3.5px; flex: 0 0 auto; }
-.site-hero-text { color: var(--white); }
-#payment-band { margin-top: 25px; }
 
-.contacts-band { position: relative; height: 74px; background: var(--accent); overflow: hidden; }
-
-.update { position: relative; height: 83px; overflow: hidden; background: var(--secondary); }
 .visually-hidden { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; padding: 0; }
 
-.quick { position: relative; height: 71px; background: var(--secondary); }
-.qa-row { position: absolute; inset-inline-start: 16px; top: -23px; width: 358px; height: 78px; }
-.contacts-band + .quick .qa-row { top: 0; }
-/* Quick buttons: five to a row, and every row fills the width (a sixth takes a whole row of its own). The raw
-   comparison page keeps the prototype's placed tiles above. */
-.quick-flow { height: auto; }
-.qa-row.qa-flow { position: relative; inset-inline-start: auto; display: flex; flex-wrap: wrap; gap: var(--space-1); width: auto; height: auto; margin: 0 var(--space-4); padding: 11.5px 0 4.5px; }
-.qa-flow .qa { position: relative; top: 0; flex: 1 0 calc(20% - var(--space-1)); min-width: 0; }
-.qa-flow .qa .qa-label { width: 100%; overflow: hidden; text-overflow: ellipsis; }
-.qa-flow .qa .qa-icon { left: calc(50% - 12px); color: var(--primary); }
-.raw-abs .screen { height: 3153px; }
-.raw-abs .band { position: absolute; left: 0; margin: 0; }
-.raw-abs #payment-band { margin-top: 0; }
-.raw-abs .footer { justify-content: flex-start; padding-bottom: var(--space-4); }
-.raw-abs .review { height: 168px; overflow: hidden; }
-.raw-abs .social .s-label { text-transform: none; }
-.raw-abs .h2 { white-space: nowrap; }
-.raw-abs .footer-host { position: absolute; }
-.site-brand-name { display: block; -webkit-line-clamp: unset; -webkit-box-orient: vertical; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .text-1 { display: block; min-width: 0; max-width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .text-2 { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; min-width: 0; max-width: 100%; overflow: hidden; }
-.flip-list li > .text-1 { flex: 1 1 auto; }
+
 .cart-input::placeholder, .table-number-input::placeholder, .cart-note::placeholder, .pay-input::placeholder { color: var(--small-txt); font-weight: 400; opacity: .55; }
 .pay-input::placeholder { font-size: var(--fs-body); }   /* smaller than the typed value (18px), like the cart's hints */  /* a hint, never mistaken for typed text (owner) */
 .wifi-error { margin: 0; font: 400 var(--fs-small)/normal 'Open Sans', sans-serif; color: var(--announcement); }

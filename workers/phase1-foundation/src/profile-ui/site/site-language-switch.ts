@@ -8,11 +8,10 @@
 import { escapeHtml } from "../profile-view-model";
 import type { SiteCopyLanguage } from "./site-copy";
 
-/** Width of the pill in the brand bar, plus its gap to the name. The name's box shrinks by this when the switch shows. */
-export const LANGUAGE_SWITCH_ROOM = 76;
 
 // Thumb: 28px wide, travels 32px. In an Arabic page the row is mirrored by dir="rtl", so the same rules hold.
 const STYLE = "<style>"
+  + "html .site-head{min-height:58px}"   // the first line is as high as the switch needs
   + ".site-lang{position:absolute;inset-inline-end:16px;top:18px;display:flex;align-items:center;width:64px;height:30px;padding:0 2px;"
   + "box-sizing:border-box;border:1px solid var(--white);border-radius:15px;color:var(--white);text-decoration:none;"
   + "font:600 13px/1 Poppins,Tajawal,sans-serif;-webkit-tap-highlight-color:transparent}"

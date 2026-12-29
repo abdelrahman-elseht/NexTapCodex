@@ -1,17 +1,15 @@
 // Renders the owner prototype public page as one HTML document: head, body, and script order.
-// Owns the shell only. The bound page (renderSitePage) takes BusinessProfileViewModel; the raw page (renderSitePageRaw) is the slice-1 verbatim copy kept for pixel comparison.
-// Body markup lives in site-body-profile.ts (bound) and site-body-profile-raw.ts (raw); CSS and scripts are static files under public/profile-assets/site.
+// Owns the shell only: renderSitePage takes BusinessProfileViewModel.
+// Body markup lives in site-body-profile.ts; CSS and scripts are static files under public/profile-assets/site.
 // An Arabic page (model language "ar") is the same document with dir="rtl", site-rtl.css, Tajawal, and the Arabic copy.
 
 import { siteBodyOverlaysMarkup } from "./site-body-overlays";
 import { wallets, walletWindows } from "./site-wallet-window";
-import { siteBodyProfileRawMarkup } from "./site-body-profile-raw";
-import { sitePreloaderMarkup } from "./site-body-preloader";
 import { sitePageColor } from "./site-page-color";
 import { sitePalette, type SitePalette } from "./site-palette";
 import { sitePriceStyle, siteTemplateMarkup } from "./site-template";
-import { appFitScript, renderSiteProfileBody } from "./site-body-profile";
-import { siteImageSources } from "./site-profile-helpers";
+import { renderSiteProfileBody } from "./site-body-profile";
+import { hasCart, hasCatalog, siteImageSources } from "./site-profile-helpers";
 import { tapBeaconScript } from "./site-tap-beacon";
 import type { BusinessProfileViewModel } from "../profile-view-model";
 import { escapeHtml } from "../profile-view-model";
@@ -92,7 +90,7 @@ const bodyScripts = ["catalog-data", "select-pill", "catalog", "carousel", "shel
 // The local demo (npm run dev:staff, SITE_SCRIPT_BUNDLE) serves the head script and these as one minified file, first-view.js,
 // built in this order by scripts/build-demo-public.mjs, which reads both lists from this file.
 const FIRST_VIEW_BUNDLE = "first-view";
-const customerFirstViewScripts = ["carousel", "shell", "scroll-thumb", "faq", "services", "decode", "open-status", "lazy-loader", "sw-register"];
+const customerFirstViewScripts = ["carousel", "shell", "scroll-thumb", "faq", "services", "decode", "open-status", "home", "lazy-loader", "sw-register"];
 // The owner preview adds editor-cart-sample.js before cart.js (a sample cart line) and editor-marks.js after the prototype's scripts (catalog markers), and the bridge from the editor folder.
 // catalog.js and cart.js both use the shared SelectPill (select-pill.js), so it loads before catalog.js here as in lazy-loader.js.
 const editorScripts = ["catalog-data", "select-pill", "catalog", "editor-cart-sample", ...bodyScripts.slice(3), "editor-marks", "sw-register"];
@@ -230,8 +228,7 @@ export function renderSitePage(input: BusinessProfileViewModel, options: { edito
   const bundle = options.scriptBundle === true && !editor;
   const language: SiteCopyLanguage = model.language === "ar" ? "ar" : "en";
   const copy = siteCopy(language);
-  const catalogEnabled = model.catalogEnabled !== false && model.presentation?.preset.sections.catalog !== false;
-  const cartEnabled = catalogEnabled && model.presentation?.preset.sections.cart !== false;
+  const catalogEnabled = hasCatalog(model), cartEnabled = hasCart(model);
   // The owner preview shows examples for empty sections and an empty catalog, never the public page or a preview asGuests.
   const samples = editor ? withEditorSamples(model) : null;
   const pageModel = (asGuests ? null : samples?.model) ?? model;
@@ -282,33 +279,21 @@ export function renderSitePage(input: BusinessProfileViewModel, options: { edito
     title: `${escapeHtml(model.businessName)} – ${profileTitle}`,
     ...(editor ? {} : { shareMeta: siteShareMetaTags(model, options.pageUrl) }),
     bodyClass: "",
-    body: renderSiteProfileBody(pageModel, { preloader: !editor, marks, introStyle: template.introStyle, stackedArabic: template.stackedArabic }) + overlays
+    body: renderSiteProfileBody(pageModel, { preloader: !editor, marks, introStyle: template.introStyle, stackedArabic: template.stackedArabic, template: template.id }) + overlays
       + tapBeaconScript(pageModel.analyticsPageId, pageModel.analyticsEnabled, editor),
     // A published page carries its menu version, the token of its `/v` file (site-version.ts); previews and demos do not.
     siteData: options.version && !editor ? { ...siteData, v: siteDataVersion(JSON.stringify(siteData)) } : siteData,
-    fontLinks: template.id !== "classic" ? template.preloads : language === "ar" ? arabicFontLinks : editor ? selfHostedFontLinks : selfHostedFontPreloads,
+    fontLinks: template.ownFonts ? template.preloads : language === "ar" ? arabicFontLinks : editor ? selfHostedFontLinks : selfHostedFontPreloads,
     ...(editor ? {} : { firstScreenPreload: siteFirstScreenPreloads(pageModel) }),
     ...(editor || !catalogEnabled ? {} : { revealPreloads: siteRevealPreloads(siteData) }),
     scripts: editor ? editorScripts : bundle ? [FIRST_VIEW_BUNDLE] : customerFirstViewScripts,
     ...(bundle ? { head: [] } : {}),
     deferScripts: !editor,
-    fontSheetInBody: !editor && language !== "ar" && template.id === "classic",
+    fontSheetInBody: !editor && language !== "ar" && !template.ownFonts,
     language, editor,
     htmlAttrs: asGuests ? guestAttrs(samples!.sections, sampleCatalog) : sampleCatalog ? ' data-edit-sample-catalog="true"' : "",
     palette,
     templateVars: template.vars,
     templateStyle: template.style + sitePriceStyle(options.siteTemplateId, siteData.currency), templateFonts: template.fontStyle,
-  });
-}
-
-/** The slice-1 verbatim page for pixel comparison. The raw-abs class restores the absolute prototype layout. */
-export function renderSitePageRaw(): string {
-  return documentShell({
-    title: "Northside Coffee – Profile",
-    bodyClass: ' class="raw-abs"',
-    body: sitePreloaderMarkup + '<!-- site stylesheet -->' + siteBodyProfileRawMarkup.replace('<div class="app">', '<div class="app">' + appFitScript) + siteBodyOverlaysMarkup,
-    siteData: siteDataFixture,
-    fontLinks: selfHostedFontLinks,
-    scripts: bodyScripts,
   });
 }

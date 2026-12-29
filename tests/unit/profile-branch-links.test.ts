@@ -21,7 +21,7 @@ describe("branch tap links", () => {
 
   it("makes each demo card open its map or its other link, with the same card look", () => {
     const html = renderSiteProfileBody(northsideDemoProfile);
-    const cards = [...html.matchAll(/<(a|article) class="photo-card"(?: href="([^"]*)")? style="width:323px; height:226px;"/g)];
+    const cards = [...html.matchAll(/<(a|article) class="photo-card"(?: href="([^"]*)")?/g)];
     expect(cards.map((card) => [card[1], card[2]])).toEqual([
       ["a", "https://maps.google.com/?q=1148+Queen+Street+West+Toronto"],
       ["a", "https://www.instagram.com/northside/"],
@@ -31,7 +31,7 @@ describe("branch tap links", () => {
 
   it("keeps a plain card when the branch has no link", () => {
     const html = renderSiteProfileBody({ ...northsideDemoProfile, branches: [{ ...branch, directionsHref: "" }] });
-    expect(html).toContain('<article class="photo-card" style="width:323px; height:226px;"');
+    expect(html).toContain('<article class="photo-card"');
   });
 
   it("shows the café's cover on a branch with no photo of its own", () => {
@@ -41,12 +41,12 @@ describe("branch tap links", () => {
     expect(card).toContain('alt="A"');
   });
 
-  // Five to a row, every row filling the width: the style sheet lays them out (.qa-flow), so no button carries a position.
+  // The row says how many fit (--cols) and the style sheet lays them out, so no button carries a position.
   it("puts the quick actions in a flowing row with no placed positions", () => {
     const tiles = (html: string) => [...html.matchAll(/<a class="qa"[^>]*>/g)].map((m) => m[0]);
     const five = renderSiteProfileBody(northsideDemoProfile);
-    expect(five).toContain('<section class="quick quick-flow"');
-    expect(five).toContain('<div class="qa-row qa-flow">');
+    expect(five).toContain('<section class="quick"');
+    expect(five).toContain('<div class="qa-row" style="--cols:5">');
     expect(tiles(five)).toHaveLength(5);
     const three: typeof northsideDemoProfile = { ...northsideDemoProfile, actions: { ...northsideDemoProfile.actions, reviews: "" } };
     delete three.wifi;

@@ -18,7 +18,7 @@ export const cardFace = (turned: boolean) => (doc: Document): HTMLElement | null
 const front = cardFace(false);
 const back = cardFace(true);
 /** A service card's height over its width (site.css .flip). */
-export const CARD_RATIO = 226 / 323;
+export const CARD_RATIO = 274 / 276;
 
 export function ServicesList({ rows, ideas, html, hasPicture, example, writing, onToggle, onOpen, onIdea, onOwn, onContinue }: {
   rows: ServiceRow[]; ideas: IdeaRow[]; html: string | null; hasPicture: boolean; /** The picture is of no card of theirs. */ example: boolean; writing: ReadonlySet<string>;

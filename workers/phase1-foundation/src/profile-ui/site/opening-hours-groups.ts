@@ -33,15 +33,24 @@ function dayLabel(first: number, last: number, length: number, language: string)
   return ar ? `${FULL_AR[first]} – ${FULL_AR[last]}` : `${SHORT_EN[first]} – ${SHORT_EN[last]}`;
 }
 
+/** The weekdays of an owner's own range ("MON — FRI", "الأحد - الخميس"); none for any other words. */
+function daysBetween(label: string): number[] {
+  const [from, to, ...more] = label.split(/\s*[–—-]\s*|\s+(?:to|إلى|الى)\s+/i).map(weekdayOf);
+  return from === undefined || to === undefined || more.length ? [] : Array.from({ length: ((to - from + 7) % 7) + 1 }, (_, index) => (from + index) % 7);
+}
+
+/** One row as the page shows it, and the weekdays (0 = Sunday) it covers; none for an owner's own label. */
+export interface ShownRow { row: HoursRow; days: number[] }
+
 /**
  * Joins runs of consecutive days that share the same hours, keeping the rows' own order (the first row's day starts the
  * week). A run may wrap past the end of the week ("Sat – Mon"). Days with the same hours that are not next to each other
  * stay separate rows. Returns the rows unchanged when any day label is not a plain weekday or a day appears twice.
  */
-export function groupOpeningHours(rows: readonly HoursRow[], language: string): HoursRow[] {
-  if (rows.length < 2) return [...rows];
+export function openingHoursRows(rows: readonly HoursRow[], language: string): ShownRow[] {
   const days = rows.map((row) => weekdayOf(row.day));
-  if (days.some((day) => day === undefined) || new Set(days).size !== days.length) return [...rows];
+  const asWritten = () => rows.map((row, index) => ({ row, days: days[index] === undefined ? daysBetween(row.day) : [days[index]!] }));
+  if (rows.length < 2 || days.some((day) => day === undefined) || new Set(days).size !== days.length) return asWritten();
   const start = days[0]!;
   // Position in the week counted from the first row's day; rows are placed by their day, so their order need not be sorted.
   const week: Array<HoursRow | undefined> = Array.from({ length: 7 });
@@ -68,7 +77,10 @@ export function groupOpeningHours(rows: readonly HoursRow[], language: string): 
     const length = run.to - run.from + 1;
     const firstDay = (start + run.from) % 7;
     const lastDay = (start + run.to) % 7;
-    if (length === 1) return week[run.from]!;
-    return { day: dayLabel(firstDay, lastDay, length, language), hours: run.hours };
+    if (length === 1) return { row: week[run.from]!, days: [firstDay] };
+    return { row: { day: dayLabel(firstDay, lastDay, length, language), hours: run.hours }, days: Array.from({ length }, (_, index) => (firstDay + index) % 7) };
   });
 }
+
+/** The same rows without their days. */
+export const groupOpeningHours = (rows: readonly HoursRow[], language: string): HoursRow[] => openingHoursRows(rows, language).map((shown) => shown.row);

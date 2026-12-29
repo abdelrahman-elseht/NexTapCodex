@@ -4,31 +4,33 @@ import { northsideDemoProfile } from "../../workers/phase1-foundation/src/profil
 import { renderSitePage } from "../../workers/phase1-foundation/src/profile-ui/site/render-site-page";
 import { northsideDemoProfileAr } from "../../workers/phase1-foundation/src/profile-ui/site/site-demo-ar";
 
-// The big footer word is clipped at its box. Latin capitals fill the plain box; Arabic reaches below and above it, so it gets a
-// taller box, and the footer grows with it (site.css .footer). The measured fit in real fonts is a browser matter, not covered here.
+// The big footer word is clipped at its box, which is as wide as the letters and as high as they reach: Arabic hangs below the
+// line and stands above it, so its box is taller, and the footer grows with it (site.css .footer). The measured fit in real fonts is a browser matter, not covered here.
 const footer = (word: string, siteTemplateId = "classic", model = northsideDemoProfileAr) => {
   const html = renderSitePage({ ...model, labels: { footerWord: word } }, { siteTemplateId });
-  return { box: /<svg viewBox="([^"]+)" focusable="false">\s*<text /.exec(html)?.[1] };
+  const box = /<svg viewBox="0 (-\d+) (\d+) (\d+)" focusable="false"><text[^>]* textLength="(\d+)"/.exec(html)!;
+  expect(box[4]).toBe(box[2]);   // the word is exactly as wide as its box, whatever the font
+  return { box: `${box[1]} ${box[3]}` };
 };
 
 describe("the footer word's box", () => {
-  it("leaves a Latin word as it was", () => {
-    expect(footer("NORTHSIDE", "bunday", northsideDemoProfile)).toEqual({ box: "0 0 1000 152" });
-    expect(footer("MONA")).toEqual({ box: "0 0 1000 152" });
+  it("fits a Latin word's capitals, a longer one drawn a little taller", () => {
+    expect(footer("NORTHSIDE", "bunday", northsideDemoProfile)).toEqual({ box: "-91 92" });
+    expect(footer("MONA")).toEqual({ box: "-72 73" });
   });
 
   it("gives an Arabic word room by its letters and marks", () => {
-    expect(footer("شاي")).toEqual({ box: "0 -45 1000 320" });   // ي hangs low at the end of a word
-    expect(footer("بيت").box).toBe("0 -45 1000 275");                       // and stays high in the middle of one
-    expect(footer("قَهوة").box).toBe("0 -170 1000 445");                     // a mark above, and و hangs wherever it is
-    expect(footer("عِنَب").box).toBe("0 -170 1000 500");                      // a kasra under a low letter
-    expect(footer("شاي", "garden", northsideDemoProfile).box).toBe("0 -45 1000 320");  // an Arabic word on an English page too
+    expect(footer("شاي")).toEqual({ box: "-91 150" });   // ي hangs low at the end of a word
+    expect(footer("بيت").box).toBe("-91 129");                       // and stays high in the middle of one
+    expect(footer("قَهوة").box).toBe("-150 209");                     // a mark above, and و hangs wherever it is
+    expect(footer("عِنَب").box).toBe("-150 234");                      // a kasra under a low letter
+    expect(footer("شاي", "garden", northsideDemoProfile).box).toBe("-91 150");  // an Arabic word on an English page too
   });
 
   it("adds head room only for the face that piles letters upwards", () => {
-    expect(footer("العجمي", "bunday").box).toBe("0 -270 1000 545");
-    expect(footer("دار البن", "bunday").box).toBe("0 -110 1000 385");
-    expect(footer("العجمي", "garden").box).toBe("0 -45 1000 320");
+    expect(footer("العجمي", "bunday").box).toBe("-196 255");
+    expect(footer("دار البن", "bunday").box).toBe("-122 181");
+    expect(footer("العجمي", "garden").box).toBe("-91 150");
   });
 });
 

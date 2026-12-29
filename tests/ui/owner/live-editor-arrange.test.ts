@@ -14,14 +14,14 @@ const bands = (model: ProfileModel) => orderedMovableIds(model).slice(3, 7);
 
 describe("moving a part past its neighbour on the page", () => {
   it("goes just before it upwards and just after it downwards", () => {
-    expect(bands(page)).toEqual(["services", "top-picks", "reviews", "about"]);
-    expect(bands(arranged(page, "about", "move-up", "reviews"))).toEqual(["services", "top-picks", "about", "reviews"]);
-    expect(bands(arranged(page, "services", "move-down", "top-picks"))).toEqual(["top-picks", "services", "reviews", "about"]);
+    expect(bands(page)).toEqual(["top-picks", "services", "reviews", "about"]);
+    expect(bands(arranged(page, "about", "move-up", "reviews"))).toEqual(["top-picks", "services", "about", "reviews"]);
+    expect(bands(arranged(page, "top-picks", "move-down", "services"))).toEqual(["services", "top-picks", "reviews", "about"]);
   });
 
   it("passes over parts the page does not draw", () => {
-    // Reviews has nothing in it, so About's neighbour above is Top picks.
-    expect(bands(arranged(page, "about", "move-up", "top-picks"))).toEqual(["services", "about", "top-picks", "reviews"]);
+    // Reviews has nothing in it, so About's neighbour above is Services.
+    expect(bands(arranged(page, "about", "move-up", "services"))).toEqual(["top-picks", "about", "services", "reviews"]);
   });
 
   it("changes nothing without a neighbour or for a part that cannot move", () => {

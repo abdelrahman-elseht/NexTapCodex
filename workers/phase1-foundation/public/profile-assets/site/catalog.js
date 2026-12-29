@@ -59,54 +59,13 @@
   }
 
   // The deal sticker for an item with an original price: the owner's kind and text, with the computed percentage.
-  // Shared by offer cards and product cards (final-next's sticker kinds); dealClass adds the offer row's placement.
-  function stickerHTML(item, pct, inOffer = false) {
+  function stickerHTML(item, pct) {
     if (item.stickerImage) return `<img class="deal-kind custom-sticker" src="${SiteEscape.html(item.stickerImage)}" alt="" decoding="async">`;
     if (item.badge === 'family') return `<span class="deal-kind b-family">${SiteEscape.html(item.stickerLabel || '')}<b>${SiteEscape.html(SiteCopy.t('{pct}% OFF', { pct }))}</b></span>`;
     if (item.badge === 'combo') return `<span class="deal-kind b-combo">${SiteEscape.html(item.stickerLabel || '')}</span>`;
     if (item.badge === 'limited') return `<span class="deal-kind b-limited">${SiteEscape.html(item.stickerLabel || '')}</span>`;
     if (item.badge === 'new') return `<span class="deal-kind b-new"><span class="n">${SiteEscape.html(item.stickerLabel || '')}</span><span class="o">−${SiteEscape.html(pct)}%</span></span>`;
-    if (inOffer) return `<span class="deal-badge offer-deal-badge"><span>${SiteEscape.html(item.stickerLabel || '')}</span><b>${SiteEscape.html(pct)}%</b></span>`;
     return `<span class="deal-badge"><span>${SiteEscape.html(item.stickerLabel || '')}</span><b>${SiteEscape.html(pct)}%</b></span>`;
-  }
-
-  function offerCard(o) {
-    const card = el('article', 'offer');
-    const was = Number.isFinite(o.was) && o.was > 0 ? o.was : null;
-    const now = o.priceMinor / 100;   // not parsed from o.price: the currency text (ج.م) has a dot, which the number parse kept
-    const pct = was ? Math.round((1 - now / was) * 100) : 0;
-    const badge = was ? stickerHTML(o, pct, true) : '';
-    const savedAmount = was ? `${(was - now).toFixed(2)} ${CURRENCY}` : '';
-    card.innerHTML = `
-      <img class="offer-img" src="${SiteEscape.html(o.image)}" alt="" loading="lazy" decoding="async">
-      <div class="glass"></div>
-      <div class="offer-body glass-variant${was ? ' is-deal' : ''}">
-        <div class="offer-title-row">
-          <p dir="auto" class="offer-title type-sb">${SiteEscape.html(o.title)}</p>
-          ${was ? `<p class="deal-price"><s>${SiteEscape.html(was.toFixed(2))}</s><b>${SiteEscape.html(now.toFixed(2))} <span class="cur">${SiteEscape.html(CURRENCY)}</span></b></p>` : `<p class="offer-price">${SiteEscape.html(now.toFixed(2))} <span class="cur">${SiteEscape.html(CURRENCY)}</span></p>`}
-        </div>
-        <div class="offer-detail-row">
-          <p dir="auto" class="offer-detail">${SiteEscape.html(String(o.detail ?? '').replace(/ (?=ج\.م)/g, '\u00a0'))}${was ? ` · <span class="deal-save">${SiteEscape.html(SiteCopy.t('You save {amount}', { amount: savedAmount }))}</span>` : ''}</p>
-          <button class="offer-cta" type="button">${SiteEscape.html(o.soldOut ? SiteCopy.t('Sold out') : o.cta)}</button>
-        </div>
-      </div>`;
-    blur(card.querySelector('.offer-img'));
-    if (badge) card.querySelector('.glass').after(document.createRange().createContextualFragment(badge));
-    // The whole card opens the offer's item window (final-next: GET OFFER included), like a product card.
-    const product = PRODUCTS.find((p) => p.id === o.cartProductId);
-    if (product) {
-      card.setAttribute('data-md-trigger', '');
-      card.dataset.i = product.id;
-      card.setAttribute('aria-controls', 'item-sheet');
-      card.setAttribute('role', 'button');
-      card.setAttribute('aria-label', `${o.title}, ${o.price}`);
-      card.tabIndex = 0;
-      card.addEventListener('click', () => openSheet(product));
-      card.addEventListener('keydown', (event) => {
-        if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); card.click(); }
-      });
-    }
-    return card;
   }
 
   /* ---------- Motion ---------- */
@@ -500,14 +459,13 @@
   // Home Top picks: the row, dots and auto-advance are carousel.js's (data-carousel); the cards are built here.
   const homeOffers = document.getElementById('home-offers');
   OFFERS.forEach((o) => {
-    homeOffers?.appendChild(offerCard(o));
     const p = PRODUCTS.find((product) => product.id === o.cartProductId);
-    if (p) offersEl.append(productCard({ ...p, price: o.priceMinor / 100, desc: o.detail, photo: o.image, was: o.was, soldOut: o.soldOut, badge: o.badge, stickerLabel: o.stickerLabel, stickerImage: o.stickerImage, item: p }, true));
+    if (p) [homeOffers, offersEl].forEach((row) => row?.append(productCard({ ...p, price: o.priceMinor / 100, desc: o.detail, photo: o.image, was: o.was, soldOut: o.soldOut, badge: o.badge, stickerLabel: o.stickerLabel, stickerImage: o.stickerImage, item: p }, true)));
   });
   // The first Top picks photo is on screen on Home: on a 3G line it shared the bandwidth evenly with the catalog tab's
   // hidden photos started in the same moment, and came 6 s late. It goes first.
-  const firstPick = homeOffers?.querySelector('.offer-img');
-  if (firstPick) { firstPick.fetchPriority = 'high'; firstPick.loading = 'eager'; }
+  const firstPick = homeOffers?.querySelector('.product-photo');
+  startPhoto(firstPick, 'high');
   if (OFFERS.length) [offersEl, homeOffers].forEach((row) => row && window.SiteCarousel?.mount(row));
   else {
     homeOffers?.closest('section')?.setAttribute('hidden', '');
@@ -923,7 +881,7 @@
     paintCounts();
     if (!EDITOR) (window.requestIdleCallback || setTimeout)(() => quick().catch(() => {}));
   };
-  window.MutationObserver && new MutationObserver(() => { menuShown(); if (tab(0)) extras().forEach((img) => {
+  window.MutationObserver && new MutationObserver(() => { menuShown(); if (tab(0)) paintCounts(), extras().forEach((img) => {
     if (img.dataset.held) { img.src = img.dataset.held; delete img.dataset.held; img.decode?.().catch(() => {}); }
   }); }).observe(document.querySelector('.tabbar') || document.body, { subtree: true, attributeFilter: ['aria-current'] });
   menuShown();

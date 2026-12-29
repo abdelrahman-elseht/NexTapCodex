@@ -1,5 +1,6 @@
-// Font isolation of the guest page templates: each of the 37 template pages (English and Arabic) names only its own heading
-// and body-family font files and links none of the page's default font sheet; classic keeps the default faces and no template font.
+// Font isolation of the guest page templates: each of the 36 template pages with faces of its own (English and Arabic) names
+// only its own heading and body-family font files and links none of the page's default font sheet; classic and plum keep the default
+// faces and no template font.
 import { existsSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { siteTemplates, type SiteTemplate } from "../../workers/phase1-foundation/src/domain/site-templates";
@@ -11,7 +12,7 @@ import { siteTemplateMarkup } from "../../workers/phase1-foundation/src/profile-
 
 const templateFont = /\/profile-assets\/fonts\/templates\/([A-Za-z0-9._-]+\.woff2)/g;
 const defaultFont = /fonts\.css|\/open-sans-|\/poppins-|\/tajawal-|\/profile-assets\/site\/fonts\//i;
-const nonClassic = siteTemplates.filter((template) => template.id !== "classic");
+const nonClassic = siteTemplates.filter((template) => template.latin);
 
 const allTemplateFiles = new Set<string>();
 for (const template of siteTemplates) {
@@ -72,6 +73,21 @@ describe("guest site template fonts", () => {
     expect(renderSitePage(northsideDemoProfile)).toBe(english);
   });
 
+  it("gives plum the page's own fonts, sizes and intro, as classic has them, in its own colours", () => {
+    const plum = siteTemplates.find((item) => item.id === "plum")!;
+    expect(siteTemplates.filter((template) => !template.latin).map((template) => template.id)).toEqual(["classic", "plum"]);
+    for (const [profile, editor] of [[northsideDemoProfile, false], [northsideDemoProfile, true], [northsideDemoProfileAr, false]] as const) {
+      const html = renderSitePage(profile, { siteTemplateId: "plum", editor });
+      const classic = renderSitePage(profile, { siteTemplateId: "classic", editor });
+      const fonts = (page: string) => [...page.matchAll(/<link[^>]*(?:woff2|fonts\.css)[^>]*>/g)].map((match) => match[0]);
+      expect(fonts(html).length).toBeGreaterThan(0);
+      expect(fonts(html)).toEqual(fonts(classic));
+      expect(html).not.toContain("/profile-assets/fonts/templates/");
+      expect(html).not.toContain("--t-section");
+      for (const [name, value] of Object.entries(plum.tokens)) expect(html, name).toContain(`${name}:${value}`);
+    }
+  });
+
   it("keeps the owner preview on the template's fonts too", () => {
     const template = siteTemplates.find((item) => item.id === "ember")!;
     const html = renderSitePage(northsideDemoProfile, { siteTemplateId: template.id, editor: true });
@@ -82,8 +98,8 @@ describe("guest site template fonts", () => {
   it("draws every trim line and fits the intro of each template as the mockup does", () => {
     for (const template of nonClassic) {
       const markup = siteTemplateMarkup(template.id, "en");
-      if (template.touches.strip) expect(markup.style, `${template.id} strip`).toContain(`.update{background:`);
-      else expect(markup.style, `${template.id} no strip`).not.toContain(".update{background:");
+      if (template.touches.strip) expect(markup.style, `${template.id} strip`).toContain(".home-do::after{");
+      else expect(markup.style, `${template.id} no strip`).not.toContain(".home-do::after{");
       if (template.touches.caps) expect(markup.style, `${template.id} caps`).toContain("text-transform:uppercase");
       if (template.intro.scale < 1) expect(markup.introStyle).toContain(`calc(var(--fs) * ${template.intro.scale})`);
       else expect(markup.introStyle).not.toContain("calc(var(--fs)");
@@ -117,7 +133,7 @@ describe("guest site template fonts", () => {
 
   it("keeps the heading face on the Arabic names, prices, buttons, table label and totals of a template that has one", () => {
     for (const id of ["grape", "bunday", "honey"]) {
-      for (const selector of [".offer-cta", ".add-cart", ".deal-badge", ".cf-merchant", ".site-hero-name", ".product-name", ".sheet-name", ".cart-price", ".flip-price", ".cart-sum-total", ".sheet-total-value", ".cf-name", ".cf-big", ".cf-total strong"]) {
+      for (const selector of [".menu-btn", ".add-cart", ".deal-badge", ".cf-merchant", ".site-hero-name", ".product-name", ".sheet-name", ".cart-price", ".flip-price", ".cart-sum-total", ".sheet-total-value", ".cf-name", ".cf-big", ".cf-total strong"]) {
         expect(family(id, selector), `${id} ${selector}`).toBe("'NexTapHeadAr'");
       }
     }

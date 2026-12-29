@@ -39,13 +39,13 @@ describe("labels: validation", () => {
 describe("labels: on the guest page", () => {
   it("shows the owner's titles and buttons, escaped, on English and Arabic pages", () => {
     const html = renderSiteProfileBody(page({ labels: { servicesTitle: "Fish & chips", call: "Ring", addContact: "Save us" } }));
-    expect(html).toContain(">Fish &#38; chips</h2>");
+    expect(html).toContain("<span>Fish &#38; chips</span></h2>");
     expect(html).toContain('<span class="qa-label">Ring</span>');
     expect(html).toContain("<span>Save us</span>");
-    expect(html).toContain(">Gallery</h2>");
+    expect(html).toContain("<span>Gallery</span></h2>");
     const ar = renderSiteProfileBody(page({ language: "ar", direction: "rtl", labels: { reviewsTitle: "آراء ضيوفنا" } }));
-    expect(ar).toContain(">آراء ضيوفنا</h2>");
-    expect(ar).toContain(">معرض الصور</h2>");
+    expect(ar).toContain("<span>آراء ضيوفنا</span></h2>");
+    expect(ar).toContain("<span>معرض الصور</span></h2>");
   });
 
   it("puts renamed menu and cart words in the scripts' copy and the static screens, and leaves the rest alone", () => {
@@ -153,7 +153,7 @@ describe("Book now and labels: the other language", () => {
     expect(ar.services[0]?.actionLabel).toBeUndefined();
     expect(ar.services[0]?.cta).toEqual({});
     const html = renderSiteProfileBody(ar);
-    expect(html).toContain(">الخدمات</h2>");
+    expect(html).toContain("<span>الخدمات</span></h2>");
     expect(html).toContain('<span class="qa-label">اتصل بنا</span>');
   });
 

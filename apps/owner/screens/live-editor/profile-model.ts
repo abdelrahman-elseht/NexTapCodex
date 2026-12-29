@@ -119,7 +119,7 @@ export type ProfileModel = {
 };
 
 export const MOVABLE_SECTION_IDS = [
-  "add-contact", "update", "contact-actions", "services", "top-picks", "reviews", "about",
+  "add-contact", "update", "contact-actions", "top-picks", "services", "reviews", "about",
   "gallery", "social-links", "opening-hours", "branches", "faq", "payment-options", "wifi",
 ] as const;
 

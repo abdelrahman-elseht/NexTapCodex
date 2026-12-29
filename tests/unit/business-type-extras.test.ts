@@ -49,10 +49,10 @@ describe("table-only features", () => {
 });
 
 describe("footer word", () => {
-  it("defaults to a whole name, skipping titles such as Dr.", () => {
-    expect(defaultFooterWord("Dr. Mona Hassan", "en")).toBe("MONA");
-    expect(defaultFooterWord("Northside Coffee", "en")).toBe("NORTHSIDE");
-    expect(defaultFooterWord("عيادة د. منى حسن", "ar")).toBe("حسن");
+  it("defaults to the business name, in capitals", () => {
+    expect(defaultFooterWord("Dr. Mona Hassan")).toBe("DR. MONA HASSAN");
+    expect(defaultFooterWord(" Northside  Coffee ")).toBe("NORTHSIDE COFFEE");
+    expect(defaultFooterWord("عيادة د. منى حسن")).toBe("عيادة د. منى حسن");
   });
 
   it("is an owner label with its own limit", () => {

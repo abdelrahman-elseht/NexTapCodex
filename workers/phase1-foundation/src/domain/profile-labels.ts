@@ -99,14 +99,7 @@ export function labelCopy(labels: unknown, groups?: readonly LabelGroup[]): Reco
 }
 
 /**
- * The footer's big word when the owner sets none (footerWord): the business name's first Latin word in capitals
- * (NORTHSIDE for "Northside Coffee"), on Arabic pages too, skipping a title or initials ("Dr.", "Mr", "&") so
- * "Dr. Mona Hassan" gives MONA, not D R . A name with no Latin letters uses the Arabic rule: Arabic names put the
- * category first ("مقهى نورثسايد"), so the last word is the word.
+ * The footer's big word when the owner sets none (footerWord): the whole business name (owner, Dec 29), in capitals where its
+ * letters have them. site-profile-frame.ts sets it across the page: one or two words on one line, a longer name on two.
  */
-export function defaultFooterWord(name: string, language: string): string {
-  const names = name.trim().split(/\s+/).filter(Boolean);
-  const latin = names.filter((word) => /[A-Za-z]/.test(word));
-  const word = latin.find((w) => !w.includes(".") && w.replace(/[^A-Za-z]/g, "").length >= 3) ?? latin[0];
-  return (word ?? (language === "ar" ? names[names.length - 1] : names[0]) ?? "").toUpperCase();
-}
+export const defaultFooterWord = (name: string): string => name.trim().replace(/\s+/g, " ").toUpperCase();

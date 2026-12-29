@@ -1,7 +1,7 @@
 // Owns where each renamable word sits in the drawn guest page, and showing it in the words picture: opening the right tab
 // or window, writing the words being typed, marking the one being changed and scrolling to it. The guest page is not
 // changed; this works on the picture's copy. Excludes drawing the page (words-picture.tsx).
-import type { LabelId } from "@/workers/phase1-foundation/src/domain/profile-labels";
+import { PAGE_LABELS, type LabelId } from "@/workers/phase1-foundation/src/domain/profile-labels";
 import { WORDS, type WordTab } from "./words-list";
 
 const title = (section: string) => `[data-edit-section="${section}"] h2`;
@@ -24,8 +24,7 @@ export const WORD_PLACES: Partial<Record<LabelId, string>> = {
   locationsTitle: title("branches"),
   faqTitle: title("faq"),
   paymentsTitle: title("payment-options"),
-  footerWord: ".footer-word text",
-  getOffer: ".offer-cta",
+  footerWord: ".footer-word",
   addToCart: "#add-cart",
   browseMenu: "#page-cart [data-browse]",
   confirm: "#page-cart .cart-confirm:not(.cart-browse)",
@@ -48,6 +47,24 @@ function write(element: Element, text: string) {
   const last = nodes.at(-1);
   if (last) { if (last.textContent !== text) last.textContent = text; }
   else if (!element.children.length) element.textContent = text;
+}
+
+/** NexTap's own words on the quick buttons are kept in capitals (PAGE_LABELS) and set on the page as they are said. */
+const SAID: Partial<Record<LabelId, string>> = { call: "Call", whatsapp: "WhatsApp", directions: "Directions", reviews: "Reviews", wifi: "Wi-Fi" };
+
+/** The big name at the bottom is a drawing as wide as its letters (site-profile-frame.ts): one line with the new word, measured here. */
+function drawFooterWord(place: Element, word: string) {
+  const [first, ...rest] = place.querySelectorAll("svg");
+  const text = first?.querySelector("text");
+  const line = word.trim().toUpperCase();
+  if (!first || !text || [...place.querySelectorAll("text")].map((one) => one.textContent?.replace(/[\u2067\u2069]/g, "")).join(" ") === line) return;
+  for (const other of rest) other.remove();
+  text.textContent = /[\u0600-\u06FF]/.test(line) ? `\u2067${line}\u2069` : line;
+  text.removeAttribute("textLength");
+  const width = text.getComputedTextLength?.() || 0;
+  if (!width) return;
+  const [, top, , height] = (first.getAttribute("viewBox") ?? "").split(" ");
+  first.setAttribute("viewBox", `0 ${top} ${Math.round(width)} ${height}`);
 }
 
 function scroller(element: Element): Element {
@@ -87,7 +104,8 @@ export function arrangeWords(doc: Document, tab: WordTab, word: LabelId | null, 
         element.setAttribute("data-nx-was", was);
         if (was !== drawn.bookNow) continue;
       }
-      write(element, text);
+      if (id === "footerWord") drawFooterWord(element, text);
+      else write(element, id in SAID && text === PAGE_LABELS[id].key ? SAID[id]! : text);
     }
   }
 

@@ -163,7 +163,7 @@ globalThis.SiteQuick = (() => {
       copy.querySelector('.pc-shade').remove();
     }
     const button = getComputedStyle(card.querySelector('.product-add'));
-    Object.assign(add.style, { background: button.backgroundColor, color: button.color });
+    Object.assign(add.style, { background: button.backgroundColor, color: button.color, boxShadow: button.boxShadow });
     front.replaceChildren(copy);
     return add;
   }
