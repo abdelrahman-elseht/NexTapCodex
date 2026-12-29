@@ -8,11 +8,11 @@ import { siteTemplateMarkup } from "../../workers/phase1-foundation/src/profile-
 import { renderSitePage } from "../../workers/phase1-foundation/src/profile-ui/site/render-site-page";
 
 describe("guest site templates", () => {
-  it("catalogs all 37 templates once in their four groups with passing contrast pairs", () => {
-    expect(siteTemplates).toHaveLength(37);
-    expect(new Set(siteTemplates.map((template) => template.id)).size).toBe(37);
+  it("catalogs all 38 templates once in their four groups with passing contrast pairs", () => {
+    expect(siteTemplates).toHaveLength(38);
+    expect(new Set(siteTemplates.map((template) => template.id)).size).toBe(38);
     expect(Object.fromEntries(["calm", "bold", "street", "bright"].map((group) => [group, siteTemplates.filter((template) => template.group === group).map((template) => template.id).sort()]))).toEqual({
-      calm: ["candycart", "chefgreen", "classic", "clay", "crumbs", "espresso", "menublue", "olive", "satori", "velvet"],
+      calm: ["candycart", "chefgreen", "classic", "clay", "crumbs", "espresso", "menublue", "olive", "plum", "satori", "velvet"],
       bold: ["bakesale", "checker", "chocorange", "doughy", "ember", "freshprep", "garden", "honey", "neon", "paprika", "sprout"],
       street: ["bunday", "crimson", "night", "records", "riot", "streetyellow", "tangerine"],
       bright: ["candy", "cherrypink", "cobalt", "cookieblue", "fiesta", "grape", "sky", "softserve", "sweetshop"],

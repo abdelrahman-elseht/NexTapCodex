@@ -1,5 +1,6 @@
-// Font isolation of the guest page templates: each of the 37 template pages (English and Arabic) names only its own heading
-// and body-family font files and links none of the page's default font sheet; classic keeps the default faces and no template font.
+// Font isolation of the guest page templates: each of the 36 template pages with faces of its own (English and Arabic) names
+// only its own heading and body-family font files and links none of the page's default font sheet; classic and plum keep the default
+// faces and no template font.
 import { existsSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { siteTemplates, type SiteTemplate } from "../../workers/phase1-foundation/src/domain/site-templates";
@@ -11,7 +12,7 @@ import { siteTemplateMarkup } from "../../workers/phase1-foundation/src/profile-
 
 const templateFont = /\/profile-assets\/fonts\/templates\/([A-Za-z0-9._-]+\.woff2)/g;
 const defaultFont = /fonts\.css|\/open-sans-|\/poppins-|\/tajawal-|\/profile-assets\/site\/fonts\//i;
-const nonClassic = siteTemplates.filter((template) => template.id !== "classic");
+const nonClassic = siteTemplates.filter((template) => template.latin);
 
 const allTemplateFiles = new Set<string>();
 for (const template of siteTemplates) {
@@ -70,6 +71,21 @@ describe("guest site template fonts", () => {
     expect(english).toContain("open-sans-basic-400.woff2");
     expect(arabic).toContain("tajawal-400-500");
     expect(renderSitePage(northsideDemoProfile)).toBe(english);
+  });
+
+  it("gives plum the page's own fonts, sizes and intro, as classic has them, in its own colours", () => {
+    const plum = siteTemplates.find((item) => item.id === "plum")!;
+    expect(siteTemplates.filter((template) => !template.latin).map((template) => template.id)).toEqual(["classic", "plum"]);
+    for (const [profile, editor] of [[northsideDemoProfile, false], [northsideDemoProfile, true], [northsideDemoProfileAr, false]] as const) {
+      const html = renderSitePage(profile, { siteTemplateId: "plum", editor });
+      const classic = renderSitePage(profile, { siteTemplateId: "classic", editor });
+      const fonts = (page: string) => [...page.matchAll(/<link[^>]*(?:woff2|fonts\.css)[^>]*>/g)].map((match) => match[0]);
+      expect(fonts(html).length).toBeGreaterThan(0);
+      expect(fonts(html)).toEqual(fonts(classic));
+      expect(html).not.toContain("/profile-assets/fonts/templates/");
+      expect(html).not.toContain("--t-section");
+      for (const [name, value] of Object.entries(plum.tokens)) expect(html, name).toContain(`${name}:${value}`);
+    }
   });
 
   it("keeps the owner preview on the template's fonts too", () => {

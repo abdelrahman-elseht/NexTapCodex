@@ -28,15 +28,15 @@ export const GROUP_NAMES: Record<Lang, Record<SiteTemplateGroup, string>> = {
   en: { calm: "Calm & classic", bold: "Playful & bold", street: "Street & poster", bright: "Bright & blue" },
   ar: { calm: "هادئ وكلاسيكي", bold: "مرح وجريء", street: "شارع وملصق", bright: "مشرق وأزرق" },
 };
-/** The order the owner brief fixes (the 37 templates, group by group): it is what "N of 37" and the next/previous arrows must follow. */
+/** The order the owner brief fixes (the 38 templates, group by group): it is what "N of 38" and the next/previous arrows must follow. */
 export const BRIEF_ORDER = [
-  "classic", "espresso", "olive", "crumbs", "clay", "velvet", "chefgreen", "satori", "menublue", "candycart",
+  "classic", "espresso", "olive", "crumbs", "clay", "velvet", "chefgreen", "satori", "menublue", "candycart", "plum",
   "ember", "bakesale", "doughy", "checker", "neon", "garden", "honey", "paprika", "chocorange", "sprout", "freshprep",
   "records", "riot", "night", "crimson", "bunday", "streetyellow", "tangerine",
   "sky", "cobalt", "candy", "grape", "softserve", "sweetshop", "fiesta", "cookieblue", "cherrypink",
 ];
-export const BRIEF_GROUP_SIZES: Record<SiteTemplateGroup, number> = { calm: 10, bold: 11, street: 7, bright: 9 }
-/** How many templates the catalog has (the "N of 37" counter's total). */
+export const BRIEF_GROUP_SIZES: Record<SiteTemplateGroup, number> = { calm: 11, bold: 11, street: 7, bright: 9 }
+/** How many templates the catalog has (the "N of 38" counter's total). */
 export const TEMPLATE_COUNT = BRIEF_ORDER.length;
 
 export const templateById = (id: string): SiteTemplate => {
