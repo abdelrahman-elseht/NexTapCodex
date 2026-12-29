@@ -16,7 +16,7 @@ const reach = (cls: string) => {
 describe("guest tap areas", () => {
   const drawn: Record<string, number> = {
     "cart-qty-btn": px("control-xs"), "step-btn": px("control-sm"), "sheet-close": px("control-close"), "wifi-copy": px("control-md"),
-    ftag: px("control-md"), "nx-code": px("control-md"), "so-drop": px("control-md"), "sg-forget": 28,
+    "nx-code": px("control-md"), "so-drop": px("control-md"), "sg-forget": 28,
   };
 
   it.each(Object.keys(drawn))("%s takes taps over 44px or more", (cls) => {
@@ -25,8 +25,11 @@ describe("guest tap areas", () => {
     expect((drawn[cls] ?? 0) + 2 * reach(cls)).toBeGreaterThanOrEqual(44);
   });
 
-  it("the filter pills reach no further than half their gap, so two pills never share a tap", () => {
-    expect(css).toMatch(/\.filter-pills \{[^}]*gap: var\(--space-2\)/);
-    expect(reach("ftag")).toBeLessThanOrEqual(px("space-2") / 2);
+  it("a category's filter: its button, its Clear and each choice are 44px tall as drawn, with no gap that two could share", () => {
+    const overlay = readFileSync("workers/phase1-foundation/public/profile-assets/site/site-overlay.css", "utf8");
+    expect(overlay).toMatch(/\.sift-btn \{[^}]*height: 44px/);
+    expect(overlay).toMatch(/\.sift \.text-link \{[^}]*min-height: 44px/);
+    expect(overlay).toMatch(/\.sift-pills \{[^}]*gap: 0 18px/);
+    expect(css).toMatch(/\.sel-row \{\s*min-height: 44px/);
   });
 });
