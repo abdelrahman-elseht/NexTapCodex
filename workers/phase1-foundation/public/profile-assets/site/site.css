@@ -24,7 +24,6 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
   .site-place { display: flex; align-items: center; gap: var(--space-15); height: 52px; margin-inline-end: 96px; padding-inline-start: 15px; color: var(--white); }
   .site-place svg { flex: none; width: 13px; height: 13px; }
   .site-place span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .site-head:has(.site-lang) { min-height: 58px; }
   .site-hero { position: relative; background: var(--primary); color: var(--white); overflow: hidden; overflow: clip; }
   .site-hero-name { position: relative; z-index: 2; padding: 0 14px; line-height: .92; letter-spacing: calc(var(--pull, -.05) * 1em); }
   .site-hero-line { display: block; width: fit-content; white-space: nowrap; }
