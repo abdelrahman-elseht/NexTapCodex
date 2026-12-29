@@ -1,5 +1,5 @@
-// Owns the 29 renamable words as the "Words on your page" screen lists them: the four tabs, where each word sits, and how
-// its box is headed. Excludes their names and NexTap's words (editors/page-labels.ts) and the picture (word-places.ts).
+// Owns the renamable words as the "Words on your page" screen lists them: the four tabs, where each word sits, and how
+// its box is headed. The menu page's old titles and its See more button left the page on Dec 29; what an owner wrote for them stays in the data. Excludes their names and NexTap's words (editors/page-labels.ts) and the picture (word-places.ts).
 import type { LabelId } from "@/workers/phase1-foundation/src/domain/profile-labels";
 
 export type WordTab = "buttons" | "titles" | "menu" | "cart";
@@ -26,6 +26,7 @@ export const WORDS: Word[] = [
   word("buttons", "getWifi", "In the Wi-Fi window", "في نافذة الواي فاي"),
   word("titles", "servicesTitle", "Over your services", "فوق خدماتك"),
   word("titles", "topPicksTitle", "Over your top picks", "فوق الاختيارات المميزة"),
+  word("titles", "getOffer", "Button on an offer", "زر على العرض", "button"),
   word("titles", "reviewsTitle", "Over your reviews", "فوق التقييمات"),
   word("titles", "galleryTitle", "Over your photos", "فوق صورك"),
   word("titles", "socialTitle", "Over your links", "فوق روابطك"),
@@ -34,13 +35,7 @@ export const WORDS: Word[] = [
   word("titles", "faqTitle", "Over the questions", "فوق الأسئلة"),
   word("titles", "paymentsTitle", "Over the ways to pay", "فوق طرق الدفع"),
   word("titles", "footerWord", "Big word at the bottom", "الكلمة الكبيرة في الأسفل", "footer"),
-  word("menu", "menuTitle", "Top of the menu page", "أعلى صفحة المنيو", "title"),
-  word("menu", "offersTitle", "Over the offers", "فوق العروض", "title"),
-  word("menu", "categoriesTitle", "Over the categories", "فوق الفئات", "title"),
-  word("menu", "getOffer", "Button on an offer", "زر على العرض"),
   word("menu", "addToCart", "In an item's window", "في نافذة الصنف"),
-  word("menu", "seeMore", "Under a long list", "أسفل القائمة الطويلة"),
-  word("menu", "seeLess", "Under an opened list", "أسفل القائمة المفتوحة"),
   word("cart", "browseMenu", "When the cart is empty", "عندما تكون السلة فارغة"),
   word("cart", "confirm", "To send an order from a table", "لإرسال طلب من الطاولة"),
   word("cart", "confirmWhatsapp", "To send a delivery or pickup order", "لإرسال طلب توصيل أو استلام"),

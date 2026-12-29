@@ -61,11 +61,10 @@ describe("a category's name boxes", () => {
 });
 
 describe("the line under a menu item's name on the guest page", () => {
-  it("ends in an ellipsis when it does not fit the card", () => {
-    const css = readFileSync("workers/phase1-foundation/public/profile-assets/site/site.css", "utf8");
-    const rule = /\n {2}\.product-desc \{([^}]*)\}/.exec(css)?.[1] ?? "";
-    expect(rule).toContain("white-space: nowrap;");
+  it("ends in an ellipsis after its second line when it does not fit the card", () => {
+    const css = readFileSync("workers/phase1-foundation/public/profile-assets/site/site-overlay.css", "utf8");
+    const rule = /\n\.product-desc \{([^}]*)\}/.exec(css)?.[1] ?? "";
+    expect(rule).toContain("-webkit-line-clamp: 2;");
     expect(rule).toContain("overflow: hidden;");
-    expect(rule).toContain("text-overflow: ellipsis;");
   });
 });

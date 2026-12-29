@@ -29,7 +29,8 @@ function fakeElement(): Fake {
 }
 
 function loadCatalog(data: unknown) {
-  const ids = new Map<string, Fake>();
+  const ids = new Map<string, Fake>(), made: Fake[] = [];
+  const make = () => { const node = fakeElement(); made.push(node); return node; };
   const block = { textContent: JSON.stringify(data) };
   const document = new Proxy({
     documentElement: { dataset: {}, lang: "en", dir: "ltr" },
@@ -41,7 +42,7 @@ function loadCatalog(data: unknown) {
     },
     querySelector: () => fakeElement(),
     querySelectorAll: () => [],
-    createElement: () => fakeElement(),
+    createElement: make,
     createRange: () => ({ createContextualFragment: () => fakeElement() }),
     addEventListener() {},
   }, { get: (object, key) => (key in object ? Reflect.get(object, key) : fakeElement()) });
@@ -50,12 +51,13 @@ function loadCatalog(data: unknown) {
     addEventListener() {}, requestAnimationFrame: () => 0, siteTap() {},
   };
   const context = createContext({ document, window, setTimeout: () => 0, clearTimeout() {}, requestAnimationFrame: () => 0,
-    getComputedStyle: () => ({}), addEventListener() {}, navigator: {}, location: { pathname: "/", search: "", hash: "" }, history: { replaceState() {} }, SelectPill: { create: () => fakeElement() }, ResizeObserver: class { observe() {} }, IntersectionObserver: class { observe() {} }, MutationObserver: class { observe() {} } });
+    getComputedStyle: () => ({ getPropertyValue: () => "" }), addEventListener() {}, navigator: {}, location: { pathname: "/", search: "", hash: "" }, history: { replaceState() {} }, SelectPill: { create: () => fakeElement() }, ResizeObserver: class { observe() {} }, IntersectionObserver: class { observe() {} }, MutationObserver: class { observe() {} } });
   Object.assign(window, context);
   runInContext(readFileSync(`${site}catalog-data.js`, "utf8"), context);
   Object.assign(window, { SiteCatalogData: (context as unknown as { SiteCatalogData: unknown }).SiteCatalogData });
   runInContext(readFileSync(`${site}catalog.js`, "utf8"), context);
-  return ids;
+  const said = (name: string) => made.filter((node) => node.className === name).map((node) => node.textContent);
+  return { ids, said };
 }
 
 const pageData = (categoryIds: string[]) => ({
@@ -67,20 +69,20 @@ const pageData = (categoryIds: string[]) => ({
 
 describe("catalog empty message", () => {
   it("says there are no items when the catalog has nothing customers can see, without a search", () => {
-    const ids = loadCatalog(pageData([]));
-    const empty = ids.get("empty")!;
-    expect(empty.hidden).toBe(false);
-    expect((empty.querySelector as (s: string) => Fake)("p").textContent).toBe("No items yet.");
+    const { said } = loadCatalog(pageData([]));
+    expect(said("empty")).toEqual(["No items yet."]);
+    expect(said("search-none")).toEqual([]);
   });
 
   it("says nothing matches only when a search finds nothing", () => {
-    const ids = loadCatalog(pageData(["drinks"]));
-    const empty = ids.get("empty")!;
-    expect(empty.hidden).toBe(true);
+    const { ids, said } = loadCatalog(pageData(["drinks"]));
+    expect(said("empty")).toEqual([]);
     const search = ids.get("search")!;
+    search.value = "tea";
+    search.listeners.input?.forEach((fn) => fn({ target: search }));
+    expect(said("search-none")).toEqual([]);
     search.value = "zzzzzz";
     search.listeners.input?.forEach((fn) => fn({ target: search }));
-    expect(empty.hidden).toBe(false);
-    expect((empty.querySelector as (s: string) => Fake)("p").textContent).toBe("Nothing matches your search.");
+    expect(said("search-none")).toEqual(["Nothing here called “zzzzzz”"]);
   });
 });

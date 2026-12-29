@@ -120,7 +120,7 @@ describe("new setup: words", () => {
     expect(buttonRows(plan({})).map((row) => row.where)).toEqual(["big", "cards", "small", "small"]);
     expect(buttonRows(plan({ catalog: true, offers: true })).at(-1)?.ids).toEqual(["getOffer"]);
     expect(cartRows(plan({ catalog: true }))).toEqual([]);
-    expect(titleIds(plan({}))).not.toContain("menuTitle");
+    expect(titleIds()).not.toContain("menuTitle");
   });
 
   it("keeps the bottom line and the saved note in the page's language and the other one", () => {

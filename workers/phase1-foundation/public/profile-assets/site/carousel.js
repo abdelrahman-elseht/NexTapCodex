@@ -39,8 +39,6 @@
     let velocity = 0;
     let target = 0;
     let spring = FIRM;
-    let frame = 0;
-    let last = 0;
     let suppressClick = false;
 
     const render = () => {
@@ -77,33 +75,35 @@
       }));
     };
 
-    const step = (now) => {
-      const dt = Math.min(1 / 30, Math.max(0, (now - last) / 1000));
-      last = now;
-      velocity += (-spring.k * (x - target) - spring.c * velocity) * dt;
-      x += velocity * dt;
-      if (Math.abs(x - target) < 0.1 && Math.abs(velocity) < 0.1) {
-        x = target;
-        velocity = 0;
-        render();
-        frame = 0;
-        return;
-      }
+    // The spring's whole way is worked out once, when it starts, and the browser then plays it by itself: no script runs
+    // while the row moves. The items already stand at the end, so nothing changes when it lands.
+    let way = null, runs = [];
+    const STEP = 1000 / 60;
+    const stop = () => {
+      if (!way) return;
+      const n = Math.min(way.length - 1, Math.round((runs[0]?.currentTime ?? Infinity) / STEP));
+      x = way[n];
+      velocity = n < way.length - 1 ? (way[n + 1] - x) * 60 : 0;
+      runs.forEach((run) => run.cancel());
+      way = null;
       render();
-      frame = requestAnimationFrame(step);
     };
 
     const settle = () => {
-      if (frame) cancelAnimationFrame(frame);
-      frame = 0;
-      if (reduceMotion.matches) {
-        x = target;
-        velocity = 0;
-        render();
-        return;
+      stop();
+      if (!reduceMotion.matches && (Math.abs(x - target) >= 0.1 || Math.abs(velocity) >= 0.1)) {
+        way = [];
+        for (let at = x, v = velocity; way.length < 300 && (Math.abs(at - target) >= 0.1 || Math.abs(v) >= 0.1); at += v / 60) {
+          way.push(at);
+          v += (-spring.k * (at - target) - spring.c * v) / 60;
+        }
+        way.push(target);
+        const frames = way.map((at) => ({ transform: `translate3d(${-dir * at}px,0,0)` }));
+        runs = [...row.children].map((item) => item.animate(frames, (frames.length - 1) * STEP));
       }
-      last = performance.now();
-      frame = requestAnimationFrame(step);
+      x = target;
+      velocity = 0;
+      render();
     };
 
     const go = (next, soft = false) => {
@@ -118,7 +118,7 @@
       if (event.button !== 0) return;
       measure();
       if (stops.length < 2) return;
-      if (frame) { cancelAnimationFrame(frame); frame = 0; }
+      stop();
       suppressClick = false;
       // a finger resting on the row holds auto-advance too, not only one that drags
       hooks.hold();
@@ -190,6 +190,7 @@
     window.addEventListener('resize', () => {
       if (innerWidth === width) return;
       width = innerWidth;
+      stop();
       measure();
       x = target = stops[index] ?? 0;
       render();
@@ -210,7 +211,7 @@
       row,
       // back to the first item, for when the row's items are replaced (the item window's photos on each open)
       reset() {
-        if (frame) { cancelAnimationFrame(frame); frame = 0; }
+        stop();
         velocity = 0;
         index = 0;
         measure();
@@ -266,7 +267,7 @@
           if (window.afterSlide) window.afterSlide(carousel.row, () => apply(on));
           else apply(on);
         }
-      }).observe(carousel.row);
+      }, { threshold: 0.4 }).observe(carousel.row);   // a sliver behind the menu's bars is not on screen
     } else {
       inView = true;
       sync();

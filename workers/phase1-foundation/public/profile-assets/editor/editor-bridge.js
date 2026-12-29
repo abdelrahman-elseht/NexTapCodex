@@ -79,13 +79,11 @@
 
   // editor-marks.js puts an example offer on a menu with none; guests see no offers there, so the band goes again, as
   // catalog.js leaves it.
-  const exampleOffer = document.querySelector(".offer.nextap-editor-sample");
+  const exampleOffer = document.querySelector(".is-offer.nextap-editor-sample");
   if (exampleOffer && root.dataset.editReal === "true") {
     const offers = exampleOffer.parentElement;
     offers.replaceChildren();
     offers.parentElement.style.display = "none";
-    const hero = offers.closest(".hero");
-    if (hero) hero.style.height = "auto";
   }
 
   const isHidden = (band) => band.dataset.editHidden === "true";

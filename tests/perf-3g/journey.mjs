@@ -89,13 +89,12 @@ export async function catalogJourney(page, a) {
   const chips = await all(page.locator("#chips .chip"));
   for (const chip of chips.slice(1, 9)) await a.tap(`Category chip: ${await text(chip)}`, C, chip, { maxMs: 10_000 });
   if (chips.length) await a.tap(`Category chip back to: ${await text(chips[0])}`, C, chips[0], { maxMs: 10_000 });
-  await a.tap("SEE MORE", C, page.locator("#page-catalog .see-more").first(), { maxMs: 10_000 });
+  await a.tap("Band to a category", C, page.locator("#sections .door").first(), { maxMs: 10_000 });
   await page.evaluate(() => scrollTo(0, 0));
-  await a.tap("Search: tap the field", C, page.locator("#search"));
+  await a.tap("Search: open", C, page.locator("#search-open"));
   await a.type("Search: type 'latte'", C, page.locator("#search"), "latte");
   await a.step("Search: clear the text", C, async () => { await page.keyboard.press("Control+A"); await page.keyboard.press("Backspace"); }, { kind: "typing" });
-  await page.keyboard.press("Escape").catch(() => {});
-  await page.locator("#search").evaluate((el) => el.blur()).catch(() => {});
+  await a.tap("Search: Cancel", C, page.locator("#search-close"));
   await page.waitForTimeout(800);
   await a.tap("Filters: open", C, page.locator(".filter-btn"), { maxMs: 10_000 });
   if (await page.locator("#filter-sheet[open]").count()) {
@@ -105,7 +104,7 @@ export async function catalogJourney(page, a) {
   }
   await a.closeAll();
   await page.evaluate(() => scrollTo(0, 0));
-  const photos = page.locator("#page-catalog .product-photo");
+  const photos = page.locator("#sections .pc");
   await a.tap("Item card: open the item window", C, photos.first(), { maxMs: 12_000 });
   if (await page.locator("#item-sheet[open]").count()) {
     await a.tap("Item window: pick an option", C, page.locator('.sheet .sel-row[role="radio"][aria-checked="false"]:not([aria-disabled="true"])'));
@@ -123,13 +122,14 @@ export async function catalogJourney(page, a) {
     await a.tapAt("Item window: close by tapping outside", C, 195, 20, { maxMs: 10_000 });
   }
   await a.closeAll();
-  await a.tap("Item card '+' button", C, page.locator("#page-catalog .product-add:not(.product-sold)").nth(2), { maxMs: 10_000 });
+  await a.tap("Item card '+' button", C, page.locator("#sections .product-add").nth(2), { maxMs: 10_000 });
+  await page.locator(".card-turn[open] .ct-close").click().catch(() => {});
   await a.closeAll();
   await page.evaluate(() => scrollTo(0, 0));
   const offers = page.locator("#offers");
   if (await offers.count()) {
     await a.swipe("Offers row: swipe", C, offers, -220);
-    await a.tap("Offer card: tap its button", C, page.locator(".offer-cta").first(), { maxMs: 10_000 });
+    await a.tap("Offer card: tap its button", C, page.locator("#offers .product-add").first(), { maxMs: 10_000 });
     await a.closeAll();
   }
 }

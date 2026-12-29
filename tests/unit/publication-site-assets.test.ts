@@ -84,6 +84,7 @@ describe("content-hashed site files on a published page", () => {
     // (window.SitePhone, SiteSentOrder, SiteEmptyCart, SiteGroup, SiteWaiterCode). Every such name must be in the list, or a published page
     // asks the static host for a plain name it does not have.
     // stamps.js, asked for the same way, loads the two films and their sounds itself: load('stamp-card'), load('last-stamp') and load('stamp-sound').
+    // quick-add.js: catalog.js adds it itself, once the menu is on screen and the phone is idle.
     // menu-refresh.js and order-times.js are outside it too: catalog-data.js loads them on the first tap of an item or the cart tab, from this same map.
     expect(loader).toContain("window.SitePhone = () => loadScript('phone')");
     const byName = [...new Set([...loader.matchAll(/loadScript\('([a-z-]+)'\)/g)].map((match) => `/profile-assets/site/${match[1]}.js`))];
@@ -101,7 +102,7 @@ describe("content-hashed site files on a published page", () => {
     // how a line leaves, once the cart is open with something in it; gift.js and gift-line.js, only with a loyalty gift that works in the cart;
     // cart-split.js, each person's part of a group order, only once a friend's code was added
     expect(own).toEqual(["cart-split", "cart-time", "gift", "gift-line", "order-card", "order-ready", "receipt", "paper-sound", "crumple", "paper", "pager-show", "receipt", "cart-rows", "paper-sound", "crumple", "receipt-away"].map((name) => `/profile-assets/site/${name}.js`));
-    expect([...LAZY_SITE_ASSET_PATHS].sort()).toEqual([...new Set([...own, ...group, "/profile-assets/site/site-overlay.css", "/profile-assets/profile-cart-routing.js", "/profile-assets/site/menu-refresh.js", "/profile-assets/site/order-times.js", ...named, ...byName, ...films])].sort());
+    expect([...LAZY_SITE_ASSET_PATHS].sort()).toEqual([...new Set([...own, ...group, "/profile-assets/site/site-overlay.css", "/profile-assets/profile-cart-routing.js", "/profile-assets/site/menu-refresh.js", "/profile-assets/site/order-times.js", "/profile-assets/site/quick-add.js", ...named, ...byName, ...films])].sort());
     const { html } = await fingerprintSitePage(renderSitePage(northsideDemoProfileAr), fromPublicFolder);
     const map = JSON.parse(/<script type="application\/json" id="nextap-asset-map">([^<]*)<\/script><\/body>/.exec(html)?.[1] ?? "{}") as Record<string, string>;
     expect(Object.keys(map).sort()).toEqual([...LAZY_SITE_ASSET_PATHS].sort());

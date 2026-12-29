@@ -47,7 +47,7 @@ const vars = (digits: Ink, currency: Ink) => {
 // The prices whose own text the heading face draws (site-template-css.ts); every other number is the body face's, rolling ones too.
 const headingPrices = ".product-price,.deal-prices,.offer-price,.deal-price,.flip-price,.cf-total strong";
 // Every element that holds a price on its own: it drops by --price-drop. A price inside a sentence only has its currency raised.
-const prices = ".product-price:not(.deal-now),.deal-prices,.offer-price,.deal-price,.flip-price,.sheet-price,.sheet-total-value,"
+const prices = ".product-price,.deal-prices,.offer-price,.deal-price,.flip-price,.sheet-price,.sheet-total-value,"
   + ".cart-price,.cart-sum-price,.cart-sum-total>span:last-child,.sel-price,.cf-amt,.cf-sums dd,.cf-sum strong";
 
 /** The `<style>` of an Arabic page whose prices show "ج.م", placed after site.css; empty for any other page. */

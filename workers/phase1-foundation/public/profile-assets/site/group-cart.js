@@ -76,9 +76,11 @@
   // choice no menu has, and the scanning phone said "another place").
   const toCode = (l, menu = catalog()) => {
     const index = menu.findIndex(p => p.id === l.productId), product = menu[index];
-    return product && [index, check(product.id), l.qty, l.options.filter(o => o.value).map(o => {
+    return product && [index, check(product.id), l.qty, l.options.filter(o => o.value).flatMap(o => {
+      // the guest's note on the item: 254 and its length in bytes, then its bytes two by two
+      if (order.isNote(o)) { const b = [...new TextEncoder().encode(o.value)]; return [[254, b.length], ...b.flatMap((v, i) => i % 2 ? [] : [[v, b[i + 1] || 0]])]; }
       const g = product.options.findIndex(group => group.label === o.name || group.alt === o.name);
-      return [g, product.options[g]?.choices.findIndex(c => c.label === o.value || c.alt === o.value) ?? -1];
+      return [[g, product.options[g]?.choices.findIndex(c => c.label === o.value || c.alt === o.value) ?? -1]];
     })];
   };
   // the item at its menu place, or, when the menu moved since the code was made, the one item whose check byte matches
@@ -86,7 +88,9 @@
     const moved = menu.filter(p => check(p.id) === sum);
     const product = check(menu[index]?.id || '') === sum ? menu[index] : moved.length === 1 ? moved[0] : null;
     if (!product) return null;
-    const options = picks.map(([g, c]) => ({ name: product.options[g]?.label, value: product.options[g]?.choices[c]?.label }));
+    const at = picks.findIndex(([g]) => g === 254), own = at < 0 ? picks : picks.slice(0, at);
+    const options = own.map(([g, c]) => ({ name: product.options[g]?.label, value: product.options[g]?.choices[c]?.label }));
+    if (at >= 0) options.push({ name: ar ? 'ملاحظة' : 'Note', value: new TextDecoder().decode(Uint8Array.from(picks.slice(at + 1).flat().slice(0, picks[at][1]))) });
     return options.every(o => o.name && o.value) && { productId: product.id, name: product.name, quantity: qty, priceMinor: Math.round(product.price * 100), options };
   };
   const encode = ({ f, t, n, p, l }) => {

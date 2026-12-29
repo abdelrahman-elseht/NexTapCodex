@@ -151,12 +151,13 @@
       return globalThis.SiteOrderRule(plan && { ...plan, m: plan.m[id] ? { [as]: plan.m[id] } : {} }, stops?.[id] && { [as]: stops[id] }, as, now);
     };
     const open = [];
-    let note = '';
+    let note = '', halted = 0;
     for (const button of receive.querySelectorAll('.cart-seg')) {
       const { id } = data.settings.orderModes[button.dataset.mode];
       const picked = button === chosen;
       const result = rule(id, picked && details.at);
       const text = reason(id, result);
+      halted += result.why === 'stopped';
       button.style.opacity = text ? '.45' : '';
       if (text) button.setAttribute('aria-label', text); else button.removeAttribute('aria-label');
       if (picked) {
@@ -174,6 +175,9 @@
         else if (!result.state.open && result.why === null && !details.at) note = t('We just closed. Send your order in the next 5 minutes.', 'أغلقنا الآن. أرسل طلبك خلال 5 دقائق.');
       } else if (!text && result.state.open) open.push(names[id]);
     }
+    // every order type stopped: the menu page says so on top (catalog.js)
+    const paused = halted > 0 && halted === data.settings.orderModes.length;
+    if (paused !== !!globalThis.SitePaused) { globalThis.SitePaused = paused; dispatchEvent(new Event('nextap:open')); }
     if (why && open.length) note = note.replace(/\.?$/, '. ') + t('Open now: ', 'متاح الآن: ') + open.join(t(', ', '، '));
     const stub = summary.querySelector('.bill-stub');
     if (stub && !stub.contains(line)) stub.prepend(line);

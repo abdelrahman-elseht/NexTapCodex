@@ -11,7 +11,7 @@ const context = createContext({
   addEventListener: () => undefined,
   __nextapSiteData: { catalog: { pageId: "page-1" } },
   SiteEscape: { html: (value: string) => value },
-  SiteCartOrder: {},
+  SiteCartOrder: { isNote: () => false },
   SiteCatalogData: { embedded: () => ({ PRODUCTS: menu }) },
   TextEncoder, TextDecoder, btoa, atob,
 });
