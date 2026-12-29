@@ -166,6 +166,13 @@
     d.appendChild(fly)
     real.style.visibility = "hidden"
     const ease = easeOf()
+    // a menu card's photo is taller than its card and has drifted with the scroll (site-overlay.css): the copy's photo
+    // starts there and is the window photo's own size as it lands
+    const drift = getComputedStyle(img).transform
+    if (drift !== "none") {
+      const drifted = [{ top: "-8%", height: "116%", transform: drift }, { top: 0, height: "100%", transform: "none" }]
+      fly.querySelector(".product-photo").animate(opening ? drifted : drifted.reverse(), { duration: ms, easing: ease, fill: "both" })
+    }
     fly.animate(opening ? [atCard, atWindow] : [atWindow, atCard], { duration: ms, easing: ease, fill: "both" })
     // a close hands over to the real card (blurred glass and all, faded in underneath) as the copy lands
     if (!opening) fly.animate([{ opacity: 1 }, { opacity: 1, offset: 0.72 }, { opacity: 0 }], { duration: ms, fill: "both" })

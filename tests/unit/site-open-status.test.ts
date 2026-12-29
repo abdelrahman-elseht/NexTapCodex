@@ -13,7 +13,7 @@ type State = { open: boolean; at: number | null; wd: number };
 type Api = { state: (data: Data, ms: number) => State; words: (s: State, lang: string) => { status: string; detail: string; line: string } };
 
 function load(document?: unknown): Api {
-  const context = createContext({ setInterval: () => 0, addEventListener: () => undefined, ...(document ? { document } : {}) });
+  const context = createContext({ setInterval: () => 0, dispatchEvent: () => true, Event: class {}, addEventListener: () => undefined, ...(document ? { document } : {}) });
   context.self = context;
   runInContext(script, context);
   return context.SiteOpenStatus as Api;
@@ -69,14 +69,15 @@ describe("open-status.js", () => {
 
   it("paints the hero line and the hours band from data-hours", () => {
     const spans = [{ textContent: "Open now", hidden: false }, { textContent: "", hidden: true }];
-    const band = { textContent: "" };
+    const band = { textContent: "" }, header = { textContent: "" };   // the hours band and the menu page's header
     const always: Data = { tz: "Africa/Cairo", w: [0, 1, 2, 3, 4, 5, 6].map((day): [number, number, number] => [day, 0, 1440]), x: [] };
     const hero = { getAttribute: () => JSON.stringify({ ...always, w: always.w.map(([day]) => [day, 0, 0]) }), querySelectorAll: () => spans };
     load({ documentElement: { lang: "en" }, addEventListener: () => undefined,
-      querySelector: (selector: string) => (selector === "[data-hours]" ? hero : selector === "[data-open-line]" ? band : null) });
+      querySelector: (selector: string) => (selector === "[data-hours]" ? hero : null),
+      querySelectorAll: (selector: string) => (selector === "[data-open-line]" ? [band, header] : []) });
     expect(spans[0]!.textContent).toBe("Open now");
     expect(spans[1]!.hidden).toBe(true);
-    expect(band.textContent).toBe("Open now");
+    expect([band.textContent, header.textContent]).toEqual(["Open now", "Open now"]);
   });
 });
 

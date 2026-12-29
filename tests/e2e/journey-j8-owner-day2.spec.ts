@@ -6,7 +6,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { createCafe, evidenceDir, isPhoneProject, MOBILE, menuDraft, openOwner, ownerApi, ownerRoute, record, republish, saveCatalog, setTier, shot, uid } from "./journey-helpers";
 import { createLiveCafe, createStaff, setLoyalty } from "./journey-cashier";
-import { addItem, openGuest, sendGuestOrder, tab } from "./journey-guest";
+import { addItem, itemCard, openGuest, sendGuestOrder, tab } from "./journey-guest";
 import { waitForPushes } from "./journey-push";
 
 const SPEC = "journey-j8-owner-day2";
@@ -146,10 +146,10 @@ test("J8 the owner changes stamps per free item on the loyalty screen and the gu
 test("J8 an edited price is on the guest page only after the menu is republished", async ({ page, request }) => {
   test.slow();
   const cafe = await createCafe(request, { tier: 2, menu: 12, name: `Price Cafe ${uid()}` });
-  const card = () => page.locator('.product[aria-label^="Flat white"]').first();
+  const card = () => itemCard(page, "Flat white");
   await openGuest(page, cafe.slug);
   await tab(page, 1).click();
-  await expect(card()).toContainText("65.00", { timeout: 15_000 });
+  await expect(await card()).toContainText("65.00", { timeout: 15_000 });
   const menu = menuDraft(12, 4, cafe.photoIds, "", cafe.pageId);
   const row = menu.products.find((product) => product.title.en === "Flat white")!;
   row.priceMinor = 7000;
@@ -157,12 +157,12 @@ test("J8 an edited price is on the guest page only after the menu is republished
   expect(saved.status, saved.text).toBeLessThan(300);
   await page.reload();
   await tab(page, 1).click();
-  await expect(card(), "saved but not republished: the guest still sees the old price").toContainText("65.00", { timeout: 15_000 });
+  await expect(await card(), "saved but not republished: the guest still sees the old price").toContainText("65.00", { timeout: 15_000 });
   await republish(request, cafe);
   await expect.poll(async () => {
     await page.reload();
     await tab(page, 1).click();
-    return (await card().innerText()).includes("70.00");
+    return (await (await card()).innerText()).includes("70.00");
   }, { timeout: 30_000, intervals: [1500] }).toBe(true);
   await shot(page, SPEC, "06-new-price-on-guest-page");
   record(SPEC, "price-edit", { before: "65.00", after: "70.00" });

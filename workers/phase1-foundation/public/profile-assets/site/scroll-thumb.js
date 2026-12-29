@@ -7,14 +7,14 @@
     thumb.className = 'scroll-thumb';
     thumb.setAttribute('aria-hidden', 'true');
     stage.appendChild(thumb);
-    let hideTimer = null;
+    let hideTimer = null, tall = 0;
 
     const showThumb = page => {
       const H = page.clientHeight;
       const max = page.scrollHeight - H;
       if (max <= 0) { thumb.classList.remove('is-visible'); return; }
       const h = Math.max(40, H * H / page.scrollHeight);
-      thumb.style.height = `${h}px`;
+      if (h !== tall) thumb.style.height = `${tall = h}px`;   // written only when it changes: a new height made the next read lay the page out
       thumb.style.transform = `translateY(${(page.scrollTop / max) * (H - h)}px)`;
       thumb.classList.add('is-visible');
       clearTimeout(hideTimer);

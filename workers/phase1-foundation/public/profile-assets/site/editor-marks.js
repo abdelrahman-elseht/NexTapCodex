@@ -19,8 +19,6 @@
       [...row.querySelectorAll('.product')].forEach((card, position) => {
         if (products[position]) card.dataset.editItem = products[position].id;
       });
-      // Collapsed, a section shows two items; the add card then sits past the fold, so it appears only when expanded.
-      if (products.length >= 2) node.dataset.editFull = 'true';
       const add = document.createElement('div');
       add.className = 'nextap-editor-add-card nextap-editor-add-product';
       add.setAttribute('role', 'button');
@@ -53,22 +51,17 @@
     if (offersBand && offersEl) {
       offersBand.dataset.editSection = 'catalog-offers';
       // catalog.js hides the band when there are no offers; the editor shows it with an example, so the owner can see where offers go.
-      const noOffers = !offersEl.querySelector('.offer');
+      const noOffers = !offersEl.querySelector('.is-offer');
       if (noOffers) {
         offersBand.style.display = '';
-        const hero = offersBand.closest('.hero');
-        if (hero) hero.style.height = '';
         offersBand.dataset.editSample = 'true';
         const example = document.createElement('article');
-        example.className = 'offer nextap-editor-sample';
+        example.className = 'product is-offer nextap-editor-sample';
         example.innerHTML = `
-          <div class="glass"></div>
-          <div class="offer-body glass-variant">
-            <div class="offer-title-row">
-              <p class="offer-title type-sb">Example offer</p>
-            </div>
-            <div class="offer-detail-row">
-              <p class="offer-detail">Shown until you add an offer.</p>
+          <div class="pc"><div class="pc-shade"></div>
+            <div class="product-info">
+              <p class="product-name">Example offer</p>
+              <p class="product-desc">Shown until you add an offer.</p>
             </div>
           </div>`;
         offersEl.append(example);

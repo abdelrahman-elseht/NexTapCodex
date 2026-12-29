@@ -37,10 +37,22 @@ export async function interceptWhatsApp(context: BrowserContext): Promise<{ urls
 
 export const tab = (page: Page, index: 0 | 1 | 2) => page.locator(`.tabbar .tab[data-index="${index}"]`);
 
+/** The item's card in the menu, by its name: All shows only a few items, so the categories are opened one by one until it is there. */
+export async function itemCard(page: Page, name: string) {
+  const card = page.locator(`#sections > .section:not(.is-leaving) .pc[aria-label^="${name}"]`).first();
+  const chips = page.locator("#chips .chip");
+  await expect.poll(() => chips.count(), { timeout: 15_000 }).toBeGreaterThan(0);
+  for (let i = 0, n = await chips.count(); i < n && !(await card.count()); i += 1) {
+    if ((await chips.nth(i).getAttribute("aria-pressed")) !== "true") await chips.nth(i).click();
+    await page.waitForTimeout(900);   // the turn, then the category's last cards
+  }
+  return card;
+}
+
 /** Opens an item's window from the menu tab by the item's name. */
 export async function openItem(page: Page, name: string): Promise<void> {
   await tab(page, 1).click();
-  const product = page.locator(`.product[aria-label^="${name}"]`).first();
+  const product = await itemCard(page, name);
   await product.scrollIntoViewIfNeeded();
   await product.click();
   await page.locator("dialog.sheet-dialog[open]").waitFor({ timeout: 10_000 });
@@ -175,7 +187,7 @@ export function contrastOf(page: Page, selector: string): Promise<number> {
 }
 
 /**
- * Contrast of text drawn over a photo (the product card's name and price sit on a blurred photo, site.css .glass), where
+ * Contrast of text drawn over a photo (the product card's name and price sit on its photo's shade, site-overlay.css .pc-shade), where
  * contrastOf's flat-colour walk would read the card's hidden stand-in colour. The text is made transparent for one
  * element screenshot, and its colour is compared with the mean luminance of what is behind it, then put back.
  */

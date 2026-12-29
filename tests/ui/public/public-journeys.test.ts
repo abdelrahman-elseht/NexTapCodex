@@ -57,11 +57,12 @@ describe("prototype public order journey", () => {
   // The item window opens with nothing picked; Add to cart waits for each required group (size and milk) to have a choice.
   async function addCappuccino(): Promise<void> {
     await page.getByRole("button", { name: "Catalog" }).click();
-    const product = page.locator('.product[aria-label^="House cappuccino"]');
+    await page.locator('#chips .chip[aria-pressed="false"]', { hasText: "Coffee" }).click({ timeout: 2_000 }).catch(() => {});   // its category (chosen already the second time): All shows only a few items
+    const product = page.locator('#sections .pc[aria-label^="House cappuccino"]').last();
     await product.waitFor({ state: "visible" });
     await product.click();
     await page.locator("#item-sheet").waitFor({ state: "visible" });
-    await expect.poll(() => page.locator("#add-cart").textContent()).toBe("Pick your options");
+    await expect.poll(() => page.locator("#add-cart").textContent()).toBe("Add to cart");
     await page.locator("#option-groups").getByRole("radio", { name: "Small" }).click();
     await page.locator("#option-groups").getByRole("radio", { name: "Full cream" }).click();
     await page.locator("#add-cart").click();

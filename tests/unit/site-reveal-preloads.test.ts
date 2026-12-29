@@ -41,7 +41,7 @@ describe("reveal preloads", () => {
     expect(page).toMatch(/<link rel="preload" href="[^"]*iced-caramel-offer\.avif" as="image"/);
     // The quick-action icons are inline, so nothing fetches them.
     expect(page).not.toMatch(/icon-(?:whatsapp|google)/);
-    expect(head(renderSitePage(northsideDemoProfile, { editor: true }))).not.toContain("site-overlay.css");
+    expect(head(renderSitePage(northsideDemoProfile, { editor: true }))).not.toMatch(/rel="preload"[^>]*site-overlay\.css/);   // the editor links it as a plain stylesheet
     expect(head(renderSitePage(northsideDemoProfile, { editor: true }))).not.toMatch(/rel="preload"[^>]*(?:logo-photo|catalog\.js|-offer\.avif)/);
     const off = head(renderSitePage({ ...northsideDemoProfile, catalogEnabled: false }, { siteData: data }));
     expect(off).not.toMatch(/rel="preload"[^>]*(?:site-overlay\.css|catalog\.js|-offer\.avif)/);

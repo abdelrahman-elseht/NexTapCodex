@@ -6,7 +6,7 @@ import { WORDS, type WordTab } from "./words-list";
 
 const title = (section: string) => `[data-edit-section="${section}"] h2`;
 
-export const WORD_PLACES: Record<LabelId, string> = {
+export const WORD_PLACES: Partial<Record<LabelId, string>> = {
   addContact: ".contacts-btn span",
   bookNow: ".flip-cta span",
   call: 'a.qa[href^="tel:"] .qa-label',
@@ -25,13 +25,8 @@ export const WORD_PLACES: Record<LabelId, string> = {
   faqTitle: title("faq"),
   paymentsTitle: title("payment-options"),
   footerWord: ".footer-word text",
-  menuTitle: "#page-catalog .hero-title",
-  offersTitle: "#page-catalog .offers-head h2",
-  categoriesTitle: "#page-catalog .categories .section-title",
   getOffer: ".offer-cta",
   addToCart: "#add-cart",
-  seeMore: ".see-more[aria-expanded='false'] .see-more-label",
-  seeLess: ".see-more[aria-expanded='true'] .see-more-label",
   browseMenu: "#page-cart [data-browse]",
   confirm: "#page-cart .cart-confirm:not(.cart-browse)",
   confirmWhatsapp: "#page-cart .cart-confirm:not(.cart-browse)",
@@ -41,8 +36,8 @@ export const WORD_PLACES: Record<LabelId, string> = {
 export const TAB_INDEX: Record<WordTab, string> = { buttons: "0", titles: "0", menu: "1", cart: "2" };
 
 /** A window or a state the word needs before it is on screen; the picture loads afresh for each. */
-export type Stage = "page" | "wifi" | "item" | "less";
-export const stageOf = (word: LabelId | null): Stage => (word === "getWifi" ? "wifi" : word === "addToCart" ? "item" : word === "seeLess" ? "less" : "page");
+export type Stage = "page" | "wifi" | "item";
+export const stageOf = (word: LabelId | null): Stage => (word === "getWifi" ? "wifi" : word === "addToCart" ? "item" : "page");
 
 const MARK = "data-nx-word";
 export const MARK_STYLE = `[${MARK}]{outline:3px solid #111!important;outline-offset:4px;box-shadow:0 0 0 7px #fff!important}[class*="nextap-editor-add"]{display:none!important}html{scrollbar-width:none}::-webkit-scrollbar{display:none}`;
@@ -80,14 +75,13 @@ export function arrangeWords(doc: Document, tab: WordTab, word: LabelId | null, 
   const tabButton = doc.querySelector<HTMLElement>(`.tab[data-index="${TAB_INDEX[tab]}"]`);
   if (tabButton && !tabButton.matches(".active, [aria-selected='true'], [aria-current]")) tabButton.click();
   if (stage === "wifi" && !doc.body.hasAttribute("data-nx-stage")) doc.querySelector<HTMLElement>("#wifi-qa")?.click();
-  if (stage === "item" && !doc.body.hasAttribute("data-nx-stage")) doc.querySelector<HTMLElement>("#page-catalog .product-info")?.click();
-  if (stage === "less" && !doc.body.hasAttribute("data-nx-stage")) doc.querySelector<HTMLElement>("#page-catalog .see-more")?.click();
+  if (stage === "item" && !doc.body.hasAttribute("data-nx-stage")) doc.querySelector<HTMLElement>("#page-catalog .section .pc")?.click();
   if (stage !== "page") doc.body.setAttribute("data-nx-stage", stage);
 
   for (const [id, text] of Object.entries(texts) as Array<[LabelId, string]>) {
     // Confirm buttons share a place: only the one for the order type shown is written.
     if ((id === "confirm" || id === "confirmWhatsapp") && word !== id) continue;
-    for (const element of doc.querySelectorAll(WORD_PLACES[id])) {
+    for (const element of doc.querySelectorAll(WORD_PLACES[id] ?? "#none")) {
       if (id === "bookNow") {
         const was = element.getAttribute("data-nx-was") ?? element.textContent?.trim() ?? "";
         element.setAttribute("data-nx-was", was);
@@ -98,7 +92,7 @@ export function arrangeWords(doc: Document, tab: WordTab, word: LabelId | null, 
   }
 
   for (const element of doc.querySelectorAll(`[${MARK}]`)) element.removeAttribute(MARK);
-  const visible = (id: LabelId) => [...doc.querySelectorAll<HTMLElement>(WORD_PLACES[id])].find((element) => element.getBoundingClientRect().width > 0);
+  const visible = (id: LabelId) => [...doc.querySelectorAll<HTMLElement>(WORD_PLACES[id] ?? "#none")].find((element) => element.getBoundingClientRect().width > 0);
   if (!word) {
     // No word open: the picture shows where the tab's words start.
     const first = WORDS.filter((one) => one.tab === tab).map((one) => visible(one.id)).find(Boolean);
@@ -108,7 +102,7 @@ export function arrangeWords(doc: Document, tab: WordTab, word: LabelId | null, 
   if (word === "confirm" || word === "confirmWhatsapp") {
     const segment = doc.querySelectorAll<HTMLElement>("#page-cart .cart-seg")[word === "confirm" ? 0 : 1];
     segment?.click();
-    for (const element of doc.querySelectorAll(WORD_PLACES[word])) write(element, texts[word] ?? "");
+    for (const element of doc.querySelectorAll(WORD_PLACES[word]!)) write(element, texts[word] ?? "");
   }
   const found = visible(word);
   if (!found) return false;

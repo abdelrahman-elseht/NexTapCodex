@@ -7,42 +7,28 @@ export const siteBodyOverlaysMarkup = String.raw`</main>
 <div class="page" id="page-catalog">
 <main class="cat-screen" aria-label="Northside Coffee catalog">
 
-  <div class="brandbar-slot" data-brandbar></div>
+  <header class="cat-head">
+    <div class="cat-who" data-cat-who></div>
+    <button class="cat-btn" id="search-open" type="button" aria-label="Search" aria-haspopup="dialog">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4 4"/></svg>
+    </button>
+    <button class="cat-btn filter-btn" type="button" aria-label="Filters" data-md-trigger aria-controls="filter-sheet" aria-haspopup="dialog">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6H20M7 12H17M10 18H14"/><circle class="knob" cx="9" cy="6" r="1.4"/><circle class="knob" cx="14" cy="12" r="1.4"/></svg>
+    </button>
+  </header>
 
-  <section class="hero">
-    <h1 class="hero-title">Find your next favorite.</h1>
-
-    <div class="search">
-      <label class="search-field">
-        <svg aria-hidden="true"><use href="#site-icon-search"/></svg>
-        <input id="search" type="search" enterkeyhint="search" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="Search coffee, pastries, and more" aria-label="Search" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="search-suggest" autocomplete="off">
-      </label>
-      <button class="filter-btn" type="button" aria-label="Filters" data-md-trigger aria-controls="filter-sheet" aria-haspopup="dialog">
-        <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="#490F24" stroke-width="1.35" stroke-linecap="round"><path d="M4 6H20M7 12H17M10 18H14"/><circle class="knob" cx="9" cy="6" r="1.4" fill="#490F24"/><circle class="knob" cx="14" cy="12" r="1.4" fill="#490F24"/></svg>
-      </button>
-      <ul class="search-suggest" id="search-suggest" role="listbox" aria-label="Suggestions" hidden></ul>
-    </div>
-
+  <div class="cat-top">
+    <div class="cat-say" id="cat-say" role="status" hidden></div>
     <div class="offers-section">
-      <div class="offers-head">
-        <h2>Offers worth a pause</h2>
-        <span class="offers-count" id="offers-count"></span>
-      </div>
+      <h2 class="visually-hidden">Offers worth a pause</h2>
       <div class="scroll-row offers" id="offers"></div>
       <div class="photo-dots offers-dots" id="offers-dots" aria-hidden="true"></div>
     </div>
-  </section>
-
-  <section class="categories">
-    <h2 class="section-title">Browse categories</h2>
-    <div class="chips" id="chips" role="group" aria-label="Categories"></div>
-  </section>
-
-  <div class="sections-wrap" id="sections-wrap">
-    <div id="sections">
-      <div class="empty" id="empty" hidden><p></p></div>
-    </div>
   </div>
+
+  <div class="chips-bar"><div class="chips" id="chips" role="group" aria-label="Categories"></div></div>
+
+  <div class="sections-wrap" id="sections-wrap"><div id="sections"></div></div>
 
   <div class="footer-slot" data-footer></div>
 
@@ -73,6 +59,21 @@ export const siteBodyOverlaysMarkup = String.raw`</main>
 <symbol id="site-icon-instapay" preserveAspectRatio="none" overflow="visible" viewBox="0 0 24 24" fill="none"><g><path d="M10.68 7.9345L12.953 11.878L8.314 16.039M7.377 7.934L9.6505 11.878L5.0115 16.039M15.561 8.5825H19.626C21.031 8.5825 21.9605 9.5625 21.709 10.781C21.457 11.999 20.1225 12.9795 18.717 12.9795H13.836L12.888 16.066M4.6915 8.008L4.2235 9.5515M3.726 11.195L2.25 16.066" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" stroke="#490F24"/></g></symbol>
 <symbol id="site-icon-vodafone" preserveAspectRatio="none" overflow="visible" viewBox="0 0 24 24" fill="none"><g clip-path="url(#site-icon-vodafone-0)"><path d="M12 0C8.8174 0 5.76515 1.26428 3.51472 3.51472C1.26428 5.76515 0 8.8174 0 12C0 15.1826 1.26428 18.2348 3.51472 20.4853C5.76515 22.7357 8.8174 24 12 24C15.1826 24 18.2348 22.7357 20.4853 20.4853C22.7357 18.2348 24 15.1826 24 12C24 8.8174 22.7357 5.76515 20.4853 3.51472C18.2348 1.26428 15.1826 0 12 0ZM16.25 1.12C16.57 1.12 16.9 1.15 17.11 1.22C14.94 1.67 13.21 3.69 13.22 6C13.22 6.05 13.22 6.11 13.23 6.17C16.87 7.06 18.5 9.25 18.5 12.28C18.54 15.31 16.14 18.64 12.09 18.65C8.82 18.66 5.41 15.86 5.39 11.37C5.38 8.4 7 5.54 9.04 3.85C11.04 2.19 13.77 1.13 16.25 1.12Z" fill="#490F24"/></g><defs><clipPath id="site-icon-vodafone-0"><rect width="24" height="24" fill="white"/></clipPath></defs></symbol>
 </svg>
+
+<!-- Search: opens over the menu from the magnifier (catalog.js) -->
+<dialog class="search-layer" id="search-layer" aria-label="Search">
+  <div class="search-bar">
+    <div class="search">
+      <label class="search-field">
+        <svg aria-hidden="true"><use href="#site-icon-search"/></svg>
+        <input id="search" type="search" enterkeyhint="search" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="Search coffee, pastries, and more" aria-label="Search" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="search-suggest" autocomplete="off">
+      </label>
+      <ul class="search-suggest" id="search-suggest" role="listbox" aria-label="Suggestions" hidden></ul>
+    </div>
+    <button class="text-link" id="search-close" type="button">Cancel</button>
+  </div>
+  <div class="search-results" id="search-results" aria-live="polite"></div>
+</dialog>
 
 <!-- Photo viewer: a photo inside a window opens here on its own, with that window's other photos a swipe away (morph-dialog.js) -->
 <dialog class="md-dialog is-center" id="photo-view" aria-label="Photo">

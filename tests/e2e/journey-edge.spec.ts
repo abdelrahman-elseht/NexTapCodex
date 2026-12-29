@@ -7,7 +7,7 @@ import { expect, test, type BrowserContext, type Page } from "@playwright/test";
 import { addProductWindow, typeNewProduct } from "./add-product";
 import { createCafe, evidenceDir, hasHorizontalScroll, isPhoneProject, MOBILE, openOwner, openStaff, OWNER_APP, ownerRoute, record, rewriteProfile, shot, staffApi, uid, WORKER, type CafeOptions } from "./journey-helpers";
 import { armRing, createLiveCafe, createStaff, deliverToCounter, lockCounterPhone, openCounterPhone, setLoyalty, signInCashier } from "./journey-cashier";
-import { addItem, assertQuickRowBelowBands, assertTilesInsideScreen, cartBadge, openGuest, sendTableOrder, smallTargets, stampText, tab, topLayout, waitReady } from "./journey-guest";
+import { addItem, assertQuickRowBelowBands, assertTilesInsideScreen, cartBadge, itemCard, openGuest, sendTableOrder, smallTargets, stampText, tab, topLayout, waitReady } from "./journey-guest";
 import { waitForPushes } from "./journey-push";
 import { proxyLocalWorker } from "./local-worker";
 
@@ -467,7 +467,7 @@ test("E10 browser back and forward through the item window, the cart and the sen
     const here = (url: string) => url.includes(`/b/${cafe.slug}`);
     await openGuest(page, cafe.slug);
     await tab(page, 1).click();
-    await page.locator('.product[aria-label^="Flat white"]').first().click();
+    await (await itemCard(page, "Flat white")).click();
     await expect(page.locator("dialog.sheet-dialog[open]")).toBeVisible({ timeout: 10_000 });
     await page.goBack();
     await page.waitForTimeout(800);
