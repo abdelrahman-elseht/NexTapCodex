@@ -47,7 +47,12 @@ describe("the first screen", () => {
   it("leaves out what a business does not have", () => {
     const bare = renderSitePage({ ...cafe, location: "", rating: "", openStatus: "", cover: { src: "", alt: "" }, logo: { src: "", alt: "" }, openingHours: [], openingWeek: undefined, update: undefined } as never);
     for (const gone of ["site-place", "hero-stars", 'class="hero-line"', 'class="site-hero-cover"', 'class="hero-logo ', 'class="tape"']) expect(bare.split("<body")[1]).not.toContain(gone);
-    expect(bare).toContain('class="site-hero is-plain"');
+  });
+
+  it("puts the logo at the start of the Open now line, and keeps the line as it was without one", () => {
+    const line = (over: object) => renderSitePage({ ...cafe, ...over } as never).match(/<div class="hero-line[\s\S]*?<\/div>/)![0];
+    expect(line({})).toMatch(/^<div class="hero-line has-logo"><button class="hero-logo [\s\S]*?<\/button><div><button[^>]*class="hero-open [\s\S]*hero-stars/);
+    expect(line({ logo: { src: "", alt: "" } })).toMatch(/^<div class="hero-line"><button[^>]*class="hero-open /);
   });
 
   it("sends a tap on the open line and the stars to their sections, only when the page has them", () => {

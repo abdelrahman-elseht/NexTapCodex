@@ -24,7 +24,7 @@ function placeLine(model: BusinessProfileViewModel, ed: EditorMarks): string {
 // One quiet line under the name. With usable hours the status carries them (data-hours) and open-status.js writes it from the
 // café's clock; the owner's text is only what shows before that script runs. Both spans are always there so the script can
 // fill either. A tap goes to the section with more (data-to, home.js), when the page has it.
-function heroLine(model: BusinessProfileViewModel): string {
+function heroLine(model: BusinessProfileViewModel, ed: EditorMarks): string {
   const copy = pageCopy(model);
   const tag = (section: string, there: boolean, classes: string, attrs: string, inner: string) => (there
     ? `<button type="button" class="${classes} text-link" data-to="${section}"${attrs}>${inner}</button>` : `<p class="${classes}"${attrs}>${inner}</p>`);
@@ -42,7 +42,9 @@ function heroLine(model: BusinessProfileViewModel): string {
     parts.push(tag("reviews", model.testimonials.length > 0 && !hidden.has("reviews"), "hero-stars site-hero-rating", "",
       `<span dir="auto">${escapeHtml(model.rating)}</span>`));
   }
-  return parts.length ? `<div class="hero-line">${parts.join("")}</div>` : "";
+  const line = parts.join(""), logo = heroLogo(model, ed);
+  if (logo) return `<div class="hero-line has-logo">${logo}<div>${line}</div></div>`;
+  return line && `<div class="hero-line">${line}</div>`;
 }
 
 // A tap on the logo grows it into a window (morph-dialog.js) that shows the logo's larger file. The logo stays a plain
@@ -73,21 +75,19 @@ function logoWindow(model: BusinessProfileViewModel, ed: EditorMarks): string {
   ].join("");
 }
 
-// The cover under the name. Without one, the page's own colours stand in its place; with no logo either, there is nothing to frame.
-function heroCover(model: BusinessProfileViewModel, ed: EditorMarks): string {
-  const cover = model.cover.src || model.cover.mediaAssetId, logo = heroLogo(model, ed);
-  if (!cover && !logo) return "";
-  return `<div class="site-hero-cover">${cover ? `<img${siteImageSources(model.mediaBasePath, model.cover)} alt="">` : ""}</div>${logo}`;
+// The cover under the name, when there is one
+function heroCover(model: BusinessProfileViewModel): string {
+  if (!model.cover.src && !model.cover.mediaAssetId) return "";
+  return `<div class="site-hero-cover"><img${siteImageSources(model.mediaBasePath, model.cover)} alt=""></div>`;
 }
 
 function hero(model: BusinessProfileViewModel, ed: EditorMarks, face: HeadingFace): string {
   const { size, lines } = fitName(model.businessName, face);
-  const plain = !model.cover.src && !model.cover.mediaAssetId;
   return [
-    `<section class="site-hero${plain ? " is-plain" : ""}"${sectionAttrs(ed, "profile-hero")}>`,
+    `<section class="site-hero"${sectionAttrs(ed, "profile-hero")}>`,
     `<h1 class="site-hero-name pop-sb" style="font-size:${size}px">${lines.map((line) => `<span dir="auto" class="site-hero-line">${escapeHtml(line)}</span>`).join(" ")}</h1>`,
-    heroLine(model),
-    heroCover(model, ed),
+    heroLine(model, ed),
+    heroCover(model),
     "</section>",
     logoWindow(model, ed),
   ].join("");

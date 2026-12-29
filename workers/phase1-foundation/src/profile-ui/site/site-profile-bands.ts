@@ -35,7 +35,7 @@ function band(id: string, look: Look, title: string, inner: string, more: { smal
 const TONE = "bg-tone";
 const dots = (id: string) => `<div class="photo-dots home-dots" id="${id}" aria-hidden="true"></div>`;
 const mark = (inner: string) => `<span class="card-mark" aria-hidden="true">${inner}</span>`;
-const plus = mark('<svg viewBox="0 0 24 24"><path d="M12 5.5v13M5.5 12h13"/></svg>');
+const turn = mark('<svg viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.5-5.8L20 8.5M20 4v4.5h-4.5"/></svg>');   // the card turns over; a plus means add
 const pin = mark('<svg viewBox="0 0 24 24"><path d="M12 21s7-6.1 7-11.3a7 7 0 1 0-14 0C5 14.9 12 21 12 21z"/><circle cx="12" cy="9.7" r="2.5"/></svg>');
 
 // The price reads "60.00 EGP" in the owner's data; the back face sets the currency smaller, as the prototype does.
@@ -76,7 +76,7 @@ function serviceCard(service: ProfileService, index: number, model: Model, ed: E
     bullets,
     price,
     "</div>",
-    `</div>${plus}`,
+    `${turn}</div>`,   // on the turning card itself, so no browser ever draws the card over it
     "</div>",
   ].join("");
 }

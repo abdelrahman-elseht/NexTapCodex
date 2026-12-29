@@ -299,7 +299,7 @@ describe("the one-time code", () => {
   it("stays behind Show my code while the free item is ready, and opens the last picture", async () => {
     const p = page({ kept: keptCard(won, { code: CODE }) });
     p.stamps();
-    expect(p.text()).toBe("|Your free item is ready: A free coffee|Tell the cashier your number to get it|Show my code|");
+    expect(p.text()).toBe("|Your free item is ready|Tell the cashier your number to get it|A free coffee|Show my code|Your stamps|0 of 5|");
     p.tap();
     await settle();
     // the English page's own font: its body has none for the film to take (the Arabic one does)
@@ -322,7 +322,7 @@ describe("the one-time code", () => {
   });
 
   for (const [why, left, text] of [["staff undid the stamp", card(4), "|1 more stamp for a free coffee|4 of 5|"], ["it was used", card(0), "|5 more stamps for a free coffee|0 of 5|"],
-    ["it was used and another free item is ready", won, "|Your free item is ready: A free coffee|Tell the cashier your number to get it|"]] as const) {
+    ["it was used and another free item is ready", won, "|Your free item is ready|Tell the cashier your number to get it|A free coffee|Your stamps|0 of 5|"]] as const) {
     it(`opens nothing when ${why}, and the page shows the count as it is now`, async () => {
       const p = page({ kept: keptCard(won, { code: CODE }), answers: [{ status: 200, body: { ...left, code: false } }] });
       p.stamps();
@@ -494,7 +494,7 @@ describe("the stamps card under the empty cart", () => {
   it("lays the places out in one row up to 6, in fives up to 10, then in sevens, hidden from readers", () => {
     for (const [of, columns] of [[2, 2], [6, 6], [7, 5], [10, 5], [11, 7], [20, 7]] as const) {
       const html = shown(card(1, { stampsNeeded: of })).host.innerHTML;
-      expect(html, String(of)).toContain(`<div aria-hidden="true" style="display:grid;grid-template-columns:repeat(${columns},`);
+      expect(html, String(of)).toContain(`<div aria-hidden="true" style="grid-template-columns:repeat(${columns},`);
     }
   });
 
@@ -519,10 +519,10 @@ describe("the stamps card under the empty cart", () => {
   });
 
   it("says a ready reward and how to claim it instead, and keeps the count toward the next one when there is one", () => {
-    expect(shown(won).text()).toBe("|Your free item is ready: A free coffee|Tell the cashier your number to get it|");
-    expect(shown(won).places()).toBe("");
+    expect(shown(won).text()).toBe("|Your free item is ready|Tell the cashier your number to get it|A free coffee|Your stamps|0 of 5|");
+    expect(shown(won).places()).toBe("n---c");
     expect(shown(card(2, { rewardsReady: 1 })).text()).toContain("|2 of 5|");
-    expect(shown(won, "ar").text()).toBe("|هديتك جاهزة: قهوة مجانية|قل رقمك للكاشير لتحصل عليها|");
+    expect(shown(won, "ar").text()).toBe("|هديتك جاهزة|قل رقمك للكاشير لتحصل عليها|قهوة مجانية|أختامك|0 من 5|");
   });
 
   it("uses the other language's reward name, or a plain word, when one is missing", () => {

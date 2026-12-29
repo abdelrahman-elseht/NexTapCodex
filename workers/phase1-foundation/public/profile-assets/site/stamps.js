@@ -24,9 +24,9 @@
   const KEY = `nextap:stamps:${slug}`, CARD_KEY = `nextap:card:${slug}`;
   // Arabic counts: 1 ختم, 2 ختمان, 3 to 10 أختام, from 11 ختمًا (the owner's target is 2 to 20)
   const w = ar
-    ? { gift: 'هدية', ready: 'هديتك جاهزة', claim: 'قل رقمك للكاشير لتحصل عليها', code: 'اعرض الكود',
+    ? { gift: 'هدية', ready: 'هديتك جاهزة', claim: 'قل رقمك للكاشير لتحصل عليها', code: 'اعرض الكود', mine: 'أختامك',
       left: (n, r) => `باقي لك ${n === 1 ? 'ختم واحد' : n === 2 ? 'ختمان' : n < 11 ? `${n} أختام` : `${n} ختمًا`} للحصول على ${r || 'هديتك'}` }
-    : { gift: 'Your free item', ready: 'Your free item is ready', claim: 'Tell the cashier your number to get it', code: 'Show my code',
+    : { gift: 'Your free item', ready: 'Your free item is ready', claim: 'Tell the cashier your number to get it', code: 'Show my code', mine: 'Your stamps',
       // "A free coffee" reads "for a free coffee"; a name such as "BLT" stays as written (domain/loyalty-page-line.ts lowerFirst)
       left: (n, r) => `${n} more ${n === 1 ? 'stamp' : 'stamps'} for ${r ? r.replace(/^[A-Z](?=[a-z]*(\s|$))/, c => c.toLowerCase()) : 'your free item'}` };
   // storage is optional: a phone without it reads as one that keeps nothing. An emptied key counts as gone everywhere.
@@ -85,12 +85,15 @@
     if (!data.loyalty || !isCard(card)) return '';
     const { stamps, stampsNeeded: of, rewardsReady: ready } = card, left = of - stamps, reward = rewardOf(card);
     // up to 6 places in one row, 7 to 10 in rows of 5, more in rows of 7; on a narrow phone they only get smaller
-    const row = `display:grid;grid-template-columns:repeat(${of < 7 ? of : of < 11 ? 5 : 7},minmax(0,${of < 7 ? 46 : 44}px));gap:var(--space-2)`;
-    // a ready reward with nothing toward the next one shows no row of empty places
-    return '<section class="cart-card"><div class="cart-line"><p class="cart-card-title">' + esc(ready ? w.ready + (reward && ': ' + reward) : w.left(left, reward)) + '</p>' + (stamps || !ready ? `<p class="cart-desc" dir="auto">${esc(stamps + (ar ? ' من ' : ' of ') + of)}</p>` : '') + '</div>'
-      + (ready ? '<p class="cart-desc">' + w.claim + '</p>' : '')
-      + (ready && kept.code ? '<button class="cart-group cart-code" type="button">' + w.code + '</button>' : '')
-      + (stamps || !ready ? `<div aria-hidden="true" style="${esc(row)}">` + places(stamps, of) + '</div>' : '') + '</section>';
+    const row = `grid-template-columns:repeat(${of < 7 ? of : of < 11 ? 5 : 7},minmax(0,${of < 7 ? 46 : 44}px))`;
+    const title = text => '<p class="cart-card-title">' + esc(text) + '</p>';
+    // a ready gift first, its code a real button, then the card it does not touch: the stamps toward the next one (owner, Dec 29).
+    // gift-line.js hides the code and the claim line (.cart-line + .cart-desc) while the gift is in an order
+    return '<section class="cart-card">'
+      + (ready ? '<div class="cart-line">' + title(w.ready) + '</div><p class="cart-desc">' + w.claim + '</p>' + (reward && '<p dir="auto">' + esc(reward) + '</p>')
+        + (kept.code ? '<button class="cart-confirm cart-code" type="button">' + w.code + '</button>' : '') : '')
+      + '<div class="cart-line">' + title(ready ? w.mine : w.left(left, reward)) + `<p class="cart-desc" dir="auto">${esc(stamps + (ar ? ' من ' : ' of ') + of)}</p></div>`
+      + `<div aria-hidden="true" style="${esc(row)}">` + places(stamps, of) + '</div></section>';
   };
   // One host after the bill, there while the cart is empty
   const host = document.createElement('div');
