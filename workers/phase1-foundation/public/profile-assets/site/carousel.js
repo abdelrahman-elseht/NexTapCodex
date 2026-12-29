@@ -237,7 +237,8 @@
 
     const tick = () => {
       const count = carousel.count();
-      if (count < 2) return;
+      // under an open window (or a card that is turned over) the row waits, so the card goes back to where it was
+      if (count < 2 || (document.querySelector('dialog[open]') && !carousel.row.closest('dialog'))) return;
       let next = carousel.index() + direction;
       if (next >= count || next < 0) {
         direction = -direction;

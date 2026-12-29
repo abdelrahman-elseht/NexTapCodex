@@ -139,7 +139,10 @@
     if (add) {
       add.dataset.i = p.id;
       paintAdd(add, item);
-      add.addEventListener('click', () => quick().then((q) => q.plus(item, card), () => open.click()));
+      add.addEventListener('click', () => {
+        if (turn?.runs) turn.runs.forEach((run) => run.finish());   // the page takes its place first, so the card turns where it stays
+        if (card.isConnected && !card.closest('.is-leaving')) quick().then((q) => q.plus(item, card), () => open.click());
+      });
     }
     if (img) { blur(img); near?.observe(img); }
     productOf.set(open, item);
@@ -157,7 +160,8 @@
     const n = countOf(p, lines);
     if (add.dataset.n === String(n)) return;
     add.dataset.n = n;
-    if (n) add.textContent = n; else add.innerHTML = PLUS;
+    const flow = add.querySelector('flow-number');
+    if (!n) add.innerHTML = PLUS; else if (flow) flow.setAttribute('value', n); else add.innerHTML = `<flow-number value="${SiteEscape.html(n)}"></flow-number>`;
     add.classList.toggle('has-count', n > 0);
     add.setAttribute('aria-label', `${n || SiteCopy.t('Add to cart')}: ${p.name}`);
   }
@@ -233,8 +237,8 @@
   const wave = (i) => `<svg class="wave" viewBox="0 0 390 27" aria-hidden="true"><path d="${WAVES[i % 2]}"/></svg>`;
   // "12 items", with the words Arabic uses for one, two, a few and many
   const itemsText = (n) => SiteCopy.t(n === 1 ? '1 item' : n === 2 ? '2 items' : n < 11 ? '{n} items' : '{n} items.', { n }).replace(/\.$/, '');
-  const inOrder = (list) => { const sort = state.filter?.sort; return sort ? [...list].sort((a, b) => (a.price - b.price) * (sort === 1 ? 1 : -1)) : list; };
-  const listOf = (i) => inOrder(items.filter((p) => (CHIPS[i].category === null || p.section === CHIPS[i].category) && passes(p, state.filter)));
+  const inOrder = (list, sort) => (sort ? [...list].sort((a, b) => (a.price - b.price) * (sort === 1 ? 1 : -1)) : list);
+  const listOf = (i, f = state.filter) => inOrder(items.filter((p) => (CHIPS[i].category === null || p.section === CHIPS[i].category) && passes(p, f)), f?.sort);
 
   // All opens on what is on offer today: one item from up to six categories, the discounted ones first. With fewer than
   // three discounts it is simply the menu, starting with each category's first item.
@@ -244,6 +248,29 @@
     const deals = pick(items.filter((p) => p.was && p.photo && !p.soldOut));
     const list = deals.length > 2 ? deals : [...deals, ...pick(items.filter((p) => p.photo && !p.soldOut)), ...pick(items)];
     return { title: deals.length > 2 ? SiteCopy.t("Today's deals") : CHIPS[0].label, list: list.slice(0, 6) };
+  }
+
+  // On a filtered page, under its name: how many items, what is on (a tap takes one off), and Clear.
+  function filterLine(n) {
+    const f = state.filter, line = el('div', 'filter-line');
+    const off = (change) => { const next = { ...f, tags: new Set(f.tags) }; change(next); setFilter(isOn(next) ? next : null); redraw(); };
+    const tag = (label, change) => {
+      const b = el('button', 'ftag', label);
+      b.type = 'button';
+      b.dir = 'auto';
+      b.ariaLabel = SiteCopy.t('Remove filter: {name}', { name: label });
+      b.onclick = () => off(change);
+      return b;
+    };
+    line.append(el('b', '', itemsText(n)));
+    if (f.sort) line.append(tag(sortPills[f.sort].textContent, (next) => { next.sort = 0; }));
+    if (f.max < high) line.append(tag(SiteCopy.t('Up to {price}', { price: fmtPrice(f.max) }), (next) => { next.max = high; }));
+    line.append(...[...f.tags].map((k) => tag(k, (next) => next.tags.delete(k))));
+    const clear = el('button', 'text-link', SiteCopy.t('Clear'));
+    clear.type = 'button';
+    clear.onclick = () => { setFilter(null); redraw(); };
+    line.append(clear);
+    return line;
   }
 
   // The category's name, as large as the page is wide: its size comes from the text measured off-screen (no layout).
@@ -297,14 +324,16 @@
     const { title, list } = all ? forAll() : { title: section && !section.name ? section.title : label, list: listOf(i) };
     const page = el('section', `section tone-${toneOf(i)}`), tone = toneOf(i);
     page.setAttribute('aria-label', label);
-    page.innerHTML = `${wave(i)}<i class="edge"></i><i class="edge is-end"></i><h2 class="big-word" dir="auto" data-fit="${RTL < 0 ? 76 : 88} 358 46">${SiteEscape.html(title)}</h2>`;
-    if (list.length && !list[0].photo) page.classList.add('is-plain');
+    page.innerHTML = `${wave(i)}<h2 class="big-word" dir="auto" data-fit="${RTL < 0 ? 76 : 88} 358 46">${SiteEscape.html(title)}</h2>`;
+    if (state.filter) page.append(filterLine(list.length));
     const wall = el('div', 'section-row');
     page.menu = { wall, left: [...list], col: 0 };
     page.append(wall);
-    if (!list.length) wall.append(el('p', 'empty', SiteCopy.t(state.filter ? 'Nothing matches your search.' : all || !items.length ? 'No items yet.' : 'No items in {category} yet.', { category: label })));
+    if (!list.length) wall.append(el('p', 'empty', SiteCopy.t(state.filter ? 'Nothing here matches your filters.' : all || !items.length ? 'No items yet.' : 'No items in {category} yet.', { category: label })));
     addCards(page, EDITOR ? Infinity : FIRST);
-    const doors = CHIPS.length > 2 && !EDITOR ? all ? CHIPS.map((_, j) => j).filter((j) => j !== i && listOf(j).length) : [(i + 1) % CHIPS.length] : [];
+    // under All a door to every category (not on a filtered page: it holds them all already), at a category's end the next one
+    const after = CHIPS.map((_, j) => (i + 1 + j) % CHIPS.length).filter((j) => j !== i && listOf(j).length);
+    const doors = CHIPS.length < 3 || EDITOR ? [] : !all ? after.slice(0, 1) : state.filter ? [] : after;
     doors.forEach((j, n) => page.append(door(j, n ? toneOf(doors[n - 1]) : tone, !all)));
     fitPage(page);
     pages.set(i, page);
@@ -346,6 +375,8 @@
   // on the finished page: nothing is put right on the last frame (owner, Dec 29).
   const W = 390;
   let shownPage = null, chipIndex = 0, turn = null;
+  // a finger that misses the + of a page still sliding opens no item window
+  sectionsEl.addEventListener('click', (e) => { if (turn && e.target.closest('.pc')) e.stopPropagation(); }, true);
   const barAt = () => topEl.offsetHeight;   // how far the page scrolls until the category bar reaches the header
 
   function startTurn(to, y = pageEl.scrollTop, bar = barAt()) {
@@ -361,14 +392,20 @@
   }
   // e: 0 the old page is in place, 1 the new one is
   const places = ({ old, next, word, way }) => [[old, (e) => -e * way * W], [next, (e) => (1 - e) * way * W], [word, (e) => (1 - e) * way * 170]];
+  // the pages move by transform; the name's own transform is its drift, so it takes translate
+  const placed = (node, x) => (node === turn.word ? { translate: `${x}px 0` } : { transform: `translate3d(${x}px,0,0)` });
   function paintTurn(e) {
     turn.e = e;
-    places(turn).forEach(([node, x]) => { node.style.translate = `${x(e)}px 0`; });
+    places(turn).forEach(([node, x]) => Object.assign(node.style, placed(node, x(e))));
   }
-  function runTurn(e, ms, easing) {
+  // wait: that long the new page stands in its place under the old one, unseen, before it slides in. A phone draws words and
+  // stickers only where they can be seen, so a page that starts outside the screen came in with its photos and the rest
+  // popped in after (owner, Dec 29).
+  function runTurn(e, ms, easing, wait = 0) {
     const t = turn, from = t.e;
     t.going = e;
-    t.runs = places(t).map(([node, x]) => move(node, { translate: [`${x(from)}px 0`, `${x(e)}px 0`] }, ms, easing));
+    if (wait) { places(t).forEach(([node, x]) => Object.assign(node.style, placed(node, x(node === t.old ? 0 : 1)))); t.next.style.opacity = '.01'; }
+    t.runs = places(t).map(([node, x]) => move(node, [from, e].map((p) => ({ ...placed(node, x(p)), ...(node === t.next && { opacity: 1 }) })), ms, easing, { delay: wait, fill: wait ? 'forwards' : 'both' }));
     t.runs[0].onfinish = () => endTurn(t);
   }
   function endTurn(t) {
@@ -377,6 +414,7 @@
     const on = t.going ? t.next : t.old, off = t.going ? t.old : t.next;
     t.runs.forEach((run) => run.cancel());
     [t.old, t.next, t.word].forEach((node) => { node.style.translate = ''; });
+    [t.old, t.next].forEach((node) => { node.style.transform = node.style.opacity = ''; });
     t.old.style.top = '';
     t.old.classList.remove('is-leaving');
     off.remove();
@@ -456,12 +494,36 @@
   });
   if (CHIPS.length < 3) chipsEl.parentNode.hidden = true;
 
-  // The row takes its new layout once, and every chip then slides from where it was to where it is (transforms only): the
-  // chosen one opens out of its round photo, and the row brings it to the middle.
+  // The row takes its new layout once, and every chip then slides from where it was to where it is (transforms only), in the
+  // time of the page below: the chosen one opens out of its round photo, and the row brings it to the middle.
   // between: the page's own writes, so the row and the page share that one layout.
-  function setChip(i, between) {
+  // The gold pill travels to it from the last one: it squeezes, goes, and settles a little past its size, as the pill of the
+  // tabs does. Two round ends and a middle move apart (a scaled pill would bend its corners); the places are worked out once.
+  const runner = el('span', 'chip-run');
+  runner.ariaHidden = 'true';
+  runner.innerHTML = '<i></i><i></i><i></i><b dir="auto"></b><small dir="auto"></small>';
+  chipsEl.prepend(runner);
+  let chipRuns = [];
+  const settle = (p) => (p < 0.2 ? 1 - 0.08 * (1 - (1 - p / 0.2) ** 3) : p < 0.7 ? 0.92 : 0.92 + 0.08 * (1 + 2.7 * ((p - 0.7) / 0.3 - 1) ** 3 + 1.7 * ((p - 0.7) / 0.3 - 1) ** 2));
+  function runPill(l0, w0, l1, w1, ms, inset) {   // inset: where the last name stood in it; that name leaves as the pill sets off
+    const at = Array.from({ length: 25 }, (_, n) => {
+      const p = n / 24, e = p < 0.5 ? 4 * p ** 3 : 1 - (2 - 2 * p) ** 3 / 2, l = l0 + (l1 - l0) * e, w = w0 + (w1 - w0) * e, thin = w * settle(p);
+      return [l + (w - thin) / 2, thin];
+    });
+    const [from, to, mid, name] = runner.children, go = (node, place) => move(node, { transform: at.map(place) }, ms, 'linear', { fill: 'none' });
+    chipsEl.classList.add('is-moving');
+    chipRuns.push(go(from, ([l]) => `translate3d(${l}px,0,0)`), go(to, ([l, w]) => `translate3d(${l + w - 54}px,0,0)`), go(mid, ([l, w]) => `translate3d(${l + 27}px,0,0) scaleX(${Math.max(0, w - 54) / 100})`),
+      move(name, at.map(([l], n) => ({ transform: `translate3d(${l + inset}px,0,0)`, opacity: Math.max(0, 1 - n / 8) })), ms, 'linear', { fill: 'none' }));
+    const last = chipRuns.at(-1);
+    last.onfinish = () => { if (chipRuns.includes(last)) { chipRuns = []; chipsEl.classList.remove('is-moving'); } };
+  }
+  function setChip(i, between, ms = 620) {
     const was = chipButtons[chipIndex], now = chipButtons[i], x0 = chipsEl.scrollLeft;
     if (i === chipIndex) return;
+    chipRuns = [];
+    const l0 = was.offsetLeft - x0, w0 = was.offsetWidth, inset = was.querySelector('.chip-text').offsetLeft, [, , , nameIn, nameUnder] = runner.children, under = now.offsetLeft - x0;
+    nameIn.textContent = CHIPS[chipIndex].label;
+    nameUnder.textContent = CHIPS[i].label;
     const edge = (b) => b.offsetLeft + (RTL < 0 ? b.offsetWidth : 0), from = chipButtons.map(edge);   // where each chip starts
     was.setAttribute('aria-pressed', 'false');
     now.setAttribute('aria-pressed', 'true');
@@ -470,12 +532,18 @@
     chipsEl.scrollLeft = now.offsetLeft - (W - now.offsetWidth) / 2;
     const x1 = chipsEl.scrollLeft, to = chipButtons.map(edge), shift = (n) => from[n] - x0 - to[n] + x1;
     // the pill opens by its end alone: the chip, a rounded window, slides out while what is in it slides back as far
-    const shut = (54 - now.offsetWidth) * RTL;
+    const shut = (58 - now.offsetWidth) * RTL;
     chipButtons.forEach((b, n) => {
-      if (Math.min(from[n] - x0, to[n] - x1) < W + 260 && Math.max(from[n] - x0, to[n] - x1) > -260) move(b, { translate: [`${shift(n) + (b === now ? shut : 0)}px 0`, '0 0'] }, 340, LAND, { fill: 'none' });
+      if (Math.min(from[n] - x0, to[n] - x1) < W + 260 && Math.max(from[n] - x0, to[n] - x1) > -260) chipRuns.push(move(b, { translate: [`${shift(n) + (b === now ? shut : 0)}px 0`, '0 0'] }, ms, GLIDE, { fill: 'none' }));
     });
-    move(now.firstChild, { translate: [`${-shut}px 0`, '0 0'] }, 340, LAND, { fill: 'none' });
-    move(was.querySelector('.chip-text'), { opacity: [0, 1] }, 340, 'ease-in', { fill: 'none' });
+    chipRuns.push(move(now.firstChild, { translate: [`${-shut}px 0`, '0 0'] }, ms, GLIDE, { fill: 'none' }));
+    for (const node of [was.querySelector('.chip-text'), now.querySelector('.chip-text'), now.querySelector('.chip-list')]) chipRuns.push(move(node, { opacity: [0, 0, 1] }, ms, 'ease-in', { fill: 'none' }));   // a name shows once the pill has come, or gone
+    // the two round photos go between their place in the pill and their place over the name; the name under the new one fades
+    // as the pill comes for it
+    chipRuns.push(move(was.querySelector('.chip-photo'), { transform: [`translate(${-8 * RTL}px,7px) scale(1.1)`, 'none'] }, ms, GLIDE, { fill: 'none' }),
+      move(now.querySelector('.chip-photo'), { transform: [`translate(${8 * RTL}px,-7px) scale(.91)`, 'none'] }, ms, GLIDE, { fill: 'none' }),
+      move(nameUnder, { transform: [`translate3d(${under + x1}px,0,0)`, `translate3d(${under + x1 - shift(i)}px,0,0)`], opacity: [1, 0, 0, 0, 0] }, ms, GLIDE, { fill: 'none' }));
+    runPill(l0 + x1, w0, now.offsetLeft, now.offsetWidth, ms, inset);
     globalThis.SiteQuick?.chosen();
   }
 
@@ -483,7 +551,7 @@
   function chooseChip(i, then) {
     if (turn) {
       // a tap while a page is still turning: that turn hurries home, and the new one starts from there
-      turn.runs.forEach((run) => run.updatePlaybackRate(4));
+      [...turn.runs, ...chipRuns].forEach((run) => run.updatePlaybackRate(4));
       if (turn.runs.length) turn.then = () => chooseChip(i, then);
       return;
     }
@@ -494,7 +562,7 @@
     setChip(i, () => startTurn(i, y, bar));
     turn.then = then;
     if (by > 4) pageEl.scrollTo({ top: bar, behavior: reduceMotion.matches ? 'auto' : 'smooth' });   // the browser's own scroll
-    runTurn(1, 620, GLIDE);
+    runTurn(1, 620, GLIDE, 40);
   }
 
   // brings an item's card on screen, in its own category: from a suggestion or the list of names
@@ -579,10 +647,10 @@
     }
     const go = pull > 0.3 * W || flick > 0.5;
     if (reduceMotion.matches) return go && chooseChip(s.to);
-    if (go) setChip(s.to);
     // it carries on at the finger's speed: an ease-out starts at about 3x its average speed
-    const way = go ? 1 - turn.e : turn.e, speed = Math.max(0, go ? flick : -flick) / W;
-    runTurn(go ? 1 : 0, Math.max(180, Math.min(way * 700, 3 * way / Math.max(speed, 1e-4))), 'cubic-bezier(.22,.8,.36,1)');
+    const way = go ? 1 - turn.e : turn.e, speed = Math.max(0, go ? flick : -flick) / W, ms = Math.max(180, Math.min(way * 700, 3 * way / Math.max(speed, 1e-4)));
+    if (go) setChip(s.to, undefined, Math.max(420, ms));
+    runTurn(go ? 1 : 0, ms, 'cubic-bezier(.22,.8,.36,1)');
   };
   screenEl.addEventListener('pointerup', endSwipe);
   screenEl.addEventListener('pointercancel', endSwipe);
@@ -601,60 +669,90 @@
   document.fonts?.ready.then(() => pages.forEach(fitPage));
 
   /* ---------- Search ---------- */
-  // The magnifier opens the search over the menu: the field, and under it every category and item that matches.
-  const layer = document.getElementById('search-layer'), resultsEl = document.getElementById('search-results');
+  // The magnifier turns the header into the field, and a list opens under it over the menu (owner, Dec 29): the matching
+  // categories and items as the guest types, each with its small photo; before that, what was searched last and every
+  // category. An item opens its window, a category closes the search and goes to it. The photos are the menu's own files.
+  const layer = document.getElementById('search-layer'), drop = document.getElementById('search-drop'), noneEl = document.getElementById('search-none');
+  const searchInput = document.getElementById('search'), suggestEl = document.getElementById('search-suggest');
+  let searched = false;
   function openSearch() {
+    layer.style.height = '';
     layer.showModal();
-    move(layer, { opacity: [0, 1], translate: ['0 24px', '0 0'] }, 260, LAND, { fill: 'none' });
+    move(layer, { opacity: [0, 1] }, 200, LAND, { fill: 'none' });
+    move(searchInput.closest('.search'), { clipPath: [RTL < 0 ? 'inset(0 82% 0 0 round 22px)' : 'inset(0 0 0 82% round 22px)', 'inset(0 0 0 0 round 22px)'] }, 320, LAND, { fill: 'none' });
     searchInput.focus();
     showResults();
-    showRecent();
+    drop.scrollTop = 0;
   }
   const closeSearch = () => {
     if (!layer.open) return;
-    showSuggest(false);
-    move(layer, { opacity: [1, 0], translate: ['0 0', '0 24px'] }, 180, 'ease-in', { fill: 'none' }).onfinish = () => layer.close();
+    searchInput.blur();
+    move(layer, { opacity: [1, 0] }, 160, 'ease-in', { fill: 'none' }).onfinish = () => layer.close();
   };
   document.getElementById('search-open').addEventListener('click', openSearch);
   layer.addEventListener('close', () => { searchInput.value = ''; setQuery(''); });   // Escape closes it too
-  resultsEl.addEventListener('click', (e) => { const card = e.target.closest('.pc'); if (card) remember(card.querySelector('.product-name').textContent); });
+  layer.addEventListener('click', (e) => { if (e.target === layer) closeSearch(); });   // the menu behind it
   document.getElementById('search-close').addEventListener('click', closeSearch);
-  // the matching items, closest first; with none, what to do next
+  // A phone's keyboard covers the lower half: the list ends above it, and a finger on the list puts it away.
+  window.visualViewport?.addEventListener('resize', () => { if (layer.open) layer.style.height = `${visualViewport.height / (Number(document.querySelector('.app').dataset.scale) || 1)}px`; });
+  drop.addEventListener('touchmove', () => searchInput.blur(), { passive: true });
+
+  // One row of the list: its photo (or first letter), its name, and what stands at its end.
+  // The field keeps focus until the tap lands.
+  function searchRow(name, end, photo, round, onPick) {
+    const row = el('li', 'sg');
+    row.setAttribute('role', 'option');
+    row.innerHTML = `${photo === null ? '' : `<span class="sg-photo${round ? ' is-round' : ''}" aria-hidden="true">${photo ? `<img class="product-photo" data-part="image" src="${SiteEscape.html(photo)}" alt="" decoding="async">` : SiteEscape.html([...name.trim()][0] || '')}</span>`}<span class="sg-name" dir="auto">${SiteEscape.html(name)}</span><span class="sg-price">${end}</span>`;
+    row.onmousedown = (e) => e.preventDefault();
+    row.onclick = onPick;
+    return row;
+  }
+  const recentRow = (name) => {
+    const row = searchRow(name, SiteEscape.html(SiteCopy.t('Recent')), null, false, () => { searchInput.value = name; setQuery(name); searchInput.blur(); }), x = el('button', 'sg-forget', '×');   // runs again, as if typed
+    x.type = 'button';
+    x.ariaLabel = SiteCopy.t('Remove');
+    x.onclick = (e) => { e.stopPropagation(); keep(recent().filter((r) => r !== name)); showResults(); };
+    row.append(x);
+    return row;
+  };
+  // what is remembered is the chosen name, never the letters typed to find it (owner, Dec 13)
+  const chipRow = ([c, n]) => searchRow(c.label, SiteEscape.html(itemsText(items.filter((p) => p.section === c.category).length)), c.image || '', true, () => { if (state.query) remember(c.label); closeSearch(); chooseChip(n); });
+  const itemRow = (p) => {
+    const row = searchRow(p.name, p.soldOut ? SiteEscape.html(SiteCopy.t('Sold out')) : `${p.was ? `<s>${SiteEscape.html(p.was.toFixed(2))}</s> ` : ''}${SiteEscape.html(fmtPrice(p.price))}`, p.photo || '', false, (e) => {
+      if (!e.target.closest('.sg-photo')) return thumb.click();
+      remember(p.name);
+      searchInput.blur();
+      openSheet(p);
+    }), thumb = row.firstChild;
+    Object.assign(thumb.dataset, { mdTrigger: '', part: 'surface', i: p.id });   // the window grows out of the small photo (morph-dialog.js)
+    thumb.setAttribute('aria-controls', 'item-sheet');
+    return row;
+  };
+  // the matching categories, then the items, closest first; with none, what to do next and every category
   function showResults() {
-    const list = state.query ? items.filter((p) => scores.get(p) < Infinity && passes(p, state.filter)).sort((a, b) => scores.get(a) - scores.get(b)) : [];
-    const wall = el('div', 'section-row');
-    let col = 0;
+    const q = state.query, cats = CHIPS.map((c, n) => [c, n]).filter(([c]) => c.category !== null);
+    const list = q ? items.filter((p) => scores.get(p) < Infinity).sort((a, b) => scores.get(a) - scores.get(b)) : [];
+    const found = q ? cats.filter(([c]) => score(c.label, '', q) < Infinity) : cats, none = q && !list.length && !found.length;
+    noneEl.hidden = !none;
+    noneEl.replaceChildren(...(none ? [el('p', 'search-none', SiteCopy.t('Nothing here called “{q}”', { q: searchInput.value.trim() })), el('p', 'search-help', SiteCopy.t('Check the spelling, or pick a category:'))] : []));
+    suggestEl.replaceChildren(...(q ? [] : recent().map(recentRow)), ...(none ? cats : found).map(chipRow));
     // the first 24 at once, the rest while the phone is idle, unless another letter came
+    const last = {};
+    showResults.last = last;
     const add = () => {
-      wall.append(...list.slice(wall.childElementCount, wall.childElementCount + 24).map((p) => {
-        const card = p.hit ||= productCard(p);
-        card.classList.toggle('is-low', Boolean(p.photo) && col++ % 2 === 1);
-        if (!p.photo) col = 0;
-        return card;
-      }));
-      if (wall.childElementCount < list.length) (window.requestIdleCallback || setTimeout)(() => { if (wall.isConnected) add(); });
+      suggestEl.append(...list.splice(0, 24).map(itemRow));
+      [...suggestEl.children].forEach((row, i) => { row.id = `sg-${i}`; });
+      if (list.length) (window.requestIdleCallback || setTimeout)(() => { if (showResults.last === last) add(); });
     };
     add();
-    // matching categories first, as pills; an empty field offers them all, and so does a search that finds nothing
-    const found = CHIPS.map((c, n) => [c, n]).filter(([c]) => c.category !== null && score(c.label, '', state.query) < Infinity);
-    const none = state.query && !list.length && !found.length;
-    const pills = (none || !state.query ? CHIPS.map((c, n) => [c, n]).filter(([c]) => c.category !== null) : found)
-      .map(([c, n]) => Object.assign(el('button', 'ftag', c.label), { type: 'button', onclick: () => pick({ name: state.query ? c.label : '', chip: n }) }));
-    resultsEl.replaceChildren(...(none ? [el('p', 'search-none', SiteCopy.t('Nothing here called “{q}”', { q: searchInput.value.trim() })), el('p', 'search-help', SiteCopy.t('Check the spelling, or pick a category:'))] : []), ...pills, ...(list.length ? [wall] : []));
-  }
-  // Under the field: what was searched before (showRecent). What matches while typing (owner, Dec 11) is the page itself:
-  // the categories as pills and the items as cards, closest first, so nothing covers them.
-  const searchInput = document.getElementById('search');
-  const suggestEl = document.getElementById('search-suggest');
-  let picks = [];
-  let at = -1;
-  const showSuggest = (open) => {
-    suggestEl.hidden = !open;
-    searchInput.setAttribute('aria-expanded', String(open));
     at = -1;
     searchInput.removeAttribute('aria-activedescendant');
-  };
-  // the field's text becomes the search: every item is scored once here, and the list filters on the scores
+    if (Boolean(q) !== searched) move(suggestEl, { opacity: [0, 1], translate: ['0 -6px', '0 0'] }, 200, LAND, { fill: 'none' });   // the first letter, or the field cleared
+    searched = Boolean(q);
+    if (q) drop.scrollTop = 0;
+  }
+  let at = -1;   // the row the arrow keys are on
+  // the field's text becomes the search: every item is scored once here
   function setQuery(text) {
     state.raw = text.trim().toLowerCase();
     state.query = fold(state.raw);
@@ -662,79 +760,43 @@
     if (state.query) items.forEach((p) => scores.set(p, score(p.name, p.desc, state.query)));
     showResults();
   }
-  // A tap on a category closes the search and goes to it (owner)
-  const pick = (choice) => {
-    remember(choice.name);   // the chosen name, never the letters typed to find it (owner, Dec 13)
-    if (choice.recent) {   // a recent search runs again in the field, as if typed
-      searchInput.value = choice.name;
-      setQuery(choice.name);
-      showSuggest(false);
-      return searchInput.blur();
-    }
-    closeSearch();
-    chooseChip(choice.chip);
-  };
-  // one row of the list; the field keeps focus until the tap lands
-  const sgRow = (i, cls) => {
-    const row = el('li', cls);
-    row.id = `sg-${i}`;
-    row.setAttribute('role', 'option');
-    row.onmousedown = (e) => e.preventDefault();
-    return row;
-  };
   // Recent searches (owner, Dec 13: what was searched before showed nowhere). Kept in this browser only, per page, the
-  // newest 5, and never more than 5 show. A search is kept when the visitor settles on it: the suggestion they picked, by
-  // its own name, or the words sent with Enter when they found something. Letters typed and left are not kept.
-  // An empty, focused field shows them; a tap runs that search again, the x forgets it. The list closes when the field
-  // loses focus or on a tap anywhere else.
+  // newest 5. A search is kept when the visitor settles on it: the row they picked, by its own name, or the words sent with
+  // Enter when they found something. Letters typed and left are not kept. A tap runs one again, the x forgets it.
   const RECENT = `nextap:recent-search:${location.pathname}`;
-  const recent = () => { try { return JSON.parse(localStorage[RECENT]); } catch { return []; } };   // kept 5 at most
+  const recent = () => { try { return JSON.parse(localStorage[RECENT]).slice(0, 5); } catch { return []; } };
   const keep = (list) => { try { localStorage[RECENT] = JSON.stringify(list.slice(0, 5)); } catch { /* storage is optional */ } };
   const remember = (text) => { const t = text.trim().slice(0, 60); if (t.length > 1) keep([t, ...recent().filter((r) => fold(r) !== fold(t))]); };
-  const showRecent = () => {
-    picks = recent().map((name) => ({ name, recent: true }));
-    if (!picks.length || searchInput.value.trim() || document.activeElement !== searchInput) return showSuggest(false);
-    suggestEl.replaceChildren(...picks.map((c, i) => {
-      const row = sgRow(i, 'sg sg-recent'), x = el('button', 'sg-forget', '×');
-      x.type = 'button';
-      x.ariaLabel = SiteCopy.t('Remove');
-      x.onclick = (e) => { e.stopPropagation(); keep(recent().filter((r) => r !== c.name)); showRecent(); };
-      row.append(el('span', 'sg-name', c.name), el('span', 'sg-price', SiteCopy.t('Recent')), x);
-      row.onclick = () => pick(c);
-      return row;
-    }));
-    showSuggest(true);
-  };
-  searchInput.addEventListener('input', (e) => {
-    setQuery(e.target.value);
-    if (e.target.value.trim()) showSuggest(false); else showRecent();
-  });
-  searchInput.addEventListener('focus', () => { if (!searchInput.value.trim()) showRecent(); });
-  searchInput.addEventListener('blur', () => showSuggest(false));
-  // iPhone Safari can leave the field focused after a tap on the page, so a tap outside closes the list too
-  // (a tap anywhere else closes the list: see the pointerdown listener under Photos)
+  searchInput.addEventListener('input', (e) => setQuery(e.target.value));
   searchInput.addEventListener('keydown', (e) => {
-    if (e.key === 'Enter' && (suggestEl.hidden || at < 0)) { if ([...scores.values()].some((v) => v < Infinity)) remember(searchInput.value); searchInput.blur(); return; }
-    if (suggestEl.hidden) return;
-    if (e.key === 'Escape') return showSuggest(false);
-    if (e.key === 'Enter' && at >= 0) { e.preventDefault(); return pick(picks[at]); }
+    const rows = suggestEl.children;
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      if (at >= 0) return rows[at].click();
+      if ([...scores.values()].some((v) => v < Infinity)) remember(searchInput.value);
+      return searchInput.blur();   // the keyboard goes, the list stays
+    }
     const step = { ArrowDown: 1, ArrowUp: -1 }[e.key];
-    if (!step) return;
+    if (!step || !rows.length) return;
     e.preventDefault();
-    suggestEl.children[at]?.classList.remove('is-active');
-    at = (at + step + picks.length) % picks.length;
-    suggestEl.children[at].classList.add('is-active');
-    searchInput.setAttribute('aria-activedescendant', `sg-${at}`);
+    rows[at]?.classList.remove('is-active');
+    at = at < 0 && step < 0 ? rows.length - 1 : (at + step + rows.length) % rows.length;
+    rows[at].classList.add('is-active');
+    rows[at].scrollIntoView({ block: 'nearest' });
+    searchInput.setAttribute('aria-activedescendant', rows[at].id);
   });
+
   /* ---------- Filters ---------- */
   // The Filters window (owner, Dec 11): sort, a top price, and the keywords the owner already writes for each item, so
-  // nothing is typed twice. A change shows its count on the button; the tap applies it in one render. The button's
+  // nothing is typed twice, all of it over the whole menu or one category (All to start with; owner, Dec 29). A change shows
+  // its count on the button, and the tap opens exactly those items; each page then says what is on, with its own ×. The button's
   // sliders slide across and back when it is pressed, and a dot on it shows that filters are on.
   const filterBtn = document.querySelector('.filter-btn');
   const prices = items.map((p) => p.price);
   const low = Math.floor(Math.min(...prices));
   const high = Math.ceil(Math.max(...prices));
-  const freshFilter = () => ({ sort: 0, max: high, tags: new Set() });
+  const freshFilter = () => ({ cat: 0, sort: 0, max: high, tags: new Set() });
+  const isOn = (f) => Boolean(f) && (f.sort > 0 || f.max < high || f.tags.size > 0);
   let draft = freshFilter();
   const priceInput = document.getElementById('filter-price');
   const applyBtn = document.getElementById('filter-apply');
@@ -748,6 +810,9 @@
     host.appendChild(b);
     return b;
   };
+  const catPills = CHIPS.map((c, i) => pill(document.getElementById('filter-cats'), c.label, () => { draft.cat = i; }));
+  document.getElementById('filter-cats-field').hidden = CHIPS.length < 3;
+  document.getElementById('filter-cats').classList.toggle('is-many', CHIPS.length > 7);
   const sortPills = ['Recommended', 'Lowest price', 'Highest price'].map((label, i) => pill(document.getElementById('filter-sort'), SiteCopy.t(label), () => { draft.sort = i; }));
   // every keyword once, the most used first
   const counts = new Map();
@@ -757,13 +822,23 @@
     .map((k) => [k, pill(tagsHost, k, () => { if (!draft.tags.delete(k)) draft.tags.add(k); }, true)]);
   document.getElementById('filter-tags-field').hidden = !tagPills.length;
   function syncFilters() {
+    catPills.forEach((b, i) => b.setAttribute('aria-checked', String(draft.cat === i)));
     sortPills.forEach((b, i) => b.setAttribute('aria-checked', String(draft.sort === i)));
     tagPills.forEach(([k, b]) => b.setAttribute('aria-checked', String(draft.tags.has(k))));
     priceInput.value = draft.max;
     document.getElementById('filter-price-text').textContent = draft.max >= high ? SiteCopy.t('Any price') : SiteCopy.t('Up to {price}', { price: fmtPrice(draft.max) });
-    const count = items.filter((p) => passes(p, draft)).length;
-    applyBtn.textContent = SiteCopy.t('Show {count} items', { count });
+    const count = listOf(draft.cat, draft).length, says = !count ? SiteCopy.t('Nothing matches') : count === 2 ? SiteCopy.t('Show 2 items') : SiteCopy.t('Show {items}', { items: itemsText(count) });
+    const roll = applyBtn.querySelector('flow-number'), parts = says.split(String(count));
+    if (parts.length < 2) applyBtn.textContent = says;
+    else if (roll && roll.dataset.says === parts.join()) roll.setAttribute('value', count);
+    else { applyBtn.innerHTML = `<span>${SiteEscape.html(parts[0])}<flow-number value="${count}"></flow-number>${SiteEscape.html(parts[1])}</span>`; applyBtn.querySelector('flow-number').dataset.says = parts.join(); }
+    applyBtn.ariaLabel = says;
     applyBtn.disabled = !count;
+  }
+  function setFilter(f) {
+    state.filter = f;
+    filterBtn.classList.toggle('is-on', isOn(f));
+    chipButtons.forEach((chip, i) => chip.classList.toggle('is-none', isOn(f) && !listOf(i).length));
   }
   priceInput.addEventListener('input', () => { draft.max = Number(priceInput.value); syncFilters(); });
   document.getElementById('filter-clear').addEventListener('click', () => { draft = freshFilter(); syncFilters(); });
@@ -775,16 +850,19 @@
   });
   filterBtn.addEventListener('animationend', () => filterBtn.classList.remove('is-tuning'));
   applyBtn.addEventListener('click', () => {
-    const on = draft.sort > 0 || draft.max < high || draft.tags.size > 0;
-    state.filter = on ? draft : null;
-    filterBtn.classList.toggle('is-on', on);
-    redraw();
+    const to = draft.cat;
+    setFilter(isOn(draft) || !to ? draft : null);   // All with nothing set is the whole menu in its own order
+    if (to === chipIndex) redraw();
+    else { pages.clear(); setTimeout(() => chooseChip(to), reduceMotion.matches ? 0 : 320); }   // the window leaves first
+    const bar = barAt();
+    if (to === chipIndex && pageEl.scrollTop !== bar) pageEl.scrollTo({ top: bar, behavior: 'auto' });
   });
 
   /* ---------- The photos' queue ---------- */
   [...offersEl.querySelectorAll('.product-photo'), ...chipsEl.querySelectorAll('img.chip-photo')].forEach((img) => near?.observe(img));   // without the observer the queue below still brings every photo
   // A category's photos must be in before the visitor turns to it, and its page is not built yet, so their files load ahead,
-  // a batch at a time, starting on Home once the intro is over and the first Top picks photo is in: the offers (the same
+  // a batch at a time, once the first Top picks photo is in: the menu's own screen behind the intro (so a guest who opens it
+  // first finds it whole; owner, Dec 29), everything else after it. In turn: the offers (the same
   // files as Top picks, so each is fetched once), the category chips, the first page's cards, then the first four of every
   // category, the rest, and last the item windows' photos. A batch starts when the one before has loaded, or after 1.5 s, so
   // one slow photo holds nothing. While the visitor is near the gallery band on Home its photos go first: the queue waits
@@ -825,12 +903,13 @@
     return image.complete || new Promise((come) => { image.addEventListener('load', come, { once: true }); image.addEventListener('error', come, { once: true }); });
   }
   async function loadInOrder() {
-    const show = (selector, root) => () => [...root.querySelectorAll(selector)].map((img) => { startPhoto(img, 'high'); return ready(img); });
+    const show = (selector, root) => () => [...root.querySelectorAll(selector)].map((img) => { startPhoto(img, introOver() ? 'high' : 'auto'); return ready(img); });
     const ahead = (list) => () => list.map((p) => warm(p.photo));
     const each = SECTIONS.map((s) => items.filter((p) => p.section === s.id));
     const batches = [show('.product-photo', offersEl), show('img.chip-photo', chipsEl), show('.product-photo', sectionsEl), ...each.map((list) => ahead(list.slice(0, 4))), ahead(each.flatMap((list) => list.slice(4)))];
     await within([firstPick && ready(firstPick)], 3000);
     for (const batch of batches) {
+      if (batches.indexOf(batch) > 2 && !introOver()) await new Promise((go) => addEventListener('nextap:intro', () => introOver() && go()));
       const at = band?.getBoundingClientRect();   // near the gallery on Home: on the stage (not parked) and within two screens
       if (at && at.left >= 0 && at.bottom > 0 && at.top < 2 * innerHeight) await within(extras().map(ready), 3000);
       hold();
@@ -838,7 +917,7 @@
     }
     PRODUCTS.forEach((p) => warm(p.windowPhoto));
   }
-  if (introOver()) loadInOrder(); else addEventListener('nextap:intro', () => introOver() && loadInOrder());
+  loadInOrder();
   document.addEventListener('pointerdown', (e) => {
     if (!e.target.closest?.('#search, #search-suggest')) searchInput.blur();   // Search: its blur closes the list
     const p = productOf.get(e.target.closest?.('.pc'));
@@ -926,7 +1005,7 @@
     asked = true;
     askFor(group, wrap, true);
     syncOptionGroups();
-    sheetBox.scrollTo({ top: wrap.offsetTop - 84, behavior: reduceMotion.matches ? 'auto' : 'smooth' });
+    if (sheetBox.contains(wrap)) sheetBox.scrollTo({ top: wrap.offsetTop - 84, behavior: reduceMotion.matches ? 'auto' : 'smooth' });
     move(wrap, { translate: ['0', '7px', '-7px', '5px', '-3px', '0'] }, reduceMotion.matches ? 1 : 420, 'ease-out', { delay: 160, fill: 'none' });
     return true;
   }
@@ -1361,7 +1440,7 @@
   // (site.css .tap-hit).
   let tapAt = 0;
   window.siteTap = () => { if (Date.now() - tapAt > 120) { tapAt = Date.now(); navigator.vibrate?.(10); } };
-  const TAPS = '#add-cart, #vf-copy, .wifi-copy, .cart-confirm:not(.cart-browse), .cart-again, .sel-row, .step-btn, .cart-qty-btn, .cart-seg';
+  const TAPS = '#add-cart, .cat-btn, .ct-add, .count-steps button, #vf-copy, .wifi-copy, .cart-confirm:not(.cart-browse), .cart-again, .sel-row, .step-btn, .cart-qty-btn, .cart-seg';
   if (!navigator.vibrate) {
     let queued = 0;
     const label = () => {

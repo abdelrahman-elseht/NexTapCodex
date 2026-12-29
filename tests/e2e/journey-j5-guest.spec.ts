@@ -25,7 +25,7 @@ test("J5 guest browses, searches, filters, orders at a table and the staff phone
 
     // browse: search and category pills with 12 items in 4 categories. All shows a few items and a band for each category.
     await tab(page, 1).click();
-    const found = page.locator("#search-results .product");
+    const found = page.locator("#search-suggest .sg", { has: page.locator("[data-md-trigger]") });
     await expect.poll(() => page.locator("#sections .door").count(), { timeout: 15_000 }).toBe(4);
     await page.locator("#search-open").click();
     // the search forgives one typo (owner, Dec 11), so "flat" also finds "Iced caramel latte" (flat -> lat-te); the
@@ -34,6 +34,12 @@ test("J5 guest browses, searches, filters, orders at a table and the staff phone
     await expect.poll(() => found.count()).toBe(1);
     await expect(found.first()).toContainText("Flat white");
     await shot(page, SPEC, "02-search-flat");
+    // a tap on it opens its window over the search; closing the window leaves the search as it was
+    await found.first().click();
+    await expect(page.locator("#item-sheet[open] #sheet-name")).toHaveText("Flat white");
+    await page.locator("#sheet-close").click();
+    await expect(page.locator("#item-sheet[open]")).toHaveCount(0);
+    await expect(page.locator("#search-layer[open]")).toHaveCount(1);
     await page.locator("#search").fill("zzzz-no-such-item");
     await expect.poll(() => found.count()).toBe(0);
     await expect(page.locator(".search-none")).toBeVisible();
@@ -45,6 +51,32 @@ test("J5 guest browses, searches, filters, orders at a table and the staff phone
     await expect(page.locator("#sections > .section")).toHaveCount(1);
     await expect.poll(() => page.locator("#sections .product").count()).toBe(3);
     await shot(page, SPEC, "03-filter-bakery");
+    // the ring around the + is the button too: whatever stands under a finger there, it is never the card, which opens the window
+    const under = await page.locator("#sections .product-add").first().evaluate((add) => {
+      const box = add.getBoundingClientRect(), reach = (box.width / 48) * 31;
+      return [180, 225, 270].map((deg) => (deg * Math.PI) / 180).map((a) => document.elementFromPoint(box.x + box.width / 2 + Math.cos(a) * reach, box.y + box.height / 2 + Math.sin(a) * reach)?.className);
+    });
+    expect(under).toEqual(["product-add", "product-add", "product-add"]);
+
+    // filters work on the whole menu from any category (All to start with), and open exactly what the button counts
+    const pageItems = async () => page.locator("#sections .product").count();
+    await page.locator(".filter-btn").click();
+    await expect(page.locator("#filter-cats .sel-row").first()).toHaveAttribute("aria-checked", "true");
+    await page.locator("#filter-sort .sel-row").nth(1).click();
+    await expect(page.locator("#filter-apply")).toHaveAttribute("aria-label", "Show 12 items");
+    await page.locator("#filter-apply").click();
+    await expect.poll(pageItems).toBe(12);
+    await expect(page.locator("#chips button").first()).toHaveAttribute("aria-pressed", "true");
+    const prices = await page.locator("#sections .product .product-price span:not(.cur)").allInnerTexts();
+    expect(prices.map(money)).toEqual([...prices.map(money)].sort((a, b) => a - b));
+    await shot(page, SPEC, "03b-filtered-all");
+    await page.locator(".filter-btn").click();
+    await page.locator("#filter-cats .sel-row", { hasText: "Bakery" }).click();
+    await expect(page.locator("#filter-apply")).toHaveAttribute("aria-label", "Show 3 items");
+    await page.locator("#filter-apply").click();
+    await expect.poll(async () => `${await page.locator("#sections > .section").count()} ${await pageItems()}`).toBe("1 3");
+    await page.locator(".filter-line .text-link").click();
+    await expect(page.locator(".filter-line")).toHaveCount(0);
     await page.locator("#chips button").first().click();
 
     // item window, quantities, cart badge

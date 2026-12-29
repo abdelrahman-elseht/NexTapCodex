@@ -36,10 +36,13 @@ function pullToRefreshMarkup(copy: ReturnType<typeof pageCopy>): string {
 
 /** A short mark of what a guest sees first: the name, cover, logo, language and which quick-action tiles show. The intro
  * gate (site-body-preloader.ts) plays the intro once more when it changes (owner, Dec 12: replay for a change a guest
- * would notice, not for small edits). Open status, rating, hours and the sections below are left out on purpose. */
+ * would notice, not for small edits). Open status, rating, hours and the sections below are left out on purpose.
+ * RELEASE_LOOK covers what only our code changes, Home and the menu alike, with one mark, so a release plays it once and not
+ * once for each: give it a new value in a release that redraws much of either, so its new files load behind the intro (owner,
+ * Dec 29). */
+const RELEASE_LOOK = "2026-12-29 menu";
 export function firstScreenLook(model: BusinessProfileViewModel): string {
-  const parts = ["home:2026-12-29", // the design of Home itself: a new date when it is redesigned, so the intro covers its new parts loading once
-    model.businessName, model.language, siteImageSrc(model.mediaBasePath, model.cover), siteImageSrc(model.mediaBasePath, model.logo),
+  const parts = [RELEASE_LOOK, model.businessName, model.language, siteImageSrc(model.mediaBasePath, model.cover), siteImageSrc(model.mediaBasePath, model.logo),
     model.contact.phone.trim() ? "call" : "", model.contact.whatsapp ? "whatsapp" : "", model.actions.reviews ? "reviews" : "", model.wifi ? "wifi" : "",
     // the owner's own buttons, once there is a list; a page without one keeps its mark
     ...(hasContactList(model) ? buttonEntries(model).map((entry) => `${entry.kind}:${entry.name ?? ""}`) : [])];

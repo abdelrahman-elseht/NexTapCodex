@@ -60,19 +60,18 @@ export const siteBodyOverlaysMarkup = String.raw`</main>
 <symbol id="site-icon-vodafone" preserveAspectRatio="none" overflow="visible" viewBox="0 0 24 24" fill="none"><g clip-path="url(#site-icon-vodafone-0)"><path d="M12 0C8.8174 0 5.76515 1.26428 3.51472 3.51472C1.26428 5.76515 0 8.8174 0 12C0 15.1826 1.26428 18.2348 3.51472 20.4853C5.76515 22.7357 8.8174 24 12 24C15.1826 24 18.2348 22.7357 20.4853 20.4853C22.7357 18.2348 24 15.1826 24 12C24 8.8174 22.7357 5.76515 20.4853 3.51472C18.2348 1.26428 15.1826 0 12 0ZM16.25 1.12C16.57 1.12 16.9 1.15 17.11 1.22C14.94 1.67 13.21 3.69 13.22 6C13.22 6.05 13.22 6.11 13.23 6.17C16.87 7.06 18.5 9.25 18.5 12.28C18.54 15.31 16.14 18.64 12.09 18.65C8.82 18.66 5.41 15.86 5.39 11.37C5.38 8.4 7 5.54 9.04 3.85C11.04 2.19 13.77 1.13 16.25 1.12Z" fill="#490F24"/></g><defs><clipPath id="site-icon-vodafone-0"><rect width="24" height="24" fill="white"/></clipPath></defs></symbol>
 </svg>
 
-<!-- Search: opens over the menu from the magnifier (catalog.js) -->
+<!-- Search: the field opens in the header's place, with its list under it and the menu still behind (catalog.js) -->
 <dialog class="search-layer" id="search-layer" aria-label="Search">
   <div class="search-bar">
     <div class="search">
       <label class="search-field">
         <svg aria-hidden="true"><use href="#site-icon-search"/></svg>
-        <input id="search" type="search" enterkeyhint="search" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="Search coffee, pastries, and more" aria-label="Search" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="search-suggest" autocomplete="off">
+        <input id="search" type="search" enterkeyhint="search" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="Search coffee and pastries" aria-label="Search" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="search-suggest" autocomplete="off">
       </label>
-      <ul class="search-suggest" id="search-suggest" role="listbox" aria-label="Suggestions" hidden></ul>
     </div>
     <button class="text-link" id="search-close" type="button">Cancel</button>
   </div>
-  <div class="search-results" id="search-results" aria-live="polite"></div>
+  <div class="search-drop" id="search-drop"><div id="search-none" role="status" hidden></div><ul id="search-suggest" role="listbox" aria-label="Suggestions"></ul></div>
 </dialog>
 
 <!-- Photo viewer: a photo inside a window opens here on its own, with that window's other photos a swipe away (morph-dialog.js) -->
@@ -134,6 +133,7 @@ export const siteBodyOverlaysMarkup = String.raw`</main>
       <span class="close-mark" aria-hidden="true"></span>
     </button>
     <p class="pay-title" id="filter-title">Filters</p>
+    <div class="pay-field" id="filter-cats-field"><span class="group-label" id="filter-cats-label">Category</span><div class="filter-pills" id="filter-cats" role="radiogroup" aria-labelledby="filter-cats-label"></div></div>
     <div class="pay-field"><span class="group-label" id="filter-sort-label">Sort by</span><div class="filter-pills" id="filter-sort" role="group" aria-labelledby="filter-sort-label"></div></div>
     <label class="pay-field"><span class="group-label">Price</span><input class="filter-price" id="filter-price" type="range"><span class="pay-note" id="filter-price-text"></span></label>
     <div class="pay-field" id="filter-tags-field"><span class="group-label" id="filter-tags-label">Tags</span><div class="filter-pills" id="filter-tags" role="group" aria-labelledby="filter-tags-label"></div></div>

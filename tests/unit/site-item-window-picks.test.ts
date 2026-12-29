@@ -30,7 +30,7 @@ function windowWith(product: Product, choices: Record<string, string[]>, editing
   const context = createContext({
     SiteCopy: { t: (key: string, vars?: { name: string }) => key.replace("{name}", vars?.name ?? "") }, el: () => ({}),
     current: product, sheetState: { qty: 1, choices }, editing, addLabelTimer: undefined as unknown, addCartBtn,
-    builtGroups: new Map([[product, wraps]]), sheetBox: { scrollTo() {} }, reduceMotion: { matches: true }, move() {}, updatePrice: () => {}, noteBox: {},
+    builtGroups: new Map([[product, wraps]]), sheetBox: { scrollTo() {}, contains: () => true }, reduceMotion: { matches: true }, move() {}, updatePrice: () => {}, noteBox: {},
   });
   runInContext(`${code}\nthis.sync = syncOptionGroups; this.press = askMissing;`, context);
   return { addCartBtn, wraps, press: () => (context as unknown as { press(): boolean }).press(), sync: () => (context as unknown as { sync(): void }).sync(), context: context as unknown as Record<string, unknown> };

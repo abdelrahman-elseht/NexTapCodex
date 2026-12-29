@@ -1,8 +1,9 @@
 /* Quick add (lazy: catalog.js loads it once the menu is on screen and the phone is idle, or at the first touch of a +).
    Owns what the + on a card does, and the small things around it:
    - an item with nothing to choose goes straight in: its photo flies to the cart and the + turns into the count;
-   - an item with up to two required groups of six choices turns its card over: the back holds only those, and the last
-     choice adds it. Anything bigger opens the item window;
+   - an item with choices turns its card over, required or not. All its choices are on the back when they fit the screen, else
+     the required ones; required choices alone add it with the last one, optional ones wait for Add. What is too tall for
+     the screen even so scrolls on the back: the + never opens the item window by itself;
    - the count opens to − and +, and closes by itself;
    - the cart button opens to the count and the total after an add, and goes back to its shape 5 s after the last one;
    - the chosen category's list of names, and the two items a sold-out window offers instead.
@@ -14,6 +15,7 @@ globalThis.SiteQuick = (() => {
   const app = document.querySelector('.app'), cartTab = document.querySelector('.tab[data-index="2"]');
   const zoom = () => Number(app.dataset.scale) || 1;
   const money = (n) => `${n.toFixed(2)} <span class="cur">${esc(CURRENCY)}</span>`;
+  const flow = (n) => `<flow-number value="${esc(n)}"></flow-number>`;   // a number that goes up or down rolls (flow-number.js)
   const icon = (d) => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>`;
   const MINUS = icon('M5.500 12h13'), CROSS = icon('M6 6l12 12M18 6L6 18'), CART = icon('M3 4h2l2.200 11.200a2 2 0 0 0 2 1.600h8.700a2 2 0 0 0 1.900-1.400L22 8H6M10 20v.010M18 20v.010');
   const PEOPLE = icon('M9 11.200a3.200 3.200 0 1 0 0-6.400 3.200 3.200 0 0 0 0 6.400M3.500 19c0-3 2.500-5.200 5.500-5.200s5.500 2.200 5.500 5.200M16 14c2.600.200 4.500 2.200 4.500 4.800M17 11.500a2.500 2.500 0 1 0 0-5');
@@ -26,6 +28,9 @@ globalThis.SiteQuick = (() => {
   pill.className = 'cart-total';
   pill.setAttribute('role', 'status');
   pill.hidden = true;
+  pill.innerHTML = `<b>${flow(0)}</b><i></i><span>${flow(0)} <span class="cur">${esc(CURRENCY)}</span></span>`;
+  const [pillCount, pillIcon, pillSum] = pill.children;
+  pillSum.firstChild.format = NF_MONEY;
   document.querySelector('.tabbar')?.append(pill);
   // the tabs' order never mirrors, so the cart is on the right on Arabic pages too
   const PILL_SHUT = 'inset(0 0 0 calc(100% - 46px) round 99px)';
@@ -42,12 +47,14 @@ globalThis.SiteQuick = (() => {
     if (!count || cartTab?.hasAttribute('aria-current')) return closeTotal();
     let friends = false;
     try { friends = Boolean(localStorage.getItem(`nextap:group:${RAW.catalog.pageId}`)); } catch { /* storage is optional */ }
-    pill.innerHTML = `<b>${count}</b>${friends ? PEOPLE : CART}<span>${money(sum)}</span>`;
+    pillIcon.innerHTML = friends ? PEOPLE : CART;
+    pill.setAttribute('aria-label', `${count}, ${fmtPrice(sum)}`);
+    const roll = () => { pillCount.firstChild.setAttribute('value', count); pillSum.firstChild.setAttribute('value', sum); };
     const fresh = pill.hidden || pill.closing;
     if (pill.closing) { pill.closing.onfinish = null; pill.closing.cancel(); pill.closing = null; }
     pill.hidden = false;
-    if (fresh) move(pill, { clipPath: [PILL_SHUT, OPEN] }, 420, LAND, { fill: 'none' });
-    else move(pill.lastElementChild, { translate: ['0 9px', '0 0'], opacity: [0.3, 1] }, 260, LAND, { fill: 'none' });
+    if (fresh) { move(pill, { clipPath: [PILL_SHUT, OPEN] }, 420, LAND, { fill: 'none' }); setTimeout(roll, 160); }   // opens on the last total, which then rolls
+    else roll();
     clearTimeout(pillTimer);
     pillTimer = setTimeout(closeTotal, 5000);
   }
@@ -77,20 +84,6 @@ globalThis.SiteQuick = (() => {
     return move(ghost, { transform: ['none', `translate(${x * 0.5}px, ${y * 0.5 - 48}px) scale(.5)`, `translate(${x}px, ${y}px) scale(.11)`], opacity: [1, 1, 0.6] }, 620, 'cubic-bezier(.4,0,.2,1)').finished.then(() => { ghost.remove(); land(); }, () => {});
   }
 
-  // After an item with only optional choices: a pill on its card, for a moment, that opens the window on the one just added.
-  function offerExtras(p, card) {
-    if (!p.options.length || !card.isConnected) return;
-    const b = Object.assign(document.createElement('button'), { type: 'button', className: 'add-extras', textContent: t('Add extras?') });
-    b.onclick = () => {
-      b.remove();
-      opening = () => startChoices(p, { item: { qty: 1, options: [] }, commit: (_, line, qty) => { step(p, -1); window.Cart.add(line, qty); paintCounts(); total(); } });
-      card.querySelector('.pc').click();
-    };
-    card.append(b);
-    move(b, { translate: ['0 16px', '0 0'], opacity: [0, 1] }, 320, LAND, { fill: 'none' });
-    setTimeout(() => { if (b.isConnected) move(b, { opacity: [1, 0] }, 240, 'ease-out').onfinish = () => b.remove(); }, 4000);
-  }
-
   // − and + on the count: the last kind of this item that went in goes up or down by one
   function step(p, by) {
     let saved;
@@ -107,7 +100,7 @@ globalThis.SiteQuick = (() => {
     document.querySelector('.count-steps')?.remove();
     const steps = document.createElement('div');
     steps.className = 'count-steps';
-    steps.innerHTML = `<button class="text-link" type="button" aria-label="${esc(t('Decrease quantity'))}">${MINUS}</button><b aria-live="polite">${esc(countOf(p))}</b><button class="text-link" type="button" aria-label="${esc(t('Increase quantity'))}">${PLUS}</button>`;
+    steps.innerHTML = `<button class="text-link" type="button" aria-label="${esc(t('Decrease quantity'))}">${MINUS}</button><b>${flow(countOf(p))}</b><button class="text-link" type="button" aria-label="${esc(t('Increase quantity'))}">${PLUS}</button>`;
     const [less, count, more] = steps.children;
     let timer = 0;
     const close = () => { if (steps.isConnected) move(steps, { clipPath: [OPEN, shut(48)] }, 220, GLIDE).onfinish = () => steps.remove(); };
@@ -119,8 +112,7 @@ globalThis.SiteQuick = (() => {
       total();
       const n = countOf(p);
       if (!n) { clearTimeout(timer); return steps.remove(); }
-      count.textContent = n;
-      move(count, { scale: [1.4, 1] }, 260, LAND, { fill: 'none' });
+      count.firstChild.setAttribute('value', n);
       wait();
     };
     less.onclick = () => press(-1);
@@ -131,43 +123,103 @@ globalThis.SiteQuick = (() => {
   }
 
   /* ---------- The card turns over ---------- */
+  // The front is a copy of the card itself and keeps its size, shape and crop: it only travels and turns. The back takes the
+  // card's height at the half turn, when neither side shows, and grows from there. One easing, so the two halves meet.
   const box = document.createElement('dialog');
   box.className = 'card-turn';
-  box.innerHTML = `<div class="ct-dim"></div><div class="ct-box"><div class="ct-in"><div class="ct-front"></div><div class="ct-back"><div class="ct-head"><b dir="auto"></b><span class="ct-price"></span><button type="button" class="ct-close text-link" aria-label="${esc(t('Close'))}">${CROSS}</button></div><div class="ct-groups"></div><div class="ct-foot"><button type="button" class="text-link">${esc(t('All choices'))}</button><span>${esc(t('Goes to your cart after the last choice.'))}</span></div></div></div></div>`;
+  box.innerHTML = `<div class="ct-dim"></div><div class="ct-box"><div class="ct-front" inert></div><div class="ct-back"><div class="ct-head"><b dir="auto"></b><span class="ct-price">${flow(0)} <span class="cur">${esc(CURRENCY)}</span></span><button type="button" class="ct-close text-link" aria-label="${esc(t('Close'))}">${CROSS}</button></div><div class="ct-groups"></div><div class="ct-foot"><button type="button" class="ct-more text-link">${esc(t('All details'))}${icon('M9 6l6 6-6 6')}</button><span>${esc(t('Goes to your cart after the last choice.'))}</span><button type="button" class="ct-add"><b>${esc(t('Add'))}</b></button></div></div></div>`;
   app.append(box);
-  const [dim, frame] = box.children, inner = frame.firstChild, [front, back] = inner.children;
-  const [title, price, cross] = back.firstChild.children, host = back.children[1];
-  let open = null;   // the card that is turned: { p, card, runs, timer }
-  const priceNow = () => { price.innerHTML = money(current.price + optionDelta()); };
+  const [dim, frame] = box.children, [front, back] = frame.children;
+  const [head, host, foot] = back.children, [title, price, cross] = head.children, [more, hint, addIt] = foot.children;
+  const priceFlow = price.firstChild;
+  priceFlow.format = NF_MONEY;
+  let open = null;   // the card that is turned: { p, card, runs, go, timer }
+  const tall = (on) => { host.classList.toggle('is-tall', on); host.style.maxHeight = ''; };
+  const turning = (on) => box.classList.toggle('is-turning', on);
+  const priceNow = () => priceFlow.setAttribute('value', Math.round((current.price + optionDelta()) * 100) / 100);
+
+  // What the back holds. All of the item's choices where they fit the screen; else only the required ones, and the rest is one
+  // press away in the window. With optional choices on it the guest says when it is done (Add); without, the last choice adds.
+  function fill(p, groups, room) {
+    const built = builtGroups.get(p), asks = groups.some((group) => !group.required);
+    host.replaceChildren(...groups.map((group) => built[p.options.indexOf(group)]));
+    addIt.hidden = !asks;
+    hint.hidden = asks;
+    (asks ? addIt : head).insertBefore(price, asks ? null : cross);
+    return groups.length && back.offsetHeight <= room;
+  }
+  function copyCard(card) {
+    const copy = card.cloneNode(true), look = getComputedStyle(card), img = card.querySelector('.product-photo'), add = copy.querySelector('.product-add');
+    copy.style.cssText = `position:absolute;inset:0;width:auto;height:auto;margin:0;color:${look.color}`;
+    for (const name of ['--tone', '--on', '--deep']) front.style.setProperty(name, look.getPropertyValue(name));
+    front.style.background = img ? '' : 'var(--tone)';
+    const face = copy.querySelector('.pc'), photo = copy.querySelector('.product-photo'), drifted = img && getComputedStyle(img).transform;
+    if (img) Object.assign(photo, { decoding: 'sync' }).style.cssText += `;animation:none;transform:${drifted}`;
+    if (img?.naturalWidth && !copy.querySelector('.b-combo')) {
+      // photo and shade painted as the copy's own background, in the same place: a rounded clip around moving layers is redrawn on
+      // every frame of a turn in Safari (a ribbon needs the clip, so its card keeps it)
+      const w = img.offsetWidth, h = img.offsetHeight, k = Math.max(w / img.naturalWidth, h / img.naturalHeight), sw = img.naturalWidth * k, sh = img.naturalHeight * k;
+      face.style.cssText = `overflow:visible;background:linear-gradient(transparent, rgb(var(--tint-deep) / .74) 44%, var(--deep) 88%) 0 100% / 100% 66% no-repeat, url("${img.currentSrc}") ${(w - sw) / 2}px ${img.offsetTop + new DOMMatrix(drifted).m42 + (h - sh) / 2}px / ${sw}px ${sh}px no-repeat, var(--deep)`;
+      photo.remove();
+      copy.querySelector('.pc-shade').remove();
+    }
+    const button = getComputedStyle(card.querySelector('.product-add'));
+    Object.assign(add.style, { background: button.backgroundColor, color: button.color, boxShadow: button.boxShadow });
+    front.replaceChildren(copy);
+    return add;
+  }
 
   function turnCard(p, card) {
     startChoices(p);
-    const built = builtGroups.get(p);
-    host.replaceChildren(...p.options.flatMap((group, i) => group.required ? [built[i]] : []));
     title.textContent = p.name;
     box.setAttribute('aria-label', p.name);
-    priceNow();
-    const src = card.querySelector('.product-photo')?.currentSrc;
-    front.style.backgroundImage = src ? `url("${src}")` : '';
+    const add = copyCard(card);
     box.showModal();
+    const H = box.clientHeight, must = p.options.filter((group) => group.required);
+    tall(false);
+    if (!fill(p, p.options, H - 48) && !fill(p, must, H - 48)) {
+      if (!must.length) fill(p, p.options, 0);
+      tall(true);
+      host.style.maxHeight = `${H - 48 - back.offsetHeight + host.offsetHeight}px`;
+      host.scrollTop = 0;
+    }
+    priceNow();
     // one read of the page: the card, the back's own height, the screen
-    const z = zoom(), a = card.getBoundingClientRect(), left = app.getBoundingClientRect().left, h = back.offsetHeight, H = box.clientHeight;
-    const y = Math.max(80, Math.min(H - 104 - h, (a.top + a.height / 2) / z - h / 2));
+    const z = zoom(), a = card.getBoundingClientRect(), left = app.getBoundingClientRect().left, h = back.offsetHeight, w = a.width / z, high = a.height / z;
+    const middle = a.top / z + high / 2, y = h > H - 184 ? (H - h) / 2 : Math.max(80, Math.min(H - 104 - h, middle - h / 2));
     frame.style.height = `${h}px`;
+    front.style.cssText += `;left:${(358 - w) / 2}px;top:${(h - high) / 2}px;width:${w}px;height:${high}px`;
+    frame.style.transform = `translate3d(16px,${y}px,0)`;
     card.style.visibility = 'hidden';
-    const runs = [
-      move(frame, { transform: [`translate3d(${(a.left - left) / z}px,${a.top / z}px,0) scale(${a.width / z / 358},${a.height / z / h})`, `translate3d(16px,${y}px,0) scale(1,1)`] }, 560, GLIDE),
-      move(inner, { transform: ['rotateY(0deg)', `rotateY(${180 * RTL}deg)`] }, 560, GLIDE),
-      move(dim, { opacity: [0, 1] }, 560, GLIDE),
+    turning(true);
+    // each side turns by itself (no shared 3D space, which Safari draws anew on every frame), the back half a turn behind
+    const side = (deg, k = 1) => `perspective(1400px) rotateY(${deg}deg) scale(${k})`, half = 90 * RTL, k = high / h;
+    const steps = [
+      [frame, 'transform', `translate3d(${(a.left - left) / z + w / 2 - 179}px,${middle - h / 2}px,0)`, frame.style.transform],
+      [front, 'transform', side(0), side(2 * half)],
+      [back, 'transform', side(180, k), side(180 + half, k), side(180 + 2 * half)],
+      [dim, 'opacity', 0, 1],
+      [add, 'opacity', 1, 0, 0],
+      [add, 'scale', 1, 0.6, 0.6],
     ];
-    open = { p, card, runs };
+    // back: the same steps from their end, as runs of their own (a run played in reverse kept Safari's engine drawing for good)
+    const go = (back) => steps.map(([node, name, ...at]) => move(node, { [name]: back ? at.reverse() : at }, 560, GLIDE));
+    const runs = go();
+    open = { p, card, runs, go };
+    // turned: the back lies flat, an ordinary window, until it turns back
+    runs[0].onfinish = () => { if (open?.runs === runs) { runs.forEach((run) => run.cancel()); turning(false); } };
     onPick = () => {
       priceNow();
-      move(price, { translate: ['0 9px', '0 0'], opacity: [0.3, 1] }, 260, LAND, { fill: 'none' });
       clearTimeout(open?.timer);
       // the last mark finishes its scribble, then the card turns back and its item goes in
-      if (open && !missingChoice()) open.timer = setTimeout(() => { const chosen = selectedOptions(); turnBack(() => drop(p, card, chosen)); }, 720);
+      if (open && addIt.hidden && !missingChoice()) open.timer = setTimeout(put, 720);
     };
+  }
+  function put() {
+    if (!open) return;
+    if (askMissing()) return host.querySelector('.is-missing')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    const { p, card } = open, chosen = selectedOptions();
+    turnBack(() => drop(p, card, chosen));
   }
   function turnBack(then) {
     const was = open;
@@ -175,18 +227,25 @@ globalThis.SiteQuick = (() => {
     open = null;
     onPick = null;
     clearTimeout(was.timer);
-    was.runs.forEach((run) => run.reverse());
+    turning(true);
+    const at = was.runs[0].currentTime, runs = was.go(true);
+    if (at !== null) runs.forEach((run) => { run.currentTime = 560 - at; });   // turned back half way: from there
+    was.runs.forEach((run) => run.cancel());
+    was.runs = runs;
     was.runs[0].finished.then(() => { was.then = then; tidy(was); box.close(); }, () => {});
   }
   function tidy(was) {
     was.runs.forEach((run) => run.cancel());
     was.card.style.visibility = '';
+    turning(false);
+    front.replaceChildren();
     was.then?.();
     was.then = null;
   }
   box.addEventListener('close', () => { if (open) { const was = open; open = null; clearTimeout(was.timer); tidy(was); } });   // Escape closes at once
   dim.onclick = cross.onclick = () => turnBack(() => {});
-  back.lastChild.firstChild.onclick = () => {
+  addIt.onclick = put;
+  more.onclick = () => {
     const { p, card } = open || {};
     if (!p) return;
     turnBack(() => {
@@ -198,9 +257,7 @@ globalThis.SiteQuick = (() => {
   function plus(p, card) {
     if (open) return;
     if (countOf(p)) return stepper(p, card);
-    const must = p.options.filter((group) => group.required);
-    if (!must.length) return drop(p, card, []).then(() => offerExtras(p, card));
-    if (must.length > 2 || must.some((group) => group.choices.length > 6)) return card.querySelector('.pc').click();
+    if (!p.options.length) return drop(p, card, []);
     turnCard(p, card);
   }
 

@@ -77,6 +77,8 @@ describe("prototype public order journey", () => {
     await addCappuccino();
     await page.getByRole("button", { name: "Cart", exact: true }).click();
     await expect.poll(() => page.locator("#cart-items").innerText()).toContain("House cappuccino");
+    // a forced click does not wait for the page to stop sliding, so on a slow machine it landed beside the button
+    await expect.poll(() => page.locator("#page-cart").evaluate((node) => Math.round(node.getBoundingClientRect().x)), { timeout: 5_000 }).toBe(0);
     // With details missing the button reads as disabled (aria-disabled) but a tap still shows what is missing, so the
     // click is forced past Playwright's enabled check.
     await page.locator("#cart-summary .cart-confirm").click({ force: true });

@@ -274,7 +274,7 @@
       window.__pageSlide = true;
       k = 1;   // taps and swipes move the pages the same way
       const from = pos;
-      const t0 = performance.now();
+      let t0 = performance.now();
       const dur = reduceMotion.matches ? 1 : Math.max(200, span);
       renderPages(true);   // the new page stops being inert at once, not a frame later
       const step = t => {
@@ -285,7 +285,12 @@
         renderPages(running);
         if (!running) slideEnd();
       };
-      slideAnim = requestAnimationFrame(step);
+      const next = pages[target];
+      // A page that was fully outside first stands in its place for two frames, too faint to see: a phone draws words and
+      // stickers only where they can be seen, so on opening the menu they came in after the photos (owner, Dec 29).
+      const wait = next && dur > 1 && Math.abs(target - from) >= 1;
+      if (wait) { put(next, target, 'opacity', '.01'); next.style.transform = ''; }
+      slideAnim = requestAnimationFrame(wait ? () => { slideAnim = requestAnimationFrame((t) => step(t0 = t)); } : step);
     };
 
     const setActive = index => {

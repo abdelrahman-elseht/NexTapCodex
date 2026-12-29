@@ -2,18 +2,22 @@
 // <flow-number> (NumberFlow, lite). Defined before the page scripts, so every number upgrades when it is created.
 // value (attribute): changes animate. trend (attribute): "1" up, "-1" down, "0" digit order; default follows the change.
 // Unchanged digits never move. format (property): Intl options, set once after the element is in the page.
-// One element per digit: a reel whose text is 0..9 twice, one digit per line.
+// One element per digit: a reel whose text is 0..9 twice, one digit per line. It moves by its own height (a line is 5% of
+// it): Safari rounds a zoomed line to whole pixels, so steps of 1em left the high digits cut in two.
 // Numbers that are off-screen only record the new value; they draw when they scroll in.
 const FLOW_CSS = ':host{display:inline-flex;align-items:center;font-variant-numeric:proportional-nums;white-space:nowrap;contain:layout style;position:relative;top:var(--flow-drop,.11em)}'
   // each slot is as wide as its own digit (an invisible sizer), so "1" never leaves a gap; the reel is centred over it
-  + '.slot{display:inline-block;position:relative;height:1em;overflow:hidden;overflow-x:visible;overflow-y:clip;transition:width .65s}'
-  + '.sz{visibility:hidden;line-height:1em}'
+  + '.slot{display:inline-block;position:relative;height:1em;line-height:1em;overflow:hidden;overflow-x:visible;overflow-y:clip;transition:width .65s}'
+  + '.sz{display:inline-block;visibility:hidden;line-height:1em}'
   + '.reel{position:absolute;left:50%;top:0;text-align:center;white-space:pre;line-height:1em;transition:transform .65s cubic-bezier(.16,1,.3,1)}'
   + '.snap .reel{transition:none}'
   + '.w{display:inline-flex;align-items:flex-start}'
   + '.sym{display:inline-block;height:1em;line-height:1em}'
   + '.reel,.sym{translate:0 var(--flow-dip)}'
   + '.w::before{content:var(--flow-base)}'
+  // At rest a number is its plain digits (the sizers); the reels are there only while it rolls. Safari's engine drew every
+  // resting reel anew on each frame of whatever moved around it, and could leave a roll drawn halfway.
+  + '.w:not(.roll) .reel{display:none}.w:not(.roll) .sz{visibility:visible;translate:0 var(--flow-dip)}'
   + '@media (prefers-reduced-motion:reduce){.reel{transition:none}}';
 const FLOW_SHEET = new CSSStyleSheet();
 FLOW_SHEET.replaceSync(FLOW_CSS);
@@ -172,10 +176,12 @@ class FlowNumber extends HTMLElement {
     }
 
     // 3. Apply. Snaps run with transitions off, then ONE reflow, then the animated moves.
-    if (snaps.length) {
+    const rolls = !this._rolls && moves.length;
+    if (rolls) this._rolls = w.classList.add('roll') || 1;
+    if (snaps.length || rolls) {
       w.classList.add('snap');
       for (let k = 0; k < snaps.length; k += 2) {
-        snaps[k].style.transform = 'translate(-50%,' + (-snaps[k + 1]) + 'em)';
+        snaps[k].style.transform = 'translate(-50%,' + -5 * snaps[k + 1] + '%)';
         snaps[k]._p = snaps[k + 1];
       }
       // The reflow commits the snaps with transitions off. Reels made in this draw have no earlier position to slide
@@ -184,14 +190,11 @@ class FlowNumber extends HTMLElement {
       w.classList.remove('snap');
     }
     for (let k = 0; k < moves.length; k += 2) {
-      moves[k].style.transform = 'translate(-50%,' + (-moves[k + 1]) + 'em)';
+      moves[k].style.transform = 'translate(-50%,' + -5 * moves[k + 1] + '%)';
       moves[k]._p = moves[k + 1];
     }
-    // A roll always ends on its number: a little after the roll's time, every reel is set to its final place with the
-    // rolls off. Safari can leave a roll drawn halfway (a change mid-roll, or a window scrolled while it rolled); the
-    // set-again (an equal transform written differently) makes it draw the final frame. A new change restarts the clock.
-    clearTimeout(this._settle);
-    if (moves.length) this._settle = setTimeout(() => this.settle(), 720);
+    // A little after the roll's time the plain digits take over; a new change restarts the clock.
+    if (moves.length) { clearTimeout(this._settle); this._settle = setTimeout(() => { this._rolls = 0; w.classList.remove('roll'); }, 720); }
   }
 
   // What a screen reader reads: the formatted value. Kept separate from draw, which waits while the number is off-screen.
@@ -199,16 +202,6 @@ class FlowNumber extends HTMLElement {
     const text = this._fmt.format(this.num);
     if (this.getAttribute('aria-label') !== text) this.setAttribute('aria-label', text);
     return text;
-  }
-
-  settle() {
-    const w = this.wrap;
-    w.classList.add('snap');
-    for (const slot of w.children) {
-      const reel = slot.firstChild;
-      if (reel && reel._p !== undefined) reel.style.transform = 'translate(-50%,' + (-reel._p) + 'em) rotate(0deg)';
-    }
-    requestAnimationFrame(() => w.classList.remove('snap'));
   }
 }
 customElements.define('flow-number', FlowNumber);
