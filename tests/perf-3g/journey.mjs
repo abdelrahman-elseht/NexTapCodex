@@ -96,11 +96,12 @@ export async function catalogJourney(page, a) {
   await a.step("Search: clear the text", C, async () => { await page.keyboard.press("Control+A"); await page.keyboard.press("Backspace"); }, { kind: "typing" });
   await a.tap("Search: Cancel", C, page.locator("#search-close"));
   await page.waitForTimeout(800);
-  await a.tap("Filters: open", C, page.locator(".filter-btn"), { maxMs: 10_000 });
-  if (await page.locator("#filter-sheet[open]").count()) {
-    await a.swipe("Filters: drag the price slider", C, page.locator("#filter-price"), -120);
-    await a.tap("Filters: Clear", C, page.locator("#filter-clear"));
-    await a.tap("Filters: Apply (closes)", C, page.locator("#filter-apply"), { maxMs: 10_000 });
+  const sift = (inner) => page.locator(`#sections > .section:not(.is-leaving) ${inner}`);
+  await a.tap("Filters: open", C, sift(".sift-btn"), { maxMs: 10_000 });
+  if (await sift(".filter-price").count()) {
+    await a.swipe("Filters: drag the price slider", C, sift(".filter-price"), -120);
+    await a.tap("Filters: Clear", C, sift(".sift .text-link"));
+    await a.tap("Filters: close", C, sift(".sift-btn"), { maxMs: 10_000 });
   }
   await a.closeAll();
   await page.evaluate(() => scrollTo(0, 0));

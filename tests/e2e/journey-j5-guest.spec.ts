@@ -58,26 +58,30 @@ test("J5 guest browses, searches, filters, orders at a table and the staff phone
     });
     expect(under).toEqual(["product-add", "product-add", "product-add"]);
 
-    // filters work on the whole menu from any category (All to start with), and open exactly what the button counts
+    // a category's own filter opens in place under its name, sorts only that category, and one tap clears it
     const pageItems = async () => page.locator("#sections .product").count();
-    await page.locator(".filter-btn").click();
-    await expect(page.locator("#filter-cats .sel-row").first()).toHaveAttribute("aria-checked", "true");
-    await page.locator("#filter-sort .sel-row").nth(1).click();
-    await expect(page.locator("#filter-apply")).toHaveAttribute("aria-label", "Show 12 items");
-    await page.locator("#filter-apply").click();
-    await expect.poll(pageItems).toBe(12);
-    await expect(page.locator("#chips button").first()).toHaveAttribute("aria-pressed", "true");
-    const prices = await page.locator("#sections .product .product-price span:not(.cur)").allInnerTexts();
-    expect(prices.map(money)).toEqual([...prices.map(money)].sort((a, b) => a - b));
-    await shot(page, SPEC, "03b-filtered-all");
-    await page.locator(".filter-btn").click();
-    await page.locator("#filter-cats .sel-row", { hasText: "Bakery" }).click();
-    await expect(page.locator("#filter-apply")).toHaveAttribute("aria-label", "Show 3 items");
-    await page.locator("#filter-apply").click();
-    await expect.poll(async () => `${await page.locator("#sections > .section").count()} ${await pageItems()}`).toBe("1 3");
-    await page.locator(".filter-line .text-link").click();
-    await expect(page.locator(".filter-line")).toHaveCount(0);
+    const pagePrices = async () => (await page.locator("#sections .product .product-price span:not(.cur)").allInnerTexts()).map(money);
+    const sift = page.locator("#sections > .section:not(.is-leaving) .sift");
+    const sortRows = page.locator("#sections .sift-box [role=radio]");
+    await sift.locator(".sift-btn").click();
+    await expect(sortRows.first()).toHaveAttribute("aria-checked", "true");
+    await sortRows.nth(1).click();
+    await expect(sift.locator("p")).toContainText("Lowest price");
+    expect(await pagePrices()).toEqual([...(await pagePrices())].sort((a, b) => a - b));
+    expect(await pageItems()).toBe(3);
+    await shot(page, SPEC, "03b-filtered-bakery");
+    await sift.locator(".text-link").click();
+    await expect(sift.locator(".text-link")).toBeHidden();
+    // on All it goes over the whole menu, every item in order
     await page.locator("#chips button").first().click();
+    await expect(page.locator("#sections > .section")).toHaveCount(1);
+    await sift.locator(".sift-btn").click();
+    await sortRows.nth(2).click();
+    await expect.poll(pageItems).toBe(12);
+    expect(await pagePrices()).toEqual([...(await pagePrices())].sort((a, b) => b - a));
+    await expect(page.locator("#sections .door:visible")).toHaveCount(0);
+    await sift.locator(".text-link").click();
+    await expect(page.locator("#sections .door:visible")).toHaveCount(4);
 
     // item window, quantities, cart badge
     await addItem(page, "Flat white", 2);

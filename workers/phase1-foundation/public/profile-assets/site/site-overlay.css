@@ -17,8 +17,6 @@
 .cat-who > div { min-width: 0; }
 .cat-btn { flex: none; width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; background: var(--white); color: var(--primary); }
 .cat-btn svg { width: 22px; height: 22px; }
-.cat-btn .knob { fill: currentColor; }
-.cat-btn.is-on { background: var(--accent); color: var(--ink); }
 
 /* ---------- On top: closed or offline, then the offers ---------- */
 .cat-top { padding: var(--space-1) 0 var(--space-2); background: var(--primary); }
@@ -181,18 +179,25 @@
 .search-none { padding: 12px var(--space-4) 0; color: var(--primary); font: 600 22px/1.2 'Poppins', sans-serif; overflow-wrap: anywhere; }
 .search-help { padding: 4px var(--space-4) 8px; font: 400 15px/1.4 'Open Sans', sans-serif; }
 
-/* ---------- Filters: the category line of the window, and what a filtered page says under its name ---------- */
-.filter-pills.is-many { display: grid; grid-auto-flow: column; grid-template-rows: auto auto; justify-content: start; gap: 0 18px; margin-inline: calc(-1 * var(--window-pad)); padding-inline: var(--window-pad); overflow: auto hidden; scrollbar-width: none; }
-.filter-pills.is-many::-webkit-scrollbar { display: none; }
+/* ---------- Sort and filter: a button under a category's big word, and the choices that open in place under it ---------- */
+.sift { position: relative; z-index: 1; display: flex; align-items: center; gap: var(--space-3); margin-top: -2px; padding: 0 var(--space-4) var(--space-4); }
+.sift-btn { flex: none; display: flex; align-items: center; gap: var(--space-2); height: 44px; padding: 0 16px 0 14px; border-radius: var(--radius-pill); background: var(--white); color: var(--primary); font: 600 15px/1 'Open Sans', sans-serif; touch-action: manipulation; }
+[dir="rtl"] .sift-btn { padding: 0 14px 0 16px; }
+.sift-btn svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+.sift-btn .knob { fill: currentColor; transform-box: fill-box; }
+.tone-light :is(.sift-btn, .sift-card) { background: var(--secondary); }
+.sift > .sift-btn.is-on { background: var(--on); color: var(--tone); }
+.sift p { flex: 1; min-width: 0; margin: 0; font: 400 13px/1.35 'Open Sans', sans-serif; }
+.sift p > * { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sift b { font-size: 15px; font-weight: 600; }
+.sift .text-link { flex: none; min-height: 44px; padding: 0 4px; color: inherit; font: 600 15px/1 'Open Sans', sans-serif; }
+.sift-box { position: relative; z-index: 1; padding: 0 var(--space-4) 20px; }
+.sift-card { display: flex; flex-direction: column; gap: 14px; padding: 16px; border-radius: 24px; background: var(--white); color: var(--black); }
+.sift-pills { display: flex; flex-wrap: wrap; gap: 0 18px; }
+.sift-pills.is-many { display: grid; grid-auto-flow: column; grid-template-rows: auto auto; justify-content: start; margin-inline: -16px; padding-inline: 16px; overflow: auto hidden; overscroll-behavior: contain; scrollbar-width: none; }
+.sift-pills.is-many::-webkit-scrollbar { display: none; }
 .is-many > .sel-row { white-space: nowrap; }
-.filter-line { position: relative; z-index: 1; display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); padding: 0 var(--space-4) var(--space-4); font: 400 15px/1.3 'Open Sans', sans-serif; }
-.filter-line b { font-weight: 600; margin-inline-end: 4px; }
-.filter-line .ftag { height: 40px; }
-.filter-line .ftag::after { content: "×"; margin-inline-start: 8px; font-size: 17px; }
-.filter-line .text-link { min-height: 44px; padding: 0 6px; font: 600 15px/1 'Open Sans', sans-serif; }
-#page-catalog .chip.is-none:not([aria-pressed="true"]) { opacity: .45; }
-#filter-apply > span { display: inline-flex; align-items: center; white-space: pre; }
-.filter-sheet .filter-pills { gap: 0 18px; }
+:is(.sift, .sift-box, .door) [hidden], :is(.sift-box, .door)[hidden] { display: none; }
 
 /* ---------- The count's − and + ---------- */
 .count-steps { position: absolute; z-index: 3; inset-inline-end: -4px; bottom: -4px; width: 148px; height: 48px; display: flex; align-items: center; justify-content: space-between; border-radius: var(--radius-pill); background: var(--white); color: var(--primary); font: 600 18px/1 'Open Sans', sans-serif; direction: ltr; }

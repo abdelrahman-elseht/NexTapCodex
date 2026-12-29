@@ -214,16 +214,15 @@
     return total;
   }
   const scores = new Map();
-  // the item keywords the window shows (the owner's facts, then tags); the Filters window filters on these
+  // the item keywords the window shows (the owner's facts, then tags); a category's filter goes by these
   const keywordsOf = (p) => [...(p.details?.facts || []).map(({ label, value }) => `${label} ${value}`), ...(p.details?.tags || [])];
-  const passes = (p, f) => !f || (p.price <= f.max && (!f.tags.size || keywordsOf(p).some((k) => f.tags.has(k))));
 
   /* =========================================================
      STATE + PAGES
      ========================================================= */
   // The menu is one page per category, and only the one on screen is in the document (both, while one turns into the next),
   // so a big menu costs what one category costs. A page is built the first time it is shown, and kept.
-  const state = { query: '', filter: null };
+  const state = { query: '' };
   const EDITOR = document.documentElement.dataset.nextapEditor === 'true';
   const sectionsEl = document.getElementById('sections'), wrapEl = document.getElementById('sections-wrap');
   const pageEl = wrapEl.closest('.page'), topEl = document.querySelector('.cat-top');
@@ -238,39 +237,109 @@
   // "12 items", with the words Arabic uses for one, two, a few and many
   const itemsText = (n) => SiteCopy.t(n === 1 ? '1 item' : n === 2 ? '2 items' : n < 11 ? '{n} items' : '{n} items.', { n }).replace(/\.$/, '');
   const inOrder = (list, sort) => (sort ? [...list].sort((a, b) => (a.price - b.price) * (sort === 1 ? 1 : -1)) : list);
-  const listOf = (i, f = state.filter) => inOrder(items.filter((p) => (CHIPS[i].category === null || p.section === CHIPS[i].category) && passes(p, f)), f?.sort);
+  const listOf = (i) => items.filter((p) => CHIPS[i].category === null || p.section === CHIPS[i].category);
 
   // All opens on what is on offer today: one item from up to six categories, the discounted ones first. With fewer than
   // three discounts it is simply the menu, starting with each category's first item.
   function forAll() {
-    if (state.filter) return { title: CHIPS[0].label, list: listOf(0) };
     const seen = new Set(), pick = (from) => from.filter((p) => !seen.has(p.section) && seen.add(p.section));
     const deals = pick(items.filter((p) => p.was && p.photo && !p.soldOut));
     const list = deals.length > 2 ? deals : [...deals, ...pick(items.filter((p) => p.photo && !p.soldOut)), ...pick(items)];
     return { title: deals.length > 2 ? SiteCopy.t("Today's deals") : CHIPS[0].label, list: list.slice(0, 6) };
   }
 
-  // On a filtered page, under its name: how many items, what is on (a tap takes one off), and Clear.
-  function filterLine(n) {
-    const f = state.filter, line = el('div', 'filter-line');
-    const off = (change) => { const next = { ...f, tags: new Set(f.tags) }; change(next); setFilter(isOn(next) ? next : null); redraw(); };
-    const tag = (label, change) => {
-      const b = el('button', 'ftag', label);
-      b.type = 'button';
-      b.dir = 'auto';
-      b.ariaLabel = SiteCopy.t('Remove filter: {name}', { name: label });
-      b.onclick = () => off(change);
-      return b;
+  // Sort and filter, inside the category they belong to (owner, Dec 29): one small button under its big word. A press opens
+  // the choices in place, the cards step down, and each change shows on them at once. It touches this category only; on All
+  // it goes over the whole menu. Nothing to sort in one or two items, so they have no button.
+  function addSift(page, i, title) {
+    const pool = listOf(i), base = page.list, all = CHIPS[i].category === null, prices = pool.map((p) => p.price), counts = new Map();
+    pool.forEach((p) => new Set(keywordsOf(p)).forEach((k) => counts.set(k, (counts.get(k) || 0) + 1)));
+    // the keywords the owner already writes for each item, the most used first; one that every item has sorts nothing out
+    const tags = [...counts.keys()].filter((k) => counts.get(k) < pool.length).sort((x, y) => counts.get(y) - counts.get(x));
+    const priced = new Set(prices).size > 1, high = Math.ceil(Math.max(...prices));
+    if (EDITOR || pool.length < 3 || !(priced || tags.length)) return;
+    const bar = el('div', 'sift'), box = el('div', 'sift-box'), { wall } = page.menu, word = page.querySelector('.big-word');
+    bar.innerHTML = `<button class="sift-btn" type="button" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6H20M7 12H17M10 18H14"/><circle class="knob" cx="9" cy="6" r="1.4"/><circle class="knob" cx="14" cy="12" r="1.4"/></svg>${SiteEscape.html(SiteCopy.t('Filters'))}</button><p role="status"><b></b><span dir="auto"></span></p><button class="text-link" type="button" hidden>${SiteEscape.html(SiteCopy.t('Clear'))}</button>`;
+    const [btn, status, clear] = bar.children, [count, what] = status.children;
+    const SORTS = ['Recommended', 'Lowest price', 'Highest price'].map((label) => SiteCopy.t(label)), rows = [];
+    const FIT = word.dataset.fit;
+    let f, runs = [], price = null;
+    box.hidden = true;
+    wall.before(bar, box);
+    const upTo = () => (f.max < high ? SiteCopy.t('Up to {price}', { price: `${f.max} ${CURRENCY}` }) : '');
+    function show() {
+      const on = f.sort > 0 || f.max < high || f.tags.size > 0;
+      const list = on ? inOrder(pool.filter((p) => p.price <= f.max && (!f.tags.size || keywordsOf(p).some((k) => f.tags.has(k)))), f.sort) : base;
+      rows.forEach(([row, isPicked]) => row.setAttribute('aria-checked', isPicked()));
+      if (price) { price.value = f.max; price.nextSibling.textContent = upTo() || SiteCopy.t('Any price'); }
+      btn.classList.toggle('is-on', on);
+      clear.hidden = status.hidden = !on;
+      what.textContent = [f.sort ? SORTS[f.sort] : '', upTo(), ...f.tags].filter(Boolean).join(' · ');
+      const n = list.length, parts = itemsText(n).split(String(n)), roll = count.querySelector('flow-number');
+      if (!n || parts.length < 2) count.textContent = n ? itemsText(n) : SiteCopy.t('Nothing matches');
+      else if (roll?.dataset.says === parts.join()) roll.setAttribute('value', n);
+      else { count.innerHTML = `${SiteEscape.html(parts[0])}<flow-number value="${SiteEscape.html(n)}"></flow-number>${SiteEscape.html(parts[1])}`; count.querySelector('flow-number').dataset.says = parts.join(); }
+      if (list.length === page.list.length && list.every((p, at) => p === page.list[at])) return;
+      if (all) {   // the whole menu is on the page now: its own name, and no doors to what it already holds
+        word.dataset.fit = on ? FIT.replace(/^\d+/, parseFloat(word.style.fontSize)) : FIT;   // no taller than the name it stands in for, so nothing under it moves
+        word.textContent = on ? CHIPS[i].label : title;
+        page.querySelectorAll('.door').forEach((node) => { node.hidden = on; });
+        fitPage(page);
+      }
+      page.list = list;
+      page.menu = { wall, left: [...list], col: 0 };
+      wall.replaceChildren(...(n ? [] : [el('p', 'empty', SiteCopy.t('Nothing here matches your filters.'))]));
+      addCards(page, FIRST);
+      fill(page);
+      driftSoon();
+      move(wall, { opacity: [0.3, 1], translate: ['0 10px', '0 0'] }, reduceMotion.matches ? 1 : 260, 'ease-out', { fill: 'none' });
+    }
+    const reset = page.reset = () => { f = { sort: 0, max: high, tags: new Set() }; show(); };
+    // the choices are the item window's own rows, filled with the same scribble; built at the first press
+    function build() {
+      const card = box.appendChild(el('div', 'sift-card'));
+      const field = (label, node) => { const wrap = card.appendChild(el('div', 'pay-field')); wrap.append(el('span', 'group-label', label), node); node.ariaLabel = label; return node; };
+      const pills = (label, names, multi, isPicked, pick) => {
+        const host = field(label, el('div', `sift-pills${names.length > 8 ? ' is-many' : ''}`));
+        host.role = multi ? 'group' : 'radiogroup';
+        names.forEach((name, at) => {
+          const row = choiceRow(multi);
+          row.append(Object.assign(el('span', 'sel-name', name), { dir: 'auto' }));
+          pressable(row, () => { pick(at); show(); });
+          rows.push([row, () => isPicked(at)]);
+          host.append(row);
+        });
+      };
+      if (priced) {
+        pills(SiteCopy.t('Sort by'), SORTS, false, (at) => f.sort === at, (at) => { f.sort = at; });
+        price = field(SiteCopy.t('Price'), Object.assign(el('input', 'filter-price'), { type: 'range', min: Math.floor(Math.min(...prices)), max: high, step: 1 }));
+        price.after(el('span', 'pay-note'));
+        price.oninput = () => { f.max = Number(price.value); show(); };
+      }
+      if (tags.length) pills(SiteCopy.t('Tags'), tags, true, (at) => f.tags.has(tags[at]), (at) => { if (!f.tags.delete(tags[at])) f.tags.add(tags[at]); });
+    }
+    function toggle(open, ms = reduceMotion.matches ? 1 : 320) {
+      if (open && !rows.length) { build(); show(); }
+      btn.setAttribute('aria-expanded', open);
+      runs.forEach((run) => run.cancel());
+      box.hidden = false;
+      page.spots = null;
+      const h = box.offsetHeight, way = (from, to) => (open ? [from, to] : [to, from]), done = () => { box.hidden = !open; runs.forEach((run) => run.cancel()); runs = []; driftSoon(); };
+      if (!ms) return done();
+      // the choices are uncovered exactly as fast as what stands under them steps down
+      runs = [move(box, { clipPath: way('inset(0 0 100% 0)', 'inset(0 0 0 0)') }, ms, GLIDE), ...[...page.querySelectorAll(':scope > .sift-box ~ *')].map((node) => move(node, { translate: way(`0 ${-h}px`, '0 0') }, ms, GLIDE))];
+      runs[0].onfinish = done;
+    }
+    btn.onclick = () => {
+      const open = btn.ariaExpanded !== 'true', bar = barAt();
+      btn.classList.add('is-tuning');
+      if (open && pageEl.scrollTop < bar - 4) pageEl.scrollTo({ top: bar, behavior: reduceMotion.matches ? 'auto' : 'smooth' });   // room for the choices, as a category's own tap does
+      toggle(open);
     };
-    line.append(el('b', '', itemsText(n)));
-    if (f.sort) line.append(tag(sortPills[f.sort].textContent, (next) => { next.sort = 0; }));
-    if (f.max < high) line.append(tag(SiteCopy.t('Up to {price}', { price: fmtPrice(f.max) }), (next) => { next.max = high; }));
-    line.append(...[...f.tags].map((k) => tag(k, (next) => next.tags.delete(k))));
-    const clear = el('button', 'text-link', SiteCopy.t('Clear'));
-    clear.type = 'button';
-    clear.onclick = () => { setFilter(null); redraw(); };
-    line.append(clear);
-    return line;
+    btn.addEventListener('animationend', () => btn.classList.remove('is-tuning'));
+    clear.onclick = reset;
+    page.shut = () => { if (!box.hidden) toggle(false, 0); };
+    reset();
   }
 
   // The category's name, as large as the page is wide: its size comes from the text measured off-screen (no layout).
@@ -294,7 +363,9 @@
   function addCards(page, count) {
     const { left, wall } = page.menu;
     wall.append(...left.splice(0, count).map((p) => {
-      const card = productCard(p);
+      const cards = page.cards ||= new Map(), card = cards.get(p) || productCard(p);
+      cards.set(p, card);   // sorted again, a card keeps its photo
+      card.classList.remove('is-low');
       if (!p.photo) page.menu.col = 0;
       else if (page.menu.col++ % 2) card.classList.add('is-low');
       return card;
@@ -325,16 +396,17 @@
     const page = el('section', `section tone-${toneOf(i)}`), tone = toneOf(i);
     page.setAttribute('aria-label', label);
     page.innerHTML = `${wave(i)}<h2 class="big-word" dir="auto" data-fit="${RTL < 0 ? 76 : 88} 358 46">${SiteEscape.html(title)}</h2>`;
-    if (state.filter) page.append(filterLine(list.length));
     const wall = el('div', 'section-row');
     page.menu = { wall, left: [...list], col: 0 };
+    page.list = list;
     page.append(wall);
-    if (!list.length) wall.append(el('p', 'empty', SiteCopy.t(state.filter ? 'Nothing here matches your filters.' : all || !items.length ? 'No items yet.' : 'No items in {category} yet.', { category: label })));
+    if (!list.length) wall.append(el('p', 'empty', SiteCopy.t(all || !items.length ? 'No items yet.' : 'No items in {category} yet.', { category: label })));
     addCards(page, EDITOR ? Infinity : FIRST);
-    // under All a door to every category (not on a filtered page: it holds them all already), at a category's end the next one
+    // under All a door to every category, at a category's end the next one
     const after = CHIPS.map((_, j) => (i + 1 + j) % CHIPS.length).filter((j) => j !== i && listOf(j).length);
-    const doors = CHIPS.length < 3 || EDITOR ? [] : !all ? after.slice(0, 1) : state.filter ? [] : after;
+    const doors = CHIPS.length < 3 || EDITOR ? [] : !all ? after.slice(0, 1) : after;
     doors.forEach((j, n) => page.append(door(j, n ? toneOf(doors[n - 1]) : tone, !all)));
+    addSift(page, i, title);
     fitPage(page);
     pages.set(i, page);
     return page;
@@ -418,22 +490,12 @@
     t.old.style.top = '';
     t.old.classList.remove('is-leaving');
     off.remove();
+    off.shut?.();
     if (!t.going && t.y > t.bar) pageEl.scrollTop = t.y;   // let go halfway: the page it left, where it was
     shownPage = on;
     driftSoon();
     fill(on);
     t.then?.();
-  }
-
-  // the category on screen, drawn again (filters); the page it replaces is not kept
-  function redraw() {
-    pages.clear();
-    items.forEach((p) => { p.nodes = p.nodes?.filter((card) => !card.closest('.section')); });
-    const fresh = pageOf(chipIndex);
-    shownPage.replaceWith(fresh);
-    shownPage = fresh;
-    driftSoon();
-    fill(fresh);
   }
 
   /* ---------- What the page says on top ---------- */
@@ -568,6 +630,8 @@
   // brings an item's card on screen, in its own category: from a suggestion or the list of names
   function showItem(p, then) {
     const i = Math.max(0, CHIPS.findIndex((c) => c.category === p.section));
+    const page = pages.get(i);
+    if (page && !page.list.includes(p)) page.reset();   // its category's filter hides it
     chooseChip(i, () => {
       fill(shownPage, true);
       const card = p.nodes.find((node) => shownPage.contains(node));
@@ -595,7 +659,7 @@
     sw = null;
     if (e.button || EDITOR || !e.target.closest('#sections-wrap')) return;
     e.catSwipe = true;
-    if (!turn) sw = { id: e.pointerId, x: e.clientX, y: e.clientY, lx: e.clientX, t: e.timeStamp, v: 0, d: 0 };
+    if (!turn && !e.target.closest('.sift-box')) sw = { id: e.pointerId, x: e.clientX, y: e.clientY, lx: e.clientX, t: e.timeStamp, v: 0, d: 0 };
   });
   screenEl.addEventListener('pointermove', (e) => {
     if (!sw || e.pointerId !== sw.id) return;
@@ -784,78 +848,6 @@
     rows[at].classList.add('is-active');
     rows[at].scrollIntoView({ block: 'nearest' });
     searchInput.setAttribute('aria-activedescendant', rows[at].id);
-  });
-
-  /* ---------- Filters ---------- */
-  // The Filters window (owner, Dec 11): sort, a top price, and the keywords the owner already writes for each item, so
-  // nothing is typed twice, all of it over the whole menu or one category (All to start with; owner, Dec 29). A change shows
-  // its count on the button, and the tap opens exactly those items; each page then says what is on, with its own ×. The button's
-  // sliders slide across and back when it is pressed, and a dot on it shows that filters are on.
-  const filterBtn = document.querySelector('.filter-btn');
-  const prices = items.map((p) => p.price);
-  const low = Math.floor(Math.min(...prices));
-  const high = Math.ceil(Math.max(...prices));
-  const freshFilter = () => ({ cat: 0, sort: 0, max: high, tags: new Set() });
-  const isOn = (f) => Boolean(f) && (f.sort > 0 || f.max < high || f.tags.size > 0);
-  let draft = freshFilter();
-  const priceInput = document.getElementById('filter-price');
-  const applyBtn = document.getElementById('filter-apply');
-  Object.assign(priceInput, { min: low, max: high, step: 1 });
-  // The choices are the item window's own rows, filled with the same scribble.
-  const pill = (host, label, onTap, multi) => {
-    const b = choiceRow(multi);
-    b.append(Object.assign(el('span', 'sel-name', label), { dir: 'auto' }));
-    b.addEventListener('click', () => { onTap(); syncFilters(); });
-    b.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); b.click(); } });
-    host.appendChild(b);
-    return b;
-  };
-  const catPills = CHIPS.map((c, i) => pill(document.getElementById('filter-cats'), c.label, () => { draft.cat = i; }));
-  document.getElementById('filter-cats-field').hidden = CHIPS.length < 3;
-  document.getElementById('filter-cats').classList.toggle('is-many', CHIPS.length > 7);
-  const sortPills = ['Recommended', 'Lowest price', 'Highest price'].map((label, i) => pill(document.getElementById('filter-sort'), SiteCopy.t(label), () => { draft.sort = i; }));
-  // every keyword once, the most used first
-  const counts = new Map();
-  items.forEach((p) => new Set(keywordsOf(p)).forEach((k) => counts.set(k, (counts.get(k) || 0) + 1)));
-  const tagsHost = document.getElementById('filter-tags');
-  const tagPills = [...counts.keys()].sort((a, b) => counts.get(b) - counts.get(a))
-    .map((k) => [k, pill(tagsHost, k, () => { if (!draft.tags.delete(k)) draft.tags.add(k); }, true)]);
-  document.getElementById('filter-tags-field').hidden = !tagPills.length;
-  function syncFilters() {
-    catPills.forEach((b, i) => b.setAttribute('aria-checked', String(draft.cat === i)));
-    sortPills.forEach((b, i) => b.setAttribute('aria-checked', String(draft.sort === i)));
-    tagPills.forEach(([k, b]) => b.setAttribute('aria-checked', String(draft.tags.has(k))));
-    priceInput.value = draft.max;
-    document.getElementById('filter-price-text').textContent = draft.max >= high ? SiteCopy.t('Any price') : SiteCopy.t('Up to {price}', { price: fmtPrice(draft.max) });
-    const count = listOf(draft.cat, draft).length, says = !count ? SiteCopy.t('Nothing matches') : count === 2 ? SiteCopy.t('Show 2 items') : SiteCopy.t('Show {items}', { items: itemsText(count) });
-    const roll = applyBtn.querySelector('flow-number'), parts = says.split(String(count));
-    if (parts.length < 2) applyBtn.textContent = says;
-    else if (roll && roll.dataset.says === parts.join()) roll.setAttribute('value', count);
-    else { applyBtn.innerHTML = `<span>${SiteEscape.html(parts[0])}<flow-number value="${count}"></flow-number>${SiteEscape.html(parts[1])}</span>`; applyBtn.querySelector('flow-number').dataset.says = parts.join(); }
-    applyBtn.ariaLabel = says;
-    applyBtn.disabled = !count;
-  }
-  function setFilter(f) {
-    state.filter = f;
-    filterBtn.classList.toggle('is-on', isOn(f));
-    chipButtons.forEach((chip, i) => chip.classList.toggle('is-none', isOn(f) && !listOf(i).length));
-  }
-  priceInput.addEventListener('input', () => { draft.max = Number(priceInput.value); syncFilters(); });
-  document.getElementById('filter-clear').addEventListener('click', () => { draft = freshFilter(); syncFilters(); });
-  filterBtn.addEventListener('click', () => {
-    filterBtn.classList.add('is-tuning');
-    const f = state.filter || freshFilter();
-    draft = { ...f, tags: new Set(f.tags) };
-    syncFilters();
-  });
-  filterBtn.addEventListener('animationend', () => filterBtn.classList.remove('is-tuning'));
-  applyBtn.addEventListener('click', () => {
-    const to = draft.cat;
-    setFilter(isOn(draft) || !to ? draft : null);   // All with nothing set is the whole menu in its own order
-    if (to === chipIndex) redraw();
-    else { pages.clear(); setTimeout(() => chooseChip(to), reduceMotion.matches ? 0 : 320); }   // the window leaves first
-    const bar = barAt();
-    if (to === chipIndex && pageEl.scrollTop !== bar) pageEl.scrollTo({ top: bar, behavior: 'auto' });
   });
 
   /* ---------- The photos' queue ---------- */
@@ -1440,7 +1432,7 @@
   // (site.css .tap-hit).
   let tapAt = 0;
   window.siteTap = () => { if (Date.now() - tapAt > 120) { tapAt = Date.now(); navigator.vibrate?.(10); } };
-  const TAPS = '#add-cart, .cat-btn, .ct-add, .count-steps button, #vf-copy, .wifi-copy, .cart-confirm:not(.cart-browse), .cart-again, .sel-row, .step-btn, .cart-qty-btn, .cart-seg';
+  const TAPS = '#add-cart, .cat-btn, .sift-btn, .ct-add, .count-steps button, #vf-copy, .wifi-copy, .cart-confirm:not(.cart-browse), .cart-again, .sel-row, .step-btn, .cart-qty-btn, .cart-seg';
   if (!navigator.vibrate) {
     let queued = 0;
     const label = () => {

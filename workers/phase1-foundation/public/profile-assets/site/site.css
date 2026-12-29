@@ -800,12 +800,12 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
   @media (prefers-reduced-motion: reduce) { .sheet-close:active { transform: none; } }
   /* Tap areas: small controls keep their drawn size and take taps over about 44px through an invisible layer; each
      reach stays clear of the next control (the steppers' pairs keep a gap between their areas). */
-  /* Job 7 call 10: the filter pills, the receipt's Order code, the sent order's Remove and the recent search's X too. */
-  :is(.step-btn, .cart-qty-btn, .wifi-copy, .ftag, .nx-code, .so-drop, .sg-forget) { position: relative; }
-  :is(.sheet-close, .step-btn, .cart-qty-btn, .wifi-copy, .sheet-more, .ftag, .nx-code, .so-drop, .sg-forget)::before { content: ""; position: absolute; inset: var(--hit, -7px); border-radius: inherit; }
+  /* Job 7 call 10: the receipt's Order code, the sent order's Remove and the recent search's X too. */
+  :is(.step-btn, .cart-qty-btn, .wifi-copy, .nx-code, .so-drop, .sg-forget) { position: relative; }
+  :is(.sheet-close, .step-btn, .cart-qty-btn, .wifi-copy, .sheet-more, .nx-code, .so-drop, .sg-forget)::before { content: ""; position: absolute; inset: var(--hit, -7px); border-radius: inherit; }
   .sheet-close, .sg-forget { --hit: -8px; }
   .cart-qty-btn { --hit: -11px; }
-  .wifi-copy, .ftag, .nx-code, .so-drop { --hit: -4px; }
+  .wifi-copy, .nx-code, .so-drop { --hit: -4px; }
 
   .sheet-photos { display: flex; flex-direction: column; gap: var(--space-4); height: 189px; }
   .photo-track {
@@ -1445,28 +1445,18 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
 .pay-input::placeholder { font-size: var(--fs-body); }   /* smaller than the typed value (18px), like the cart's hints */  /* a hint, never mistaken for typed text (owner) */
 .wifi-error { margin: 0; font: 400 var(--fs-small)/normal 'Open Sans', sans-serif; color: var(--announcement); }
 /* Search (owner, Dec 11). The magnifier gives a quick look around when the field takes focus, and dips when pressed;
-   the filter button's two sliders slide across and back; suggestions drop in under the field. Transform and opacity
+   a filter button's two sliders slide across and back; suggestions drop in under the field. Transform and opacity
    only, each played once by CSS. */
 .search { position: relative; }
 .search-field svg { transform-origin: 45% 45%; transition: scale 150ms var(--md-ease); }
 .search-field:active svg { scale: .88; }
 .search-field:focus-within svg { animation: search-look var(--jelly-ms) var(--jelly-ease); }
 @keyframes search-look { 40% { scale: 1.18; rotate: -14deg; } 75% { scale: .97; rotate: 4deg; } }
-.filter-btn .knob { transform-box: fill-box; }
-.filter-btn.is-tuning .knob { animation: knob-a var(--jelly-ms) var(--md-ease); }
-.filter-btn.is-tuning .knob + .knob { animation-name: knob-b; }
+.sift-btn.is-tuning .knob { animation: knob-a var(--jelly-ms) var(--md-ease); }
+.sift-btn.is-tuning .knob + .knob { animation-name: knob-b; }
 @keyframes knob-a { 50% { translate: 6px; } }
 @keyframes knob-b { 50% { translate: -5px; } }
-/* Filters window (catalog.js): pills for the sort and the owner's keywords, a price slider, and the count on the button.
-   A dot on the Filters button shows that filters are on. */
-.filter-btn { position: relative; }
-.filter-btn.is-on::after { content: ''; position: absolute; top: var(--space-2); right: var(--space-2); width: var(--space-2); height: var(--space-2); border-radius: var(--radius-pill); background: var(--primary); }
-.filter-pills { display: flex; flex-wrap: wrap; gap: var(--space-2); }
-.ftag { height: var(--control-md); padding: 0 var(--space-3); border: 1px solid var(--secondary); border-radius: var(--radius-pill); background: var(--white); color: var(--black); font: 400 var(--fs-small)/normal 'Open Sans', sans-serif; transition: background-color 200ms var(--md-ease), border-color 200ms var(--md-ease), color 200ms var(--md-ease); }
-.ftag[aria-pressed="true"] { border-color: var(--primary); background: var(--primary); color: var(--white); }
 .filter-price { width: 100%; margin: 0; accent-color: var(--primary); }
-.filter-actions { display: flex; gap: var(--space-3); }
-.filter-actions .pay-btn { flex: 1; }
 /* Gallery: each photo is a button that opens the photo window (#gallery-view): the photo across the top, its extra
    photos under it two to a row, the window scrolling. Photos keep the gallery's 460 by 264 shape. */
 button.gallery-card { padding: 0; border: 0; background: var(--secondary); cursor: pointer; }
@@ -1487,7 +1477,7 @@ button.gallery-card { padding: 0; border: 0; background: var(--secondary); curso
    panel under the main photo for the first part of the open. A photo still decoding shows its tinted box in place. */
 #gallery-view.md-opening .gallery-grid { animation: none; }
 @media (prefers-reduced-motion: reduce) {
-  .search-field svg, .filter-btn .knob, .search-drop { animation: none !important; transition: none !important; }
+  .search-field svg, .sift-btn .knob, .search-drop { animation: none !important; transition: none !important; }
   .page { transition-duration: .01ms !important; }
 }
 /* A photo with a blurred preview (inline background-image) shows it, scaled to the photo box, until the file paints over it. */
