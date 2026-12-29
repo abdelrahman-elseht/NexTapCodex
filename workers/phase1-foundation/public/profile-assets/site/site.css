@@ -1602,14 +1602,13 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
   #cart-orders { display: flex; flex-direction: column; gap: var(--space-4); }
   #cart-orders:empty, .cart-is-empty #cart-orders:not(:empty) ~ *, .cart-more { display: none; }
   .cart-is-empty #cart-orders:not(:empty) ~ .cart-more { display: block; text-align: center; }
-  .cart-top, .cart-line, .cart-sum-row, .cart-from { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); }
+  .cart-line, .cart-sum-row, .cart-from { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); }
   .cart-heading { font: 600 var(--fs-price)/1.3 'Poppins', sans-serif; color: var(--primary); }
   .cart-act { flex: none; display: inline-flex; align-items: center; gap: var(--space-2); min-height: 28px; color: var(--primary); font: 600 var(--fs-small)/1.4 'Open Sans', sans-serif; text-decoration: underline var(--accent); text-underline-offset: 4px; }
-  .cart-top .cart-act { text-decoration: none; }
   .cart-line .cart-act, .bill-line .cart-act { position: relative; min-height: 0; }
   .cart-line .cart-act::before, .bill-line .cart-act::before { content: ""; position: absolute; inset: -12px; }
   .cart-act:disabled { opacity: .4; }
-  .cart-act .ico, .cart-group svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+  .cart-act .ico, .cart-group svg, #cart-note svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 
   /* the paper: a torn top edge, and the receipt's own folds and grain once they are drawn (cart.js grain) */
   .bill { --paper: #f5f1e9; position: relative; isolation: isolate; display: flex; flex-direction: column; margin-top: 6px; padding: 14px var(--space-4) 0; background: var(--paper); box-shadow: 0 6px 18px rgb(73 15 36 / .16); color: var(--primary); font: 400 var(--fs-body)/1.4 'Open Sans', sans-serif; }
@@ -1637,8 +1636,8 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
   .bill :is(input, textarea):focus-visible { border-bottom-style: solid; }
   /* a guest's own name and number at a table, once known, go under the items */
   .cart-items { order: 1; }
-  .cart-group { order: 2; }
-  .is-folded.at-table, #cart-note { order: 3; }
+  #cart-note, .cart-group { order: 2; }
+  .is-folded.at-table { order: 3; }
   .cart-sum-lines, .bill-stub { order: 4; }
 
   .cart-item { position: relative; display: flex; gap: var(--space-3); padding: var(--space-3) 0; border-bottom: 1px dotted rgb(0 0 0 / .33); overflow: hidden; touch-action: pan-y; }
@@ -1665,7 +1664,10 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
   .last-pile img + img { margin-inline-start: -14px; }
   .cart-again { width: 100%; margin-bottom: var(--space-3); }
   .cart-from { padding-top: var(--space-3); font: 600 var(--fs-small)/1.4 'Open Sans', sans-serif; }
-  .cart-from span { color: var(--small-txt); font-weight: 400; }
+  .cart-from :is(span, a) { color: var(--small-txt); font-weight: 400; }
+  .cart-from b { min-width: 0; font-weight: inherit; }
+  .cart-from a { position: relative; margin: 0 4px; white-space: nowrap; }
+  .cart-from a::before { content: ""; position: absolute; inset: -12px 0; }
   /* Swipe to delete (cart.js, owner Dec 14): the photo and text slide toward the line's end over a Delete panel that
      widens with the finger; past half the line it is deleted. pan-y keeps the page's own scroll. */
   .cart-item > .cart-photo, .cart-item > .cart-item-info { z-index: 1; }
@@ -1695,8 +1697,12 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
   .cart-seg-ink { position: absolute; inset: 0; z-index: 2; padding: 0 var(--space-2); color: var(--white); pointer-events: none; }
   /* the shared pill (SelectPill): sits above the frames and below the white copies */
   .select-pill { position: absolute; left: 0; top: 0; z-index: 1; background: var(--primary); pointer-events: none; }
-  /* the note is typed freely, growing with the text where the browser can (field-sizing) */
-  .cart-note { display: block; box-sizing: border-box; width: 100%; max-height: calc(6lh + var(--space-4)); margin: 0; padding: var(--space-3) 0; border: 0; border-bottom: 1px dotted rgb(0 0 0 / .33); border-radius: 0; resize: none; field-sizing: content; background: none; color: inherit; font: 400 var(--fs-body)/1.4 'Open Sans', sans-serif; outline: none; }
+  /* the note, a row of the bill under the items like sharing it: typed freely, growing with the text where the browser can (field-sizing) */
+  #cart-note:not([hidden]) { display: flex; align-items: center; gap: 10px; min-height: 48px; border-bottom: 1px dotted rgb(0 0 0 / .33); color: var(--primary); }
+  #cart-note svg { flex: none; }
+  #cart-note:focus-within { border-bottom-style: solid; }
+  .bill .cart-note::placeholder { color: inherit; font-weight: 600; opacity: 1; }
+  .cart-note { flex: 1; min-width: 0; box-sizing: border-box; max-height: calc(6lh + var(--space-4)); margin: 0; padding: var(--space-3) 0; border: 0; border-radius: 0; resize: none; field-sizing: content; background: none; color: inherit; font: 400 var(--fs-body)/1.4 'Open Sans', sans-serif; outline: none; }
   /* sharing the cart (group-cart.js) is one row of the bill */
   .cart-group { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 48px; padding: 0; border-bottom: 1px dotted rgb(0 0 0 / .33); border-radius: 0; background: none; box-shadow: none; color: var(--primary); font: 600 var(--fs-body)/1.3 'Open Sans', sans-serif; text-align: start; }
   .cart-group span { flex: 1; }
@@ -1706,7 +1712,8 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
   .gc { box-sizing: border-box; inset: auto 0 0; width: 100%; max-width: 430px; max-height: calc(100% - 24px); margin: auto auto 0; padding: 20px var(--space-4) 30px; border: 0; border-radius: 20px 20px 0 0; overflow: auto; background: var(--white); color: var(--black); text-align: center; }
   .gc::backdrop { background: rgb(20 4 10 / .55); }
   .gc [data-gc-members] { text-align: start; }
-  .gc p { margin: 10px 0 0; }
+  .gc :is(p, label) { display: block; margin: 10px 0 0; }
+  .gc .cart-input { margin-top: 4px; text-align: center; }
   .gc .cart-heading { margin: 0 0 var(--space-2); text-align: start; }
   .gc button { display: block; width: 100%; height: 50px; margin-top: 10px; border: 1.5px solid var(--primary); border-radius: var(--radius-pill); background: none; color: var(--primary); font: 600 var(--fs-body-lg)/1.2 'Open Sans', sans-serif; }
   .gc .gc-main { background: var(--primary); color: var(--white); }

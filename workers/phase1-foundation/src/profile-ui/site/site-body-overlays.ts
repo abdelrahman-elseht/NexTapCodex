@@ -210,16 +210,13 @@ export const siteBodyOverlaysMarkup = String.raw`</main>
 
   <section class="cart-screen">
     <div id="cart-orders"></div>
-    <div class="cart-top">
-      <h2 class="cart-heading" id="cart-heading">Your order</h2>
-      <button class="cart-act" id="cart-add-note" type="button" hidden><svg class="ico ico-edit" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19l1-4L16 5l3 3L9 18z"/></svg>Add a note</button>
-    </div>
+    <h2 class="cart-heading" id="cart-heading">Your order</h2>
     <section class="cart-receive" id="cart-receive" aria-label="How to receive your order"></section>
     <div class="bill" id="cart-bill">
       <div class="bill-grain" aria-hidden="true"><canvas></canvas></div>
       <form id="cart-details" novalidate></form>
       <div class="cart-items" id="cart-items"></div>
-      <section id="cart-note" aria-label="Special instructions"></section>
+      <label id="cart-note"></label>
       <section class="cart-summary" id="cart-summary" aria-label="Order summary"></section>
     </div>
     <p class="cart-more"><span>Want something else?</span> <button class="cart-act" type="button" data-browse>Browse the menu</button></p>

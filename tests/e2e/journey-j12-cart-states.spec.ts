@@ -5,7 +5,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { counterApi, createLiveCafe, createStaff, lockCounterPhone, openCounterPhone, setLoyalty, signInCashier } from "./journey-cashier";
 import { evidenceDir, isPhoneProject, MOBILE, ownerApi, record, republish, shot, uid } from "./journey-helpers";
-import { addItem, chooseMode, interceptWhatsApp, openGuest, stampText, tab } from "./journey-guest";
+import { addItem, chooseMode, fillWho, interceptWhatsApp, openGuest, stampText, tab } from "./journey-guest";
 import { waitForPushes } from "./journey-push";
 
 const SPEC = "journey-j12-cart-states";
@@ -180,6 +180,86 @@ test("J12 a cart line swiped far enough goes, and the last one takes the bill wi
     await expect(page.locator("#cart-heading")).toHaveText("Your cart is empty");
     await expect(send(page)).toBeHidden();
   } finally {
+    await sink.close();
+  }
+});
+
+test("J12 the note stands under the items, and a friend's number beside their name on the phone that sends the order", async ({ page, browser, request }) => {
+  test.slow();
+  const { cafe, sink } = await createLiveCafe(request, { name: `Friends Cafe ${uid()}`, menu: 4 });
+  const other = await browser.newContext({ viewport: MOBILE });
+  const friend = await other.newPage();
+  // the address the QR carries, read where the page draws it
+  await other.addInitScript(() => {
+    type Swarm = { mountGoldQrSwarm(canvas: unknown, options: { value: string }): unknown };
+    let kept: Swarm | undefined;
+    Object.defineProperty(window, "GoldQrSwarm", { configurable: true, get: () => kept, set: (real: Swarm) => {
+      kept = { ...real, mountGoldQrSwarm: (canvas, options) => { (window as unknown as { shownCode: string }).shownCode = options.value; return real.mountGoldQrSwarm(canvas, options); } };
+    } });
+  });
+  const shown = () => friend.evaluate(() => (window as unknown as { shownCode: string }).shownCode);
+  // a friend's phone: their own cart and name, and the window with their code
+  const code = async (item: string, name: string, phone?: string) => {
+    await openGuest(friend, cafe.slug);
+    await friend.evaluate(() => { localStorage.clear(); });
+    await friend.reload();
+    await addItem(friend, item, 1);
+    await tab(friend, 2).click();
+    await fillWho(friend, name);
+    await friend.locator(".cart-group").click();
+    await friend.locator('.gc [data-gc="show"]').click();
+    await expect(friend.locator(".gc .gc-qr canvas")).toBeVisible({ timeout: 15_000 });
+    // a café without loyalty asks for no number at a table: the window with the code does, and says it goes along
+    const number = friend.locator('.gc input[type="tel"]');
+    await expect(friend.locator(".gc label")).toContainText("Your number goes with your items");
+    await expect(number).toHaveValue("");
+    if (phone) {
+      const before = await shown();
+      await number.fill(phone);
+      await number.blur();
+      await expect.poll(shown, "the code is drawn again with the number in it").not.toBe(before);
+      await expect(number).toHaveValue(phone);
+      await expect(friend.locator(".gc .gc-qr canvas")).toBeVisible({ timeout: 15_000 });
+    }
+    return shown();
+  };
+  try {
+    const mona = await code("Espresso", "Mona", "01155500123");
+    await shot(friend, SPEC, "10-friend-code");
+    const ali = await code("Flat white", "Ali");
+
+    await openGuest(page, cafe.slug);
+    await addItem(page, "Cappuccino", 1);
+    for (const address of [mona, ali]) {
+      await page.goto("about:blank");
+      await page.goto(address);
+      await expect(page.locator(".gc [role=status].gc-ok")).toBeVisible({ timeout: 30_000 });
+      await page.locator('.gc [data-gc="close"]').click();
+    }
+    await tab(page, 2).click();
+    const who = page.locator(".cart-from b");
+    await expect(who).toHaveCount(3);
+    await expect(who.nth(0)).toHaveText("You");
+    const tel = page.locator('.cart-from a[href="tel:01155500123"]');
+    await expect(tel).toHaveText("01155500123");
+    await expect(page.locator(".cart-from a"), "Ali gave no number, so only the name shows").toHaveCount(1);
+    // smaller and softer than the item names, in a font and weight the page already has
+    const font = (l: typeof tel) => l.evaluate((el) => { const c = getComputedStyle(el); return [c.fontFamily.split(",")[0], c.fontWeight, parseFloat(c.fontSize)] as const; });
+    expect(await font(tel)).toEqual(await font(page.locator(".cart-desc").first()));
+    expect((await font(tel))[2]).toBeLessThan((await font(page.locator(".cart-name").first()))[2]);
+
+    const note = page.locator("#cart-note-text");
+    await expect(note).toBeVisible();
+    const top = async (selector: string) => (await page.locator(selector).last().boundingBox())!.y;
+    expect(await top(".cart-item")).toBeLessThan(await top("#cart-note"));
+    expect(await top("#cart-note")).toBeLessThan(await top(".cart-sum-total"));
+    await page.locator("#cart-note svg").click();
+    await expect(note, "the pencil opens the note as its words do").toBeFocused();
+    await note.fill("No sugar please");
+    await note.blur();
+    await shot(page, SPEC, "11-friends-numbers");
+  } finally {
+    await other.close();
     await sink.close();
   }
 });
