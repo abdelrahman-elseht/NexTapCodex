@@ -51,7 +51,8 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
   .site-hero-cover > img { position: absolute; inset: 0; width: 100%; height: calc(100% + 30px); object-fit: cover; }
   .site-hero-cover::after { content: ""; position: absolute; inset: 0; background: linear-gradient(var(--primary), rgb(var(--tint-deep) / .12) 40%, rgb(var(--tint-deep) / .5)); }
   /* the logo opens the enlarged logo window (#logo-view); the owner preview shows the plain picture in the same place */
-  .hero-logo { flex: none; width: 104px; height: 104px; padding: 0; border-radius: 50%; box-shadow: 0 0 0 2px var(--accent); }
+  .hero-logo { flex: none; width: 104px; height: 104px; padding: 0; border-radius: 50%; }
+  .has-logo > .hero-logo { box-shadow: 0 0 0 2px var(--accent); }   /* the gold ring outside the logo; two classes, so the buttons' own shadow does not replace it */
   .site-hero-logo-btn { cursor: zoom-in; }
   .site-hero-logo { display: block; width: 104px; height: 104px; border-radius: 50%; object-fit: cover; }
   /* the news on a gold ribbon across the photo's lower edge; only transform moves, and shell.js clones the message to fill the width */
