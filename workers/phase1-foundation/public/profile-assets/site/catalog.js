@@ -104,9 +104,9 @@
   }), { rootMargin: '0px 0px 100% 0px' });
 
   // A press on something that is not a <button> (a card, a door): the same click and keys for all of them.
-  function pressable(node, onPress) {
+  function pressable(node, onPress, role = 'button') {
     node.tabIndex = 0;
-    node.setAttribute('role', 'button');
+    node.role = role;
     node.addEventListener('click', onPress);
     node.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); node.click(); } });
   }
@@ -275,11 +275,12 @@
       btn.classList.toggle('is-on', on);
       clear.hidden = status.hidden = !on;
       what.textContent = [f.sort ? SORTS[f.sort] : '', upTo(), ...f.tags].filter(Boolean).join(' · ');
-      const n = list.length, parts = itemsText(n).split(String(n)), roll = count.querySelector('flow-number');
-      if (!n || parts.length < 2) count.textContent = n ? itemsText(n) : SiteCopy.t('Nothing matches');
-      else if (roll?.dataset.says === parts.join()) roll.setAttribute('value', n);
-      else { count.innerHTML = `${SiteEscape.html(parts[0])}<flow-number value="${SiteEscape.html(n)}"></flow-number>${SiteEscape.html(parts[1])}`; count.querySelector('flow-number').dataset.says = parts.join(); }
-      if (list.length === page.list.length && list.every((p, at) => p === page.list[at])) return;
+      // "8 items": the words stay and the number rolls
+      const n = list.length, says = n ? itemsText(n) : SiteCopy.t('Nothing matches'), words = says.replace(n, '#');
+      if (count.words !== words) count.innerHTML = SiteEscape.html(words).replace('#', `<flow-number value="${SiteEscape.html(n)}"></flow-number>`);
+      count.querySelector('flow-number')?.setAttribute('value', n);
+      count.words = words;
+      if (n === page.list.length && list.every((p, at) => p === page.list[at])) return;
       if (all) {   // the whole menu is on the page now: its own name, and no doors to what it already holds
         word.dataset.fit = on ? FIT.replace(/^\d+/, parseFloat(word.style.fontSize)) : FIT;   // no taller than the name it stands in for, so nothing under it moves
         word.textContent = on ? CHIPS[i].label : title;
@@ -305,7 +306,7 @@
         names.forEach((name, at) => {
           const row = choiceRow(multi);
           row.append(Object.assign(el('span', 'sel-name', name), { dir: 'auto' }));
-          pressable(row, () => { pick(at); show(); });
+          pressable(row, () => { pick(at); show(); }, row.role);   // still a choice, not a button
           rows.push([row, () => isPicked(at)]);
           host.append(row);
         });
@@ -324,7 +325,7 @@
       runs.forEach((run) => run.cancel());
       box.hidden = false;
       page.spots = null;
-      const h = box.offsetHeight, way = (from, to) => (open ? [from, to] : [to, from]), done = () => { box.hidden = !open; runs.forEach((run) => run.cancel()); runs = []; driftSoon(); };
+      const h = box.offsetHeight, way = (...at) => (open ? at : at.reverse()), done = () => { box.hidden = !open; runs.forEach((run) => run.cancel()); driftSoon(); };
       if (!ms) return done();
       // the choices are uncovered exactly as fast as what stands under them steps down
       runs = [move(box, { clipPath: way('inset(0 0 100% 0)', 'inset(0 0 0 0)') }, ms, GLIDE), ...[...page.querySelectorAll(':scope > .sift-box ~ *')].map((node) => move(node, { translate: way(`0 ${-h}px`, '0 0') }, ms, GLIDE))];
