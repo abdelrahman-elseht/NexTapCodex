@@ -98,7 +98,6 @@ export const SITE_COPY_AR: Readonly<Record<string, string>> = {
   "Wi-Fi QR code": "رمز QR للواي فاي",
   "Wi-Fi network QR code": "رمز QR لشبكة الواي فاي",
   "Your order": "طلبك",
-  "Add a note": "أضف ملاحظة",
   "Want something else?": "تريد شيئًا آخر؟",
   "Cart": "السلة",
   "Special instructions": "تعليمات خاصة",

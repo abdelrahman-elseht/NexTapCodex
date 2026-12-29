@@ -110,8 +110,8 @@
       try { g = JSON.parse(localStorage.getItem(`nextap:group:${SITE_RAW.catalog.pageId}`)); } catch { /* storage is optional */ }
       if (!g || !(Date.now() - g.at < 6 * 3600e3) || !g.from) return map;
       for (const [id, f] of Object.entries(g.from)) {
-        const name = (Array.isArray(g.members) && g.members.find(m => m.id === id)?.name) || SiteCopy.t('A friend');
-        for (const [k, qty] of f.lines || []) { const e = map.get(k) || { names: [], qty: 0 }; e.names.push(name); e.qty += qty; map.set(k, e); }
+        const friend = Array.isArray(g.members) && g.members.find(m => m.id === id) || {};
+        for (const [k, qty] of f.lines || []) { const e = map.get(k) || { names: [], phones: [], qty: 0 }; e.names.push(friend.name || SiteCopy.t('A friend')); e.phones.push(friend.phone); e.qty += qty; map.set(k, e); }
       }
       return map;
     };
@@ -138,7 +138,8 @@
           ${capNoteKey === it.key ? `<p class="cart-desc" role="status">${SiteCopy.t('Max 99 per item')}</p>` : ''}
         </div>
       </article>`;
-    // with a friend's items in the cart each person's stand together, the guest's own first, under their name and its sum
+    // with a friend's items in the cart each person's stand together, the guest's own first, under their name and its sum. The number a
+    // friend gave with them is beside the name, to ask about a change (owner, Dec 29)
     const itemsHTML = friends => {
       if (!ITEMS.length) return `
       <section class="cart-empty">
@@ -149,7 +150,7 @@
       const rows = ITEMS.map(itemHTML);
       if (!friends.size) return rows.join('');
       const whose = ITEMS.map(it => fromOf(it, friends));
-      return [...new Set(['', ...whose])].map(who => (whose.includes(who) ? `<p class="cart-from"><bdi>${esc(who || SiteCopy.t('You'))}</bdi><span data-of="${esc(who)}"></span></p>` : '') + rows.filter((_, i) => whose[i] === who).join('')).join('');
+      return [...new Set(['', ...whose])].map(who => (whose.includes(who) ? `<p class="cart-from"><b><bdi>${esc(who || SiteCopy.t('You'))}</bdi>${[...new Set(ITEMS.flatMap((it, i) => (who && whose[i] === who ? friends.get(lineKey(it)).phones : [])))].map(tel => (tel ? ` <a href="tel:${esc(tel)}" dir="ltr">${esc(tel)}</a>` : '')).join('')}</b><span data-of="${esc(who)}"></span></p>` : '') + rows.filter((_, i) => whose[i] === who).join('')).join('');
     };
 
     // inner content of the receive-order card
@@ -231,7 +232,7 @@
     };
 
     // Special instructions: a free text box; what the customer writes goes in the WhatsApp order text.
-    const noteHTML = `<textarea class="cart-note" id="cart-note-text" rows="1" maxlength="100" autocomplete="off" autocapitalize="sentences" aria-label="${SiteCopy.t('Special instructions')}" placeholder="${SiteCopy.t('Add a note for your order...')}"></textarea>`;
+    const noteHTML = `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19l1-4L16 5l3 3L9 18z"/></svg><textarea class="cart-note" id="cart-note-text" rows="1" maxlength="100" autocomplete="off" autocapitalize="sentences" aria-label="${SiteCopy.t('Special instructions')}" placeholder="${SiteCopy.t('Add a note for your order...')}"></textarea>`;
 
     // sharing the cart, the offers and fees, and the stub; the amounts and the button's words are set by paintOrder
     const summaryHTML = () => `
@@ -324,11 +325,7 @@
     let mode = 0;
 
     document.getElementById('cart-note').innerHTML = noteHTML;
-    const noteText = document.getElementById('cart-note-text'), noteButton = document.getElementById('cart-add-note');
-    noteText.addEventListener('input', e => { details.note = e.target.value; });
-    // the note's line is on the bill once it is asked for, and stays while it holds words
-    let noting = false;
-    noteButton.addEventListener('click', () => { noting = true; paintOrder(); noteText.focus(); });
+    document.getElementById('cart-note-text').addEventListener('input', e => { details.note = e.target.value; });
     receiveEl.innerHTML = receiveHTML(mode);
     const showMode = () => { whereEl.innerHTML = whereHTML(); };
     showMode();
@@ -369,7 +366,7 @@
     const paintOrder = () => {
       // a change of the note, or of whose a line is ("From: …"), rebuilds the list too
       const friends = friendLines();
-      const names = `${ITEMS.map(it => it.key + fromOf(it, friends) + it.out + it.was).join('|')}#${capNoteKey}`;
+      const names = `${ITEMS.map(it => it.key + fromOf(it, friends) + friends.get(lineKey(it))?.phones + it.out + it.was).join('|')}#${capNoteKey}`;
       if (names !== builtFor) {
         // Rebuilt lines keep the photo boxes already on screen (matched by picture), so removing one line does not make
         // the other lines' photos blank and load again (owner, Dec 14).
@@ -391,8 +388,7 @@
       // an empty cart shows only its empty state: the order sections belong to items that exist
       const hasItems = ITEMS.length > 0;
       [receiveEl, whereEl, slotEl, summaryEl].forEach(el => { el.hidden = !hasItems; });
-      noteEl.hidden = !hasItems || !(noting || details.note);
-      noteButton.hidden = !hasItems || !noteEl.hidden;
+      noteEl.hidden = !hasItems;
       cartPage.classList.toggle('cart-is-empty', !hasItems);
       headingEl.textContent = SiteCopy.t(hasItems ? 'Your order' : 'Your cart is empty');
       if (hasItems !== orderShown) { orderShown = hasItems; placeSegPill(); fold(); askGrain(); }   // the pill was measured while hidden
