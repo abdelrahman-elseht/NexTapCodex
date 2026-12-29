@@ -39,17 +39,21 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
   [dir="rtl"] .hero-open > :first-child:has(+ :not([hidden]))::after { content: "،"; }
   .hero-stars { display: inline-flex; align-items: center; gap: 5px; min-height: 36px; font: 600 16px/1 'Open Sans', sans-serif; }
   .hero-stars::before { content: "★"; color: var(--accent); font-size: 18px; }
-  .hero-open + .hero-stars { padding-inline-start: var(--space-3); background: linear-gradient(currentColor, currentColor) 0 50% / 1px 15px no-repeat; }
-  [dir="rtl"] .hero-open + .hero-stars { background-position-x: 100%; }
+  .hero-line > .hero-open + .hero-stars { padding-inline-start: var(--space-3); background: linear-gradient(currentColor, currentColor) 0 50% / 1px 15px no-repeat; }
+  [dir="rtl"] .hero-line > .hero-open + .hero-stars { background-position-x: 100%; }
+  /* with a logo: the logo first, the words and the stars in lines beside it; a closing time that does not fit moves down whole */
+  .hero-line.has-logo { flex-wrap: nowrap; gap: var(--space-4); padding: 10px var(--space-4) 6px; }
+  .hero-line:last-child { padding-bottom: 34px; }   /* no cover: clear of the tilted news band */
+  .has-logo > div { display: grid; justify-items: start; min-width: 0; }
+  .has-logo .hero-open { padding-block: 7px; text-align: start; }
+  .has-logo .hero-open > :not([hidden]) { display: inline-block; }
   .site-hero-cover { position: relative; height: 252px; overflow: hidden; overflow: clip; }
   .site-hero-cover > img { position: absolute; inset: 0; width: 100%; height: calc(100% + 30px); object-fit: cover; }
   .site-hero-cover::after { content: ""; position: absolute; inset: 0; background: linear-gradient(var(--primary), rgb(var(--tint-deep) / .12) 40%, rgb(var(--tint-deep) / .5)); }
-  .site-hero.is-plain .site-hero-cover { height: 188px; }
-  .is-plain .site-hero-cover::after { background: linear-gradient(var(--primary), var(--announcement)); }
   /* the logo opens the enlarged logo window (#logo-view); the owner preview shows the plain picture in the same place */
-  .hero-logo { position: absolute; z-index: 3; inset-inline-end: 16px; bottom: 40px; width: 112px; height: 112px; padding: 0; border-radius: 50%; box-shadow: 0 0 0 2px var(--accent); }
+  .hero-logo { flex: none; width: 104px; height: 104px; padding: 0; border-radius: 50%; box-shadow: 0 0 0 2px var(--accent); }
   .site-hero-logo-btn { cursor: zoom-in; }
-  .site-hero-logo { display: block; width: 112px; height: 112px; border-radius: 50%; object-fit: cover; }
+  .site-hero-logo { display: block; width: 104px; height: 104px; border-radius: 50%; object-fit: cover; }
   /* the news on a gold ribbon across the photo's lower edge; only transform moves, and shell.js clones the message to fill the width */
   .update { position: relative; z-index: 4; height: 46px; margin: -23px -10px -8px; background: var(--accent); color: var(--ink); transform: rotate(-1.6deg); }
   @keyframes tape-scroll { from { transform: translateX(0); } to { transform: translateX(-50%); } }
@@ -138,7 +142,9 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
   .band .dot.is-active { background: var(--on); }
   .band .photo-dots:empty { display: none; }
   #home-offers { --deep: rgb(var(--tint-deep)); height: 174px; }
-  #home-offers .is-offer > .product-add.product-add { box-shadow: 0 0 0 8px var(--bg); }
+  /* round buttons and marks on Home are the main colour on every band: the accent is some templates' own band, or close to it */
+  #home-offers .is-offer > .product-add { background: var(--primary); color: var(--white); box-shadow: 0 0 0 8px var(--bg); }
+  #home-offers .is-offer > .has-count { background: var(--white); color: var(--primary); box-shadow: inset 0 0 0 2px var(--primary), 0 0 0 8px var(--bg); }
 
   /* a photo card with its name over the photo and a round mark in its corner */
   .photo-card { position: relative; display: block; width: 276px; height: 236px; color: var(--white); text-decoration: none; }
@@ -149,8 +155,7 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
   .ptxt { position: absolute; z-index: 1; inset: auto 16px 15px; padding-inline-end: 44px; color: var(--white); pointer-events: none; }
   .ptxt .text-1 { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; font-size: 22px; line-height: 1.14; white-space: normal; text-overflow: clip; }
   .ptxt .text-2 { margin-top: 3px; font: 400 13px/1.35 'Open Sans', sans-serif; }
-  .card-mark { position: absolute; z-index: 1; inset-inline-end: -4px; bottom: -4px; display: grid; place-items: center; width: 48px; height: 48px; border-radius: 50%; background: var(--accent); color: var(--ink); box-shadow: 0 0 0 8px var(--bg); pointer-events: none; }
-  .bg-gold .card-mark { background: var(--primary); color: var(--white); }
+  .card-mark { position: absolute; z-index: 1; inset-inline-end: -4px; bottom: -4px; display: grid; place-items: center; width: 48px; height: 48px; border-radius: 50%; background: var(--primary); color: var(--white); box-shadow: 0 0 0 8px var(--bg); pointer-events: none; }
   .card-mark svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
 
   /* services: flip cards (flip-card component, pure CSS). Tap a card to flip it; the hidden checkbox holds the state. */
@@ -182,8 +187,8 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
   .flip-cta { text-decoration: none; position: absolute; inset: auto 16px 16px; height: 50px; z-index: 2; display: flex; align-items: center; justify-content: center; padding: 0 var(--space-4); border-radius: 16px; background: var(--accent); color: var(--ink); font: 600 16px/1.1 'Open Sans', sans-serif; cursor: pointer; opacity: 0; visibility: hidden; transition: opacity 200ms ease-in, visibility 0s linear 200ms, transform 150ms var(--button-press-ease), filter 150ms ease; }
   .flip-cta:hover { background: var(--white); }
   .flip:has(.flip-toggle:checked) .flip-cta { opacity: 1; visibility: visible; transition: opacity 450ms ease-out 260ms, visibility 0s linear 0s, transform 150ms var(--button-press-ease), filter 150ms ease; }
-  .flip > .card-mark { transition: opacity .2s; }
-  .flip:has(.flip-toggle:checked) > .card-mark { opacity: 0; }
+  .flip-card > .card-mark { transform: translateZ(1px); backface-visibility: hidden; -webkit-backface-visibility: hidden; transition: opacity .2s; }   /* turns with the card, a hair in front of it */
+  .flip:has(.flip-toggle:checked) .card-mark { opacity: 0; }
   .flip-item { opacity: 0; transform: translateX(-24px); transition: opacity 200ms ease-in calc(var(--i) * 30ms), transform 200ms ease-in calc(var(--i) * 30ms); }
   .flip:has(.flip-toggle:checked) .flip-item { opacity: 1; transform: none; transition: opacity 450ms ease-out calc(180ms + var(--i) * 80ms), transform 450ms ease-out calc(180ms + var(--i) * 80ms); }
   @media (prefers-reduced-motion: reduce) { .flip-card, .flip-front, .flip-back, .flip-item { transition: none !important; } }
@@ -1212,6 +1217,12 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
   .last-pile { display: flex; }
   .last-pile img { width: 36px; height: 36px; border-radius: var(--radius-inner); object-fit: cover; box-shadow: 0 0 0 2px var(--paper); }
   .last-pile img + img { margin-inline-start: -14px; }
+  /* a ready gift over the stamps toward the next one (stamps.js) */
+  #cart-stamps .cart-desc + p { order: -1; font: 600 22px/1.25 'Poppins', sans-serif; }
+  #cart-stamps .cart-line:first-child { order: -2; }
+  #cart-stamps .cart-code { margin-top: 4px; }
+  #cart-stamps .cart-card > div:last-of-type { display: grid; gap: var(--space-2); }
+  #cart-stamps p ~ .cart-line { margin-top: 8px; border-top: 1px dotted rgb(0 0 0 / .33); padding-top: 14px; }
   .cart-again { width: 100%; margin-bottom: var(--space-3); }
   .cart-from { flex-wrap: wrap; row-gap: 0; padding-top: var(--space-3); font: 600 var(--fs-small)/1.4 'Open Sans', sans-serif; }
   .cart-from :is(span, a) { color: var(--small-txt); font-weight: 400; }
