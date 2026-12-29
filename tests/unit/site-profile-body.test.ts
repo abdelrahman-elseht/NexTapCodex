@@ -466,9 +466,8 @@ describe("profile content validation", () => {
 describe("site profile body without photos", () => {
   it("draws no cover box and no empty image when the business has no cover photo", () => {
     const html = renderSiteProfileBody({ ...sparse, cover: { src: "", alt: "" } });
-    // the logo stands on the page's own colours in the cover's place
-    expect(html).toContain('<section class="site-hero is-plain">');
-    expect(html).toContain('<div class="site-hero-cover"></div><button class="hero-logo');
+    expect(html).not.toContain('class="site-hero-cover"');
+    expect(html).toContain('<div class="hero-line has-logo"><button class="hero-logo');
     expect(html).not.toContain('src=""');
   });
 });
