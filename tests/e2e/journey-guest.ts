@@ -257,6 +257,7 @@ export async function sendGuestOrder(slug: string, order: { table?: string; name
 export function templateMarker(id: string): { name: string; value: string; text: string } {
   const entry = siteTemplates.find((template) => template.id === id);
   if (!entry || id === "classic") throw new Error(`no template tokens for ${id}`);
-  const [name, value] = Object.entries(entry.tokens)[0]!;
+  // --primary and --accent can be shown in a more readable version than the template's own (site-template.ts)
+  const [name, value] = Object.entries(entry.tokens).find(([key]) => key !== "--primary" && key !== "--accent")!;
   return { name, value, text: `${name}:${value}` };
 }
