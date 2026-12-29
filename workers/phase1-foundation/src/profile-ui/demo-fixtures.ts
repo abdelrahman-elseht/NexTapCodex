@@ -16,7 +16,7 @@ const navigation = {
 };
 
 export const northsideProfile: BusinessProfileViewModel = {
-  catalogSearchLabel: "Search coffee, pastries, and more",
+  catalogSearchLabel: "Search coffee and pastries",
   orderCharges: { delivery: { taxPercent: 14, deliveryFeeMinor: 114 }, onsite: { taxPercent: 14, servicePercent: 12 }, pickup: { taxPercent: 14 } },
   language: "en",
   direction: "ltr",

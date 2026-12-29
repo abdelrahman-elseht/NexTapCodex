@@ -113,7 +113,7 @@ export const northsideDemoProfileAr: BusinessProfileViewModel = {
   language: "ar",
   direction: "rtl",
   orderDeals: demoOrderDeals("ar"),
-  catalogSearchLabel: "ابحث عن القهوة والمعجنات والمزيد",
+  catalogSearchLabel: "ابحث عن القهوة والمعجنات",
   brandName: "مقهى نورثسايد",
   businessName: "مقهى نورثسايد",
   logo: { ...northsideDemoProfile.logo, alt: "شعار مقهى نورثسايد" },

@@ -38,8 +38,8 @@ export const HELPER_OUTPUT = new Set([
 
 // Helpers whose templates escape every value they are given, whatever it is: a call of one, whole, is escaped output.
 // order-card.js: icon, use, button, link (its attributes are fixed copy), attr, row, pile, items, steps, waysHTML (copies of the page's own
-// tiles, written out by the browser); cart.js: field, errorLine, said, row; catalog.js: priceHTML, wave (a drawing); quick-add.js: money
-const HELPER_CALL = /^(?:icon|use|button|link|attr|row|pile|items|steps|waysHTML|got|field|errorLine|said|priceHTML|wave|money)\(/;
+// tiles, written out by the browser); cart.js: field, errorLine, said, row; catalog.js: priceHTML, wave (a drawing); quick-add.js: money, flow
+const HELPER_CALL = /^(?:icon|use|button|link|attr|row|pile|items|steps|waysHTML|got|field|errorLine|said|priceHTML|wave|money|flow)\(/;
 
 export const STATIC_VALUES = new Set([
   "i", "i === mode", "it.qty", "qty", "c.size", "s.icon", "r2(v)",

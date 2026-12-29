@@ -33,7 +33,7 @@ const bookingMessages = {
 } as const;
 
 /** The catalog search box's built-in placeholder (site-body-overlays.ts), replaced by a type's own. */
-export const BUILT_IN_SEARCH_PLACEHOLDER = "Search coffee, pastries, and more";
+export const BUILT_IN_SEARCH_PLACEHOLDER = "Search coffee and pastries";
 
 const productsShop = {
   browseMenu: { en: "Browse products", ar: "تصفح المنتجات" },

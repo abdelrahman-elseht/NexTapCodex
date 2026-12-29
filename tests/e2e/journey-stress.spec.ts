@@ -99,7 +99,7 @@ test("S-a 100 products in 12 categories: 20 added in the owner screen, the edito
   const expected = menu.products.filter((product) => (product.title.en ?? "").toLowerCase().includes("espresso")).length;
   const searchStart = Date.now();
   await page.locator("#search").fill("espresso");
-  await expect.poll(() => page.locator("#search-results .product").count(), { timeout: 10_000 }).toBe(expected);
+  await expect.poll(() => page.locator("#search-suggest [data-md-trigger]").count(), { timeout: 10_000 }).toBe(expected);
   const searchMs = Date.now() - searchStart;
   await page.locator("#search-close").click();
   await expect(page.locator("#search-layer[open]")).toHaveCount(0);

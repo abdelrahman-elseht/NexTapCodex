@@ -4,7 +4,7 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { createContext, runInContext } from "node:vm";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 const source = readFileSync(resolve("workers/phase1-foundation/public/profile-assets/site/flow-number.js"), "utf8");
 
@@ -12,7 +12,8 @@ class FakeNode {
   children: FakeNode[] = [];
   className = "";
   style: Record<string, string> = {};
-  classList = { add: () => undefined, remove: () => undefined };
+  readonly classes = new Set<string>();
+  classList = { add: (name: string) => this.classes.add(name), remove: (name: string) => this.classes.delete(name) };
   offsetHeight = 0;
   _p?: number;
   private ownText = "";
@@ -91,5 +92,24 @@ describe("flow-number spoken value", () => {
     flow._vis = true;
     flow.setAttribute("value", "4");
     expect(flow.getAttribute("aria-label")).toBe("4");
+  });
+
+  it("draws the rolling reels only while it rolls, and rests on plain digits", () => {
+    vi.useFakeTimers();
+    try {
+      const flow = loadFlowNumber()() as Flow & { wrap: FakeNode };
+      flow.setAttribute("value", "3");
+      flow.connectedCallback();
+      flow._vis = true;
+      expect([...flow.wrap.classes]).toEqual([]);
+      flow.setAttribute("value", "4");
+      vi.advanceTimersByTime(400);
+      flow.setAttribute("value", "5");   // a change while it rolls keeps it rolling to its end
+      vi.advanceTimersByTime(400);
+      expect([...flow.wrap.classes]).toEqual(["roll"]);
+      vi.advanceTimersByTime(400);
+      expect([...flow.wrap.classes]).toEqual([]);
+      expect(flow.wrap.children.map((slot) => slot.lastChild?.textContent)).toEqual(["5"]);
+    } finally { vi.useRealTimers(); }
   });
 });
