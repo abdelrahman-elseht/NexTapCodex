@@ -2,8 +2,8 @@
 // Owns shared image source attributes and small presentation helpers.
 import { validMediaPreview } from "../../domain/media-preview";
 import { previewBackground } from "./photo-preview-svg";
-import { escapeHtml, type ProfileImage } from "../profile-view-model";
-import type { SiteCopyLanguage } from "./site-copy";
+import { escapeHtml, type BusinessProfileViewModel, type ProfileImage } from "../profile-view-model";
+import { pageCopy } from "./site-copy";
 
 export const siteAssetBase = "/profile-assets/site/assets";
 
@@ -12,10 +12,17 @@ export function siteGlyph(name: "arrow" | "call" | "contacts" | "directions" | "
   return `<svg class="${className}" aria-hidden="true"><use href="#site-icon-${name}"/></svg>`;
 }
 
-/** The inline offset property for an absolutely positioned element. Arabic pages (RTL) use right with the same value:
- * an element in the same container keeps its distance from the start edge, and site-rtl.css mirrors the class-based rules. */
-export function inlineStart(language: SiteCopyLanguage): "left" | "right" {
-  return language === "ar" ? "right" : "left";
+/** Whether the page has a menu (its second tab): the owner's switch, then what the business type shows. */
+export const hasCatalog = (model: BusinessProfileViewModel) => model.catalogEnabled !== false && model.presentation?.preset.sections.catalog !== false;
+
+/** Whether it has a cart (its third tab), which needs a menu. */
+export const hasCart = (model: BusinessProfileViewModel) => hasCatalog(model) && model.presentation?.preset.sections.cart !== false;
+
+/** The one small way from Home to the menu, which home.js opens. A café or restaurant calls it the menu; any other business says "See all". */
+export function menuButton(model: BusinessProfileViewModel): string {
+  const type = model.presentation?.preset.id ?? "general";
+  return `<button class="menu-btn" type="button" data-open-menu>${escapeHtml(pageCopy(model)(type === "general" || type === "restaurant" ? "Menu" : "See all"))}`
+    + '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button>';
 }
 
 /** An empty 1x1 GIF: what a photo shows when its saved address is not one a page may load. */

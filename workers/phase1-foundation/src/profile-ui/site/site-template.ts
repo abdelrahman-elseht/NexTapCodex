@@ -112,7 +112,7 @@ export function siteTemplateMarkup(id?: string | null, language: SiteTemplateLan
   let css = pageFixCss + typeScaleCss + roleCss(template, language);
   if (language === "en" && template.touches.caps) css += `html:not([dir=rtl]) :is(${capsSelectors}){text-transform:uppercase}`;
   css += iconRecolorCss;
-  if (template.touches.strip) css += `.update{background:${stripCss[template.touches.strip]},var(--secondary)}`;
+  if (template.touches.strip) css += `.home-do{padding-bottom:40px}.home-do::after{content:"";position:absolute;inset:auto 0 0;height:19px;background:${stripCss[template.touches.strip]}}`;
   // Preload order follows the page's first view: body text, then the heading (English); Arabic adds its heading and body cuts.
   const preloads = language === "en"
     ? [body && preload(body.latin.files[400]), template.latin && preload(template.latin.file), body && preload(body.latin.files[600])]
