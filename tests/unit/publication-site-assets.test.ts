@@ -97,7 +97,9 @@ describe("content-hashed site files on a published page", () => {
     const group = [...readFileSync(new URL("profile-assets/site/group-cart.js", `${publicRoot.href}/`), "utf8").matchAll(/ load\('[A-Za-z]+', '([^']+)'\)/g)].map((match) => match[1] ?? "").filter((path) => !path.includes("/vendor/"));
     expect(group).toEqual(["/profile-assets/site/group-after.js"]);
     // for a phone with a sent order it also adds the order pager, after the receipt, its sounds and the ball: paper.js and pager-show.js
-    expect(own).toEqual(["order-ready", "receipt", "paper-sound", "crumple", "paper", "pager-show", "receipt", "paper-sound", "crumple", "receipt-away"].map((name) => `/profile-assets/site/${name}.js`));
+    // how those cards look and read, order-card.js, comes before order-ready.js; cart-time.js, the window that sets a time, on its first tap; cart-rows.js,
+    // how a line leaves, once the cart is open with something in it; gift.js and gift-line.js, only with a loyalty gift that works in the cart
+    expect(own).toEqual(["cart-time", "gift", "gift-line", "order-card", "order-ready", "receipt", "paper-sound", "crumple", "paper", "pager-show", "receipt", "cart-rows", "paper-sound", "crumple", "receipt-away"].map((name) => `/profile-assets/site/${name}.js`));
     expect([...LAZY_SITE_ASSET_PATHS].sort()).toEqual([...new Set([...own, ...group, "/profile-assets/site/site-overlay.css", "/profile-assets/profile-cart-routing.js", "/profile-assets/site/menu-refresh.js", "/profile-assets/site/order-times.js", ...named, ...byName, ...films])].sort());
     const { html } = await fingerprintSitePage(renderSitePage(northsideDemoProfileAr), fromPublicFolder);
     const map = JSON.parse(/<script type="application\/json" id="nextap-asset-map">([^<]*)<\/script><\/body>/.exec(html)?.[1] ?? "{}") as Record<string, string>;
@@ -132,7 +134,6 @@ describe("content-hashed site files on a published page", () => {
     const css = await readSiteStylesheet(fromPublicFolder);
     expect(css).not.toBeNull();
     expect(css).toContain('url("/profile-assets/site/assets/nav-tab-home.svg")');
-    expect(css).toContain('url("")');
     const plain = renderSitePage(northsideDemoProfile);
     const page = inlineSiteStylesheet(plain, css);
     expect(page).not.toContain('/profile-assets/site/site.css"');

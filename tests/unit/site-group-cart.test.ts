@@ -191,7 +191,7 @@ describe("group cart: the friends' numbers on the order", () => {
     for (const none of [{ line: null }, null]) expect(load(none).codes).toEqual({});
   });
   it("leaves the order of a guest with no friends exactly as it was", () => {
-    const cart = readFileSync(new URL("./cart.js", script), "utf8"), headers = /const response = await fetch\(endpoint, \{[^]*?headers: (\{[^}]*\})/.exec(cart)![1]!;
+    const cart = readFileSync(new URL("./cart.js", script), "utf8"), headers = /const response = await fetch\(endpoint[^,]*, \{[^]*?headers: (\{[^}]*\})/.exec(cart)![1]!;
     const sent = (window: unknown) => new Function("window", `return ${headers}`)(window) as unknown;
     // group-cart.js not loaded, loaded with no friends, or one from before
     for (const window of [{}, { SiteGroupCart: { codes: {} } }, { SiteGroupCart: {} }]) expect(sent(window)).toEqual({ "content-type": "application/json" });

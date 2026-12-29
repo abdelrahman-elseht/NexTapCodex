@@ -37,11 +37,11 @@ window.PagerLook = ({ el, move, fade, photo, covered, logo, photoOf, photos, lab
       paint: () => {
         const K = kitOf(); if (!paper || p.inked || !box.isConnected) return; if (!K.sheet) return void setTimeout(p.paint, 150);
         const h = q('.cf-content').offsetHeight; p.inked = 1; if (h) { const [a, b] = win.querySelectorAll('.cf-grain'); K.paintPaper(a, W, h); K.paintPaper(b, W, q('.cf-foot').offsetHeight, 130); }
-        p.ink(p.kind === 'ready' ? T.done : p.kind === 'busy' ? T.ok : ''); tears(); p.bake();
+        p.ink(p.word?.() || (p.kind === 'ready' ? T.done : p.kind === 'busy' ? T.ok : '')); tears(); p.bake();
       },
       // no minutes for this order: the stamp says it is confirmed
       ink: word => kitOf()?.paintInk(seal.firstChild, 'sent', word || '', box, word ? 20 : GAP),
-      rest: kind => { p.ink(kind === 'ready' ? T.done : T.ok); if (kind === 'busy') p.ring.rest(kind); },   // Ready: the ring stays as it is, and the stamp says so
+      rest: kind => { p.ink(p.word?.() || (kind === 'ready' ? T.done : T.ok)); if (kind !== 'ready') p.ring.rest(kind); },   // Ready: the ring stays as it is, and the stamp says so
       /** Turns the photo in the ring over to the next one. With one photo its other side is the café's logo. */
       alive: () => {
         if (!turnable) { if (list[1] && coin) ready(coin.children[+!coin.classList.contains('is-back')]); return 0; }   // the next photo isn't there yet: this one stays, and it turns later

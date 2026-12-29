@@ -1,3 +1,25 @@
+> Built on 2026-12-28 without the cart's own step. What differs from this plan: migration 0061 and order book schema version 9; the code is held before the order is written, not after; a WhatsApp link carries the one-time code itself (64 characters, so published free-item pages keep working) instead of a lasting token; a hold follows a chosen pickup time; the settings answer has the gift beside the program, for older owner apps; "Only for stamps" replaces "Just a name"; `gift.js` wraps nothing global and only prices, the cart calls it.
+
+## What the cart's own step adds (hooks in the guest files)
+
+Done 2026-12-28 on `claude/cart-redesign`: the line is `site/gift-line.js`, loaded by `cart.js` with `gift.js` only on a phone with a ready gift.
+
+The server, the owner app and `site/gift.js` are ready for these; none of the files below is changed yet.
+
+| File | What it needs |
+|---|---|
+| `stamps.js` | When the phone keeps a one-time code and the card has a gift ready, ask `POST /api/loyalty/card/<slug>` with `gift: 1`. An answer with `gift` works in the cart (it has this page's item ids); one with only words does not. `held: true`: it is in an order that waits. Load `gift.js` only then. |
+| `cart.js`, totals | With the gift turned on, `SiteGift.amounts(lines, charges, mode, { ...answer.gift, name }, now)` in place of `SiteCartOrder.amounts`. Its first deal is `{ id: "loyalty-gift", kind: "gift", name, minor }`, and `saved` is what the guest saves; without that deal the gift does nothing on this cart now. |
+| `cart.js`, Confirm | Send `gift` (the 44-character code) and `expectTotalMinor` with the gift in it, only when the deal above is there. Leave its id out of `offers`. |
+| `cart.js`, 409 | `prices_changed` may carry `gift` (`used`, `held`, `off`, `words`, `cart`, `invalid`): turn the gift off, say `SiteGift.why(reason, language)`, and show the new total as today. |
+| `order-ready.js` | The status answer may carry `gift` ("used" or "lost") and, when lost, `total`; a cancelled order may carry `card` with a fresh `code`, so read the card before the cancelled branch returns. |
+| `group-cart.js` | The order code a waiter scans carries the gift's code, as `gift` in `POST …/counter/orders/scan`. |
+| `pager-request.js`, pickup and delivery | An order for a chosen time also needs that time as `?at=<ms>` on the address it is sent to (new; the hold then lasts until an hour after it, at most 8 days). Without it a gift on an order for tonight comes back after an hour, and the Confirm still uses it when nobody else did. |
+| the film and Show my code | A button "Use it now" beside the code. |
+| WhatsApp-only orders | No Confirm comes back, so the gift cannot be used there: show the code to the cashier instead. |
+| `free-item-page.ts` | "Use it in your order": keeps the code (the first 44 characters of the link's) under `nextap:stamps:<slug>` and opens the menu. |
+| `publication-site-assets.ts`, `scripts/export-local-publication.mjs` | Add `gift.js`. Its size limit in `scripts/customer-view-baseline.json` (1,345 B minified) is already there, with the owner's OK (2026-12-28). |
+
 # Plan: loyalty gift built by the owner, used in the cart (trial)
   
   Read-only work. No file changed, no test run, no agent started. Code read at `/tmp/claude-0/s/903552102788/scratchpad/work`, now on 342103c9 (a stamp-total fix landed while I read).

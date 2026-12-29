@@ -15,9 +15,10 @@ export type KeptState = (typeof STATES)[number];
 export type KeptOrder = PagerOrder & { key: string; pageId: string; state?: KeptState; byGuest?: true; /** It rang no phone (unrung/). */ unrung?: true; doneAt?: number; readyAt?: number; gotAt?: number; closedAt?: number };
 /** How long the list of orders being made keeps an order: from its confirm, and once ready from then, as the guest's card does. */
 export const LIST_MS = 2 * 3_600_000;
-/** Still on the list with something to happen: confirmed here, in time, and the guest has not said they have it. */
+/** Still on the list with something to happen: confirmed here, in time, and the guest has not said they have it. A booked order
+ * waits for its start (../later/) before it is being made. */
 export const awaitsGuest = (order: KeptOrder, now: number): boolean => Boolean(order.id) && (order.state === "done" || order.state === "stamped")
-  && !order.gotAt && !order.closedAt && now - (order.readyAt ?? order.doneAt ?? order.receivedAt) < LIST_MS;
+  && !order.gotAt && !order.closedAt && !(order.start && !order.readyAt && now < order.start && (order.doneAt ?? 0) < order.start) && now - (order.readyAt ?? order.doneAt ?? order.receivedAt) < LIST_MS;
 /** Not answered on this phone, and recent: its guest may have cancelled it. */
 const unanswered = (order: KeptOrder, now: number): boolean => Boolean(order.id) && !order.state && !order.readyAt && !order.gotAt && now - order.receivedAt < LIST_MS;
 const stateOf = (value: unknown) => STATES.find((state) => state === value);

@@ -32,6 +32,8 @@ function sent({ id, action, payload }: Held<AnswerPayload>, reply: ConfirmReply)
   if (tags.length) dismissOrders(tags);
   if (cancelled) notify({ key, order, kind: state === "cancelled" ? "staff_cancelled" : "guest_cancelled" });
   else if (already) notify({ key, order, kind: "already", by: already.by, ...(action === "ignore" ? { notIgnored: true as const } : {}) });
+  // the stamp is on the opened order; what to charge can not wait for it
+  else if (reply.gift?.state === "lost") notify({ key, order, kind: "gift_lost", gift: reply.gift });
   else if (stamp && !stamp.ok) notify({ key, order, kind: "no_stamp", error: stamp.error, nextStampAt: stamp.nextStampAt, groupStamped: stamp.groupStamped });
   else if (stamp?.ok) notify({ key, order, kind: "stamped", card: stamp.card, groupStamped: stamp.groupStamped, group: payload.group });
 }

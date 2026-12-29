@@ -56,7 +56,9 @@ function prepare(doc: Document, done: (box: DOMRect | null) => void): () => void
         const style = doc.createElement("style");
         // the page's own screens are fixed and clip what they hold, which would hide the summary once the rest is gone
         style.textContent = ".app,.stage,.page,.cart-page,.cart-screen{position:static!important;overflow:visible!important;height:auto!important;max-height:none!important;flex:none!important}"
-          + ".cart-confirm,.cart-confirm-hint,.cart-status,.cart-group,.tabbar{display:none!important}.cart-summary{margin:0!important}"
+          + ".cart-confirm,.bill-note,.cart-status,.cart-group,.gl,.bill-grain,.tabbar{display:none!important}"
+          // on the page the summary has no box of its own (its parts are laid out in the bill): here it is the bill's own paper
+          + ".cart-summary{display:block!important;margin:0!important;padding:0 16px;background:var(--paper)}.bill-stub{position:static!important}"
           + ".cart-summary [data-tax]:not([hidden]){outline:2px solid #111;outline-offset:1px;border-radius:999px;padding-inline:8px}";
         doc.head.appendChild(style);
         settle(summary, "", 0);

@@ -49,13 +49,14 @@ export const itemsLine = (order: PagerOrder, locale: Locale) => order.items.map(
 export const moreItems = (n: number, locale: Locale) => locale === "ar" ? `و${arCount(n, ["صنف آخر", "صنفان آخران", "أصناف أخرى", "صنفًا آخر"])}` : `+${enCount(n, "more item")}`;
 
 export const tabName: Record<Tab, Record<Locale, string>> = {
-  new: { en: "New", ar: "جديد" }, making: { en: "Making", ar: "قيد التحضير" }, ready: { en: "Ready", ar: "جاهز" },
+  new: { en: "New", ar: "جديد" }, making: { en: "Making", ar: "قيد التحضير" }, ready: { en: "Ready", ar: "جاهز" }, later: { en: "Later", ar: "لاحقًا" },
 };
 
 export const emptyText: Record<Tab, Record<Locale, string>> = {
   new: { en: "New orders appear here.", ar: "تظهر الطلبات الجديدة هنا." },
   making: { en: "Orders you confirm appear here until they are ready.", ar: "تظهر هنا الطلبات التي تؤكدها حتى تجهز." },
   ready: { en: "Ready orders appear here until they are picked up.", ar: "تظهر هنا الطلبات الجاهزة حتى يتم استلامها." },
+  later: { en: "Orders booked for a later time wait here. We remind you when to start.", ar: "تنتظر هنا الطلبات المحجوزة لوقت لاحق، ونذكّرك عندما يحين وقت تحضيرها." },
 };
 
 /** New when this phone has no alerts: an order another phone received never gets here, so nothing is promised. */

@@ -285,7 +285,7 @@ describe("cart.js's part in it", () => {
   it("marks the code of a failed send, reuses its id, loads group-cart.js while one is kept, and hands its receipt over", () => {
     expect(cart).toContain("(() => { codeBody.unsent = !pagerSent && lastBill; window.SiteWaiterCode?.(codeBody); })");
     expect(cart).toContain("body.idempotencyKey = lost.sig === sig ? lost.key : window.SiteWaiterCode?.id?.(sig) || nextKey;");
-    expect(cart).toContain("const sig = JSON.stringify([tableNumber, body.items]);");
+    expect(cart).toContain("const sig = JSON.stringify(remote ? [body.items, id, body.at, body.details] : [tableNumber, body.items]);");
     expect(cart).toContain("|| localStorage.getItem(`nextap:code:${SITE_RAW.publicPageSlug}`)) window.SiteGroup?.();");
     expect(cart).toContain("const keepSentOrder = (id, body, bill, unrung) => {");
     expect(cart).toContain("keep(bill || lastBill)");

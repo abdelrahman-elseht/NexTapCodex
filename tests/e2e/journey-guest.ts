@@ -63,12 +63,23 @@ export async function chooseMode(page: Page, mode: 0 | 1 | 2): Promise<void> {
   await page.locator(`.cart-seg[data-mode="${mode}"], #cart-receive [data-mode="${mode}"]`).first().click();
 }
 
+/** Types the guest's name and number. Once the page knows both they are one plain line, whose Change opens the fields again. */
+export async function fillWho(page: Page, name: string, phone?: string): Promise<void> {
+  const change = page.locator('[data-change="who"]');
+  if (await change.isVisible()) await change.click();
+  await page.locator("#cart-name").fill(name);
+  if (phone) await page.locator("#cart-phone").fill(phone);
+}
+
 /** Fills the on-site form and confirms; resolves when the receipt stamp shows. */
 export async function sendTableOrder(page: Page, details: { table: string; name: string; note?: string }): Promise<void> {
   await tab(page, 2).click();
   await page.locator("#table-number").fill(details.table);
-  await page.locator("#cart-name").fill(details.name);
-  if (details.note) await page.locator("#cart-note-text").fill(details.note);
+  await fillWho(page, details.name);
+  if (details.note) {
+    await page.locator("#cart-add-note").click();
+    await page.locator("#cart-note-text").fill(details.note);
+  }
   await page.locator("#cart-summary .cart-confirm").click();
   await page.locator(".cf-overlay").waitFor({ timeout: 15_000 });
 }

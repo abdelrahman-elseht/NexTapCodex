@@ -23,15 +23,18 @@ export type PagerPrices = { subtotalMinor: number; serviceMinor: number; taxMino
 // at: when the server sent the ring (ms), so the order screen shows the order's time, not when a late push reached the phone.
 // kind "cancel": the guest cancelled waiting order `o` of table `table` (or a delivery or pickup order, `m`).
 // readyInMinutes (`ri`): the guest's countdown after a confirm (the longest item time plus the owner's minutes), so staff see the same one.
-export type PagerMessage = { kind?: "pager" | "test" | "cancel"; businessId?: string; pageId?: string; orderId?: string; flagged?: boolean; tableNumber?: string; customerName?: string; note?: string; offers?: string[]; offerMinors?: number[]; prices?: PagerPrices; items?: PagerItem[];
+// later (`lt`, `ls`): a booked order's due time and when to start on it (ms). kind "start": it is time to start on booked order `o` (order-book-object.ts).
+export type PagerMessage = { kind?: "pager" | "test" | "cancel" | "start"; later?: { due: number; start: number }; businessId?: string; pageId?: string; orderId?: string; flagged?: boolean; tableNumber?: string; customerName?: string; note?: string; offers?: string[]; offerMinors?: number[]; prices?: PagerPrices; items?: PagerItem[];
   mode?: "delivery" | "pickup"; phone?: string; details?: string; building?: string; instructions?: string; stamp?: boolean; stampByPhone?: boolean; counterQuiet?: boolean; repeat?: boolean; groupStamps?: number; readyInMinutes?: number;
   /** How the customer's loyalty card stood before this order, sent as `lc` [stamps, needed, ready, taken]. */
-  card?: { stamps: number; needed: number; ready: number; taken: number } };
+  card?: { stamps: number; needed: number; ready: number; taken: number };
+  /** The guest's loyalty gift, sent as `gf`: 1, it is on the order (the first of the offers); 2, the guest asked for it and it could not be used. */
+  gift?: "used" | "missed" };
 const pageRef = (message: PagerMessage) => message.businessId && message.pageId ? { b: message.businessId, p: message.pageId } : {};
 const orderRef = (message: PagerMessage) => ({ ...(message.orderId ? { o: message.orderId } : {}), ...(message.flagged ? { f: 1 } : {}),
   ...(message.mode ? { m: message.mode } : {}), ...(message.phone ? { ph: message.phone } : {}), ...(message.details ? { ad: message.details } : {}),
-  ...(message.building ? { bu: message.building } : {}), ...(message.instructions ? { di: message.instructions } : {}), ...(message.stamp ? { s: 1 } : {}), ...(message.card ? { lc: [message.card.stamps, message.card.needed, message.card.ready, message.card.taken] } : {}), ...(message.stampByPhone ? { l: 1 } : {}), ...(message.counterQuiet ? { q: 1 } : {}),
-  ...(message.repeat ? { r: 1 } : {}), ...(message.groupStamps ? { g: message.groupStamps } : {}), ...(message.readyInMinutes ? { ri: message.readyInMinutes } : {}), ...(message.offers?.length ? { of: message.offers } : {}),
+  ...(message.building ? { bu: message.building } : {}), ...(message.instructions ? { di: message.instructions } : {}), ...(message.stamp ? { s: 1 } : {}), ...(message.card ? { lc: [message.card.stamps, message.card.needed, message.card.ready, message.card.taken] } : {}), ...(message.gift ? { gf: message.gift === "used" ? 1 : 2 } : {}), ...(message.stampByPhone ? { l: 1 } : {}), ...(message.counterQuiet ? { q: 1 } : {}),
+  ...(message.later ? { lt: message.later.due, ls: message.later.start } : {}), ...(message.repeat ? { r: 1 } : {}), ...(message.groupStamps ? { g: message.groupStamps } : {}), ...(message.readyInMinutes ? { ri: message.readyInMinutes } : {}), ...(message.offers?.length ? { of: message.offers } : {}),
   ...(message.offers?.length && message.offerMinors?.length === message.offers.length ? { om: message.offerMinors } : {}),
   ...(message.prices ? { pr: { s: message.prices.subtotalMinor, ...(message.prices.serviceMinor ? { sv: message.prices.serviceMinor } : {}),
     ...(message.prices.taxMinor ? { tx: message.prices.taxMinor } : {}), ...(message.prices.deliveryFeeMinor ? { df: message.prices.deliveryFeeMinor } : {}),
@@ -41,6 +44,8 @@ export function formatPagerPayload(message: PagerMessage): Uint8Array {
   const base = { v: 1, kind: message.kind ?? "pager", ...pageRef(message), ...orderRef(message), ...(message.kind === "test" ? {} : { at: Date.now(), table: message.tableNumber ?? "", ...(message.customerName ? { name: message.customerName } : {}), items: [] as Array<{ n: string; q: number; o?: string[]; p?: number; x?: string; d?: 1 }> }), ...(message.note ? { note: message.note } : {}) };
   if (message.kind === "cancel") return new TextEncoder().encode(JSON.stringify({ v: 1, kind: "cancel", ...pageRef(message), ...(message.orderId ? { o: message.orderId } : {}),
     ...(message.mode ? { m: message.mode } : { table: message.tableNumber ?? "" }) }));
+  if (message.kind === "start") return new TextEncoder().encode(JSON.stringify({ v: 1, kind: "start", ...pageRef(message), ...(message.orderId ? { o: message.orderId } : {}), ...(message.mode ? { m: message.mode } : {}),
+    ...(message.customerName ? { name: message.customerName } : {}), ...(message.later ? { lt: message.later.due, ls: message.later.start } : {}), n: items.reduce((sum, item) => sum + item.quantity, 0) }));
   if (message.kind === "test") return new TextEncoder().encode(JSON.stringify({ v: 1, kind: "test", ...pageRef(message), note: "Test ring / اختبار الرنين" }));
   for (let count = items.length; count >= 0; count--) {
     const visible = items.slice(0, count).map((i) => ({ n: i.name, q: i.quantity, ...(i.options?.length ? { o: i.options } : {}),

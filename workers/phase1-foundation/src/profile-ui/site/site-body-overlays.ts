@@ -209,14 +209,20 @@ export const siteBodyOverlaysMarkup = String.raw`</main>
   <div class="brandbar-slot" data-brandbar></div>
 
   <section class="cart-screen">
-    <div class="cart-block">
-      <h2 class="cart-heading">Review your items</h2>
-      <div class="cart-items" id="cart-items"></div>
+    <div id="cart-orders"></div>
+    <div class="cart-top">
+      <h2 class="cart-heading" id="cart-heading">Your order</h2>
+      <button class="cart-act" id="cart-add-note" type="button" hidden><svg class="ico ico-edit" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19l1-4L16 5l3 3L9 18z"/></svg>Add a note</button>
     </div>
-    <section class="cart-card cart-part" id="cart-receive" aria-label="How to receive your order"></section>
-    <form class="cart-slot" id="cart-details" novalidate></form>
-    <section class="cart-card cart-part" id="cart-note" aria-label="Special instructions"></section>
-    <section class="cart-card cart-part cart-summary" id="cart-summary" aria-label="Order summary"></section>
+    <section class="cart-receive" id="cart-receive" aria-label="How to receive your order"></section>
+    <div class="bill" id="cart-bill">
+      <div class="bill-grain" aria-hidden="true"><canvas></canvas></div>
+      <form id="cart-details" novalidate></form>
+      <div class="cart-items" id="cart-items"></div>
+      <section id="cart-note" aria-label="Special instructions"></section>
+      <section class="cart-summary" id="cart-summary" aria-label="Order summary"></section>
+    </div>
+    <p class="cart-more"><span>Want something else?</span> <button class="cart-act" type="button" data-browse>Browse the menu</button></p>
   </section>
 
   <div class="footer-slot" data-footer></div>

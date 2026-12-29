@@ -141,10 +141,11 @@ describe("the cart against the server's price (Job 8 items 1, 2 and 4)", () => {
     expect(conflict).toContain("agreed = reply.totals?.totalMinor;");
     expect(conflict).toContain("ITEMS.filter(it => !it.out).forEach((it, i) => {");
     expect(conflict).toContain("if (line?.problem) ITEMS.splice(ITEMS.indexOf(it), 1);");
-    expect(conflict).toContain("else if (line) it.priceMinor = Math.round(100 * (it.price = line.lineMinor / line.quantity / 100 - optionDelta(it.options)));");
+    expect(conflict).toContain("it.priceMinor = Math.round(100 * (it.price = line.lineMinor / line.quantity / 100 - optionDelta(it.options)));");
+    expect(conflict).toContain("if (r2(was) !== r2(it.price)) it.was = was;");   // the line says "Was a, now b"
     expect(conflict).toContain("saveCart(); paintOrder();");
     // the same line as a reprice after a reload or a menu update (sayChanged), with the server's total
-    expect(cart).toContain("const sayChanged = minor => say(SiteCopy.t('Prices or items changed. New total {t}. Check your order and tap Confirm again.', { t: money(minor / 100) }));");
+    expect(cart).toContain("const sayChanged = minor => say(SiteCopy.t('Prices or items changed. The new total is {t}.', { t: money(minor / 100) }));");
     // nothing was sent: no receipt, no saved order
     expect(conflict).toMatch(/sayChanged\(agreed\);\s+return;\s+\}/);
   });
@@ -156,8 +157,8 @@ describe("the cart against the server's price (Job 8 items 1, 2 and 4)", () => {
   });
 
   it("words the prices_changed line in English and Arabic", () => {
-    const line = "Prices or items changed. New total {t}. Check your order and tap Confirm again.";
-    expect(siteCopy("en")(line, { t: "96.00 EGP" })).toBe("Prices or items changed. New total 96.00 EGP. Check your order and tap Confirm again.");
-    expect(siteCopy("ar")(line, { t: "96.00 EGP" })).toBe("تغيّرت الأسعار أو الأصناف. الإجمالي الجديد 96.00 EGP. راجع طلبك ثم اضغط تأكيد مرة أخرى.");
+    const line = "Prices or items changed. The new total is {t}.";
+    expect(siteCopy("en")(line, { t: "96.00 EGP" })).toBe("Prices or items changed. The new total is 96.00 EGP.");
+    expect(siteCopy("ar")(line, { t: "96.00 EGP" })).toBe("تغيّرت الأسعار أو الأصناف. الإجمالي الجديد 96.00 EGP.");
   });
 });

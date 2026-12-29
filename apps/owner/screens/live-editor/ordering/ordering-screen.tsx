@@ -1,6 +1,6 @@
 // Owns "How do people get their order?" (docs/specs/ui-refactor/PAGE_EDITOR_SCREEN.md): the order type cards and the
-// closed lines under them, and which of its questions is open (delivery price, tax, table service, order times). A card
-// saves by itself. Excludes the money questions (price-screen.tsx), the times question (times-screen.tsx), the checkout
+// closed lines under them, and which of its questions is open (delivery price, tax, table service, who confirms delivery and pickup, order times). A card
+// saves by itself. Excludes the money questions (price-screen.tsx), the times question (times-screen.tsx), who confirms delivery and pickup (remote-screen.tsx), the checkout
 // offers (../checkout-offers/) and publishing.
 import { useCallback, useEffect, useState } from "react";
 import { LoaderCircle } from "lucide-react";
@@ -16,13 +16,15 @@ import { ChoiceCard, ValueLine } from "../question-screen/answers";
 import { QuestionScreen } from "../question-screen/question-screen";
 import { useProfileSave, type ProfileSaving } from "../question-screen/use-profile-save";
 import { MODES, serviceOf, taxNumbers, type Mode } from "./charges";
+import { ORDER_REMOTE_DEFAULT } from "@/workers/phase1-foundation/src/domain/order-later";
 import { OrderIcon } from "./icons";
 import { PriceScreen } from "./price-screen";
+import { RemoteScreen, remoteValue } from "./remote-screen";
 import { TimesScreen, timesValue } from "./times-screen";
 import { useOrderModes, type DraftWrites } from "./use-order-modes";
 import { modeList, modeWord, money } from "./words";
 
-export type OrderingAsk = "main" | "delivery" | "tax" | "service" | "times";
+export type OrderingAsk = "main" | "delivery" | "tax" | "service" | "times" | "remote";
 
 export type OrderingScreenProps = {
   ctx: EditorContext;
@@ -75,6 +77,11 @@ export function OrderingScreen({ ctx, ask, model, saving, trouble, writes, onAsk
     return <TimesScreen locale={locale} data={{ ...data, hours }} on={on} times={modes.orderTimes} stops={modes.stops} save={modes.state}
       onSave={(orderTimes) => modes.change({ orderTimes })} onBack={onBack} onOpenHours={onOpenHours} />;
   }
+  const remote = modes.orderRemote ?? ORDER_REMOTE_DEFAULT, away = on.some((mode) => mode !== "onsite");
+  if (ask === "remote" && away) {
+    return <RemoteScreen locale={locale} remote={remote} live={data.liveOrders} delivery={on.includes("delivery")} save={modes.state} trouble={trouble}
+      onSave={(orderRemote) => modes.change({ orderRemote })} onBack={onBack} />;
+  }
   // A link or Back can ask about a type that is off by now: the cards then stand in for it.
   const asked = ask === "delivery" ? on.includes("delivery") && ask : ask === "service" ? on.includes("onsite") && ask : ask === "tax" && ask;
   if (asked) {
@@ -101,6 +108,7 @@ export function OrderingScreen({ ctx, ask, model, saving, trouble, writes, onAsk
           {on.includes("delivery") && <ValueLine help="ordering.delivery" label={t("Delivery price", "سعر التوصيل")} value={charges.delivery?.deliveryFeeMinor ? money(charges.delivery.deliveryFeeMinor, unit) : t("Free", "مجانًا")} onPress={() => onAsk("delivery")} />}
           {on.length > 0 && <ValueLine help="ordering.tax" label={t("Tax", "الضريبة")} value={taxes.length ? taxes.map((number) => `${number}%`).join(" / ") : t("None", "لا توجد")} onPress={() => onAsk("tax")} />}
           {on.includes("onsite") && <ValueLine help="ordering.service" label={t("Table service", "خدمة الطاولة")} value={!service ? t("None", "لا توجد") : service.form === "percent" ? `${service.value}%` : money(service.value, unit)} onPress={() => onAsk("service")} />}
+          {away && <ValueLine label={t("Delivery and pickup orders", "طلبات التوصيل والاستلام")} value={remoteValue(locale, remote, data.liveOrders)} onPress={() => onAsk("remote")} />}
           {on.length > 0 && <ValueLine help="ordering.times" label={t("Order times", "مواعيد الطلب")} value={timesValue(locale, on, modes.orderTimes)} onPress={() => onAsk("times")} />}
           <ValueLine help="ordering.offers" label={t("Offers at checkout", "العروض عند الطلب")} value={checkoutOffersValue(model, locale)} onPress={onOffers} />
         </>

@@ -24,7 +24,7 @@ const tapConfirm = (parts: Record<string, unknown> = {}, heard: string[] = []) =
     summaryEl: { addEventListener: (_type: string, hear: typeof tap) => { tap = hear; }, querySelector: element },
     detailsEl: { querySelector: (query: string) => query === "#cart-phone" ? null : element() },
     ITEMS: [{ options: [] }], SEGMENTS: [{ id: "dine_in" }, { id: "delivery" }], mode: 0, details: { name: "", address: "", building: "", tableNumber: "" }, GUEST_KEY: "guest",
-    missingDetails: () => [], say: () => undefined, SitePagerRequest: { endpoint: () => "/api/pager/made-up" }, SITE_RAW: {}, AT_TABLE: true,
+    missingDetails: () => [], inApp: () => false, timeText: () => "", slotEl: { classList: { remove: () => undefined } }, say: () => undefined, SitePagerRequest: { endpoint: () => "/api/pager/made-up" }, SITE_RAW: {}, AT_TABLE: true,
     orderBody: () => ({ sig: "s", body: { idempotencyKey: "k" } }), orderAmounts: () => ({ deals: [], totalMinor: 100 }),
     fetch: () => { heard.push("order sent"); return new Promise(() => undefined); },
     document: { createElement: () => slip }, esc: String, app: { append: () => undefined }, keepSentOrder: (...args: unknown[]) => { sentOrders.push(args); },
@@ -34,7 +34,7 @@ const tapConfirm = (parts: Record<string, unknown> = {}, heard: string[] = []) =
   createContext(context);
   runInContext(`let agreed, lost, waiting = false, nextKey, codeBody, receipt = null;\n${slice("    const plainSlip", "    let receipt = null;")}
     const showConfirmReceipt = pagerSent => { if (!window.problem) receipt = plainSlip({ app, state: pagerSent ? 'sent' : 'notSent', stamps: { sent: 'Sent', notSent: 'Not sent', confirmed: 'Confirmed' }, note: 'Show this to your waiter' }); };
-    ${slice("    summaryEl.addEventListener('click', async e => {", "    // Vaporize on remove")}`, context);
+    ${slice("    summaryEl.addEventListener('click', async e => {", "    itemsEl.addEventListener('click', e => {")}`, context);
   const button = { disabled: false };
   const done = tap({ target: { closest: (query: string) => query === ".cart-confirm" ? button : null } });
   // sent-order.js's own line for a confirmed order, on a page where the slip is found by the id it was given
@@ -132,7 +132,7 @@ describe("the receipt's file", () => {
     const added: Array<{ src: string; async: boolean; onerror: () => void }> = [];
     const taps: Record<string, Array<() => void>> = { cartPage: [], detailsEl: [], summaryEl: [] };
     const context: Record<string, unknown> = {
-      JSON, Object, document: { getElementById: () => ({ textContent: map }), createElement: () => ({}), body: { appendChild: (script: (typeof added)[number]) => { added.push(script); return script; } } },
+      JSON, Object, ITEMS: [], cartHost: null, askGrain: null, document: { getElementById: () => ({ textContent: map }), createElement: () => ({}), body: { appendChild: (script: (typeof added)[number]) => { added.push(script); return script; } } },
       ...Object.fromEntries(Object.entries(taps).map(([name, heard]) => [name, { addEventListener: (_type: string, hear: () => void) => heard.push(hear) }])),
     };
     context.window = context;

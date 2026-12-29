@@ -17,7 +17,7 @@ import { cafeZone } from "../order-history/safety";
 import { alreadyText } from "../screens/counter/orders/notice-text";
 import { OrderKind, OrderLines } from "../screens/order-lines";
 import { answeredState, markKeptOrder } from "../screens/order-record";
-import { friendsText, groupText, onlyGroupText, readConfirm, stampedText, stampProblem, type ConfirmOutcome, type ConfirmReply, type MarkAlready, type StampOutcome } from "../screens/order-stamp";
+import { friendsText, groupText, lostGiftText, onlyGroupText, readConfirm, stampedText, stampProblem, type ConfirmOutcome, type ConfirmReply, type MarkAlready, type StampOutcome } from "../screens/order-stamp";
 import { readPagerOrder, type PagerOrder } from "../screens/pager-order";
 import { masked } from "../screens/counter/orders/words";
 import { ringCopy } from "./copy";
@@ -64,7 +64,7 @@ const notIgnored = ({ by, guestCancelled, staffCancelled }: MarkAlready, ar: boo
  * buttons. A confirmed or ignored order leaves the list (it stays in order history). */
 function EarlierRow({ order, locale, late, time, onOpen, onStamp, onRefused }: { order: CounterOrder; locale: "en" | "ar"; late: boolean; time: string; onOpen: () => void;
   /** The row leaves the list once confirmed, so the list says what became of the stamp. */ onStamp: (stamp: StampOutcome) => void;
-  /** And why an Ignore changed nothing. */ onRefused: (text: string) => void }) {
+  /** And why an Ignore changed nothing, or what to charge when the order's loyalty gift was gone. */ onRefused: (text: string) => void }) {
   const t = ringCopy[locale];
   const row = useRef<HTMLLIElement>(null);
   const drag = useRef<{ x: number; y: number; dx: number; on: boolean } | null>(null);
@@ -78,7 +78,9 @@ function EarlierRow({ order, locale, late, time, onOpen, onStamp, onRefused }: {
     setFailed(false);
     const answer = await answerFromList(order, action);
     setBusy(false);
-    if (answer && answer.stamp) onStamp(answer.stamp);
+    const lost = answer ? lostGiftText(answer.gift, locale === "ar") : "";
+    if (lost) onRefused(lost);
+    else if (answer && answer.stamp) onStamp(answer.stamp);
     if (answer && answer.already && action === "ignore") onRefused(notIgnored(answer.already, locale === "ar"));
     if (!answer) { setFailed(true); if (row.current) row.current.style.transform = ""; }
   };

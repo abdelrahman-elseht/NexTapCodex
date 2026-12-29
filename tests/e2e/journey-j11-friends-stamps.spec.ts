@@ -9,7 +9,7 @@ import { randomUUID } from "node:crypto";
 import { expect, test, type Browser, type Page } from "@playwright/test";
 import { armRing, counterApi, createLiveCafe, createStaff, deliverToCounter, lockCounterPhone, openCounterPhone, setLoyalty, signInCashier } from "./journey-cashier";
 import { evidenceDir, isPhoneProject, MOBILE, republish, saveVideo, shot, uid, type Cafe } from "./journey-helpers";
-import { addItem, openGuest, tab } from "./journey-guest";
+import { fillWho, addItem, openGuest, tab } from "./journey-guest";
 import { waitForPushes, type PushSink } from "./journey-push";
 
 const SPEC = "journey-j11-friends-stamps";
@@ -45,8 +45,7 @@ async function guest(browser: Browser, cafe: Cafe, language: Language, name: str
     await expect(page.locator("dialog.sheet-dialog[open]")).toHaveCount(0, { timeout: 10_000 });
   }
   await tab(page, 2).click();
-  await page.locator("#cart-name").fill(name);
-  await page.locator("#cart-phone").fill(phone);
+  await fillWho(page, name, phone);
   return { context, page, asked, name, phone };
 }
 
@@ -93,8 +92,7 @@ async function take(page: Page, code: string) {
 /** Confirms the order. The name and number are typed again: the page a code opened keeps them only from an order sent before. */
 async function send({ page, name, phone }: { page: Page; name: string; phone: string }, cafe: Cafe, table: string) {
   await page.locator("#table-number").fill(table);
-  await page.locator("#cart-name").fill(name);
-  await page.locator("#cart-phone").fill(phone);
+  await fillWho(page, name, phone);
   const order = page.waitForRequest((one) => one.method() === "POST" && new URL(one.url()).pathname === `/api/pager/${cafe.slug}`);
   await page.locator("#cart-summary .cart-confirm").click();
   const sent = await order, answer = await (await sent.response())!.json() as { orderId: string };
@@ -133,8 +131,8 @@ async function ring(page: Page, cafe: Cafe, sink: PushSink, orderId: string) {
 }
 
 const WORDS = {
-  en: { fresh: "New stamp!", last: "Your last stamp!", done: "Done", stamps: (n: number) => `${n} of 5 stamps`, kept: (n: number) => `Stamps: ${n} of 5`, code: "Show this code to the cashier", again: "Show my code", scan: "Scan free-item code", give: "Give Free coffee", sure: "Give it", given: "Free coffee given.", used: "already given", red: "and 1 friend", change: "Change", one: "1 more card" },
-  ar: { fresh: "ختم جديد!", last: "آخر ختم!", done: "تم", stamps: (n: number) => `الأختام: ${n} من 5`, kept: (n: number) => `الأختام: ${n} من 5`, code: "اعرض هذا الكود على الكاشير", again: "اعرض الكود", scan: "امسح كود الهدية", give: "سلّم قهوة مجانية", sure: "سلّم", given: "تم تسليم قهوة مجانية.", used: "بالفعل", red: "وإلى صاحب واحد", change: "تغيير", one: "بطاقة إضافية واحدة" },
+  en: { fresh: "New stamp!", last: "Your last stamp!", done: "Done", stamps: (n: number) => `${n} of 5 stamps`, kept: (n: number) => `${n} of 5`, code: "Show this code to the cashier", again: "Show my code", scan: "Scan free-item code", give: "Give Free coffee", sure: "Give it", given: "Free coffee given.", used: "already given", red: "and 1 friend", change: "Change", one: "1 more card" },
+  ar: { fresh: "ختم جديد!", last: "آخر ختم!", done: "تم", stamps: (n: number) => `الأختام: ${n} من 5`, kept: (n: number) => `${n} من 5`, code: "اعرض هذا الكود على الكاشير", again: "اعرض الكود", scan: "امسح كود الهدية", give: "سلّم قهوة مجانية", sure: "سلّم", given: "تم تسليم قهوة مجانية.", used: "بالفعل", red: "وإلى صاحب واحد", change: "تغيير", one: "بطاقة إضافية واحدة" },
 };
 const film = (page: Page) => page.locator('[role="dialog"][data-at]');
 /** The friend's phone plays the film of its own card, with no tap and no reload, and ends on its count. */

@@ -24,13 +24,13 @@ function page(stored: unknown, states: Record<string, string>, ahead = true, rea
       // the page's call link, when the test page has one
       querySelector: (selector: string) => (reach && selector.includes("tel:") ? { getAttribute: () => "tel:+201000000000" } : null),
       createElement: () => {
-        const card = { innerHTML: "", removed: false, className: "", status: { textContent: "" }, tap: ((): void => undefined) as (action: string) => void,
+        const card = { innerHTML: "", removed: false, className: "", dataset: {}, status: { textContent: "" }, tap: ((): void => undefined) as (action: string) => void,
           addEventListener: (_type: string, handler: (e: unknown) => void) => { card.tap = (action) => handler({ target: { closest: () => ({ dataset: { sent: action } }) } }); },
           querySelector: (selector: string) => (selector === ".cart-status" ? card.status : null), querySelectorAll: () => [], contains: () => false, remove() { card.removed = true; } };
         cards.push(card);
         return card;
       },
-      getElementById: () => ({ before: () => undefined }),
+      getElementById: (name: string) => (name === "cart-orders" ? { append: () => undefined } : null),
     },
     addEventListener: () => undefined,
     __nextapSiteData: { publicPageSlug: "cafe", ...(reach ? { settings: { whatsapp: "https://wa.me/201000000000" } } : {}) },
@@ -57,7 +57,7 @@ function page(stored: unknown, states: Record<string, string>, ahead = true, rea
   runInContext(script, context);
   const mount = (context as unknown as { SiteSentOrder: () => void }).SiteSentOrder;
   const kept = () => JSON.parse(store.get(KEY) ?? "[]") as { id: string }[];
-  return { mount, cards, kept, ready, opened, posts, store, stamps, timers, answers };
+  return { mount, cards, kept, ready, opened, posts, store, stamps, timers, answers, context: context as Record<string, unknown> };
 }
 const settle = () => new Promise(resolve => setImmediate(resolve));
 
@@ -104,15 +104,13 @@ describe("sent orders: every unconfirmed order stays on the page", () => {
     expect(view.ready).toContain(id(2));
   });
 
-  it("says an ignored order was not accepted, keeps only the restaurant's WhatsApp and call, and forgets it", async () => {
+  it("says an ignored order was not accepted, and forgets it", async () => {
     const now = Date.now();
     const view = page([order(1, now - 60e3), order(2, now - 30e3)], { [id(1)]: "ignored" }, true, true);
     view.mount();
     await settle();
     const card = view.cards[0]!;
     expect(card.innerHTML).toContain("Not accepted by the restaurant. If this is a mistake, call or message them.");
-    expect(card.innerHTML).toContain("https://wa.me/201000000000");
-    expect(card.innerHTML).toContain("tel:+201000000000");
     for (const gone of ['data-sent="check"', 'data-sent="drop"', 'data-sent="hide"', 'data-sent="code"']) expect(card.innerHTML).not.toContain(gone);
     expect(view.kept().map(o => o.id)).toEqual([id(2)]);
     expect(view.cards[1]!.innerHTML).toContain("Waiting for the restaurant to confirm");
@@ -229,16 +227,22 @@ describe("sent orders: every unconfirmed order stays on the page", () => {
     // nothing reaches the server: no cancel, and no new order
     expect(view.posts.filter(p => !p.startsWith("status"))).toEqual([]);
   });
-  it("shows WhatsApp and call on every card, new or late, with Cancel or Remove as the same quiet line", async () => {
+  it("gives the card's words and look to order-card.js when it is in, and its cancelled card too", async () => {
     const now = Date.now();
-    const view = page([order(1, now - 11 * 60e3), order(2, now - 60e3)], {}, true, true);
+    const view = page([order(1, now - 60e3)], {});
+    const drawn: unknown[] = [], gone: unknown[] = [];
+    view.context.SiteOrderCard = { sent: (o: { id: string }, state: unknown) => { drawn.push([o.id, state]); return "drawn"; }, cancelled: (o: { id: string }) => { gone.push(o.id); } };
     view.mount();
     await settle();
-    for (const card of view.cards) {
-      expect(card.innerHTML).toContain('href="https://wa.me/201000000000');
-      expect(card.innerHTML).toContain('href="tel:+201000000000"');
-    }
-    expect(view.cards[0]!.innerHTML).toContain('<button class="so-quiet text-link" type="button" data-sent="hide">');
-    expect(view.cards[1]!.innerHTML).toContain('<button class="so-quiet text-link" type="button" data-sent="drop">');
+    expect(view.cards[0]!.innerHTML).toBe("drawn");
+    expect(drawn[0]).toEqual([id(1), { state: "wait", late: false, canDrop: true, all: false, note: "" }]);
+    view.cards[0]!.tap("more");
+    expect(drawn.at(-1)).toMatchObject([id(1), { all: true }]);
+    view.cards[0]!.tap("drop");
+    view.cards[0]!.tap("drop");
+    await settle();
+    expect(gone).toEqual([id(1)]);
+    expect(view.cards[0]!.removed).toBe(true);
+    expect(view.kept()).toEqual([]);
   });
 });

@@ -39,7 +39,8 @@ export type FakeOrderBook = {
 /** The runtime's ping and pong pair, which the object sets when it starts; Node has none. */
 (globalThis as { WebSocketRequestResponsePair?: unknown }).WebSocketRequestResponsePair ??= class { constructor(readonly request: string, readonly response: string) {} };
 
-export function fakeOrderBook(db: D1Database): FakeOrderBook {
+/** `env`: what else the object reads from its Worker's environment (the push keys a reminder needs). */
+export function fakeOrderBook(db: D1Database, env: Record<string, unknown> = {}): FakeOrderBook {
   const written: Written = { rowsWritten: 0 };
   const alarms = new Map<string, number>();
   const objects = new Map<string, OrderBookObject>();
@@ -63,10 +64,11 @@ export function fakeOrderBook(db: D1Database): FakeOrderBook {
             deleteAlarm: async () => { alarms.delete(id); },
           },
           blockConcurrencyWhile: <T>(work: () => Promise<T>) => { const running = work(); starting.set(id, running); return running; },
+          waitUntil: (work: Promise<unknown>) => { void work; },
           // live connections: none here (phase1-order-book-runtime.test.ts opens real ones in workerd)
           setWebSocketAutoResponse: () => undefined, getWebSockets: () => [],
         };
-        object = new OrderBookObject(ctx as never, { DB: db });
+        object = new OrderBookObject(ctx as never, { ...env, DB: db } as never);
         objects.set(id, object);
       }
       const target = object;

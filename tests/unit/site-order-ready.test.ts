@@ -13,7 +13,7 @@ type Reply = Record<string, unknown>;
 type Handler = (event: unknown) => void;
 
 class Host {
-  innerHTML = ""; className = ""; textContent = ""; type = ""; parentNode: Host | null = null; children: Host[] = []; handlers: Record<string, Handler[]> = {}; status = { textContent: "" }; style: Record<string, string> = {};
+  innerHTML = ""; className = ""; textContent = ""; type = ""; parentNode: Host | null = null; children: Host[] = []; handlers: Record<string, Handler[]> = {}; status = { textContent: "" }; style: Record<string, string> = {}; dataset: Record<string, string> = {};
   constructor(readonly name: string) {}
   get isConnected(): boolean { return this.name === "body" || this.name === "cart" || Boolean(this.parentNode?.isConnected); }
   addEventListener(type: string, handler: Handler) { (this.handlers[type] ??= []).push(handler); }
@@ -34,7 +34,7 @@ function browser() {
 /** `answer` is the server's order at a moment (ms since the start); `socket` false: no live connection can be had. `browser`: a second
  * tab, or a later visit, of one phone. `post`: what the café answers "got" by request with (a status; 0, no network). `mute`: the
  * connection takes "got" and never answers. `refusal`: what "got" is answered with beside the id. */
-function phone(answer: (at: number) => Reply, options: { socket?: boolean; made?: unknown; sent?: unknown; iphone?: boolean; push?: boolean; permission?: string; without?: boolean; stamps?: boolean; pager?: boolean; live?: boolean;
+function phone(answer: (at: number) => Reply, options: { socket?: boolean; made?: unknown; sent?: unknown; iphone?: boolean; push?: boolean; permission?: string; without?: boolean; stamps?: boolean; pager?: boolean; live?: boolean; cartOpen?: boolean;
   browser?: ReturnType<typeof browser>; post?: number; mute?: boolean; refusal?: Reply; online?: boolean } = {}) {
   const shared = options.browser ?? browser();
   let now = shared.at, seq = 0;
@@ -80,7 +80,7 @@ function phone(answer: (at: number) => Reply, options: { socket?: boolean; made?
   const set = (fn: () => void, ms = 0, every = 0) => { timers.set(++seq, { at: now + ms, every, fn }); return seq; };
   const clear = (id: number) => { timers.delete(id); };
   const documentStub = { documentElement: { lang: "en", dataset: {} }, title: "Cafe", visibilityState: "visible", head, body, addEventListener: listen,
-    createElement: (tag: string) => new Host(tag), getElementById: (id: string) => id === "cart-items" ? list : receipts.get(id) ?? null, querySelector: (selector: string) => selector === "dialog[open]" ? dialog : null };
+    createElement: (tag: string) => new Host(tag), getElementById: (id: string) => id === "cart-orders" ? cart : id === "page-cart" ? { inert: !options.cartOpen } : receipts.get(id) ?? null, querySelector: (selector: string) => selector === "dialog[open]" ? dialog : null };
   class Clock extends Date { constructor(value?: number) { super(value ?? now); } static override now() { return now; } }
   const sub = { toJSON: () => ({ endpoint: "https://fcm.googleapis.com/x", keys: {} }) };
   const notification = { permission: options.permission ?? "default", requestPermission: async () => (notification.permission = "granted") };
@@ -149,7 +149,7 @@ function phone(answer: (at: number) => Reply, options: { socket?: boolean; made?
   const show = async (visible: boolean) => { documentStub.visibilityState = visible ? "visible" : "hidden"; for (const handler of listeners.visibilitychange ?? []) handler({}); await settle(); };
   const texts = () => [...cart.children, ...body.children, ...(dialog?.children ?? [])].map((host) => host.innerHTML).filter(Boolean);
   const card = (text: string) => [...cart.children, ...body.children, ...(dialog?.children ?? [])].find((host) => host.innerHTML.includes(text));
-  return { pass, show, texts, card, seen, store, head, body, shown, receipts, title: () => documentStub.title, checks: () => seen.posts.filter((path) => path === "status").length,
+  return { pass, show, texts, card, seen, store, head, body, cart, shown, receipts, title: () => documentStub.title, checks: () => seen.posts.filter((path) => path === "status").length,
     /** The network drops the connection without a word. */ drop: () => { for (const socket of sockets) socket.dead = true; },
     /** No network at all, then back. */ offline: () => { options.socket = false; options.online = false; options.post = 0; for (const socket of sockets) socket.close(); },
     online: async () => { options.socket = true; options.online = true; options.post = 200; for (const handler of listeners.online ?? []) handler({}); await pass(200); },
@@ -172,7 +172,7 @@ describe("the guest's page from the confirm to ready", () => {
     await p.pass(90_000);
     expect(p.texts().join()).toContain("Waiting for the restaurant to confirm");
     await p.tell();
-    expect(p.card("Confirmed, being prepared")!.innerHTML).toContain("Ready in about 15 min");
+    expect(p.card("Confirmed, being prepared")).toBeTruthy();
     expect(p.store.get(SENT)).toBeUndefined();
     await p.pass(14.5 * MIN);
     expect(p.seen.tunes).toBe(0);
@@ -345,7 +345,7 @@ describe("the guest's page from the confirm to ready", () => {
     expect(taps).toEqual(["button.cf-done"]);
   });
 
-  it("says staff cancelled a confirmed order, with a way to reach them, and asks nothing more", async () => {
+  it("says staff cancelled a confirmed order, and asks nothing more", async () => {
     const card = { state: "card", stamps: 3, stampsNeeded: 5, rewardsReady: 0 };
     const p = phone((at) => at < 90_000 ? { state: "waiting" } : at < 5 * MIN ? { state: "confirmed", made: at - 90_000, card } : { state: "cancelled", by: "staff" });
     p.store.set("nextap:stamps:cafe", JSON.stringify({ at: START, card, news: { added: 1 }, code: "c", t: "x" }));
@@ -353,7 +353,6 @@ describe("the guest's page from the confirm to ready", () => {
     expect(p.seen.stamps).toEqual([[card, START]]);
     await p.pass(4 * MIN); await p.tell();
     const off = p.card("The restaurant cancelled this order")!;
-    expect(off.innerHTML).toContain("https://wa.me/201000000000");
     // in English its words take the page's own font, as the texts around it do; the Arabic page's body already gives one
     expect(off.innerHTML).toContain('<p class="cart-status or-say" role="alert">');
     expect(p.head.children.map((style) => style.textContent).join()).toContain(".or-say:lang(en){font-family:Open Sans,sans-serif}");
@@ -363,6 +362,56 @@ describe("the guest's page from the confirm to ready", () => {
     expect(Math.round(p.seen.tunes)).toBe(0);
     off.click("data-got");
     expect(p.texts()).toEqual([]);
+  });
+
+  it("keeps the cancelled order's card in its place on an open cart, and moves it there from over the page when the cart opens", async () => {
+    const options = { cartOpen: false }, p = phone((at) => (at < 90_000 ? { state: "waiting" } : { state: "cancelled", by: "staff" }), options);
+    await p.pass(MIN); await p.pass(MIN); await p.tell();
+    const off = p.card("The restaurant cancelled this order")!;
+    expect([off.parentNode, off.className]).toEqual([p.body, "cart-card or-top"]);
+    options.cartOpen = true;
+    await p.pass(31_000);
+    expect([off.parentNode, off.className]).toEqual([p.cart, "cart-card"]);
+  });
+
+  describe("an order booked for later", () => {
+    const DUE = START + 10 * 60 * MIN, begins = DUE - 30 * MIN, body = { mode: "delivery", items: [{ name: "Latte", quantity: 2 }] };
+    const booked = { state: "confirmed", due: DUE, start: begins, booked: true };
+    const kept = (p: { store: Map<string, string> }) => JSON.parse(p.store.get(MADE) ?? "[]") as Reply[];
+
+    it("keeps no connection and rings nothing while it is far away: one check each time the page opens", async () => {
+      const shared = browser(), p = phone(() => booked, { browser: shared, sent: [{ id: ID, at: START, body }] });
+      await p.pass(20_000); await p.tell();
+      const opens = p.seen.opens;
+      expect(kept(p)[0]).toMatchObject({ due: DUE, start: begins, booked: true });
+      await p.pass(60 * MIN);
+      expect([p.seen.opens, p.checks(), Math.round(p.seen.tunes)]).toEqual([opens, 0, 0]);
+      await p.show(false); await p.pass(60 * MIN); await p.show(true);
+      expect([p.seen.opens, p.checks()]).toEqual([opens, 1]);
+      const again = phone(() => booked, { browser: shared });
+      await again.pass(MIN);
+      expect([again.seen.opens, again.checks()]).toEqual([0, 1]);
+      expect(kept(again)).toHaveLength(1);
+    });
+
+    it("has its connection again an hour before staff begin, and is kept two hours past its time, not the confirm's", async () => {
+      const made = [{ id: ID, at: START, body, made: START, due: DUE, start: begins, booked: true }];
+      const p = phone(() => booked, { made, sent: [] });
+      await p.pass(8.4 * 60 * MIN);
+      expect(p.seen.opens).toBe(0);
+      await p.pass(12 * MIN);
+      expect(p.seen.opens).toBe(1);
+      expect(kept(p)).toHaveLength(1);
+    });
+  });
+
+  it("says a delivery is on its way with one ring, not the two minutes of a ready one", async () => {
+    const p = phone((at) => ({ state: "confirmed", made: 0, ...(at >= 5 * MIN ? { ready: at - 5 * MIN } : {}) }), { sent: [{ id: ID, at: START, body: { mode: "delivery", items: [{ name: "Latte", quantity: 1 }] } }] });
+    await p.tap();
+    await p.pass(5 * MIN); await p.tell();
+    expect(Math.round(p.seen.tunes)).toBe(1);
+    await p.pass(3 * MIN);
+    expect(Math.round(p.seen.tunes)).toBe(1);
   });
 
   describe("a stamp taken back while the page is open", () => {
@@ -403,6 +452,34 @@ describe("the guest's page from the confirm to ready", () => {
       const { p, step } = await open(won);
       p.store.set(COUNT, JSON.stringify({ at: START, t: "", card: before, d: 0 }));
       expect(await step({ state: "confirmed", made: 3000 })).toMatchObject({ card: before });
+    });
+  });
+
+  describe("an order that uses the guest's loyalty gift", () => {
+    const COUNT = "nextap:stamps:cafe", GIFT = "G".repeat(44), had = { state: "card", stamps: 0, stampsNeeded: 5, rewardsReady: 1 }, used = { ...had, stamps: 1, rewardsReady: 0 };
+    const open = async () => {
+      let now: Reply = { state: "waiting" };
+      const p = phone(() => now, { stamps: true, sent: [{ id: ID, at: START, bill: { total: "88.00 EGP" }, body: { tableNumber: "4", gift: GIFT, items: [{ name: "Latte", quantity: 1 }] } }] });
+      p.store.set(COUNT, JSON.stringify({ at: START, t: "", card: had, d: 0, code: GIFT }));
+      const step = async (reply: Reply) => { now = reply; await p.tell(); return JSON.parse(p.store.get(COUNT)!) as Reply; };
+      await p.pass(10_000);
+      return { p, step };
+    };
+    it("on a cancel, waits for the gift to be back, then keeps the count and the new code, with no film for a gift won before", async () => {
+      const { p, step } = await open();
+      expect(await step({ state: "confirmed", made: 1000, gift: "used", card: used })).toMatchObject({ card: used });
+      // cancelled, and the gift not back yet: the count is not touched and the connection stays
+      expect(await step({ state: "cancelled", by: "staff", gift: "used" })).toMatchObject({ card: used });
+      expect(p.card("The restaurant cancelled this order")).toBeTruthy();
+      const back = await step({ state: "cancelled", by: "staff", gift: "back", card: had, code: "N".repeat(44) });
+      expect(back).toMatchObject({ card: had, code: "N".repeat(44) });
+      expect(p.seen.films).toEqual([]);
+    });
+    it("lost by the confirm: the order's total becomes what staff charge", async () => {
+      const { p, step } = await open();
+      await step({ state: "confirmed", made: 1000, gift: "lost", total: 14300 });
+      const [order] = JSON.parse(p.store.get(MADE)!) as Array<{ lost: number; bill: { total: string } }>;
+      expect([order!.lost, order!.bill.total]).toEqual([1, "143.00 EGP"]);
     });
   });
 

@@ -8,7 +8,8 @@ import type { D1Database } from "@cloudflare/workers-types";
 import { DomainError } from "./errors";
 import { lookupCard, undoStamp, type StampActor } from "./loyalty";
 import { MAX_GROUP_MEMBERS, ORDER_STAMP_HOURS, stampOrder } from "./loyalty-guest";
-import { cardToken } from "./loyalty-keys";
+import { settleConfirmed, type GiftAnswer } from "./loyalty-gift-settle";
+import { shareCode } from "./loyalty-win";
 import type { OrderBookApi } from "./order-book";
 import type { MarkResult } from "./pager-order-guard";
 
@@ -32,38 +33,40 @@ const reasonOf = (error: unknown): ConfirmStamp => {
   return { ok: false, error: "stamp_failed" };
 };
 
-export async function confirmWithStamp(db: D1Database, orders: OrderBookApi, orderId: string, by: string, stamp: StampRequest, now: Date): Promise<{ mark: MarkResult; stamp?: ConfirmStamp }> {
+export async function confirmWithStamp(db: D1Database, orders: OrderBookApi, orderId: string, by: string, stamp: StampRequest, now: Date): Promise<{ mark: MarkResult; stamp?: ConfirmStamp; gift?: GiftAnswer | undefined }> {
   let typed: ConfirmStamp | null = null;
   if (stamp.claim) await stamp.claim().catch((error: unknown) => { typed = reasonOf(error); });
   const at = now.toISOString();
   const { mark, taken } = await orders.confirm(orderId, by, now.getTime() - ORDER_STAMP_HOURS * 3_600_000, at, now.getTime());
-  if (!mark.ok || !taken) return { mark };
+  // the gift this order uses, before its stamp: the stamp then counts on the card as it is after it
+  const gift = await settleConfirmed(db, orders, stamp.secret, stamp.actor, orderId, mark, now);
+  if (!mark.ok || !taken) return { mark, gift };
   if ("refused" in taken) {
-    if (taken.refused === "no_number") return { mark, stamp: typed ?? { ok: false, error: "no_number" } };
+    if (taken.refused === "no_number") return { mark, gift, stamp: typed ?? { ok: false, error: "no_number" } };
     // stamped before: by this order's own Confirm (its answer was lost, or another phone was first), or by hand
     const before = taken.refused === "already_stamped" ? await stampGiven(db, stamp, orderId, now).catch(() => null) : null;
-    return { mark, stamp: before ? { ok: true, result: before } : { ok: false, error: taken.refused } };
+    return { mark, gift, stamp: before ? { ok: true, result: before } : { ok: false, error: taken.refused } };
   }
   try {
-    return { mark, stamp: { ok: true, result: await stampOrder(db, orders, stamp.secret(), stamp.actor, orderId, orderStampKey(orderId), now, stamp.group, stamp.meetsMinimum, taken) } };
+    return { mark, gift, stamp: { ok: true, result: await stampOrder(db, orders, stamp.secret(), stamp.actor, orderId, orderStampKey(orderId), now, stamp.group, stamp.meetsMinimum, taken) } };
   } catch (error) {
     // a refusal handed the claim back; after anything else it goes back here, and the order's own key still gives one stamp
     if (!(error instanceof DomainError) || error.code === "loyalty_not_configured") await orders.handBack(orderId, at).catch(() => undefined);
-    return { mark, stamp: reasonOf(error) };
+    return { mark, gift, stamp: reasonOf(error) };
   }
 }
 
 /** The stamp this order already gave, as its first answer read; null when its own key gave none. */
 async function stampGiven(db: D1Database, stamp: StampRequest, orderId: string, now: Date): Promise<OrderStamp | null> {
   const { businessId } = stamp.actor;
-  const given = await db.prepare(`SELECT e.id,c.phone_key AS key,c.phone_last3 AS last3,
+  const given = await db.prepare(`SELECT e.id,c.id AS cardId,c.phone_key AS key,c.phone_last3 AS last3,
       (SELECT COUNT(*) FROM loyalty_events g WHERE g.business_id=e.business_id AND g.idempotency_key IN (${groupKeys(orderStampKey(orderId)).map(() => "?").join(",")}) AND g.kind='stamp' AND g.undone_at IS NULL) AS friends
     FROM loyalty_events e JOIN loyalty_cards c ON c.id=e.card_id
     WHERE e.business_id=? AND e.idempotency_key=? AND e.kind='stamp' AND e.undone_at IS NULL`)
-    .bind(...groupKeys(orderStampKey(orderId)), businessId, orderStampKey(orderId)).first<{ id: string; key: string; last3: string; friends: number }>();
+    .bind(...groupKeys(orderStampKey(orderId)), businessId, orderStampKey(orderId)).first<{ id: string; cardId: string; key: string; last3: string; friends: number }>();
   if (!given) return null;
   const { card, program } = await lookupCard(db, businessId, given.key, now);
-  return card && { card, eventId: given.id, last3: given.last3, shareToken: await cardToken(stamp.secret(), businessId, given.key), rewardEn: program.rewardEn, rewardAr: program.rewardAr, groupStamped: Number(given.friends) };
+  return card && { card, eventId: given.id, last3: given.last3, shareToken: await shareCode(stamp.secret(), businessId, given.key, given.cardId, card), rewardEn: program.rewardEn, rewardAr: program.rewardAr, groupStamped: Number(given.friends) };
 }
 
 type UndoRow = { id: string; k: string; undone: string | null; key: string; last3: string; name: string | null };

@@ -1,5 +1,6 @@
 // Maps a BusinessProfileViewModel to the cart settings embedded in the site data (order types, charges, WhatsApp destination, receipt shop).
 // Owns that mapping only. Excludes the cart and receipt behaviour (public/profile-assets/site/cart.js, cart-order.js) and catalog data.
+import { orderRemoteOr, ORDER_REMOTE_DEFAULT } from "../../domain/order-later";
 import { isBookingType } from "../../domain/business-type-wording";
 import { dealHasEnded, minAfterOffersLast, resolveDealItems } from "../../domain/order-deals";
 import type { BusinessProfileViewModel } from "../profile-view-model";
@@ -36,6 +37,8 @@ export function siteCartSettings(model: BusinessProfileViewModel, menu: Readonly
   // The order plan without its publish time: two publishes of an unchanged page keep the same bytes and menu version.
   const plan = model.orderPlan;
   const times = plan ? { on: plan.on, tz: plan.tz, m: plan.m, ...(plan.o ? { o: plan.o } : {}) } : null;
+  const { via, days } = orderRemoteOr(model.orderRemote);
+  const remote = { ...(via === "whatsapp" ? { wa: 1 as const } : {}), ...(days === ORDER_REMOTE_DEFAULT.days ? {} : { days }) };
   const sendable = handoff ? modes : modes.filter((id) => id === "dine_in");
   return {
     orderModes: (sendable.length ? sendable : modes).map((id) => ({ id, label: booking && id === "pickup" ? BOOKING_LABEL : ORDER_MODE_LABELS[id] })),
@@ -45,5 +48,6 @@ export function siteCartSettings(model: BusinessProfileViewModel, menu: Readonly
     // the receipt's area is the first branch's address (the view model has no page-level address)
     business: { name: model.businessName, area: model.branches?.[0]?.address ?? "" },
     ...(times ? { times } : {}),
+    ...(Object.keys(remote).length ? { remote } : {}),
   };
 }

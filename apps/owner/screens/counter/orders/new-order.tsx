@@ -14,6 +14,7 @@ import { friendsText } from "../../order-stamp";
 import { customerWords } from "../../order-words";
 import { answerOrder, answers } from "./answers";
 import { Details, DetailsToggle, headingId, Items, OrderHead, textButton } from "./open-parts";
+import { dueLine, startsText } from "../../../later/words";
 import { followCheck, orderRequests, type Place } from "./requests";
 import { record, sessionState } from "./session";
 import type { Entry } from "./tabs";
@@ -61,6 +62,8 @@ export function NewOrder({ entry, again, place, now, lateMinutes, onAnswered }: 
         {late && <LateBadge locale={locale} />}
         <span>{sinceText(entry.at, now, ar)}</span>
       </OrderHead>
+      {entry.booked && !cancelled && <p className="-mt-1 grid gap-0.5" data-testid="booked-for"><span className="text-base font-semibold">{dueLine(entry.booked.due, now, locale)}</span>
+        <span className="text-sm text-muted-foreground">{startsText(entry.booked.start, now, locale)}</span></p>}
       {order ? (!order.cancelled || order.items.length > 0) && <Items order={order} locale={locale} money={details} base={base} />
         : entry.body && <p className="text-lg break-words whitespace-pre-line">{entry.body}</p>}
       {status && <p role="status" className="rounded-md bg-muted p-2 text-sm font-medium">{customerWords(status)}</p>}

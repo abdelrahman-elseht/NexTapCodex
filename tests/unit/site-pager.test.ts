@@ -36,7 +36,7 @@ describe("the bill kept with a sent order", () => {
       cfWhen: { format: () => "22 Dec 2026, 14:00" }, money: (n: number) => `${n} EGP`, unitPrice: () => 45, lineOf: () => 90,
       orderAmounts: () => ({ totalMinor: 10260 }), r2: (n: number) => n, dealText: () => "", receiptOptions: (o: string[]) => o.join(", "), validItems: () => [],
       SitePagerRequest: { endpoint: () => "/api/pager/cafe" }, SiteWaiterCode: undefined, keepLast: () => undefined, saveCart: () => undefined, paintOrder: () => undefined, sentOrders: () => undefined,
-      askReceipt: () => undefined, plainSlip: () => undefined, BOOKING: false, SiteReceipt: (o: Record<string, unknown>) => { shown.push(o); return { close: () => undefined }; },
+      askReceipt: () => undefined, plainSlip: () => undefined, BOOKING: false, LATER: true, T: { when: "When" }, timeText: () => "As soon as possible", SiteReceipt: (o: Record<string, unknown>) => { shown.push(o); return { close: () => undefined }; },
     };
     Object.assign(context, page);
     context.window = context;
@@ -141,13 +141,13 @@ describe("the pager's files", () => {
         SiteSentOrder: () => undefined, requestIdleCallback: (work: () => void) => idle.push(work), setTimeout: (work: () => void, ms: number) => { later = work; waits.push(ms); },
       });
       const names = () => added.map((script) => script.src.replace("/profile-assets/site/", "").replace(".js", ""));
-      expect(names()).toEqual(["order-ready"]);
+      expect(names()).toEqual(["order-card", "order-ready"]);
       // a page that still loads is left alone: a returning guest's intro does not wait for the pager
       const loading = !open && readyState !== "complete";
       expect([waits, idle.length, loads.length], `${open} ${readyState}`).toEqual(open ? [[2600], 0, 0] : [[], loading ? 0 : 1, loading ? 1 : 0]);
       if (loading) loads[0]!();
       (open ? later! : idle[0]!)();
-      expect(names()).toEqual(["order-ready", "receipt", "paper-sound", "crumple", "paper", "pager-show"]);
+      expect(names()).toEqual(["order-card", "order-ready", "receipt", "paper-sound", "crumple", "paper", "pager-show"]);
       // they run in the order they were asked for: pager-show.js finds the receipt and the paper there
       expect(added.every((script) => script.async === false)).toBe(true);
       expect(context.SitePagerShow).toBeUndefined();
@@ -203,7 +203,7 @@ describe("the pager's files", () => {
 
   it("adds its styles to the body, after site.css, so they win as on the approved page", () => {
     expect(show).toContain("el('style', '', doc.body, CSS + look.css)");
-    expect(read("sent-order.js")).toContain("document.body.append(Object.assign(document.createElement('style')");
+    expect(read("order-card.js")).toContain("document.head.append(Object.assign(document.createElement('style')");
     expect(read("crumple.js")).toContain("document.body.appendChild(Object.assign(document.createElement('style')");
   });
 

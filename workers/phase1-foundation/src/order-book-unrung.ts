@@ -3,6 +3,7 @@
 // is counted or told as the other. routes/order-live-staff.ts checked who is connecting. Hibernation API: a waiting connection
 // costs nothing, and the app's "ping" is answered by the runtime (order-book-object.ts).
 import { anyHeld, closeHeld, dropContent, expireHeld, holdOrder, isHeld, nextExpiry, openHeld, type HeldOrder } from "./domain/order-held";
+import type { BookedList, BookedStep } from "./domain/order-book-later";
 import type { OrderSql } from "./domain/order-book-schema";
 import type { StaffSignIn } from "./order-book-staff-calls";
 
@@ -35,14 +36,16 @@ export class UnrungOrders {
   }
 
   /** A staff app's connection: it is told which unrung orders are unanswered, then sent those whose content is still here. */
-  async connect(role: StaffRole, cashierPhone: boolean, calls: { pageId: string; signIn: StaffSignIn } | null = null, now = Date.now()): Promise<Response> {
+  async connect(role: StaffRole, cashierPhone: boolean, calls: { pageId: string; signIn: StaffSignIn } | null = null, booked: BookedList | null = null, now = Date.now()): Promise<Response> {
     const open = this.sockets();
     for (const old of open.slice(0, Math.max(0, open.length - STAFF_MAX + 1))) close(old, 4000);
     const pair = new WebSocketPair();
     this.ctx.acceptWebSocket(pair[1], [STAFF_TAG]);
     pair[1].serializeAttachment({ staff: role, at: now, ...calls } satisfies StaffSocket);
     const held = await openHeld(this.sql, now);
-    send(pair[1], { type: "hello", cashierPhone, ...(calls ? { calls: true } : {}), open: held.map((order) => ({ id: order.id, age: ageOf(order, now) })) });
+    send(pair[1], { type: "hello", cashierPhone, ...(booked ? { later: true } : {}), ...(calls ? { calls: true } : {}), open: held.map((order) => ({ id: order.id, age: ageOf(order, now) })) });
+    // the booked orders to start on within a day: this connection was just checked, so it may have them, and the app asks nothing
+    if (booked) send(pair[1], { type: "booked", ...booked });
     for (const order of held) if (order.content !== null) send(pair[1], orderMessage(order, now));
     return new Response(null, { status: 101, webSocket: pair[0] });
   }
@@ -77,6 +80,10 @@ export class UnrungOrders {
     if (!said) return close(socket, 1008);
     await dropContent(this.sql, said[1]!);
   }
+
+  /** A booked order came or changed (domain/order-book-later.ts), or it is time to start on it (`remind`): where it stands, no content. */
+  later(step: BookedStep, remind = false): void { for (const socket of this.sockets()) send(socket, { type: "later", ...step, ...(remind ? { remind: true } : {}) }); }
+  get staffOpen(): boolean { return this.sockets().length > 0; }
 
   async expire(now: number): Promise<void> {
     for (const id of await expireHeld(this.sql, now)) this.gone(id);

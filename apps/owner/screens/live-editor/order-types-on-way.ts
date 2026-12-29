@@ -2,16 +2,17 @@
 // the screen's own saves (use-profile-draft.ts) carry the order types asked for and not confirmed, and each side names
 // what the other may have left stored (domain/drafts.ts `after`). Excludes sending (saves-on-way.ts, page-closing.ts).
 import { contentPrint, orderModesPart } from "@/workers/phase1-foundation/src/domain/content-print";
+import type { OrderRemote } from "@/workers/phase1-foundation/src/domain/order-later";
 import { parseOrderTimes, type OrderTimes } from "@/workers/phase1-foundation/src/domain/order-times";
 
-export type CarriedOrderTypes = { orderModes: string[]; orderTimes: OrderTimes };
+export type CarriedOrderTypes = { orderModes: string[]; orderTimes: OrderTimes; orderRemote?: OrderRemote | undefined };
 
 /** The most prints the Worker takes (routes/owner.ts). */
 const MOST = 16;
 
-type Held = { orderModes?: unknown; orderTimes?: unknown };
+type Held = { orderModes?: unknown; orderTimes?: unknown; orderRemote?: unknown };
 const part = (held: Held) => {
-  try { return orderModesPart(held.orderModes, parseOrderTimes(held.orderTimes)); } catch { return orderModesPart(held.orderModes, {}); }
+  try { return orderModesPart(held.orderModes, parseOrderTimes(held.orderTimes), held.orderRemote); } catch { return orderModesPart(held.orderModes, {}, held.orderRemote); }
 };
 
 export const orderTypesOnWay = {

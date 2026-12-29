@@ -5,6 +5,7 @@
 import { clockTime } from "@/apps/shared/clock";
 import { arCount, enCount } from "@/apps/shared/plural";
 import { shownZone } from "../order-history/safety";
+import { orderMoney } from "./order-money";
 import { readOrderStamp, stampsTowardNext, type OrderStampAnswer } from "./guest-card-share";
 
 export type OrderStampCard = { firstName: string | null; stamps: number; stampsNeeded: number; rewardsReady: number };
@@ -17,13 +18,24 @@ export type StampOutcome = Stamped | { ok: false; error: string; nextStampAt?: s
 /** Another phone closed the order first: who confirmed it, the guest said a waiter took it by hand, or staff cancelled it. */
 export type MarkAlready = { by: string; guestCancelled: boolean; staffCancelled?: true };
 /** Confirm's answer: `already` when the order was closed before this tap, `stamp` when a stamp was asked. */
-export type ConfirmOutcome = { already?: MarkAlready | undefined; stamp?: StampOutcome | undefined };
-export type ConfirmReply = { already?: MarkAlready; stamp?: ({ ok: true } & OrderStampAnswer) | { ok: false; error: string; nextStampAt?: string | null; groupStamped?: number } };
+export type ConfirmOutcome = { already?: MarkAlready | undefined; stamp?: StampOutcome | undefined; gift?: GiftReply | undefined };
+/** The loyalty gift the order uses (the Worker's domain/loyalty-gift-settle.ts). "lost": it was given elsewhere before this Confirm, so staff charge
+ * `totalMinor`; "failed": not written yet, and the Worker settles it by itself later. */
+export type GiftReply = { state: "used" | "lost" | "failed"; en: string; ar: string; totalMinor?: number; currency?: string };
+export type ConfirmReply = { already?: MarkAlready; gift?: GiftReply; stamp?: ({ ok: true } & OrderStampAnswer) | { ok: false; error: string; nextStampAt?: string | null; groupStamped?: number } };
 
 export const readConfirm = (reply: ConfirmReply | undefined, ar: boolean, place?: string): ConfirmOutcome => ({
   ...(reply?.already ? { already: reply.already } : {}),
+  ...(reply?.gift ? { gift: reply.gift } : {}),
   ...(reply?.stamp ? { stamp: reply.stamp.ok ? readOrderStamp(reply.stamp, ar, place) : reply.stamp } : {}),
 });
+
+/** What to charge when the gift was gone by the Confirm; "" for a gift that was used. */
+export function lostGiftText(gift: GiftReply | null | undefined, ar: boolean): string {
+  if (gift?.state !== "lost") return "";
+  const total = gift.totalMinor !== undefined && gift.currency ? orderMoney(gift.totalMinor, gift.currency, ar ? "ar" : "en") : "";
+  return ar ? `الهدية استُخدمت من قبل، فلا تُحسب في هذا الطلب.${total ? ` حصّل ${total}.` : ""}` : `The gift was already used, so it does not count on this order.${total ? ` Charge ${total}.` : ""}`;
+}
 
 /** The stamp key of an order's own stamp, as Confirm uses it on the server (domain/loyalty-confirm.ts orderStampKey): a tap on
  *  Stamp after a Confirm whose answer was lost still gives one stamp. */

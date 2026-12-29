@@ -99,6 +99,16 @@ function clipWords(value, max) {
   return `${(space > 0 ? room.slice(0, space) : room).join("").replace(/[\s,;:،]+$/u, "")}…`;
 }
 
+/** "Due today, 8:00 PM", when a booked order is wanted, on this phone's clock; "" for an order for now. */
+function dueText(due, ar) {
+  if (!Number.isSafeInteger(due) || due <= 0) return "";
+  const at = new Date(due), time = new Intl.DateTimeFormat(ar ? "ar-EG" : "en-US", { hour: "numeric", minute: "2-digit", hour12: true }).format(due);
+  const days = Math.round((new Date(due).setHours(12, 0, 0, 0) - new Date().setHours(12, 0, 0, 0)) / 864e5);
+  const day = days <= 0 ? (ar ? "اليوم" : "today") : days === 1 && at.getHours() < 5 ? (ar ? "الليلة" : "tonight") : days === 1 ? (ar ? "غدًا" : "tomorrow")
+    : new Intl.DateTimeFormat(ar ? "ar-EG" : "en-GB", { weekday: "short", day: "numeric", month: "short" }).format(due);
+  return ar ? `مطلوب ${day}، ${time}` : `Due ${day}, ${time}`;
+}
+
 const safeId = (value) => typeof value === "string" && /^[A-Za-z0-9_-]{1,100}$/.test(value);
 
 /** One order as this phone keeps and shows it, from what a push carries (also what the server holds for an order that rang no phone). */
@@ -117,10 +127,10 @@ function readOrder(payload) {
   const note = typeof payload.note === "string" ? payload.note : "";
   // `of`: the checkout offers on the order, one line each; on a priced order `om` holds their amounts in the same order and
   // `pr` the server's totals (routes/pager.ts, domain/order-pricing.ts), so staff charge the server's total
-  const offerList = Array.isArray(payload.of) ? payload.of.slice(0, 5) : [];
+  const offerList = Array.isArray(payload.of) ? payload.of.slice(0, 6) : [];
   const offers = offerList.filter((line) => typeof line === "string" && line);
   const minor = (value) => Number.isSafeInteger(value) && value >= 0 && value < 1e9;
-  const offerMinors = offers.length === offerList.length && Array.isArray(payload.om) && payload.om.slice(0, 5).length === offerList.length && payload.om.slice(0, 5).every(minor) ? payload.om.slice(0, 5) : null;
+  const offerMinors = offers.length === offerList.length && Array.isArray(payload.om) && payload.om.slice(0, 6).length === offerList.length && payload.om.slice(0, 6).every(minor) ? payload.om.slice(0, 6) : null;
   const pr = payload.pr && typeof payload.pr === "object" ? payload.pr : null;
   // `lc`: the customer's loyalty card before this order: stamps, stamps needed, free items ready, free items taken
   const lc = Array.isArray(payload.lc) && payload.lc.length === 4 && payload.lc.every(minor) && payload.lc[1] > 0 ? payload.lc : null;
@@ -135,8 +145,12 @@ function readOrder(payload) {
     ...(mode === "delivery" && typeof payload.di === "string" && payload.di ? { instructions: payload.di } : {}), ...(payload.s === 1 ? { stamp: true } : {}), ...(lc ? { card: { stamps: lc[0], needed: lc[1], ready: lc[2], taken: lc[3] } } : {}), ...(!mode && payload.l === 1 ? { stampByPhone: true } : {}),
     // `g`: a group order; its stamp also stamps this many other guests' cards (their names never come to staff)
     ...(!mode && Number.isInteger(payload.g) && payload.g > 0 && payload.g <= 30 ? { groupStamps: payload.g } : {}),
+    // `gf`: the guest's loyalty gift: 1 is on the order (the first of the offers), 2 was asked for and not available
+    ...(payload.gf === 1 || payload.gf === 2 ? { gift: payload.gf === 1 ? "used" : "missed" } : {}),
     // `ri`: the minutes of the guest's countdown after a confirm
-    ...(Number.isInteger(payload.ri) && payload.ri > 0 && payload.ri <= 240 ? { readyInMinutes: payload.ri } : {}) };
+    ...(Number.isInteger(payload.ri) && payload.ri > 0 && payload.ri <= 240 ? { readyInMinutes: payload.ri } : {}),
+    // `lt`, `ls`: booked for later: when the guest wants it and when staff should start (ms)
+    ...(mode && Number.isSafeInteger(payload.lt) && Number.isSafeInteger(payload.ls) ? { due: payload.lt, start: payload.ls } : {}) };
   return { order, orderId, mode, flagged, repeat, note, offers, prices, table, name };
 }
 
@@ -180,6 +194,18 @@ self.addEventListener("push", (event) => {
   const sayCancelled = (id, where, order) => self.registration.showNotification(ar ? `${where}: ألغى العميل الطلب` : `${where}: guest cancelled`, {
     body: ar ? "ألغى العميل هذا الطلب قبل تأكيده. لا تحضّره." : "The guest cancelled this order before it was confirmed. Don't make it.",
     tag: `nextap-cancel-${id || Date.now()}`, data: { url: pagePath, ...(order ? { order: { ...order, cancelled: true } } : {}) } });
+  // Time to start on a booked order (order-book-reminders.ts): again every few minutes until someone presses "Start making" in the app,
+  // which closes this notification (later/store.ts). An open app that rings for it keeps the phone silent. The tag does not start with
+  // "pager-", so it is no new order.
+  if (payload.kind === "start") {
+    const id = typeof payload.o === "string" && /^[0-9a-f-]{36}$/.test(payload.o) ? payload.o : "";
+    const what = payload.m === "pickup" ? "pickup" : "delivery", name = typeof payload.name === "string" ? clipWords(payload.name, 40) : "", items = Number(payload.n) || 0;
+    event.waitUntil(askOpenAppToRing({ type: "nextap-start-order", id }).catch(() => false).then((ringing) =>
+      self.registration.showNotification(ar ? `حان وقت التحضير: ${what === "pickup" ? "استلام" : "توصيل"}${name ? ` · ${name}` : ""}` : `Time to start: ${what}${name ? ` for ${name}` : ""}`, {
+        body: [dueText(payload.lt, ar), items > 0 ? (ar ? `عدد الأصناف: ${items}` : `${items} ${items === 1 ? "item" : "items"}`) : ""].filter(Boolean).join("\n"), dir: ar ? "rtl" : "auto", lang: ar ? "ar" : "en", icon: "/icon-192.png", tag: `nextap-start-${id}`, renotify: true,
+        ...(ringing ? { silent: true } : { vibrate: [250, 100, 250, 100, 500] }), requireInteraction: true, data: { url: pagePath } })));
+    return;
+  }
   if (payload.kind === "cancel") {
     const id = typeof payload.o === "string" && /^[0-9a-f-]{36}$/.test(payload.o) ? payload.o : "";
     const where = payload.m === "delivery" || payload.m === "pickup" ? words[payload.m] : `${words.table} ${String(payload.table ?? "")}`;
@@ -204,7 +230,7 @@ self.addEventListener("push", (event) => {
   // A delivery's address (street and area, then building / floor / apartment) or a pickup's time, so the lock screen shows where it goes.
   const place = mode ? [payload.ad, mode === "delivery" ? payload.bu : ""].filter((part) => typeof part === "string" && part).join(" · ") : "";
   const total = prices ? `${words.total}: ${(prices.total / 100).toFixed(2)} ${prices.currency}` : "";
-  const body = isTest ? words.test : [flagged ? words.flag : "", repeat ? words.repeat : "", clipWords(place, 300), total, summary, ...offers, note ? `${words.note}: ${note}` : ""].filter(Boolean).join("\n");
+  const body = isTest ? words.test : [flagged ? words.flag : "", repeat ? words.repeat : "", mode ? dueText(payload.lt, ar) : "", clipWords(place, 300), total, summary, ...offers, note ? `${words.note}: ${note}` : ""].filter(Boolean).join("\n");
   const where = mode ? words[mode] : `${words.table} ${table}`;
   const title = isTest ? words.test : `${flagged ? "⚠ " : ""}${where}${name ? ` · ${name}` : ""}`;
   // One notification per order: two orders from the same table, or ten that arrive in the same millisecond, must not

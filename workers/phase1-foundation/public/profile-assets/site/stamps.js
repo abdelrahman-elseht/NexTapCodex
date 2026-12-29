@@ -24,9 +24,9 @@
   const KEY = `nextap:stamps:${slug}`, CARD_KEY = `nextap:card:${slug}`;
   // Arabic counts: 1 ختم, 2 ختمان, 3 to 10 أختام, from 11 ختمًا (the owner's target is 2 to 20)
   const w = ar
-    ? { gift: 'هدية', ready: 'هديتك جاهزة', stamps: 'الأختام: {n} من {of}', claim: 'قل رقمك للكاشير لتحصل عليها', code: 'اعرض الكود',
+    ? { gift: 'هدية', ready: 'هديتك جاهزة', claim: 'قل رقمك للكاشير لتحصل عليها', code: 'اعرض الكود',
       left: (n, r) => `باقي لك ${n === 1 ? 'ختم واحد' : n === 2 ? 'ختمان' : n < 11 ? `${n} أختام` : `${n} ختمًا`} للحصول على ${r || 'هديتك'}` }
-    : { gift: 'Your free item', ready: 'Your free item is ready', stamps: 'Stamps: {n} of {of}', claim: 'Tell the cashier your number to get it', code: 'Show my code',
+    : { gift: 'Your free item', ready: 'Your free item is ready', claim: 'Tell the cashier your number to get it', code: 'Show my code',
       // "A free coffee" reads "for a free coffee"; a name such as "BLT" stays as written (domain/loyalty-page-line.ts lowerFirst)
       left: (n, r) => `${n} more ${n === 1 ? 'stamp' : 'stamps'} for ${r ? r.replace(/^[A-Z](?=[a-z]*(\s|$))/, c => c.toLowerCase()) : 'your free item'}` };
   // storage is optional: a phone without it reads as one that keeps nothing. An emptied key counts as gone everywhere.
@@ -87,27 +87,25 @@
     // up to 6 places in one row, 7 to 10 in rows of 5, more in rows of 7; on a narrow phone they only get smaller
     const row = `display:grid;grid-template-columns:repeat(${of < 7 ? of : of < 11 ? 5 : 7},minmax(0,${of < 7 ? 46 : 44}px));gap:var(--space-2)`;
     // a ready reward with nothing toward the next one shows no row of empty places
-    return '<section class="cart-card cart-empty"><p class="cart-card-title">' + esc(ready ? w.ready + (reward && ': ' + reward) : w.left(left, reward)) + '</p>'
+    return '<section class="cart-card"><div class="cart-line"><p class="cart-card-title">' + esc(ready ? w.ready + (reward && ': ' + reward) : w.left(left, reward)) + '</p>' + (stamps || !ready ? `<p class="cart-desc" dir="auto">${esc(stamps + (ar ? ' من ' : ' of ') + of)}</p>` : '') + '</div>'
       + (ready ? '<p class="cart-desc">' + w.claim + '</p>' : '')
       + (ready && kept.code ? '<button class="cart-group cart-code" type="button">' + w.code + '</button>' : '')
-      + (stamps || !ready ? `<div aria-hidden="true" style="${esc(row)}">` + places(stamps, of) + '</div>'
-        + '<p class="cart-desc">' + esc(SiteCopy.t(w.stamps, { n: stamps, of })) + '</p>' : '') + '</section>';
+      + (stamps || !ready ? `<div aria-hidden="true" style="${esc(row)}">` + places(stamps, of) + '</div>' : '') + '</section>';
   };
-  // One host after the empty cart's own card and Order again (empty-cart.js puts itself before it); cart.js drops it with the
-  // list it rebuilds, and the list's change puts it back.
+  // One host after the bill, there while the cart is empty
   const host = document.createElement('div');
   host.id = 'cart-stamps';
-  host.style = 'display:contents';
   // film: the one on screen or on its way; with close only when it shows the one-time code
   let shown = '', film;
   const list = document.getElementById('cart-items');
   const paint = () => {
     globalThis.SitePhone?.showCount?.();
+    globalThis.Cart?.gift();   // a gift that works in the cart (the read below says what it does here) has its line on the bill (gift-line.js)
     if (!read()?.code) film?.close?.();   // used or undone while the guest had it open
-    if (!list?.querySelector('[data-browse]')) return;
+    if (!list?.querySelector('[data-browse]')) return host.remove();
     const html = cardHTML(read());
     if (html !== shown) host.innerHTML = shown = html;
-    if (host.parentNode !== list) list.append(host);
+    if (!host.isConnected) list.parentNode.after(host);
   };
 
   // a file of this folder by its hashed name (the page's list), once; a dropped download is tried again on the next call
@@ -153,7 +151,7 @@
   let reading;
   const refresh = async now => {
     const current = token(), kept = read(), code = kept?.code;
-    if ((current || code) && (now || due(kept, current, Date.now()))) return reading ||= fetch(`/api/loyalty/card/${slug}`, { method: 'POST', body: JSON.stringify({ token: current, code }) })
+    if ((current || code) && (now || due(kept, current, Date.now()))) return reading ||= fetch(`/api/loyalty/card/${slug}`, { method: 'POST', body: JSON.stringify({ token: current, code, gift: 1 }) })
       .then(response => {
         if (response.status === 404) { put(CARD_KEY, ''); put(KEY, ''); }
         return response.ok && response.json();
@@ -190,5 +188,5 @@
     paint();
     if (isOpen() || sentAt >= performance.timeOrigin) show();
   };
-  globalThis.SiteStamps = Object.assign(take, { due });
+  globalThis.SiteStamps = Object.assign(take, { due, places });
 })();

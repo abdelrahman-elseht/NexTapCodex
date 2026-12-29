@@ -5,7 +5,7 @@
 import { expect, test } from "@playwright/test";
 import { counterApi, createLiveCafe, createStaff, lockCounterPhone, setLoyalty } from "./journey-cashier";
 import { evidenceDir, isPhoneProject, MOBILE, ownerApi, record, republish, saveVideo, shot, uid, WORKER } from "./journey-helpers";
-import { addItem, cartBadge, interceptWhatsApp, openGuest, sendTableOrder, stampText, tab, topLayout, waitReady } from "./journey-guest";
+import { addItem, cartBadge, openGuest, sendTableOrder, stampText, tab, topLayout, waitReady } from "./journey-guest";
 import { waitForPushes } from "./journey-push";
 
 const SPEC = "journey-j5-guest";
@@ -83,49 +83,6 @@ test("J5 guest browses, searches, filters, orders at a table and the staff phone
     await shot(page, SPEC, "06-order-code");
     record(SPEC, "table-order", { receiptTotal: total, pushedTotalMinor: order.pr?.t, pushesReceived: pushes.length, lines: order.items?.length });
     await saveVideo(page, SPEC, "j5-guest-table-order");
-  } finally {
-    await sink.close();
-  }
-});
-
-test("J5 delivery order shows the WhatsApp handoff with the right text and total, and the staff phone gets it once", async ({ page, request, context }) => {
-  test.slow();
-  const { cafe, sink } = await createLiveCafe(request, { name: `Delivery Cafe ${uid()}` });
-  try {
-    const whatsapp = await interceptWhatsApp(context);
-    await openGuest(page, cafe.slug);
-    await addItem(page, "Flat white", 1);
-    await tab(page, 2).click();
-    await page.locator('#cart-receive [data-mode="1"], .cart-seg[data-mode="1"]').first().click();
-    await expect(page.locator("#cart-details")).toContainText(/address/i);
-    await page.locator("#cart-address").fill("12 Abu El Feda Street, Zamalek");
-    await page.locator("#cart-building").fill("Floor 2, apartment 4");
-    await page.locator("#cart-name").fill("Mona");
-    await page.locator("#cart-phone").fill("01155500123");
-    await page.locator("#cart-summary .cart-confirm").click();
-    await page.locator("[data-cf-count]").waitFor({ state: "visible", timeout: 15_000 });
-    const link = page.locator("a.cf-done");
-    const href = await link.getAttribute("href");
-    expect(href).toMatch(/^https:\/\/(?:wa\.me|api\.whatsapp\.com)\//);
-    const receiptTotal = money(await page.locator(".cf-total").first().innerText());
-    await shot(page, SPEC, "07-delivery-receipt");
-    await link.click();
-    await expect.poll(() => whatsapp.urls.length, { timeout: 15_000 }).toBeGreaterThan(0);
-    const url = new URL(whatsapp.urls[0]!);
-    const text = url.searchParams.get("text") ?? "";
-    expect(url.pathname + url.search).toContain("201550000001");
-    expect(text).toContain("Flat white");
-    expect(text).toContain("Abu El Feda");
-    expect(text).toContain(receiptTotal.toFixed(2));
-    const pushes = await waitForPushes(sink, 1);
-    const pushed = pushes[0]!.payload as { m?: string; ph?: string; ad?: string; pr?: { t: number } };
-    expect(pushed.m).toBe("delivery");
-    expect(String(pushed.ph)).toMatch(/1155500123$/);
-    expect(pushed.ad).toContain("Abu El Feda");
-    expect(pushed.pr?.t).toBe(Math.round(receiptTotal * 100));
-    await page.waitForTimeout(2_500);
-    expect(sink.received.length, "the order reaches the staff phone once").toBe(1);
-    record(SPEC, "delivery-whatsapp", { receiptTotal, whatsappText: text.slice(0, 300), pushes: sink.received.length });
   } finally {
     await sink.close();
   }
@@ -239,7 +196,7 @@ test("J5 ordering together opens its window with the send and scan choices", asy
     await expect(group).toBeVisible({ timeout: 10_000 });
     await group.click();
     const dialog = page.locator("dialog[open]").last();
-    await expect(dialog).toContainText("Ordering together", { timeout: 10_000 });
+    await expect(dialog).toContainText("Share cart with friends", { timeout: 10_000 });
     await expect(dialog).toContainText("Send my items to one phone");
     await expect(dialog).toContainText("Scan a friend's code");
     await shot(page, SPEC, "13-ordering-together");

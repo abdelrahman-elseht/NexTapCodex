@@ -50,6 +50,13 @@ const MIGRATIONS: readonly (readonly string[])[] = [
   ["ALTER TABLE order_book ADD COLUMN record TEXT"],
   // 8: the ids of the codes whose friends got their stamp with this order (domain/order-book-friends.ts), for a phone that comes back.
   ["ALTER TABLE order_book ADD COLUMN friends_stamped TEXT"],
+  // 9: the loyalty gift the order uses, as JSON (domain/order-book-gift.ts); NULL on an order without one.
+  ["ALTER TABLE order_book ADD COLUMN gift TEXT"],
+  // 10: an order for a later time (domain/order-book-later.ts), times in ms: when the guest wants it, when staff must start, when they did,
+  // the next reminder and the last one. Only a booked order writes them, and only it is in the index: any other order still writes 2 rows.
+  ["ALTER TABLE order_book ADD COLUMN due_at INTEGER", "ALTER TABLE order_book ADD COLUMN start_at INTEGER", "ALTER TABLE order_book ADD COLUMN started_at INTEGER",
+    "ALTER TABLE order_book ADD COLUMN remind_at INTEGER", "ALTER TABLE order_book ADD COLUMN told_at INTEGER",
+    "CREATE INDEX IF NOT EXISTS order_book_due ON order_book (due_at) WHERE due_at IS NOT NULL"],
 ];
 export const ORDER_BOOK_SCHEMA_VERSION = MIGRATIONS.length;
 

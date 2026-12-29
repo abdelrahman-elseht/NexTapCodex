@@ -23,7 +23,7 @@ describe("prototype public order journey", () => {
         const chunks: Buffer[] = [];
         for await (const chunk of request) chunks.push(Buffer.from(chunk));
         pagerBody = JSON.parse(Buffer.concat(chunks).toString("utf8")) as Record<string, unknown>;
-        return void response.writeHead(202, { "content-type": "application/json" }).end('{"accepted":true}');
+        return void response.writeHead(202, { "content-type": "application/json" }).end(JSON.stringify({ accepted: true, ...(pagerBody.mode === "delivery" ? { unrung: true } : {}) }));   // a delivery that rang no staff phone goes to WhatsApp
       }
       if (path.startsWith("/profile-assets/")) {
         try {
@@ -87,11 +87,11 @@ describe("prototype public order journey", () => {
     await expect.poll(() => pagerBody).toMatchObject({ tableNumber: "12", customerName: "Ahmed", items: [{ name: "House cappuccino", quantity: 1 }] });
     await page.locator(".cf-done").click();
     // A sent order empties the cart (its card stays on the cart screen), so the delivery order starts from a new item.
-    await expect.poll(() => page.locator("#cart-items").innerText()).toContain("Your cart is empty");
+    await expect.poll(() => page.locator("#cart-heading").innerText()).toContain("Your cart is empty");
     await addCappuccino();
     await page.getByRole("button", { name: "Cart", exact: true }).click();
     await page.locator("#cart-receive [data-mode='1']").click();
-    await expect.poll(() => page.locator("#cart-details").innerText()).toContain("Delivery address");
+    await expect.poll(() => page.locator("#cart-details").innerText()).toContain("Address");
     await page.locator("#cart-address").fill("12 Main Street");
     await page.locator("#cart-building").fill("Floor 2, apartment 4");
     await page.locator("#cart-name").fill("Ahmed");

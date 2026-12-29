@@ -7,7 +7,7 @@ import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
  *  and what its rows open (../look/). checkout-offers: "Offers at checkout". about, wifi, wifi-ask, ordering and ordering-*: the screens that ask one question
  *  each. news: "Today's news" (../news/). edit, see: the page itself. */
 export const PAGE_VIEWS = ["home", "more", "contact", "photos", "identity", "checkout-offers", "services", "reviews", "branches", "faq", "payments", "saved-contact", "page-bottom", "look", "style", "language", "words", "messages", "zone", "edit", "see",
-  "news", "about", "wifi", "wifi-ask", "ordering", "ordering-delivery", "ordering-tax", "ordering-service", "ordering-times"] as const;
+  "news", "about", "wifi", "wifi-ask", "ordering", "ordering-delivery", "ordering-tax", "ordering-service", "ordering-times", "ordering-remote"] as const;
 export type PageView = (typeof PAGE_VIEWS)[number];
 
 export function pageViewOf(value: string | null): PageView {

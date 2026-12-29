@@ -3,7 +3,7 @@
 // retry. Each decides by itself whether it shows, from order-card-state.ts. `cashier` says "customer" where the card says "guest".
 import { Button } from "@/apps/shared/components/ui/button";
 import { arCount } from "@/apps/shared/plural";
-import { groupText, onlyGroupText, stampedText, stampProblem } from "./order-stamp";
+import { groupText, lostGiftText, onlyGroupText, stampedText, stampProblem, type GiftReply } from "./order-stamp";
 import { ShareCard } from "./counter/share-card";
 import type { OrderCard } from "./order-card-state";
 import type { PagerOrder } from "./pager-order";
@@ -15,8 +15,11 @@ const worded = (cashier: boolean | undefined) => cashier ? customerWords : (text
 
 /** "Check before you make it": a flagged order (by the customer's phone, or by the internet address for a phone not seen
  *  before: domain/pager-order-guard.ts), or the same items again. */
-export function OrderWarnings({ order, ar }: { order: PagerOrder; ar: boolean }) {
+export function OrderWarnings({ order, ar, gift }: { order: PagerOrder; ar: boolean; /** Confirm's answer about the order's loyalty gift. */ gift?: GiftReply | null | undefined }) {
+  const lost = lostGiftText(gift, ar);
   return (<>
+    {lost && <p role="alert" data-testid="gift-lost" className="rounded-md bg-amber-100 p-2 text-sm font-semibold text-amber-950">{lost}</p>}
+    {order.gift === "missed" && <p role="note" className="rounded-md bg-amber-100 p-2 text-sm text-amber-950">{ar ? "طلب العميل استخدام هديته، لكنها لم تكن متاحة. الإجمالي بدون الهدية." : "The guest asked to use their gift, but it was not available. The total is without it."}</p>}
     {order.flagged && <p role="note" className="rounded-md bg-amber-100 p-2 text-sm text-amber-950">{ar ? "تحقق قبل التحضير: تم مؤخرًا تجاهل أو إلغاء طلب من هذا الهاتف أو من اتصال الإنترنت نفسه، أو تكررت محاولات الطلب." : "Check before you make it: orders from this phone or the same internet connection were lately ignored, cancelled or tried too often."}</p>}
     {order.repeat && (
       <p role="note" className="rounded-md bg-amber-100 p-2 text-sm text-amber-950">

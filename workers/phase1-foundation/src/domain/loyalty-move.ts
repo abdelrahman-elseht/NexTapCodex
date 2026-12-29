@@ -6,12 +6,14 @@
 import type { D1Database } from "@cloudflare/workers-types";
 import { DomainError } from "./errors";
 import { getProgram } from "./loyalty";
+import { HOLD_SELECT, heldBy, type HoldColumns } from "./loyalty-gift-hold";
+import { joinedGifts } from "./loyalty-gift-list";
 import { markDates, stampMark } from "./loyalty-history";
 import { cardTarget } from "./loyalty-target";
 
 type Row = { id: string; phone_key: string; phone_last3: string; first_name: string | null; stamps: number; rewards_redeemed: number;
-  last_stamp_at: string | null; last_stamp_by: string | null; round_marks: string | null; stamps_target: number | null };
-const SELECT = "SELECT id,phone_key,phone_last3,first_name,stamps,rewards_redeemed,last_stamp_at,last_stamp_by,round_marks,stamps_target FROM loyalty_cards WHERE business_id=?";
+  last_stamp_at: string | null; last_stamp_by: string | null; round_marks: string | null; stamps_target: number | null; ready_gifts: string | null } & HoldColumns;
+const SELECT = `SELECT id,phone_key,phone_last3,first_name,stamps,rewards_redeemed,last_stamp_at,last_stamp_by,round_marks,stamps_target,ready_gifts,${HOLD_SELECT} FROM loyalty_cards WHERE business_id=?`;
 
 const byKey = (db: D1Database, businessId: string, key: string) => db.prepare(`${SELECT} AND phone_key=?`).bind(businessId, key).first<Row>();
 
@@ -86,6 +88,9 @@ export async function moveCard(db: D1Database, request: MoveRequest, now: Date):
   if (!into || into.cardId !== to.id || into.stamps !== to.stamps || into.rewardsRedeemed !== to.rewards_redeemed) {
     return { done: false, other: shown(to, needed), total: added };
   }
+  // A waiting order names the card its gift is on, so neither card goes away while one holds it.
+  if (heldBy(from, now.getTime()) || heldBy(to, now.getTime())) throw new DomainError("gift_held", 409);
+  const gifts = joinedGifts([from, to].map((card) => ({ list: card.ready_gifts, ready: Math.floor(card.stamps / cardTarget(card, needed)) })), Math.floor(added / needed), program.giftId ?? null);
   // The newest stamps of both cards keep their dates, up to what one free item needs.
   const marks = [...markDates(from.round_marks), ...markDates(to.round_marks)].sort().slice(-needed).map((date) => stampMark(new Date(date))).join("") || null;
   const newer = (from.last_stamp_at ?? "") > (to.last_stamp_at ?? "") ? from : to;
@@ -93,11 +98,11 @@ export async function moveCard(db: D1Database, request: MoveRequest, now: Date):
   const merged = "EXISTS (SELECT 1 FROM loyalty_cards WHERE id=?1 AND updated_at=?2)";
   const [first] = await db.batch([
     db.prepare(`UPDATE loyalty_cards SET stamps=?1, rewards_redeemed=rewards_redeemed+?2, stamps_target=?3, stamps_from=NULL, target_from=NULL,
-      last_stamp_at=?4, last_stamp_by=?5, round_marks=?6, first_name=COALESCE(first_name,?7), updated_at=?8
+      last_stamp_at=?4, last_stamp_by=?5, round_marks=?6, first_name=COALESCE(first_name,?7), updated_at=?8, ready_gifts=?18
       WHERE id=?9 AND phone_key=?10 AND stamps=?11 AND rewards_redeemed=?12 AND EXISTS (SELECT 1 FROM loyalty_cards o WHERE o.id=?13
       AND o.phone_key=?14 AND o.stamps=?15 AND o.rewards_redeemed=?16 AND o.last_stamp_at IS ?17)`)
       .bind(added, from.rewards_redeemed, needed, newer.last_stamp_at, newer.last_stamp_by, marks, from.first_name, at,
-        to.id, toKey, to.stamps, to.rewards_redeemed, from.id, fromKey, from.stamps, from.rewards_redeemed, from.last_stamp_at),
+        to.id, toKey, to.stamps, to.rewards_redeemed, from.id, fromKey, from.stamps, from.rewards_redeemed, from.last_stamp_at, gifts),
     db.prepare(`UPDATE loyalty_events SET card_id=?1 WHERE card_id=?3 AND ${merged}`).bind(to.id, at, from.id),
     db.prepare(`UPDATE loyalty_reward_claims SET card_id=?1 WHERE card_id=?3 AND ${merged}`).bind(to.id, at, from.id),
     db.prepare(`INSERT INTO loyalty_flags (card_id,cashier_name,local_day,business_id,page_id,stamps)

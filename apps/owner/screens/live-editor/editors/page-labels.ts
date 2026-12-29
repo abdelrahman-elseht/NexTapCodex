@@ -42,9 +42,9 @@ export const LABEL_NAMES: Record<LabelId, { en: string; ar: string; defaultAr: s
   seeMore: { en: "See more button", ar: "زر عرض المزيد", defaultAr: "عرض المزيد" },
   seeLess: { en: "See less button", ar: "زر عرض أقل", defaultAr: "عرض أقل" },
   browseMenu: { en: "Empty cart button", ar: "زر السلة الفارغة", defaultAr: "تصفح القائمة" },
-  confirm: { en: "Confirm order button", ar: "زر تأكيد الطلب", defaultAr: "تأكيد" },
-  confirmWhatsapp: { en: "Confirm on WhatsApp button", ar: "زر التأكيد عبر واتساب", defaultAr: "تأكيد عبر واتساب" },
-  orderTogether: { en: "Group order button", ar: "زر الطلب الجماعي", defaultAr: "اطلبوا معًا" },
+  confirm: { en: "Send order button", ar: "زر إرسال الطلب", defaultAr: "أرسل الطلب" },
+  confirmWhatsapp: { en: "Send on WhatsApp button", ar: "زر الإرسال على واتساب", defaultAr: "أرسل على واتساب" },
+  orderTogether: { en: "Group order button", ar: "زر الطلب الجماعي", defaultAr: "شارك السلة مع أصدقائك" },
   getWifi: { en: "Get Wi-Fi button", ar: "زر الحصول على الواي فاي", defaultAr: "احصل على الواي فاي" },
 };
 

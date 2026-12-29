@@ -24,7 +24,19 @@ export const HELPER_OUTPUT = new Set([
   // photo's fallback address is built from an encoded id and escaped whole
   "photo(i)", "rows.slice(3, 6).map(photo).join('')", "icon(name, wide && words)", "encodeURIComponent(a)",
   "reach(wa, 'whatsapp', w.wa, !code, 1)", "reach(tel, 'call', w.call, !code && !wa)",
+  // empty-cart.js: names() escapes each item's count and name
+  "names(add)", "names(out)",
+  // cart-time.js: chip() escapes its words and its value; its class is fixed copy
+  "slots.map(s => chip('at', s, clock(t.minute(s)), s === at ? ' on' : '')).join('')", "t.nearest(at).map(s => chip('at', s, t.words(s))).join('')",
+  // order-card.js: pieces its own helpers (below) made
+  "main", "head", "low", "art", "follow", "links", "drawn", "who", "parts.join('')", "(o.body?.items || []).slice(0, 3).map(photo).join('')",
+  "[!has('sent=\"code\"') && code, !has('oc=\"ring\"') && ring(four), ...reach(o, four).filter(a => a && !(has(w.ask) && a.includes('>' + w.wa + '<'))), s.canDrop && button('cancel', w.cancel, icon(X), four)].filter(Boolean).join('')",
 ]);
+
+// Helpers whose templates escape every value they are given, whatever it is: a call of one, whole, is escaped output.
+// order-card.js: icon, use, button, link (its attributes are fixed copy), attr, row, pile, items, steps, waysHTML (copies of the page's own
+// tiles, written out by the browser); cart.js: field, errorLine, said, row
+const HELPER_CALL = /^(?:icon|use|button|link|attr|row|pile|items|steps|waysHTML|got|field|errorLine|said)\(/;
 
 export const STATIC_VALUES = new Set([
   "i", "i === mode", "it.qty", "c.size", "s.icon", "r2(v)",
@@ -35,6 +47,9 @@ export const STATIC_VALUES = new Set([
   "' target=\"_blank\" rel=\"noopener\"'",
   // receipt.js: drawings written in the file, and the attribute the slip's own code gives its button()
   "LETTER", "TEETH", "more",
+  // cart.js: a drawing and the words of its own list; cart-time.js: whether a time is chosen; fixed class names and data names
+  "BIN", "T.change", "id", "cls", "what", "on", "!on", "iso(at).slice(11)",
+  "SiteCopy.t(friendLines().size ? 'Add another friend' : 'Share cart with friends')",
   // group-after.js: the stamp's drawing and the two fixed lines under it, written in the file
   "seal", "line",
 ]);
@@ -171,7 +186,7 @@ export function classifyPart(part) {
   if (part === "") return "static";
   if (/^(['"])[^'"]*\1$/.test(part)) return "static";
   if (ESCAPE_CALL.test(part) && closesAtEnd(part)) return "escaped";
-  if (HELPER_OUTPUT.has(part)) return "escaped";
+  if (HELPER_OUTPUT.has(part) || (HELPER_CALL.test(part) && closesAtEnd(part))) return "escaped";
   if (STATIC_VALUES.has(part) || FIXED_COPY.test(part)) return "static";
   return "unescaped";
 }

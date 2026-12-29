@@ -2,7 +2,7 @@
 // guest's number staff typed, the stamp steps, what Ready reached) and the short notices for the bottom bar. In memory only:
 // after a reload the order history and the Worker's answer to the opening check say what happened.
 import type { StampFields } from "../../order-card-state";
-import type { ConfirmReply, OrderStampCard } from "../../order-stamp";
+import type { ConfirmReply, GiftReply, OrderStampCard } from "../../order-stamp";
 import type { ReadyAnswer } from "../../order-made";
 import type { PagerOrder } from "../../pager-order";
 import type { Marks } from "./tabs";
@@ -16,6 +16,8 @@ export type Notice = { order: PagerOrder; key: string } & (
   | { kind: "already"; by: string; notIgnored?: true } | { kind: "guest_cancelled" | "staff_cancelled" | "ignored_elsewhere" }
   | { kind: "no_stamp"; error: string; nextStampAt?: string | null | undefined; groupStamped?: number | undefined }
   | { kind: "stamped"; card: OrderStampCard; groupStamped?: number | undefined; group: number }
+  /** The order's loyalty gift was gone by its Confirm, so the total is another one. */
+  | { kind: "gift_lost"; gift: GiftReply }
   | { kind: "ready"; answer: Exclude<ReadyAnswer, { error: string }> } | { kind: "cancelled"; stampsRemoved: number; stampsKept: number });
 export type ShownNotice = Notice & { n: number };
 

@@ -185,11 +185,14 @@ describe("guest order status and cancel on one café Wi-Fi", () => {
 // limits and rings no one again. Only the same phone (its cookie, or its address when the cookie never arrived) gets it.
 describe("a retry of an order that went through", () => {
   const pushes = () => (fetch as unknown as { mock: { calls: unknown[][] } }).mock.calls.filter(([url]) => String(url).startsWith("https://push.example.test/")).length;
+  /** The windows follow the wall clock: an order and its retries go in one minute, so none starts in the last seconds of it. */
+  const inOneMinute = async () => { const left = 60_000 - Date.now() % 60_000; if (left < 8_000) await new Promise((done) => setTimeout(done, left + 100)); };
   const orderLimits = (calls: string[]) => calls.filter((call) => /^PAGER_ORDER_(IP|PAGE)_LIMITER /.test(call) || /^PAGER_PHONE_LIMITER (?!replay:)/.test(call));
 
   it("answers the same phone 202 with the same order id, rings staff once and counts no order limit", async () => {
     const { env, lastRefuser, calls } = await setup();
     const phone = crypto.randomUUID(), key = crypto.randomUUID();
+    await inOneMinute();
     const first = await order(env, lastRefuser, { ip: "198.51.100.7", cookie: phone, table: "T1", key });
     expect(first).toEqual({ status: 202, code: "accepted", orderId: key });
     const countedBefore = orderLimits(calls).length;
@@ -203,6 +206,7 @@ describe("a retry of an order that went through", () => {
   it("answers a phone whose first answer (and its cookie) was lost by its address", async () => {
     const { env, lastRefuser } = await setup();
     const key = crypto.randomUUID();
+    await inOneMinute();
     expect((await order(env, lastRefuser, { ip: "198.51.100.8", table: "T2", key })).code).toBe("accepted");
     expect(await order(env, lastRefuser, { ip: "198.51.100.8", table: "T2", key })).toEqual({ status: 202, code: "accepted", orderId: key });
     expect(pushes()).toBe(1);

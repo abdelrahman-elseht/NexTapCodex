@@ -7,10 +7,10 @@ import type { D1Database } from "@cloudflare/workers-types";
 import { DomainError } from "./errors";
 import { localDay, PROGRAM_SELECT, programFromRow, type LoyaltyCardView, type LoyaltyProgram, type ProgramRow, type StampActor } from "./loyalty";
 import { addToDaily, flagIfFrequent, givenTodaySql, stampMark, stampMarksSet } from "./loyalty-history";
+import { stampGifts } from "./loyalty-gift-list";
 import { cardTarget, stampCountSet } from "./loyalty-target";
-import { cardToken } from "./loyalty-keys";
 import { requireMinimum } from "./loyalty-minimum";
-import { stampNote } from "./loyalty-win";
+import { shareCode, stampNote } from "./loyalty-win";
 import type { OrderBookApi, TakeClaimResult } from "./order-book";
 
 type CardRow = { id: string; phone_last3: string; first_name: string | null; stamps: number; rewards_redeemed: number; last_stamp_at: string | null; stamps_target: number | null };
@@ -19,7 +19,7 @@ const CARD_SELECT = "SELECT id,phone_last3,first_name,stamps,rewards_redeemed,la
 // The card's latest stamp that can still be undone (no free item given after it), as loyalty.ts view() reads it.
 const LAST_UNDOABLE = `SELECT e.id FROM loyalty_events e JOIN loyalty_cards c ON c.id=e.card_id WHERE c.business_id=? AND c.phone_key=?
   AND e.kind='stamp' AND e.undone_at IS NULL AND e.created_at>=?
-  AND NOT EXISTS (SELECT 1 FROM loyalty_events r WHERE r.card_id=e.card_id AND r.kind='redeem' AND r.created_at>=e.created_at)
+  AND NOT EXISTS (SELECT 1 FROM loyalty_events r WHERE r.card_id=e.card_id AND r.kind='redeem' AND r.undone_at IS NULL AND r.created_at>=e.created_at)
   ORDER BY e.created_at DESC LIMIT 1`;
 
 function cardView(card: CardRow, program: LoyaltyProgram, lastStampEventId: string | null, now: Date): LoyaltyCardView {
@@ -86,7 +86,7 @@ export async function stampSingleOrder(db: D1Database, orders: OrderBookApi, sec
     db.prepare(`INSERT INTO loyalty_cards (id,business_id,phone_key,phone_last3,first_name,stamps,rewards_redeemed,created_at,updated_at)
       SELECT ?5,?2,?6,?7,?8,0,0,?9,?9 WHERE ${capOk} ON CONFLICT(business_id,phone_key) DO NOTHING`)
       .bind(...capArgs, crypto.randomUUID(), key, claim.phone_last3, name, at, null, null, null, actor.cashierName),
-    db.prepare(`UPDATE loyalty_cards SET ${stampCountSet("?12")}, last_stamp_at=?5, updated_at=?5, first_name=COALESCE(first_name,?6), ${stampMarksSet("?11", "?12", "?13")}
+    db.prepare(`UPDATE loyalty_cards SET ${stampCountSet("?12")}, ${stampGifts("?12")}, last_stamp_at=?5, updated_at=?5, first_name=COALESCE(first_name,?6), ${stampMarksSet("?11", "?12", "?13")}
       WHERE business_id=?2 AND phone_key=?7 AND (last_stamp_at IS NULL OR ?8=0 OR last_stamp_at<=?9)
       AND NOT EXISTS (SELECT 1 FROM loyalty_events WHERE business_id=?2 AND idempotency_key=?10) AND ${capOk}`)
       .bind(...capArgs, at, name, key, program.cooldownMinutes, cutoff, idempotencyKey, stampMark(now), program.stampsNeeded, actor.cashierName),
@@ -109,8 +109,8 @@ export async function stampSingleOrder(db: D1Database, orders: OrderBookApi, sec
     const view = cardView(card, program, last, now);
     const readyBefore = existing ? Math.floor(existing.stamps / cardTarget(existing, program.stampsNeeded)) : 0;
     await orders.finishStamp(orderId, actor.cashierName, now.getTime(),
-      await stampNote(secret, actor.businessId, { card: view, cardId: card.id, eventId, readyBefore, program }));
-    return { card: view, eventId, last3: claim.phone_last3, shareToken: await cardToken(secret, actor.businessId, key),
+      await stampNote(secret, actor.businessId, { card: view, cardId: card.id, eventId, readyBefore, giftCard: taken.giftCard, program }));
+    return { card: view, eventId, last3: claim.phone_last3, shareToken: await shareCode(secret, actor.businessId, key, card.id, view),
       rewardEn: program.rewardEn, rewardAr: program.rewardAr, groupStamped: 0 };
   }
   // Not stamped. Find out why, with the same answers stampCard gives. A stamp already given with this key (a retry)
@@ -120,7 +120,8 @@ export async function stampSingleOrder(db: D1Database, orders: OrderBookApi, sec
   // (its note may be missing on the order's row, when the first try stopped before finishStamp: the guest's page then reads
   // the count at its next cart visit)
   if (replay && card) {
-    return { card: await viewOf(db, actor.businessId, key, card, program, now), eventId: replay.id, last3: claim.phone_last3, shareToken: await cardToken(secret, actor.businessId, key),
+    const view = await viewOf(db, actor.businessId, key, card, program, now);
+    return { card: view, eventId: replay.id, last3: claim.phone_last3, shareToken: await shareCode(secret, actor.businessId, key, card.id, view),
       rewardEn: program.rewardEn, rewardAr: program.rewardAr, groupStamped: 0 };
   }
   await handBack();

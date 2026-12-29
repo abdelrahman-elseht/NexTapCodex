@@ -21,7 +21,7 @@ import { UNPICKED } from "./loyalty-parts/free-item";
 import { Staff } from "./loyalty-parts/staff";
 import { LockedStaff, type Cashier, type Phone } from "./loyalty-parts/staff-shared";
 import { StampCard } from "./loyalty-parts/stamp-card";
-import { useProgramSave } from "./loyalty-parts/use-program-save";
+import { programOf, useProgramSave } from "./loyalty-parts/use-program-save";
 
 export { gapLimits, gapShown, pinOk, wholeIn, type GapUnit } from "./loyalty-parts/rules";
 
@@ -68,7 +68,7 @@ function LoyaltyEditor({ businessId, pageId, locale, cashierOnly, extras }: Cont
     setError(null);
     try {
       const [loaded] = await Promise.all([ownerGet<Settings>(businessId, pageId, "/loyalty/settings"), loadSummary()]);
-      setSettings(loaded);
+      setSettings({ ...loaded, program: programOf(loaded) });
       // Customers while stamps are on, the switch while they are off; the switch itself never moves the owner to another tab.
       setChosen((now) => now ?? (loaded.program.enabled ? "customers" : "card"));
     } catch (caught) { setError(say(caught, ar, "top")); }

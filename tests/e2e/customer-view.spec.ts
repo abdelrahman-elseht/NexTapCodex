@@ -147,13 +147,14 @@ test.describe("customer view (repo page)", () => {
   async function confirmPickup(page: Page) {
     await page.locator('.cart-seg[data-mode="2"]').tap();
     await page.waitForTimeout(700);
-    // pickup needs a time still ahead (tomorrow noon here) and a name before Confirm takes the order
-    const pickupAt = await page.evaluate(() => {
-      const day = new Date(Date.now() + 24 * 60 * 60 * 1000);
-      const two = (value: number) => String(value).padStart(2, "0");
-      return `${day.getFullYear()}-${two(day.getMonth() + 1)}-${two(day.getDate())}T12:00`;
-    });
-    await page.locator("#cart-pickup").fill(pickupAt);
+    // a pickup for tomorrow, from the window's own times, and a name before the button takes the order
+    await page.locator('[data-change="when"]').tap();
+    const sheet = page.locator("dialog.ct[open]");
+    await sheet.locator('[data-on="1"]').tap();
+    await sheet.locator('[data-day="1"]').tap();
+    await sheet.locator(".ct-s .ct-c").first().tap();
+    await sheet.locator("[data-ok]").tap();
+    await expect(sheet).toHaveCount(0);
     await page.locator("#cart-name").tap();
     await page.locator("#cart-name").fill("A Guest");
     await expect(page.locator(".cart-confirm")).toHaveAttribute("aria-disabled", "false");
@@ -279,25 +280,23 @@ test.describe("customer view (repo page)", () => {
     expect(badge, `badge=${badge}`).toBe("1");
   });
 
-  test("cart card: fixed height, buttons visible, one-line options, photo set", async ({ page }) => {
+  test("cart line: photo, one-line options, and every control inside the line", async ({ page }) => {
     await prepare(page, { cpu: 4 });
     await loadHome(page);
     await addOneToCart(page);
-    const card = await page.evaluate(() => {
+    const line = await page.evaluate(() => {
       const item = document.querySelector<HTMLElement>(".cart-item");
       if (!item) return null;
       const box = item.getBoundingClientRect();
-      const buttons = [...item.querySelectorAll("button")].map((button) => button.getBoundingClientRect());
-      const desc = item.querySelector<HTMLElement>(".cart-desc");
-      const photo = getComputedStyle(item.querySelector<HTMLElement>(".cart-photo")!).backgroundImage;
+      const buttons = [...item.querySelectorAll("button:not(.cart-swipe-del)")].map((button) => button.getBoundingClientRect());
+      const options = item.querySelector<HTMLElement>(".is-one-line")!;
       return {
-        h: Math.round(box.height),
         buttonsInside: buttons.every((button) => button.top >= box.top - 1 && button.bottom <= box.bottom + 1),
-        oneLine: desc ? desc.scrollHeight <= desc.clientHeight + 2 : true,
-        photo: /url\(/.test(photo),
+        oneLine: options.scrollHeight <= options.clientHeight + 2,
+        photo: /url\(/.test(getComputedStyle(item.querySelector<HTMLElement>(".cart-photo")!).backgroundImage),
       };
     });
-    expect(card !== null && card.h === 101 && card.buttonsInside && card.oneLine && card.photo, JSON.stringify(card)).toBe(true);
+    expect(line).toEqual({ buttonsInside: true, oneLine: true, photo: true });
   });
 
   test("tab bar on Cart: active bubble + other icons drawn", async ({ page }) => {
@@ -330,13 +329,13 @@ test.describe("customer view (repo page)", () => {
     expect(receipt.rows > 0 && receipt.buttonsTop !== null && receipt.lastRowBottom <= receipt.buttonsTop + 1, JSON.stringify(receipt)).toBe(true);
   });
 
-  test("cart options and controls fit inside the 101px card", async ({ page }) => {
+  test("cart options, Edit and the count fit side by side in the line", async ({ page }) => {
     await prepare(page);
     await loadHome(page);
     await addOneToCart(page);
     const card = page.locator(".cart-item").first();
     await expect(card.locator(".is-one-line")).not.toBeEmpty();
-    await expect(card.locator(".cart-act")).toHaveCount(2);
+    await expect(card.locator(".cart-act")).toHaveCount(1);
     const layout = await card.evaluate((row) => {
       const bounds = row.getBoundingClientRect();
       const options = row.querySelector<HTMLElement>(".is-one-line")!;
@@ -348,15 +347,14 @@ test.describe("customer view (repo page)", () => {
           box.left >= bounds.left && box.right <= bounds.right;
       };
       return {
-        height: bounds.height,
         photo: inside(photo) && getComputedStyle(photo).backgroundImage.startsWith("url("),
         options: inside(options) && getComputedStyle(options).whiteSpace === "nowrap" &&
           getComputedStyle(options).textOverflow === "ellipsis",
         controls: controls.every(inside) && controls.every((control) =>
-          control.getBoundingClientRect().top >= options.getBoundingClientRect().bottom),
+          control.getBoundingClientRect().left >= options.getBoundingClientRect().right),
       };
     });
-    expect(layout).toEqual({ height: 101, photo: true, options: true, controls: true });
+    expect(layout).toEqual({ photo: true, options: true, controls: true });
   });
 
   for (const language of ["en", "ar"]) {
@@ -595,8 +593,8 @@ test.describe("customer view (repo page)", () => {
     await saveEdit(page);
     expect(await cartState(page), "lines and badge at the cap").toEqual({ lines: 1, badge: 99 });
     expect((await cartLine(page, 0)).qty, "capped quantity").toBe(99);
-    await expect(page.locator(".cart-item .cart-cap-note")).toHaveText("Max 99 per item");
-    await expect(page.locator(".cart-item .cart-cap-note")).toBeVisible();
+    await expect(page.locator(".cart-item [role=status]")).toHaveText("Max 99 per item");
+    await expect(page.locator(".cart-item [role=status]")).toBeVisible();
   });
 
   test("cart edit: Cancel leaves the line unchanged", async ({ page }) => {
@@ -646,9 +644,9 @@ test.describe("customer view (repo page)", () => {
     const capped = await cartLine(page, 0);
     expect({ qty: capped.qty, badge: (await cartState(page)).badge }, "quantity and badge after two more taps").toEqual({ qty: 99, badge: 99 });
     expect(capped.price, "line price at 99").toBeCloseTo(99 * unit, 2);
-    expect(Number(await page.locator(".cart-sum-row[data-sum=\"0\"] .cart-sum-price flow-number").getAttribute("value")), "summary line at 99").toBeCloseTo(99 * unit, 2);
-    await expect(page.locator(".cart-item .cart-cap-note")).toHaveText("Max 99 per item");
-    await expect(page.locator(".cart-item .cart-cap-note")).toBeVisible();
+    expect(Number(await page.locator(".cart-sum-total flow-number").getAttribute("value")), "the total counts all 99: 470.25 less the café's three offers, with fees and taxes").toBe(353.87);
+    await expect(page.locator(".cart-item [role=status]")).toHaveText("Max 99 per item");
+    await expect(page.locator(".cart-item [role=status]")).toBeVisible();
     await plus.focus();
     await expect(plus, "+ stays focusable at the cap").toBeFocused();
     await minus.tap();

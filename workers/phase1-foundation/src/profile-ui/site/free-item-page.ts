@@ -26,7 +26,9 @@ const COPY = {
     checking: "Checking your code…", won: "You won {reward}!", fallbackReward: "a free item",
     show: "Show this code to the cashier.", qr: "Free item code for the cashier",
     none: "No free item is ready on this code right now. Keep collecting stamps on your next visits.",
+    used: "This gift was already used.", held: "This gift is in an order now. If the order is cancelled, it comes back here.",
     offline: "We could not check your code. Check your connection and reload this page.",
+    use: "Use it in your order",
     shareTitle: (name: string) => `${name} · Your free item`, shareDescription: "A code to show the cashier for your free item. No login or payment.",
   },
   ar: {
@@ -34,7 +36,9 @@ const COPY = {
     checking: "جارٍ التحقق من الكود…", won: "كسبت {reward}!", fallbackReward: "هدية مجانية",
     show: "اعرض هذا الكود على الكاشير.", qr: "كود الهدية المجانية للكاشير",
     none: "لا توجد هدية جاهزة على هذا الكود الآن. استمر في جمع الأختام في زياراتك القادمة.",
+    used: "استُخدمت هذه الهدية بالفعل.", held: "هذه الهدية في طلب الآن. إذا أُلغي الطلب ستعود هنا.",
     offline: "تعذر التحقق من الكود. تأكد من الاتصال وأعد تحميل الصفحة.",
+    use: "استخدمها في طلبك",
     shareTitle: (name: string) => `${name} · هديتك المجانية`, shareDescription: "كود تعرضه على الكاشير لهديتك المجانية. بدون تسجيل دخول أو دفع.",
   },
 } as const;
@@ -57,6 +61,7 @@ h1{margin:4px 0 6px;font-size:22px;color:var(--primary)}
 .qr{padding:12px;background:#fff;border-radius:16px;border:2px solid var(--secondary)}
 .qr canvas{display:block}
 .show{margin:12px 0 0;font-weight:600}
+.use{display:block;margin:12px 0 0;padding:13px;border-radius:24px;background:var(--primary);color:#fff;font-weight:700;text-decoration:none}.use[hidden]{display:none}
 .calm{padding:18px 8px;color:#45403d}
 .reveal{position:absolute;inset:0;display:grid;place-items:center;background:#fff;border-radius:16px;overflow:hidden;transition:opacity .35s ease}
 .reveal.done{opacity:0;pointer-events:none}
@@ -110,17 +115,33 @@ const SCRIPT = `(() => {
     }
     setTimeout(() => { layer.classList.add("done"); showQr(); setTimeout(() => layer.remove(), 400); }, 1500);
   };
-  fetch(body.dataset.api, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ token }),
+  // A gift that works in the cart: this phone keeps its code (the first 44 letters of the link) as if it had won it here, and the menu
+  // opens. Not on a phone with a gift of its own, or one whose storage is off.
+  const useInOrder = (data) => {
+    const link = document.getElementById("use"), key = "nextap:stamps:" + body.dataset.slug, own = "nextap:card:" + body.dataset.slug;
+    if (!data.gift) return;
+    try { if (JSON.parse(localStorage.getItem(key))?.code) return; } catch { return; }
+    link.hidden = false;
+    link.addEventListener("click", () => {
+      try {
+        localStorage.removeItem(own);
+        localStorage.setItem(key, JSON.stringify({ at: 0, t: "", d: 0, card: data, code: token.slice(0, 44) }));
+        localStorage.setItem("nextap:use:" + body.dataset.slug, JSON.stringify(token.slice(0, 44)));
+      } catch {}
+    });
+  };
+  fetch(body.dataset.api, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ token, gift: 1 }),
     credentials: "omit", cache: "no-store", referrerPolicy: "no-referrer" })
     .then((response) => response.json().catch(() => ({})).then((data) => ({ response, data })))
     .then(async ({ response, data }) => {
       if (!response.ok && response.status !== 404 && response.status !== 400) { show("offline"); return; }
-      if (!response.ok || data.state !== "card" || !(data.rewardsReady > 0)) { show("none"); return; }
+      if (!response.ok || data.state !== "card" || data.held || !(data.rewardsReady > 0)) { show(data.held ? "held" : data.used ? "used" : "none"); return; }
       await domReady;
       const won = document.getElementById("won");
       const reward = String((document.documentElement.dir === "rtl" ? data.rewardAr : data.rewardEn) || "").trim() || won.dataset.fallback;
       won.textContent = won.dataset.template.replace("{reward}", reward);
       show("ready");
+      useInOrder(data);
       if (!drawQr()) { show("offline"); return; }
       if (still) { document.getElementById("reveal")?.remove(); showQr(); } else reveal();
     }, () => show("offline"));
@@ -174,7 +195,7 @@ export async function renderFreeItemPage(page: FreeItemPage, options: FreeItemPa
 ${share.join("\n")}
 <style>${style}</style>
 </head>
-<body data-api="/api/loyalty/card/${escapeHtml(encodeURIComponent(options.slug))}" data-confetti="${primary},${secondary},${sparkle}">
+<body data-slug="${escapeHtml(options.slug)}" data-api="/api/loyalty/card/${escapeHtml(encodeURIComponent(options.slug))}" data-confetti="${primary},${secondary},${sparkle}">
 <main class="card">
 <div class="brand">${logo}<span class="name">${escapeHtml(name)}</span></div>
 <h1>${escapeHtml(copy.title)}</h1>
@@ -184,8 +205,11 @@ ${share.join("\n")}
 <p class="won" id="won" data-template="${escapeHtml(copy.won)}" data-fallback="${escapeHtml(copy.fallbackReward)}"></p>
 <div class="stage"><div class="qr" id="qr" data-label="${escapeHtml(copy.qr)}" data-qr="${qrInk.join(",")}"></div><div class="reveal" id="reveal" aria-hidden="true">${GIFT_SVG}</div></div>
 <p class="show">${escapeHtml(copy.show)}</p>
+<a class="use" id="use" href="/b/${escapeHtml(encodeURIComponent(options.slug))}" hidden>${escapeHtml(copy.use)}</a>
 </section>
 <p class="state calm" id="none" role="status" hidden>${escapeHtml(copy.none)}</p>
+<p class="state calm" id="used" role="status" hidden>${escapeHtml(copy.used)}</p>
+<p class="state calm" id="held" role="status" hidden>${escapeHtml(copy.held)}</p>
 <p class="state calm" id="offline" role="alert" hidden>${escapeHtml(copy.offline)}</p>
 </main>
 <script src="${QR_SCRIPT}" defer></script>

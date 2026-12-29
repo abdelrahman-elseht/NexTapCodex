@@ -1,6 +1,7 @@
 // Owns publish-time profile completeness and accepted rating formats; draft edits stay partial.
 import { DomainError } from "./errors";
 import { validateProfileGallery } from "./profile-gallery";
+import { parseOrderRemote } from "./order-later";
 import { parseOrderTimes } from "./order-times";
 
 export function validateProfileRatings(value: unknown): void {
@@ -42,6 +43,7 @@ export function validateProfileContentFields(value: unknown): void {
   validateProfileGallery(value);
   validateProfileBranchLinks(value);
   parseOrderTimes((value as { orderTimes?: unknown }).orderTimes);
+  parseOrderRemote((value as { orderRemote?: unknown }).orderRemote);
 }
 
 /** A branch card opens its map link or another link the owner chose; that other link must be a full https address. */

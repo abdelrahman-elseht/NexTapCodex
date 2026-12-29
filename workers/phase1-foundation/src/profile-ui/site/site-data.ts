@@ -149,6 +149,9 @@ export interface SiteCartSettings {
   business: { name: string; area: string };
   /** When each order type can be sent (domain/order-rule.ts); absent on previews, demos and pages published before it. */
   times?: OrderPlan;
+  /** Delivery and pickup (domain/order-later.ts): `wa` 1 when WhatsApp confirms them in place of the cashier app, `days` how many days
+   * ahead a guest can book (0: off) when it is not the usual 7. */
+  remote?: { wa?: 1; days?: number };
 }
 
 export function renderSiteDataScript(data: SiteData): string {

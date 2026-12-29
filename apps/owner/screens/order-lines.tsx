@@ -6,10 +6,13 @@
 // longer offers (left out of the total), the offers with their amounts and the totals staff charge.
 // Colours are inherited, so the same lines read on the red ringing screen and on a white card; only the sold-out line is
 // amber, and `onRed` (the red ringing screen) turns it into bold inherited white text.
+import { orderMoney } from "./order-money";
 import type { CardStanding, PagerOrder } from "./pager-order";
 import { arCount, enCount } from "@/apps/shared/plural";
 import type { ReactNode } from "react";
 import { Gift } from "lucide-react";
+
+export { orderMoney };
 
 const words = {
   en: { table: (t: string) => `Table ${t}`, delivery: "Delivery", pickup: "Pickup", address: "Delivery address", building: "Building / floor / apartment", pickupTime: "Pickup", instructions: "Delivery instructions",
@@ -21,12 +24,6 @@ const words = {
     gone: "لم يعد في القائمة، ليس في الإجمالي", not_on_menu: "ليس في القائمة، ليس في الإجمالي", sold_out: "نفد، ليس في الإجمالي", option: "اختيار ناقص أو ليس في القائمة، ليس في الإجمالي. راجع العميل.", unchecked: "لم يتم التحقق من السعر والاختيارات. راجع العميل.",
     subtotal: "المجموع الفرعي", service: "الخدمة", tax: "الضريبة", deliveryFee: "رسوم التوصيل", total: "الإجمالي" },
 };
-
-/** An amount in minor units in the order's currency, in the screen's language ("EGP 45.00", "‏45.00 ج.م.‏"). */
-export function orderMoney(minor: number, currency: string, locale: "en" | "ar"): string {
-  try { return new Intl.NumberFormat(locale === "ar" ? "ar-EG" : "en-US", { style: "currency", currency }).format(minor / 100); }
-  catch { return `${(minor / 100).toFixed(2)} ${currency}`; }
-}
 
 /** The order's offers on one line, each with its amount on a priced order ("Discount 10% −EGP 12.00 · Free delivery −EGP 25.00"). */
 export function offerText(order: Pick<PagerOrder, "offers" | "offerMinors" | "prices">, locale: "en" | "ar"): string {

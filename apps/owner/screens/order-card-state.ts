@@ -4,7 +4,7 @@
 // order-card-parts.tsx, and which steps are left is order-steps.ts.
 import { useEffect, useRef, useState } from "react";
 import { latinDigits } from "./guest-card-share";
-import { canStampAgain, orderStampKey, type MarkAlready, type Stamped, type StampOutcome } from "./order-stamp";
+import { canStampAgain, orderStampKey, type GiftReply, type MarkAlready, type Stamped, type StampOutcome } from "./order-stamp";
 import type { MadeCalls, OrderNow } from "./order-made";
 import { orderSteps } from "./order-steps";
 import { markAnswered, markKeptOrder, recordCheck } from "./order-record";
@@ -22,7 +22,7 @@ const keptMarks = (id: string) => import("../order-history/store").then((history
 export type StampError = { code: string; at?: string | null | undefined };
 /** What a screen may keep of the stamp steps, to show them again after it was closed (the cashier's Making tab). */
 export type StampFields = { confirmed: boolean; stamped: Stamped | null; stampError: StampError | null; again: boolean; undone: boolean;
-  confirmMin: boolean; groupDone: number | null; guestPhone: string; group: number; stampKey: string };
+  confirmMin: boolean; groupDone: number | null; guestPhone: string; group: number; stampKey: string; gift?: GiftReply | null };
 
 /** What a stamp answer leaves on the order; `group`: the other guests' cards asked with it, of which the Worker says how many were stamped. */
 export function stampFields(answer: StampOutcome, group: number): Partial<StampFields> {
@@ -71,6 +71,8 @@ export function useOrderCard({ ar, order, opened, resetKey, checkKey, onStamp, o
   // Group guests stamped so far (null: staff can still count them).
   const [groupDone, setGroupDone] = useState<number | null>(restore?.groupDone ?? null);
   const [confirmMin, setConfirmMin] = useState(restore?.confirmMin ?? false);
+  // What became of the order's loyalty gift at Confirm: a lost one changes what staff charge.
+  const [gift, setGift] = useState<GiftReply | null>(restore?.gift ?? null);
   // The number staff type for a table order; after its stamp it is the number the WhatsApp button opens.
   const [guestPhone, setGuestPhone] = useState(restore?.guestPhone ?? "");
   // A group order: how many of the other guests' cards are stamped with the order's. Everyone who added a number (owner, Dec 27:
@@ -86,7 +88,7 @@ export function useOrderCard({ ar, order, opened, resetKey, checkKey, onStamp, o
     setAlready(byGuestCancel(opened?.cancelled)); setConfirmed(restore?.confirmed ?? false); setAnsweredAt(undefined);
     setKeptStamped(false); setKeptDone(false); setSentDone(false); setDoneAt(undefined); setKeptIgnored(false); setStaffCancelled(false); setCancelledHere(false); setReadyAt(undefined); setGotAt(undefined);
     setStamped(restore?.stamped ?? null); setStampError(restore?.stampError ?? null); setGuestPhone(restore?.guestPhone ?? ""); setGroup(restore?.group ?? everyone);
-    setAgain(restore?.again ?? false); setUndone(restore?.undone ?? false); setGroupDone(restore?.groupDone ?? null); setConfirmMin(restore?.confirmMin ?? false);
+    setAgain(restore?.again ?? false); setUndone(restore?.undone ?? false); setGroupDone(restore?.groupDone ?? null); setConfirmMin(restore?.confirmMin ?? false); setGift(restore?.gift ?? null);
     stampKey.current = restore?.stampKey ?? (id ? orderStampKey(id) : newStampKey());
     if (!id) return;
     let current = true;
@@ -188,18 +190,19 @@ export function useOrderCard({ ar, order, opened, resetKey, checkKey, onStamp, o
 
   return {
     ...steps, ar, order, already, confirmed, stamped, stampError, again, undone, groupDone, confirmMin, guestPhone, setGuestPhone, group, setGroup,
-    stamping, stamp, undo, stampGroup, hasSteps: Boolean(onStep), typed, typing, canStamp, guestOf, askStamp, now, doneAt, readyAt, gotAt, cancelledHere, lateOrder, lateMinutes: minutesOf(lateUrl),
+    gift, stamping, stamp, undo, stampGroup, hasSteps: Boolean(onStep), typed, typing, canStamp, guestOf, askStamp, now, doneAt, readyAt, gotAt, cancelledHere, lateOrder, lateMinutes: minutesOf(lateUrl),
     /** A button on this card is at work: a late answer of the opening check is dropped. */
     touch: () => { acted.current = true; },
     /** Confirm or Ignore went through: first tap wins, so a later phone is told who confirmed it. `confirm`: it was Confirm. */
-    noteAnswer(answer: { already?: MarkAlready | undefined; stamp?: StampOutcome | undefined }, confirm = false) {
+    noteAnswer(answer: { already?: MarkAlready | undefined; stamp?: StampOutcome | undefined; gift?: GiftReply | undefined }, confirm = false) {
       setAnsweredAt(Date.now());
       if (confirm && !answer.already) { setSentDone(true); setDoneAt(Date.now()); }
       if (answer.already) setAlready(answer.already);
+      if (answer.gift) setGift(answer.gift);
       if (answer.stamp) { setConfirmed(true); showStamp(answer.stamp); }
     },
     cancelledNow() { acted.current = true; setStaffCancelled(true); setCancelledHere(true); setStamped(null); setStampError(null); setConfirmMin(false); setAgain(false); },
-    fields: { confirmed, stamped, stampError, again, undone, confirmMin, groupDone, guestPhone, group, stampKey: stampKey.current } satisfies StampFields,
+    fields: { confirmed, stamped, stampError, again, undone, confirmMin, groupDone, guestPhone, group, stampKey: stampKey.current, gift } satisfies StampFields,
   };
 }
 export type OrderCard = ReturnType<typeof useOrderCard>;

@@ -28,6 +28,12 @@ describe("scanned order card: the server's prices before Send", () => {
     expect(arabic).toContain("نفد، ليس في الإجمالي");
   });
 
+  it("says when the guest's loyalty gift could not be used, as the guest's phone showed a lower total", () => {
+    expect(pricedScan(scanned, { ...prices, giftMissed: "used" })!.gift).toBe("missed");
+    expect(pricedScan(scanned, prices)!.gift).toBeUndefined();
+    expect(source).toContain("{view && <OrderWarnings order={view} ar={ar} />}");
+  });
+
   it("falls back to names only when the server sends no prices (a page with no published menu)", () => {
     expect(pricedScan(scanned, {})).toBeNull();
   });

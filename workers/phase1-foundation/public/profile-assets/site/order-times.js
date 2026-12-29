@@ -34,14 +34,14 @@
    Tested in tests/unit/site-order-rule.test.ts.
 
    Guest page (the second block; catalog-data.js loads this file beside menu-refresh.js on the first tap of an item or the
-   cart tab of a page whose data has settings.times). When the chosen type cannot be sent, the cart's send button says why
-   and when it opens and its tap goes nowhere; a line under the order types says the same and which types are open; a
-   closed type's button is dimmed. A refusal the server left under Confirm is hidden once the type can be sent again or
-   another is chosen. Nothing else in the cart changes: not its lines, its fields or an open receipt. It
-   judges by what menu-refresh.js leaves: SiteVersion [stops line, the version file answer's headers, when it was read] and
-   SiteNext (the page read again after a publish). The clock is corrected by that answer's Date, when it has a readable one (a
-   cached answer's Date is current too). Nothing is blocked before the version file was read once, or on any error. cart.js owns the button: this file writes over its text and
-   gives it back. An order the server refuses all the same is answered by the two senders (cart.js, phone.js).
+   cart tab of a page whose data has settings.times). When the chosen type cannot be sent, a line in the bill's stub says why, when it
+   opens and which types are open, and the button offers a time to book (delivery and pickup) or says closed or paused; a closed type's
+   button is dimmed. A refusal the server left there is hidden once the type can be sent again or another is chosen. Nothing else in the
+   cart changes: not its lines, its fields or an open receipt. It judges by what menu-refresh.js leaves: SiteVersion [stops line, the
+   version file answer's headers, when it was read] and SiteNext (the page read again after a publish). The clock is corrected by that
+   answer's Date, when it has a readable one (a cached answer's Date is current too). Nothing is blocked before the version file was read
+   once, or on any error. cart.js owns the button: this file writes over its text, and cart.js writes its own again. An order the server
+   refuses all the same is answered by cart.js.
    Tested in tests/unit/site-order-times.test.ts. */
 (function () {
   'use strict';
@@ -116,15 +116,13 @@
   };
   const line = Object.assign(doc.createElement('p'), { className: 'cart-desc' });
   line.setAttribute('role', 'status');
-  // why: what keeps the chosen type from being sent ('' for nothing); had: that type's button; shown and own: this file's
-  // button text and the cart's
-  let why = '', had, shown, own, skew = 0;
+  // why: what keeps the chosen type from being sent ('' for nothing); book: it can still be booked for later; had: that type's button
+  let why = '', book, short, had, shown, skew = 0;
 
   // why a type cannot be sent, in open-status.js's words for the time
   const reason = (id, result) => {
     if (result.ok) return '';
     const name = names[id], many = id === 'dine_in';
-    if (result.why === 'pickup') return name + t(' is closed at that time. Choose another time.', ' مغلق في هذا الوقت. اختر وقتًا آخر.');
     const state = result.state;
     const { detail } = globalThis.SiteOpenStatus.words(state, doc.documentElement.lang);
     const is = many ? ' are' : ' is';
@@ -145,20 +143,24 @@
     const plan = at && (globalThis.SiteNext || data).settings.times;
     let stops;
     try { stops = JSON.parse(line2); } catch { /* none, or unreadable: no stop */ }
-    const rule = (id, pickupWall) => (id === 'dine_in' && !globalThis.SitePagerRequest?.endpoint(data)
-      ? { ok: true, state: { open: true } }   // the order only shows a code to a waiter
-      : globalThis.SiteOrderRule(plan, stops, id, now, pickupWall));
+    // As soon as possible is judged now, as a table order is; a chosen time was checked as it was chosen (cart-time.js), and the
+    // server checks it again; a booking type has none.
+    const rule = (id, at) => {
+      if (at || (id === 'dine_in' && !globalThis.SitePagerRequest?.endpoint(data))) return { ok: true, state: { open: true } };   // the order only shows a code to a waiter
+      const as = id === 'pickup' && data.settings.booking ? 'pickup' : 'dine_in';
+      return globalThis.SiteOrderRule(plan && { ...plan, m: plan.m[id] ? { [as]: plan.m[id] } : {} }, stops?.[id] && { [as]: stops[id] }, as, now);
+    };
     const open = [];
     let note = '';
     for (const button of receive.querySelectorAll('.cart-seg')) {
       const { id } = data.settings.orderModes[button.dataset.mode];
       const picked = button === chosen;
-      const result = rule(id, picked ? doc.getElementById('cart-pickup')?.value : undefined);
+      const result = rule(id, picked && details.at);
       const text = reason(id, result);
       button.style.opacity = text ? '.45' : '';
       if (text) button.setAttribute('aria-label', text); else button.removeAttribute('aria-label');
       if (picked) {
-        // The server's refusal under Confirm (domain/order-closed.ts) goes once it is out of date: this type can be sent
+        // The server's refusal (domain/order-closed.ts) goes once it is out of date: this type can be sent
         // again, or another one is chosen. It is known by its first words, which no other line there begins with.
         if (why && !text || had && had !== button) {
           const said = summary.querySelector('.cart-status');
@@ -166,19 +168,17 @@
         }
         had = button;
         why = text;
+        book = id !== 'dine_in' && data.settings.remote?.days !== 0 && result.from !== null;
+        short = book ? t('Book a time', 'احجز لموعد') : result.why === 'stopped' ? t('Orders are paused', 'الطلب متوقف') : t('Closed now', 'مغلق الآن');
         if (text) note = text + (result.why === 'hours' && result.state.at !== null ? t('. Your cart is kept.', '. طلبك محفوظ في السلة.') : '');
-        else if (!result.state.open && id !== 'pickup') note = t('We just closed. Send your order in the next 5 minutes.', 'أغلقنا الآن. أرسل طلبك خلال 5 دقائق.');
-      } else if (!text) {
-        // pickup is "open now" only if a pickup at this minute would be
-        const clock = id === 'pickup' && plan && globalThis.SiteOpenStatus.localNow(now, plan.tz);
-        const atNow = clock ? rule(id, new Date(Date.UTC(clock.y, clock.m - 1, clock.d, 0, clock.min)).toISOString().slice(0, 16)) : result;
-        if (atNow.ok && atNow.state.open) open.push(names[id]);
-      }
+        else if (!result.state.open && result.why === null && !details.at) note = t('We just closed. Send your order in the next 5 minutes.', 'أغلقنا الآن. أرسل طلبك خلال 5 دقائق.');
+      } else if (!text && result.state.open) open.push(names[id]);
     }
     if (why && open.length) note = note.replace(/\.?$/, '. ') + t('Open now: ', 'متاح الآن: ') + open.join(t(', ', '، '));
-    if (!line.isConnected) receive.querySelector('.cart-seg-row').after(line);
+    const stub = summary.querySelector('.bill-stub');
+    if (stub && !stub.contains(line)) stub.prepend(line);
     if (line.textContent !== note) line.textContent = note;
-    line.hidden = !note;
+    if (line.hidden === !!note) line.hidden = !note;   // `hidden` set again counts as a change
   }
 
   // Every write is made only when it changes something: the observer below sees it.
@@ -187,17 +187,11 @@
     const confirm = summary.querySelector('.cart-confirm');
     if (!confirm || confirm.disabled) return;   // a send is under way (or the cart's network wait): left alone
     if (why) {
-      const short = why.split('. ')[0];   // the button holds the first sentence, the line under the types all of it
-      if (confirm.textContent !== short) {
-        if (confirm.textContent !== shown) own = confirm.textContent;   // never an earlier reason of this file's
-        confirm.textContent = shown = short;
-      }
-      if (confirm.getAttribute('aria-disabled') !== 'true') confirm.setAttribute('aria-disabled', 'true');
-      const hint = summary.querySelector('.cart-confirm-hint');
-      if (hint && !hint.hidden) hint.hidden = true;
+      if (confirm.textContent !== short) confirm.textContent = shown = short;
+      if (confirm.getAttribute('aria-disabled') !== `${!book}`) confirm.setAttribute('aria-disabled', !book);
     } else if (shown && confirm.textContent === shown) {
-      confirm.textContent = own;
-      details.dispatchEvent(new Event('input', { bubbles: true }));   // cart.js checks Confirm again, as for phone.js
+      shown = '';
+      details.dispatchEvent(new Event('input', { bubbles: true }));   // cart.js gives the button its own words again
     }
   }
 
@@ -208,6 +202,7 @@
     if (!why) return;
     event.stopPropagation();
     globalThis.SiteMenuCheck?.(1);   // lifted meanwhile? (at most once a minute)
+    if (book) details.querySelector('[data-change="when"]')?.click();   // closed now, open later: the time window
   }, true);
   const watch = new MutationObserver(paint);
   watch.observe(receive, { childList: true, subtree: true, attributeFilter: ['aria-pressed'] });

@@ -14,6 +14,7 @@
     "editor-marks.js": 727,
     "faq.js": 2078,
     "flow-number.js": 1700,
+    "gift.js": 1345,
     "morph-dialog.js": 3841,
     "pager-request.js": 445,
     "phone.js": 2402,
@@ -40,6 +41,10 @@
     "last-stamp.js": 7755,
     "stamp-sound.js": 3773,
     "menu-refresh.js": 1159,
+    "cart-rows.js": 1149,
+    "gift-line.js": 2744,
+    "cart-time.js": 4092,
+    "order-card.js": 8140,
     "paper.js": 6064,
     "pager-show.js": 9054
   },
