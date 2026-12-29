@@ -50,7 +50,7 @@ function page(input: { lang?: "en" | "ar"; store?: Record<string, unknown>; tile
     document, Date: Clock, JSON, Math, Promise, Object, matchMedia: () => ({ matches: true }), Event: class { constructor(public type: string) {} },
     localStorage: { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => store.set(k, v), removeItem: (k: string) => store.delete(k) },
     navigator: { clipboard: { writeText: async (text: string) => { copied.push(text); } } }, setTimeout: (fn: () => void) => timers.push(fn), encodeURIComponent,
-    fetch: async (url: string, init: { body: string }) => { posts.push(`${url} ${init.body}`); return { ok: input.fetchOk !== false }; },
+    fetch: async (url: string, init: { body: string }) => { posts.push(`${url} ${init.body}`); return { ok: input.fetchOk !== false, json: async () => ({ cancelled: true }) }; },
     __nextapSiteData: { publicPageSlug: "cafe", settings: { whatsapp: input.whatsapp === false ? "" : "https://wa.me/201000000000", business: { name: "Cafe <Nile>", area: "26 July St" } }, media: { m1: "/media/m1.avif" },
       catalog: { pageId: "p1", products: [{ id: "latte", imageAssetId: "m1" }] } },
     Cart: { sync: () => { calls.synced += 1; } },

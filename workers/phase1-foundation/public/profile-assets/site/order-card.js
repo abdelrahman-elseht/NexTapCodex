@@ -145,7 +145,7 @@
     if (act === 'ring') { document.querySelector('.or-tip button')?.click(); setTimeout(repaint, 50); }
     if (act === 'cancel') askFirst(w.sure, host.querySelector('.oc-names')?.textContent || '', w.yes, () => { host.querySelector('[data-sent=drop]')?.click(); host.querySelector('[data-sent=drop]')?.click(); });
     if (act === 'hide') askFirst(w.hideSure, '', w.hideYes, () => { host.querySelector('[data-sent=hide]')?.click(); host.querySelector('[data-sent=hide]')?.click(); });
-    if (act === 'unbook') askFirst(w.sure, lines(o).join(ar ? '، ' : ', '), w.yes, () => fetch(`/api/pager/${encodeURIComponent(slug)}/cancel`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ orderId: o.id }) }).then(async r => { if (r.ok) { window.SiteOrderReady?.end(o.id); cancelled(o); window.SiteOrderReady?.returned(await r.json()); } else window.SiteOrderReady?.ask(o.id); }, () => {}));
+    if (act === 'unbook') askFirst(w.sure, lines(o).join(ar ? '، ' : ', '), w.yes, () => fetch(`/api/pager/${encodeURIComponent(slug)}/cancel`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ orderId: o.id }) }).then(async r => { if (r.ok) { window.SiteOrderReady?.end(o.id); cancelled(o); window.SiteOrderReady?.returned(await r.json()); } else window.SiteOrderReady?.ask(o.id); }).catch(() => {}));
     if (act === 'pay') { const go = window.SiteSections?.(); paying[paying.has(o.id) ? 'delete' : 'add'](o.id); repaint(); go?.(); }
     if (act === 'link') copy(amount(o));
     if (act === 'account') { copy(at.dataset.copy); const note = at.querySelector('small'); note.textContent = w.copied; window.siteTap?.(); setTimeout(() => { note.textContent = w.copy; }, 1600); }
