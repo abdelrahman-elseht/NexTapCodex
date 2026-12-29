@@ -215,6 +215,7 @@ describe("a retry of an order that went through", () => {
   it("does not answer another phone that sends the same order id", async () => {
     const { env, lastRefuser } = await setup();
     const key = crypto.randomUUID();
+    await inOneMinute();
     expect((await order(env, lastRefuser, { ip: "198.51.100.9", cookie: crypto.randomUUID(), table: "T3", key })).code).toBe("accepted");
     // another phone on the same Wi-Fi, a phone without a cookie elsewhere, and another phone elsewhere
     for (const other of [{ ip: "198.51.100.9", cookie: crypto.randomUUID() }, { ip: "203.0.113.4" }, { ip: "203.0.113.5", cookie: crypto.randomUUID() }]) {
