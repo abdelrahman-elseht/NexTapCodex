@@ -25,7 +25,7 @@
     const money = n => `${n.toFixed(2)}${GAP}${CURRENCY}`;
     const esc = SiteEscape.html;
     const MAX_QTY = 99;   // a line never holds more (owner, Dec 11; the order form takes up to 99); past it a line keeps 99 and shows a note
-    let capNoteKey;   // key of the line whose row shows the "Max 99 per item" note (set by the last add, merge or edit)
+    let capNoteKey = null;   // key of the line whose row shows the "Max 99 per item" note (set by the last add, merge or edit)
     // The customer's own entries for the details card (not kept after a reload). Labels and placeholders in EN and AR.
     // Name and address are remembered in this browser only ('nextap:guest', shared with the Wi-Fi form), never on the
     // server, so what the guest typed once is filled in next time; the phone's own autofill covers the first time.
@@ -96,6 +96,15 @@
     const flowMoney = v => `<flow-number data-money value="${r2(v)}"></flow-number> ${esc(CURRENCY)}`;
     const mountFlows = root => root.querySelectorAll('flow-number[data-money]').forEach(f => { f.format = NF_MONEY; });
     const setFlow = (root, v) => root?.querySelector('flow-number')?.setAttribute('value', v);
+    // Text whose amounts roll (also cart-split.js and gift-line.js): the same words again only pass each number its new value
+    const rolled = text => esc(text).replace(/\d+\.\d\d/, v => `<flow-number data-money value="${esc(v)}"></flow-number>`);
+    const roll = (el, html) => {
+      const words = html.replace(/ value="[^"]*"/g, '');
+      if (el.words === words) return html.match(/ value="[^"]*"/g)?.forEach((v, i) => el.querySelectorAll('flow-number')[i].setAttribute('value', v.slice(8, -1)));
+      el.words = words;
+      el.innerHTML = html;
+      mountFlows(el);
+    };
 
     // a photo address inside CSS url(''): quotes, brackets, backslashes and spaces are percent-encoded, as the HTML
     // escape is undone before the CSS is read
@@ -406,10 +415,10 @@
       priced = JSON.stringify(computed);
       if (ROWS[0]?.id) SiteSplit.pay(itemsEl, orderAmounts(mode, true), rows, computed);
       // each offer that applies is a minus row (dealRows); what is left to add for free delivery comes where free delivery would
-      const sumHTML = list => list.map(([label, value]) => `<div class="cart-sum-row"><span>${esc(label)}</span><span class="cart-sum-price">${esc(value)}</span></div>`).join('');
-      summaryEl.querySelector('[data-deals]').innerHTML = sumHTML([...dealRows(rows, false), ...feeRows('Service fees', rows.service)]);
-      summaryEl.querySelector('[data-after]').innerHTML = sumHTML([...feeRows('Delivery Fees', rows.deliveryFee), ...dealRows(rows, true)])
-        + (computed.hint > 0 ? `<p class="cart-desc">${esc(SiteCopy.t('Add {m} more for free delivery', { m: money(computed.hint / 100) }))}</p>` : '');
+      const sumHTML = list => list.map(([label, value]) => `<div class="cart-sum-row"><span>${esc(label)}</span><span class="cart-sum-price">${rolled(value)}</span></div>`).join('');
+      roll(summaryEl.querySelector('[data-deals]'), sumHTML([...dealRows(rows, false), ...feeRows('Service fees', rows.service)]));
+      roll(summaryEl.querySelector('[data-after]'), sumHTML([...feeRows('Delivery Fees', rows.deliveryFee), ...dealRows(rows, true)])
+        + (computed.hint > 0 ? `<p class="cart-desc">${rolled(SiteCopy.t('Add {m} more for free delivery', { m: money(computed.hint / 100) }))}</p>` : ''));
       const taxRow = summaryEl.querySelector('[data-tax]');
       taxRow.hidden = !rows.tax;
       if (rows.tax) {
@@ -498,7 +507,7 @@
     };
     restore();
     // gift: stamps.js read this phone's card; one with a gift that works in the cart asks for its line (gift-line.js on gift.js's prices)
-    window.Cart = { add: addItem, edit: updateItem, sync: () => { restore(); paintOrder(); }, gift: () => {
+    window.Cart = { roll, rolled, add: addItem, edit: updateItem, sync: () => { restore(); paintOrder(); }, gift: () => {
       if (/"gift":/.test(localStorage.getItem(`nextap:stamps:${SITE_RAW.publicPageSlug}`))) { lateFile('gift'); lateFile('gift-line'); }
       window.SiteGiftLine?.();
     } };
@@ -895,7 +904,7 @@
         saveCart();
         paintOrder();
       };
-      if (window.SiteCartRows) SiteCartRows(row, ROWS.length === 1 ? [receiveEl, slotEl, ...summaryEl.children] : [], done); else done();
+      if (window.SiteCartRows) SiteCartRows(row, ROWS.length === 1 ? [receiveEl, whereEl, slotEl, noteEl, ...summaryEl.children] : [], done); else done();
     };
 
     // the sliding pill behind the active segment (shared SelectPill component, see <head>)

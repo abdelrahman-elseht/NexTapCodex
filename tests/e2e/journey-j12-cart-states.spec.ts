@@ -19,7 +19,22 @@ const orders = (page: Page) => page.locator("#cart-orders");
 const send = (page: Page) => page.locator("#cart-summary .cart-confirm");
 /** The bill's total, from its rolling digits. */
 const billTotal = async (page: Page) => Number(await page.locator("#cart-summary .cart-sum-total flow-number").getAttribute("value"));
+/** What each person of a group pays on the bill, from the rolling amounts: { sub, total }; a person with no fees has a total alone. */
+const pays = (page: Page) => page.locator("#cart-items [data-pay]").evaluateAll((all) => all.map((el) => {
+  const [total, sub] = [...el.querySelectorAll("flow-number")].map((one) => Number(one.getAttribute("value"))).reverse();
+  return { sub: sub ?? NaN, total: total ?? NaN };
+}));
 const money = (text: string) => Number(/(\d[\d,]*\.\d\d)/.exec(text)?.[1]?.replace(/,/g, "") ?? NaN);
+
+/** Every amount under these parts of the bill rolls to its new value on the tap: the same numbers stay, none is drawn anew. */
+async function rolls(page: Page, tap: () => Promise<void>, parts: string[]) {
+  const flows = page.locator(parts.map((part) => `[${part}] flow-number`).join(", "));
+  await flows.evaluateAll((all) => { all.forEach((one) => one.setAttribute("data-was", one.getAttribute("value")!)); });
+  await tap();
+  const after = () => flows.evaluateAll((all) => all.map((one) => `${one.hasAttribute("data-was") ? "kept" : "new"}${one.getAttribute("data-was") === one.getAttribute("value") ? "" : ", changed"}`));
+  await expect.poll(after).toContain("kept, changed");
+  expect((await after()).filter((one) => one.startsWith("new")), "drawn anew").toEqual([]);
+}
 
 async function delivery(page: Page) {
   await chooseMode(page, 1);
@@ -221,11 +236,17 @@ test("J12 a cart line swiped far enough goes, and the last one takes the bill wi
     await page.mouse.move(340, y);
     await page.mouse.down();
     for (let x = 340; x > 60; x -= 20) await page.mouse.move(x, y);
+    // the line closes smoothly, so the ones under it move up with it, and with the last one the whole bill fades, its note too
+    const moves = () => page.evaluate(() => (window as never as { moved: string[] }).moved.splice(0));
+    await page.evaluate(() => { const moved: string[] = (window as never as { moved: string[] }).moved = []; document.addEventListener("transitionrun", (e) => { const el = e.target as HTMLElement; moved.push(`${el.id || el.classList[0]} ${e.propertyName}`); }); });
+    await page.emulateMedia({ reducedMotion: "no-preference" });
     await page.mouse.up();
     await expect(lines).toHaveCount(1);
+    expect(await moves()).toEqual(expect.arrayContaining(["cart-item height", "cart-item opacity"]));
     await expect(lines.first()).toContainText("Flat white");
     await lines.first().locator('[data-step="-1"]').click();
     await expect(page.locator("#cart-heading")).toHaveText("Your cart is empty");
+    expect(await moves()).toEqual(expect.arrayContaining(["cart-item height", "cart-receive opacity", "cart-note opacity", "bill-stub opacity"]));
     await expect(send(page)).toBeHidden();
   } finally {
     await sink.close();
@@ -286,8 +307,7 @@ test("J12 friends who chose the same item each see their own and what they pay, 
     }
     return out;
   });
-  const pays = async () => (await page.locator("#cart-items [data-pay]").allInnerTexts()).map((text) => ({ sub: money(/Subtotal ([\d.]+)/.exec(text)?.[1] ?? ""), total: money(/Total ([\d.]+)/.exec(text.replace("Subtotal", ""))?.[1] ?? "") }));
-  const addsUp = () => expect.poll(async () => Math.round((await pays()).reduce((sum, one) => sum + one.total, 0) * 100) - Math.round(await billTotal(page) * 100), "what they pay adds up to the bill").toBe(0);
+  const addsUp = () => expect.poll(async () => Math.round((await pays(page)).reduce((sum, one) => sum + one.total, 0) * 100) - Math.round(await billTotal(page) * 100), "what they pay adds up to the bill").toBe(0);
   try {
     const mona = await friends.code(["Cappuccino", "Espresso"], "Mona", "01155500123"), more = await friends.code(["Flat white"], "Mona", undefined, true);
     const ali = await friends.code(["Cappuccino"], "Ali");
@@ -298,7 +318,7 @@ test("J12 friends who chose the same item each see their own and what they pay, 
     for (const address of [mona, ali]) await takeCode(page, address);
     await expect.poll(people).toEqual(["You: 1 Cappuccino", "Mona: 1 Cappuccino 1 Espresso", "Ali: 1 Cappuccino"]);
     await addsUp();
-    const [you, her, him] = await pays();
+    const [you, her, him] = await pays(page);
     expect(you).toEqual(him);
     expect(you!.sub, "the item's price").toBe(60);
     expect(you!.total, "with service and tax").toBeGreaterThan(60);
@@ -306,7 +326,7 @@ test("J12 friends who chose the same item each see their own and what they pay, 
     await shot(page, SPEC, "17-split");
 
     // a change on a person's line is theirs only
-    await lines.nth(1).locator('[data-step="1"]').click();
+    await rolls(page, () => lines.nth(1).locator('[data-step="1"]').click(), ["data-pay", "data-deals"]);
     await expect.poll(people).toEqual(["You: 1 Cappuccino", "Mona: 2 Cappuccino 1 Espresso", "Ali: 1 Cappuccino"]);
     await lines.nth(3).locator("[data-step][data-remove]").click();
     await expect.poll(people).toEqual(["You: 1 Cappuccino", "Mona: 2 Cappuccino 1 Espresso"]);
@@ -420,10 +440,9 @@ test("J12 a loyalty gift won on one order is used on the next one's bill, with n
     const free = Date.now() + 125_000, friends = await friendsPhone(browser, cafe);
     await takeCode(page, await friends.code(["Espresso"], "Mona"));
     await friends.context.close();
-    const pays = page.locator("#cart-items [data-pay]"), paid = async (i: number) => money(/Total ([\d.]+)/.exec((await pays.nth(i).innerText()).replace("Subtotal", ""))?.[1] ?? "");
-    await expect(pays).toHaveCount(2);
+    await expect(page.locator("#cart-items [data-pay]")).toHaveCount(2);
     await expect(page.locator("#cart-items [data-gift]")).toContainText("Gift: ");
-    const [mine, hers] = [await paid(0), await paid(1)];
+    const [mine, hers] = (await pays(page)).map((one) => one.total) as [number, number];
     expect(hers / 45, "her part has the same service and tax as an order without a gift").toBeCloseTo(full / 130, 2);
     expect(mine + hers).toBeCloseTo(await billTotal(page), 2);
     await page.locator("#cart-items .cart-item").nth(1).locator("[data-step][data-remove]").click();

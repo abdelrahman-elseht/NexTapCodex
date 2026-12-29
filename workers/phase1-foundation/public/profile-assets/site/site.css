@@ -91,7 +91,8 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
   .flip-head { display: flex; justify-content: space-between; align-items: baseline; gap: var(--space-2); }
   .flip-price { min-width: max-content; font: 600 var(--fs-body)/normal 'Poppins', sans-serif; white-space: nowrap; }
   /* empty cart: a short note about the shop and a button to the menu */
-  .cart-empty { display: grid; gap: var(--space-2); padding: 0 0 20px; animation: cart-empty-in 360ms ease-out 60ms both; }
+  .cart-empty { display: grid; gap: var(--space-2); padding: 0 0 20px; }
+  .cart-empty, .is-again section, #cart-stamps > section { animation: cart-empty-in 360ms ease-out 60ms both; }
   .bill .cart-empty::before { content: ""; height: 84px; margin-bottom: var(--space-2); background: linear-gradient(transparent 27px, rgb(0 0 0 / .2) 0) 0 0 / 100% 28px; }   /* three empty lines */
   .cart-empty .cart-desc { font-size: var(--fs-body); }
   .cart-browse { width: 100%; margin-top: var(--space-2); }
@@ -1396,12 +1397,13 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
   .is-folded.at-table { order: 3; }
   .cart-sum-lines, .bill-stub { order: 4; }
 
-  .cart-item { position: relative; display: flex; gap: var(--space-3); padding: var(--space-3) 0; border-bottom: 1px dotted rgb(0 0 0 / .33); overflow: hidden; touch-action: pan-y; }
+  .cart-item { position: relative; box-sizing: border-box; display: flex; gap: var(--space-3); padding: var(--space-3) 0; border-bottom: 1px dotted rgb(0 0 0 / .33); overflow: hidden; touch-action: pan-y; }
   .cart-photo { width: 52px; height: 52px; border-radius: var(--radius-inner); background-size: cover; background-position: center; cursor: pointer; }
   .cart-item > .cart-photo { position: relative; flex: none; }   /* only in the row: the window's flying copy of the photo keeps .md-photo-fly's absolute place */
   .cart-photo .product-photo { border-radius: inherit; }
   .cart-item-info { flex: 1; min-width: 0; }
   .cart-name { min-width: 0; font: 600 var(--fs-body)/1.4 'Open Sans', sans-serif; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .cart-from, .cart-price, .cart-sum-price, .cart-desc, .gl { --flow-drop: .18em; }   /* the rolling amounts stand on the line of the Open Sans words beside them */
   .cart-price, .cart-sum-price { flex: none; font: 600 var(--fs-body)/1.4 'Open Sans', sans-serif; white-space: nowrap; }
   .cart-desc, .cart-label { color: var(--small-txt); font: 400 var(--fs-small)/1.4 'Open Sans', sans-serif; }
   .cart-line .cart-desc { flex: 1; min-width: 0; display: flex; align-items: center; gap: var(--space-2); }
@@ -1588,9 +1590,8 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
 
   /* ---------- Cart: vaporize on remove ---------- */
   .cart-item.is-vanishing {
-    height: 0; margin-bottom: -8px; opacity: 0; transform: scale(.96);
-    transition: opacity 300ms ease, transform 300ms ease,
-      height 420ms cubic-bezier(.4, 0, .2, 1) 120ms, margin-bottom 420ms cubic-bezier(.4, 0, .2, 1) 120ms;
+    height: 0 !important; padding-block: 0; border-width: 0; opacity: 0; transform: scale(.96);
+    transition: opacity 300ms ease, transform 300ms ease, height 420ms cubic-bezier(.4, 0, .2, 1) 120ms, padding 420ms cubic-bezier(.4, 0, .2, 1) 120ms;
   }
   .cart-dust {
     --dx: 0px;
@@ -1629,7 +1630,7 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
   @media (prefers-reduced-motion: reduce) {
     .cart-item.is-vanishing { transition: none; }
     .cart-dust, .cart-fly { display: none; }
-    .cart-empty { animation: none; }
+    .cart-empty, .is-again section, #cart-stamps > section { animation: none; }
   }
 
   /* ---------- Dots under Services and the home offers; the home offers fill their band (no gap under them) ---------- */
