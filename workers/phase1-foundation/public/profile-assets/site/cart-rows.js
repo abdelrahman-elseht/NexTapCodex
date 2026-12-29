@@ -29,8 +29,9 @@
     if (reduceMotion.matches) { done(); return; }
     let finished = false;
     const finish = () => { if (!finished) { finished = true; done(); } };
-    row.classList.add('is-vanishing');
+    row.style.height = `${row.offsetHeight}px`;   // a line is as tall as its words: it closes from that height (scatterDust's measuring commits it)
     scatterDust(row, 10, 0, 24, 24, 16);
+    row.classList.add('is-vanishing');
     row.addEventListener('transitionend', ev => { if (ev.target === row && ev.propertyName === 'height') finish(); });
     setTimeout(finish, 800);   // fallback if the transition never fires
   };

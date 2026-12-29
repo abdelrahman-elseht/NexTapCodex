@@ -196,7 +196,7 @@ describe("cart lines: swipe to delete", () => {
     // without that file (still on its way) a line taken out simply goes
     expect(cart).toMatch(/if \(window\.SiteCartRows\) SiteCartRows\([^;]+, done\); else done\(\);/);
     const css = site("site.css");
-    expect(css).toContain(".cart-item { position: relative; display: flex; gap: var(--space-3); padding: var(--space-3) 0; border-bottom: 1px dotted rgb(0 0 0 / .33); overflow: hidden; touch-action: pan-y; }");
+    expect(css).toContain(".cart-item { position: relative; box-sizing: border-box; display: flex; gap: var(--space-3); padding: var(--space-3) 0; border-bottom: 1px dotted rgb(0 0 0 / .33); overflow: hidden; touch-action: pan-y; }");
     expect(css).toContain("inset-inline-end: 0; width: max(84px, var(--swipe-d, 0px));");
   });
 });

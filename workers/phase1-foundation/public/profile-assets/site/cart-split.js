@@ -83,12 +83,12 @@
     const split = parts.filter(p => p.sub).length > 1;
     people.forEach((p, i) => {
       const { sub, total } = parts[i], el = host.querySelector(`[data-pay="${p.id}"]`);
-      if (el) el.innerHTML = split && sub ? `${sub === total ? '' : `${esc(t('Subtotal'))} ${esc(num(sub))} · `}<b>${esc(t('Total'))} ${esc(num(total))} ${esc(CURRENCY)}</b>` : '';
+      if (el) Cart.roll(el, split && sub ? `${sub === total ? '' : `${esc(t('Subtotal'))} ${Cart.rolled(num(sub))} · `}<b>${esc(t('Total'))} ${Cart.rolled(num(total))} ${esc(CURRENCY)}</b>` : '');
     });
     const line = host.querySelector('[data-gift]');
     if (!line) return;
     line.hidden = !split || gift?.kind !== 'gift';
-    if (!line.hidden) line.innerHTML = `<span>${esc(gift.name)}</span><span dir="ltr">-${esc(num(gift.minor))}</span>`;
+    if (!line.hidden) Cart.roll(line, `<span>${esc(gift.name)}</span><span dir="ltr">-${Cart.rolled(num(gift.minor))}</span>`);
   };
 
   window.SiteSplit = { rows, add, pay, shares };
