@@ -100,57 +100,40 @@
     // a photo address inside CSS url(''): quotes, brackets, backslashes and spaces are percent-encoded, as the HTML
     // escape is undone before the CSS is read
     const cssUrl = v => String(v ?? '').replace(/['"()\\\s]/g, c => '%' + c.charCodeAt(0).toString(16).padStart(2, '0'));
-    // Lines a friend added by QR stand under that friend's name (owner, Dec 14 and 28). group-cart.js keeps each friend's
-    // last code for 6 hours as [[line key, qty]] under 'nextap:group:<pageId>'; read here, as that file loads later.
-    // A line holding more than the friends sent also has this phone's own ("Mona, you").
-    const lineKey = it => JSON.stringify([it.productId, (it.options || []).map(o => [o.name, o.value])]);
-    const friendLines = () => {
-      const map = new Map();
-      let g = null;
-      try { g = JSON.parse(localStorage.getItem(`nextap:group:${SITE_RAW.catalog.pageId}`)); } catch { /* storage is optional */ }
-      if (!g || !(Date.now() - g.at < 6 * 3600e3) || !g.from) return map;
-      for (const [id, f] of Object.entries(g.from)) {
-        const friend = Array.isArray(g.members) && g.members.find(m => m.id === id) || {};
-        for (const [k, qty] of f.lines || []) { const e = map.get(k) || { names: [], phones: [], qty: 0 }; e.names.push(friend.name || SiteCopy.t('A friend')); e.phones.push(friend.phone); e.qty += qty; map.set(k, e); }
-      }
-      return map;
-    };
-    const fromOf = (it, friends) => {
-      const e = friends.get(lineKey(it));
-      return e ? [...e.names, ...(it.qty > e.qty ? [SiteCopy.t('you')] : [])].join(SiteCopy.t(', ')) : '';
+    // the lines on screen, { it, qty, amt }: one for each item, or with a friend's items in the cart one for each person who has it, under
+    // their name (who, head, tail). That is cart-split.js, asked for only once a friend's code was added (group-cart.js); ITEMS stays one line of 2
+    let ROWS = [];
+    const rowsNow = () => {
+      try { if (!window.SiteSplit && /"from":{"/.test(localStorage.getItem(`nextap:group:${SITE_RAW.catalog.pageId}`))) lateFile('cart-split'); } catch { /* storage is optional */ }
+      return window.SiteSplit?.rows(ITEMS, lineOf) || ITEMS.map(it => ({ it, qty: it.qty, amt: lineOf(it) }));
     };
     const BIN = '<svg class="ico ico-delete" aria-hidden="true"><use href="#site-icon-delete"/></svg>', MINUS = '<span class="step-mark minus" aria-hidden="true"></span>';
-    const itemHTML = (it, i) => `
+    const itemHTML = ({ it, qty, amt }, i) => `
       <article class="cart-item${it.out ? ' is-out' : ''}" data-index="${i}">
         <button class="cart-swipe-del" type="button" data-remove tabindex="-1" aria-hidden="true">${BIN}${SiteCopy.t('Delete')}</button>
         <div class="cart-photo" data-open-item data-md-trigger aria-controls="item-sheet" tabindex="-1" ${it.photo ? `style="background-image: url('${esc(cssUrl(it.photo))}')"><img class="product-photo" data-part="image" src="${esc(it.photo)}" alt="" decoding="async">` : '><div class="product-photo" data-part="image"></div>'}</div>
         <div class="cart-item-info">
-          <div class="cart-line"><p class="cart-name">${esc(it.name)}</p><p class="cart-price">${flowMoney(lineOf(it))}</p></div>
+          <div class="cart-line"><p class="cart-name">${esc(it.name)}</p><p class="cart-price">${flowMoney(amt)}</p></div>
           <div class="cart-line">
             <p class="cart-desc"><span class="is-one-line">${it.out ? `<b>${SiteCopy.t('Sold out')}</b>` : it.was ? `<b>${esc(T.was.replace('{a}', it.was.toFixed(2)).replace('{b}', it.price.toFixed(2)))}</b>` : esc(it.options?.length ? it.options.map(o => (/^(yes|no|نعم|لا)$/i.test(o.value) ? o.name + ': ' + o.value : o.value)).join(SiteCopy.t(', ')) : it.desc)}</span>
               ${it.out ? '' : `<button class="cart-act" type="button" data-edit aria-haspopup="dialog">${SiteCopy.t('Edit')}</button>`}</p>
             ${it.out ? `<button class="cart-act" type="button" data-remove>${SiteCopy.t('Remove')}</button>` : `<div class="cart-qty">
               <button class="cart-qty-btn" type="button" data-step="-1"></button>
-              <span class="cart-qty-num" data-qty-edit><flow-number value="${it.qty}"></flow-number></span>
+              <span class="cart-qty-num" data-qty-edit><flow-number value="${qty}"></flow-number></span>
               <button class="cart-qty-btn" type="button" data-step="1" aria-label="${SiteCopy.t('Increase quantity')}"><span class="step-mark plus" aria-hidden="true"></span></button>
             </div>`}
           </div>
           ${capNoteKey === it.key ? `<p class="cart-desc" role="status">${SiteCopy.t('Max 99 per item')}</p>` : ''}
         </div>
       </article>`;
-    // with a friend's items in the cart each person's stand together, the guest's own first, under their name and its sum. The number a
-    // friend gave with them is beside the name, to ask about a change (owner, Dec 29)
-    const itemsHTML = friends => {
+    const itemsHTML = () => {
       if (!ITEMS.length) return `
       <section class="cart-empty">
         <p class="cart-desc">${SiteCopy.t('Add something from the menu and it shows here on your bill.')}</p>
         ${SITE_RAW.page?.aboutText ? `<p class="cart-desc">${esc(SITE_RAW.page.aboutText)}</p>` : ''}
         <button class="cart-confirm cart-browse" type="button" data-browse>${SiteCopy.t('Browse the menu')}</button>
       </section>`;
-      const rows = ITEMS.map(itemHTML);
-      if (!friends.size) return rows.join('');
-      const whose = ITEMS.map(it => fromOf(it, friends));
-      return [...new Set(['', ...whose])].map(who => (whose.includes(who) ? `<p class="cart-from"><b><bdi>${esc(who || SiteCopy.t('You'))}</bdi>${[...new Set(ITEMS.flatMap((it, i) => (who && whose[i] === who ? friends.get(lineKey(it)).phones : [])))].map(tel => (tel ? ` <a href="tel:${esc(tel)}" dir="ltr">${esc(tel)}</a>` : '')).join('')}</b><span data-of="${esc(who)}"></span></p>` : '') + rows.filter((_, i) => whose[i] === who).join('')).join('');
+      return ROWS.map((row, i) => (row.head || '') + itemHTML(row, i) + (row.tail || '')).join('');
     };
 
     // inner content of the receive-order card
@@ -236,7 +219,7 @@
 
     // sharing the cart, the offers and fees, and the stub; the amounts and the button's words are set by paintOrder
     const summaryHTML = () => `
-        <button class="cart-group" type="button" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.2"/><path d="M3.5 19c0-3 2.5-5.2 5.5-5.2s5.5 2.2 5.5 5.2M16 13.9c2.6.2 4.5 2.2 4.5 4.8"/><circle cx="17" cy="9" r="2.5"/></svg><span>${SiteCopy.t(friendLines().size ? 'Add another friend' : 'Share cart with friends')}</span><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>
+        <button class="cart-group" type="button" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.2"/><path d="M3.5 19c0-3 2.5-5.2 5.5-5.2s5.5 2.2 5.5 5.2M16 13.9c2.6.2 4.5 2.2 4.5 4.8"/><circle cx="17" cy="9" r="2.5"/></svg><span>${SiteCopy.t(ROWS[0]?.id ? 'Add another friend' : 'Share cart with friends')}</span><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>
         <div class="cart-sum-lines">
           <div class="cart-sum-deals" data-deals></div>
           <div class="cart-sum-row" data-tax><span>${SiteCopy.t('Taxes')} <small></small></span><span class="cart-sum-price" data-tax-amount>${flowMoney(0)}</span></div>
@@ -364,9 +347,9 @@
     let placeSegPill = () => {};   // set once the segmented pill exists (below)
     let priced = '';
     const paintOrder = () => {
-      // a change of the note, or of whose a line is ("From: …"), rebuilds the list too
-      const friends = friendLines();
-      const names = `${ITEMS.map(it => it.key + fromOf(it, friends) + friends.get(lineKey(it))?.phones + it.out + it.was).join('|')}#${capNoteKey}`;
+      // a change of the note, or of whose a line is, rebuilds the list too
+      ROWS = rowsNow();
+      const names = `${ROWS.map(({ it, id }) => it.key + id + it.out + it.was).join('|')}#${capNoteKey}`;
       if (names !== builtFor) {
         // Rebuilt lines keep the photo boxes already on screen (matched by picture), so removing one line does not make
         // the other lines' photos blank and load again (owner, Dec 14).
@@ -375,7 +358,7 @@
           const src = ph.querySelector('img')?.getAttribute('src') || '';
           kept.set(src, [...(kept.get(src) || []), ph]);
         });
-        itemsEl.innerHTML = itemsHTML(friends);
+        itemsEl.innerHTML = itemsHTML();
         itemsEl.querySelectorAll('.cart-photo').forEach(ph => {
           const old = kept.get(ph.querySelector('img')?.getAttribute('src') || '')?.shift();
           if (old) ph.replaceWith(old);
@@ -397,13 +380,13 @@
       badgeEl.hidden = !count;
       repriced &&= hasItems;   // an emptied cart (also a sent order) forgets a reprice: the next item is not told of it
       if (!hasItems) paintEmpty();
-      ITEMS.forEach((it, i) => {
+      ROWS.forEach(({ it, qty, amt }, i) => {
         const row = itemsEl.querySelector(`.cart-item[data-index="${i}"]`);
-        setFlow(row.querySelector('.cart-price'), lineOf(it));
+        setFlow(row.querySelector('.cart-price'), amt);
         if (it.out) return;
-        setFlow(row.querySelector('.cart-qty-num'), it.qty);
+        setFlow(row.querySelector('.cart-qty-num'), qty);
         // the last one of a line is taken out, not counted down
-        const [down, up] = row.querySelectorAll('[data-step]'), last = it.qty <= 1;
+        const [down, up] = row.querySelectorAll('[data-step]'), last = qty <= 1;
         if (down.dataset.last !== `${last}`) {
           down.dataset.last = last;
           down.toggleAttribute('data-remove', last);
@@ -418,10 +401,10 @@
         row.querySelector('[data-edit]').disabled = !valid;
         row.querySelector('[data-open-item]').toggleAttribute('data-md-trigger', valid);
       });
-      itemsEl.querySelectorAll('[data-of]').forEach(el => { el.textContent = money(ITEMS.reduce((sum, it) => sum + (fromOf(it, friends) === el.dataset.of && !it.out ? lineOf(it) : 0), 0)); });
       // the tax row and the fees show only when the page's charges set them
       const computed = orderAmounts(mode), rows = SiteCartOrder.chargeRows(CHARGES, SEGMENTS[mode].id, computed);
       priced = JSON.stringify(computed);
+      if (ROWS[0]?.id) SiteSplit.pay(itemsEl, orderAmounts(mode, true), rows, computed);
       // each offer that applies is a minus row (dealRows); what is left to add for free delivery comes where free delivery would
       const sumHTML = list => list.map(([label, value]) => `<div class="cart-sum-row"><span>${esc(label)}</span><span class="cart-sum-price">${esc(value)}</span></div>`).join('');
       summaryEl.querySelector('[data-deals]').innerHTML = sumHTML([...dealRows(rows, false), ...feeRows('Service fees', rows.service)]);
@@ -457,20 +440,28 @@
       saveCart();
       paintOrder();
     };
+    // n more or fewer of a line on screen, for the person whose it is; an item nobody has any more leaves the cart
+    const change = ({ it, who }, n) => {
+      const item = ITEMS.find(({ key }) => key === it.key);
+      if (!item) return;
+      item.qty += n;
+      window.SiteSplit?.add(who, item, n);
+      if (item.qty < 1) ITEMS.splice(ITEMS.indexOf(item), 1);
+    };
     // Edit (item window, saved back to the same line): the line takes the new choices and quantity. If another line already
-    // has those choices, the two lines merge into that one. Returns nothing; the list repaints.
-    const updateItem = (item, line, qty) => {
-      const next = lineFrom(line);
-      const sameLine = ITEMS.find(it => it !== item && it.key === next.key);
-      capNoteKey = (sameLine ? sameLine.qty + qty : qty) > MAX_QTY ? next.key : null;
-      if (sameLine) {
-        sameLine.qty = Math.min(MAX_QTY, sameLine.qty + qty);
-        ITEMS.splice(ITEMS.indexOf(item), 1);
-      } else Object.assign(item, next, { qty: Math.min(MAX_QTY, qty) });
+    // has those choices, the two lines merge into that one. Someone else's of the same item stay as they are. The list repaints.
+    const updateItem = (row, line, qty) => {
+      const next = lineFrom(line), at = ITEMS.indexOf(row.it);
+      change(row, -row.qty);
+      let item = ITEMS.find(it => it.key === next.key);
+      if (!item) ITEMS.splice(at + ITEMS.includes(row.it), 0, item = { ...next, qty: 0 });
+      const n = Math.min(MAX_QTY - item.qty, qty);
+      capNoteKey = n < qty ? next.key : null;
+      change({ it: item, who: row.who }, n);
       saveCart();
       paintOrder();
       // Save repainted the list: the window closes back into the kept line's new photo, not a detached one (a snap close)
-      const photo = itemsEl.querySelector(`.cart-item[data-index="${ITEMS.indexOf(sameLine || item)}"] [data-open-item]`);
+      const photo = itemsEl.querySelector(`.cart-item[data-index="${ROWS.findIndex(({ it, who }) => it === item && who === row.who)}"] [data-open-item]`);
       const sheet = document.getElementById('item-sheet');
       if (photo && sheet) sheet._trigger = photo;
     };
@@ -868,27 +859,27 @@
     itemsEl.addEventListener('click', e => {
       const row = e.target.closest('.cart-item');
       if (!row) return;
-      const item = ITEMS[Number(row.dataset.index)];
+      const line = ROWS[Number(row.dataset.index)], item = line.it;
       if (e.target.closest('[data-remove]')) { removeRow(row); return; }   // the bin a count of one shows is a step button too
       const step = e.target.closest('[data-step]');
       // The line's photo and its Edit button open the item window from the photo (data-md-trigger on the photo), so the
       // window grows out of the photo and shrinks back into it like a catalog card (owner, Dec 11). Edit taps the photo.
       if (e.target.closest('[data-edit]')) { row.querySelector('[data-open-item]').click(); return; }
       if (e.target.closest('[data-open-item]')) {
-        if (row.querySelector('[data-open-item]').hasAttribute('data-md-trigger')) window.editCartItem(item, window.Cart.edit);
+        if (row.querySelector('[data-open-item]').hasAttribute('data-md-trigger')) window.editCartItem({ ...item, qty: line.qty }, (_, next, qty) => updateItem(line, next, qty));
         return;
       }
       // tap the count to type one (catalog.js editQty)
       const typed = e.target.closest('[data-qty-edit]');
       if (typed && window.editQty) {
-        window.editQty(typed, item.qty, (qty) => { capNoteKey = null; item.qty = Math.min(MAX_QTY, qty); saveCart(); paintOrder(); });
+        window.editQty(typed, line.qty, (qty) => { capNoteKey = null; change(line, Math.min(MAX_QTY - item.qty, qty - line.qty)); saveCart(); paintOrder(); });
         return;
       }
       if (step && !step.disabled) {
         if (Number(step.dataset.step) > 0 && item.qty >= MAX_QTY) capNoteKey = item.key;   // + at the cap keeps 99 and shows the note
         else {
           capNoteKey = null;
-          item.qty = Math.max(1, item.qty + Number(step.dataset.step));
+          change(line, Number(step.dataset.step));
           saveCart();
         }
         paintOrder();
@@ -896,15 +887,15 @@
     });
     // cart-rows.js swipes a line away and plays its going (and the order sections' with the last one); without it a line just goes
     const removeRow = itemsEl.removeRow = row => {
-      const item = ITEMS[Number(row.dataset.index)];
-      if (!item || row.classList.contains('is-vanishing')) return;   // already going
+      const line = ROWS[Number(row.dataset.index)];
+      if (!line || row.classList.contains('is-vanishing')) return;   // already going
       const done = () => {
         capNoteKey = null;
-        ITEMS.splice(ITEMS.indexOf(item), 1);
+        change(line, -line.qty);
         saveCart();
         paintOrder();
       };
-      if (window.SiteCartRows) SiteCartRows(row, ITEMS.length === 1 ? [receiveEl, slotEl, ...summaryEl.children] : [], done); else done();
+      if (window.SiteCartRows) SiteCartRows(row, ROWS.length === 1 ? [receiveEl, slotEl, ...summaryEl.children] : [], done); else done();
     };
 
     // the sliding pill behind the active segment (shared SelectPill component, see <head>)

@@ -177,14 +177,14 @@ describe("the Share cart with friends row of the bill", () => {
   it("is a full-width row with a people icon and an arrow, not a small link (owner pick, Dec 28)", () => {
     const cart = site("cart.js");
     expect(cart).toContain('<button class="cart-group" type="button" hidden><svg viewBox="0 0 24 24" aria-hidden="true">');
-    expect(cart).toContain("${SiteCopy.t(friendLines().size ? 'Add another friend' : 'Share cart with friends')}</span>");
+    expect(cart).toContain("${SiteCopy.t(ROWS[0]?.id ? 'Add another friend' : 'Share cart with friends')}</span>");
     const css = site("site.css");
     expect(css).toContain(".cart-group { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 48px;");
     expect(css).not.toContain("text-decoration: underline; }\n\n  /* icons are the Figma");
   });
 });
 
-describe("cart lines: swipe to delete and whose a line is", () => {
+describe("cart lines: swipe to delete", () => {
   it("swipes a line toward its end to show Delete, and deletes past half the line (owner, Dec 14)", () => {
     const cart = site("cart.js");
     expect(cart).toContain('<button class="cart-swipe-del" type="button" data-remove tabindex="-1" aria-hidden="true">');
@@ -198,16 +198,5 @@ describe("cart lines: swipe to delete and whose a line is", () => {
     const css = site("site.css");
     expect(css).toContain(".cart-item { position: relative; display: flex; gap: var(--space-3); padding: var(--space-3) 0; border-bottom: 1px dotted rgb(0 0 0 / .33); overflow: hidden; touch-action: pan-y; }");
     expect(css).toContain("inset-inline-end: 0; width: max(84px, var(--swipe-d, 0px));");
-  });
-
-  it("names the friend a line came from, read from the group record group-cart.js keeps", () => {
-    const cart = site("cart.js");
-    expect(cart).toContain("localStorage.getItem(`nextap:group:${SITE_RAW.catalog.pageId}`)");
-    expect(cart).toContain("[...e.names, ...(it.qty > e.qty ? [SiteCopy.t('you')] : [])].join(SiteCopy.t(', '))");
-    // the same line key as group-cart.js, so a friend's line is found in this cart
-    expect(cart).toContain("const lineKey = it => JSON.stringify([it.productId, (it.options || []).map(o => [o.name, o.value])]);");
-    expect(site("group-cart.js")).toContain("const lineKey = l => JSON.stringify([l.productId, l.options.map(o => [o.name, o.value])]);");
-    // each person's lines stand together under their name, the guest's own first
-    expect(cart).toContain("return [...new Set(['', ...whose])].map(who =>");
   });
 });

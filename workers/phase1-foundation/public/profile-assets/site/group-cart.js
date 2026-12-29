@@ -159,7 +159,7 @@
     const g = group();
     g.from = g.from && typeof g.from === 'object' ? g.from : {};
     const friend = code.f;
-    const before = g.from[friend];
+    const before = g.from[friend], nth = before?.n ?? Object.keys(g.from).length;   // the friends stand on the bill in the order they came
     // this phone's own code, or one older than that friend's last one
     if (friend === me?.slice(0, 8) || (before && code.t < before.t)) return w.again;
     const menu = catalog();
@@ -178,17 +178,20 @@
     // items, scan the same code again and they return); with all of it still in the cart it is a true repeat
     if (g.ids.includes(code.i) || (before && code.t === before.t)) {
       const cart = order.fromStored(read(CART), Date.now()) || [];
-      const have = k => cart.reduce((n, l) => n + (lineKey(l) === k ? l.qty : 0), 0);
+      // what is in the cart as theirs: the same item may also be someone else's (cart-split.js keeps from[friend].lines)
+      const theirs = new Map(before?.lines), have = k => Math.min(theirs.get(k) || 0, cart.reduce((n, l) => n + (lineKey(l) === k ? l.qty : 0), 0));
       const back = lines.map(l => ({ ...l, qty: l.qty - have(lineKey(l)) })).filter(l => l.qty > 0);
       if (!back.length) return w.again;
+      for (const l of lines) theirs.set(lineKey(l), Math.max(l.qty, have(lineKey(l))));
       write(CART, order.toStored(addLines(cart, back), Date.now()));
+      g.from[friend] = { t: code.t, n: nth, lines: [...theirs] };
       join(back);
       return w.back(name, qty(back));
     }
     const { mine, gone, added } = apply(order.fromStored(read(CART), Date.now()) || [], before?.lines, lines);
     write(CART, order.toStored(mine, Date.now()));
     g.ids = [...g.ids, code.i].slice(-60);
-    g.from[friend] = { t: code.t, lines: lines.map(l => [lineKey(l), l.qty]) };
+    g.from[friend] = { t: code.t, n: nth, lines: lines.map(l => [lineKey(l), l.qty]) };
     join(lines);
     if (gone.length) { kept = gone; return w.changed(name, names(gone), names(added)); }
     return before ? w.updated(name) : w.added(name, qty(lines));

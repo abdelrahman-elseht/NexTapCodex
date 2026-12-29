@@ -2,7 +2,7 @@
 // with its Pay button, "on its way", "I got it" and the thanks; a pickup booked for a time, on the cashier's Later tab, whose reminder comes
 // from the page's own alarm; the owner's choice of WhatsApp instead; and a loyalty gift the guest uses on the bill. The words and the look
 // of each state are in tests/unit/site-order-card.test.ts; the times in site-cart-time.test.ts.
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Browser, type Page } from "@playwright/test";
 import { counterApi, createLiveCafe, createStaff, lockCounterPhone, openCounterPhone, setLoyalty, signInCashier } from "./journey-cashier";
 import { evidenceDir, isPhoneProject, MOBILE, ownerApi, record, republish, shot, uid } from "./journey-helpers";
 import { addItem, chooseMode, fillWho, interceptWhatsApp, openGuest, stampText, tab } from "./journey-guest";
@@ -33,6 +33,54 @@ const closeReceipt = async (page: Page) => {
   await page.locator(".cf-done").click();
   await expect(page.locator(".cf-overlay")).toHaveCount(0, { timeout: 10_000 });
 };
+
+/** Another phone whose codes the test reads: code() fills a cart, a name and maybe a number there, and gives the address its QR carries. */
+async function friendsPhone(browser: Browser, cafe: { slug: string }) {
+  const context = await browser.newContext({ viewport: MOBILE });
+  await context.addInitScript(() => {
+    type Swarm = { mountGoldQrSwarm(canvas: HTMLCanvasElement, options: { value: string }): unknown };
+    let kept: Swarm | undefined;
+    Object.defineProperty(window, "GoldQrSwarm", { configurable: true, get: () => kept, set: (real: Swarm) => {
+      kept = { ...real, mountGoldQrSwarm: (canvas, options) => { canvas.dataset.code = options.value; return real.mountGoldQrSwarm(canvas, options); } };
+    } });
+  });
+  const page = await context.newPage();
+  // the code on the screen: an earlier code's sharp copy can still be drawn off the page after a new one shows
+  const shown = async () => (await page.locator(".gc .gc-qr canvas").getAttribute("data-code")) ?? "";
+  // same: the friend from before, sending again with what this adds; a new friend starts from an empty phone
+  const code = async (items: string[], name: string, phone?: string, same = false) => {
+    await openGuest(page, cafe.slug);
+    if (!same) await page.evaluate(() => { localStorage.clear(); });
+    await page.reload();
+    for (const item of items) await addItem(page, item, 1);
+    await tab(page, 2).click();
+    await fillWho(page, name);
+    await page.locator(".cart-group").click();
+    await page.locator('.gc [data-gc="show"]').click();
+    await expect(page.locator(".gc .gc-qr canvas")).toBeVisible({ timeout: 15_000 });
+    // the window with the code asks for a number, also in a café without loyalty, and says that it goes along
+    const number = page.locator('.gc input[type="tel"]');
+    await expect(number).toBeVisible();
+    if (phone) {
+      const before = await shown();
+      await number.fill(phone);
+      await number.blur();
+      await expect.poll(shown, "the code is drawn again with the number in it").not.toBe(before);
+      await expect(number).toHaveValue(phone);
+      await expect(page.locator(".gc .gc-qr canvas")).toBeVisible({ timeout: 15_000 });
+    }
+    return shown();
+  };
+  return { context, page, code };
+}
+/** The phone that orders opens a friend's code, as its camera app would. */
+async function takeCode(page: Page, address: string) {
+  await page.goto("about:blank");
+  await page.goto(address);
+  await expect(page.locator(".gc [role=status].gc-ok")).toBeVisible({ timeout: 30_000 });
+  await page.locator('.gc [data-gc="close"]').click();
+  await tab(page, 2).click();
+}
 
 test("J12 a delivery is confirmed in the cashier app: Sent, Confirmed with one Pay button, on its way, I got it", async ({ page, request, context }) => {
   test.setTimeout(150_000);
@@ -187,57 +235,17 @@ test("J12 a cart line swiped far enough goes, and the last one takes the bill wi
 test("J12 the note stands under the items, and a friend's number beside their name on the phone that sends the order", async ({ page, browser, request }) => {
   test.slow();
   const { cafe, sink } = await createLiveCafe(request, { name: `Friends Cafe ${uid()}`, menu: 4 });
-  const other = await browser.newContext({ viewport: MOBILE });
-  const friend = await other.newPage();
-  // the address the QR carries, read where the page draws it
-  await other.addInitScript(() => {
-    type Swarm = { mountGoldQrSwarm(canvas: unknown, options: { value: string }): unknown };
-    let kept: Swarm | undefined;
-    Object.defineProperty(window, "GoldQrSwarm", { configurable: true, get: () => kept, set: (real: Swarm) => {
-      kept = { ...real, mountGoldQrSwarm: (canvas, options) => { (window as unknown as { shownCode: string }).shownCode = options.value; return real.mountGoldQrSwarm(canvas, options); } };
-    } });
-  });
-  const shown = () => friend.evaluate(() => (window as unknown as { shownCode: string }).shownCode);
-  // a friend's phone: their own cart and name, and the window with their code
-  const code = async (item: string, name: string, phone?: string) => {
-    await openGuest(friend, cafe.slug);
-    await friend.evaluate(() => { localStorage.clear(); });
-    await friend.reload();
-    await addItem(friend, item, 1);
-    await tab(friend, 2).click();
-    await fillWho(friend, name);
-    await friend.locator(".cart-group").click();
-    await friend.locator('.gc [data-gc="show"]').click();
-    await expect(friend.locator(".gc .gc-qr canvas")).toBeVisible({ timeout: 15_000 });
-    // a café without loyalty asks for no number at a table: the window with the code does, and says it goes along
-    const number = friend.locator('.gc input[type="tel"]');
-    await expect(friend.locator(".gc label")).toContainText("Your number goes with your items");
-    await expect(number).toHaveValue("");
-    if (phone) {
-      const before = await shown();
-      await number.fill(phone);
-      await number.blur();
-      await expect.poll(shown, "the code is drawn again with the number in it").not.toBe(before);
-      await expect(number).toHaveValue(phone);
-      await expect(friend.locator(".gc .gc-qr canvas")).toBeVisible({ timeout: 15_000 });
-    }
-    return shown();
-  };
+  const { context: other, page: friend, code } = await friendsPhone(browser, cafe);
   try {
-    const mona = await code("Espresso", "Mona", "01155500123");
+    const mona = await code(["Espresso"], "Mona", "01155500123");
     await shot(friend, SPEC, "10-friend-code");
-    const ali = await code("Flat white", "Ali");
+    await expect(friend.locator(".gc label")).toContainText("Your number goes with your items");
+    const ali = await code(["Flat white"], "Ali");
 
     await openGuest(page, cafe.slug);
     await addItem(page, "Cappuccino", 1);
-    for (const address of [mona, ali]) {
-      await page.goto("about:blank");
-      await page.goto(address);
-      await expect(page.locator(".gc [role=status].gc-ok")).toBeVisible({ timeout: 30_000 });
-      await page.locator('.gc [data-gc="close"]').click();
-    }
-    await tab(page, 2).click();
-    const who = page.locator(".cart-from b");
+    for (const address of [mona, ali]) await takeCode(page, address);
+    const who = page.locator(".cart-from > b");
     await expect(who).toHaveCount(3);
     await expect(who.nth(0)).toHaveText("You");
     const tel = page.locator('.cart-from a[href="tel:01155500123"]');
@@ -260,6 +268,75 @@ test("J12 the note stands under the items, and a friend's number beside their na
     await shot(page, SPEC, "11-friends-numbers");
   } finally {
     await other.close();
+    await sink.close();
+  }
+});
+
+test("J12 friends who chose the same item each see their own and what they pay, and the café gets one line of it", async ({ page, browser, request }) => {
+  test.slow();
+  const { cafe, sink } = await createLiveCafe(request, { name: `Split Cafe ${uid()}`, menu: 4 });
+  const friends = await friendsPhone(browser, cafe);
+  const lines = page.locator("#cart-items .cart-item");
+  // "Mona: 1 Espresso, 2 Cappuccino", from the headings and the lines under each
+  const people = () => page.locator("#cart-items").evaluate((list) => {
+    const out: string[] = [];
+    for (const el of list.children) {
+      if (el.matches(".cart-from:not([data-gift])")) out.push(`${el.querySelector("bdi")!.textContent}:`);
+      else if (el.matches(".cart-item")) out[out.length - 1] += ` ${el.querySelector(".cart-qty-num flow-number")!.getAttribute("value")} ${el.querySelector(".cart-name")!.textContent}`;
+    }
+    return out;
+  });
+  const pays = async () => (await page.locator("#cart-items [data-pay]").allInnerTexts()).map((text) => ({ sub: money(/Subtotal ([\d.]+)/.exec(text)?.[1] ?? ""), total: money(/Total ([\d.]+)/.exec(text.replace("Subtotal", ""))?.[1] ?? "") }));
+  const addsUp = () => expect.poll(async () => Math.round((await pays()).reduce((sum, one) => sum + one.total, 0) * 100) - Math.round(await billTotal(page) * 100), "what they pay adds up to the bill").toBe(0);
+  try {
+    const mona = await friends.code(["Cappuccino", "Espresso"], "Mona", "01155500123"), more = await friends.code(["Flat white"], "Mona", undefined, true);
+    const ali = await friends.code(["Cappuccino"], "Ali");
+    await openGuest(page, cafe.slug);
+    await addItem(page, "Cappuccino", 1);
+    await tab(page, 2).click();
+    await expect(page.locator(".cart-from"), "alone there is no split").toHaveCount(0);
+    for (const address of [mona, ali]) await takeCode(page, address);
+    await expect.poll(people).toEqual(["You: 1 Cappuccino", "Mona: 1 Cappuccino 1 Espresso", "Ali: 1 Cappuccino"]);
+    await addsUp();
+    const [you, her, him] = await pays();
+    expect(you).toEqual(him);
+    expect(you!.sub, "the item's price").toBe(60);
+    expect(you!.total, "with service and tax").toBeGreaterThan(60);
+    expect(her!.sub).toBe(105);
+    await shot(page, SPEC, "17-split");
+
+    // a change on a person's line is theirs only
+    await lines.nth(1).locator('[data-step="1"]').click();
+    await expect.poll(people).toEqual(["You: 1 Cappuccino", "Mona: 2 Cappuccino 1 Espresso", "Ali: 1 Cappuccino"]);
+    await lines.nth(3).locator("[data-step][data-remove]").click();
+    await expect.poll(people).toEqual(["You: 1 Cappuccino", "Mona: 2 Cappuccino 1 Espresso"]);
+    await lines.nth(0).locator("[data-edit]").click();
+    await page.locator("dialog.sheet-dialog[open] #qty-plus").click();
+    await page.locator("#add-cart").click();
+    await expect.poll(people).toEqual(["You: 2 Cappuccino", "Mona: 2 Cappuccino 1 Espresso"]);
+    await addsUp();
+    // Mona sends again: her new list takes the place of her old one, and nobody else's
+    await takeCode(page, more);
+    await expect.poll(people).toEqual(["You: 2 Cappuccino", "Mona: 1 Cappuccino 1 Espresso 1 Flat white"]);
+    await addsUp();
+    await page.reload();
+    await tab(page, 2).click();
+    await expect.poll(people, "kept through a reload").toEqual(["You: 2 Cappuccino", "Mona: 1 Cappuccino 1 Espresso 1 Flat white"]);
+
+    // the café gets the usual order: one line of 3, the usual total
+    const total = await billTotal(page);
+    await page.locator("#table-number").fill("5");
+    await page.locator("#cart-name").fill("Nour");
+    const sent = page.waitForRequest((one) => one.method() === "POST" && one.url().includes("/api/pager/"));
+    await send(page).click();
+    const body = (await sent).postDataJSON() as { items: { productId: string; quantity: number }[]; expectTotalMinor: number };
+    expect(body.items.map((item) => item.quantity).sort()).toEqual([1, 1, 3]);
+    expect(body.expectTotalMinor).toBe(Math.round(total * 100));
+    await page.locator(".cf-overlay").waitFor({ timeout: 15_000 });
+    expect(money(await page.locator(".cf-total").first().innerText())).toBe(total);
+    await expect.poll(() => stampText(page), { timeout: 15_000 }).toBe("Sent");
+  } finally {
+    await friends.context.close();
     await sink.close();
   }
 });
@@ -297,7 +374,7 @@ test("J12 an owner who chose WhatsApp gets deliveries there with the count, and 
   }
 });
 
-test("J12 a loyalty gift won on one order is used on the next one's bill, with no scan", async ({ page, request }) => {
+test("J12 a loyalty gift won on one order is used on the next one's bill, with no scan, and comes off the guest's own part of a group order", async ({ page, browser, request }) => {
   test.setTimeout(300_000);
   const { cafe, sink } = await createLiveCafe(request, { name: `Gift Cafe ${uid()}`, menu: 4 });
   try {
@@ -339,8 +416,23 @@ test("J12 a loyalty gift won on one order is used on the next one's bill, with n
     const less = await billTotal(page);
     expect(less).toBeCloseTo(full / 2, 1);
     await shot(page, SPEC, "15-gift-on-the-bill");
+    // with a friend's items too, it comes off this guest's part alone: the friend pays what they would without it
+    const free = Date.now() + 125_000, friends = await friendsPhone(browser, cafe);
+    await takeCode(page, await friends.code(["Espresso"], "Mona"));
+    await friends.context.close();
+    const pays = page.locator("#cart-items [data-pay]"), paid = async (i: number) => money(/Total ([\d.]+)/.exec((await pays.nth(i).innerText()).replace("Subtotal", ""))?.[1] ?? "");
+    await expect(pays).toHaveCount(2);
+    await expect(page.locator("#cart-items [data-gift]")).toContainText("Gift: ");
+    const [mine, hers] = [await paid(0), await paid(1)];
+    expect(hers / 45, "her part has the same service and tax as an order without a gift").toBeCloseTo(full / 130, 2);
+    expect(mine + hers).toBeCloseTo(await billTotal(page), 2);
+    await page.locator("#cart-items .cart-item").nth(1).locator("[data-step][data-remove]").click();
+    await expect(page.locator(".cart-from")).toHaveCount(0);
+    expect(await billTotal(page)).toBeCloseTo(less, 2);
+    await page.locator("#table-number").fill("5");
+    await fillWho(page, "Nour", phone);
     // one phone may send again after two minutes
-    await page.waitForTimeout(125_000);
+    await page.waitForTimeout(Math.max(0, free - Date.now()));
     await send(page).click();
     await closeReceipt(page);
     expect(await confirm(2)).toMatchObject({ gift: { state: "used" } });

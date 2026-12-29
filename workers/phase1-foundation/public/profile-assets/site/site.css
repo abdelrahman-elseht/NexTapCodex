@@ -1663,9 +1663,11 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
   .last-pile img { width: 36px; height: 36px; border-radius: var(--radius-inner); object-fit: cover; box-shadow: 0 0 0 2px var(--paper); }
   .last-pile img + img { margin-inline-start: -14px; }
   .cart-again { width: 100%; margin-bottom: var(--space-3); }
-  .cart-from { padding-top: var(--space-3); font: 600 var(--fs-small)/1.4 'Open Sans', sans-serif; }
+  .cart-from { flex-wrap: wrap; row-gap: 0; padding-top: var(--space-3); font: 600 var(--fs-small)/1.4 'Open Sans', sans-serif; }
   .cart-from :is(span, a) { color: var(--small-txt); font-weight: 400; }
-  .cart-from b { min-width: 0; font-weight: inherit; }
+  .cart-from b { min-width: 0; font-weight: 600; overflow-wrap: anywhere; }
+  .cart-from span b { color: var(--primary); }
+  .cart-from [data-pay] { margin-inline-start: auto; }
   .cart-from a { position: relative; margin: 0 4px; white-space: nowrap; }
   .cart-from a::before { content: ""; position: absolute; inset: -12px 0; }
   /* Swipe to delete (cart.js, owner Dec 14): the photo and text slide toward the line's end over a Delete panel that
