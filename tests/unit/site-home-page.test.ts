@@ -49,6 +49,11 @@ describe("the first screen", () => {
     for (const gone of ["site-place", "hero-stars", 'class="hero-line"', 'class="site-hero-cover"', 'class="hero-logo ', 'class="tape"']) expect(bare.split("<body")[1]).not.toContain(gone);
   });
 
+  it("draws the gold ring with two classes, so the buttons' own shadow never replaces it", () => {
+    const css = readFileSync(new URL("../../workers/phase1-foundation/public/profile-assets/site/site.css", import.meta.url), "utf8");
+    expect(css).toContain(".has-logo > .hero-logo { box-shadow: 0 0 0 2px var(--accent); }");
+  });
+
   it("puts the logo at the start of the Open now line, and keeps the line as it was without one", () => {
     const line = (over: object) => renderSitePage({ ...cafe, ...over } as never).match(/<div class="hero-line[\s\S]*?<\/div>/)![0];
     expect(line({})).toMatch(/^<div class="hero-line has-logo"><button class="hero-logo [\s\S]*?<\/button><div><button[^>]*class="hero-open [\s\S]*hero-stars/);
