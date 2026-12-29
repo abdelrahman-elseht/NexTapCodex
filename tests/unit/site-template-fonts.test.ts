@@ -98,8 +98,8 @@ describe("guest site template fonts", () => {
   it("draws every trim line and fits the intro of each template as the mockup does", () => {
     for (const template of nonClassic) {
       const markup = siteTemplateMarkup(template.id, "en");
-      if (template.touches.strip) expect(markup.style, `${template.id} strip`).toContain(`.update{background:`);
-      else expect(markup.style, `${template.id} no strip`).not.toContain(".update{background:");
+      if (template.touches.strip) expect(markup.style, `${template.id} strip`).toContain(".home-do::after{");
+      else expect(markup.style, `${template.id} no strip`).not.toContain(".home-do::after{");
       if (template.touches.caps) expect(markup.style, `${template.id} caps`).toContain("text-transform:uppercase");
       if (template.intro.scale < 1) expect(markup.introStyle).toContain(`calc(var(--fs) * ${template.intro.scale})`);
       else expect(markup.introStyle).not.toContain("calc(var(--fs)");
@@ -133,7 +133,7 @@ describe("guest site template fonts", () => {
 
   it("keeps the heading face on the Arabic names, prices, buttons, table label and totals of a template that has one", () => {
     for (const id of ["grape", "bunday", "honey"]) {
-      for (const selector of [".offer-cta", ".add-cart", ".deal-badge", ".cf-merchant", ".site-hero-name", ".product-name", ".sheet-name", ".cart-price", ".flip-price", ".cart-sum-total", ".sheet-total-value", ".cf-name", ".cf-big", ".cf-total strong"]) {
+      for (const selector of [".menu-btn", ".add-cart", ".deal-badge", ".cf-merchant", ".site-hero-name", ".product-name", ".sheet-name", ".cart-price", ".flip-price", ".cart-sum-total", ".sheet-total-value", ".cf-name", ".cf-big", ".cf-total strong"]) {
         expect(family(id, selector), `${id} ${selector}`).toBe("'NexTapHeadAr'");
       }
     }

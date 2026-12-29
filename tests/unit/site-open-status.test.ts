@@ -9,7 +9,7 @@ import type { BusinessProfileViewModel } from "../../workers/phase1-foundation/s
 // "Open now" worked out on the guest's phone (open-status.js) from the hours the Worker puts on the hero (opening-schedule.ts).
 const script = readFileSync(new URL("../../workers/phase1-foundation/public/profile-assets/site/open-status.js", import.meta.url), "utf8");
 type Data = { tz: string; w: Array<[number, number, number]>; x: Array<[string, string, Array<[number, number]>]> };
-type State = { open: boolean; at: number | null; wd: number };
+type State = { open: boolean; at: number | null; wd: number; row: number };
 type Api = { state: (data: Data, ms: number) => State; words: (s: State, lang: string) => { status: string; detail: string; line: string } };
 
 function load(document?: unknown): Api {
@@ -67,16 +67,26 @@ describe("open-status.js", () => {
     expect(say(cafe, cairo("18:00"), "ar").detail).toBe("يفتح غدًا الساعة 9:00 ص");
   });
 
+  it("names the day whose hours count now, for the ring in Opening hours: last night's row while its hours run on past midnight", () => {
+    const late: Data = { tz: "Africa/Cairo", w: [[1, 600, 120], [2, 600, 1320]], x: [] };
+    expect(api.state(late, cairo("12:00")).row).toBe(1);
+    expect(api.state(late, cairo("01:30", "2026-12-15"))).toMatchObject({ open: true, row: 1 });
+    expect(api.state(late, cairo("03:00", "2026-12-15"))).toMatchObject({ open: false, row: 2 });
+    expect(api.state(late, cairo("12:00", "2026-12-16"))).toMatchObject({ open: false, row: 3 });   // a closed day is still today
+  });
+
   it("paints the hero line and the hours band from data-hours", () => {
     const spans = [{ textContent: "Open now", hidden: false }, { textContent: "", hidden: true }];
     const band = { textContent: "" }, header = { textContent: "" };   // the hours band and the menu page's header
     const always: Data = { tz: "Africa/Cairo", w: [0, 1, 2, 3, 4, 5, 6].map((day): [number, number, number] => [day, 0, 1440]), x: [] };
-    const hero = { getAttribute: () => JSON.stringify({ ...always, w: always.w.map(([day]) => [day, 0, 0]) }), querySelectorAll: () => spans };
+    const shut: unknown[] = [];
+    const hero = { classList: { toggle: (...sent: unknown[]) => shut.push(sent) }, getAttribute: () => JSON.stringify({ ...always, w: always.w.map(([day]) => [day, 0, 0]) }), querySelectorAll: () => spans };
     load({ documentElement: { lang: "en" }, addEventListener: () => undefined,
       querySelector: (selector: string) => (selector === "[data-hours]" ? hero : null),
       querySelectorAll: (selector: string) => (selector === "[data-open-line]" ? [band, header] : []) });
     expect(spans[0]!.textContent).toBe("Open now");
     expect(spans[1]!.hidden).toBe(true);
+    expect(shut).toEqual([["is-shut", false]]);   // the dot is green
     expect([band.textContent, header.textContent]).toEqual(["Open now", "Open now"]);
   });
 });

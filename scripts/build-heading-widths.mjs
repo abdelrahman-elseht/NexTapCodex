@@ -2,7 +2,9 @@
 // workers/phase1-foundation/src/profile-ui/site/heading-widths-data.ts, so the page's big names and titles get their size when the page
 // is published (heading-fit.ts) and no phone ever measures them. Run it after a template or a heading face is added or changed:
 //   node scripts/build-heading-widths.mjs [path to a Chromium]
-// Excludes the sizing itself (heading-fit.ts). One character of a table is one width: its code minus 33, in fiftieths of the font size.
+// Excludes the sizing itself (heading-fit.ts). One character of a table is one width in fiftieths of the font size: its
+// code minus 33, with ? left out, because a run of them reads as broken text to scripts/check-encoding.mjs.
+/* global document, getComputedStyle */
 import { readFileSync, writeFileSync } from "node:fs";
 import { extname, resolve } from "node:path";
 import { chromium } from "@playwright/test";
@@ -39,7 +41,7 @@ for (const template of siteTemplates) {
         const { fontFamily, fontWeight } = getComputedStyle(element);
         canvas.font = `${fontWeight} 100px ${fontFamily}`;
         await document.fonts.load(canvas.font, "Aaابج");
-        const ink = (text) => canvas.measureText(text).width / 2, code = (width) => String.fromCharCode(33 + Math.max(0, Math.min(93, Math.round(width))));
+        const ink = (text) => canvas.measureText(text).width / 2, code = (width) => { const at = Math.max(0, Math.min(92, Math.round(width))); return String.fromCharCode(33 + at + (at < 30 ? 0 : 1)); };
         const width = (text) => code(ink(text)), latin = Array.from({ length: 95 }, (_, i) => width(String.fromCharCode(32 + i))).join("");
         // A letter's width as it stands first, in the middle or last in joined letters, taken from its neighbours ب: every joined run has one
         // first and one last letter, so how the pair بب is shared between the two does not matter.

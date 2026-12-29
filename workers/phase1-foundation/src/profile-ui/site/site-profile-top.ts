@@ -18,7 +18,7 @@ import { hasSomethingToSave, savedContactOf, vcardText } from "./site-saved-cont
 function placeLine(model: BusinessProfileViewModel, ed: EditorMarks): string {
   const toggle = !ed.on && model.languageSwitchHref ? renderLanguageSwitch(model.language, model.languageSwitchHref) : "";
   const place = model.location ? `<a class="site-place" href="${safeHref(model.actions.directions)}">${siteGlyph("location")}<span dir="auto">${escapeHtml(model.location)}</span></a>` : "";
-  return `<header class="site-head">${place}${toggle}</header>`;
+  return `<header class="site-head"${sectionAttrs(ed, "profile-hero")}>${place}${toggle}</header>`;
 }
 
 // One quiet line under the name. With usable hours the status carries them (data-hours) and open-status.js writes it from the
@@ -201,8 +201,8 @@ function wifiTile(model: BusinessProfileViewModel, ed: EditorMarks): string {
   return `<a class="qa" id="wifi-qa" href="#wifi" data-md-trigger aria-controls="wifi-sheet" aria-haspopup="dialog" aria-label="${copy("Wi-Fi")}"${sectionAttrs(ed, "wifi", true)}${analyticsAttr(model.analyticsActions, "wifi")}>${siteGlyph("wifi", "qa-icon")}<span class="qa-label">${tileLabel(copy, { label: "WI-FI", aria: "Wi-Fi" })}</span></a>`;
 }
 
-// How many to a row, so no row ends with one button alone: up to five on one, then two or three even rows.
-const columns = (count: number) => (count < 6 ? count : count === 6 ? 3 : count < 9 ? 4 : count < 11 ? 5 : count < 13 ? 4 : 5);
+// How many to a row: up to five on one, then even rows of four or five where the count allows, and never a last row of one.
+const columns = (count: number) => (count < 6 ? count : count === 6 ? 3 : [4, 5].find((n) => count % n === 0) ?? [4, 5].find((n) => count % n !== 1) ?? 3);
 
 function quickActions(model: BusinessProfileViewModel, ed: EditorMarks): string {
   const tiles = quickTiles(model, ed);
@@ -219,7 +219,7 @@ export function renderHomeCap(model: BusinessProfileViewModel): string {
 export function renderSiteTop(model: BusinessProfileViewModel, ed: EditorMarks = publicMarks, face: HeadingFace = headingFace(model.language)): string {
   const copy = pageCopy(model);
   // the words of a returning guest's card, on a page with a cart
-  const again = !ed.on && hasCart(model) ? ` data-last="${escapeHtml(copy("Your last order"))}" data-again="${escapeHtml(copy("Order it again"))}" data-stamps="${escapeHtml(copy("{n} of {of} stamps"))}"` : "";
+  const again = !ed.on && hasCart(model) ? ` data-last="${escapeHtml(copy("Your last order"))}" data-again="${escapeHtml(copy("Order it again"))}" data-stamps="${escapeHtml(copy("{n} of {of} stamps", { n: "{n}", of: "{of}" }))}"` : "";
   return [
     placeLine(model, ed),
     hero(model, ed, face),

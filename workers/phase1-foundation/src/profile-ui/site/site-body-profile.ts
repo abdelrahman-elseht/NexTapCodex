@@ -38,7 +38,8 @@ function pullToRefreshMarkup(copy: ReturnType<typeof pageCopy>): string {
  * gate (site-body-preloader.ts) plays the intro once more when it changes (owner, Dec 12: replay for a change a guest
  * would notice, not for small edits). Open status, rating, hours and the sections below are left out on purpose. */
 export function firstScreenLook(model: BusinessProfileViewModel): string {
-  const parts = [model.businessName, model.language, siteImageSrc(model.mediaBasePath, model.cover), siteImageSrc(model.mediaBasePath, model.logo),
+  const parts = ["home:2026-12-29", // the design of Home itself: a new date when it is redesigned, so the intro covers its new parts loading once
+    model.businessName, model.language, siteImageSrc(model.mediaBasePath, model.cover), siteImageSrc(model.mediaBasePath, model.logo),
     model.contact.phone.trim() ? "call" : "", model.contact.whatsapp ? "whatsapp" : "", model.actions.reviews ? "reviews" : "", model.wifi ? "wifi" : "",
     // the owner's own buttons, once there is a list; a page without one keeps its mark
     ...(hasContactList(model) ? buttonEntries(model).map((entry) => `${entry.kind}:${entry.name ?? ""}`) : [])];

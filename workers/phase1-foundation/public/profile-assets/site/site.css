@@ -28,7 +28,9 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
   .site-hero { position: relative; background: var(--primary); color: var(--white); overflow: hidden; overflow: clip; }
   .site-hero-name { position: relative; z-index: 2; padding: 0 14px; line-height: .92; letter-spacing: calc(var(--pull, -.05) * 1em); }
   .site-hero-line { display: block; width: fit-content; white-space: nowrap; }
-  .site-hero-line:nth-child(even) { margin-inline-start: auto; }
+  /* physical sides: a line's own direction (a Latin name on an Arabic page) must not turn it round */
+  .site-hero-line:nth-child(even) { margin-left: auto; }
+  [dir="rtl"] .site-hero-line:nth-child(even) { margin: 0 auto 0 0; }
   /* one quiet line under the name: a dot (green open, an empty ring closed), the words, and the stars */
   .hero-line { position: relative; z-index: 3; display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--space-3); min-height: 44px; padding: 6px var(--space-4) 2px; font: 400 15px/1.35 'Open Sans', sans-serif; }
   .hero-open::before { content: ""; display: inline-block; width: 10.5px; height: 10.5px; margin-inline-end: 9px; border-radius: 50%; background: #7ee2a3; }
@@ -63,7 +65,7 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
   @media (hover: hover) { .tape:hover .tape__track { animation-play-state: paused; } }
 
   /* the light block under it: a returning guest's last order, Add to contacts, the quick buttons */
-  .home-do { position: relative; display: grid; gap: var(--space-3); padding: 26px var(--space-4) 30px; background: var(--secondary); color: var(--primary); }
+  .home-do { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-3); padding: 26px var(--space-4) 30px; background: var(--secondary); color: var(--primary); }
   .home-do:empty { display: none; }
   .contacts-band { display: flex; gap: 10px; }
   .contacts-btn, .menu-btn { display: flex; align-items: center; justify-content: center; gap: 10px; height: 56px; border-radius: 18px; background: var(--primary); color: var(--white); font: 600 17px/1.1 'Open Sans', sans-serif; white-space: nowrap; }
@@ -82,17 +84,17 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
   .band-head > .menu-btn { height: 44px; padding: 0 14px 0 16px; border-radius: var(--radius-pill); background: var(--primary); color: var(--white); font-size: 16px; }
   .screen:has(> #home-picks:not([hidden])) :is(.contacts-btn + .menu-btn, .contacts-band:not(:has(.contacts-btn))) { display: none; }
   .contacts-band > .menu-btn:only-child { flex: 1; }
-  .qa-row { display: grid; grid-template-columns: repeat(var(--cols, 5), minmax(0, 1fr)); gap: 7px; }
-  .qa { display: grid; justify-items: center; align-content: center; gap: var(--space-15); height: 70px; border-radius: 20px; background: var(--white); color: var(--primary); text-align: center; }
+  .qa-row { display: flex; flex-wrap: wrap; gap: 7px; }
+  .qa { flex: 1 0 calc(100% / var(--cols, 5) - 7px); min-width: 0; display: grid; justify-items: center; align-content: center; gap: var(--space-15); height: 70px; border-radius: 20px; background: var(--white); color: var(--primary); text-align: center; }
   .qa .qa-icon { width: var(--icon-lg); height: var(--icon-lg); }
   .qa .qa-label { width: 100%; padding: 0 1px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 400 12.2px/1.2 'Open Sans', sans-serif; }
-  .last-order { display: flex; align-items: center; gap: var(--space-3); padding: 13px 14px; border-radius: 18px; background: var(--white); animation: fade-in .3s; }
+  .last-order { display: flex; align-items: center; gap: var(--space-3); padding: 13px 14px; border-radius: 18px; background: var(--announcement); color: var(--white); animation: fade-in .3s; }
   .last-order > div { flex: 1; min-width: 0; font: 400 12.5px/1.35 'Open Sans', sans-serif; }
   .last-order b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 15px; font-weight: 600; }
   .last-order button { flex: none; height: 44px; padding: 0 14px; border-radius: 14px; background: var(--accent); color: var(--ink); font: 600 14px/1 'Open Sans', sans-serif; }
   .last-stamps { display: flex; align-items: center; gap: 3px; margin-top: 5px; }
-  .last-stamps i { flex: none; width: 12px; height: 12px; border-radius: 50%; box-shadow: inset 0 0 0 1.4px color-mix(in srgb, var(--primary) 45%, transparent); }
-  .last-stamps .is-in { background: radial-gradient(circle, var(--primary) 34%, var(--accent) 38%); box-shadow: none; }
+  .last-stamps i { flex: none; width: 12px; height: 12px; border-radius: 50%; box-shadow: inset 0 0 0 1.4px color-mix(in srgb, var(--white) 55%, transparent); }
+  .last-stamps .is-in { background: radial-gradient(circle, var(--announcement) 34%, var(--accent) 38%); box-shadow: none; }
   .last-stamps span { margin-inline-start: 4px; white-space: nowrap; }
   @keyframes fade-in { from { opacity: 0; } }
 
@@ -111,11 +113,13 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
   .band-title > span { display: inline-block; padding-bottom: .08em; }
   .band-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); margin-bottom: var(--space-4); }
   .band-head > .band-title { margin: 0; }
+  /* Longhands only: the minifier (lightningcss) folds animation-timeline into the shorthand and drops it. */
   @supports (animation-timeline: view()) {
-    .band-title > span { animation: title-in linear both; animation-timeline: view(); animation-range: cover 0% cover 42%; }
-    .site-hero-line { animation: name-out linear both; animation-timeline: scroll(nearest); animation-range: 0 420px; }
+    /* not in the owner's preview and pictures, where a part stands still */
+    html:not([data-nextap-editor]) .band-title > span { animation-name: title-in; animation-timing-function: linear; animation-fill-mode: both; animation-timeline: view(); animation-range: cover 0% cover 42%; }
+    .site-hero-line { animation-name: name-out; animation-timing-function: linear; animation-fill-mode: both; animation-timeline: scroll(nearest); animation-range: 0 420px; }
     .site-hero-line:nth-child(even) { --side: -1; }
-    .site-hero-cover > img { animation: cover-down linear both; animation-timeline: scroll(nearest); animation-range: 0 420px; }
+    .site-hero-cover > img { animation-name: cover-down; animation-timing-function: linear; animation-fill-mode: both; animation-timeline: scroll(nearest); animation-range: 0 420px; }
     @keyframes title-in { from { transform: translateX(calc(120px * var(--way, 1))); } }
     @keyframes name-out { to { transform: translateX(calc(110px * var(--side, 1) * var(--way, 1))); } }
     @keyframes cover-down { from { transform: translateY(-30px); } to { transform: none; } }
@@ -177,6 +181,7 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
   .flip-price { color: var(--accent); font: 600 18px/1.2 'Poppins', sans-serif; white-space: nowrap; }
   /* the CTA sits above the tap layer, so it can be pressed on the flipped card */
   .flip-cta { text-decoration: none; position: absolute; inset: auto 16px 16px; height: 50px; z-index: 2; display: flex; align-items: center; justify-content: center; padding: 0 var(--space-4); border-radius: 16px; background: var(--accent); color: var(--ink); font: 600 16px/1.1 'Open Sans', sans-serif; cursor: pointer; opacity: 0; visibility: hidden; transition: opacity 200ms ease-in, visibility 0s linear 200ms, transform 150ms var(--button-press-ease), filter 150ms ease; }
+  .flip-cta:hover { background: var(--white); }
   .flip:has(.flip-toggle:checked) .flip-cta { opacity: 1; visibility: visible; transition: opacity 450ms ease-out 260ms, visibility 0s linear 0s, transform 150ms var(--button-press-ease), filter 150ms ease; }
   .flip > .card-mark { transition: opacity .2s; }
   .flip:has(.flip-toggle:checked) > .card-mark { opacity: 0; }
@@ -200,7 +205,7 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
   /* About: the words fill with colour as they are read, from the browser's own scroll position */
   .about-hl { view-timeline: --about-para; font: 600 24px/1.32 'Open Sans', sans-serif; overflow-wrap: anywhere; }
   @supports (animation-timeline: view()) {
-    .about-hl span { color: color-mix(in srgb, var(--on) 34%, transparent); background: linear-gradient(var(--on), var(--on)) no-repeat 0 0 / 0% 100%; -webkit-background-clip: text; background-clip: text; animation: about-fill linear both; animation-timeline: --about-para; animation-range: entry 30% cover 58%; }
+    .about-hl span { color: color-mix(in srgb, var(--on) 34%, transparent); background: linear-gradient(var(--on), var(--on)) no-repeat 0 0 / 0% 100%; -webkit-background-clip: text; background-clip: text; animation-name: about-fill; animation-timing-function: linear; animation-fill-mode: forwards; animation-timeline: --about-para; animation-range: cover 15% cover 55%; }
     @keyframes about-fill { to { background-size: 100% 100%; } }
   }
 
@@ -278,7 +283,7 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
   .md-dialog:is(.md-flying, .md-opening, .md-closing) [data-md-picture] { background: transparent; }
   @media (prefers-reduced-motion: reduce) {
     .pen-waits .hours-pen path { stroke-dashoffset: 0; }
-    .band-title > span, .site-hero-line, .site-hero-cover > img, .last-order, .contacts-btn .ico-plain, .is-seen .hours-pen path { animation: none !important; }
+    html .band-title > span, .site-hero-line, .site-hero-cover > img, .last-order, .contacts-btn .ico-plain, .is-seen .hours-pen path { animation: none !important; }
     .about-hl span { animation: none; background-size: 100% 100%; }
     .tape__track { animation: none; width: auto; }
     .tape__group { padding: 0 var(--space-4) 0 26px; min-width: 0; flex-shrink: 1; }   /* a long message is cut at its own end */

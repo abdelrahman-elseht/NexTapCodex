@@ -59,11 +59,11 @@ export const pictureHtml = (doc: Document): string => `<!doctype html>${doc.docu
 /** Puts the newly drawn part into the picture on screen, so it changes without loading again. The status line keeps what
  *  the hours script wrote (nothing on these screens changes the hours). */
 export function updatePicture(shown: Document, next: Document, cut: PictureCut): void {
-  const status = shown.querySelector(".site-hero [data-hours]")?.innerHTML;
+  const was = shown.querySelector(".site-hero [data-hours]"), status = was?.innerHTML;
   for (const selector of cut.head ? [".site-head", cut.target] : [cut.target]) {
     const from = next.querySelector(selector), to = shown.querySelector(selector);
     if (from && to) to.replaceWith(shown.importNode(from, true));
   }
   const line = shown.querySelector(".site-hero [data-hours]");
-  if (line && status !== undefined) line.innerHTML = status;
+  if (line && was && status !== undefined) { line.innerHTML = status; line.className = was.className; }
 }

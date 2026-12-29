@@ -99,8 +99,10 @@
   function paint() {
     const now = state(data, Date.now()), w = words(now, lang);
     const parts = hero.querySelectorAll('span');
-    if (parts[0]) parts[0].textContent = w.status;
-    if (parts[1]) { parts[1].textContent = w.detail; parts[1].hidden = !w.detail; }
+    // the stars share this line: with a day in it the English words are cut short ("Closed, opens Wed 10:30 AM") so both stay on it
+    const far = lang === 'ar' ? null : /^opens (tomorrow|\w+day) at (.+)$/.exec(w.detail);
+    if (parts[0]) parts[0].textContent = far ? 'Closed' : w.status;
+    if (parts[1]) { parts[1].textContent = far ? `opens ${far[1].replace(/^([A-Z]\w\w)\w*/, '$1')} ${far[2]}` : w.detail; parts[1].hidden = !w.detail; }
     hero.classList.toggle('is-shut', !now.open);
     circle(now.row);
     document.querySelectorAll('[data-open-line]').forEach((line) => { line.textContent = w.line; });

@@ -1,16 +1,14 @@
 // Renders the owner prototype public page as one HTML document: head, body, and script order.
-// Owns the shell only. The bound page (renderSitePage) takes BusinessProfileViewModel; the raw page (renderSitePageRaw) is the slice-1 verbatim copy kept for pixel comparison.
-// Body markup lives in site-body-profile.ts (bound) and site-body-profile-raw.ts (raw); CSS and scripts are static files under public/profile-assets/site.
+// Owns the shell only: renderSitePage takes BusinessProfileViewModel.
+// Body markup lives in site-body-profile.ts; CSS and scripts are static files under public/profile-assets/site.
 // An Arabic page (model language "ar") is the same document with dir="rtl", site-rtl.css, Tajawal, and the Arabic copy.
 
 import { siteBodyOverlaysMarkup } from "./site-body-overlays";
 import { wallets, walletWindows } from "./site-wallet-window";
-import { siteBodyProfileRawMarkup } from "./site-body-profile-raw";
-import { sitePreloaderMarkup } from "./site-body-preloader";
 import { sitePageColor } from "./site-page-color";
 import { sitePalette, type SitePalette } from "./site-palette";
 import { sitePriceStyle, siteTemplateMarkup } from "./site-template";
-import { appFitScript, renderSiteProfileBody } from "./site-body-profile";
+import { renderSiteProfileBody } from "./site-body-profile";
 import { hasCart, hasCatalog, siteImageSources } from "./site-profile-helpers";
 import { tapBeaconScript } from "./site-tap-beacon";
 import type { BusinessProfileViewModel } from "../profile-view-model";
@@ -297,17 +295,5 @@ export function renderSitePage(input: BusinessProfileViewModel, options: { edito
     palette,
     templateVars: template.vars,
     templateStyle: template.style + sitePriceStyle(options.siteTemplateId, siteData.currency), templateFonts: template.fontStyle,
-  });
-}
-
-/** The slice-1 verbatim page for pixel comparison. The raw-abs class restores the absolute prototype layout. */
-export function renderSitePageRaw(): string {
-  return documentShell({
-    title: "Northside Coffee – Profile",
-    bodyClass: ' class="raw-abs"',
-    body: sitePreloaderMarkup + '<!-- site stylesheet -->' + siteBodyProfileRawMarkup.replace('<div class="app">', '<div class="app">' + appFitScript) + siteBodyOverlaysMarkup,
-    siteData: siteDataFixture,
-    fontLinks: selfHostedFontLinks,
-    scripts: bodyScripts,
   });
 }

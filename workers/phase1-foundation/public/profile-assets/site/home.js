@@ -30,7 +30,12 @@
   const make = (tag, className, text) => Object.assign(document.createElement(tag), { className, textContent: text ?? '' });
   let card = null;
   function lastOrder() {
-    const data = globalThis.__nextapSiteData, id = data?.catalog?.pageId, slug = data?.publicPageSlug;
+    // the page's own data is read here only on a phone that keeps an order from somewhere, and cart.js then finds it read
+    let kept = false;
+    try { kept = Object.keys(localStorage).some((key) => key.startsWith('nextap:last:')); } catch { /* storage is optional */ }
+    if (!kept) return;
+    const data = globalThis.__nextapSiteData ??= JSON.parse(document.getElementById('nextap-site-data').textContent);
+    const id = data.catalog?.pageId, slug = data.publicPageSlug;
     const last = id && read(`nextap:last:${id}`), lines = Array.isArray(last?.lines) ? last.lines : [];
     const show = lines.length && !read(`nextap:cart:${id}`)?.lines?.length && ![].concat(read(`nextap:sent:${slug}`) || []).length;
     card?.remove();

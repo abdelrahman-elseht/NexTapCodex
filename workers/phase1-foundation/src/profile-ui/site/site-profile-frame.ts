@@ -1,6 +1,6 @@
 // Bound footer and brand-bar templates of the site page, plus the footer host the scripts fill from #footer-tpl.
 // The footer follows final-next: profile actions and social icons on one row, the business name across the full width, and the bottom line with the NexTap logo.
-// Excludes the page sections (site-profile-top.ts, site-profile-bands.ts) and the raw comparison page (site-body-profile-raw.ts).
+// Excludes the page sections (site-profile-top.ts, site-profile-bands.ts).
 import { escapeHtml, safeHref, type BusinessProfileViewModel } from "../profile-view-model";
 import { socialPlatform } from "../../domain/profile-tracking";
 import { defaultFooterWord } from "../../domain/profile-labels";

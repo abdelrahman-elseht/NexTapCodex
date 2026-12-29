@@ -13,7 +13,7 @@ export const headingFace = (language: string | undefined, template = "classic"):
 const ARABIC = 95, JOINED = 43, DIGITS = ARABIC + 4 * JOINED;
 const ends = "اآأإدذرزوؤةىء";
 const isLetter = (char: string | undefined) => char !== undefined && char >= "\u0621" && char <= "\u064A" && char !== "\u0640";
-const at = (table: string, index: number) => (table.charCodeAt(index) - 33) / 50;
+const at = (table: string, index: number) => { const code = table.charCodeAt(index); return (code - (code < 63 ? 33 : 34)) / 50; };   // no "?" in a table
 
 /** The width of `text` in ems of its face, before any letter spacing. A letter the table does not hold counts as a wide one. */
 export function textWidth(text: string, face: HeadingFace, footer = false): number {
@@ -70,7 +70,9 @@ export function fitTitle(title: string, face: HeadingFace, room = 358, most?: nu
   const arabic = face.language === "ar", cap = most ?? (arabic ? 66 : 76), words = title.trim().split(/\s+/).filter(Boolean);
   const size = Math.min(cap, (room * SAFE) / Math.max(lineWidth(title.trim(), face), 0.1));
   if (size >= 44 || words.length < 2 || most !== undefined) return { size: px(size), wraps: false };
-  return { size: px(Math.min(52, (room * SAFE) / Math.max(...words.map((word) => lineWidth(word, face))))), wraps: true };
+  // a whole sentence for a title stays within about three lines
+  const three = Math.max(28, (room * 2.5) / Math.max(lineWidth(title.trim(), face), 0.1));
+  return { size: px(Math.min(52, three, (room * SAFE) / Math.max(...words.map((word) => lineWidth(word, face))))), wraps: true };
 }
 
 export interface FooterLine { text: string; width: number }

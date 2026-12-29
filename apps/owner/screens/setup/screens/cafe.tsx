@@ -32,7 +32,7 @@ const PENCIL_CUT: PictureCut = {
     if (!hero.style.position) hero.style.position = "relative";
     const badge = doc.createElement("span");
     badge.setAttribute("aria-hidden", "true");
-    badge.style.cssText = "position:absolute;top:12px;inset-inline-end:12px;z-index:5;display:flex;align-items:center;justify-content:center;width:44px;height:44px;border-radius:12px;background:#fff";
+    badge.style.cssText = "position:absolute;bottom:34px;inset-inline-start:12px;z-index:5;display:flex;align-items:center;justify-content:center;width:44px;height:44px;border-radius:12px;background:#fff";
     badge.innerHTML = PENCIL;
     hero.appendChild(badge);
   },
@@ -151,7 +151,7 @@ export default function Screen() {
       { part: "logo" as const, selector: ".site-hero-logo", label: t("Change the logo", "تغيير الشعار") },
     ]),
     { part: "name", selector: ".site-hero-name", label: t("Change the name", "تغيير الاسم") },
-    { part: "location", selector: ".site-hero-meta .site-hero-row:has(p:not([data-hours])):not(.site-hero-rating)", label: t("Change the place", "تغيير المكان") },
+    { part: "location", selector: ".site-head .site-place", label: t("Change the place", "تغيير المكان") },
     { part: "rating", selector: ".site-hero-rating", label: t("Change the rating", "تغيير التقييم") },
   ];
   const pressPart = (part: Part) => {

@@ -325,7 +325,8 @@ export async function guestFacts(page: Page, id: string): Promise<GuestFacts> {
       arabicFaceRule: arabicFile ? rules.some((rule) => rule.includes(arabicFile) && rule.includes("NexTapHeadAr")) : false,
       arabicLoaded: faces.some((face) => family(face) === "NexTapHeadAr" && face.status === "loaded"),
       erroredFaces: faces.filter((face) => face.status === "error").map(family),
-      updateBackground: update ? getComputedStyle(update).backgroundImage : null,
+      // a template's trim line closes the light block under the quick actions
+      updateBackground: update ? getComputedStyle(document.querySelector(".home-do")!, "::after").backgroundImage : null,
       horizontalOverflowPx: document.documentElement.scrollWidth - window.innerWidth,
       hasUpdate: Boolean(update),
     };

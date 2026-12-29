@@ -2,7 +2,7 @@
 // (site-preloader-style.ts). Shared by the bound profile body and the raw comparison page. Excludes the page sections and page CSS/JS.
 import { sitePreloaderStyle } from "./site-preloader-style";
 
-export const sitePreloaderMarkup = sitePreloaderStyle + String.raw`
+const sitePreloaderMarkup = sitePreloaderStyle + String.raw`
 <div id="preloader" dir="ltr">
     <p>
         <span class="pl-col pl-letter" style="--i:0"><span class="pl-lift"><span class="pl-rows"><i></i><i>w</i><i></i></span></span></span>

@@ -1,5 +1,5 @@
 // Owns the renamable words as the "Words on your page" screen lists them: the four tabs, where each word sits, and how
-// its box is headed. The menu page's old titles and its See more button left the page on Dec 29; what an owner wrote for them stays in the data. Excludes their names and NexTap's words (editors/page-labels.ts) and the picture (word-places.ts).
+// its box is headed. The menu page's old titles, its See more button and the button on an offer left the page on Dec 29; what an owner wrote for them stays in the data. Excludes their names and NexTap's words (editors/page-labels.ts) and the picture (word-places.ts).
 import type { LabelId } from "@/workers/phase1-foundation/src/domain/profile-labels";
 
 export type WordTab = "buttons" | "titles" | "menu" | "cart";
@@ -26,7 +26,6 @@ export const WORDS: Word[] = [
   word("buttons", "getWifi", "In the Wi-Fi window", "في نافذة الواي فاي"),
   word("titles", "servicesTitle", "Over your services", "فوق خدماتك"),
   word("titles", "topPicksTitle", "Over your top picks", "فوق الاختيارات المميزة"),
-  word("titles", "getOffer", "Button on an offer", "زر على العرض", "button"),
   word("titles", "reviewsTitle", "Over your reviews", "فوق التقييمات"),
   word("titles", "galleryTitle", "Over your photos", "فوق صورك"),
   word("titles", "socialTitle", "Over your links", "فوق روابطك"),

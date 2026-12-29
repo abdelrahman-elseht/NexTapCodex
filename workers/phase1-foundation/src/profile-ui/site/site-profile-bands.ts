@@ -25,10 +25,11 @@ const arrow = siteGlyph("arrow");
 // An image with no file draws nothing: an empty src shows a broken-image mark on iOS Safari.
 const hasImage = (image: ProfileImage | undefined) => Boolean(image && (image.src || image.mediaAssetId));
 
-/** A band: `text` is its title as plain text; `tone` is filled in by renderSiteBands. `small` titles sit over a short row. */
+/** A band. `title` is safe markup, as pageCopy gives it (the owner's words come back escaped). Its colour is filled in by renderSiteBands;
+ * `small` titles sit over a short row. */
 function band(id: string, look: Look, title: string, inner: string, more: { small?: boolean; room?: number; beside?: string; attrs?: string } = {}): string {
-  const { size, wraps } = fitTitle(title, look.face, more.room, more.small ? 44 : undefined);
-  const heading = `<h2 dir="auto" class="band-title pop-sb${wraps ? " wraps" : ""}" style="font-size:${size}px"><span>${escapeHtml(title)}</span></h2>`;
+  const { size, wraps } = fitTitle(title.replace(/&#?\w+;/g, "&"), look.face, more.room, more.small ? 44 : undefined);
+  const heading = `<h2 dir="auto" class="band-title pop-sb${wraps ? " wraps" : ""}" style="font-size:${size}px"><span>${title}</span></h2>`;
   return `<section class="band ${TONE}"${more.attrs ?? ""}${sectionAttrs(look.ed, id, true)}>${more.beside ? `<div class="band-head">${heading}${more.beside}</div>` : heading}${inner}</section>`;
 }
 const TONE = "bg-tone";
@@ -84,7 +85,7 @@ function servicesBand(model: Model, look: Look): string {
   const copy = pageCopy(model), title = copy("Services");
   if (!model.services.length && !offersAdding(look.ed)) return "";
   const cards = model.services.map((service, index) => serviceCard(service, index, model, look.ed)).join("");
-  return band("services", look, title, `<div class="carousel" data-carousel data-autoplay="4500" data-dots="services-dots" aria-label="${escapeHtml(title)}">${cards}${addCard(look.ed, "")}</div>${dots("services-dots")}`);
+  return band("services", look, title, `<div class="carousel" data-carousel data-autoplay="4500" data-dots="services-dots" aria-label="${title}">${cards}${addCard(look.ed, "")}</div>${dots("services-dots")}`);
 }
 
 // Top picks is the menu's own offers, on the same cards: catalog.js fills the row, and hides the band when no offer is live.
@@ -110,7 +111,7 @@ function reviewCard(review: Model["testimonials"][number], index: number, ed: Ed
 function reviewsBand(model: Model, look: Look): string {
   const title = pageCopy(model)("Reviews");
   if (!model.testimonials.length && !offersAdding(look.ed)) return "";
-  return band("reviews", look, title, `<div class="carousel" data-carousel data-autoplay="6000" aria-label="${escapeHtml(title)}">${model.testimonials.map((review, index) => reviewCard(review, index, look.ed)).join("")}${addCard(look.ed, "")}</div>`,
+  return band("reviews", look, title, `<div class="carousel" data-carousel data-autoplay="6000" aria-label="${title}">${model.testimonials.map((review, index) => reviewCard(review, index, look.ed)).join("")}${addCard(look.ed, "")}</div>`,
     { attrs: ` id="home-reviews"${analyticsAttr(model.analyticsActions, "reviews")}` });
 }
 
@@ -121,7 +122,7 @@ function aboutBand(model: Model, look: Look): string {
   const defaultHeading = model.language === "ar" ? `عن ${model.businessName}` : `About ${model.businessName}`;
   // The paragraphs share one highlighted span with a blank line between them, as the prototype sets it.
   const body = paragraphs.length ? `<p class="about-hl" dir="auto"><span>${paragraphs.map((paragraph) => escapeHtml(paragraph)).join("<br><br>")}</span></p>` : "";
-  return band("about", look, model.about.heading?.trim() || defaultHeading, body);
+  return band("about", look, escapeHtml(model.about.heading?.trim() || defaultHeading), body);
 }
 
 // One large photo, then two small ones on top of each other, and so on. A tap opens the photo window (#gallery-view), which
@@ -146,8 +147,8 @@ function galleryBand(model: Model, look: Look): string {
     // one photo left over stands large rather than alone in half a column
     if (pair.length === 2) row.push(`<div class="gallery-pair">${pair.join("")}</div>`); else row.push(...pair);
   }
-  const view = ed.on ? "" : `<dialog class="md-dialog sheet-dialog" id="gallery-view" aria-label="${escapeHtml(title)}"><div class="md-overlay"></div><div class="md-surface sheet gallery-view" data-part="surface"><button class="sheet-close" type="button" aria-label="${pageCopy(model)("Close")}" data-md-close data-md-lift><span class="close-mark" aria-hidden="true"></span></button><img class="gallery-main" data-part="image" alt=""><div class="gallery-grid"></div></div></dialog>`;
-  return band("gallery", look, title, `<div class="carousel gallery-row" data-carousel data-autoplay="4500" aria-label="${escapeHtml(title)}">${row.join("")}${addCard(ed, "")}</div>${view}`);
+  const view = ed.on ? "" : `<dialog class="md-dialog sheet-dialog" id="gallery-view" aria-label="${title}"><div class="md-overlay"></div><div class="md-surface sheet gallery-view" data-part="surface"><button class="sheet-close" type="button" aria-label="${pageCopy(model)("Close")}" data-md-close data-md-lift><span class="close-mark" aria-hidden="true"></span></button><img class="gallery-main" data-part="image" alt=""><div class="gallery-grid"></div></div></dialog>`;
+  return band("gallery", look, title, `<div class="carousel gallery-row" data-carousel data-autoplay="4500" aria-label="${title}">${row.join("")}${addCard(ed, "")}</div>${view}`);
 }
 
 function socialBand(model: Model, look: Look): string {
@@ -206,7 +207,7 @@ function locationsBand(model: Model, look: Look): string {
       `${href ? pin : ""}</${tag}>`,
     ].join("");
   }).join("");
-  return band("branches", look, title, `<div class="carousel" data-carousel data-autoplay="4500" aria-label="${escapeHtml(title)}">${cards}${addCard(ed, "")}</div>`);
+  return band("branches", look, title, `<div class="carousel" data-carousel data-autoplay="4500" aria-label="${title}">${cards}${addCard(ed, "")}</div>`);
 }
 
 // The hidden placeholder keeps the id that faq.js and the payment layout look up when the owner hides the section.
