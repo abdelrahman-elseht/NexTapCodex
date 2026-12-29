@@ -12,9 +12,6 @@ export const siteBodyOverlaysMarkup = String.raw`</main>
     <button class="cat-btn" id="search-open" type="button" aria-label="Search" aria-haspopup="dialog">
       <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4 4"/></svg>
     </button>
-    <button class="cat-btn filter-btn" type="button" aria-label="Filters" data-md-trigger aria-controls="filter-sheet" aria-haspopup="dialog">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6H20M7 12H17M10 18H14"/><circle class="knob" cx="9" cy="6" r="1.4"/><circle class="knob" cx="14" cy="12" r="1.4"/></svg>
-    </button>
   </header>
 
   <div class="cat-top">
@@ -122,22 +119,6 @@ export const siteBodyOverlaysMarkup = String.raw`</main>
       <p class="add-note" id="add-note" role="status" hidden></p>
       <button class="add-cart" id="add-cart" type="button">Add to cart</button>
     </div>
-  </div>
-</dialog>
-
-<!-- Filters window: opens from the search row's Filters button. Sort, a top price and the keywords the owner already wrote for each item (catalog.js builds the pills) -->
-<dialog class="md-dialog is-center" id="filter-sheet" aria-labelledby="filter-title">
-  <div class="md-overlay"></div>
-  <div class="md-surface pay-sheet filter-sheet" data-part="surface">
-    <button class="sheet-close" type="button" aria-label="Close" data-md-close>
-      <span class="close-mark" aria-hidden="true"></span>
-    </button>
-    <p class="pay-title" id="filter-title">Filters</p>
-    <div class="pay-field" id="filter-cats-field"><span class="group-label" id="filter-cats-label">Category</span><div class="filter-pills" id="filter-cats" role="radiogroup" aria-labelledby="filter-cats-label"></div></div>
-    <div class="pay-field"><span class="group-label" id="filter-sort-label">Sort by</span><div class="filter-pills" id="filter-sort" role="group" aria-labelledby="filter-sort-label"></div></div>
-    <label class="pay-field"><span class="group-label">Price</span><input class="filter-price" id="filter-price" type="range"><span class="pay-note" id="filter-price-text"></span></label>
-    <div class="pay-field" id="filter-tags-field"><span class="group-label" id="filter-tags-label">Tags</span><div class="filter-pills" id="filter-tags" role="group" aria-labelledby="filter-tags-label"></div></div>
-    <div class="filter-actions"><button class="pay-btn" id="filter-clear" type="button">Clear</button><button class="pay-btn primary" id="filter-apply" type="button" data-md-close></button></div>
   </div>
 </dialog>
 
