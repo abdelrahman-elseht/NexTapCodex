@@ -6,6 +6,7 @@
 import { useEffect, useState } from "react";
 import { ExternalLink } from "lucide-react";
 import { useLocale } from "@/apps/shared/locale";
+import { cn } from "@/apps/shared/utils";
 import { EmptyState } from "@/apps/shared/data-state";
 import { Button, buttonVariants } from "@/apps/shared/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/apps/shared/components/ui/card";
@@ -68,7 +69,7 @@ export function RefreshPanel({ initial }: { initial: StaffPageRefresh }) {
       <CardContent className="grid grid-cols-[minmax(0,1fr)] gap-4">
         {run.state === "running" && <progress className="h-2 w-full accent-primary" max={Math.max(1, run.total)} value={passed(run)} aria-label={summary.title} />}
         {run.state === "check" && run.firstPage && (run.firstPage.url
-          ? <a className={buttonVariants({ size: "touch", variant: "outline", className: "max-w-full justify-self-start" })} href={run.firstPage.url} target="_blank" rel="noreferrer"><ExternalLink aria-hidden="true" />{ar ? "افتح" : "Open"} <bdi className="min-w-0 truncate">{run.firstPage.business}</bdi></a>
+          ? <a className={cn(buttonVariants({ size: "touch", variant: "outline", className: "max-w-full justify-self-start" }))} href={run.firstPage.url} target="_blank" rel="noreferrer"><ExternalLink aria-hidden="true" />{ar ? "افتح" : "Open"} <bdi className="min-w-0 truncate">{run.firstPage.business}</bdi></a>
           : <p className="text-sm">{run.firstPage.business} · {run.firstPage.title}</p>)}
         <div className="flex flex-wrap gap-2">
           {run.state === "check" && <Button type="button" size="touch" disabled={pending} onClick={() => act("continue")}>{ar ? `تبدو سليمة، حدّث الباقي (${left})` : `It looks right, refresh the other ${left}`}</Button>}
