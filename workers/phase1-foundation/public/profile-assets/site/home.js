@@ -52,7 +52,7 @@
     if (stamps?.state === 'card' && of > 0 && of <= 12) {
       const row = make('div', 'last-stamps');
       for (let at = 0; at < of; at += 1) row.append(make('i', at < stamps.stamps ? 'is-in' : ''));
-      row.append(make('span', '', place.dataset.stamps.replace('{n}', stamps.stamps).replace('{of}', of)));
+      row.append(make('span', '', place.dataset.stampWords.replace('{n}', stamps.stamps).replace('{of}', of)));
       words.append(row);
     }
     const again = make('button', '', place.dataset.again);

@@ -219,7 +219,7 @@ export function renderHomeCap(model: BusinessProfileViewModel): string {
 export function renderSiteTop(model: BusinessProfileViewModel, ed: EditorMarks = publicMarks, face: HeadingFace = headingFace(model.language)): string {
   const copy = pageCopy(model);
   // the words of a returning guest's card, on a page with a cart
-  const again = !ed.on && hasCart(model) ? ` data-last="${escapeHtml(copy("Your last order"))}" data-again="${escapeHtml(copy("Order it again"))}" data-stamps="${escapeHtml(copy("{n} of {of} stamps", { n: "{n}", of: "{of}" }))}"` : "";
+  const again = !ed.on && hasCart(model) ? ` data-last="${escapeHtml(copy("Your last order"))}" data-again="${escapeHtml(copy("Order it again"))}" data-stamp-words="${escapeHtml(copy("{n} of {of} stamps", { n: "{n}", of: "{of}" }))}"` : "";
   return [
     placeLine(model, ed),
     hero(model, ed, face),
