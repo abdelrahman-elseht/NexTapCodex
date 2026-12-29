@@ -59,7 +59,14 @@
 /* the page's colour is a plain sheet of its own: a phone draws a long page in parts, and a part not drawn yet let the page behind show */
 .section::before { content: ""; position: absolute; inset: 0; z-index: -1; background: var(--tone); }
 /* a layer of its own from the start: made as the turn began, it stood empty in Safari until its words and stickers were drawn */
-.section, .section::before, .section > .big-word, .pc > img.product-photo { will-change: transform; }
+.section, .section::before, .section > .big-word, .product:not(.is-offer) > .pc > img.product-photo { will-change: transform; }
+/* Safari lets what lies on a moving layer stay in the page below it when it thinks the two don't meet, and it works that out
+   wrongly while a page or a row slides: the photo then covered the card's words, sticker and + (owner, Dec 29). At the bottom of
+   its .product (z-index -1 in a stacking context, so .pc paints no colour over it) a photo can never do that. An offer's photo
+   doesn't drift, so it needs no layer. */
+.product { z-index: 0; }
+.product:not(.is-offer) > .pc > img.product-photo { z-index: -1; background-color: var(--deep); }
+.product:not(.is-offer, .no-photo) > .pc { background: none; }
 .section.is-leaving { position: absolute; left: 0; top: 0; z-index: 1; }
 [data-nextap-editor] .section { min-height: 0; padding-bottom: 20px; }
 .tone-cream { --tone: var(--secondary); --on: var(--primary); }
