@@ -88,10 +88,7 @@ export async function sendTableOrder(page: Page, details: { table: string; name:
   await tab(page, 2).click();
   await page.locator("#table-number").fill(details.table);
   await fillWho(page, details.name);
-  if (details.note) {
-    await page.locator("#cart-add-note").click();
-    await page.locator("#cart-note-text").fill(details.note);
-  }
+  if (details.note) await page.locator("#cart-note-text").fill(details.note);
   await page.locator("#cart-summary .cart-confirm").click();
   await page.locator(".cf-overlay").waitFor({ timeout: 15_000 });
 }
@@ -272,6 +269,7 @@ export async function sendGuestOrder(slug: string, order: { table?: string; name
 export function templateMarker(id: string): { name: string; value: string; text: string } {
   const entry = siteTemplates.find((template) => template.id === id);
   if (!entry || id === "classic") throw new Error(`no template tokens for ${id}`);
-  const [name, value] = Object.entries(entry.tokens)[0]!;
+  // --primary and --accent can be shown in a more readable version than the template's own (site-template.ts)
+  const [name, value] = Object.entries(entry.tokens).find(([key]) => key !== "--primary" && key !== "--accent")!;
   return { name, value, text: `${name}:${value}` };
 }

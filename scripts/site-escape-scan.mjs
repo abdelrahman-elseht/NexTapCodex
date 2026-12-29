@@ -4,7 +4,7 @@
 // Excludes the rule's allow-list (scripts/check-customer-view.mjs) and runtime behaviour (tests/unit/site-escape.test.ts).
 export const HELPER_OUTPUT = new Set([
   // helpers whose own templates escape their page values (cart.js)
-  "flowMoney(lineOf(it))", "flowMoney(0)", "field('address', 'location')", "field('building', 'building')",
+  "flowMoney(amt)", "flowMoney(0)", "field('address', 'location')", "field('building', 'building')",
   "field('instructions', 'note')", "items",
   "field('name', 'user')",
   // box(icon, inner, extra): the cart's inset field; cart.js builds inner and extra from templates that escape their values
@@ -42,7 +42,7 @@ export const HELPER_OUTPUT = new Set([
 const HELPER_CALL = /^(?:icon|use|button|link|attr|row|pile|items|steps|waysHTML|got|field|errorLine|said|priceHTML|wave|money)\(/;
 
 export const STATIC_VALUES = new Set([
-  "i", "i === mode", "it.qty", "c.size", "s.icon", "r2(v)",
+  "i", "i === mode", "it.qty", "qty", "c.size", "s.icon", "r2(v)",
   "rows.tax.percent", "orderNo", "(option.priceMinorDelta / 100).toFixed(2)",
   // field names and icon names passed as literals by cart.js field(key, icon)
   "icon", "key",
@@ -52,7 +52,7 @@ export const STATIC_VALUES = new Set([
   "LETTER", "TEETH", "more",
   // cart.js: a drawing and the words of its own list; cart-time.js: whether a time is chosen; fixed class names and data names
   "BIN", "T.change", "id", "cls", "what", "on", "!on", "iso(at).slice(11)",
-  "SiteCopy.t(friendLines().size ? 'Add another friend' : 'Share cart with friends')",
+  "SiteCopy.t(ROWS[0]?.id ? 'Add another friend' : 'Share cart with friends')",
   // group-after.js: the stamp's drawing and the two fixed lines under it, written in the file
   "seal", "line",
   // catalog.js: the wave's two drawings; quick-add.js: its drawings, a count and a number

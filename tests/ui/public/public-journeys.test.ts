@@ -1,7 +1,7 @@
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { chromium, type Browser, type Page } from "@playwright/test";
 import { renderSitePage } from "../../../workers/phase1-foundation/src/profile-ui/site/render-site-page";
 import { northsideDemoProfile } from "../../../workers/phase1-foundation/src/profile-ui/demo-fixtures";
@@ -86,7 +86,11 @@ describe("prototype public order journey", () => {
     await page.locator("#cart-summary .cart-confirm").click();
     await expect.poll(() => page.locator(".cf-stamp").textContent()).toBe("Sent");
     await expect.poll(() => pagerBody).toMatchObject({ tableNumber: "12", customerName: "Ahmed", items: [{ name: "House cappuccino", quantity: 1 }] });
-    await page.locator(".cf-done").click();
+    // a tap while the receipt still prints only finishes the printing (receipt.js), so on a busy machine Done is tapped again
+    await vi.waitFor(async () => {
+      if (await page.locator(".cf-overlay").count()) await page.locator(".cf-done").click({ timeout: 1_000 }).catch(() => undefined);
+      expect(await page.locator(".cf-overlay").count()).toBe(0);
+    }, { timeout: 15_000, interval: 500 });
     // A sent order empties the cart (its card stays on the cart screen), so the delivery order starts from a new item.
     await expect.poll(() => page.locator("#cart-heading").innerText()).toContain("Your cart is empty");
     await addCappuccino();

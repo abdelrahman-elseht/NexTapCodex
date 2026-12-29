@@ -25,8 +25,8 @@
   /** A count of dishes in Arabic: one and two are words with no number. */
   const dishes = c => c > 10 ? `${c} صنفًا` : c > 2 ? `${c} أصناف` : c > 1 ? 'صنفين' : 'صنف واحد';
   const w = ar
-    ? { send: 'أرسل أصنافي لهاتف واحد', sendS: 'صديقك يمسح الكود من هاتفك ويطلب للجميع', scan: 'امسح كود صديقك', scanS: 'أصنافه تُضاف إلى سلتك', show: 'اعرض هذا الكود لمن سيرسل الطلب. يمسحه بكاميرا هاتفه أو بزر المسح في سلته.', given: 'أخذ أصنافي', sure: 'اضغط مرة أخرى لإفراغ سلتك', close: 'إغلاق', empty: 'سلتك فارغة. أضف أصنافك أولاً.', many: 'أصناف كثيرة لكود واحد. أرسل جزءاً منها.', gone: 'بعض أصنافك لم تعد في القائمة. احذفها من سلتك ثم أعد المحاولة.', camera: 'وجّه الكاميرا إلى كود صديقك.', noScan: 'افتح كاميرا هاتفك ووجّهها إلى كود صديقك.', added: (n, c) => `تمت إضافة ${dishes(c)} من ${n}`, again: 'هذا الكود أُضيف من قبل', back: (n, c) => `تمت إعادة ${dishes(c)} من ${n}`, updated: n => `تم تحديث أصناف ${n}`, changed: (n, g, a) => `${n}: حُذف ${g}${a ? `، وأُضيف ${a}` : ''}`, keep: g => `أبقِ ${g}`, kept: g => `أبقينا ${g}`, old: 'هذا الكود قديم. اطلب كوداً جديداً.', other: 'هذا الكود لمكان آخر', none: 'أصناف هذا الكود غير موجودة في القائمة الآن. اطلب كوداً جديداً.', friend: 'صديق', stamp: 'لتحصل على ختمك، أضف رقمك في السلة أولاً.', from: 'في السلة من', order: 'طلبك', waiter: 'اعرض هذا الكود على النادل ليمسحه من شاشة الفريق، فيصل طلبك للمطبخ.' }
-    : { send: 'Send my items to one phone', sendS: 'A friend scans your phone and orders for everyone', scan: "Scan a friend's code", scanS: 'Their items are added to your cart', show: 'Show this code to the person sending the order. They scan it with their phone camera or the Scan button in their cart.', given: 'They have my items', sure: 'Tap again to empty your cart', close: 'Close', empty: 'Your cart is empty. Add your items first.', many: 'Too many items for one code. Send some of them.', gone: 'Some of your items are no longer on the menu. Remove them from your cart and try again.', camera: "Point the camera at your friend's code.", noScan: "Open your phone's camera and point it at your friend's code.", added: (n, c) => `Added ${c} item${c === 1 ? '' : 's'} from ${n}`, again: 'This code was already added', back: (n, c) => `Put ${c} item${c === 1 ? '' : 's'} from ${n} back in the cart`, updated: n => `Updated items from ${n}`, changed: (n, g, a) => `${n}: ${g} removed${a ? `, ${a} added` : ''}`, keep: g => `Keep ${g}`, kept: g => `Kept ${g}`, old: 'This code is old. Ask for a new one.', other: 'This code is for another place', none: "This code's items are not on this menu now. Ask for a new code.", friend: 'A friend', stamp: 'To get your own stamp, add your number in the cart first.', from: 'In the cart from', order: 'Your order', waiter: 'Show this code to your waiter. They scan it on the staff screen and your order reaches the kitchen.' };
+    ? { send: 'أرسل أصنافي لهاتف واحد', sendS: 'صديقك يمسح الكود من هاتفك ويطلب للجميع', scan: 'امسح كود صديقك', scanS: 'أصنافه تُضاف إلى سلتك', show: 'اعرض هذا الكود لمن سيرسل الطلب. يمسحه بكاميرا هاتفه أو بزر المسح في سلته.', given: 'أخذ أصنافي', sure: 'اضغط مرة أخرى لإفراغ سلتك', close: 'إغلاق', empty: 'سلتك فارغة. أضف أصنافك أولاً.', many: 'أصناف كثيرة لكود واحد. أرسل جزءاً منها.', gone: 'بعض أصنافك لم تعد في القائمة. احذفها من سلتك ثم أعد المحاولة.', camera: 'وجّه الكاميرا إلى كود صديقك.', noScan: 'افتح كاميرا هاتفك ووجّهها إلى كود صديقك.', added: (n, c) => `تمت إضافة ${dishes(c)} من ${n}`, again: 'هذا الكود أُضيف من قبل', back: (n, c) => `تمت إعادة ${dishes(c)} من ${n}`, updated: n => `تم تحديث أصناف ${n}`, changed: (n, g, a) => `${n}: حُذف ${g}${a ? `، وأُضيف ${a}` : ''}`, keep: g => `أبقِ ${g}`, kept: g => `أبقينا ${g}`, old: 'هذا الكود قديم. اطلب كوداً جديداً.', other: 'هذا الكود لمكان آخر', none: 'أصناف هذا الكود غير موجودة في القائمة الآن. اطلب كوداً جديداً.', friend: 'صديق', stamp: 'لتحصل على ختمك، أضف رقمك.', num: 'يُرسل رقمك مع أصنافك تحسبًا لأي تغيير (اختياري)', from: 'في السلة من', order: 'طلبك', waiter: 'اعرض هذا الكود على النادل ليمسحه من شاشة الفريق، فيصل طلبك للمطبخ.' }
+    : { send: 'Send my items to one phone', sendS: 'A friend scans your phone and orders for everyone', scan: "Scan a friend's code", scanS: 'Their items are added to your cart', show: 'Show this code to the person sending the order. They scan it with their phone camera or the Scan button in their cart.', given: 'They have my items', sure: 'Tap again to empty your cart', close: 'Close', empty: 'Your cart is empty. Add your items first.', many: 'Too many items for one code. Send some of them.', gone: 'Some of your items are no longer on the menu. Remove them from your cart and try again.', camera: "Point the camera at your friend's code.", noScan: "Open your phone's camera and point it at your friend's code.", added: (n, c) => `Added ${c} item${c === 1 ? '' : 's'} from ${n}`, again: 'This code was already added', back: (n, c) => `Put ${c} item${c === 1 ? '' : 's'} from ${n} back in the cart`, updated: n => `Updated items from ${n}`, changed: (n, g, a) => `${n}: ${g} removed${a ? `, ${a} added` : ''}`, keep: g => `Keep ${g}`, kept: g => `Kept ${g}`, old: 'This code is old. Ask for a new one.', other: 'This code is for another place', none: "This code's items are not on this menu now. Ask for a new code.", friend: 'A friend', stamp: 'To get your own stamp, add your number.', num: 'Your number goes with your items, in case something changes (optional)', from: 'In the cart from', order: 'Your order', waiter: 'Show this code to your waiter. They scan it on the staff screen and your order reaches the kitchen.' };
   const read = key => { try { return JSON.parse(localStorage.getItem(key) || 'null'); } catch { return null; } };
   const write = (key, value) => { try { localStorage.setItem(key, JSON.stringify(value)); } catch { /* storage is optional */ } };
   let me = read('nextap:friend');
@@ -159,7 +159,7 @@
     const g = group();
     g.from = g.from && typeof g.from === 'object' ? g.from : {};
     const friend = code.f;
-    const before = g.from[friend];
+    const before = g.from[friend], nth = before?.n ?? Object.keys(g.from).length;   // the friends stand on the bill in the order they came
     // this phone's own code, or one older than that friend's last one
     if (friend === me?.slice(0, 8) || (before && code.t < before.t)) return w.again;
     const menu = catalog();
@@ -178,17 +178,20 @@
     // items, scan the same code again and they return); with all of it still in the cart it is a true repeat
     if (g.ids.includes(code.i) || (before && code.t === before.t)) {
       const cart = order.fromStored(read(CART), Date.now()) || [];
-      const have = k => cart.reduce((n, l) => n + (lineKey(l) === k ? l.qty : 0), 0);
+      // what is in the cart as theirs: the same item may also be someone else's (cart-split.js keeps from[friend].lines)
+      const theirs = new Map(before?.lines), have = k => Math.min(theirs.get(k) || 0, cart.reduce((n, l) => n + (lineKey(l) === k ? l.qty : 0), 0));
       const back = lines.map(l => ({ ...l, qty: l.qty - have(lineKey(l)) })).filter(l => l.qty > 0);
       if (!back.length) return w.again;
+      for (const l of lines) theirs.set(lineKey(l), Math.max(l.qty, have(lineKey(l))));
       write(CART, order.toStored(addLines(cart, back), Date.now()));
+      g.from[friend] = { t: code.t, n: nth, lines: [...theirs] };
       join(back);
       return w.back(name, qty(back));
     }
     const { mine, gone, added } = apply(order.fromStored(read(CART), Date.now()) || [], before?.lines, lines);
     write(CART, order.toStored(mine, Date.now()));
     g.ids = [...g.ids, code.i].slice(-60);
-    g.from[friend] = { t: code.t, lines: lines.map(l => [lineKey(l), l.qty]) };
+    g.from[friend] = { t: code.t, n: nth, lines: lines.map(l => [lineKey(l), l.qty]) };
     join(lines);
     if (gone.length) { kept = gone; return w.changed(name, names(gone), names(added)); }
     return before ? w.updated(name) : w.added(name, qty(lines));
@@ -276,6 +279,7 @@
     dialog = document.createElement('dialog');
     dialog.className = 'gc';
     dialog.addEventListener('close', () => { stop(); kept = null; });
+    dialog.addEventListener('change', e => { ownPhone = e.target.value; showView(); });
     dialog.addEventListener('cancel', e => { e.preventDefault(); hide(); });
     dialog.addEventListener('click', e => {
       const act = e.target.closest('[data-gc]')?.dataset.gc;
@@ -498,9 +502,11 @@
     const own = crypto.getRandomValues(new Uint8Array(16)), id = new Uint8Array(await crypto.subtle?.digest('SHA-256', own));
     write('nextap:friend', me = [...id, ...own].map(hex).join(''));
   };
+  // the number that goes with the items, so whoever orders can call about a change (owner, Dec 29): the cart's own, or as set in the window
+  let ownPhone;
   const ownCode = () => {
     const lines = order.fromStored(read(CART), Date.now()) || [];
-    const name = (field('cart-name') || guest.name || '').trim().slice(0, 40), phone = phoneOf(field('cart-phone') || guest.phone);
+    const name = (field('cart-name') || guest.name || '').trim().slice(0, 40), phone = phoneOf(ownPhone ?? (field('cart-phone') || guest.phone));
     const key = JSON.stringify([lines.map(l => [l.productId, l.qty, l.options]), name, phone]);
     if (mine?.key === key && Date.now() - mine.at < 2 * HOUR) return mine;
     const friend = me.slice(0, 8);
@@ -518,7 +524,7 @@
     const code = ownCode();
     if (code.empty) return paint(`<p class="pay-note">${esc(w.empty)}</p>`);
     if (!code.value) return paint(`<p class="pay-note">${esc(code.gone ? w.gone : w.many)}</p>`);
-    paint(`<p class="pay-note">${esc(w.show)}</p><div data-gc-slot></div>${stamps && !code.phone ? `<p class="pay-note">${esc(w.stamp)}</p>` : ''}<button class="gc-main" type="button" data-gc="given">${esc(w.given)}</button>`);
+    paint(`<p class="pay-note">${esc(w.show)}</p><div data-gc-slot></div><label class="pay-note">${esc(stamps && !code.phone ? w.stamp : w.num)}<input class="cart-input" type="tel" autocomplete="tel" maxlength="20" placeholder="01x xxxx xxxx" value="${esc(code.phone)}"></label><button class="gc-main" type="button" data-gc="given">${esc(w.given)}</button>`);
     code.code.then(place, failed);
     // on screen long enough to be scanned, from a guest who gets a stamp of their own: this phone waits to hear of it
     if (stamps && code.phone) setTimeout(() => { if (dialog.open && dialog.querySelector('[data-gc="given"]')) waitStamp(code.id); }, 3e3);
