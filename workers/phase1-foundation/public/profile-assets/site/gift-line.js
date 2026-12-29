@@ -69,8 +69,8 @@
     if (!full) why = '';   // its order went
     if (!(g || why) || !place) return host.remove();
     const [text, word, act, more = why || g.held ? '' : name(g.card)] = said(g);
-    const next = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11h16v9H4zM3 7.500h18V11H3zM12 7.500V20M12 7.500C9 7.500 7 6 7.600 4.500S11 4 12 7.500c1-3.500 3.800-4.500 4.400-3S15 7.500 12 7.500z"/></svg><p role="status"><b>${esc(text)}</b>${more ? `<span dir="auto">${esc(more)}</span>` : ''}</p>${act ? `<button class="cart-act" type="button" data-gl="${esc(act)}">${esc(word)}</button>` : ''}`;
-    if (next !== html) host.innerHTML = html = next;
+    const next = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11h16v9H4zM3 7.500h18V11H3zM12 7.500V20M12 7.500C9 7.500 7 6 7.600 4.500S11 4 12 7.500c1-3.500 3.800-4.500 4.400-3S15 7.500 12 7.500z"/></svg><p role="status"><b>${esc(text)}</b>${more ? `<span dir="auto">${Cart.rolled(more)}</span>` : ''}</p>${act ? `<button class="cart-act" type="button" data-gl="${esc(act)}">${esc(word)}</button>` : ''}`;
+    if (next !== html) Cart.roll(host, html = next);
     host.classList.toggle('is-on', !!now.used);
     if (full ? host.nextSibling !== place : host.parentNode !== place) { if (full) place.before(host); else place.append(host); }
     // in an order: its code opens nothing at the counter either
