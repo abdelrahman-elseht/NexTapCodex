@@ -38,14 +38,15 @@ const closeReceipt = async (page: Page) => {
 async function friendsPhone(browser: Browser, cafe: { slug: string }) {
   const context = await browser.newContext({ viewport: MOBILE });
   await context.addInitScript(() => {
-    type Swarm = { mountGoldQrSwarm(canvas: unknown, options: { value: string }): unknown };
+    type Swarm = { mountGoldQrSwarm(canvas: HTMLCanvasElement, options: { value: string }): unknown };
     let kept: Swarm | undefined;
     Object.defineProperty(window, "GoldQrSwarm", { configurable: true, get: () => kept, set: (real: Swarm) => {
-      kept = { ...real, mountGoldQrSwarm: (canvas, options) => { (window as unknown as { shownCode: string }).shownCode = options.value; return real.mountGoldQrSwarm(canvas, options); } };
+      kept = { ...real, mountGoldQrSwarm: (canvas, options) => { canvas.dataset.code = options.value; return real.mountGoldQrSwarm(canvas, options); } };
     } });
   });
   const page = await context.newPage();
-  const shown = () => page.evaluate(() => (window as unknown as { shownCode: string }).shownCode);
+  // the code on the screen: an earlier code's sharp copy can still be drawn off the page after a new one shows
+  const shown = async () => (await page.locator(".gc .gc-qr canvas").getAttribute("data-code")) ?? "";
   // same: the friend from before, sending again with what this adds; a new friend starts from an empty phone
   const code = async (items: string[], name: string, phone?: string, same = false) => {
     await openGuest(page, cafe.slug);
