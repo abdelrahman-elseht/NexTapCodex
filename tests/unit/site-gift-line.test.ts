@@ -33,7 +33,7 @@ function page(input: { stamps?: unknown; lines?: Line[]; mode?: string; lang?: s
       querySelector: (selector: string) => (selector.startsWith("#cart-summary") ? (lines.length ? place : null) : selector.startsWith("#cart-stamps") ? place : { click: () => { calls.menu += 1; } }) },
     localStorage: { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => store.set(k, v) },
     SiteStamps: () => { calls.read += 1; },
-    Cart: { sync: () => { calls.synced += 1; const saved = store.get("nextap:cart:p1"); if (saved) lines = (JSON.parse(saved) as { lines: Array<{ productId: string; quantity: number; priceMinor: number }> }).lines.map((line) => ({ productId: line.productId, qty: line.quantity, priceMinor: line.priceMinor })); price(); } },
+    Cart: { roll: (el: { innerHTML: string }, html: string) => { el.innerHTML = html; }, rolled: (v: string) => v, sync: () => { calls.synced += 1; const saved = store.get("nextap:cart:p1"); if (saved) lines = (JSON.parse(saved) as { lines: Array<{ productId: string; quantity: number; priceMinor: number }> }).lines.map((line) => ({ productId: line.productId, qty: line.quantity, priceMinor: line.priceMinor })); price(); } },
   };
   context.window = context;
   createContext(context);

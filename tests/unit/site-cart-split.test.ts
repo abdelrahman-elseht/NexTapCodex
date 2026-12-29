@@ -17,6 +17,7 @@ const GROUP = "nextap:group:page", store: Record<string, string> = {};
 const MENU = ["tea", "cake", "latte", "juice"].map((id) => ({ id, name: id, soldOut: false, options: [] }));
 const ctx = createContext({
   store, document: { documentElement: { lang: "en" } }, PRODUCTS: MENU, CURRENCY: "EGP", Date, JSON, Math,
+  Cart: { roll: (el: { innerHTML: string }, html: string) => { el.innerHTML = html; }, rolled: (v: string) => v, sync: () => undefined },
   __nextapSiteData: { catalog: { pageId: "page" } }, SiteEscape: { html: (v: unknown) => String(v) }, SiteCopy: { t: (v: string) => v },
   localStorage: { getItem: (k: string) => store[k] ?? null, setItem: (k: string, v: string) => { store[k] = v; } },
 }) as Record<string, unknown> & { SiteSplit: Split; SiteCartOrder: Order };

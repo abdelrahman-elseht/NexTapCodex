@@ -41,7 +41,8 @@ async function expectPublished(page: Page, cafe: Cafe) {
   await addItem(guest, "Flat white");
   await chooseMode(guest, 1);
   const bill = guest.locator("#cart-summary");
-  await expect(bill).toContainText(/Delivery Fees\s*(EGP\s*20(\.00)?|20(\.00)?\s*EGP)(?!\d)/);
+  // the amount is a rolling number: its value, not its reels
+  await expect(bill.locator(".cart-sum-row", { hasText: "Delivery Fees" }).locator("flow-number")).toHaveAttribute("value", "20.00");
   await expect(bill).toContainText("(10%)");
   await guest.close();
 }
