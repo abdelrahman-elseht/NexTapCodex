@@ -3,6 +3,7 @@
 // was bought with it. A day row is kept after its full orders are deleted, so nothing here may say who ordered: items,
 // options, offers, table numbers, counts and money only. Every list is capped, so a row stays far below D1's 2 MB.
 // Excludes the order record itself (order-records.ts) and the database (order-history-store.ts).
+import { isItemNote } from "./order-pricing";
 import { pricesOf, type SavedOrder } from "./order-records";
 
 const ITEMS_MAX = 300;
@@ -104,6 +105,7 @@ export function summarise(orders: readonly SavedOrder[], hourOf: (at: number) =>
       if (line.p) bump(item.money, hour, line.p);
       for (const id of line.m ?? []) item.members?.add(id);
       (line.o ?? []).forEach((label, index) => {
+        if (isItemNote(label)) return;   // a guest's own words, not a choice of the menu
         let option = item.options.get(label);
         if (!option) item.options.set(label, option = [label, 0, 0]);
         option[1] += line.q;

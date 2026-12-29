@@ -104,6 +104,7 @@ export const siteBodyOverlaysMarkup = String.raw`</main>
     </div>
 
     <div class="option-groups" id="option-groups"></div>
+    <label class="sheet-note" id="sheet-note"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19l1-4L16 5l3 3L9 18z"/></svg><input maxlength="50" autocomplete="off" enterkeyhint="done" aria-label="Note" placeholder="Less sugar, no ice…"></label>
 
     <div class="sheet-foot">
       <div class="price-row">

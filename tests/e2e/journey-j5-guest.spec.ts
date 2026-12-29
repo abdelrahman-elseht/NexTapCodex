@@ -49,7 +49,7 @@ test("J5 guest browses, searches, filters, orders at a table and the staff phone
 
     // item window, quantities, cart badge
     await addItem(page, "Flat white", 2);
-    await addItem(page, "Butter croissant", 1);
+    await addItem(page, "Butter croissant", 1, "Warm, please");
     expect(await cartBadge(page)).toBe("3");
     await tab(page, 2).click();
     await expect(page.locator("#cart-items .cart-item")).toHaveCount(2);
@@ -65,7 +65,9 @@ test("J5 guest browses, searches, filters, orders at a table and the staff phone
 
     // the staff phone got the order, with the right table, name, lines and the server's total
     const pushes = await waitForPushes(sink, 1);
-    const order = pushes[0]!.payload as { table?: string; name?: string; items?: Array<{ n: string; q: number }>; pr?: { t: number }; note?: string };
+    const order = pushes[0]!.payload as { table?: string; name?: string; items?: Array<{ n: string; q: number; o?: string[]; x?: string }>; pr?: { t: number }; note?: string };
+    expect(order.items?.find((item) => item.n === "Butter croissant")).toMatchObject({ q: 1, o: ["Note: Warm, please"] });
+    expect(order.items?.some((item) => item.x)).toBe(false);
     expect(order.table).toBe("5");
     expect(order.name).toBe("Mona");
     expect(order.items?.map((item) => `${item.q} x ${item.n}`).sort()).toEqual(["1 x Butter croissant", "2 x Flat white"]);

@@ -58,9 +58,10 @@ export async function openItem(page: Page, name: string): Promise<void> {
   await page.locator("dialog.sheet-dialog[open]").waitFor({ timeout: 10_000 });
 }
 
-/** Adds one item (quantity times) and closes the window, then returns to wherever the page was. */
-export async function addItem(page: Page, name: string, quantity = 1): Promise<void> {
+/** Adds one item (quantity times, with the guest's note on it) and closes the window, then returns to wherever the page was. */
+export async function addItem(page: Page, name: string, quantity = 1, note = ""): Promise<void> {
   await openItem(page, name);
+  if (note) await page.locator("#sheet-note input").fill(note);
   for (let i = 1; i < quantity; i += 1) await page.locator("#qty-plus").click();
   await page.locator("#add-cart").click();
   await page.locator("#sheet-close").click();

@@ -916,6 +916,13 @@
   let sheetState = { qty: 1, choices: {} };   // option group id -> selected choice ids
   let editing = null;   // { item, commit } while the window edits a cart line; null when adding
 
+  // The guest's own words on this item, kept as its last choice (cart-order.js isNote). An order line takes 8 choices.
+  const noteBox = document.getElementById('sheet-note'), noteEl = noteBox.querySelector('input');
+  noteEl.addEventListener('keydown', (e) => { if (e.key === 'Enter') noteEl.blur(); });
+  const withNote = (chosen) => {
+    const text = noteEl.value.replace(/\s+/g, ' ').trim();
+    return text && chosen.length < 8 ? [...chosen, { id: text, label: text, price: 0, group: SiteCopy.t('Note') }] : chosen;
+  };
   const selectedFor = (group) => sheetState.choices[group.id] || [];
   const selectedOptions = () => current.options.flatMap((group) => group.choices.filter((choice) => selectedFor(group).includes(choice.id)).map((choice) => ({ ...choice, group: group.label })));
   const optionDelta = () => selectedOptions().reduce((sum, choice) => sum + choice.price, 0);
@@ -939,6 +946,7 @@
       });
     });
     addCartBtn.disabled = Boolean(current.soldOut);
+    noteBox.hidden = selectedOptions().length > 7;
     // the label follows the required picks until an add (the Added / Add another labels, timer set) takes it over
     if (!addLabelTimer) {
       const missing = asked && missingChoice();
@@ -1202,6 +1210,7 @@
     sheetState = { qty: edit ? edit.item.qty : 1, choices: Object.fromEntries(p.options.map((group) => [group.id, edit
         ? group.choices.filter((choice) => edit.item.options.some((option) => option.name === group.label && option.value === choice.label)).map((choice) => choice.id)
         : []])) };
+    noteEl.value = edit?.item.options.find((option) => option.name === 'Note' || option.name === 'ملاحظة')?.value || '';
     addLabelTimer = clearTimeout(addLabelTimer);   // undefined: no add is in flight, so syncOptionGroups (from renderGroups) sets the label
     renderGroups(p);
     updatePrice();
@@ -1431,7 +1440,7 @@
   });
   addCartBtn.addEventListener('click', () => {
     if (askMissing()) return;
-    const chosen = selectedOptions();
+    const chosen = withNote(selectedOptions());
     const qty = sheetState.qty;
     const line = lineFor(current, chosen);
     if (editing) {

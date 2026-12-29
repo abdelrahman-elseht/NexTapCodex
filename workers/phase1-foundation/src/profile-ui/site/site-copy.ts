@@ -34,6 +34,8 @@ export const SITE_COPY_AR: Readonly<Record<string, string>> = {
   "Check the spelling, or pick a category:": "راجع الكتابة، أو اختر من هنا:",
   "Choose: {name}": "اختر {name}",
   "Choose one": "اختر واحدًا",
+  "Note": "ملاحظة",
+  "Less sugar, no ice…": "سكر أقل، بدون ثلج…",
   "Add extras?": "أضف إضافات؟",
   "All choices": "كل الاختيارات",
   "Goes to your cart after the last choice.": "يُضاف للسلة بعد آخر اختيار.",

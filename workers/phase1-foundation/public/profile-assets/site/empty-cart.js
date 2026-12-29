@@ -20,7 +20,7 @@
     for (const line of SiteCartOrder.fromStored(saved, saved?.updatedAt) || []) {
       const item = SiteCartOrder.itemFromLine(line, products), product = products.find(p => p.id === line.productId);
       const ok = product && !product.soldOut && (product.name === line.name || !/^__bundle/.test(product.id))
-        && item.options.every(o => product.options.some(g => g.label === o.name && g.choices.some(c => c.label === o.value && !c.soldOut)))
+        && item.options.every(o => SiteCartOrder.isNote(o) || product.options.some(g => g.label === o.name && g.choices.some(c => c.label === o.value && !c.soldOut)))
         && product.options.every(g => !g.required || item.options.some(o => o.name === g.label));
       if (ok) add.push({ ...item, priceMinor: Math.round(product.price * 100) }); else out.push(item);
     }
