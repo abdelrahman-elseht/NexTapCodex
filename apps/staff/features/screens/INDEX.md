@@ -8,5 +8,6 @@ This folder owns route-level staff screen modules and the shared presentation co
 - `page-availability.tsx` owns who can open a page: the three choices on the page screen and the question each asks before it acts.
 - `operations.tsx` owns the operations route and its panels; `operations/slug-review.tsx` lists new-address requests by page title and current → requested address, with Approve and Reject on each waiting one and a question before either acts.
 - `staff-access.tsx` owns staff access controls: search, per-person role and active changes confirmed in a dialog with the audit reason, the viewer's own row and the only active administrator locked. `staff-access-model.ts` holds its display rules (labels, row limits, change consequences, error wording); the Worker rechecks every write.
+- `page-refresh.tsx` owns "Refresh pages": the first page, the look at it, the rest, Stop and Go back, and asking the Worker for the next step while open. `page-refresh-model.ts` holds its words for each state and reason.
 - `shared.tsx` owns reusable screen header, field, page selector, contract notice, and operation error presentation.
 - `INDEX.md` maps this screen module boundary.

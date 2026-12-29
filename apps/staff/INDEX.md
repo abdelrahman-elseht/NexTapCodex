@@ -4,4 +4,4 @@ Parent: [apps index](../INDEX.md). This directory owns the staff Vite applicatio
 
 The app consumes shared UI/runtime contracts; it does not own the Worker or static public rendering.
 
-- `features/presentation.tsx` owns staff palette management and business-type assignment; `features/plan-tier.tsx` owns business plan-tier controls.
+- `features/presentation.tsx` owns staff palette management and business-type assignment; `features/plan-tier.tsx` owns business plan-tier controls; `features/screens/page-refresh.tsx` refreshes every live page after an update.

@@ -195,6 +195,16 @@ export function plainSiteAssetHtml(html: string): string {
     ? `${attribute}="${path.replace(/\.[a-f0-9]{16}(\.[a-z0-9]+)$/, "$1")}"` : whole);
 }
 
+/** Site files the finished page still names plainly, because the deployment lacks them: the static host has no such file, so
+ *  the page would load without it. Empty for a sound page. */
+export function missingSiteFiles(html: string, files: readonly SiteAssetFile[]): string[] {
+  const stored = new Set(files.map((file) => file.path));
+  const named = [...html.matchAll(attributeReference)].map((match) => match[2] ?? "")
+    .filter((path) => pageFile.test(path) && (renamable(path) || (hashedSiteAsset.test(path) && !stored.has(path))));
+  const lazy = LAZY_SITE_ASSET_PATHS.filter((path) => !files.some((file) => file.path.replace(/\.[a-f0-9]{16}(\.[a-z0-9]+)$/, "$1") === path));
+  return [...new Set([...named, ...lazy])];
+}
+
 // Keys already in R2, known to this Worker instance. A key holds its content's hash, so once there it never changes.
 const storedKeys = new Set<string>();
 

@@ -17,6 +17,7 @@ import presentationRoutes from "./staff-presentation";
 import qrRoutes from "./staff-qr";
 import aiCheckRoutes from "./staff-ai-check";
 import meRoutes from "./staff-me";
+import pageRefreshRoutes from "./staff-page-refresh";
 
 type App = { Bindings: Env; Variables: AppVariables };
 const router = new Hono<App>();
@@ -24,6 +25,7 @@ router.route("/", presentationRoutes);
 router.route("/", qrRoutes);
 router.route("/", aiCheckRoutes);
 router.route("/", meRoutes);
+router.route("/", pageRefreshRoutes);
 const business = "/admin/businesses/:businessId";
 const page = business + "/pages/:pageId";
 

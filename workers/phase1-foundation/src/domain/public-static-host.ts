@@ -247,19 +247,32 @@ async function syncWaiterPage(env: StaticHostEnvironment, slug: string, page: Fr
 }
 
 /** Syncs one page's static copies and purges its URLs, then clears its queue row unless a newer change queued it again.
- *  Never throws: a failure leaves the row for the cron. */
+ *  Never throws: a failure leaves the row for the cron. `purgeUnchanged` false keeps the CDN's copies when no file was written and
+ *  no earlier purge is owed (a refresh of a page that is up to date already). */
 export async function refreshStaticPage(env: StaticHostEnvironment, pageId: string,
-  knownHtml?: { sha256: string; bytes: Uint8Array<ArrayBuffer> }): Promise<boolean> {
+  knownHtml?: { sha256: string; bytes: Uint8Array<ArrayBuffer> }, purgeUnchanged = true): Promise<boolean> {
   try {
     const queued = await env.DB.prepare("SELECT queued_at FROM static_page_sync WHERE page_id = ?").bind(pageId).first<{ queued_at: string }>();
-    const paths = await syncStaticPage(env, pageId, knownHtml);
-    await purgePublicUrls(env, paths);
+    const files = countingWrites(env.PUBLIC_OUTPUT);
+    const paths = await syncStaticPage({ ...env, PUBLIC_OUTPUT: files.bucket }, pageId, knownHtml);
+    if (purgeUnchanged || queued || files.writes() > 0) await purgePublicUrls(env, paths);
     if (queued) await env.DB.prepare("DELETE FROM static_page_sync WHERE page_id = ? AND queued_at = ?").bind(pageId, queued.queued_at).run();
     return true;
   } catch (error) {
     console.error(JSON.stringify({ code: "static_page_sync_failed", reason: error instanceof Error ? error.message : "unknown" }));
     return false;
   }
+}
+
+/** The bucket, with its writes and deletes counted. */
+function countingWrites(bucket: R2Bucket): { bucket: R2Bucket; writes: () => number } {
+  let writes = 0;
+  return { writes: () => writes, bucket: new Proxy(bucket, { get(target, key) {
+    const value = Reflect.get(target, key, target) as unknown;
+    if (typeof value !== "function") return value;
+    if (key === "put" || key === "delete") return (...args: unknown[]) => { writes += 1; return (value as (...a: unknown[]) => unknown).apply(target, args); };
+    return (value as (...a: unknown[]) => unknown).bind(target);
+  } }) };
 }
 
 /** After a business-wide change (archive or restore): refreshes every page of that business. */

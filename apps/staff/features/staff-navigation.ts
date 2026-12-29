@@ -1,5 +1,5 @@
 /** Staff sidebar: the route list and how it is localized and narrowed to the selected business. No rendering. */
-import { Activity, BadgeCheck, Building2, ChartNoAxesCombined, Factory, FileCog, Files, KeyRound, LayoutDashboard, LifeBuoy, Link2, PackageSearch, Palette, Radio, Settings, Users, Wifi } from "lucide-react";
+import { Activity, BadgeCheck, Building2, ChartNoAxesCombined, Factory, FileCog, Files, KeyRound, LayoutDashboard, LifeBuoy, Link2, PackageSearch, Palette, Radio, RefreshCw, Settings, Users, Wifi } from "lucide-react";
 import type { NavigationGroup } from "@/apps/shared/types";
 import { staffLabels, type StaffLocale } from "./staff-labels";
 
@@ -24,6 +24,7 @@ export const staffNavigation: NavigationGroup[] = [
     { id: "audit", label: "Audit log", href: "/business/:businessId/audit", icon: Activity },
     { id: "recovery", label: "Support & recovery", href: "/business/:businessId/recovery", icon: LifeBuoy },
     { id: "palettes", label: "Color palettes", href: "/palettes", icon: Palette },
+    { id: "page-refresh", label: "Refresh pages", href: "/page-refresh", icon: RefreshCw },
     { id: "access", label: "Staff access", href: "/staff-access", icon: KeyRound },
     { id: "settings", label: "Settings", href: "/business/:businessId/settings", icon: Settings },
   ] },
