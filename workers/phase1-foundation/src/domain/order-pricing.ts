@@ -233,6 +233,14 @@ export function priceOrder(source: PricingSource, items: readonly PricingItem[],
     if (optionMinors.length) sold[sold.length - 1] = { ...sold[sold.length - 1], optionMinors };
     priced.push({ productId: item.id!, priceMinor: unitMinor, qty: item.quantity });
   }
+  const totals = priceLines(priced, source, input);
+  return { lines, ...totals, detail: { lines: sold, offerIds: totals.offers.map(({ id }) => id) } };
+}
+
+/** What priced lines come to: the offers live at `now`, the charges, and the gift when it lowers the total. Also for a gift put on an
+ * order already accepted (loyalty-gift-counter.ts), from the lines of its record, so there is one rule for both. */
+export function priceLines(priced: GiftLine[], source: PricingSource, input: Parameters<typeof priceOrder>[2]): Omit<PricedOrder, "lines" | "detail"> {
+  const { language, now } = input;
   // an offer on the whole menu or on categories gets its ids from the same published menu the guest page filled them from
   const offered = { ...source, deals: resolveDealItems(source.deals, source.products) };
   const run = (counted: GiftLine[], offers: boolean) => orderAmounts(counted, offers ? offered : { ...offered, deals: [] }, input.mode, (deal) => dealIsLive(deal, now, input.timeZone, input.mode));
@@ -241,9 +249,9 @@ export function priceOrder(source: PricingSource, items: readonly PricingItem[],
   const labelled = (applied: typeof amounts.applied) => applied.map(({ deal, minor }) => ({ id: deal.id, label: dealLabel(deal, language), minor }));
   const offers = [...(given ? [{ id: GIFT_OFFER, label: `${language === "ar" ? "هدية" : "Gift"}: ${input.gift!.name}`, minor: given.minor }] : []), ...labelled(amounts.applied)];
   const { without } = given ?? {};
-  return { lines, offers, ...(given && without ? { gift: { minor: given.minor, without: { offers: labelled(without.applied), discountMinor: without.discountMinor,
+  return { offers, ...(given && without ? { gift: { minor: given.minor, without: { offers: labelled(without.applied), discountMinor: without.discountMinor,
     serviceMinor: without.serviceMinor, taxMinor: without.taxMinor, totalMinor: without.totalMinor } } } : {}),
     subtotalMinor: amounts.subtotalMinor + amounts.discountMinor, discountMinor: amounts.discountMinor, serviceMinor: amounts.serviceMinor, taxMinor: amounts.taxMinor,
     deliveryFeeMinor: amounts.deliveryFeeMinor,
-    totalMinor: amounts.totalMinor, currency: source.currency, detail: { lines: sold, offerIds: offers.map(({ id }) => id) } };
+    totalMinor: amounts.totalMinor, currency: source.currency };
 }

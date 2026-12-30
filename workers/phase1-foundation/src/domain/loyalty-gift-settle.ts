@@ -22,7 +22,7 @@ export async function settleConfirmed(db: D1Database, orders: OrderBookApi, secr
   if (gift.s) return gift.s === "back" ? undefined : answerOf(gift, gift.s);
   try {
     const used = await useGift(db, { ...actor, cashierName: actor.cashierName || "Staff" }, orderId, gift, now);
-    await orders.settleGift(orderId, used ? "used" : "lost", used ? await giftNote(db, secret(), actor.businessId, gift.c) : null);
+    await orders.settleGift(orderId, used ? "used" : "lost", used ? await giftNote(db, secret(), actor.businessId, gift.c, !gift.k) : null);
     // the card may have a later gift by now: this order holds none of them
     if (!used) await freeGift(db, gift, orderId);
     return answerOf(gift, used ? "used" : "lost");
@@ -48,6 +48,6 @@ export async function settleCancelled(db: D1Database, orders: OrderBookApi, secr
   if (!gift || gift.s === "lost") return false;
   const returned = await returnGift(db, businessId, orderId, now);
   if (!returned) await freeGift(db, gift, orderId);
-  if (gift.s !== "back") await orders.settleGift(orderId, "back", await giftNote(db, secret(), businessId, gift.c));
+  if (gift.s !== "back") await orders.settleGift(orderId, "back", await giftNote(db, secret(), businessId, gift.c, !gift.k));
   return returned;
 }

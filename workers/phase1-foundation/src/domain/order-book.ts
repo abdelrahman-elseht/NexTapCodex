@@ -67,6 +67,9 @@ export interface OrderBookApi {
   start(orderId: string, by: string, now?: number): Promise<later.StartResult>;
   gift(orderId: string): Promise<{ gift: gifts.OrderGift; confirmed: boolean } | null>;
   settleGift(orderId: string, end: gifts.GiftEnd, note?: StampNote | null): Promise<void>;
+  /** Staff's apply of a gift (loyalty-gift-counter.ts): the order as it stands, and the one conditional write. */
+  counterOrder(orderId: string): Promise<gifts.CounterOrder | null>;
+  putGift(orderId: string, gift: gifts.OrderGift, next: gifts.GiftRowValues, seen: gifts.CounterOrder, sinceMs: number): Promise<boolean>;
   /** Every order still on a row (the last two days), for the owner's history. */
   history(): Promise<SavedOrder[]>;
 }
@@ -218,7 +221,7 @@ export class OrderBook implements OrderBookApi {
       staff_cancelled_at AS staff,ready_at AS ready,ready_in_minutes AS minutes,due_at AS due,start_at AS start,created_at,started_at AS started,gift FROM order_book WHERE id=? AND page_id=?`, orderId, this.pageId))[0];
     if (!row || row.state === "blocked") return null;
     if (row.state === "ignored") return { state: "ignored" };
-    if (row.state !== "done") return { state: "waiting" };
+    if (row.state !== "done") return { state: "waiting", ...gifts.appliedGift(row.gift) };
     if (Number(row.guest_cancelled) === 1) return { state: "cancelled" };
     const gift = gifts.giftFrom(row.gift), ended = gift?.s ? { gift: gift.s, ...(gift.s === "lost" && gift.x.prices ? { total: gift.x.prices.total } : {}) } : {};
     const note = () => { const { c, ...rest } = JSON.parse(row.note!) as StampNote; return { note: { ...rest, ...(c && device === row.device_key ? { c } : {}) } }; };
@@ -227,7 +230,7 @@ export class OrderBook implements OrderBookApi {
     const closedAt = Number(row.closed_at ?? now);
     const wanted = later.guestLater(row);
     const view: GuestOrderView = { state: "confirmed", ...wanted, ...(wanted?.booked ? {} : { made: Math.max(0, now - Math.max(closedAt, wanted ? Number(row.started ?? 0) : 0)), ...(row.minutes ? { in: Number(row.minutes) } : {}) }),
-      ...(row.ready ? { ready: Math.max(0, now - Number(row.ready)) } : {}), ...ended };
+      ...(row.ready ? { ready: Math.max(0, now - Number(row.ready)) } : {}), ...ended, ...gifts.appliedGift(row.gift) };
     if (gift && !gift.s && now - closedAt < stampingMs) return { ...view, soon: true };
     if (!row.stamped) return row.note ? { ...view, ...note() } : view;
     if (!row.note) return { ...view, ...(now - closedAt < stampingMs ? { soon: true as const } : { held: true as const }) };
@@ -335,6 +338,8 @@ export class OrderBook implements OrderBookApi {
   gift(orderId: string) { return gifts.orderGift(this.sql, this.pageId, orderId); }
   settleGift(orderId: string, end: gifts.GiftEnd, note: StampNote | null = null) { return gifts.settleGift(this.sql, this.pageId, orderId, end, note); }
   friendsStamped(orderId: string, friends: StampedFriend[]) { return friendsStamped(this.sql, this.pageId, orderId, friends); }
+  counterOrder(orderId: string) { return gifts.counterOrder(this.sql, this.pageId, orderId); }
+  putGift(orderId: string, gift: gifts.OrderGift, next: gifts.GiftRowValues, seen: gifts.CounterOrder, sinceMs: number) { return gifts.putGift(this.sql, this.pageId, orderId, gift, next, seen, sinceMs); }
 
   // after the confirm: domain/order-book-made.ts
   ready(orderId: string, now = Date.now()) { return made.ready(this.sql, this.pageId, orderId, now); }
@@ -401,7 +406,8 @@ export class OrderBook implements OrderBookApi {
   }
 }
 
-const giftCard = (text: string | null) => { const gift = gifts.giftFrom(text); return gift ? { giftCard: gift.c } : {}; };
+// not for a gift staff applied: the order's phone never proved it holds that card's code (loyalty-win.ts stampNote)
+const giftCard = (text: string | null) => { const gift = gifts.giftFrom(text); return gift && !gift.k ? { giftCard: gift.c } : {}; };
 
 function parseList(json: string | null | undefined): unknown[] {
   try {

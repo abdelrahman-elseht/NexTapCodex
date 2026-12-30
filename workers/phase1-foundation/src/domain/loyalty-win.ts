@@ -14,7 +14,8 @@ import type { GuestOrderView } from "./order-book";
 
 /** The guest's card right after the order's stamp: stamps toward the next free item, stamps needed, free items ready, the
  * reward's names; w when this stamp completed the card, with c its one-time code. */
-export type StampNote = { s: number; n: number; r: number; en: string; ar: string; w?: 1; c?: string; g?: 1 };
+export type StampNote = { s: number; n: number; r: number; en: string; ar: string; w?: 1; c?: string; g?: 1;
+  /** With `w`: the free items ready before this stamp, so staff never put on an order the gift its own stamp earned (loyalty-gift-counter.ts). */ b?: number };
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const bytesOf = (uuid: string) => Uint8Array.from(uuid.replace(/-/g, "").match(/../g) ?? [], (pair) => Number.parseInt(pair, 16));
@@ -93,7 +94,7 @@ export async function stampNote(secret: string, businessId: string, input: { car
   const { card, program } = input;
   const won = card.rewardsReady > input.readyBefore;
   return { s: card.stamps % card.stampsNeeded, n: card.stampsNeeded, r: card.rewardsReady, en: program.rewardEn, ar: program.rewardAr,
-    ...(won ? { w: 1 as const } : {}), ...(program.giftId && card.rewardsReady ? { g: 1 as const } : {}), ...((won || (card.rewardsReady && input.giftCard === input.cardId)) && UUID.test(input.cardId) && UUID.test(input.eventId)
+    ...(won ? { w: 1 as const, b: input.readyBefore } : {}), ...(program.giftId && card.rewardsReady ? { g: 1 as const } : {}), ...((won || (card.rewardsReady && input.giftCard === input.cardId)) && UUID.test(input.cardId) && UUID.test(input.eventId)
       ? { c: won ? await winCode(secret, businessId, input.cardId, input.eventId, card.rewardsRedeemed) : await cardCode(secret, businessId, input.cardId, card.rewardsRedeemed) } : {}) };
 }
 

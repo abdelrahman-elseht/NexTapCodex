@@ -1,7 +1,8 @@
-// Owns the one use of a loyalty gift from the cart. The order that carries it holds it on the card (one row; the card is per
+// Owns the one use of a loyalty gift on an order. The order that carries it holds it on the card (one row; the card is per
 // business, so one statement covers phones, tabs and branches); staff's Confirm uses it, and a cancel, a refusal or no answer frees it. A gift
-// used by an order that staff cancel later goes back. The proof is the one-time code on the guest's own phone (loyalty-win.ts), never a phone
-// number. Every rule stands inside the write's WHERE, so two taps at once still give one use. Excludes what the gift takes
+// used by an order that staff cancel later goes back. Two ways put a gift on an order: the guest's own cart, proved by the one-time code
+// on their phone (loyalty-win.ts), never by a phone number; and the signed-in cashier, for the card of the order's own number
+// (loyalty-gift-counter.ts). Every rule stands inside the write's WHERE, so two taps at once still give one use. Excludes what the gift takes
 // off (gift-pricing.ts), the order's own row (order-book-gift.ts) and the counter's Give (loyalty-redeem.ts).
 import type { D1Database } from "@cloudflare/workers-types";
 import { localDay, pageTimezone, type StampActor } from "./loyalty";
@@ -78,7 +79,9 @@ export async function freeGift(db: D1Database, gift: OrderGift | undefined, orde
 
 /** Takes the gift off the card for a confirmed order, as the counter's Give does. True when this order used it, now or before. The event
  * stands a millisecond before the order's own stamp, so that stamp can still be undone. */
-export async function useGift(db: D1Database, actor: StampActor, orderId: string, gift: Pick<OrderGift, "c" | "u" | "g">, now: Date): Promise<boolean> {
+export async function useGift(db: D1Database, actor: StampActor, orderId: string, gift: Pick<OrderGift, "c" | "u" | "g" | "k">, now: Date): Promise<boolean> {
+  // a gift a cashier applied is theirs, whoever's Confirm spends it
+  const by = gift.k ? { cashierId: gift.k.i, cashierName: gift.k.n } : actor;
   const at = new Date(now.getTime() - 1).toISOString(), key = orderGiftKey(orderId), eventId = crypto.randomUUID();
   const day = localDay(now, await pageTimezone(db, actor.pageId));
   const results = await db.batch([
@@ -90,7 +93,7 @@ export async function useGift(db: D1Database, actor: StampActor, orderId: string
     db.prepare(`INSERT INTO loyalty_events (id,business_id,page_id,card_id,kind,cashier_id,cashier_name,idempotency_key,local_day,created_at)
       SELECT ?1,?2,?3,id,'redeem',?4,?5,?6,?7,?8 FROM loyalty_cards WHERE id=?9 AND updated_at=?8 AND (rewards_redeemed&65535)=?10
         AND NOT EXISTS (SELECT 1 FROM loyalty_events WHERE business_id=?2 AND idempotency_key=?6)`)
-      .bind(eventId, actor.businessId, actor.pageId, actor.cashierId, actor.cashierName, key, day, at, gift.c, usedMark(gift.u + 1)),
+      .bind(eventId, actor.businessId, actor.pageId, by.cashierId, by.cashierName, key, day, at, gift.c, usedMark(gift.u + 1)),
     addToDaily(db, [eventId], "rewards"),
     claimFromEvent(db, eventId, { orderId, giftId: gift.g }),
     db.prepare("SELECT 1 AS ok FROM loyalty_events WHERE business_id=? AND idempotency_key=?").bind(actor.businessId, key),
@@ -133,12 +136,12 @@ export async function settleLapsed(db: D1Database, books: BookOf, businessId: st
 }
 
 /** The card as the guest's page keeps it after its gift was used or came back, with a fresh code while a gift is ready: only for the phone
- * that proved it holds the card's code (order-book.ts guestView gives it to no other). */
-export async function giftNote(db: D1Database, secret: string, businessId: string, cardId: string): Promise<StampNote | null> {
+ * that proved it holds the card's code (order-book.ts guestView gives it to no other). `code` false: no phone proved it, so none is made. */
+export async function giftNote(db: D1Database, secret: string, businessId: string, cardId: string, code = true): Promise<StampNote | null> {
   const card = await db.prepare(`SELECT c.stamps,c.stamps_target,c.rewards_redeemed,p.stamps_needed,COALESCE(g.name_en,p.reward_en) AS en,COALESCE(g.name_ar,p.reward_ar) AS ar,g.id AS gift
     FROM loyalty_cards c JOIN loyalty_programs p ON p.business_id=c.business_id LEFT JOIN loyalty_gifts g ON g.id=substr(c.ready_gifts,1,8) WHERE c.id=?`)
     .bind(cardId).first<{ stamps: number; stamps_target: number | null; rewards_redeemed: number; stamps_needed: number; en: string; ar: string; gift: string | null }>();
   if (!card) return null;
   const needed = cardTarget(card, card.stamps_needed), ready = Math.floor(card.stamps / needed);
-  return { s: card.stamps % needed, n: needed, r: ready, en: card.en, ar: card.ar, ...(ready ? { ...(card.gift ? { g: 1 as const } : {}), c: await cardCode(secret, businessId, cardId, card.rewards_redeemed) } : {}) };
+  return { s: card.stamps % needed, n: needed, r: ready, en: card.en, ar: card.ar, ...(ready ? { ...(card.gift ? { g: 1 as const } : {}), ...(code ? { c: await cardCode(secret, businessId, cardId, card.rewards_redeemed) } : {}) } : {}) };
 }

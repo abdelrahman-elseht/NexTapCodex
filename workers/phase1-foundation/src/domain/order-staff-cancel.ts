@@ -22,10 +22,13 @@ export async function cancelConfirmedOrder(db: D1Database, orders: OrderBookApi,
     if (result.reason === "order_not_found") throw new DomainError("order_not_found", 404);
     throw new DomainError(result.reason === "order_cancelled" ? "order_cancelled" : "order_not_confirmed", 409);
   }
+  const giftBack = () => settleCancelled(db, orders, secret, businessId, orderId, result.gift, now);
+  // a gift staff applied may be newer than the order's stamp and would hold it on the card, so it goes back first
+  const early = result.gift?.k ? await giftBack() : null;
   const { removed, kept } = result.stamp ? await takeBack(db, businessId, orderId, result.stamp, now) : { removed: 0, kept: 0 };
   if (result.stamp && !kept) await orders.stampRemoved(orderId);
-  // the stamps first: they are newer than the gift, so the gift would not stand in their way, and the guest hears one final count
-  const returned = await settleCancelled(db, orders, secret, businessId, orderId, result.gift, now);
+  // else the stamps first: they are newer than the gift, so the gift would not stand in their way, and the guest hears one final count
+  const returned = early ?? await giftBack();
   return { stampsRemoved: removed, stampsKept: kept, push: result.push, table: result.table, ...(returned ? { giftReturned: true as const } : {}) };
 }
 

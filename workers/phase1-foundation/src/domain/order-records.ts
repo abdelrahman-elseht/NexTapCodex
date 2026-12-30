@@ -68,7 +68,7 @@ export function orderRecord(sent: SentOrder, detail?: SoldDetail): OrderRecord {
  * (a Worker rolled back to a release that does not know the column) is never read as that order's. */
 export const recordText = (id: string, record: OrderRecord | null | undefined): string | null => record ? JSON.stringify({ i: id, s: record.sale, ...(record.who ? { w: record.who } : {}) }) : null;
 
-function readRecord(id: string, text: string | null | undefined): OrderRecord | null {
+export function readRecord(id: string, text: string | null | undefined): OrderRecord | null {
   if (!text) return null;
   try {
     const value = JSON.parse(text) as { i?: unknown; s?: OrderSale; w?: OrderWho };
