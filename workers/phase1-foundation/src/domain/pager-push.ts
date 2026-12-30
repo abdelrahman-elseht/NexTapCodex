@@ -65,24 +65,30 @@ type Attempt = { row: Subscription; body: Uint8Array; authorization: string } | 
 type Round = { delivered: number; failed: number; retry: Array<{ attempt: Attempt; waitMs: number }> };
 /** Runs work after the response (the Worker's waitUntil). Without it, retries finish before sendPager returns. */
 export type PagerBackground = (work: Promise<unknown>) => void;
-const cache = new Map<string, { expires: number; rows: Subscription[] }>();
+const cache = new Map<string, { expires: number; rows: Subscription[]; silent: Subscription[] }>();
 export const pagerRetryDelayMs = 300;
 /** A 429 asking to wait longer than this is not retried: the ring would come too late to help. */
 export const pagerRetryAfterCapMs = 3000;
-/** Rings the page's phones. `table` picks the waiter section (see pager-tables.ts); a test ring passes null and rings
- * every phone. When no phone of the section takes the ring, the other phones are rung so the order is not missed.
- * A device that failed for a temporary reason (timeout, network, 408, 429, 5xx) is tried once more, and only that device.
- * When some phone already took the ring, those retries run in `background` so the guest is not kept waiting. */
-export async function sendPager(db: D1Database, pageId: string, message: PagerMessage, credentials: Credentials, fetcher: typeof fetch = fetch,
-  table: number | null = null, background?: PagerBackground): Promise<{ delivered: number; failed: number }> {
+/** The page's connected phones, kept 60 s: `rows` the plan rings, `silent` the others. */
+export async function pagerPhones(db: D1Database, pageId: string) {
   let entry = cache.get(pageId);
   if (!entry || entry.expires <= Date.now()) {
     const result = await db.prepare(`SELECT s.id,s.endpoint,s.p256dh,s.auth,s.tables,s.created_at AS createdAt,s.counter_lock_id AS counterLockId,
       (SELECT b.plan_tier FROM business_pages p JOIN businesses b ON b.id=p.business_id WHERE p.id=s.page_id) AS planTier
       FROM pager_push_subscriptions s LEFT JOIN counter_locks l ON l.id=s.counter_lock_id
       WHERE s.page_id=? AND (s.counter_lock_id IS NULL OR l.revoked_at IS NULL) ORDER BY s.id`).bind(pageId).all<Subscription>();
-    entry = { rows: phonesForTier(result.results ?? []), expires: Date.now() + 60_000 }; cache.set(pageId, entry);
+    const all = result.results ?? [], rows = phonesForTier(all);
+    entry = { rows, silent: all.filter((one) => !rows.some((row) => row.id === one.id)), expires: Date.now() + 60_000 }; cache.set(pageId, entry);
   }
+  return entry;
+}
+/** Rings the page's phones. `table` picks the waiter section (see pager-tables.ts); a test ring passes null and rings
+ * every phone. When no phone of the section takes the ring, the other phones are rung so the order is not missed.
+ * A device that failed for a temporary reason (timeout, network, 408, 429, 5xx) is tried once more, and only that device.
+ * When some phone already took the ring, those retries run in `background` so the guest is not kept waiting. */
+export async function sendPager(db: D1Database, pageId: string, message: PagerMessage, credentials: Credentials, fetcher: typeof fetch = fetch,
+  table: number | null = null, background?: PagerBackground): Promise<{ delivered: number; failed: number }> {
+  const entry = await pagerPhones(db, pageId);
   if (!entry.rows.length) return { delivered: 0, failed: 0 };
   const payload = formatPagerPayload(message);
   const { first, fallback } = pagerRecipients(entry.rows, table);
@@ -120,8 +126,19 @@ async function prepare(rows: Subscription[], payload: Uint8Array, credentials: C
 
 /** Sends one round. 404/410 remove the subscription, as before. Returns which devices are worth one more try, and after how long. */
 async function deliver(db: D1Database, pageId: string, entry: { rows: Subscription[] }, attempts: Attempt[], fetcher: typeof fetch): Promise<Round> {
-  const settled = await Promise.allSettled(attempts.map(({ row, body, authorization }) => body === null ? Promise.reject(new Error("unusable_keys")) : fetcher(row.endpoint, { method: "POST", body: body.buffer as ArrayBuffer,
-    signal: AbortSignal.timeout(3000), headers: { TTL: "300", Urgency: "high", "Content-Encoding": "aes128gcm", "Content-Type": "application/octet-stream", Authorization: authorization } })));
+  const sent: Array<{ host: string; status: number; ms: number }> = [];
+  const settled = await Promise.allSettled(attempts.map(async ({ row, body, authorization }) => {
+    if (body === null) throw new Error("unusable_keys");
+    const from = Date.now(), note = (status: number) => { sent.push({ host: new URL(row.endpoint).host, status, ms: Date.now() - from }); };
+    try {
+      const response = await fetcher(row.endpoint, { method: "POST", body: body.buffer as ArrayBuffer, signal: AbortSignal.timeout(3000),
+        headers: { TTL: "300", Urgency: "high", "Content-Encoding": "aes128gcm", "Content-Type": "application/octet-stream", Authorization: authorization } });
+      note(response.status);
+      return response;
+    } catch (error) { note(0); throw error; }
+  }));
+  // How each push service answered and how long it took (status 0: no answer), to trace a late ring. Never an endpoint or a name.
+  if (sent.length) console.log(JSON.stringify({ event: "push_round", sent }));
   let delivered = 0; const retry: Round["retry"] = [];
   for (const [i, result] of settled.entries()) {
     const attempt = attempts[i]!;

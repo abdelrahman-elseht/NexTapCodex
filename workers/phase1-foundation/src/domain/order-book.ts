@@ -9,6 +9,7 @@
 import type { D1Database, DurableObjectNamespace } from "@cloudflare/workers-types";
 import { d1OrderSql, migrateOrderBook, type OrderSql } from "./order-book-schema";
 import { orderLimitsOrDefault } from "./order-limits";
+import type { StaffRing } from "./staff-ring";
 import type { StampNote } from "./loyalty-win";
 import * as made from "./order-book-made";
 import { friendsStamped, type StampedFriend } from "./order-book-friends";
@@ -34,7 +35,7 @@ export interface OrderBookApi {
   lines(orderId: string, sinceMs: number): Promise<OrderSale["items"] | null>;
   guard(input: GuardInput): Promise<GuardResult>;
   takeScanned(input: { table: string; device: string; orderId: string; now?: number; claim?: OrderClaim | null; timeZone?: string | null; stampTotalMinor?: number | null;
-    readyInMinutes?: number | null; record?: OrderRecord | null; gift?: gifts.OrderGift | null }): Promise<"taken" | "already" | "cancelled">;
+    readyInMinutes?: number | null; record?: OrderRecord | null; gift?: gifts.OrderGift | null; ring?: StaffRing | undefined }): Promise<"taken" | "already" | "cancelled">;
   release(orderId: string): Promise<void>;
   /** "unrung": the order book object also says the order rang no phone and is still unanswered. */
   sentBy(orderId: string, by: { device: string } | { address: string }): Promise<boolean | "unrung">;

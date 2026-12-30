@@ -5,6 +5,7 @@ import type * as gifts from "./order-book-gift";
 import type { LaterTimes } from "./order-later";
 import type { OrderRecord } from "./order-records";
 import type { MarkResult } from "./pager-order-guard";
+import type { StaffRing } from "./staff-ring";
 
 /** The order's phone, for the one-tap stamp: the keyed phone hash (domain/loyalty-keys.ts), its last 3 digits, first name. */
 export type OrderClaim = { key: string; last3: string; firstName: string | null };
@@ -30,6 +31,8 @@ export type GuardInput = {
   later?: LaterTimes | null;
   /** The loyalty gift it uses, already held for it on the card (domain/loyalty-gift-hold.ts). */
   gift?: gifts.OrderGift | null;
+  /** For the order book object alone: the staff's open screens ring for it (domain/staff-ring.ts). */
+  ring?: StaffRing | undefined;
 };
 /** What the guest's page is told: an order staff ignored reads 'ignored' (owner, 2026-12-14: the guest sees it and may call). */
 export type GuestOrderState = "waiting" | "confirmed" | "cancelled" | "ignored";

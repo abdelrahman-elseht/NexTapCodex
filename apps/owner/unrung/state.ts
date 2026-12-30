@@ -13,6 +13,8 @@ export type StaffMessage =
   /** `later`: the list of booked orders comes next. */
   | { type: "hello"; cashierPhone: boolean; later?: boolean; open: Array<{ id: string; age: number }> }
   | { type: "order"; id: string; age: number; order: Record<string, unknown> }
+  /** A new order as it comes, ahead of its push: it rings here; it is not one that rang no phone. */
+  | { type: "ring"; id: string; order: Record<string, unknown> }
   | { type: "answered"; id: string; cancelled: boolean }
   /** The booked orders to start on soon, as the connection opens, and then one that changed (../later/store.ts). */
   | { type: "booked"; list: unknown } | { type: "later"; step: BookedStep; remind: boolean };
@@ -34,6 +36,7 @@ export function readStaffMessage(data: unknown): StaffMessage | null {
   if (!isId(raw.id)) return null;
   if (raw.type === "later" && typeof raw.now === "number") return { type: "later", step: raw as unknown as BookedStep, remind: raw.remind === true };
   if (raw.type === "order" && raw.order && typeof raw.order === "object") return { type: "order", id: raw.id, age: ageOf(raw.age), order: raw.order as Record<string, unknown> };
+  if (raw.type === "ring" && raw.order && typeof raw.order === "object") return { type: "ring", id: raw.id, order: raw.order as Record<string, unknown> };
   return raw.type === "answered" ? { type: "answered", id: raw.id, cancelled: raw.cancelled === true } : null;
 }
 

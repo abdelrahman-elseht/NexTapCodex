@@ -79,7 +79,7 @@ const asProfile = (source: Pick<OwnerOrderModes, "hours" | "timezone">, orderTim
  *  cafe has any opening hours at all. */
 export function preview(source: Pick<OwnerOrderModes, "hours" | "timezone">, orderTimes: OrderTimes, now: Date) {
   const profile = asProfile(source, orderTimes);
-  return { ...compileOrderPlan(profile, { now, on: true }), hasHours: openingScheduleData(profile, now) !== null };
+  return { ...compileOrderPlan(profile, { now }), hasHours: openingScheduleData(profile, now) !== null };
 }
 
 const DAY = 1440;
@@ -129,8 +129,8 @@ export function dayLine(locale: Locale, name: string, plan: OrderPlan, mode: Ord
     : `${name}: ${pick(locale, "no time open in the next week", "لا يوجد موعد مفتوح خلال الأسبوع القادم")}`;
 }
 
-/** Whether the owner's next Publish would start blocking some order by time: the plan has the cart, the live page does
- *  not follow times yet, and an offered type has times that close it. False with no hours and nothing else set. */
+/** Whether the owner's next Publish would start blocking some order by time: the plan has the cart, the page is not live
+ *  yet, and an offered type has times that close it. False with no hours and nothing else set. */
 export function publishStartsTimes(data: OwnerOrderModes, now: Date): boolean {
   if (!data.ordering || data.followsTimes) return false;
   const { plan } = preview(data, data.orderTimes, now);

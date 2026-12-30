@@ -57,6 +57,9 @@ const MIGRATIONS: readonly (readonly string[])[] = [
   ["ALTER TABLE order_book ADD COLUMN due_at INTEGER", "ALTER TABLE order_book ADD COLUMN start_at INTEGER", "ALTER TABLE order_book ADD COLUMN started_at INTEGER",
     "ALTER TABLE order_book ADD COLUMN remind_at INTEGER", "ALTER TABLE order_book ADD COLUMN told_at INTEGER",
     "CREATE INDEX IF NOT EXISTS order_book_due ON order_book (due_at) WHERE due_at IS NOT NULL"],
+  // 11: an order that rang the staff's open screens (domain/staff-ring.ts), until it is answered or 5 minutes have passed; written
+  // only while a staff screen is connected, one row. Only the Durable Object writes it.
+  ["CREATE TABLE IF NOT EXISTS order_ring (id TEXT PRIMARY KEY, at INTEGER NOT NULL, rule TEXT NOT NULL, content TEXT NOT NULL) WITHOUT ROWID"],
 ];
 export const ORDER_BOOK_SCHEMA_VERSION = MIGRATIONS.length;
 

@@ -107,10 +107,10 @@ describe("an order for a later time", () => {
   const setSnapshot = (snapshot: unknown) => raw.prepare("UPDATE page_publications SET snapshot_json=? WHERE id='pub'")
     .bind(typeof snapshot === "string" ? snapshot : JSON.stringify(snapshot)).run();
   /** Publishes the plan the real compile step makes of these hours. */
-  async function publish(options: { hours?: ReturnType<typeof week> | null; on?: boolean; at?: number; times?: unknown; extra?: Record<string, unknown> } = {}) {
+  async function publish(options: { hours?: ReturnType<typeof week> | null; at?: number; times?: unknown; extra?: Record<string, unknown> } = {}) {
     const hours = options.hours === undefined ? week(540, 1380) : options.hours;
     const profile = { ...northsideDemoProfile, openingWeek: undefined, openingExceptions: undefined, ...(hours ? { openingWeek: { timezone: "Africa/Cairo", intervals: hours } } : {}), ...(options.times ? { orderTimes: options.times } : {}) };
-    const { plan } = compileOrderPlan(profile as unknown as typeof northsideDemoProfile, { now: new Date(options.at ?? cairo("2027-01-01T12:00")), on: options.on ?? true });
+    const { plan } = compileOrderPlan(profile as unknown as typeof northsideDemoProfile, { now: new Date(options.at ?? cairo("2027-01-01T12:00")) });
     await setSnapshot({ profile: { orderPlan: plan, ...options.extra } });
   }
   const stopInput = (type: OrderStopType | "all") => ({ businessId: "cafe", pageId: "branch", type, now: new Date(), actor: { id: "test", details: {} }, also: [] });
