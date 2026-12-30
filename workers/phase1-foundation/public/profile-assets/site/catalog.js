@@ -522,6 +522,8 @@
   ['online', 'offline', 'nextap:open'].forEach((name) => addEventListener(name, paintSay));
   paintSay();
 
+  window.SiteMenuView?.start();   // only on a menu with times
+
   /* ---------- Offers ---------- */
   const offersEl = document.getElementById('offers');
   // The offers row is a carousel like Top picks: carousel.js (loaded first) makes its dots and auto-advances it once mounted here.

@@ -9,6 +9,8 @@
     windows: { after: 'catalog', scripts: ['windows'] },
     cart: { after: 'catalog', scripts: [SHARED, 'cart-order', 'pager-request', 'cart'] },
   };
+  // A menu with times (menu-times.js is the rule, menu-times-view.js what the guest sees) has both in before catalog.js draws.
+  if (document.getElementById('nextap-site-data')?.textContent.includes('menuTimes')) GROUPS.catalog.scripts.splice(3, 0, 'menu-times', 'menu-times-view');
   // A published page (publication-site-assets.ts) and the static export (export-local-publication.mjs) list each file
   // below with its content-hashed copy, so the files load under long-cached names the service worker keeps offline;
   // a page without the list (the preview) uses the plain names.
