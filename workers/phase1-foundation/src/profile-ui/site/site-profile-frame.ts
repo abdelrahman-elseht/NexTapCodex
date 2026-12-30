@@ -62,7 +62,9 @@ function footerSocials(model: BusinessProfileViewModel, copy: (key: string) => s
   const items = hasContactList(model) ? footerEntries(model) : model.socialLinks.flatMap((link) => {
     const platform = socialPlatform({ href: link.href, icon: link.label });
     const icon = siteIconSrc(link.icon);
-    const glyph = socialGlyphs[platform] ?? (icon ? `<img src="${escapeHtml(icon)}" alt="">` : "");
+    // no social platform is WhatsApp (its links count as "website"), and its icon file is dark on the dark footer
+    const glyph = /^https:\/\/(?:wa\.me|api\.whatsapp\.com)\//.test(link.href) ? whatsappGlyph
+      : socialGlyphs[platform] ?? (icon ? `<img src="${escapeHtml(icon)}" alt="">` : "");
     if (!glyph) return [];
     return [`<li><a href="${safeHref(link.href)}" aria-label="${escapeHtml(link.label)}" class="footer-social"${analyticsAttr(model.analyticsActions, `social:${platform}`)}>${glyph}</a></li>`];
   });
