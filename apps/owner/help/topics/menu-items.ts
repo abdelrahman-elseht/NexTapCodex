@@ -136,9 +136,9 @@ export const moveProduct = lesson("move-product", w("Move an item to another cat
   goProducts(), openProduct,
   step("see", "catalog.product.category", w("Tap Category", "اضغط «الفئة»"), w("Tap Category.", "اضغط «الفئة»."),
     { screen: "catalog", appears: "catalog.product.category.list" }),
-  change("catalog.product.category.list", w("Choose the category", "اختر الفئة"), w("Tap the new category.", "اضغط على الفئة الجديدة."),
+  change("catalog.product.category.list", w("Choose the category", "اختر الفئة"), w("Tap the new category, then the old one.", "اضغط على الفئة الجديدة ثم القديمة."),
     w("Picked it? Tap Next.", "اخترتها؟ اضغط «التالي»."),
-    { line: w("The dark one is where the item is now.", "الفئة الداكنة هي التي فيها الصنف الآن.") }),
+    { line: w("The dark ones are where the item is now.", "الفئات الداكنة هي التي فيها الصنف الآن.") }),
   saveAfter("catalog.product.category.list"), publishProducts(),
 ], {
   missing: [noProducts, {

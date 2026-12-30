@@ -76,7 +76,7 @@ export function SeveralSheet({ menu, currency, tabs, section, onSection, onDo, o
             {asking === "move" && count > 0 && (
               <div className="grid max-h-40 gap-2 overflow-y-auto">
                 <span className="text-sm font-medium">{t("Move to", "انقل إلى")}</span>
-                <Chips label={t("Move to", "انقل إلى")} chosen={null} onChoose={(to) => done({ kind: "move", to })}
+                <Chips label={t("Move to", "انقل إلى")} chosen={null} onChoose={(to) => done({ kind: "move", to, from: section })}
                   list={menu.categories.filter((each) => each.id !== section).map((each) => ({ id: each.id, name: say(each.title, locale) }))} />
                 {menu.categories.every((each) => each.id === section) && <p className="text-sm text-muted-foreground">{t("There is no other section.", "لا يوجد قسم آخر.")}</p>}
               </div>

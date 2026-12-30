@@ -50,8 +50,8 @@ type Props = {
   extra?: ReactNode;
   /** The last thing done here was a save: the line says so before what waits. */
   saved?: boolean;
-  /** A delete still held: who it was, and the way back (use-held-delete.ts). */
-  undo?: { name: string; onUndo: () => void } | null;
+  /** A delete still held: who it was, and the way back (use-held-delete.ts). `said`: another thing done that can be undone, in its own words. */
+  undo?: { name: string; onUndo: () => void; said?: string } | null;
   /** Something done that cannot be taken back, in one line: where a deleted category's items went. */
   said?: string;
   /** False: this person may not publish, so the line says who has to, in the button's place (as on Your page). */
@@ -67,9 +67,9 @@ export function PublishBar({ locale, status, statusShown, save, publish, extra, 
   return <div data-pinned-bar className={shown || undo || said ? "sticky bottom-[var(--nx-bar,0px)] z-30 -mx-4 -mb-4 mt-4 sm:-mx-6 sm:-mb-6" : undefined}>
     {/* Kept in place for a screen reader, so the words are read when they appear. */}
     <div role="status">{!undo && said && <div data-testid="catalog-said" className="mx-3 mb-2 break-words rounded-xl bg-foreground px-4 py-3 text-sm font-semibold text-background shadow-lg">{said}</div>}
-    {undo && <div data-help="catalog.product.delete.held" className="mx-3 mb-2 flex items-center gap-3 rounded-xl bg-foreground py-2 pe-2 ps-4 text-background shadow-lg">
-      <span className="min-w-0 flex-1 break-words text-sm font-semibold">{text(locale, `${undo.name} deleted`, `تم حذف «${undo.name}»`)}</span>
-      <Button type="button" variant="ghost" size="touch" data-testid="undo-delete" className="shrink-0 bg-background/15 font-semibold text-background hover:bg-background/25 hover:text-background" onClick={undo.onUndo}>{text(locale, "Undo", "تراجع")}</Button>
+    {undo && <div data-help={undo.said ? undefined : "catalog.product.delete.held"} className="mx-3 mb-2 flex items-center gap-3 rounded-xl bg-foreground py-2 pe-2 ps-4 text-background shadow-lg">
+      <span className="min-w-0 flex-1 break-words text-sm font-semibold">{undo.said ?? text(locale, `${undo.name} deleted`, `تم حذف «${undo.name}»`)}</span>
+      <Button type="button" variant="ghost" size="touch" data-testid={undo.said ? "undo-add" : "undo-delete"} className="shrink-0 bg-background/15 font-semibold text-background hover:bg-background/25 hover:text-background" onClick={undo.onUndo}>{text(locale, "Undo", "تراجع")}</Button>
     </div>}</div>
     <div className={shown ? "border-t bg-background px-4 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] sm:px-6" : undefined} data-testid="catalog-bar">
     {status}

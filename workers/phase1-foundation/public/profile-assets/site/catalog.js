@@ -226,9 +226,12 @@
   const EDITOR = document.documentElement.dataset.nextapEditor === 'true';
   const sectionsEl = document.getElementById('sections'), wrapEl = document.getElementById('sections-wrap');
   const pageEl = wrapEl.closest('.page'), topEl = document.querySelector('.cat-top');
-  const items = SECTIONS.flatMap((s) => PRODUCTS.filter((p) => p.section === s.id));
+  // An item in several categories has a copy in each (catalog-data.js): a category's list takes its own copy, while All,
+  // search and suggestions go over `items`, which holds every item once.
+  const inSection = (id) => PRODUCTS.filter((p) => p.section === id);
+  const items = [...new Map(PRODUCTS.filter((p) => p.section).map((p) => [p.id, p])).values()];
   // a category the owner's own chip row leaves out still gets its chip, or its items could not be reached
-  SECTIONS.forEach((s) => { if (!CHIPS.some((c) => c.category === s.id)) CHIPS.push({ label: s.name || s.title, image: items.find((p) => p.section === s.id && p.photo)?.photo || '', category: s.id }); });
+  SECTIONS.forEach((s) => { if (!CHIPS.some((c) => c.category === s.id)) CHIPS.push({ label: s.name || s.title, image: inSection(s.id).find((p) => p.photo)?.photo || '', category: s.id }); });
   if (CHIPS[0]?.category !== null) { const at = CHIPS.findIndex((c) => c.category === null); if (at > 0) CHIPS.unshift(...CHIPS.splice(at, 1)); }
   const TONES = ['cream', 'gold', 'wine', 'light'];
   const toneOf = (i) => TONES[i % 4];
@@ -237,7 +240,7 @@
   // "12 items", with the words Arabic uses for one, two, a few and many
   const itemsText = (n) => SiteCopy.t(n === 1 ? '1 item' : n === 2 ? '2 items' : n < 11 ? '{n} items' : '{n} items.', { n }).replace(/\.$/, '');
   const inOrder = (list, sort) => (sort ? [...list].sort((a, b) => (a.price - b.price) * (sort === 1 ? 1 : -1)) : list);
-  const listOf = (i) => items.filter((p) => CHIPS[i].category === null || p.section === CHIPS[i].category);
+  const listOf = (i) => (CHIPS[i].category === null ? items : inSection(CHIPS[i].category));
 
   // All opens on what is on offer today: one item from up to six categories, the discounted ones first. With fewer than
   // three discounts it is simply the menu, starting with each category's first item.
@@ -781,7 +784,7 @@
     return row;
   };
   // what is remembered is the chosen name, never the letters typed to find it (owner, Dec 13)
-  const chipRow = ([c, n]) => searchRow(c.label, SiteEscape.html(itemsText(items.filter((p) => p.section === c.category).length)), c.image || '', true, () => { if (state.query) remember(c.label); closeSearch(); chooseChip(n); });
+  const chipRow = ([c, n]) => searchRow(c.label, SiteEscape.html(itemsText(listOf(n).length)), c.image || '', true, () => { if (state.query) remember(c.label); closeSearch(); chooseChip(n); });
   const itemRow = (p) => {
     const row = searchRow(p.name, p.soldOut ? SiteEscape.html(SiteCopy.t('Sold out')) : `${p.was ? `<s>${SiteEscape.html(p.was.toFixed(2))}</s> ` : ''}${SiteEscape.html(fmtPrice(p.price))}`, p.photo || '', false, (e) => {
       if (!e.target.closest('.sg-photo')) return thumb.click();
@@ -898,7 +901,7 @@
   async function loadInOrder() {
     const show = (selector, root) => () => [...root.querySelectorAll(selector)].map((img) => { startPhoto(img, introOver() ? 'high' : 'auto'); return ready(img); });
     const ahead = (list) => () => list.map((p) => warm(p.photo));
-    const each = SECTIONS.map((s) => items.filter((p) => p.section === s.id));
+    const each = SECTIONS.map((s) => inSection(s.id));
     const batches = [show('.product-photo', offersEl), show('img.chip-photo', chipsEl), show('.product-photo', sectionsEl), ...each.map((list) => ahead(list.slice(0, 4))), ahead(each.flatMap((list) => list.slice(4)))];
     await within([firstPick && ready(firstPick)], 3000);
     for (const batch of batches) {

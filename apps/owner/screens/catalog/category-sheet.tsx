@@ -1,6 +1,6 @@
 // Owns the window behind a category heading's Edit, and "+ New category": both names, the chip photo
-// (../live-editor/editors/category-photo-field.tsx), its place among the categories, and deleting it, which first moves
-// its items elsewhere. It saves at once through the page's draft save.
+// (../live-editor/editors/category-photo-field.tsx), its place among the categories, and deleting it: an item also in
+// another category stays there, and only one that is nowhere else is moved first. It saves at once through the page's draft save.
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/apps/shared/components/ui/alert-dialog";
 import { Button } from "@/apps/shared/components/ui/button";
@@ -15,9 +15,12 @@ import { BottomSheet, DiscardQuestion, SheetFrame, useFocusWrong } from "./sheet
 const text = (locale: Locale, en: string, ar: string) => locale === "en" ? en : ar;
 export const categorySaveBlocked = (saving: boolean, uploads: number): boolean => saving || uploads > 0;
 
-/** The items of a deleted category go to another one; an item already there is not listed twice. */
-export const moveItems = (products: CatalogProduct[], from: string, to: string): CatalogProduct[] => products.map((product) => !product.categoryIds?.includes(from) ? product
-  : { ...product, categoryIds: [...new Set(product.categoryIds.map((id) => id === from ? to : id))] });
+/** A category goes: an item also in another one simply stays there, and only an item with no other one goes to `to`. */
+export const moveItems = (products: CatalogProduct[], from: string, to: string): CatalogProduct[] => products.map((product) => {
+  if (!product.categoryIds?.includes(from)) return product;
+  const others = product.categoryIds.filter((id) => id !== from);
+  return { ...product, categoryIds: others.length ? others : [to] };
+});
 
 type Props = {
   businessId: string; pageId: string; locale: Locale; pageLanguage: Locale | undefined;
@@ -55,17 +58,22 @@ export function CategorySheet({ businessId, pageId, locale, pageLanguage, catego
 
   const others = categories.filter((entry) => entry.id !== value.id);
   const items = products.filter((product) => product.categoryIds?.includes(value.id));
+  // Only these need a new place; the rest stay in their other categories.
+  const onlyHere = items.filter((product) => product.categoryIds!.every((id) => id === value.id)).length;
+  const elsewhere = items.length - onlyHere;
   const nameOfCategory = (entry: CatalogCategory, said: Locale = locale) => entry.title[said] || entry.title.en || entry.title.ar || entry.id;
   const close = () => { if (dirty) setLeaving(true); else onClose(); };
   const count = category ? categories.length : categories.length + 1;
 
-  /** The line after a delete: what was deleted and, when it had items, where they are now. */
+  /** The line after a delete: what was deleted and where its items are now. `into`: where the ones only here went. */
   function deleted(into?: CatalogCategory): Record<Locale, string> {
     const en = nameOfCategory(category!, "en"), ar = nameOfCategory(category!, "ar");
-    if (!into) return { en: `“${en}” deleted.`, ar: `تم حذف «${ar}».` };
-    const one = items.length === 1;
-    return { en: `“${en}” deleted. Its ${one ? "1 item is" : `${items.length} items are`} now in ${nameOfCategory(into, "en")}.`,
-      ar: `تم حذف «${ar}». ${one ? "منتجها الآن" : "منتجاتها الآن"} في «${nameOfCategory(into, "ar")}» (${arCount(items.length, ["منتج واحد", "منتجان", "منتجات", "منتج"])}).` };
+    const stay = !elsewhere ? null : { en: ` ${elsewhere === 1 ? "1 item stays" : `${elsewhere} items stay`} in ${elsewhere === 1 ? "its" : "their"} other categories.`,
+      ar: ` ${arCount(elsewhere, ["منتج واحد باقٍ في فئاته الأخرى", "منتجان باقيان في فئاتهما الأخرى", "منتجات باقية في فئاتها الأخرى", "منتجًا باقية في فئاتها الأخرى"])}.` };
+    if (!into) return { en: `“${en}” deleted.${stay?.en ?? ""}`, ar: `تم حذف «${ar}».${stay?.ar ?? ""}` };
+    const one = onlyHere === 1, its = elsewhere ? "" : "Its ";
+    return { en: `“${en}” deleted. ${its}${one ? "1 item is" : `${onlyHere} items are`} now in ${nameOfCategory(into, "en")}.${stay?.en ?? ""}`,
+      ar: `تم حذف «${ar}». ${one ? "منتجها الآن" : "منتجاتها الآن"} في «${nameOfCategory(into, "ar")}» (${arCount(onlyHere, ["منتج واحد", "منتجان", "منتجات", "منتج"])}).${stay?.ar ?? ""}` };
   }
 
   async function commit(next: CatalogCategory[], nextProducts: CatalogProduct[], done?: Record<Locale, string>) {
@@ -110,18 +118,20 @@ export function CategorySheet({ businessId, pageId, locale, pageLanguage, catego
         {category && !moving && <Button type="button" variant="ghost" size="touch" data-help="catalog.category.delete" className="justify-self-start text-destructive hover:text-destructive" disabled={saving}
           onClick={() => { if (items.length) setMoving(true); else setAsking(true); }}>{text(locale, "Delete category", "احذف الفئة")}</Button>}
         {moving && <div data-help="catalog.category.delete.dialog" className="grid gap-2 border-t pt-3">
-          <p className="text-sm font-medium">{text(locale, `${items.length === 1 ? "1 item is" : `${items.length} items are`} in this category.`, `${arCount(items.length, ["منتج واحد", "منتجين", "منتجات", "منتج"])} في هذه الفئة.`)}</p>
-          {others.length ? <>
-            <p className="text-sm text-muted-foreground">{text(locale, "Move them to:", "انقلها إلى:")}</p>
+          <p className="text-sm font-medium">{!elsewhere ? text(locale, `${items.length === 1 ? "1 item is" : `${items.length} items are`} in this category.`, `${arCount(items.length, ["منتج واحد", "منتجين", "منتجات", "منتج"])} في هذه الفئة.`)
+            : <>{text(locale, `${elsewhere === 1 ? "1 item stays in its" : `${elsewhere} items stay in their`} other categories.`, `${arCount(elsewhere, ["منتج واحد باقٍ في فئاته الأخرى", "منتجان باقيان في فئاتهما الأخرى", "منتجات باقية في فئاتها الأخرى", "منتجًا باقية في فئاتها الأخرى"])}.`)}
+              {onlyHere > 0 && ` ${text(locale, `${onlyHere === 1 ? "1 item is" : `${onlyHere} items are`} only here.`, `${arCount(onlyHere, ["منتج واحد", "منتجان", "منتجات", "منتجًا"])} هنا فقط.`)}`}</>}</p>
+          {onlyHere > 0 && (others.length ? <>
+            <p className="text-sm text-muted-foreground">{elsewhere ? text(locale, "Where should it go?", "أين تنقله؟") : text(locale, "Move them to:", "انقلها إلى:")}</p>
             <div role="radiogroup" aria-label={text(locale, "Move the items to", "انقل المنتجات إلى")} className="flex flex-wrap gap-2">
               {others.map((entry) => <button key={entry.id} type="button" role="radio" aria-checked={target === entry.id} onClick={() => setTarget(entry.id)}
                 className={cn("min-h-11 rounded-lg border px-4 text-sm font-medium outline-none focus-visible:ring-3 focus-visible:ring-ring/50", target === entry.id ? "border-foreground bg-foreground text-background" : "hover:bg-muted")}>{nameOfCategory(entry)}</button>)}
             </div>
-          </> : <p data-help="catalog.category.delete.nowhere" className="text-sm text-muted-foreground">{text(locale, "Add another category first, to move them to. Then delete this one.", "أضف فئة أخرى أولًا لتنقلها إليها، ثم احذف هذه.")}</p>}
+          </> : <p data-help="catalog.category.delete.nowhere" className="text-sm text-muted-foreground">{text(locale, "Add another category first, to move them to. Then delete this one.", "أضف فئة أخرى أولًا لتنقلها إليها، ثم احذف هذه.")}</p>)}
           <div className="flex gap-2">
             <Button type="button" variant="secondary" size="touch" onClick={() => { setMoving(false); setTarget(""); }}>{text(locale, "Cancel", "إلغاء")}</Button>
-            {others.length > 0 && <Button type="button" variant="destructive" size="touch" data-help="catalog.category.delete.yes" disabled={!target || saving}
-              onClick={() => void commit(others, moveItems(products, value.id, target), deleted(others.find((entry) => entry.id === target)))}>{text(locale, "Move and delete", "انقل واحذف")}</Button>}
+            {(!onlyHere || others.length > 0) && <Button type="button" variant="destructive" size="touch" data-help="catalog.category.delete.yes" disabled={(onlyHere > 0 && !target) || saving}
+              onClick={() => void commit(others, moveItems(products, value.id, target), deleted(others.find((entry) => entry.id === (onlyHere ? target : ""))))}>{onlyHere ? text(locale, "Move and delete", "انقل واحذف") : text(locale, "Delete", "حذف")}</Button>}
           </div>
         </div>}
       </div>

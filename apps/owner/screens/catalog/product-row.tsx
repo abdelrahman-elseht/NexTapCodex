@@ -1,7 +1,8 @@
 // Owns one product on the Products list: its photo and name (which open the product's page), the price box, and the strip
 // with Offer, Ready in and Sold out today. Emits draft updates; the offer is changed in its sheet (offer-sheet.tsx).
+// An item in several categories has those once; under its other categories it is the short row (AlsoRow).
 import { useState } from "react";
-import { ImageIcon } from "lucide-react";
+import { ChevronLeft, ChevronRight, ImageIcon } from "lucide-react";
 import { Input } from "@/apps/shared/components/ui/input";
 import { cn } from "@/apps/shared/utils";
 import { plainBox } from "@/apps/owner/number-text";
@@ -27,6 +28,21 @@ export function ProductThumb({ businessId, pageId, locale, product, className }:
     {src ? <img src={src} alt="" loading="lazy" decoding="async" className="size-full object-cover" />
       : <ImageIcon aria-hidden="true" className="size-5 text-muted-foreground" />}
   </span>;
+}
+
+/** The short row under a category the item was added to later: it opens the same item. */
+export function AlsoRow({ businessId, pageId, locale, product, alsoIn, onOpen }: {
+  businessId: string; pageId: string; locale: Locale; product: CatalogProduct; alsoIn: string; onOpen: () => void;
+}) {
+  const Next = locale === "ar" ? ChevronLeft : ChevronRight;
+  return <button type="button" onClick={onOpen} data-testid={`also-${product.productCode}`} className="flex min-h-14 w-full items-center gap-3 border-b py-2 text-start outline-none focus-visible:ring-3 focus-visible:ring-ring/50">
+    <ProductThumb businessId={businessId} pageId={pageId} locale={locale} product={product} className="size-11" />
+    <span className="grid min-w-0 flex-1">
+      <span className="break-words text-sm font-semibold">{nameOf(product, locale)}</span>
+      <span className="break-words text-xs text-muted-foreground">{locale === "en" ? `Also in ${alsoIn}` : `أيضًا في ${alsoIn}`}{!product.visible && (locale === "en" ? " · Hidden" : " · مخفي")}</span>
+    </span>
+    <Next aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
+  </button>;
 }
 
 const cell = "grid min-h-14 min-w-0 content-center justify-items-start rounded-lg bg-muted px-3 py-1.5 text-start";

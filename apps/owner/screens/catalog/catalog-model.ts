@@ -68,6 +68,13 @@ export function reorder<T>(items: T[], index: number, offset: -1 | 1): T[] {
   return result;
 }
 
+/** The items ticked under "From your menu" are now also in this category. An item keeps its others, and the one it was put in first stays first. */
+export const putInCategory = (products: CatalogProduct[], ids: ReadonlySet<string>, categoryId: string): CatalogProduct[] => products.map((product) =>
+  !ids.has(product.id) || product.categoryIds?.includes(categoryId) ? product : { ...product, categoryIds: [...(product.categoryIds ?? []), categoryId] });
+/** Undo of the above. */
+export const takeFromCategory = (products: CatalogProduct[], ids: ReadonlySet<string>, categoryId: string): CatalogProduct[] => products.map((product) =>
+  !ids.has(product.id) ? product : { ...product, categoryIds: (product.categoryIds ?? []).filter((id) => id !== categoryId) });
+
 export function duplicateProduct(product: CatalogProduct, ids = new Set<string>()): CatalogProduct {
   const copyCode = `${product.productCode}-copy`;
   let productCode = copyCode;
