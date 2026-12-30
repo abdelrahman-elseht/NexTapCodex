@@ -184,6 +184,35 @@ describe("staff change the tier and Pro", () => {
     }
   });
 
+  it("lets every active administrator open and change the plan of a business an editor starts, and nobody else", async () => {
+    const add = (subject: string, role: string, active: number) => DB.prepare(
+      "INSERT INTO staff_identities (subject, role, active, created_at, updated_at) VALUES (?, ?, ?, ?, ?)").bind(subject, role, active, now, now).run();
+    await add("test-editor", "editor", 1); await add("other-editor", "editor", 1); await add("other-admin", "administrator", 1); await add("off-admin", "administrator", 0);
+    const as = (subject: string, path: string, method = "GET", body?: unknown) => app.request(path, {
+      method, headers: { ...headers, "x-local-test-staff": subject }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) }, env);
+    expect((await as("test-editor", "/admin/businesses", "POST", { businessId: "editor-cafe", name: "Editor cafe" })).status).toBe(201);
+    const grants = async (id: string) => (await DB.prepare("SELECT subject FROM staff_business_grants WHERE business_id = ? ORDER BY subject").bind(id)
+      .all<{ subject: string }>()).results.map(({ subject }) => subject);
+    expect(await grants("editor-cafe")).toEqual(["other-admin", "test-admin", "test-editor"]);
+
+    const overview = "/admin/businesses/editor-cafe/overview";
+    for (const subject of ["test-editor", "test-admin", "other-admin"]) expect((await as(subject, overview)).status, subject).toBe(200);
+    const { revision } = await plan("editor-cafe");
+    const changed = await as("other-admin", planPath("editor-cafe"), "PUT", { tier: 2, pro: true, reason: "Plan sold", expectedRevision: revision });
+    expect(changed.status, await changed.clone().text()).toBe(200);
+    expect(await plan("editor-cafe")).toMatchObject({ tier: 2, pro: true });
+
+    expect((await as("other-editor", overview)).status).toBe(403);
+    expect((await as("test-editor", planPath("editor-cafe"), "PUT", { tier: 3, reason: "Not allowed", expectedRevision: revision + 1 })).status).toBe(403);
+    expect([401, 403]).toContain((await as("off-admin", overview)).status);
+    // An administrator added after the business is not given it: access is written once, when it is created.
+    await add("late-admin", "administrator", 1);
+    expect((await as("late-admin", overview)).status).toBe(403);
+    // One an administrator starts goes to the other active administrators too, and the creator is written once.
+    await create("admin-cafe", "T2");
+    expect(await grants("admin-cafe")).toEqual(["late-admin", "other-admin", "test-admin"]);
+  });
+
   it("answers all six plans as the owner's table has them", async () => {
     await create("six-plans", "T1");
     const limits = { 1: [35, 0, 0, 0], 2: [120, 60, 3, 20], 3: [null, 300, null, null] } as const;
