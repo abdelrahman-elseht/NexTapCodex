@@ -14,12 +14,12 @@ import type { PublicationEnvironment } from "./publication";
 import type { PageRow } from "./publication-reads";
 
 export function applyPageFacts(profile: BusinessProfileViewModel, page: Pick<PageRow, "id" | "plan_tier">,
-  options: { now: Date; orderHoursOn: boolean }): void {
+  options: { now: Date }): void {
   profile.catalogEnabled = getEntitlements(page.plan_tier).catalog;
   // The analytics pack (T3/T4): every button marked and the tap counter on the page; other tiers get neither.
   profile.analyticsPageId = page.id;
   // When guests' orders can be sent: the same plan goes into the snapshot (the order route) and the page data (the phone).
-  profile.orderPlan = compileOrderPlan(profile, { now: options.now, on: options.orderHoursOn }).plan;
+  profile.orderPlan = compileOrderPlan(profile, { now: options.now }).plan;
   profile.analyticsActions = analyticsActionsFor(page.plan_tier, profile);
   profile.analyticsEnabled = tierHasFeature(page.plan_tier, "analyticsPack");
   profile.waiterScan = tierHasFeature(page.plan_tier, "waiterScan");

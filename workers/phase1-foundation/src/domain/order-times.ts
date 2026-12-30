@@ -158,11 +158,10 @@ function cafeTime(ms: number, tz: string): string {
 
 /**
  * The plan of a profile as it is being published: after the schedules' effects (weekly hours, a live open or closed
- * schedule). `on` false is a page the owner has not turned the rule on for: nothing is blocked by hours, and a stop still
- * works. A stored choice that is not valid follows the hours. `emptied` is, per type, the weekdays (0 Sunday) its buffers
- * leave with no time, for the owner's screen.
+ * schedule). The hours always apply, whoever publishes; a page with no hours stays open. A stored choice that is not valid
+ * follows the hours. `emptied` is, per type, the weekdays (0 Sunday) its buffers leave with no time, for the owner's screen.
  */
-export function compileOrderPlan(profile: BusinessProfileViewModel, options: { now: Date; on: boolean }):
+export function compileOrderPlan(profile: BusinessProfileViewModel, options: { now: Date }):
   { plan: OrderPlan & { at: number }; emptied: Partial<Record<OrderModeId, number[]>> } {
   const { week, x, tz: hoursZone } = openingParts(profile, options.now);
   // The same test as the hero line's: no open hour at all is "hours not set", not closed for good.
@@ -170,7 +169,6 @@ export function compileOrderPlan(profile: BusinessProfileViewModel, options: { n
   const tz = isTimeZone(profile.openingWeek?.timezone) || usable || !isTimeZone(profile.pageTimeZone) ? hoursZone : profile.pageTimeZone;
   const plan: OrderPlan & { at: number } = { on: 1, tz, at: options.now.getTime(), m: {} };
   const emptied: Partial<Record<OrderModeId, number[]>> = {};
-  if (!options.on) return { plan, emptied };
 
   // Only a live schedule's effect sets the end field (schedule-effects.ts); null is a stored schedule with no end.
   const live = profile.openOverrideEndsAtUtc === undefined ? undefined : profile.openOverride;
