@@ -27,10 +27,14 @@ const catalogErrorText: Record<string, (locale: Locale) => string> = {
   invalid_request: (locale) => pick(locale, "Some details are not in a form the page accepts. Check the product and try again.", "بعض التفاصيل ليست بصيغة يقبلها الكتالوج. تحقق من المنتج وحاول مرة أخرى."),
 };
 
-export async function loadCatalog(ctx: EditorContext): Promise<CatalogState> {
-  const [catalog, plan] = await Promise.all([ownerGet<CatalogState>(ctx.businessId, ctx.pageId, "/catalog"), readPlanFeatures(ctx.businessId)]);
-  const { itemLimit, choiceLimit, answerLimit } = plan ?? {};
-  return { ...catalog, ...(itemLimit === undefined ? {} : { itemLimit }), ...(choiceLimit === undefined ? {} : { choiceLimit }), ...(answerLimit === undefined ? {} : { answerLimit }) };
+/** withLimits: only for screens that add items or choices. The others never wait for the plan to be read. */
+export function loadCatalog(ctx: EditorContext, withLimits = false): Promise<CatalogState> {
+  const read = ownerGet<CatalogState>(ctx.businessId, ctx.pageId, "/catalog");
+  if (!withLimits) return read;
+  return Promise.all([read, readPlanFeatures(ctx.businessId)]).then(([catalog, plan]) => {
+    const { itemLimit, choiceLimit, answerLimit } = plan ?? {};
+    return { ...catalog, ...(itemLimit === undefined ? {} : { itemLimit }), ...(choiceLimit === undefined ? {} : { choiceLimit }), ...(answerLimit === undefined ? {} : { answerLimit }) };
+  });
 }
 
 /** Saves the whole draft catalog against the revision it was read at; returns the new revision. */

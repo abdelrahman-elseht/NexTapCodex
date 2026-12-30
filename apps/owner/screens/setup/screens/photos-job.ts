@@ -262,7 +262,7 @@ export function typeItem(job: Job, ctx: EditorContext, item: CheckItem, name: st
   const { back } = answer(job, item);
   let assetId = "";
   void sending(job, item.sectionId, async () => {
-    const held = await loadCatalog(ctx);
+    const held = await loadCatalog(ctx, true);
     if (held.products.length >= (held.itemLimit ?? CATALOG_PRODUCT_LIMIT)) { job.set(() => ({ problem: "menu-full" })); back(); return; }
     assetId ||= (await uploadSlotPhoto(ctx.businessId, ctx.pageId, item.file, "catalog")).id;
     await write(ctx, (menu) => {

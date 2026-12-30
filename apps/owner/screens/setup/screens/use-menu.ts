@@ -80,7 +80,7 @@ export function useMenu() {
   useEffect(() => {
     let current = true;
     setProblem("");
-    (saving.get(pageId) ?? Promise.resolve()).then(() => loadCatalog(ctxNow.current)).then((loaded) => {
+    (saving.get(pageId) ?? Promise.resolve()).then(() => loadCatalog(ctxNow.current, true)).then((loaded) => {
       if (!current) return;
       server.current = loaded;
       show(loaded);
@@ -111,7 +111,7 @@ export function useMenu() {
       } catch (error) {
         if (again) { setProblem(error instanceof Error ? error.message : String(error)); return false; }
         try {
-          server.current = await loadCatalog(ctxNow.current);
+          server.current = await loadCatalog(ctxNow.current, true);
           show(unsaved.current.reduce((list, change) => change(list), server.current as CatalogDraft));
         } catch { /* the second try says why */ }
       }

@@ -37,7 +37,7 @@ describe("owner catalog definitions and custom fields contract", () => {
       LOOKUP_CACHE: await miniflare.getKVNamespace("LOOKUP_CACHE") as unknown as Env["LOOKUP_CACHE"],
       ASSETS: { fetch: async () => new Response("not found", { status: 404 }) } as unknown as Env["ASSETS"] };
     await DB.batch([
-      DB.prepare("INSERT INTO businesses(id,name,plan_tier,created_at,updated_at) VALUES('b','Business','T2','now','now')"),
+      DB.prepare("INSERT INTO businesses(id,name,plan_tier,created_at,updated_at) VALUES('b','Business','T3','now','now')"),
       DB.prepare("INSERT INTO business_pages(id,business_id,title,slug,language,created_at,updated_at) VALUES('p','b','Page','page','en','now','now')"),
       DB.prepare("INSERT INTO page_catalogs(page_id,revision,updated_at) VALUES('p',1,'now')"),
       DB.prepare("INSERT INTO owner_identities(id,issuer,subject,verified_email,email_key,created_at,updated_at) VALUES('oi','https://owner.cloudflareaccess.com','catalog-owner','Catalog@example.test','Catalog@example.test','now','now')"),
