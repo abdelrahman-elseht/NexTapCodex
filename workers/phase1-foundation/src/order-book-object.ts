@@ -86,7 +86,8 @@ export class OrderBookObject extends DurableObject<ObjectEnv> {
       this.booking ??= await anyBooked(this.sql, page, now);
       const booked = this.booking ? await book.booked(now, true) : null;
       const signIn = OrderBookObject.app && signInOf(request.headers);
-      return this.unrung.connect(role satisfies StaffRole, query.get("cashierPhone") === "1", signIn ? { pageId: page, signIn } : null, booked);
+      const phone = { ids: [query.get("lock"), query.get("device")].filter((id): id is string => Boolean(id)), tables: query.get("tables") };
+      return this.unrung.connect(role satisfies StaffRole, query.get("cashierPhone") === "1", signIn ? { pageId: page, signIn } : null, booked, phone);
     }
     if (url.pathname === "/friend") {
       const page = query.get("page");
@@ -169,6 +170,7 @@ export class OrderBookObject extends DurableObject<ObjectEnv> {
   async guard(pageId: string, ...args: Parameters<OrderBookApi["guard"]>) {
     const book = await this.of(pageId);
     const result = await book.guard(...args);
+    if (result.ok && args[0].ring) await this.unrung.ring(args[0].ring, result);
     await this.wake(book);
     if (result.ok && args[0].later) await this.remindAt(book, result.orderId, args[0].later.remind);
     if (!result.ok && result.reason === "known" && args[0].orderId && await this.unrung.has(args[0].orderId)) return { ...result, unrung: true };
@@ -212,6 +214,7 @@ export class OrderBookObject extends DurableObject<ObjectEnv> {
   async takeScanned(pageId: string, ...args: Parameters<OrderBookApi["takeScanned"]>) {
     const book = await this.of(pageId);
     const result = await book.takeScanned(...args);
+    if (result === "taken" && args[0].ring) await this.unrung.ring(args[0].ring, args[0]);
     if (result === "taken") await this.wake(book);
     return result;
   }

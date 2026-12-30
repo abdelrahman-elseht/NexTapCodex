@@ -34,10 +34,12 @@ async function signIn(context: Context<App>): Promise<Record<string, string>> {
   return { "x-live-session": await sessionDigest(session), "x-live-origin": new URL(context.req.url).origin, ...(counter ? { "x-live-counter": await counterTokenHash(counter) } : {}) };
 }
 
-async function open(context: Context<App>, pageId: string, role: StaffRole, cashierPhone: boolean): Promise<Response> {
+/** `phone`: which phone this screen is on and its waiter tables, so it rings for the orders that phone's push rings for
+ * (domain/staff-ring.ts). The owner app names its alerts' id (`d`); it only narrows what this signed-in screen is sent. */
+async function open(context: Context<App>, pageId: string, role: StaffRole, cashierPhone: boolean, phone: Record<string, string>): Promise<Response> {
   const book = context.env.ORDER_BOOK;
   if (!book) return context.json({ error: "live_unavailable" }, 501);
-  const query = new URLSearchParams({ page: pageId, role, cashierPhone: cashierPhone ? "1" : "0" });
+  const query = new URLSearchParams({ page: pageId, role, cashierPhone: cashierPhone ? "1" : "0", ...phone });
   return await book.get(book.idFromName(pageId)).fetch(`https://order-book/staff?${query}`, { headers: { Upgrade: "websocket", ...await signIn(context) } }) as unknown as Response;
 }
 
@@ -45,7 +47,8 @@ router.get(page + "/counter/live", async (context) => {
   const denied = crossSite(context) ?? await requireCounter(context, "ring");
   if (denied) return denied;
   if (!upgrading(context)) return plain(context);
-  return open(context, context.get("counterLock")!.pageId, "cashier", true);
+  const lock = context.get("counterLock")!;
+  return open(context, lock.pageId, "cashier", true, { lock: lock.id, ...(lock.cashierTables ? { tables: lock.cashierTables } : {}) });
 });
 
 router.get(page + "/pager/live", async (context) => {
@@ -57,7 +60,8 @@ router.get(page + "/pager/live", async (context) => {
   const pageId = context.req.param("pageId") ?? "";
   // With no cashier phone set up the owner is shown a new order at once, not after the cashier's three minutes.
   const cashier = await context.env.DB.prepare("SELECT 1 AS x FROM counter_locks WHERE page_id=? AND revoked_at IS NULL LIMIT 1").bind(pageId).first();
-  return open(context, pageId, "owner", !!cashier);
+  const device = context.req.query("d") ?? "";
+  return open(context, pageId, "owner", !!cashier, /^[A-Za-z0-9_-]{1,100}$/.test(device) ? { device } : {});
 });
 
 export default router;

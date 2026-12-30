@@ -11,4 +11,4 @@ Navigation: Parent [tests index](../INDEX.md).
 `phase1-order-history.test.ts` covers who may read a page's order history: never another café, a cashier phone or a signed-out one.
 
 `phase1-order-later.test.ts` covers orders for a later time through the routes and the real order book: kept with their times, the reminder and its repeats, Start making, cancel, the 7 day clean-up, an older order book, and that an order for now writes nothing more.
-`phase1-staff-line-runtime.test.ts`: staff order taps over the live connection answer as their requests do, with every sign-in check. `phase1-publication-archive.test.ts`: old menu versions moved to R2 and rolled back to.
+`phase1-staff-line-runtime.test.ts`: staff order taps over the live connection answer as their requests do, with every sign-in check. `phase1-staff-ring.test.ts`: the staff's open screens ring as an order comes, also when the push is delivered. `phase1-publication-archive.test.ts`: old menu versions moved to R2 and rolled back to.

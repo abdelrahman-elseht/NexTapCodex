@@ -7,6 +7,7 @@ import { z } from "zod";
 import type { AppVariables, Env } from "../env";
 import { formatPagerPayload, pagerBackground, sendPager, type PagerMessage } from "../domain/pager-push";
 import { holdUnrung } from "../domain/order-held";
+import { staffRing } from "../domain/staff-ring";
 import { orderRecord } from "../domain/order-records";
 import { verifiedOfferLines } from "../domain/order-deals";
 import { isBookingType } from "../domain/business-type-wording";
@@ -280,7 +281,11 @@ router.post("/api/pager/:slug", async (c) => {
       : order.items.map((i) => ({ name: i.name, quantity: i.quantity, ...(i.options ? { options: i.options } : {}),
         // a page from before lines carried item ids: nothing could be priced or checked, and staff are told on each line
         ...(wantsPrice ? {} : { problem: "unchecked" as const }) })) };
-  const guard = await orders.guard({ readyInMinutes: readyIn, groupMembers: groupMembersJson(members), table: guardTable, device: await deviceKey(page.pageId, phoneId, ip), address: await addressKey(page.pageId, ip), newDevice,
+  // "Ring for table orders only" is for orders WhatsApp confirms; `c=1` says the cashier app confirms this one, so it rings.
+  const message: PagerMessage = { businessId: page.businessId, pageId: page.pageId, orderId, ...(readyIn ? { readyInMinutes: readyIn } : {}), ...(remote && page.ringRemote === 0 && c.req.query("c") !== "1" ? { counterQuiet: true } : {}), ...(later ? { later } : {}), ...content };
+  // open staff screens ring as the order is written, without waiting for the push; a booked order rings at its time instead
+  const ring = later ? undefined : await staffRing(c.env, page.pageId, message, table);
+  const guard = await orders.guard({ ring, readyInMinutes: readyIn, groupMembers: groupMembersJson(members), table: guardTable, device: await deviceKey(page.pageId, phoneId, ip), address: await addressKey(page.pageId, ip), newDevice,
     repeatKey: await repeatKey(page.pageId, guardTable, order.items), orderId, limits: { tableWaitingMax: page.tableWaitingMax, phoneGapMinutes: page.phoneGapMinutes },
     claim, timeZone: page.timezone, stampTotalMinor: priced ? stampTotalMinor(priced) : null, record: orderRecord({ ...content, readyInMinutes: readyIn }, priced?.detail), later, gift: gift ?? null });
   if (!guard.ok) {
@@ -295,9 +300,7 @@ router.post("/api/pager/:slug", async (c) => {
       429, { "Retry-After": String(guard.retryAfterSeconds) });
   }
   const cardToken = claim ? await orderCardToken(loyaltyCardSecret(c.env), page.businessId, claim.key) : null;
-  const message: PagerMessage = { businessId: page.businessId, pageId: page.pageId, orderId: guard.orderId, ...(guard.flagged ? { flagged: true } : {}), ...(guard.repeat ? { repeat: true } : {}), ...(readyIn ? { readyInMinutes: readyIn } : {}),
-    // "Ring for table orders only" is for orders WhatsApp confirms; `c=1` says the cashier app confirms this one, so it rings.
-    ...(remote && page.ringRemote === 0 && c.req.query("c") !== "1" ? { counterQuiet: true } : {}), ...(later ? { later } : {}), ...content };
+  Object.assign(message, { orderId: guard.orderId, ...(guard.flagged ? { flagged: true } : {}), ...(guard.repeat ? { repeat: true } : {}) });
   const result = push ? await sendPager(c.env.DB, page.pageId, message, push, fetch, table, pagerBackground(() => c.executionCtx)) : { delivered: 0 };
   // orderId lets the guest's page ask whether staff confirmed it (POST /api/pager/:slug/status) and cancel it. A priced
   // order also returns the server's lines and totals, which the guest's receipt shows.

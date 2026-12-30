@@ -512,8 +512,10 @@ describe("the staff's live connection for an order that rang no phone", () => {
     const heard: Array<Record<string, unknown>> = [];
     socket?.addEventListener("message", (event) => { if (event.data !== "pong") heard.push(JSON.parse(event.data) as Record<string, unknown>); });
     socket?.accept();
-    const next = async (count: number) => { for (let i = 0; i < 200 && heard.length < count; i += 1) await new Promise((resolve) => setTimeout(resolve, 10)); return heard[count - 1] ?? null; };
-    return { status: answer.status, socket: socket!, heard, next, settle: () => new Promise((resolve) => setTimeout(resolve, 100)) };
+    // `next` and `held`: what concerns orders that rang no phone; every new order also rings (phase1-staff-ring.test.ts)
+    const held = () => heard.filter((one) => one.type !== "ring");
+    const next = async (count: number) => { for (let i = 0; i < 200 && held().length < count; i += 1) await new Promise((resolve) => setTimeout(resolve, 10)); return held()[count - 1] ?? null; };
+    return { status: answer.status, socket: socket!, heard, held, next, settle: () => new Promise((resolve) => setTimeout(resolve, 100)) };
   }
   const fences = "?g=1&s=1&a=1&m=1&pg=0";
   let cashier: Record<string, string> = {};
@@ -532,7 +534,7 @@ describe("the staff's live connection for an order that rang no phone", () => {
   });
   afterAll(() => { pushStatus = 201; });
 
-  it("stores nothing for an order that rang a phone, and says nothing to an open staff app", async () => {
+  it("holds nothing for an order that rang a phone, and only rings the open staff app", async () => {
     pushStatus = 201;
     const till = await connect(`${base}/counter/live`, asCashier());
     expect(till.status).toBe(101);
@@ -540,7 +542,7 @@ describe("the staff's live connection for an order that rang no phone", () => {
     const sent = await sendOrder("21");
     expect([sent.status, sent.answer.unrung]).toEqual([202, undefined]);
     await till.settle();
-    expect(till.heard).toHaveLength(1);
+    expect(till.heard.map((one) => one.type)).toEqual(["hello", "ring"]);
     // the order object itself answers a cashier for one order's lines (an order too big for its notification)
     const lines = await miniflare.dispatchFetch(`http://cafe.test${base}/counter/orders/${sent.id}/lines`, { headers: asCashier() });
     expect(await lines.json()).toMatchObject({ items: [{ n: "Latte", q: 2 }] });
@@ -568,7 +570,7 @@ describe("the staff's live connection for an order that rang no phone", () => {
     const later = await connect(`${base}/pager/live${fences}`, asOwner());
     expect(await later.next(1)).toMatchObject({ type: "hello", open: [{ id: sent.id }] });
     await later.settle();
-    expect(later.heard).toHaveLength(1);
+    expect(later.held()).toHaveLength(1);
     expect((await post(`${base}/counter/orders/${sent.id}`, { action: "done" }, asCashier())).status).toBeLessThan(300);
     expect(await till.next(3)).toEqual({ type: "answered", id: sent.id });
     expect(await later.next(2)).toEqual({ type: "answered", id: sent.id });

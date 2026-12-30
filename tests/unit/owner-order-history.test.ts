@@ -142,6 +142,15 @@ function loadWorker(indexedDB: unknown, bodies: string[] = [], answer: "ringing"
       await work;
       return reply as { kept: boolean; cancelled?: boolean; order?: Row; b?: string; p?: string };
     },
+    /** A new order the open app got over its connection, before its push; resolves what the worker answers. */
+    live: async (payload: unknown) => {
+      let reply: unknown, work: Promise<unknown> = Promise.resolve();
+      handlers.message!({ data: { type: "nextap-live-order", payload }, ports: [{ postMessage: (answer: unknown) => { reply = answer; } }], waitUntil: (promise: Promise<unknown>) => { work = promise; } });
+      await work;
+      return reply as { kept: boolean; ring?: Row };
+    },
+    /** What each notification was shown with. */
+    datas: datas as Array<{ answered?: boolean }>,
     push: async (payload: unknown) => {
       let work: Promise<unknown> = Promise.resolve();
       handlers.push!({ data: { json: () => payload }, waitUntil: (promise: Promise<unknown>) => { work = promise; } });
@@ -187,6 +196,51 @@ describe("pager orders kept on the phone by the service worker", () => {
     expect(idb.rows()).toHaveLength(1);
     expect(idb.rows()[0]).toMatchObject({ k: id(1), p: "page1", note: "No sugar", unrung: true });
     expect(sw.notifications).toEqual([]);
+  });
+
+  it("keeps an order that came over the connection like a pushed one, and hands back what to ring", async () => {
+    const idb = fakeIndexedDb(), sw = loadWorker(idb);
+    const reply = await sw.live(tableOrder);
+    expect(reply).toMatchObject({ kept: true, ring: { type: "nextap-pager-order", title: "Table 4 · Mona", test: false } });
+    expect(String(reply.ring!.tag)).toMatch(new RegExp(`^pager-4-\\d+-${id(1)}$`));
+    expect(String(reply.ring!.url)).toContain("#order=");
+    expect(sw.notifications).toEqual([]);
+    // its push later is the same order: still one in the history, never one that rang no phone
+    await sw.push(tableOrder);
+    expect(sw.notifications).toEqual(["Table 4 · Mona"]);
+    expect(idb.rows()).toHaveLength(1);
+    expect(idb.rows()[0]).not.toHaveProperty("unrung");
+  });
+
+  it("rings nothing over the connection for table-orders-only, a cancelled order or a signed-out phone", async () => {
+    const quiet = await loadWorker(fakeIndexedDb()).live({ ...tableOrder, m: "pickup", q: 1 });
+    expect(quiet).toEqual({ kept: true });
+    const sw = loadWorker(fakeIndexedDb());
+    await sw.push({ kind: "cancel", o: id(1), b: "biz1", p: "page1", table: "4" });
+    expect(await sw.live(tableOrder)).toEqual({ kept: true });
+    const out = fakeIndexedDb(), signedOut = loadWorker(out);
+    await signedOut.live({ ...tableOrder, o: id(2) });
+    out.seed([{ k: "signed-out" }]);
+    expect(await signedOut.live(tableOrder)).toEqual({ kept: false });
+  });
+
+  it("does not ring or list again an order answered before its push came, and shows that push without a sound", async () => {
+    const idb = fakeIndexedDb(), sw = loadWorker(idb, [], "ringing");
+    await sw.live(tableOrder);
+    idb.seed([{ ...idb.rows()[0]!, state: "done" }]);
+    await sw.push(tableOrder);
+    expect(sw.asked).toEqual([]);
+    expect(sw.datas.at(-1)).toMatchObject({ answered: true });
+    expect(idb.rows()[0]).toMatchObject({ state: "done" });
+    expect(await sw.live(tableOrder)).toEqual({ kept: true });
+  });
+
+  it("keeps the longer stay in New for an order that rang no phone, also when the connection brought it first", async () => {
+    const idb = fakeIndexedDb(), sw = loadWorker(idb);
+    await sw.live(tableOrder);
+    await sw.held(tableOrder);
+    expect(idb.rows()).toHaveLength(1);
+    expect(idb.rows()[0]).toMatchObject({ k: id(1), unrung: true });
   });
 
   it("says a held order was cancelled before, and never says kept when the phone could not save it", async () => {
