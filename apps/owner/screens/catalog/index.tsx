@@ -38,7 +38,9 @@ import { SoldOutToday } from "./sold-out-today";
 import { UNDO_MS, useHeldDelete, type HeldDelete } from "./use-held-delete";
 import { useOffers } from "./use-offers";
 import { useView } from "./use-view";
-import { MenuTimesPage } from "./menu-times/lazy";
+import { MenuTimesPage, ServedSheet } from "./menu-times/lazy";
+import { sameTimes, setItemTimes, withTime } from "./menu-times/model";
+import { followedWords, servedCell } from "./served-view";
 import { MenuTimesLine } from "./menu-times-line";
 import { useMenuTimesSave } from "./use-menu-times-save";
 import type { HoursContent } from "./menu-times/day";
@@ -434,12 +436,26 @@ function CatalogEditor({ businessId, pageId, locale, mayPublish = true }: Contex
   const times = useMenuTimesSave<CatalogResponse>({ drawn, locale, show: setCatalog,
     run: (save) => void saves.run(LIST_SAVE, save), save: (draft, refused) => saveDraft(draft, refused, draft),
     busy: () => saving || saves.busy(LIST_SAVE), phase: `${saving} ${saves.states[LIST_SAVE]?.status}` });
-  const fromMenu = useFromMenu({ products, save: (next, refused) => saveDraft({ ...catalog!, products: next }, refused),
+  // One Undo at a time, for the newest thing done.
+  const fromMenu = useFromMenu({ products, save: (next, refused) => { times.noUndo(); return saveDraft({ ...catalog!, products: next }, refused); },
     said: (ids, categoryId) => addedWords(ids.length, catalog!.categories.find((category) => category.id === categoryId)!), locale });
   function add(categoryId: string | null) {
     setAdded("idle"); setAddMessage({ text: full ?? "", problem: Boolean(full) });
     setNewProduct((now) => ({ ...now, categoryId: categoryId ?? now.categoryId, ...(categoryId ? { newCategory: null } : {}) }));
     view.openAdd();
+  }
+  /** A change of menu times: shown at once, saved, then Undo. */
+  function applyTimes(change: (draft: CatalogResponse) => CatalogResponse, said: Record<Locale, string>) {
+    fromMenu.forget(); setCategoryGone(null);
+    times.apply(change, said);
+  }
+  const servedProduct = products.find((product) => product.id === view.served) ?? null;
+  const servedLock = lockedTier(plan, "menuTimes");
+  function saveServed(product: CatalogProduct, chosen: string[] | null) {
+    view.close();
+    if (sameTimes(chosen, product.times)) return;
+    const said = (language: Locale) => `${nameOf(product, language)}: ${chosen === null ? text(language, "same as its sections", "مثل أقسامه") : followedWords(chosen, catalog!.menuTimes ?? [], language)}`;
+    applyTimes((current) => setItemTimes(current, product.id, chosen), { en: said("en"), ar: said("ar") });
   }
   const offerWaiting = offers.offers && !unpublishedPage.current ? waitingOffers(offers.offers) : [];
   const menuWaiting = catalog !== null && catalog.revision !== publishedRevision;
@@ -479,6 +495,8 @@ function CatalogEditor({ businessId, pageId, locale, mayPublish = true }: Contex
           row={(product, first, putIn, alsoIn) => alsoIn ? <AlsoRow key={product.id} businessId={businessId} pageId={pageId} locale={locale} product={product} alsoIn={alsoIn} onOpen={() => view.openProduct(product.id)} />
             : <ProductRow key={product.id} putIn={putIn} businessId={businessId} pageId={pageId} locale={locale} product={product} currency={unit} boxes={boxes[product.id]}
             offer={offers.offers ? offerCell(offers.offerOf(product.id), product.priceMinor, locale, timeZone) : null} needsTitle={untitled.has(product.id)} quickAction={first}
+            served={{ ...servedCell(product, catalog.categories, servedLock === null ? catalog.menuTimes ?? [] : [], locale), ...(plan === undefined ? { disabled: true } : servedLock === null ? {} : { locked: servedLock }) }}
+            onServed={() => view.openServed(product.id)}
             onBoxes={(patch) => { typeBoxes(product.id, patch); edited(product.id); }}
             onChange={(patch) => { edited(product.id); changeProduct({ ...product, ...patch }); }}
             onSoldOut={(until) => setCatalog((current) => current && { ...current, products: current.products.map((item) => item.id === product.id ? { ...item, soldOutUntilUtc: until } : item) })}
@@ -487,7 +505,7 @@ function CatalogEditor({ businessId, pageId, locale, mayPublish = true }: Contex
       </div>
       {onTimes && <Suspense fallback={<LoadingState label={text(locale, "Loading menu times", "جارٍ تحميل أوقات القائمة")} />}>
         <MenuTimesPage locale={locale} pageLanguage={pageLanguage} draft={{ ...catalog, products }} plan={plan} hours={hours} timeZone={timeZone}
-          open={view.time} onOpen={view.openTime} onClose={view.closeTime} typed={typedTime} apply={(change, said) => times.apply((current) => ({ ...current, ...change(current) }), said)}
+          open={view.time} onOpen={view.openTime} onClose={view.closeTime} typed={typedTime} apply={(change, said) => applyTimes((current) => ({ ...current, ...change(current) }), said)}
           onDirty={(dirty) => { windowTyped.current = dirty; }} />
       </Suspense>}
       {products.map((product, index) => (product.id === openProduct?.id || badCards.includes(product.id)) && <div key={product.id} hidden={product.id !== openProduct?.id}>
@@ -507,6 +525,12 @@ function CatalogEditor({ businessId, pageId, locale, mayPublish = true }: Contex
       {view.adding && !openProduct && <AddProductWindow businessId={businessId} pageId={pageId} locale={locale} pageLanguage={pageLanguage} currency={unit} value={newProduct}
         categories={catalog.categories} products={products} saving={saving} state={added} message={addMessage.text} problem={addMessage.problem} wrong={addMessage}
         onChange={(next) => { setAddMessage({ text: "", problem: false }); setNewProduct(next); }} onAdd={(close) => void addProduct(close)} onClose={view.close} onDirty={(dirty) => { windowTyped.current = dirty; }} />}
+      {servedProduct && onList && servedLock === null && plan !== undefined && <Suspense fallback={null}>
+        <ServedSheet key={servedProduct.id} businessId={businessId} pageId={pageId} locale={locale} pageLanguage={pageLanguage} product={servedProduct} categories={catalog.categories} times={catalog.menuTimes ?? []}
+          plan={plan} timeZone={timeZone} making={view.time === "new"} onNewTime={() => view.openTime("new")} onMade={view.closeTime} typed={typedTime}
+          onAddTime={(time) => applyTimes((current) => withTime(current, time), { en: `${time.name.en || time.name.ar} saved`, ar: `تم حفظ ${time.name.ar || time.name.en}` })}
+          onSave={(chosen) => saveServed(servedProduct, chosen)} onClose={view.close} onDirty={(dirty) => { windowTyped.current = dirty; }} />
+      </Suspense>}
       {categoryOpen && <CategorySheet businessId={businessId} pageId={pageId} locale={locale} pageLanguage={pageLanguage} categories={catalog.categories} products={products}
         category={catalog.categories.find((category) => category.id === categoryOpen.id) ?? null} saving={saving} onSave={saveCategories} onClose={() => setCategoryOpen(null)} onDirty={(dirty) => { windowTyped.current = dirty; }} />}
       {flow && openProduct?.id === flow.productId && <OptionFlow businessId={businessId} pageId={pageId} locale={locale} pageLanguage={pageLanguage} currency={unit}

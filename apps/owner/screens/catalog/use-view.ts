@@ -1,5 +1,5 @@
 // Owns which part of the Products page is open: the list, one product's page, the Menu times page (with its time window),
-// or the list with the new-product window.
+// or the list with the new-product window or an item's "Served" window (with its own New time).
 // Kept in the address, so the phone's Back closes it and the list keeps its search, tab and place.
 import { useEffect, useRef } from "react";
 import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
@@ -9,8 +9,10 @@ export function useView() {
   const location = useLocation();
   const navigate = useNavigate();
   const product = params.get("product"), adding = params.get("view") === "add", times = params.get("view") === "times";
-  // The Menu times page's window: "new", or the id of the time being changed.
-  const time = times ? params.get("time") : null;
+  // The item whose "Served" window is open.
+  const served = params.get("served");
+  // The time window: "new", or (on the Menu times page) the id of the time being changed.
+  const time = times || served ? params.get("time") : null;
   const onList = !product && !times;
   const listAt = useRef(0);
   useEffect(() => {
@@ -21,14 +23,15 @@ export function useView() {
     setParams(next, { state: { fromList: true } });
   };
   return {
-    product, adding, times, time,
+    product, adding, times, time, served,
     openProduct: (id: string) => open({ product: id }),
     openAdd: () => open({ view: "add" }),
+    openServed: (id: string) => open({ served: id }),
     openTimes: () => open({ view: "times" }),
-    openTime: (id: string) => setParams({ view: "times", time: id }, { state: { fromTimes: true } }),
+    openTime: (id: string) => setParams(served ? { served, time: id } : { view: "times", time: id }, { state: { fromTimes: true } }),
     closeTime() {
       if ((location.state as { fromTimes?: boolean } | null)?.fromTimes) void navigate(-1);
-      else setParams({ view: "times" }, { replace: true });
+      else setParams(served ? { served } : { view: "times" }, { replace: true });
     },
     close() {
       if ((location.state as { fromList?: boolean } | null)?.fromList) void navigate(-1);

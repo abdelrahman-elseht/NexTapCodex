@@ -310,7 +310,7 @@ it("marks the products list, each product's row and its page and, with no produc
   const marks = () => draw().map((element) => element.props["data-help"]).filter(Boolean);
   // With no category the list says so for the lessons that need one, then shows its one row and what waits.
   const list = ["catalog.list", "catalog.category.none", "catalog.search", "catalog.product", "catalog.product.open", "catalog.product.price", "catalog.product.offer",
-    "catalog.product.ready", "catalog.product.sold-out", "catalog.categories", "catalog.category.add"];
+    "catalog.product.ready", "catalog.product.served", "catalog.product.sold-out", "catalog.categories", "catalog.category.add"];
   expect(marks()).toEqual([...list, "catalog.publish"]);
   shown.product = "tea";
   for (const mark of ["catalog.back", "catalog.product.open", "catalog.product.words", "catalog.product.offer", "catalog.product.options", "catalog.product.options.none",

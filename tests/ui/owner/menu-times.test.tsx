@@ -1,4 +1,5 @@
-// Covers the Menu times page of Products (apps/owner/screens/catalog/menu-times*): the line that opens it, the plan locks,
+// Covers menu times in Products (apps/owner/screens/catalog/menu-times*, served-view.ts): an item's "Served" box and the
+// window behind it (at the end), and the Menu times page: the line that opens it, the plan locks,
 // adding from a ready-made time, ticking a section, Undo, a failed save, deleting a time, the two warnings, the bar past
 // midnight, two times at once, dates with stops and Arabic. Excludes layout, which needs a browser. No DOM: the screen's
 // own components run over a stand-in for React's state, and only the owner API and the plan are faked.
@@ -44,8 +45,9 @@ vi.mock("react-router-dom", async (original) => ({
 
 const plans = vi.hoisted(() => ({ now: undefined as unknown }));
 vi.mock("@/apps/owner/plan-features", async (original) => ({ ...await original<typeof import("@/apps/owner/plan-features")>(), usePlanFeatures: () => plans.now }));
-// The page is loaded at once here; the app loads it when it is opened.
-vi.mock("@/apps/owner/screens/catalog/menu-times/lazy", async () => ({ MenuTimesPage: (await import("@/apps/owner/screens/catalog/menu-times/page")).default }));
+// The page and the window are loaded at once here; the app loads each when it is opened.
+vi.mock("@/apps/owner/screens/catalog/menu-times/lazy", async () => ({ MenuTimesPage: (await import("@/apps/owner/screens/catalog/menu-times/page")).default,
+  ServedSheet: (await import("@/apps/owner/screens/catalog/menu-times/served-sheet")).default }));
 
 import { OwnerConflictError } from "@/apps/owner/api";
 import Catalog from "@/apps/owner/screens/catalog/index";
@@ -57,7 +59,7 @@ import type { MenuTime } from "@/workers/phase1-foundation/src/domain/menu-times
 
 type Element = ReactElement<Record<string, unknown>>;
 const OWN = new Set(["CatalogEditor", "ProductList", "ProductRow", "PublishBar", "MenuTimesLine", "MenuTimesPage", "TimeRow", "TimeSheet", "RangeFields", "DayChips", "TickChips",
-  "DayBar", "DeleteTime", "Warning", "SheetFrame", "QuietLine", "FeatureLock", "ProLock", "Locked"]);
+  "DayBar", "DeleteTime", "Warning", "SheetFrame", "QuietLine", "FeatureLock", "ProLock", "Locked", "ServedSheet", "Choice"]);
 
 const time = (id: string, en: string, hours: Array<[number, number]>, more: Partial<MenuTime> = {}): MenuTime => ({ id, name: { en, ar: `ع ${en}` }, hours, ...more });
 const BREAKFAST = time("b", "Breakfast", [[480, 720]]);
@@ -502,5 +504,209 @@ describe("the arithmetic on its own", () => {
     expect(daysWords(undefined, "ar")).toBe("كل يوم");
     expect(hoursWords({ hours: [[480, 720], [1320, 60]] }, "en")).toBe("8:00 AM to 12:00 PM, 10:00 PM to 1:00 AM");
     expect(nextRamadan("2026-12-30")).toEqual({ from: "2027-02-08", to: "2027-03-08" });
+  });
+});
+
+/** A row's box: its label, its value and the line under it, run together. */
+const box = (id: string) => words(byId(`served-${id}`));
+const choice = (value: string) => all((props) => props["data-choice"] === value)[0]!;
+const ticked = () => all((props) => props["data-choice"] !== undefined && props["aria-checked"] === true).map((element) => element.props["data-choice"]);
+const pick = (value: string) => click(choice(value));
+const itemTimes = (at = sent.length - 1) => (sent[at]!.products as CatalogProduct[]).map((one) => one.times);
+const openBox = (id: string) => { pressId(`served-${id}`); draw(); };
+const eggsAtBreakfast = () => [category("eggs", ["b"]), category("drinks")];
+
+describe("the Served box on the list", () => {
+  it("says All day while no time is made, whatever is stored", async () => {
+    await open({ products: [product("omelette", { times: [] }), product("tea", { categoryIds: ["drinks"] })] });
+    expect([box("omelette"), box("tea")]).toEqual(["ServedAll day", "ServedAll day"]);
+  });
+
+  it("says the category's time, its own times, its own all day, and names two categories", async () => {
+    await open({ menuTimes: [BREAKFAST, LUNCH, DINNER], categories: eggsAtBreakfast(), products: [product("omelette"), product("tea", { categoryIds: ["drinks"] }),
+      product("bun", { times: ["d", "l"] }), product("cake", { times: [] }), product("toast", { categoryIds: ["eggs", "drinks"] })] });
+    expect([box("omelette"), box("tea"), box("bun"), box("cake"), box("toast")]).toEqual(["ServedBreakfast", "ServedAll day",
+      "Own timeLunch and Dinner", "Own timeAll day", "ServedSame as its sectionseggs and drinks"]);
+    // An item in two categories has its boxes once.
+    expect(all((props) => props["data-testid"] === "served-toast")).toHaveLength(1);
+    openBox("toast");
+    expect(words(choice("same"))).toBe("Same as its sectionseggs and drinks: All day");
+    expect(ticked()).toEqual(["same"]);
+  });
+
+  it("is written in Arabic", async () => {
+    await open({ menuTimes: [BREAKFAST, LUNCH], categories: eggsAtBreakfast(), products: [product("omelette"), product("bun", { times: ["b", "l"] })] }, "ar");
+    expect([box("omelette"), box("bun")]).toEqual(["يُقدَّمع Breakfast", "وقت خاصع Breakfast وع Lunch"]);
+    openBox("omelette");
+    expect(toast()).toContain("متى يُقدَّم هذا؟");
+    expect(words(choice("same"))).toBe("مثل قسم «قسم eggs»ع Breakfast");
+    expect(words(choice("all-day"))).toBe("طوال اليوم");
+    pick("all-day");
+    pressId("served-save");
+    await wait();
+    expect(box("omelette")).toBe("وقت خاصطوال اليوم");
+    expect(toast()).toContain("شاي: طوال اليوم");
+  });
+
+  it("is locked below tier 3, without opening anything", async () => {
+    plans.now = { tier: 2, pro: true, features: { menuTimes: false, menuTimesEdit: false }, featureTiers: {} };
+    await open({ menuTimes: [BREAKFAST], categories: eggsAtBreakfast(), products: [product("omelette", { times: ["b"] })] });
+    expect(byId("served-omelette")!.props.disabled).toBe(true);
+    expect(box("omelette")).toBe("ServedAll dayMenu times from tier 3");
+  });
+
+  it("shows tier 3 without Pro the item's times, and lets nothing be changed", async () => {
+    plans.now = { tier: 3, pro: false, features: { menuTimesEdit: false }, featureTiers: {} };
+    await open({ menuTimes: [BREAKFAST], categories: eggsAtBreakfast(), products: [product("omelette", { times: ["b"] })] });
+    expect(box("omelette")).toBe("Own timeBreakfast");
+    openBox("omelette");
+    expect(toast()).toContain("Menu times: Comes with Pro");
+    expect(ticked()).toEqual(["b"]);
+    expect(all((props) => props["data-choice"] !== undefined).map((element) => element.props.disabled)).toEqual([true, true, true]);
+    expect(byId("served-save")).toBeUndefined();
+    expect(byId("served-new-time")).toBeUndefined();
+  });
+});
+
+describe("the window behind the Served box", () => {
+  const menu = () => ({ menuTimes: [BREAKFAST, LUNCH, DINNER], categories: eggsAtBreakfast(), products: [product("omelette"), product("tea", { categoryIds: ["drinks"] })] });
+
+  it("shows what is stored, and Save without a change sends nothing", async () => {
+    await open(menu());
+    openBox("omelette");
+    expect(words(choice("same"))).toBe("Same as eggsBreakfast");
+    expect(words(choice("l"))).toBe("Lunch12:00 PM to 5:00 PM");
+    expect(ticked()).toEqual(["same"]);
+    expect(byId("served-new-time")).toBeUndefined();
+    pressId("served-save");
+    await settle();
+    expect(byId("served-save")).toBeUndefined();
+    expect(sent).toEqual([]);
+  });
+
+  it("clears the ticks for the first two choices, and goes back to the category with no tick left", async () => {
+    await open(menu());
+    openBox("omelette");
+    pick("d"); pick("l");
+    expect(ticked()).toEqual(["l", "d"]);
+    pick("all-day");
+    expect(ticked()).toEqual(["all-day"]);
+    pick("l"); pick("same");
+    expect(ticked()).toEqual(["same"]);
+    pick("l"); pick("l");
+    expect(ticked()).toEqual(["same"]);
+  });
+
+  it("saves ticked times at once, in the menu's order, with Undo back to the category", async () => {
+    await open(menu());
+    openBox("omelette");
+    pick("d"); pick("l");
+    pressId("served-save");
+    await wait();
+    expect(byId("served-save")).toBeUndefined();
+    expect(itemTimes()).toEqual([["l", "d"], undefined]);
+    expect(sent[0]).not.toHaveProperty("menuTimes");
+    expect(toast()).toContain("omelette: Lunch and Dinner");
+    expect(toast()).toContain("Saved. Only you see it until you publish.");
+    expect(box("omelette")).toBe("Own timeLunch and Dinner");
+    click(undo()!);
+    await wait();
+    expect(itemTimes()).toEqual([null, undefined]);
+    expect(box("omelette")).toBe("ServedBreakfast");
+  });
+
+  it("saves all day of its own, and the way from it back to the category, each with its Undo", async () => {
+    await open(menu());
+    openBox("omelette");
+    pick("all-day");
+    pressId("served-save");
+    await wait();
+    expect(itemTimes()).toEqual([[], undefined]);
+    expect(box("omelette")).toBe("Own timeAll day");
+    // The publish line names it: typing in another price box, and back, takes "Saved" off that line.
+    const type = (value: string) => (all((props) => String(props["aria-label"]).startsWith("Price of tea"))[0]!.props.onChange as (event: unknown) => void)({ target: { value } });
+    type("6"); draw(); type("5");
+    expect(toast()).toContain("Waiting to be published: omelette.");
+    openBox("omelette");
+    pick("same");
+    pressId("served-save");
+    await wait();
+    expect(itemTimes()).toEqual([null, undefined]);
+    expect(toast()).toContain("omelette: same as its section");
+    expect(box("omelette")).toBe("ServedBreakfast");
+    click(undo()!);
+    await wait();
+    expect(itemTimes()).toEqual([[], undefined]);
+    expect(box("omelette")).toBe("Own timeAll day");
+  });
+
+  it("keeps the change when the save fails, and Save changes sends it", async () => {
+    await open(menu());
+    api.ownerPut.mockRejectedValueOnce(new Error("Couldn't reach NexTap."));
+    openBox("omelette");
+    pick("all-day");
+    pressId("served-save");
+    await settle();
+    expect(toast()).toContain("Not saved. Couldn't reach NexTap.");
+    expect(box("omelette")).toBe("Own timeAll day");
+    expect(undo()).toBeUndefined();
+    click(all((props) => props["data-help"] === "catalog.product.save")[0]!);
+    await settle();
+    expect(itemTimes()).toEqual([[], undefined]);
+  });
+
+  it("sends a second item's change made while the first save runs", async () => {
+    await open(menu());
+    const usual = api.ownerPut.getMockImplementation()!;
+    let answer!: () => void;
+    api.ownerPut.mockImplementationOnce((...args: unknown[]) => new Promise((resolve) => { answer = () => resolve((usual as (...values: unknown[]) => unknown)(...args)); }));
+    openBox("omelette"); pick("l"); pressId("served-save"); draw();
+    openBox("tea"); pick("d"); pressId("served-save");
+    await settle();
+    expect(api.ownerPut).toHaveBeenCalledTimes(1);
+    answer();
+    await settle();
+    expect(stored.products.map((one) => one.times)).toEqual([["l"], ["d"]]);
+    expect([box("omelette"), box("tea")]).toEqual(["Own timeLunch", "Own timeDinner"]);
+  });
+
+  it.each([["all day of its own", undefined, "all-day", []], ["the category again", [] as string[], "same", undefined]] as const)(
+    "keeps %s over a menu changed somewhere else", async (_name, before, chosen, after) => {
+      const omelette = product("omelette", before ? { times: [...before] } : {});
+      await open({ ...menu(), products: [omelette] });
+      const theirs = structuredClone(stored);
+      stored = { ...theirs, revision: theirs.revision + 1, products: theirs.products.map((one) => ({ ...one, priceMinor: 900 })) };
+      api.ownerPut.mockRejectedValueOnce(new OwnerConflictError("revision_conflict"));
+      openBox("omelette");
+      pick(chosen);
+      pressId("served-save");
+      await settle();
+      click(all((props) => props["data-help"] === "catalog.product.save")[0]!);
+      await settle();
+      expect(stored.products[0]!.priceMinor).toBe(900);
+      expect(stored.products[0]!.times ?? undefined).toEqual(after);
+    });
+
+  it("offers New time when there is none, and comes back with it ticked for this item", async () => {
+    await open({});
+    openBox("omelette");
+    expect(ticked()).toEqual(["same"]);
+    pressId("served-new-time");
+    expect(byId("served-save")).toBeUndefined();
+    // Back closes only the time window.
+    nav.back();
+    expect(byId("served-new-time")).toBeDefined();
+    pressId("served-new-time");
+    click(all((props) => props["data-preset"] === "breakfast")[0]!);
+    pressId("time-save");
+    await settle();
+    const [made] = sent[0]!.menuTimes as MenuTime[];
+    expect(made!.name.en).toBe("Breakfast");
+    expect(ticked()).toEqual([made!.id]);
+    expect(itemTimes(0)).toEqual([undefined, undefined]);
+    pressId("served-save");
+    await settle();
+    expect(itemTimes()).toEqual([[made!.id], undefined]);
+    expect(box("omelette")).toBe("Own timeBreakfast");
   });
 });

@@ -28,7 +28,7 @@ export const menuDocs: HelpDoc[] = [
     id: "menu-times", screen: "catalog", need: { feature: "menuTimesEdit" },
     title: { en: "Set menu times", ar: "تحديد أوقات القائمة" },
     job: { en: "serve breakfast only in the morning", ar: "أقدّم الفطار في الصباح فقط" },
-    words: { en: "menu times breakfast lunch dinner iftar suhoor ramadan hours schedule serve only morning night section", ar: "اوقات القائمة مواعيد المنيو فطار غدا عشا افطار سحور رمضان الصبح بالليل ساعات قسم" },
+    words: { en: "menu times breakfast lunch dinner iftar suhoor ramadan hours schedule serve served only morning night section item own time all day", ar: "اوقات القائمة مواعيد المنيو فطار غدا عشا افطار سحور رمضان الصبح بالليل ساعات قسم صنف يقدم وقت خاص طوال اليوم" },
     steps: [
       { title: { en: "Open Products, then tap Menu times.", ar: "افتح «المنتجات»، ثم اضغط «أوقات القائمة»." },
         line: { en: "It is above the first category.", ar: "تجدها فوق أول فئة." } },
@@ -38,6 +38,9 @@ export const menuDocs: HelpDoc[] = [
       { title: { en: "Open the time and tick its sections.", ar: "افتح الوقت وعلّم على أقسامه." },
         line: { en: "A category with no time is served all day. Each change is saved, with Undo.", ar: "الفئة التي ليس لها وقت تُقدَّم طوال اليوم. يُحفظ كل تغيير، ومعه «تراجع»." },
         careful: [{ en: "If everything has a time, an open hour with no time has nothing to order. The page warns you.", ar: "إذا كان لكل شيء وقت، فلن يمكن طلب شيء في ساعة عمل لا يغطيها أي وقت. تنبهك الصفحة إلى ذلك." }] },
+      { title: { en: "For one item, tap the Served box under it.", ar: "ولصنف واحد، اضغط خانة «يُقدَّم» تحته." },
+        line: { en: "Keep the same as its category, choose All day, or tick one or more times, then tap Save.", ar: "اتركه مثل فئته، أو اختر «طوال اليوم»، أو علّم على وقت أو أكثر، ثم اضغط «حفظ»." },
+        tips: [{ en: "An item with its own choice shows Own time. It no longer follows its category.", ar: "الصنف الذي اخترت له بنفسك يظهر عليه «وقت خاص»، ولا يعود يتبع فئته." }] },
       { title: { en: "Tap Publish changes.", ar: "اضغط «نشر التغييرات»." },
         line: { en: "Customers see the times after you publish. After that they start and end by themselves.", ar: "يرى العملاء الأوقات بعد النشر، ثم تبدأ وتنتهي من تلقاء نفسها." } },
     ],
