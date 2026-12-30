@@ -3,6 +3,7 @@
 // sending is save-changes.tsx. Adding, deleting, moving and other category changes are sent at once and are repeated by the
 // owner if refused.
 import { tidy, toCatalogPayload, type CatalogDraft, type CatalogProduct, type Locale } from "./catalog-model";
+import { withStopsIn } from "./menu-times/model";
 
 /** A product as a save would store it, so that filled-in defaults and key order do not count. */
 const stored = (product: CatalogProduct) => tidy(toCatalogPayload({ categories: [], products: [product] }).products[0]) as Record<string, unknown>;
@@ -66,7 +67,7 @@ export function mergeDraft<T extends CatalogDraft>(base: CatalogDraft, mine: Cat
     return known(was && own && !same(list(was), list(own)) ? { ...category, times: list(own) } : category, ids, null);
   });
   const draft = { ...theirs, categories, products: products.map((product) => known(product, ids, [])),
-    ...(theirs.menuTimes || times.length ? { menuTimes: times.map((time) => time.stops?.some((id) => !ids.has(id)) ? { ...time, stops: time.stops.filter((id) => ids.has(id)) } : time) } : {}) };
+    ...(theirs.menuTimes || times.length ? { menuTimes: times.map((time) => withStopsIn(time, ids)) } : {}) };
   return { draft, both, gone: [...changed.values()].filter((product) => !kept.has(product.id)) };
 }
 

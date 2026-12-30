@@ -59,10 +59,11 @@ export type OptionGroup = { id: string; options: Array<{ value: string; label: L
 export const parseCatalogPriceMinor = (input: string): number | null | undefined => readHundredths(input);
 
 const blank = (value: unknown) => value === undefined || value === null || value === "" || (typeof value === "object" && !Object.keys(value).length);
-/** Blank values dropped and keys sorted, for comparing what two drafts would store. */
+/** Blank values dropped and keys sorted, for comparing what two drafts would store. An empty `times` is not blank: it is
+ *  an item's own "all day", and no `times` is "the same as its sections". */
 export const tidy = (value: unknown): unknown => Array.isArray(value) ? value.map(tidy)
   : value && typeof value === "object" ? Object.fromEntries(Object.entries(value).map(([key, item]) => [key, tidy(item)] as const)
-    .filter(([, item]) => !blank(item)).sort(([a], [b]) => a.localeCompare(b)))
+    .filter(([key, item]) => !blank(item) || (key === "times" && Array.isArray(item))).sort(([a], [b]) => a.localeCompare(b)))
   : value;
 export function reorder<T>(items: T[], index: number, offset: -1 | 1): T[] {
   const target = index + offset;

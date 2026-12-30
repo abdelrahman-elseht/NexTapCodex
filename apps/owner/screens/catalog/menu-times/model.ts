@@ -52,6 +52,23 @@ export function toggleSection<D extends CatalogDraft>(draft: D, categoryId: stri
   }) };
 }
 
+/** A time without the stops of times not in `ids`; with none left it has no stops at all (the server refuses an empty list). */
+export function withStopsIn(time: MenuTime, ids: ReadonlySet<string>): MenuTime {
+  if (!time.stops?.some((id) => !ids.has(id))) return time;
+  const { stops, ...rest } = time;
+  const left = stops.filter((id) => ids.has(id));
+  return left.length ? { ...rest, stops: left } : rest;
+}
+
+/** What one item follows: null is the same as its sections, [] all day, ids its own times. */
+export function setItemTimes<D extends CatalogDraft>(draft: D, productId: string, times: string[] | null): D {
+  return { ...draft, products: draft.products.map((product) => product.id === productId ? { ...product, times } : product) };
+}
+
+/** Two answers of what an item follows, told apart; the order of ticks does not count. */
+export const sameTimes = (a: readonly string[] | null | undefined, b: readonly string[] | null | undefined): boolean =>
+  !a || !b ? !a && !b : a.length === b.length && a.every((id) => b.includes(id));
+
 const onlyThis = (times: string[] | null | undefined, id: string) => Boolean(times?.length && times.every((one) => one === id));
 
 /** The sections and items served at this time and no other: deleting it asks what they become. */
@@ -65,13 +82,10 @@ export function removeTime<D extends CatalogDraft>(draft: D, id: string, becomes
     const left = record.times.filter((one) => one !== id);
     return { ...record, times: left.length ? left : becomes ? [becomes] : allDay };
   };
+  const times = (draft.menuTimes ?? []).filter((time) => time.id !== id);
+  const kept = new Set(times.map((time) => time.id));
   return { ...draft,
-    menuTimes: (draft.menuTimes ?? []).filter((time) => time.id !== id).map((time) => {
-      if (!time.stops?.includes(id)) return time;
-      const { stops, ...rest } = time;
-      const left = stops!.filter((one) => one !== id);
-      return left.length ? { ...rest, stops: left } : rest;
-    }),
+    menuTimes: times.map((time) => withStopsIn(time, kept)),
     // A section with no time has none; an item keeps "all day" of its own ([]), whatever its sections do.
     categories: draft.categories.map((category) => follow(category, null)),
     products: draft.products.map((product) => follow(product, [])) };

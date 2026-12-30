@@ -1,6 +1,7 @@
 // Covers the merge of this screen's unsaved product edits into a catalog changed elsewhere (catalog/merge-draft.ts).
 import { describe, expect, it } from "vitest";
 import { changedProducts, mergeDraft } from "@/apps/owner/screens/catalog/merge-draft";
+import { content } from "@/apps/owner/screens/catalog/save-changes";
 import type { CatalogProduct } from "@/apps/owner/screens/catalog/catalog-model";
 
 const product = (id: string, patch: Partial<CatalogProduct> = {}): CatalogProduct =>
@@ -42,5 +43,36 @@ describe("mergeDraft", () => {
     const { draft: merged, gone } = mergeDraft(base, draft(product("tea"), product("cake", { priceMinor: 700 })), draft(product("tea"), product("scone")));
     expect(merged.products.map((entry) => entry.id)).toEqual(["tea", "scone"]);
     expect(gone.map((entry) => entry.id)).toEqual(["cake"]);
+  });
+});
+
+// An item's `times`: none is the same as its categories, [] is all day of its own.
+describe("an item's own all day", () => {
+  const same = product("tea"), allDay = product("tea", { times: [] }), cleared = product("tea", { times: null });
+
+  it("counts as a change, both ways", () => {
+    expect(content(draft(allDay))).not.toBe(content(draft(same)));
+    expect(content(draft(cleared))).toBe(content(draft(same)));
+    expect(changedProducts([same], [allDay])).toHaveLength(1);
+    expect(changedProducts([allDay], [cleared])).toHaveLength(1);
+  });
+
+  it("is kept over their other changes, and cleared again as null so the server drops it", () => {
+    const theirs = draft(product("tea", { priceMinor: 900 }));
+    expect(mergeDraft(draft(same), draft(allDay), theirs).draft.products[0]).toMatchObject({ times: [], priceMinor: 900 });
+    const stored = draft(product("tea", { times: [], priceMinor: 900 }));
+    expect(mergeDraft(draft(allDay), draft(cleared), stored).draft.products[0]).toMatchObject({ times: null, priceMinor: 900 });
+  });
+});
+
+describe("a time stopped by another, deleted somewhere else", () => {
+  it("leaves no empty list of stops, which the server refuses", () => {
+    const breakfast = { id: "b", name: { en: "Breakfast" }, hours: [[480, 720] as [number, number]] };
+    const iftar = { id: "i", name: { en: "Iftar" }, hours: [[1065, 1200] as [number, number]], from: "2027-02-08", stops: ["b"] };
+    const base = { ...draft(), menuTimes: [breakfast, iftar] };
+    const mine = { ...draft(), menuTimes: [breakfast, { ...iftar, hours: [[1080, 1200] as [number, number]] }] };
+    const [left] = mergeDraft(base, mine, { ...draft(), menuTimes: [iftar] }).draft.menuTimes!;
+    expect(left!.hours).toEqual([[1080, 1200]]);
+    expect(left).not.toHaveProperty("stops");
   });
 });
