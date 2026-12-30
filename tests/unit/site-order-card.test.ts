@@ -243,3 +243,25 @@ describe("after I got it", () => {
     expect(plain.added).toEqual([]);
   });
 });
+
+describe("the cart page's header and press feedback", () => {
+  const css = read("site.css"), shell = read("shell.js");
+
+  it("shows a copy of the menu header's logo, name and opening line in its brand bar", () => {
+    const lines = /\/\/ The cart's bar says[^]*?replaceWith\(who\.cloneNode\(true\)\);/.exec(shell)?.[0] ?? "";
+    const copy = { logoNameAndLine: true }, name = { replaceWith(node: unknown) { name.now = node; }, now: undefined as unknown }, asked: string[] = [];
+    const document = { querySelector: (selector: string) => { asked.push(selector); return selector === ".cat-who" ? { cloneNode: (deep: boolean) => deep && copy } : name; } };
+    runInContext(lines, createContext({ document }));
+    expect([name.now, asked]).toEqual([copy, [".cat-who", "[data-brandbar] .brand-name"]]);
+    // cloned on the phone, so the logo's inline bytes are written into the page once; styled in the sheet that is there first
+    for (const selector of [".cat-who {", ".cat-logo {", ".cat-name {", ".cat-open {"]) expect(css).toContain(selector);
+    expect(read("open-status.js")).toContain("querySelectorAll('[data-open-line]')");
+  });
+
+  it("answers a press on the cart and the receipt: link buttons press, the ones that read as words dim", () => {
+    expect(css).toContain(":where(.cart-page, .cf-overlay) a.so-btn:active {");
+    expect(css).toContain(":where(.cart-page, .cf-overlay) :is(.text-link, .cart-act, .cart-seg):not(:disabled):active { opacity: .55; }");
+    // iOS Safari shows :active only on a page that listens for touches
+    expect(read("lazy-loader.js")).toMatch(/'touchstart'[^\n]*addEventListener\(type, onIntent, \{ capture: true, passive: true \}\)/);
+  });
+});
