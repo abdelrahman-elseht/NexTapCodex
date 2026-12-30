@@ -179,7 +179,7 @@ async function claimsForEmail(db: D1Database, emailKey: string): Promise<Verifie
   return { issuer: OWNER_EMAIL_CODE_ISSUER, subject: emailKey, email: emailKey, emailKey };
 }
 
-function randomCode(): string {
+export function randomCode(): string {
   // Rejection sampling keeps every 6-digit code equally likely.
   const limit = Math.floor(0x1_0000_0000 / 1_000_000) * 1_000_000;
   const value = new Uint32Array(1);

@@ -268,3 +268,15 @@ Owner decision 2026-12-30: three tiers, and Pro as its own switch beside them, n
 - The move loses which T2 businesses were T3 before, so the exact way back is a copy of the tiers taken before the deploy.
 
 Deploy order: the migration, then the Workers, then Refresh pages once (live pages are saved copies). Between the two, the old Workers read the new tiers with the old meaning: a business that was T3 takes no live orders and one that was T4 has no loyalty. A Worker rolled back needs the tiers put back too.
+
+## Migration 0064: the customer's gift PIN (`loyalty_pins`, `loyalty_pin_tries`, `loyalty_email_days`)
+
+Owner decision 2026-12-30: staff must not be able to use a gift for themselves. 0063 belongs to another branch.
+
+- A table by card rather than columns on `loyalty_cards`: most cards have no PIN, and the row goes with its card (`ON DELETE CASCADE`), so a merge of two cards keeps only the target card's PIN.
+- Tries are keyed by business and keyed phone hash, not by card, so an unknown number and a card with no PIN are counted, locked and answered like a card with one. Each try is one conditional upsert before the PIN is checked, so parallel guesses cannot pass the limit (5 in a row: 15 minutes; 10 in 24 hours: 24 hours). Anyone who knows a number can therefore lock its PIN for a day; the manager's clear removes the lock.
+- The PIN is HMACed with `LOYALTY_PHONE_KEY` before PBKDF2. With 4 to 6 digits, someone holding both the database and the secret can still try them all: the limits protect it online only. Changing that key would end every PIN, as it already ends every card.
+- The reset address is never stored, only its keyed hash per business. The reset code is stored as a keyed digest, works 10 minutes, 5 tries, once.
+- The email cap counts per UTC day and sums 32 calendar days (31 back and today), which holds every span of 31 × 24 hours. A send is reserved in one statement before it goes out. 8,000 is about $1.75 a month (3,000 included in Workers Paid, then $0.35 per 1,000).
+
+Deploy order: the migration, then the Workers. Email needs a `send_email` binding named `EMAIL` and the variable `LOYALTY_EMAIL_FROM`, neither configured yet (the owner is asked first); without them a forgotten PIN is reset by a manager.
