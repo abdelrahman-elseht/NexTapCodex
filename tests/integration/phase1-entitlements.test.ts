@@ -3,6 +3,7 @@ import { resolve } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { convertV4MiniflareOptions, Miniflare } from "miniflare";
 import app from "../../workers/phase1-foundation/src/index";
+import { addPageMediaReference } from "../../workers/phase1-foundation/src/domain/media";
 import type { Env } from "../../workers/phase1-foundation/src/env";
 
 const migrationDirectory = resolve("infra/cloudflare/d1/migrations");
@@ -142,7 +143,7 @@ describe("plan entitlements through local request routes", () => {
   it("enforces the combined per-page image cap without partially saving catalog rows", async () => {
     await createBusiness("T2", "image-cap");
     const pageId = "image-cap-page";
-    const assets = Array.from({ length: 86 }, (_, index) => `asset-${index}`);
+    const assets = Array.from({ length: 130 }, (_, index) => `asset-${index}`);
     const now = new Date().toISOString();
     await env.DB.batch(assets.map((id, index) => env.DB.prepare(`INSERT INTO media_assets
       (id, business_id, page_id, privacy, media_role, object_key, content_type, byte_length, sha256, created_at)
@@ -153,18 +154,23 @@ describe("plan entitlements through local request routes", () => {
       body: JSON.stringify({ expectedRevision: 1, content: { gallery: assets.slice(0, 30).map((mediaAssetId) => ({ mediaAssetId })) } }),
     }, env);
     expect(profileUpdate.status).toBe(200);
+    // 40 more photos elsewhere on the page (a gallery holds 30): 70 before the menu, and 60 items would make it 130, over 120.
+    for (const [index, id] of assets.slice(30, 70).entries()) {
+      await addPageMediaReference({ DB: env.DB, PRIVATE_MEDIA: env.PRIVATE_MEDIA }, { actorId: "test-admin", businessId: "image-cap", pageId }, id, `section:extra:${index}`);
+    }
     const catalogPath = `/admin/businesses/image-cap/pages/${pageId}/catalog`;
     const catalogUpdate = await app.request(catalogPath, { method: "PUT", headers,
-      body: JSON.stringify({ expectedRevision: 1, products: assets.slice(30, 86).map((imageAssetId, index) => ({
+      body: JSON.stringify({ expectedRevision: 1, products: assets.slice(70, 130).map((imageAssetId, index) => ({
         id: `product-${index}`, productCode: `product-${index}`, title: { en: `Item ${index}`, ar: `صنف ${index}` }, options: [],
         priceMinor: null, visible: true, priceVisible: true, imageAssetId,
       })) }),
     }, env);
     expect(catalogUpdate.status).toBe(409);
+    expect(await catalogUpdate.json()).toMatchObject({ error: "image_count_limit_exceeded" });
     const state = await env.DB.prepare(`SELECT pc.revision, COUNT(cp.id) AS products,
       (SELECT COUNT(DISTINCT media_asset_id) FROM page_media_references WHERE page_id = ?) AS images
       FROM page_catalogs pc LEFT JOIN catalog_products cp ON cp.page_id = pc.page_id WHERE pc.page_id = ?`)
       .bind(pageId, pageId).first<{ revision: number; products: number; images: number }>();
-    expect(state).toMatchObject({ revision: 1, products: 0, images: 30 });
+    expect(state).toMatchObject({ revision: 1, products: 0, images: 70 });
   });
 });

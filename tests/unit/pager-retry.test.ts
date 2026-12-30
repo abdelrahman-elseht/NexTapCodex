@@ -7,7 +7,7 @@ const credentials = { publicKey: "BP4z9KsN6nGRTbVYI_c7VJSPQTBtkgcy27mlmlMoZIIgDl
   privateKey: "yfWPiYE-n46HLnH0KqZOF1fJJU3MYrct3AELtAQ-oRw", subject: "mailto:pager@example.test" };
 const message = { tableNumber: "4", customerName: "Ahmed", items: [{ name: "Tea", quantity: 1 }] };
 type Row = { id: string; endpoint: string; p256dh: string; auth: string; tables: string | null; planTier: string };
-const row = (id: string, tables: string | null = null, p256dh = receiverPublic): Row => ({ id, endpoint: `https://push.example.test/${id}`, p256dh, auth: "BTBZMqHH6r4Tts7J_aSIgg", tables, planTier: "T4" });
+const row = (id: string, tables: string | null = null, p256dh = receiverPublic): Row => ({ id, endpoint: `https://push.example.test/${id}`, p256dh, auth: "BTBZMqHH6r4Tts7J_aSIgg", tables, planTier: "T3" });
 function fakeDb(rows: Row[]) {
   const deleted: string[] = [];
   const db = { prepare: (sql: string) => ({ bind: (...args: unknown[]) => ({
