@@ -14,3 +14,5 @@ Navigation: Parent [tests index](../INDEX.md).
 `phase1-staff-line-runtime.test.ts`: staff order taps over the live connection answer as their requests do, with every sign-in check. `phase1-staff-ring.test.ts`: the staff's open screens ring as an order comes, also when the push is delivered. `phase1-publication-archive.test.ts`: old menu versions moved to R2 and rolled back to.
 
 The plans of 2026-12-30 (three tiers and Pro): `phase1-plans-part1-matrix.test.ts` is the owner's whole table at each limit and one above it, for all six plans, through the routes. In detail: `-core` (migration 0062, limits, the staff change), `-readers` (presses, busy hours, AI), `-menu` (items, choices, answers), `-offers-group-bot`, and `-sales` (history, sales, advice, regular customers).
+
+`phase1-loyalty-pin.test.ts`: the customer's gift PIN: who may set it, unlocking, try limits, the emailed reset and its cap, the manager's clear.

@@ -11,3 +11,5 @@ Navigation: Parent [source index](../INDEX.md); related [security index](../secu
 `owner-order-history.ts`: `GET .../pages/:pageId/pager/history`, the café's orders, money and counts, and `GET .../pager/sales` (daily totals and menu names) with `.../pager/sales/regulars`, all behind `page:edit` on that page. The plan limits the answers: history and sales from tier 2, the last 7 days without Pro (`locked`), advice with Pro, regular customers from tier 3.
 
 `staff-me.ts` (`GET /admin/me`) answers the signed-in staff member's role, rights and whether they may answer address requests, so the staff app can grey what a route would refuse.
+
+`loyalty-pin.ts` owns the customer's gift PIN calls: `POST /api/loyalty/pin/<slug>/set|change|unlock|forgot|reset` from the guest page, and the clear by a signed-in counter manager (`…/counter/pin-reset`) or the business owner (`…/loyalty/pin-reset`).

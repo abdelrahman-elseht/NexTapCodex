@@ -213,7 +213,7 @@ export async function renameCard(db: D1Database, businessId: string, key: string
   return (result.meta.changes ?? 0) > 0;
 }
 
-/** A guest's request to be forgotten: the card and its history (log, reward claims, flags) go; the daily totals hold no
+/** A guest's request to be forgotten: the card and its history (log, reward claims, flags, PIN and its tries) go; the daily totals hold no
  * card. A card token the guest's phone kept then shows nothing. */
 export async function removeCard(db: D1Database, businessId: string, key: string): Promise<boolean> {
   const card = await db.prepare("SELECT id FROM loyalty_cards WHERE business_id=? AND phone_key=?").bind(businessId, key).first<{ id: string }>();
@@ -222,6 +222,7 @@ export async function removeCard(db: D1Database, businessId: string, key: string
     db.prepare("DELETE FROM loyalty_events WHERE card_id=?").bind(card.id),
     db.prepare("DELETE FROM loyalty_reward_claims WHERE card_id=?").bind(card.id),
     db.prepare("DELETE FROM loyalty_flags WHERE card_id=?").bind(card.id),
+    db.prepare("DELETE FROM loyalty_pin_tries WHERE business_id=? AND phone_key=?").bind(businessId, key),
     db.prepare("DELETE FROM loyalty_cards WHERE id=?").bind(card.id),
   ]);
   return true;
