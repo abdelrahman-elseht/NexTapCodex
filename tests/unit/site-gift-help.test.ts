@@ -1,5 +1,5 @@
 // A ready free item on a browser without its one-time code (gift-help.js, owner Dec 30): when the stamps card gets "Use my free item",
-// what the window's copy button copies, and when cart.js asks for the file. Runs the files with a small stand-in DOM. Excludes the
+// what its window says, and when cart.js asks for the file. Runs the files with a small stand-in DOM. Excludes the
 // card itself (site-stamps.test.ts) and the window's motion and focus (browser checks).
 import { readFileSync } from "node:fs";
 import { createContext, runInContext } from "node:vm";
@@ -20,21 +20,18 @@ const node = (): Node => {
 
 function page(kept: unknown, lang: "en" | "ar" = "en") {
   let stored = JSON.stringify(kept), button: Node | null = null;
-  const classes = new Set<string>(), copied: string[] = [], styles: string[] = [];
-  const label = node(), link = node();
-  link.querySelector = () => label;
+  const classes = new Set<string>(), styles: string[] = [], dialogs: Node[] = [];
   const section = { classList: { toggle: (name: string, on: boolean) => { if (on) classes.add(name); else classes.delete(name); } },
     // the button goes before the stamps' own heading, the line that follows the ready gift
     querySelector: (selector: string) => selector === ".gift-help" ? button : selector === "p ~ .cart-line" ? { before: (made: Node) => { button = Object.assign(made, { remove: () => { button = null; } }); } } : null };
-  const document = { documentElement: { lang }, querySelector: (selector: string) => selector === "#cart-stamps section" ? section : { append: () => undefined },
-    createElement: () => Object.assign(node(), { querySelector: () => link }), head: { append: (style: { textContent: string }) => { styles.push(style.textContent); } } };
-  const context = createContext({ document, location: { origin: "https://nextap.test", pathname: "/b/cafe/ar", search: "?card=SECRET", hash: "#t=SECRET" },
-    navigator: { clipboard: { writeText: async (text: string) => { copied.push(text); } } }, localStorage: { getItem: () => stored },
-    SiteCopy: { t: (key: string) => siteCopy(lang)(key) }, __nextapSiteData: { publicPageSlug: "cafe" }, queueMicrotask, setTimeout: () => undefined });
+  const document = { documentElement: { lang }, querySelector: (selector: string) => selector === "#cart-stamps section" ? section : { append: (made: Node) => { dialogs.push(made); } },
+    createElement: () => node(), head: { append: (style: { textContent: string }) => { styles.push(style.textContent); } } };
+  const context = createContext({ document, localStorage: { getItem: () => stored },
+    SiteCopy: { t: (key: string) => siteCopy(lang)(key) }, __nextapSiteData: { publicPageSlug: "cafe" }, queueMicrotask });
   runInContext("globalThis.window = globalThis", context);
   runInContext(escapeLine, context);
   runInContext(read("gift-help.js"), context);
-  return { classes, copied, styles, label, link, button: () => button,
+  return { classes, styles, dialogs, button: () => button,
     /** The card is painted again with what this phone now keeps. */
     repaint: async (next: unknown) => { stored = JSON.stringify(next); (context.SiteGiftHelp as () => void)(); await settle(); } };
 }
@@ -70,12 +67,20 @@ describe("a ready free item on a browser without its code", () => {
     expect([p.button(), [...p.classes]]).toEqual([null, []]);
   });
 
-  it("copies the page's plain address, with no card token, code or #t=, and says so", async () => {
-    const p = page({ card });
-    await settle();
-    await p.link.click!();
-    expect(p.copied).toEqual(["https://nextap.test/b/cafe/ar"]);
-    expect(p.label.textContent).toBe("Copied");
+  it("opens one window that says to tell the cashier your number, with no button but Close", async () => {
+    for (const [lang, main, other] of [
+      ["en", "<b>Tell the cashier your number</b> and they&#39;ll find your free item and give it to you.", "If you have a &quot;Show my code&quot; button in another browser, you can use that too."],
+      ["ar", "<b>قل رقمك للكاشير</b>، وسيجد هديتك ويعطيها لك.", "لو كان عندك زر «اعرض الكود» في متصفح آخر، يمكنك استخدامه أيضًا."],
+    ] as const) {
+      const p = page({ card }, lang);
+      await settle();
+      await p.repaint({ card });
+      expect(p.dialogs).toHaveLength(1);
+      const html = p.dialogs[0]!.innerHTML as string;
+      expect(html).toContain(`<p class="gift-say">${main}</p><p class="pay-note">${other}</p>`);
+      expect(html.match(/<button/g)).toHaveLength(1);
+      expect(html).toContain("data-md-close");
+    }
   });
 });
 
