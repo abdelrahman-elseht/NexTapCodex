@@ -151,3 +151,21 @@ describe("the footer's row", () => {
     expect(css).toMatch(/\.footer-action svg \{ flex: none; width: 20px; height: 20px;/);
   });
 });
+
+describe("the plain top above the photo", () => {
+  const css = readFileSync(new URL("../../workers/phase1-foundation/public/profile-assets/site/site.css", import.meta.url), "utf8");
+
+  it("starts the cover under the Open now line, taller by as much, so what shows below the line stays", () => {
+    const [, height, up] = /\.hero-line \+ \.site-hero-cover \{ height: (\d+)px; margin-top: -(\d+)px; \}/.exec(css)!;
+    expect(Number(height) - Number(up)).toBe(252);
+    expect(renderSitePage(cafe)).toMatch(/<\/div><\/div><div class="site-hero-cover">/);
+  });
+
+  it("keeps the place's row as low as the language switch needs, the switch inside it", () => {
+    const html = renderSitePage({ ...cafe, languageSwitchHref: "/b/cafe/ar" } as never);
+    const row = Number(/\.site-place \{[^}]*height: (\d+)px/.exec(css)![1]);
+    const [, top, height] = /\.site-lang\{[^}]*top:(\d+)px;[^}]*height:(\d+)px/.exec(html)!;
+    expect(html).toContain(`html .site-head{min-height:${row}px}`);
+    expect(Number(top) + Number(height)).toBeLessThanOrEqual(row);
+  });
+});
