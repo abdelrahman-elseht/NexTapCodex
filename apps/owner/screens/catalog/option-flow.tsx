@@ -9,6 +9,8 @@ import { Checkbox } from "@/apps/shared/components/ui/checkbox";
 import { Input } from "@/apps/shared/components/ui/input";
 import { cn } from "@/apps/shared/utils";
 import { plainBox } from "@/apps/owner/number-text";
+import { ownerErrorText } from "@/apps/owner/error-text";
+import { usePlanFeatures } from "@/apps/owner/plan-features";
 import { Segmented, SwitchRow } from "../live-editor/editors/controls";
 import type { CatalogOption, CatalogProduct, Locale } from "./catalog-model";
 import { CHOICES_MAX, draftContent, draftFromOption, emptyRow, fittedMax, groupProblems, hasProblems, newGroup, newRow, optionFromDraft, optionsProblem, orderLimit, PICK_MAX, rowFromItem, type ChoiceRow, type GroupDraft, type NewKind } from "./option-model";
@@ -58,6 +60,17 @@ export function OptionFlow({ businessId, pageId, locale, pageLanguage, currency,
   const [leaving, setLeaving] = useState(false);
   const [refused, setRefused] = useState("");
   const items = products.filter((product) => product.id !== itemId);
+  const plan = usePlanFeatures(businessId);
+  /** The plan's limit this change would grow past, said before the save (the server refuses it too). Offers have none. */
+  function planProblem(next: readonly CatalogOption[]): string | null {
+    if (bundle) return null;
+    const { choiceLimit, answerLimit } = plan ?? {};
+    if (choiceLimit !== undefined && next.length > choiceLimit && next.length > options.length) return ownerErrorText("plan_choice_limit", "", locale);
+    const grown = (option: CatalogOption) => answerLimit !== undefined && option.values.length > answerLimit
+      && option.values.length > (options.find((before) => before.id === option.id)?.values.length ?? 0);
+    return next.some(grown) ? ownerErrorText("plan_answer_limit", "", locale) : null;
+  }
+  const noRoom = !bundle && !editing && plan?.choiceLimit !== undefined && options.length >= plan.choiceLimit;
 
   // A new group of menu items is nothing until one is ticked, so its filled-in names do not count as typed work.
   const dirty = draft !== null && draftContent(draft) !== start;
@@ -80,7 +93,7 @@ export function OptionFlow({ businessId, pageId, locale, pageLanguage, currency,
     if (editing && draftContent(current) === start) { onClose(); return; }
     const option = optionFromDraft(current, language);
     const next = editing ? options.map((entry) => entry.id === editing.id ? option : entry) : [...options, option];
-    const why = optionsProblem(next, options, locale);
+    const why = planProblem(next) ?? optionsProblem(next, options, locale);
     if (why) { setRefused(why); return; }
     onChange(next);
     onClose();
@@ -90,14 +103,16 @@ export function OptionFlow({ businessId, pageId, locale, pageLanguage, currency,
   const preview = draft && draft.rows.some((row) => !emptyRow(row))
     ? [...options.filter((option) => option.id !== draft.id), optionFromDraft(draft, language)] : options;
   const warning = orderLimit(preview, locale);
+  const overPlan = planProblem(preview);
   const notes = <>
-    {(refused || warning.blocked || warning.warning) && <p role="status" data-help="catalog.option.limit" className={cn("text-sm", refused || warning.blocked ? "text-destructive" : "text-muted-foreground")}>{refused || warning.blocked || warning.warning}</p>}
+    {(refused || overPlan || warning.blocked || warning.warning) && <p role="status" data-help="catalog.option.limit" className={cn("text-sm", refused || overPlan || warning.blocked ? "text-destructive" : "text-muted-foreground")}>{refused || overPlan || warning.blocked || warning.warning}</p>}
     {problems && hasProblems(problems) && <p id="option-problem" role="alert" className="text-sm text-destructive">{problems.name ?? problems.rows ?? Object.values(problems.row)[0]}</p>}
   </>;
 
   const inline = Boolean(bundle);
   const steps = <>
     {step === "ask" ? <SheetFrame locale={locale} inline={inline} title={text(locale, "What are you adding?", "ماذا تريد أن تضيف؟")} onClose={close} help="catalog.option.ask">
+      {noRoom && <p role="status" className="text-sm text-destructive">{ownerErrorText("plan_choice_limit", "", locale)}</p>}
       <AskButton locale={locale} help="catalog.option.choice" onClick={() => begin("choice")} icon={<CircleDot className="size-6" />}
         title={text(locale, "A choice they must make", "اختيار لا بد منه")} words={bundle ? text(locale, "Like a pastry with the coffee. They pick one.", "مثل مخبوز مع القهوة. يختار واحدًا.") : text(locale, "Like size. They pick one before ordering.", "مثل الحجم. يختار واحدًا قبل الطلب.")} />
       <AskButton locale={locale} help="catalog.option.extras" onClick={() => begin("extras")} icon={<Check className="size-6" />}

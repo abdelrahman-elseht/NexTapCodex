@@ -1,7 +1,11 @@
 // Owns the plain English and Arabic words owners see for Worker error codes; codes stay on the error for screens that branch on them.
 import { CATALOG_PRODUCT_LIMIT } from "@/workers/phase1-foundation/src/domain/catalog-limits";
+import { getEntitlements } from "@/workers/phase1-foundation/src/domain/entitlements";
 
 type Words = { en: string; ar: string };
+// Only tier 2 is ever refused for a menu limit of its plan (tier 1 has no menu), so its numbers are the ones to say.
+const t2 = getEntitlements("T2");
+const moreOnTier3 = { en: "Tier 3 has more: ask NexTap to change your plan.", ar: "الباقة 3 تسمح بأكثر: اطلب من NexTap تغيير باقتك." };
 const each = (codes: string, en: string, ar: string): Record<string, Words> => Object.fromEntries(codes.split(" ").map((code) => [code, { en, ar }]));
 
 const known: Record<string, Words> = {
@@ -46,6 +50,9 @@ const known: Record<string, Words> = {
   invalid_offer_choices: { en: "This offer would ask guests for more than 8 required choices, and 8 is the most one offer can ask. Take some items out, or make a choice optional.", ar: "سيطلب هذا العرض من العميل أكثر من 8 اختيارات إلزامية، وأقصى ما يطلبه العرض الواحد 8. أزل بعض الأصناف أو اجعل أحد الاختيارات اختياريًا." },
   invalid_offer_products: { en: "Check the offer: pick products and a discount.", ar: "راجع العرض: اختر المنتجات والخصم." },
   catalog_product_limit: { en: `A menu can have up to ${CATALOG_PRODUCT_LIMIT} products. Remove one before adding another.`, ar: `يمكن أن تحتوي القائمة على ${CATALOG_PRODUCT_LIMIT} منتج كحد أقصى. احذف منتجًا قبل إضافة آخر.` },
+  plan_item_limit: { en: `Your plan's menu holds up to ${t2.maxItems} items. ${moreOnTier3.en}`, ar: `تتسع قائمة باقتك لـ${t2.maxItems} صنفًا على الأكثر. ${moreOnTier3.ar}` },
+  plan_choice_limit: { en: `Your plan allows up to ${t2.maxItemChoices} groups of choices on one item. ${moreOnTier3.en}`, ar: `باقتك تسمح بـ${t2.maxItemChoices} مجموعات اختيارات على الأكثر للصنف الواحد. ${moreOnTier3.ar}` },
+  plan_answer_limit: { en: `Your plan allows up to ${t2.maxChoiceAnswers} choices in one group. ${moreOnTier3.en}`, ar: `باقتك تسمح بـ${t2.maxChoiceAnswers} اختيارًا على الأكثر في المجموعة الواحدة. ${moreOnTier3.ar}` },
   catalog_snapshot_too_large: { en: "The menu is too large. Remove some items or shorten their texts.", ar: "القائمة أكبر من اللازم. احذف بعض العناصر أو اختصر نصوصها." },
   linked_catalog_is_read_only: { en: "This branch shows the main page's menu. Edit it on the main page.", ar: "هذا الفرع يعرض قائمة الصفحة الرئيسية. عدّلها من الصفحة الرئيسية." },
   ...each("category_not_found product_not_found catalog_product_not_found option_not_found catalog_option_group_not_found", "That item is no longer there. Reload and try again.", "هذا العنصر لم يعد موجودًا. أعد التحميل وحاول مرة أخرى."),

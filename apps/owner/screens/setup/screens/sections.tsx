@@ -20,11 +20,13 @@ import { AddButton, ItemSheet, PasteSheet, ReadySheet, SectionSheet, UnclearShee
 import { AddMenu, hasCommon, toggleCommon } from "./sections-add";
 import { SetupRow } from "./setup-row";
 import { useMenu, type Menu } from "./use-menu";
+import { usePlanFeatures } from "@/apps/owner/plan-features";
 
 type Window = { kind: "section"; section: CatalogCategory | null } | { kind: "item" } | { kind: "paste" } | { kind: "ready"; id: string } | null;
 
 export default function Screen() {
   const { locale, ctx, model } = useSetup();
+  const itemLimit = usePlanFeatures(ctx.businessId)?.itemLimit ?? 300;
   const t = (en: string, ar: string) => (locale === "en" ? en : ar);
   const reading = useReading();
   const uploads = useUploads();
@@ -108,7 +110,7 @@ export default function Screen() {
             {marks.read && marks.pages > 0 ? t(`Read from ${pages}: ${count(menu.products.length)}.`, `قرأنا ${pages}: ${count(menu.products.length)}.`) : t(`${count(menu.products.length)} in your menu.`, `في قائمتك ${count(menu.products.length)}.`)}
           </p>
         )}
-        {marks.over > 0 && view === "list" && <p role="status" className="text-sm text-red-800">{t(`Your menu holds up to 300 items: ${count(marks.over)} left out.`, `تتسع القائمة لـ300 صنف: لم نضف ${count(marks.over)}.`)}</p>}
+        {marks.over > 0 && view === "list" && <p role="status" className="text-sm text-red-800">{t(`Your menu holds up to ${itemLimit} items: ${count(marks.over)} left out.`, `تتسع القائمة لـ${itemLimit} صنف: لم نضف ${count(marks.over)}.`)}</p>}
       </div>
       {failed}
 

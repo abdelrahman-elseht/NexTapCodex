@@ -1,6 +1,6 @@
 // Owns branch catalog independence and sharing transitions; excludes catalog publication and media copying.
 import type { D1Database } from "@cloudflare/workers-types";
-import { getCatalog, getEffectiveCatalogPageId, type Catalog } from "./catalog";
+import { assertPlanMenuLimits, getCatalog, getEffectiveCatalogPageId, type Catalog } from "./catalog";
 import { DomainError } from "./errors";
 import { getBusinessEntitlements } from "./entitlements";
 
@@ -65,6 +65,8 @@ export async function configureBranchCatalog(db: D1Database, input: {
     categories = sourceCatalog.categories.map((category) => ({ ...category, id: categoryIds.get(category.id)! }));
     data = sourceCatalog.products.map((product) => ({ ...product, id: crypto.randomUUID(),
       categoryIds: product.categoryIds.map((categoryId) => categoryIds.get(categoryId)!), imageAssetId: null }));
+    // A copy writes a menu without saveCatalog. Unlink is not checked: guests already see that menu.
+    if (input.mode === "copy") await assertPlanMenuLimits(db, entitlement, currentSource, data);
   }
   const next = input.expectedRevision + 1;
   const statements = [
