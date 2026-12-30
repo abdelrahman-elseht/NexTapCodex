@@ -1,6 +1,7 @@
 // Owns catalog load and save for the live editor's product and category editors (GET and PUT /catalog).
 // Excludes offers (offers-api.ts, which are schedules) and the catalog screen's own draft UI in apps/owner/screens/catalog.
-import { ownerGet, ownerPut } from "@/apps/owner/api";
+import { OwnerConflictError, ownerGet, ownerPut } from "@/apps/owner/api";
+import { ownerErrorText } from "@/apps/owner/error-text";
 import { ApiRequestError } from "@/apps/shared/api-client";
 import { CATALOG_PRODUCT_LIMIT } from "@/workers/phase1-foundation/src/domain/catalog-limits";
 import { saveCatalogDraftRequest, type CatalogDraft } from "@/apps/owner/screens/catalog/catalog-model";
@@ -24,6 +25,9 @@ const catalogErrorText: Record<string, (locale: Locale) => string> = {
   invalid_catalog_media: (locale) => pick(locale, "The product photo could not be used. Choose the photo again.", "تعذر استخدام صورة المنتج. اختر الصورة مرة أخرى."),
   invalid_catalog_status_labels: (locale) => pick(locale, "Check the status labels.", "تحقق من تسميات الحالة."),
   catalog_product_limit: (locale) => pick(locale, `A catalog can have up to ${CATALOG_PRODUCT_LIMIT} products.`, `يمكن أن يحتوي الكتالوج على ${CATALOG_PRODUCT_LIMIT} منتج كحد أقصى.`),
+  plan_item_limit: (locale) => ownerErrorText("plan_item_limit", "", locale),
+  plan_choice_limit: (locale) => ownerErrorText("plan_choice_limit", "", locale),
+  plan_answer_limit: (locale) => ownerErrorText("plan_answer_limit", "", locale),
   invalid_request: (locale) => pick(locale, "Some details are not in a form the page accepts. Check the product and try again.", "بعض التفاصيل ليست بصيغة يقبلها الكتالوج. تحقق من المنتج وحاول مرة أخرى."),
 };
 
@@ -43,9 +47,12 @@ export async function saveCatalog(ctx: EditorContext, current: CatalogState, nex
     const result = await saveCatalogDraftRequest<{ revision: number }>((path, body) => ownerPut(ctx.businessId, ctx.pageId, path, body), current.revision, next);
     return result.revision;
   } catch (error) {
-    if (error instanceof ApiRequestError) {
+    // A 409 arrives as OwnerConflictError, which the editors read as "changed in another tab": a refusal with its own words
+    // here (a plan limit) leaves as a plain error, so they show those words.
+    if (error instanceof ApiRequestError || error instanceof OwnerConflictError) {
       const text = catalogErrorText[error.code];
-      throw new Error(text ? text(ctx.locale) : pick(ctx.locale, "The catalog could not be saved. Try again.", "تعذر حفظ الكتالوج. حاول مرة أخرى."));
+      if (text) throw new Error(text(ctx.locale));
+      if (error instanceof ApiRequestError) throw new Error(pick(ctx.locale, "The catalog could not be saved. Try again.", "تعذر حفظ الكتالوج. حاول مرة أخرى."));
     }
     throw error;
   }
