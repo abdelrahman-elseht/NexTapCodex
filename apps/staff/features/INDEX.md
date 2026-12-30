@@ -5,7 +5,7 @@ Parent: [Staff application](../INDEX.md). This folder owns staff routes, API ada
 It consumes the shared application runtime and existing Worker contracts. It does not define authorization, invent unsupported operations, or own shared components. Missing backend operations are represented as unavailable capability states.
 
 - `staff-api.ts` maps supported staff endpoints to typed requests.
-- `business-directory.tsx` is the list of businesses; `new-business.tsx` is its own screen that creates one (business, main page, owner invitation); its Pro switch is only for a role that may change plans, as the Worker checks.
+- `business-directory.tsx` is the list of businesses; `new-business.tsx` is its own screen that creates one (business, main page, owner invitation); only a role that may change plans picks the tier and Pro there, the rest start it on tier 1 without Pro, as the Worker checks.
 - `palette-creator.tsx` is the palette create/edit form: a brand colour (and an optional own accent) becomes the readable colours guests will see, with a small guest-page preview and every contrast pair by page; Save sends only colours that pass. `presentation.tsx` lists palettes and marks a stored one that guests see fixed.
 - `screens/` owns route-specific staff screens and shared screen controls.
 - `screens.tsx` re-exports the established screen test/import surface.

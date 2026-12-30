@@ -60,12 +60,15 @@ describe("staff plans: three tiers and Pro", () => {
     expect(html).toContain("EGP 350 a month");
   });
 
-  it("greys Pro on New business for a role that may not change plans, and says who to ask", () => {
+  it("greys the tiers and Pro on New business, at tier 1, for a role that may not change plans, and says who to ask", () => {
     const me = { role: "editor", capabilities: ["read", "edit", "media"], addressRequests: false } as unknown as StaffMe;
     const html = renderToStaticMarkup(<StaffRightsProvider me={me}><MemoryRouter><NewBusinessScreen /></MemoryRouter></StaffRightsProvider>);
     expect(html).toMatch(/<input(?=[^>]*role="switch")(?=[^>]*disabled="")[^>]*>/);
-    expect(html).not.toMatch(/<input(?=[^>]*name="new-business-tier")(?=[^>]*disabled="")[^>]*>/);
-    expect(html).toContain("t turn on Pro. Ask an administrator.");
+    const tiers = html.match(/<input[^>]*name="new-business-tier"[^>]*>/g) ?? [];
+    expect(tiers).toHaveLength(3);
+    for (const input of tiers) expect(input).toContain('disabled=""');
+    expect(tiers.filter((input) => input.includes('checked=""')).map((input) => input.includes('value="T1"'))).toEqual([true]);
+    expect(html).toContain("t choose the tier or Pro. Ask an administrator.");
   });
 
   it("names the plan with Pro on the overview, and words the menu limits", () => {

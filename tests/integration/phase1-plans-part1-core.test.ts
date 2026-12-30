@@ -160,18 +160,27 @@ describe("staff change the tier and Pro", () => {
     expect(await plan("asks-pro")).toMatchObject({ tier: 2, planTier: "T2", pro: true });
   });
 
-  it("refuses Pro on a new business from a role that may not change plans, and creates nothing", async () => {
+  it("starts a new business on tier 1 without Pro when no tier is sent", async () => {
+    expect((await request("/admin/businesses", "POST", { businessId: "no-tier", name: "No tier" })).status).toBe(201);
+    expect(await plan("no-tier")).toMatchObject({ tier: 1, planTier: "T1", pro: false });
+  });
+
+  it("lets a role that may not change plans start a business only on tier 1 without Pro, and creates nothing otherwise", async () => {
     for (const role of ["editor", "publisher"]) {
       await DB.prepare("INSERT INTO staff_identities (subject, role, active, created_at, updated_at) VALUES (?, ?, 1, ?, ?)").bind(`test-${role}`, role, now, now).run();
       const post = (businessId: string, extra: Record<string, unknown>) => app.request("/admin/businesses", { method: "POST",
         headers: { ...headers, "x-local-test-staff": `test-${role}` },
-        body: JSON.stringify({ businessId, name: businessId, imagePlanTier: "T2", ...extra }) }, env);
-      const refused = await post(`${role}-pro`, { pro: true });
-      expect(refused.status, role).toBe(403);
-      expect(await refused.json()).toEqual({ error: "forbidden" });
-      expect(await DB.prepare("SELECT id FROM businesses WHERE id = ?").bind(`${role}-pro`).first()).toBeNull();
-      expect((await post(`${role}-plain`, {})).status, role).toBe(201);
-      expect(await plan(`${role}-plain`)).toMatchObject({ tier: 2, planTier: "T2", pro: false });
+        body: JSON.stringify({ businessId, name: businessId, ...extra }) }, env);
+      for (const asked of [{ imagePlanTier: "T2" }, { imagePlanTier: "T3" }, { imagePlanTier: "T1", pro: true }, { pro: true }]) {
+        const refused = await post(`${role}-asks`, asked);
+        expect(refused.status, `${role} ${JSON.stringify(asked)}`).toBe(403);
+        expect(await refused.json()).toEqual({ error: "forbidden" });
+        expect(await DB.prepare("SELECT id FROM businesses WHERE id = ?").bind(`${role}-asks`).first()).toBeNull();
+      }
+      for (const [id, asked] of [[`${role}-no-tier`, {}], [`${role}-tier-1`, { imagePlanTier: "T1", pro: false }]] as const) {
+        expect((await post(id, asked)).status, id).toBe(201);
+        expect(await plan(id)).toMatchObject({ tier: 1, planTier: "T1", pro: false });
+      }
     }
   });
 
