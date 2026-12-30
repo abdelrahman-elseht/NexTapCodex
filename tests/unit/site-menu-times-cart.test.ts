@@ -343,6 +343,14 @@ describe("suggestions, and what a page without times gets", () => {
     expect(named.name).toBe("Croissant (Breakfast ended at 12:00 PM)");
   });
 
+  it("gives no free item or loyalty gift on a grey line: the sums that would give it never see the line", () => {
+    const p = boot({ at: "2027-01-12T12:30:00" }), cart = read("cart.js");
+    const filter = /const validItems = \(\) => (ITEMS\.filter\(.*?\))\.map\(/.exec(cart)![1]!;
+    expect(cart).toContain("window.SiteGiftLine || SiteCartOrder).amounts(validItems(),");
+    const left = runInContext(filter, createContext({ ITEMS: p.items, PRODUCTS: [], SiteCartOrder: { isValidLine: () => true } })) as Line[];
+    expect([p.items.map((one) => one.productId), left.map((one) => one.productId)]).toEqual([["croissant", "coffee"], ["coffee"]]);
+  });
+
   it("is loaded by cart.js only for a menu with times or the server's off_time, and every hook asks first", () => {
     const cart = read("cart.js");
     expect(cart).toContain("if (SITE_RAW.catalog.menuTimes) lateFile('menu-times-cart');");

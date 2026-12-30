@@ -521,7 +521,6 @@
       const path = `/profile-assets/site/${name}.js`;
       late[path] ||= document.body.appendChild(Object.assign(document.createElement('script'), { src: JSON.parse(document.getElementById('nextap-asset-map')?.textContent || '{}')[path] || path, async, onerror: () => { late[path] = null; } }));
     };
-    if (SITE_RAW.catalog.menuTimes) lateFile('menu-times-cart');
     // an order sent earlier and not yet confirmed (sent-order.js), or confirmed and not ready yet (order-ready.js), shows again
     // order-ready.js comes just before sent-order.js, which works without it: on a dropped download it only says "confirmed"
     const sentOrders = () => {
@@ -587,6 +586,7 @@
     };
     window.SiteCartSent = keepSentOrder;
 
+    if (SITE_RAW.catalog.menuTimes) lateFile('menu-times-cart');
     paintOrder();
 
     // Confirm sends on-site pager requests; delivery and pickup retain their WhatsApp handoff.

@@ -102,7 +102,7 @@ describe("content-hashed site files on a published page", () => {
     // how a line leaves, once the cart is open with something in it; gift.js and gift-line.js, only with a loyalty gift that works in the cart;
     // cart-split.js, each person's part of a group order, only once a friend's code was added; menu-times-cart.js, only on a menu with times or
     // when the server refuses an order for one (reason off_time)
-    expect(own).toEqual(["cart-split", "cart-time", "menu-times-cart", "gift", "gift-line", "order-card", "order-ready", "receipt", "paper-sound", "crumple", "paper", "pager-show", "receipt", "cart-rows", "paper-sound", "crumple", "receipt-away", "menu-times-cart"].map((name) => `/profile-assets/site/${name}.js`));
+    expect(own).toEqual(["cart-split", "cart-time", "gift", "gift-line", "order-card", "order-ready", "receipt", "paper-sound", "crumple", "paper", "pager-show", "menu-times-cart", "receipt", "cart-rows", "paper-sound", "crumple", "receipt-away", "menu-times-cart"].map((name) => `/profile-assets/site/${name}.js`));
     // menu-times.js and menu-times-view.js join the catalog group only on a page with menu times.
     const timed = [...(/GROUPS\.catalog\.scripts\.splice\(3, 0, ([^)]*)\)/.exec(loader)?.[1] ?? "").matchAll(/'([a-z-]+)'/g)].map((match) => `/profile-assets/site/${match[1]}.js`);
     expect(timed).toEqual(["/profile-assets/site/menu-times.js", "/profile-assets/site/menu-times-view.js"]);
