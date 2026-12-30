@@ -1,6 +1,7 @@
 // The staff's open screens ring as an order comes, in the real Workers runtime, through the real routes: also when the push
 // is delivered, as the push would ring them (sections, "table orders only", booked orders), and nothing comes back once the
-// order is answered. The order book's side is tests/unit/staff-ring.test.ts, the app's owner-live-ring.test.ts.
+// order is answered. The order book's side is tests/unit/staff-ring.test.ts, the app's in tests/unit/
+// counter-ring.test.ts and owner-order-history.test.ts.
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { asCashier, asOwner, PAGE, PAGES, startCafe, type Cafe, type Heard } from "../fixtures/cafe-worker";
 
@@ -71,15 +72,21 @@ describe("what else rings", () => {
   it("says when the owner rings for table orders only, and never rings for a booked order", async () => {
     await cafe.db.prepare(`INSERT INTO page_counter_settings (page_id,ring_remote,updated_at) VALUES ('${PAGE}',0,'now')`).run();
     const screen = await till();
-    const send = async (extra: Record<string, unknown>) => {
+    const send = async (extra: Record<string, unknown>, query = "") => {
       const id = crypto.randomUUID();
-      const sent = await cafe.post("/api/pager/line", { idempotencyKey: id, customerName: "Ali", phone: `0101234567${Math.floor(Math.random() * 10)}`, items: [{ id: "latte", name: "Latte", quantity: 1 }], ...extra },
+      const sent = await cafe.post(`/api/pager/line${query}`, { idempotencyKey: id, customerName: "Ali", phone: `0101234567${Math.floor(Math.random() * 10)}`, items: [{ id: "latte", name: "Latte", quantity: 1 }], ...extra },
         { "content-type": "application/json", "cf-connecting-ip": "192.0.2.44" });
       expect(sent.status, await sent.clone().text()).toBe(202);
       return id;
     };
     const pickup = await send({ mode: "pickup", details: "in 20 minutes" });
     expect(await screen.find(ringFor(pickup))).toMatchObject({ order: { m: "pickup", q: 1 } });
+    const tomorrow = new Date(Date.now() + 86_400_000).toISOString().slice(0, 10);
+    const booked = await send({ mode: "pickup", at: `${tomorrow}T12:00` }, "?t=1&l=en&c=1");
+    await settled(screen);
+    expect(screen.heard.filter((said) => said.type === "ring" && said.id === booked)).toEqual([]);
+    // it was taken as booked, so the screen hears it on its list of booked orders
+    expect(screen.heard.find((said) => said.type === "later")).toBeTruthy();
     await cafe.db.prepare("DELETE FROM page_counter_settings").run();
     screen.socket.close();
   });

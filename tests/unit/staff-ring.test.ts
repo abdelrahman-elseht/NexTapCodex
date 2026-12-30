@@ -1,7 +1,7 @@
 // Ringing the staff's open screens as an order comes (workers/phase1-foundation/src/domain/staff-ring.ts, order-book-unrung.ts,
 // order-book-object.ts): which screens ring, what a connection too old to be sent content gets when it signs in again, what
 // is kept and when it goes. The real routes are in tests/integration/phase1-staff-ring.test.ts, the app's side in
-// owner-live-ring.test.ts.
+// counter-ring.test.ts and owner-order-history.test.ts.
 import { DatabaseSync } from "node:sqlite";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { migrateOrderBook, type OrderSql } from "../../workers/phase1-foundation/src/domain/order-book";
