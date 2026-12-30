@@ -447,7 +447,7 @@
       if (suppressClick) { e.stopPropagation(); e.preventDefault(); suppressClick = false; }
     }, true);
 
-    setActive(0);
+    setActive(+document.documentElement.dataset.tab || 0);   // the tab a refresh left open (site-page-refresh.ts)
   })();
 
 

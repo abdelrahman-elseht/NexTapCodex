@@ -31,6 +31,7 @@ import { settleRefused } from "../domain/loyalty-gift-settle";
 import { redeemReward } from "../domain/loyalty-redeem";
 import { usedMark, WIN_CODE, winCodeCard } from "../domain/loyalty-win";
 import { getLateMinutes } from "../domain/late-order-settings";
+import { pageAddress } from "../domain/public-page-url";
 import { orderCodeProblem } from "../domain/order-code-age";
 import { orderPrepMinutes, pricingSource, PRICING_PATHS, stampTotalMinor } from "../domain/order-pricing";
 import { codeItemIds, priceOrderCode, type ScannedPricedOrder } from "../domain/order-code-pricing";
@@ -338,11 +339,11 @@ router.get(counter + "/state", async (context) => {
   const tier = context.get("counterPlanTier");
   const extras = tierHasFeature(tier, "staffExtras");
   const [program, cashiers, page, basic] = await Promise.all([getProgram(context.env.DB, lock.businessId), listCashiers(context.env.DB, lock.businessId, true),
-    context.env.DB.prepare("SELECT title FROM business_pages WHERE id=?").bind(lock.pageId).first<{ title: string }>(),
+    context.env.DB.prepare("SELECT title,slug FROM business_pages WHERE id=?").bind(lock.pageId).first<{ title: string; slug: string }>(),
     extras ? null : basicStaffIds(context.env.DB, lock.businessId)]);
   // below tier 3 the phone lists only the one cashier and the one manager who may sign in, with no waiter tables
   const shown = basic ? cashiers.filter((cashier) => basic.has(cashier.id)) : cashiers;
-  return context.json({ program, label: lock.label, pageTitle: page?.title ?? "", loyalty: tierHasFeature(tier, "loyalty"),
+  return context.json({ program, label: lock.label, pageTitle: page?.title ?? "", pageUrl: page ? pageAddress(context.env, page.slug) : null, loyalty: tierHasFeature(tier, "loyalty"),
     cashiers: shown.map(({ id, name, role, tables }) => ({ id, name, role, tables: basic ? null : tables })),
     signedIn: lock.cashierId ? { id: lock.cashierId, name: lock.cashierName, tables: lock.cashierTables ?? null } : null, lockedUntil: lock.lockedUntil,
     vapidPublicKey: context.env.VAPID_PUBLIC_KEY ?? null });

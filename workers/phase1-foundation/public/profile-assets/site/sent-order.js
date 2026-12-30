@@ -19,6 +19,8 @@
    to cancel here and offers Remove from my screen (a second tap), which only drops the card from this phone and sends
    nothing (owner, Dec 13). An unconfirmed order leaves this phone after 1 hour. Buttons are NexTap's own (.so-*,
    site.css). Exposes window.SiteSentOrder (load hook).
+   It also owns "Notify me when it's ready" (the last section): the words, the permission question, the push subscription and what may be
+   said of it, for sent and confirmed orders alike. Exposes window.SiteOrderNotify { of, tip }.
    Tidier card (owner, Dec 22: too crowded, buttons too large): the state on top with the time and a round Check beside it, each item with
    the photo the page already has, three of them and the rest one tap away when there are five or more, one main button with the round
    WhatsApp and call beside it, and Cancel as a quiet line. Nothing it could do before is gone. */
@@ -48,12 +50,12 @@
 
   // one card per kept order, each with its own checks
   let cards = [];
+  const post = (path, body) => fetch(`/api/pager/${encodeURIComponent(slug)}${path}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
   const card = (id, at) => {
     const c = { id, at, last: 0 }, host = document.createElement('section');
     // stuck: the server said it keeps this order, so only Remove from my screen is left
     let timer = 0, busy = false, armed = '', done = false, stuck = false, was = '', all = false;
     const order = () => list().find(o => o.id === c.id);
-    const post = (path, body) => fetch(`/api/pager/${encodeURIComponent(slug)}${path}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
     const paint = (state, note = '') => {
       const o = order();
       if (!o) return;
@@ -135,10 +137,92 @@
     if (!slug || !esc) return;
     const orders = list();
     save(orders);
-    for (const o of orders) if (!cards.some(c => c.id === o.id)) card(o.id, o.at);
+    for (const o of orders) if (!cards.some(c => c.id === o.id)) { tries = 0; card(o.id, o.at); }
   }
   // back on the page (another app, the lock screen): each order asks again, at most every 15 seconds
   const back = () => { if (document.visibilityState === 'visible') for (const c of cards) if (Date.now() - c.last > 15e3) c.check(); };
   document.addEventListener('visibilitychange', back);
   addEventListener('pageshow', back);
+
+  // --- "Notify me when it's ready" (owner, Dec 30), once for all of this phone's orders (order-ready.js's `pending`). order-card.js asks
+  // of(id) what to offer and say; the buttons carry data-notify. "Notified" is said only of an order the server answered saved for.
+  if (!slug || !esc) return;
+  const N = ar
+    ? { notify: ['ابعتلي إشعار لما طلبي يجهز', 'ابعتلي إشعار'], ring: ['رن لي عندما يجهز', 'رن لي'], again: 'اسمعها تاني',
+      saved: 'هيوصلك إشعار حتى لو قفلت الصفحة. ودي الرنة لو الصفحة مفتوحة.', keep: 'سيب الصفحة مفتوحة وهترن لما طلبك يجهز.',
+      blocked: 'الإشعارات مقفولة للموقع ده. اسمح بيها من إعدادات الموقع في المتصفح، أو سيب الصفحة مفتوحة وهترن.' }
+    : { notify: ["Notify me when it's ready", 'Notify me'], ring: ["Ring me when it's ready", 'Ring me'], again: 'Play it again',
+      saved: "You'll get a notification, even with this page closed. This is the ring if it's open.", keep: 'Keep this page open and it rings when your order is ready.',
+      blocked: "Notifications are blocked for this site. Allow them in the browser's site settings, or keep this page open and it rings." };
+  const PUSHED = `nextap:pushed:${slug}`;
+  const pushed = () => { try { return [].concat(JSON.parse(localStorage.getItem(PUSHED)) || []); } catch { return []; } };
+  const remember = ids => { try { localStorage.setItem(PUSHED, JSON.stringify(ids.slice(-10))); } catch { /* storage is optional */ } };
+  // not Safari outside the Home Screen
+  const can = () => Boolean(navigator.serviceWorker && window.PushManager && window.Notification);
+  const allowed = () => (can() ? Notification.permission : '');
+  // a subscription ends with its permission, so what was saved for it is forgotten
+  const lapsed = () => { if (allowed() !== 'granted' && pushed().length) remember([]); };
+  let asked = false, busy = false, tries = 0, tip;
+  const of = id => {
+    const allow = allowed(), saved = allow === 'granted' && pushed().includes(id);
+    return {
+      ring: !saved && (allow === 'default' || (!asked && allow !== 'granted')) && (can() ? N.notify : N.ring),
+      line: asked || allow === 'granted' ? (saved ? N.saved : allow === 'denied' ? N.blocked : N.keep) : '',
+      again: N.again,
+    };
+  };
+  const pending = () => window.SiteOrderReady?.pending() || [];
+  const unsaved = () => pending().filter(id => !pushed().includes(id));
+  // a failure is tried again 2, 4, 8 and 16 s later, then when the guest comes back, taps again or sends another order
+  const subscribe = async () => {
+    if (busy || tries > 3 || allowed() !== 'granted' || !unsaved()[0]) return;
+    busy = true;
+    try {
+      // no worker in 10 s: undefined, so the next line fails
+      const worker = await Promise.race([navigator.serviceWorker.ready, new Promise(resolve => setTimeout(resolve, 1e4))]);
+      let sub = await worker.pushManager.getSubscription();
+      const answer = await fetch('/api/pager/push-key');
+      if (!answer.ok) throw 0;
+      const key = await answer.arrayBuffer();
+      // made with a key the server no longer has: its push service would refuse every push, so it is made again, for every order
+      if (sub && String(new Uint8Array(sub.options?.applicationServerKey)) !== String(new Uint8Array(key))) { await sub.unsubscribe(); sub = null; remember([]); }
+      sub ||= await worker.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key });
+      let refused = false;
+      for (const id of unsaved()) {
+        const saved = await post('/notify', { orderId: id, sub: sub.toJSON(), path: location.pathname, lang: ar ? 'ar' : 'en' });
+        if (saved.ok) remember([...pushed(), id]); else refused = true;
+      }
+      if (refused) throw 0;
+      busy = !pushed().length; tries = 0;   // a storage that keeps nothing: not asked over and over
+    } catch { setTimeout(() => { busy = false; subscribe(); }, 2e3 * 2 ** tries++); }
+    all();
+  };
+  // the line under the plain cards (order-card.js hides it and says it on its own); notifications allowed earlier: nothing to tap
+  const paintTip = () => {
+    const ids = pending();
+    if (!ids[0]) return tip?.remove();
+    const n = of(unsaved()[0] || ids[0]);
+    tip ||= Object.assign(document.createElement('section'), { className: 'cart-card or-tip' });
+    const html = `<p class="pay-note">${esc(n.line || N.keep)}</p>${n.ring ? `<button class="so-btn" type="button" data-notify="ring">${esc(n.ring[0])}</button>` : ''}${n.line ? `<button class="so-btn so-alt" type="button" data-notify="again">${esc(n.again)}</button>` : ''}`;
+    if (tip.innerHTML !== html) tip.innerHTML = html;
+    if (!tip.isConnected) document.getElementById('cart-orders')?.append(tip);
+    subscribe();
+  };
+  const all = () => { window.SiteOrderReady?.paint(); globalThis.SiteSentOrder.paint(); paintTip(); };
+  const play = () => window.SiteOrderReady?.play();
+  const ask = () => {
+    asked = true; tries = 0;
+    // the browser asks only inside the tap; the ring is heard once the question is answered, either way
+    const answered = () => { play(); all(); };
+    if (allowed() === 'default') Notification.requestPermission().then(answered, answered); else play();
+    all();
+  };
+  document.addEventListener('click', e => { const act = e.target?.closest?.('[data-notify]')?.dataset.notify; if (act) act === 'ring' ? ask() : play(); }, true);
+  // back on the page, or the network is: tried again, and the permission may have changed in the browser's settings
+  const retry = () => { if (document.visibilityState === 'visible') { tries = 0; lapsed(); all(); } };
+  document.addEventListener('visibilitychange', retry);
+  for (const type of ['pageshow', 'online']) addEventListener(type, retry);
+  globalThis.SiteOrderNotify = { of, tip: paintTip };
+  lapsed();
+  if (window.SiteOrderReady) all();
 })();

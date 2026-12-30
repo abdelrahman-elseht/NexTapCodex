@@ -1245,6 +1245,9 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
   #cart-stamps .cart-line:first-child { order: -2; }
   #cart-stamps .cart-code { margin-top: 4px; }
   #cart-stamps .cart-card > div:last-of-type { display: grid; gap: var(--space-2); }
+  /* "3 of 6" stays on one line; a long reward wraps beside it */
+  #cart-stamps .cart-line .cart-desc { flex: none; white-space: nowrap; }
+  #cart-stamps .cart-line .cart-card-title { overflow-wrap: anywhere; }
   #cart-stamps p ~ .cart-line { margin-top: 8px; border-top: 1px dotted rgb(0 0 0 / .33); padding-top: 14px; }
   .cart-again { width: 100%; margin-bottom: var(--space-3); }
   .cart-from { flex-wrap: wrap; row-gap: 0; padding-top: var(--space-3); font: 600 var(--fs-small)/1.4 'Open Sans', sans-serif; }
