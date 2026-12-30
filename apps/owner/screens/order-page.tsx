@@ -35,7 +35,8 @@ type Props = { locale: "en" | "ar"; onMark?: MarkPagerOrder; onStamp?: StampPage
   /** Ready and Cancel on a confirmed order, and the check as the page opens. */ made?: MadeCalls | undefined;
   /** All the lines of an order whose notification was cut short (order-history/server.ts wholeItems). */
   whole?: ReadLines | undefined;
-  /** Any address under the order's `/owner/businesses/<id>/pages/<id>`, for that business's late-order minutes; the current one. */ pageUrl?: string };
+  /** Any address under the order's `/owner/businesses/<id>/pages/<id>`, for that business's late-order minutes; the current one. */ pageUrl?: string;
+  /** The branch's public address, for the WhatsApp words. */ guestPage?: string | null | undefined };
 
 export function OrderPage(props: Props) {
   const { hash } = useLocation();
@@ -44,7 +45,7 @@ export function OrderPage(props: Props) {
   return order ? <OpenOrder key={hash} order={order} {...props} /> : null;
 }
 
-function OpenOrder({ order, locale, onMark, onStamp, onStep, made, whole, pageUrl }: Props & { order: PagerOrder }) {
+function OpenOrder({ order, locale, onMark, onStamp, onStep, made, whole, pageUrl, guestPage }: Props & { order: PagerOrder }) {
   const location = useLocation();
   const navigate = useNavigate();
   const ar = locale === "ar";
@@ -116,7 +117,7 @@ function OpenOrder({ order, locale, onMark, onStamp, onStep, made, whole, pageUr
   const stampTo = canStamp && (order.stamp || typed) && !stampedBefore ? order.phone ?? typed : "";
   const chat = order.phone ? whatsappLink(order.phone) : null;
   const call = order.phone ? callLink(order.phone) : null;
-  const readyChat = step === 2 && !got && order.phone ? whatsappLink(order.phone, readyMessage(ar, order)) : null;
+  const readyChat = step === 2 && !got && order.phone ? whatsappLink(order.phone, readyMessage(ar, order, guestPage)) : null;
 
   const [open, setOpen] = useState<"loyalty" | "bill" | null>(order.groupStamps ? "loyalty" : null);
   // what the stamp did, or why it did not, opens its line by itself

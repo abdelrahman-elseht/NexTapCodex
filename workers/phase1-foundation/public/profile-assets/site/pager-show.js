@@ -283,7 +283,7 @@
     dress(r); talk(r); if (r.hot === 1) { r.ring.box.classList.add('is-held'); if (!r.film) { fade(r.say, 380); fade(host.querySelector('.so-actions'), 380); } }
     if (asked) (got ? take : back)(r);
     else if (o.ready && !way(o) && !r.opened && !r.ready && !got) {
-      r.ready = 1; const brief = Date.now() - o.ready > 15e3 || still.matches; r.ring.kind || r.ring.set(...state(r, 1));
+      r.ready = 1; const brief = o.shown && Date.now() - o.ready > 15e3 || still.matches; r.ring.kind || r.ring.set(...state(r, 1));
       if (r.hot !== 2) { settle(r); seen(r, () => open(r, brief)); }   // while it is still printing, it opens after that
     } else if (r.hot === 1 && !r.film) {
       // it waits a moment for the minutes (order-ready.js draws its card twice) and for the guest to be there; a stamp's film goes first

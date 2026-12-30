@@ -236,6 +236,9 @@ self.addEventListener("notificationclick", (event) => {
   if (typeof path !== "string" || !path.startsWith("/")) return;
   event.waitUntil(clients.matchAll({ type: "window", includeUncontrolled: true }).then((open) => {
     const page = open.find((client) => new URL(client.url).pathname === path);
-    return page ? page.focus() : clients.openWindow(path);
+    if (!page) return clients.openWindow(path);
+    // an open page does not load again: it is told, and goes to its order (site/order-ready.js)
+    page.postMessage({ type: "nextap-order" });
+    return page.focus();
   }));
 });

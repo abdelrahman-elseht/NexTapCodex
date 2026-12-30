@@ -26,7 +26,7 @@ const tile = (name: string, kind: "wallet" | "link" | "account") => {
   return make();
 };
 
-function page(input: { lang?: "en" | "ar"; store?: Record<string, unknown>; tiles?: ReturnType<typeof tile>[]; tel?: boolean; whatsapp?: boolean; google?: boolean; socials?: string[]; tip?: "ring" | "asked"; fetchOk?: boolean } = {}) {
+function page(input: { lang?: "en" | "ar"; store?: Record<string, unknown>; tiles?: ReturnType<typeof tile>[]; tel?: boolean; whatsapp?: boolean; google?: boolean; socials?: string[]; notify?: { ring?: string[] | false; line?: string; again?: string }; fetchOk?: boolean } = {}) {
   const store = new Map(Object.entries(input.store ?? {}).map(([k, v]) => [k, JSON.stringify(v)]));
   const listeners: Array<(event: unknown) => void> = [], added: Array<{ className: string; innerHTML: string; removed?: boolean }> = [], posts: string[] = [], copied: string[] = [], timers: Array<() => void> = [];
   const calls = { painted: 0, ended: [] as string[], asked: [] as string[], synced: 0 };
@@ -35,13 +35,11 @@ function page(input: { lang?: "en" | "ar"; store?: Record<string, unknown>; tile
   let sheet: ReturnType<typeof node> | undefined;
   const list = { append: (one: never) => added.push(one), prepend: (one: never) => added.unshift(one) };
   const wallet = { value: "", events: 0, dispatchEvent() { wallet.events += 1; return true; } };
-  const tip = input.tip === "asked" ? {} : null, ring = { clicks: 0, click() { ring.clicks += 1; } };
   const document = {
     documentElement: { lang: input.lang ?? "en" }, head: { append: () => undefined }, addEventListener: (_type: string, fn: (event: unknown) => void) => listeners.push(fn),
     createElement: (tag: string) => { const one = node(tag); if (tag === "dialog") sheet = one; return one; }, body: { appendChild: (one: unknown) => one },
     getElementById: (id: string) => (id === "cart-orders" ? list : id === "wallet-window" ? { querySelector: () => wallet } : null),
     querySelector: (selector: string) => (selector.includes("tel:") ? (input.tel === false ? null : { getAttribute: () => "tel:+20100" })
-      : selector === ".or-tip button" ? (input.tip === "ring" ? ring : null) : selector === ".or-tip" ? (input.tip === "ring" ? {} : tip)
       : selector === ".footer-socials" ? { querySelectorAll: () => (input.socials ?? []).map((href) => ({ cloneNode: () => ({ outerHTML: `<a href="${href}"></a>` }) })) } : null),
     querySelectorAll: (selector: string) => (selector === "#payment-band .pay" ? input.tiles ?? [] : selector === "a[href]" && input.google ? [{ href: "https://g.page/r/cafe/review", querySelector: () => ({}) }] : []),
   };
@@ -55,6 +53,7 @@ function page(input: { lang?: "en" | "ar"; store?: Record<string, unknown>; tile
       catalog: { pageId: "p1", products: [{ id: "latte", imageAssetId: "m1" }] } },
     Cart: { sync: () => { calls.synced += 1; } },
     SiteOrderReady: { paint: () => { calls.painted += 1; }, end: (id: string) => calls.ended.push(id), ask: (id: string) => calls.asked.push(id) },
+    SiteOrderNotify: { of: () => input.notify ?? { ring: ["Ring me when it's ready", "Ring me"], line: "" } },
     SiteStamps: Object.assign(() => undefined, { places: (n: number, of: number) => `[${n}/${of}]` }),
   };
   context.window = context;
@@ -72,15 +71,32 @@ function page(input: { lang?: "en" | "ar"; store?: Record<string, unknown>; tile
   };
   /** Answers "Cancel this order?". */
   const answer = async (act: "yes" | "no") => { (sheet!.onclick as (event: unknown) => void)({ target: { closest: () => ({ dataset: { oc: act } }) } }); for (let i = 0; i < 6; i += 1) await new Promise((resolve) => setImmediate(resolve)); };
-  return { card, store, added, posts, copied, calls, wallet, ring, tap, answer, sheet: () => sheet, later: () => timers.splice(0).forEach((fn) => fn()) };
+  return { card, store, added, posts, copied, calls, wallet, tap, answer, sheet: () => sheet, later: () => timers.splice(0).forEach((fn) => fn()) };
 }
 const words = (html: string) => html.replace(/<style[^]*?<\/style>/g, "").replace(/<[^>]*>/g, "|").replace(/\s+/g, " ").replace(/(\| ?)+/g, "|");
 const order = (over: Order = {}, body: Order = {}): Order => ({ id: ID, at: NOW - MIN, bill: { total: "319.20 EGP" }, body: { mode: "dine_in", tableNumber: "7", customerName: "Sara Ali", items: [{ id: "latte", name: "Latte", quantity: 1, options: ["Milk: Oat"] }, { id: "x", name: "<Bun>", quantity: 2 }], ...body }, ...over });
 const wait: State = { state: "wait", canDrop: true };
 
 describe("an order the café has not confirmed yet", () => {
+  it("offers to tell of Ready in the words sent-order.js gives, and says of it only what it was given", () => {
+    const notify = { ring: ["Notify me when it's ready", "Notify me"], line: "", again: "Play it again" };
+    const asking = page({ notify }).card.sent(order(), wait);
+    expect(asking).toMatch(/<button class="so-btn" type="button" data-notify="ring">.*?<span>Notify me when it&#39;s ready<\/span>/);
+    expect(asking).not.toContain("Play it again");
+    const after = page({ notify: { ...notify, ring: false, line: "Keep this page open and it rings when your order is ready." } }).card;
+    const html = after.sent(order(), wait), made = after.made(order({ made: NOW, ready: 0, in: 15 }));
+    for (const one of [html, made]) {
+      expect(one).toContain("Keep this page open and it rings when your order is ready.");
+      expect(one).toContain('data-notify="again"');
+      expect(one).not.toContain('data-notify="ring"');
+    }
+    // the short words where the button is small, and nothing of it once it is ready
+    expect(page({ notify }).card.made(order({ made: NOW, ready: 0, in: 15 }))).toContain('data-notify="ring"');
+    expect(words(page({ notify }).card.made(order({ made: NOW, ready: 0, in: 15 })))).toContain("|Notify me|");
+    expect(after.made(order({ made: NOW, ready: NOW, in: 15 }))).not.toContain("Keep this page open");
+  });
   it("shows where it is in three steps, its items with their photo, and one main button", () => {
-    const html = page({ tip: "ring" }).card.sent(order(), wait), said = words(html);
+    const html = page().card.sent(order(), wait), said = words(html);
     expect(said).toContain("|Waiting for confirmation|Table 7 · sent at 2:59 PM|");
     expect(said).toContain("|Sent|Confirmed|Ready|");
     expect(html).toContain('src="/media/m1.avif"');

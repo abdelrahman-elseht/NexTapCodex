@@ -12,18 +12,18 @@
   if (window.SiteOrderCard || !slug || !esc || !list) return;
   const ar = document.documentElement.lang === 'ar', shop = data.settings?.business?.name || '', MIN = 6e4, ASKED = `nextap:asked:${slug}`, AFTER = `nextap:after:${slug}`;
   const w = ar ? {
-    wait: 'في انتظار تأكيد المقهى', table: 'طاولة', delivery: 'توصيل', pickup: 'استلام', sent: t => `أُرسل ${t}`, hi: t => `مرحبًا، أرسلت هذا الطلب الساعة ${t}:`, st: ['أُرسل', 'مؤكد', 'جاهز', 'في الطريق'], ring: 'رن لي عندما يجهز', ringS: 'رن لي', code: 'كود الطلب', wa: 'واتساب', call: 'اتصال', cancel: 'إلغاء', more: 'تريد شيئًا آخر؟', browse: 'تصفح القائمة',
+    wait: 'في انتظار تأكيد المقهى', table: 'طاولة', delivery: 'توصيل', pickup: 'استلام', sent: t => `أُرسل ${t}`, hi: t => `مرحبًا، أرسلت هذا الطلب الساعة ${t}:`, st: ['أُرسل', 'مؤكد', 'جاهز', 'في الطريق'], code: 'كود الطلب', wa: 'واتساب', call: 'اتصال', cancel: 'إلغاء', more: 'تريد شيئًا آخر؟', browse: 'تصفح القائمة',
     tell: 'أخبر النادل أيضًا', tellS: 'لم نتأكد أن الطلب رن عند المقهى.', late: 'لم يؤكد المقهى بعد', lateS: n => `مرت ${n} دقائق. اسألهم على واتساب أو اتصل.`, too: 'فات وقت الإلغاء من هنا. اسأل المقهى.', hide: 'إخفاء من شاشتي', ask: 'اسأل على واتساب',
     sure: 'هل تريد إلغاء الطلب؟', yes: 'نعم، ألغِ الطلب', no: 'لا، أبقِه', hideSure: 'إخفاء الطلب من شاشتك؟ لن يُلغى.', hideYes: 'نعم، أخفِه', off: 'تم إلغاء الطلب', offS: 'لن يحضّره المقهى.', back: 'أعد الأصناف إلى السلة', ignored: 'لم يقبل المقهى طلبك', cafeOff: 'ألغى المقهى هذا الطلب', mistake: 'لو كان هذا خطأ، راسلهم أو اتصل بهم.', msg: 'راسل المقهى', callC: 'اتصل بالمقهى', close: 'إغلاق',
     pay: 'ادفع', wallet: 'المبلغ مكتوب داخل الكود', link: 'يُنسخ المبلغ ثم يفتح الرابط', copy: 'اضغط لنسخ رقم الحساب', copied: 'تم النسخ', person: 'ادفع في المكان', personS: { dine_in: 'للنادل', pickup: 'عند الاستلام', delivery: 'للمندوب' }, got: 'استلمت', collected: 'استلمت الطلب', undo: 'رجوع', follow: 'تابعنا وأنت تنتظر', followS: 'تابعنا',
-    booked: t => `محجوز ${t}`, start: t => `نبدأ التحضير حوالي ${t}، وتظهر الدقائق هنا.`, lost: t => `هديتك استُخدمت من قبل. الإجمالي الآن ${t}.`, way: 'طلبك في الطريق إليك', come: 'طلبك جاهز، تفضل بالاستلام', to: 'إلى', at: 'الاستلام من', dir: 'الاتجاهات', S: { booked: 'محجوز', way: 'في الطريق' }, rings: 'سيرن هنا عندما يجهز',
+    booked: t => `محجوز ${t}`, start: t => `نبدأ التحضير حوالي ${t}، وتظهر الدقائق هنا.`, lost: t => `هديتك استُخدمت من قبل. الإجمالي الآن ${t}.`, way: 'طلبك في الطريق إليك', come: 'طلبك جاهز، تفضل بالاستلام', to: 'إلى', at: 'الاستلام من', dir: 'الاتجاهات', S: { booked: 'محجوز', way: 'في الطريق' },
     enjoy: n => `بالهنا والشفا${n ? ` يا ${n}` : ''}`, stamp: 'حصلت على ختم', of: (n, of) => `${n} من ${of}`, how: `كيف كان طلبك؟ تقييم قصير يساعد ${shop}.`, rate: 'قيّمنا على جوجل', nope: 'لا، شكرًا', today: 'اليوم', tonight: 'الليلة', tomorrow: 'غدًا', items: ' × ',
   } : {
-    wait: 'Waiting for confirmation', table: 'Table', delivery: 'Delivery', pickup: 'Pickup', sent: t => `sent at ${t}`, hi: t => `Hi, I sent this order at ${t}:`, st: ['Sent', 'Confirmed', 'Ready', 'On its way'], ring: "Ring me when it's ready", ringS: 'Ring me', code: 'Order code', wa: 'WhatsApp', call: 'Call', cancel: 'Cancel', more: 'Want something else?', browse: 'Browse the menu',
+    wait: 'Waiting for confirmation', table: 'Table', delivery: 'Delivery', pickup: 'Pickup', sent: t => `sent at ${t}`, hi: t => `Hi, I sent this order at ${t}:`, st: ['Sent', 'Confirmed', 'Ready', 'On its way'], code: 'Order code', wa: 'WhatsApp', call: 'Call', cancel: 'Cancel', more: 'Want something else?', browse: 'Browse the menu',
     tell: 'Please tell your waiter too', tellS: "We can't be sure the order rang at the café.", late: 'Not confirmed yet', lateS: n => `It's been ${n} minutes. Ask on WhatsApp or call.`, too: "It's too late to cancel here. Please ask the café.", hide: 'Remove from my screen', ask: 'Ask on WhatsApp',
     sure: 'Cancel this order?', yes: 'Yes, cancel it', no: 'No, keep it', hideSure: 'Remove it from your screen? The order is not cancelled.', hideYes: 'Yes, remove it', off: 'Order cancelled', offS: "The café won't make it.", back: 'Put the items back in my cart', ignored: "The café didn't accept your order", cafeOff: 'The café cancelled this order', mistake: 'If this is a mistake, message or call them.', msg: 'Message the café', callC: 'Call the café', close: 'Close',
     pay: 'Pay', wallet: 'The amount is already in the code', link: 'Copies the amount, then opens', copy: 'Tap to copy the account number', copied: 'Copied', person: 'Pay in person', personS: { dine_in: 'To your waiter', pickup: 'When you collect it', delivery: 'When it arrives' }, got: 'I got it', collected: 'I collected it', undo: 'Undo', follow: 'Follow us while you wait', followS: 'Follow us',
-    booked: t => `Booked for ${t}`, start: t => `We start at about ${t}, and the minutes show here.`, lost: t => `Your gift was already used. The total is now ${t}.`, way: 'Your order is on its way', come: 'Ready, come and collect it', to: 'To', at: 'Collect from', dir: 'Directions', S: { booked: 'Booked', way: 'On its way' }, rings: "It rings here when it's ready",
+    booked: t => `Booked for ${t}`, start: t => `We start at about ${t}, and the minutes show here.`, lost: t => `Your gift was already used. The total is now ${t}.`, way: 'Your order is on its way', come: 'Ready, come and collect it', to: 'To', at: 'Collect from', dir: 'Directions', S: { booked: 'Booked', way: 'On its way' },
     enjoy: n => `Enjoy${n ? `, ${n}` : ''}`, stamp: 'You got a stamp', of: (n, of) => `${n} of ${of}`, how: `How was it? A short review helps ${shop}.`, rate: 'Review us on Google', nope: 'No, thanks', today: 'today', tonight: 'tonight', tomorrow: 'tomorrow', items: ' × ',
   };
   const read = key => { try { return JSON.parse(localStorage.getItem(key) || 'null'); } catch { return null; } };
@@ -64,7 +64,9 @@
   const reach = (o, cls, call = w.call) => [chat(o) && link(chat(o), w.wa, use('whatsapp'), cls), tel() && link(tel(), call, use('call'), cls, '')];
   const row = list => { const parts = list.filter(Boolean); return parts.length ? `<div class="oc-row">${parts.join('')}</div>` : ''; };
   const photo = i => { const a = data.catalog?.products?.find(p => p.id === i.id)?.imageAssetId; return a ? `<img src="${esc(data.media?.[a] ?? `/media/${encodeURIComponent(a)}.avif`)}" alt="" decoding="async">` : ''; };
-  const ringing = () => !document.querySelector('.or-tip button') && document.querySelector('.or-tip');
+  // "Notify me", or "Ring me" where the phone has no notifications, and what may be said of it (sent-order.js)
+  const hear = o => window.SiteOrderNotify?.of(o.id) || {};
+  const said = n => n.line ? `<p class="oc-under oc-mid">${esc(n.line)}</p>${button('notify:again', n.again, '', quiet)}` : '';
   const pile = o => `<span class="oc-pile">${(o.body?.items || []).slice(0, 3).map(photo).join('')}</span><span class="oc-names">${esc(lines(o).join(ar ? '، ' : ', '))}</span>`;
   const items = (o, all) => { const list = o.body?.items || []; return `<button class="oc-sum text-link" type="button" data-sent="more" aria-expanded="${esc(!!all)}">${pile(o)}${icon(DOWN, 18)}</button>
     ${all ? `<ul class="so-items">${list.map(i => `<li><b dir="ltr">${esc(i.quantity)}×</b><span class="so-name">${esc(i.name)}${i.options?.length ? `<small>${esc(i.options.join(ar ? '، ' : ', '))}</small>` : ''}</span></li>`).join('')}</ul>` : ''}`; };
@@ -72,15 +74,15 @@
 
   /** A sent order (sent-order.js): s is { state, late, stuck, canDrop, all, note }. */
   const sent = (o, s) => {
-    const table = mode(o) === 'dine_in', ignored = s.state === 'ignored', ok = s.state === 'ok', gone = !s.canDrop, tell = table && o.unrung && !s.late, wa = chat(o), code = table && button('sent:code', w.code, icon(QR), four);
+    const table = mode(o) === 'dine_in', ignored = s.state === 'ignored', ok = s.state === 'ok', gone = !s.canDrop, tell = table && o.unrung && !s.late, wa = chat(o), n = hear(o), code = table && button('sent:code', w.code, icon(QR), four);
     const title = ignored ? w.ignored : ok ? w.st[1] : s.note || (gone || s.late ? w.late : tell ? w.tell : w.wait);
     const under = ignored ? w.mistake : gone ? w.too : s.late ? w.lateS(Math.floor((Date.now() - o.at) / MIN)) : tell ? w.tellS : `${table ? `${w.table} ${o.body.tableNumber}` : w[mode(o)]} · ${w.sent(clock(o.at))}`;
-    const ring = cls => ringing() ? '' : button('ring', cls === four ? w.ringS : w.ring, icon(BELL), cls);
+    const ring = cls => n.ring ? button('notify:ring', n.ring[cls === four ? 1 : 0], icon(BELL), cls) : '';
     const main = ignored ? (wa ? link(wa, w.msg, use('whatsapp')) : '') + (tel() ? link(tel(), w.callC, use('call'), 'so-btn so-alt', '') : '')
       : (s.late && !gone && wa) ? link(wa, w.ask, use('whatsapp')) : (table && (tell || gone)) ? button('sent:code', w.code, icon(QR)) : ring('so-btn') || (table ? button('sent:code', w.code, icon(QR)) : '');
     const has = part => main.includes(part);
     return `<h2 class="cart-heading cart-status" role="status">${esc(title)}</h2><div class="oc-card"><p class="oc-under">${esc(under)}</p>${ignored ? '' : steps(o)}${items(o, s.all)}${ok ? '' : `<div class="so-actions">${main}</div>`}
-      ${ok || ignored ? '' : `<div class="oc-fours">${[!has('sent="code"') && code, !has('oc="ring"') && ring(four), ...reach(o, four).filter(a => a && !(has(w.ask) && a.includes('>' + w.wa + '<'))), s.canDrop && button('cancel', w.cancel, icon(X), four)].filter(Boolean).join('')}</div>${ringing() ? `<p class="oc-under oc-mid">${esc(w.rings)}</p>` : ''}
+      ${ok || ignored ? '' : `<div class="oc-fours">${[!has('sent="code"') && code, !has('notify="ring"') && ring(four), ...reach(o, four).filter(a => a && !(has(w.ask) && a.includes('>' + w.wa + '<'))), s.canDrop && button('cancel', w.cancel, icon(X), four)].filter(Boolean).join('')}</div>${said(n)}
       ${s.canDrop ? '' : button('hide', w.hide, '', quiet)}<button data-sent="${s.canDrop ? 'drop' : 'hide'}" type="button" hidden></button>`}</div>`;
   };
 
@@ -96,11 +98,11 @@
     const pay = cls => button('pay', `${w.pay}${total ? ` ${o.bill.total}` : ''}`, '', cls), call = tel() && link(tel(), remote ? w.callC : w.call, use('call'), quiet, ''), first = o.ready && !o.booked;
     const under = o.lost ? w.lost(o.bill?.total) : o.booked && o.start ? w.start(clock(o.start)) : '', place = way(o) && o.body.details ? `${w.to} \u2068${o.body.details}\u2069` : m === 'pickup' && !o.booked && here ? `${w.at} \u2068${here}\u2069` : '';
     const second = o.booked ? '' : got('so-btn so-alt');   // under Pay: a button too, and clearly the second one
-    const map = m === 'pickup' && place && [...document.querySelectorAll('.footer-action[href*="map"],a.qa[href*="map"]')][0]?.getAttribute('href'), ring = !first && !ringing() && button('ring', w.ringS, icon(BELL), quiet);
+    const map = m === 'pickup' && place && [...document.querySelectorAll('.footer-action[href*="map"],a.qa[href*="map"]')][0]?.getAttribute('href'), n = hear(o), ring = !first && n.ring && button('notify:ring', n.ring[1], icon(BELL), quiet);
     const follow = !first && !open && social(), low = first ? (remote ? row([call]) : '') : row([o.booked && button('unbook', w.cancel, '', quiet), ...(late ? [call, chat(o) && link(chat(o), w.wa, use('whatsapp'), quiet)] : [o.booked ? call : ring])]);
     return `${head}<div class="so-actions so-stack${open ? ' is-open' : ''}">${under ? `<p class="oc-under oc-mid">${esc(under)}</p>` : ''}${place ? row([`<p class="oc-under">${esc(place)}</p>`, map && link(map, w.dir, icon(PIN), quiet)]) : ''}
       ${open ? `<div class="oc-card oc-pay"><button class="oc-text text-link oc-back" type="button" data-oc="pay">${icon('M15 5l-7 7 7 7')}<span>${esc(w.pay)}${total ? ` <bdi>${esc(o.bill.total)}</bdi>` : ''}</span></button>${waysHTML(o)}</div>` + (first ? '' : second) : first ? got('so-btn') + (pays ? pay('so-btn so-alt') : '') : pays ? pay('so-btn') + second : got('so-btn')}
-      ${low}</div>${follow ? `<div class="oc-follow"><span>${esc(w.follow)}</span><div>${follow}</div></div>` : ''}`;
+      ${low}${o.ready ? '' : said(n)}</div>${follow ? `<div class="oc-follow"><span>${esc(w.follow)}</span><div>${follow}</div></div>` : ''}`;
   };
   /** The paper's one line and its stamp, where the pager's own words don't fit: undefined for those. */
   const say = o => (o.off || o.got ? undefined : o.booked ? w.booked(when(o.due)) : way(o) ? w.way : o.ready && mode(o) === 'pickup' ? w.come : undefined);
@@ -143,7 +145,6 @@
     const at = e.target.closest?.('[data-oc]'), act = at?.dataset.oc, host = at?.closest('section');
     if (!act || at.closest('.oc-ask')) return;
     const o = orderOf(host), copy = text => navigator.clipboard?.writeText(text).catch(() => {});
-    if (act === 'ring') { document.querySelector('.or-tip button')?.click(); setTimeout(repaint, 50); }
     if (act === 'cancel') askFirst(w.sure, host.querySelector('.oc-names')?.textContent || '', w.yes, () => { host.querySelector('[data-sent=drop]')?.click(); host.querySelector('[data-sent=drop]')?.click(); });
     if (act === 'hide') askFirst(w.hideSure, '', w.hideYes, () => { host.querySelector('[data-sent=hide]')?.click(); host.querySelector('[data-sent=hide]')?.click(); });
     if (act === 'unbook') askFirst(w.sure, lines(o).join(ar ? '، ' : ', '), w.yes, () => fetch(`/api/pager/${encodeURIComponent(slug)}/cancel`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ orderId: o.id }) }).then(async r => { if (r.ok) { window.SiteOrderReady?.end(o.id); cancelled(o); window.SiteOrderReady?.returned(await r.json()); } else window.SiteOrderReady?.ask(o.id); }).catch(() => {}));
