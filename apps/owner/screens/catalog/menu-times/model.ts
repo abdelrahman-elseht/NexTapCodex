@@ -14,6 +14,12 @@ export const PRESETS: readonly Preset[] = [
   { key: "suhoor", name: { en: "Suhoor", ar: "السحور" }, hours: [60, 240], dated: true },
 ];
 
+/** Today on the café's clock, not the phone's zone. */
+export function cafeDate(timeZone: string, at = new Date()): string {
+  try { return new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" }).format(at); }
+  catch { return at.toISOString().slice(0, 10); }
+}
+
 /** The next Ramadan (or the rest of this one) on the Umm al-Qura calendar, to fill in the dates; null where the phone lacks it. */
 export function nextRamadan(today: string): { from: string; to: string } | null {
   try {

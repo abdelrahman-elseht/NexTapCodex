@@ -10,7 +10,7 @@ import type { CatalogCategory, CatalogDraft, Locale } from "../catalog-model";
 import { axisOf, closedOn, emptyHours, merge, onAxis, openWeek, outsideHours, runsIn, stoppedIn, stretches, todaysView, viewsOf, type HoursContent, type Outside, type View, type Week } from "./day";
 import { DayBar } from "./day-bar";
 import { DeleteTime } from "./delete-time";
-import { onlyAt, removeTime, toggleSection, withTime } from "./model";
+import { cafeDate, onlyAt, removeTime, toggleSection, withTime } from "./model";
 import { TimeRow } from "./time-row";
 import { TimeSheet } from "./time-sheet";
 import { andWords, clockWords, datesWords, dayName, hoursWords, listWords, rangeWords, say, timeName, WEEK } from "./words";
@@ -29,11 +29,6 @@ type Props = {
   apply: (change: (draft: CatalogDraft) => CatalogDraft, said: Record<Locale, string>) => void;
   onDirty?: ((dirty: boolean) => void) | undefined;
 };
-
-export function cafeDate(timeZone: string, at = new Date()): string {
-  try { return new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" }).format(at); }
-  catch { return at.toISOString().slice(0, 10); }
-}
 
 const saved = (time: MenuTime) => ({ en: `${timeName(time, "en")} saved`, ar: `تم حفظ ${timeName(time, "ar")}` });
 
