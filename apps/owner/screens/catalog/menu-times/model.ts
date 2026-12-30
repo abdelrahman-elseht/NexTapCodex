@@ -1,0 +1,92 @@
+// Owns what an owner's press does to the menu draft's times (add or change a time, tick a section, delete a time, undo)
+// and the ready-made times a new one starts from. Pure; the server's own checks are domain/menu-times.ts.
+import type { MenuTime } from "@/workers/phase1-foundation/src/domain/menu-times";
+import type { CatalogCategory, CatalogDraft, CatalogProduct, Localized } from "../catalog-model";
+
+export const newTimeId = (): string => `t-${crypto.randomUUID().replaceAll("-", "").slice(0, 20)}`;
+
+export type Preset = { key: "breakfast" | "lunch" | "dinner" | "iftar" | "suhoor"; name: Localized; hours: [number, number]; dated: boolean };
+export const PRESETS: readonly Preset[] = [
+  { key: "breakfast", name: { en: "Breakfast", ar: "الفطار" }, hours: [480, 720], dated: false },
+  { key: "lunch", name: { en: "Lunch", ar: "الغداء" }, hours: [780, 1020], dated: false },
+  { key: "dinner", name: { en: "Dinner", ar: "العشاء" }, hours: [1080, 60], dated: false },
+  { key: "iftar", name: { en: "Iftar", ar: "الإفطار" }, hours: [1065, 1200], dated: true },
+  { key: "suhoor", name: { en: "Suhoor", ar: "السحور" }, hours: [60, 240], dated: true },
+];
+
+/** The next Ramadan (or the rest of this one) on the Umm al-Qura calendar, to fill in the dates; null where the phone lacks it. */
+export function nextRamadan(today: string): { from: string; to: string } | null {
+  try {
+    const month = new Intl.DateTimeFormat("en-u-ca-islamic-umalqura-nu-latn", { timeZone: "UTC", month: "numeric" });
+    if (month.resolvedOptions().calendar !== "islamic-umalqura") return null;
+    let from = "", to = "";
+    for (let day = 0; day < 420; day += 1) {
+      const date = new Date(Date.parse(today) + day * 86_400_000);
+      const iso = date.toISOString().slice(0, 10);
+      if (Number.parseInt(month.formatToParts(date).find((part) => part.type === "month")!.value, 10) === 9) { from ||= iso; to = iso; }
+      else if (from) break;
+    }
+    return from ? { from, to } : null;
+  } catch { return null; }
+}
+
+/** The time added at the end, or put in place of the one with its id. */
+export function withTime<D extends CatalogDraft>(draft: D, time: MenuTime): D {
+  const list = draft.menuTimes ?? [];
+  return { ...draft, menuTimes: list.some((one) => one.id === time.id) ? list.map((one) => one.id === time.id ? time : one) : [...list, time] };
+}
+
+/** Ticks or unticks a time for a section; with none left it is served all day (null clears it on the server). */
+export function toggleSection<D extends CatalogDraft>(draft: D, categoryId: string, timeId: string): D {
+  return { ...draft, categories: draft.categories.map((category) => {
+    if (category.id !== categoryId) return category;
+    const now = category.times ?? [];
+    const next = now.includes(timeId) ? now.filter((id) => id !== timeId) : [...now, timeId];
+    return { ...category, times: next.length ? next : null };
+  }) };
+}
+
+const onlyThis = (times: string[] | null | undefined, id: string) => Boolean(times?.length && times.every((one) => one === id));
+
+/** The sections and items served at this time and no other: deleting it asks what they become. */
+export const onlyAt = (draft: CatalogDraft, id: string): { sections: CatalogCategory[]; items: CatalogProduct[] } =>
+  ({ sections: draft.categories.filter((category) => onlyThis(category.times, id)), items: draft.products.filter((product) => onlyThis(product.times, id)) });
+
+/** Deletes a time. `becomes`: the time taken by what was served at it alone, or null for all day. */
+export function removeTime<D extends CatalogDraft>(draft: D, id: string, becomes: string | null): D {
+  const follow = <R extends { times?: string[] | null }>(record: R, allDay: string[] | null): R => {
+    if (!record.times?.includes(id)) return record;
+    const left = record.times.filter((one) => one !== id);
+    return { ...record, times: left.length ? left : becomes ? [becomes] : allDay };
+  };
+  return { ...draft,
+    menuTimes: (draft.menuTimes ?? []).filter((time) => time.id !== id).map((time) => {
+      if (!time.stops?.includes(id)) return time;
+      const { stops, ...rest } = time;
+      const left = stops!.filter((one) => one !== id);
+      return left.length ? { ...rest, stops: left } : rest;
+    }),
+    // A section with no time has none; an item keeps "all day" of its own ([]), whatever its sections do.
+    categories: draft.categories.map((category) => follow(category, null)),
+    products: draft.products.map((product) => follow(product, [])) };
+}
+
+export type TimesState = { menuTimes: MenuTime[]; sections: Map<string, string[] | undefined>; items: Map<string, string[] | undefined> };
+
+/** The times and what follows them, to go back to with Undo. */
+export const timesState = (draft: CatalogDraft): TimesState => ({ menuTimes: draft.menuTimes ?? [],
+  sections: new Map(draft.categories.map((category) => [category.id, category.times ?? undefined])),
+  items: new Map(draft.products.map((product) => [product.id, product.times ?? undefined])) });
+
+const sameList = (a: string[] | undefined, b: string[] | undefined) => a === b || Boolean(a && b && a.length === b.length && a.every((id, at) => id === b[at]));
+
+/** Puts the times back as they were; everything else in the draft stays as it is now. */
+export function restoreTimes<D extends CatalogDraft>(draft: D, state: TimesState): D {
+  const back = <R extends { id: string; times?: string[] | null }>(record: R, was: Map<string, string[] | undefined>): R => {
+    if (!was.has(record.id)) return record;
+    const times = was.get(record.id);
+    return sameList(times, record.times ?? undefined) ? record : { ...record, times: times ?? null };
+  };
+  return { ...draft, menuTimes: state.menuTimes, categories: draft.categories.map((category) => back(category, state.sections)),
+    products: draft.products.map((product) => back(product, state.items)) };
+}
