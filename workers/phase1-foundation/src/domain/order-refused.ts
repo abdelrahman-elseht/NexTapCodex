@@ -1,7 +1,6 @@
 // Owns the words of an order that was not sent because of its lines (429 not_orderable, which every published guest page shows as they are,
 // keeping the cart): sold out, outside its menu time, or with no line that can be taken. Excludes which line has which problem
 // (order-pricing.ts, menu-times.ts), changed prices, and the closed and stopped answers (order-closed.ts, order-later.ts).
-import { cafeInstant } from "./order-later";
 import type { MenuMoment } from "./menu-times";
 import type { PricedLine } from "./order-pricing";
 
@@ -25,11 +24,8 @@ export function notOrderable(line: { name: string; problem?: string }, language:
   return language === "ar" ? `لم يُرسل الطلب. «${line.name}» غير متاح الآن، احذفه من طلبك.` : `Not sent. ${line.name} is not available now. Remove it from your order.`;
 }
 
-/** The moment an order's menu times are judged at: the later time the guest picked (`due` in ms, or a pickup time as café time), else now. */
-export function menuMoment(due: number | null | undefined, pickup: string | undefined, now: number, timeZone: string): MenuMoment {
-  const at = due ?? (pickup ? cafeInstant(pickup, timeZone) : null);
-  return at !== null && at > now ? { at, late: false } : { at: now, late: true };
-}
+/** The moment an order's menu times are judged at: the later time it is booked for (`due`, a time order-later.ts takes and staff see), else now. */
+export const menuMoment = (due: number | null | undefined, now: number): MenuMoment => due ? { at: due, late: false } : { at: now, late: true };
 
 const DAY = 86_400_000;
 /** A café time as the guest reads it: "at 8:00 AM", "tomorrow at 8:00 AM", "Thursday at 8:00 AM", "March 1 at 8:00 AM". */

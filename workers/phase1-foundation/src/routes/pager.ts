@@ -11,7 +11,7 @@ import { orderRecord } from "../domain/order-records";
 import { verifiedOfferLines } from "../domain/order-deals";
 import { isBookingType } from "../domain/business-type-wording";
 import { closedOrder } from "../domain/order-closed";
-import { laterOrder, laterRefused, orderRemoteOf } from "../domain/order-later";
+import { cafeTimeWords, laterOrder, laterRefused, ORDER_REMOTE_DEFAULT, orderRemoteOf } from "../domain/order-later";
 import { arMinutes } from "../domain/arabic-minutes";
 import { cardStanding } from "../domain/loyalty-standing";
 import { BY_GUEST } from "../domain/order-book-made";
@@ -189,8 +189,10 @@ router.post("/api/pager/:slug", async (c) => {
   if (menu && !demoPage && !tierHasFeature(page.planTier, "menuTimes")) delete menu.menuTimes;
   // An order for a later time is judged by that time (domain/order-later.ts); one for now, or for a time already here, by the clock.
   const prep = source ? orderPrepMinutes(source, order.items) : null;
-  const wanted = order.at && order.mode !== "dine_in" ? laterOrder({ wall: order.at, mode: order.mode, remote: orderRemoteOf(page.orderRemote), planJson: page.orderPlan, stopsJson: page.stops, timeZone,
-    prepMinutes: prep ?? defaultReadyOrDefault(page.defaultReady), now: now.getTime() }) : null;
+  const canBook = orderRemoteOf(page.orderRemote);
+  const book = (wall: string, bookable = canBook) => laterOrder({ wall, mode: order.mode as "delivery" | "pickup", remote: bookable, planJson: page.orderPlan, stopsJson: page.stops, timeZone,
+    prepMinutes: prep ?? defaultReadyOrDefault(page.defaultReady), now: now.getTime() });
+  const wanted = order.at && remote ? book(order.at) : null;
   const later = wanted && "times" in wanted ? wanted.times : null;
   const closed = wanted && "refused" in wanted ? laterRefused(wanted.refused, order.mode as "delivery" | "pickup", said, bookingType) : later ? null : closedOrder({ planJson: page.orderPlan, stopsJson: page.stops, mode: order.mode, now: now.getTime(), newPage: c.req.query("t") === "1",
     pickupAt: c.req.query("at"), soon: c.req.query("c") === "1", language: said, booking: bookingType });
@@ -198,7 +200,13 @@ router.post("/api/pager/:slug", async (c) => {
   if (closed) return await received() ?? c.json(closed, 429);
   // Staff get the server's price: each line from the published page, the offers it allows now on the café's clock, and
   // the totals. Without item ids or a published page the order goes as before, with the names and offers the guest sent.
-  const served = menuMoment(later?.due, order.mode === "pickup" && !order.at ? c.req.query("at") : undefined, now.getTime(), timeZone);
+  // A pickup that also goes by WhatsApp names its time in the address only (phone.js). On a menu with times it counts when the page could book
+  // it (a booking page always offers its days), and staff then read that time in the server's own words, never the request's: a
+  // changed phone cannot pass a breakfast at 8 PM as tomorrow's and have it read as an order for now.
+  const named = menu?.menuTimes && order.mode === "pickup" && !order.at ? c.req.query("at") : undefined;
+  const pickup = named ? book(named, bookingType && !canBook.days ? { ...canBook, days: ORDER_REMOTE_DEFAULT.days } : canBook) : null, picked = pickup && "times" in pickup ? pickup.times?.due : undefined;
+  if (picked) order.details = cafeTimeWords(picked, timeZone, language);
+  const served = menuMoment(later?.due ?? picked, now.getTime());
   const place = { db: c.env.DB, books: (pageId: string) => orderBook(c.env, pageId), secret: () => loyaltyCardSecret(c.env), businessId: page.businessId, enabled: page.loyaltyOn === 1 };
   const price = (gift: GiftForPricing | null) => source ? priceOrder(source, order.items, { mode: order.mode, now, timeZone, language, gift, served }) : null;
   const { priced, gift, missed }: GiftedOrder<ReturnType<typeof price>> = source ? await priceWithGift(place, order.gift, orderId, source, language, price, now)

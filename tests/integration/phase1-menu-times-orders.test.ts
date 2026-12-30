@@ -69,6 +69,29 @@ describe("orders outside a menu time", () => {
     expect(missed).toMatchObject(refused());
     expect(missed.body.message).toContain("Not served at the time you chose");
   });
+  it("takes a pickup whose time is in the address only when the page could book it, and tells staff that time itself", async () => {
+    at("20:00");
+    const pickup = async (query: string, details = "As soon as possible") => {
+      const response = await shop.guest(`pager/branch-a?t=1&l=en${query}`, { idempotencyKey: crypto.randomUUID(), mode: "pickup", customerName: "Sara", phone: "01012345678", details, items: [{ id: "latte-a", name: "Latte", quantity: 1 }] });
+      return { status: response.status, body: await json(response) };
+    };
+    const staffRead = async (orderId: string) => (await shop.DB.prepare("SELECT * FROM order_book WHERE id=?").bind(orderId).first<Json>())!;
+    expect(await pickup("")).toMatchObject(refused());
+    // the page's own later pickup, and a changed phone that hides the time from staff, read the same to them
+    for (const details of ["Tomorrow 9:00 AM", "As soon as possible"]) {
+      const sent = await pickup("&at=2027-01-13T09:00", details);
+      expect(sent.status, JSON.stringify(sent.body)).toBe(202);
+      const kept = JSON.stringify(await staffRead(sent.body.orderId));
+      expect(kept).toContain("Wednesday, January 13 at 9:00 AM");
+      expect(kept).not.toContain(details);
+    }
+    // outside the time, past the booking window (7 days), already here, or not a time
+    for (const wall of ["2027-01-13T12:10", "2027-03-01T09:00", "2027-01-12T09:00", "soon"]) expect(await pickup(`&at=${wall}`), wall).toMatchObject(refused());
+    // an owner who takes no orders for later
+    await shop.DB.prepare("UPDATE page_publications SET snapshot_json=json_set(snapshot_json,'$.profile.orderRemote',json(?)) WHERE id='pub-a'").bind(JSON.stringify({ via: "whatsapp", days: 0, trip: 15 })).run();
+    expect(await pickup("&at=2027-01-13T09:00")).toMatchObject(refused());
+    await shop.DB.prepare("UPDATE page_publications SET snapshot_json=json_remove(snapshot_json,'$.profile.orderRemote') WHERE id='pub-a'").run();
+  });
   it("refuses a meal deal and an extra with the item in them", async () => {
     at("12:16");
     const deal = await shop.send({ items: [{ id: "__bundle_offer_0", name: "Morning deal", quantity: 1 }] });

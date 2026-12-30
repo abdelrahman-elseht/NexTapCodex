@@ -183,10 +183,9 @@ describe("the server's price of an order", () => {
     expect(problems(["sold"], "2027-01-12T13:00")).toEqual(["sold_out"]);
   });
   it("judges a later order by the time the guest picked, with nothing after the end", () => {
-    const now = "2027-01-12T13:00", at = (wall: string) => ({ served: menuMoment(cairo(wall), undefined, cairo(now), ZONE) });
+    const now = "2027-01-12T13:00", at = (wall: string) => ({ served: menuMoment(cairo(wall), cairo(now)) });
     expect([problems(["eggs"], now, at("2027-01-13T09:00")), problems(["eggs"], now, at("2027-01-13T12:05")), problems(["eggs"], "2027-01-12T09:00", at("2027-01-12T13:00"))]).toEqual([["ok"], ["off_time"], ["off_time"]]);
-    expect(menuMoment(null, "2027-01-13T09:00", cairo(now), ZONE)).toEqual({ at: cairo("2027-01-13T09:00"), late: false });
-    expect(menuMoment(null, "2027-01-12T12:00", cairo(now), ZONE)).toEqual({ at: cairo(now), late: true });
+    expect([menuMoment(cairo("2027-01-13T09:00"), cairo(now)), menuMoment(undefined, cairo(now))]).toEqual([{ at: cairo("2027-01-13T09:00"), late: false }, { at: cairo(now), late: true }]);
   });
   it("has a meal deal on only while every item in it is", () => {
     expect([problems(["__bundle_offer_0"], "2027-01-12T09:00"), problems(["__bundle_offer_0"], "2027-01-12T13:00")]).toEqual([["ok"], ["off_time"]]);
@@ -211,14 +210,14 @@ describe("the server's price of an order", () => {
     expect([scan("2027-01-12T09:00", twice).lineMinor, scan("2027-01-12T19:00", twice).lineMinor]).toEqual([1000, 3000]);
   });
   it("tells the guest the item, its time and when it is next on, in both languages", () => {
-    const now = cairo("2027-01-12T12:16"), say = (ids: Parameters<typeof price>[0], language: "en" | "ar", moment = menuMoment(null, undefined, now, ZONE)) =>
+    const now = cairo("2027-01-12T12:16"), say = (ids: Parameters<typeof price>[0], language: "en" | "ar", moment = menuMoment(null, now)) =>
       offTimeRefusal(price(ids, "2027-01-12T12:16", { served: moment }).lines, ids.map((id) => ({ name: String(Array.isArray(id) ? id[0] : id) })), { language, now, timeZone: ZONE, moment });
     expect(say(["tea"], "en")).toBeNull();
     expect(say(["eggs", "tea"], "en")).toEqual({ error: "not_orderable", reason: "off_time", off: [{ name: "eggs", time: "Breakfast", next: "2027-01-13T08:00" }],
       message: "Not served now: eggs (Breakfast, starts tomorrow at 8:00 AM). Remove it from your order, then send it again." });
     expect(say(["eggs", "steak"], "en")!.message).toBe("Not served now: eggs (Breakfast, starts tomorrow at 8:00 AM), steak (Dinner, starts at 6:00 PM). Remove them from your order, then send it again.");
     expect(say(["eggs"], "ar")!.message).toBe("غير متاح الآن: eggs (الفطور، يبدأ غدًا الساعة 8:00 ص). احذفه من طلبك ثم أرسله مرة أخرى.");
-    expect(say(["eggs"], "en", menuMoment(cairo("2027-01-16T15:00"), undefined, now, ZONE))!.message).toBe("Not served at the time you chose: eggs (Breakfast, starts Sunday at 8:00 AM). Remove it from your order, then send it again.");
+    expect(say(["eggs"], "en", menuMoment(cairo("2027-01-16T15:00"), now))!.message).toBe("Not served at the time you chose: eggs (Breakfast, starts Sunday at 8:00 AM). Remove it from your order, then send it again.");
     expect(say(["sold", "eggs"], "en")!.message).toMatch(/^Sold out: sold\. .* Not served now: eggs/);
   });
 });

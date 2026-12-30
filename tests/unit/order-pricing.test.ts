@@ -221,9 +221,10 @@ describe("server order price", () => {
   });
 
   it("reads the published page's pricing parts from D1's json_extract array", () => {
-    const parts = [catalog.products, catalog.categories, catalog.offers, liveOffers, charges, deals, true, "USD"];
+    const menuTimes = [{ id: "b", name: { en: "Breakfast" }, hours: [[480, 720]] }];
+    const parts = [catalog.products, catalog.categories, catalog.offers, liveOffers, charges, deals, true, "USD", menuTimes];
     expect(PRICING_PATHS).toHaveLength(parts.length);
-    expect(pricingSource(JSON.stringify(parts))).toMatchObject({ best: true, currency: "USD", charges, deals });
+    expect(pricingSource(JSON.stringify(parts))).toMatchObject({ best: true, currency: "USD", charges, deals, menuTimes });
     expect(pricingSource(JSON.stringify([catalog.products, null, null, null, null, null, null, null]))).toMatchObject({ categories: [], offers: [], liveOffers: null, charges: null, deals: [], best: false, currency: "EGP" });
     // no catalog, a broken value, or offers that are not valid: no price
     expect(pricingSource(JSON.stringify([null, null, null, null, null, null, null, null]))).toBeNull();
