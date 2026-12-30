@@ -58,7 +58,7 @@ const copy = {
   },
   ar: {
     title: "الخطة والاستخدام", description: "تدير NexTap خطتك. تواصل مع NexTap لتغييرها.",
-    plan: "الخطة الحالية", tier: "الفئة", images: "الصور في أكثر صفحاتك صوراً", unlimited: "غير محدود",
+    plan: "الخطة الحالية", tier: "الباقة", images: "الصور في أكثر صفحاتك صوراً", unlimited: "غير محدود",
     features: "الميزات المتاحة", catalog: "الكتالوج", cart: "سلة الاستفسار",
     included: "متاح", notIncluded: "غير متاح", unset: "لم تُحدد خطة بعد",
     unsetDetail: "لم تحدد NexTap خطة لهذا النشاط. تواصل مع دعم NexTap.",
@@ -69,9 +69,9 @@ const copy = {
     contact: "تواصل مع NexTap لتغيير خطتك",
     contactDetail: "تدير NexTap خطتك. أرسل لنا رسالة وسنعاود التواصل معك.",
     email: "البريد الإلكتروني", whatsapp: "واتساب",
-    fromTier: (tier: number) => `الفئة ${tier}`,
+    fromTier: (tier: number) => `الباقة ${tier}`,
     pro: "Pro", proOn: "مفعّل", proOff: "غير مفعّل", items: "الأصناف في منيو هذه الصفحة",
-    proPart: "يحتاج Pro", withPro: "متوفر مع Pro", tierWithPro: (tier: number) => `الفئة ${tier} مع Pro`,
+    proPart: "يحتاج Pro", withPro: "متوفر مع Pro", tierWithPro: (tier: number) => `الباقة ${tier} مع Pro`,
   },
 } as const;
 

@@ -21,6 +21,14 @@ The owner first picked daily sales money with the list on each phone, then the s
 
 The old note about losing orders (`keep-notice.tsx`) is removed on purpose.
 
+## By plan (owner, 2026-12-30)
+
+- Tier 1 has no live orders, so the page shows the tier 2 lock.
+- Without Pro (tiers 2 and 3): Today and 7 days only, today included; this phone's own orders are cut the same, also with no connection. No download and no download reminder; one Pro note says what Pro adds. "Clear this phone's copy" stays.
+- With Pro: everything above.
+- The Worker cuts the answer (`keptDays: 7`, `locked: { pro: true }`), so nothing older reaches the phone. What is saved is the same on every plan, so older orders show the moment Pro is on.
+- Signing out never says orders are only on this phone when the answer was cut: the café may still keep them.
+
 ## What counts as sales
 
 Confirmed orders only (a stamp confirms too). The amount is what the customer pays: items with their paid extras, offers taken off, service, tax and delivery fee. Cancelled, ignored and unanswered orders are not counted. An order with no server price, or whose every line has no price (gone, sold out, a choice no longer on the menu), is counted as an order and said as "without a price", never as EGP 0. Lines the menu no longer offers are not counted as sold.

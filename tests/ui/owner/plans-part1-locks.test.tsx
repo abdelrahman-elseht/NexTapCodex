@@ -48,7 +48,7 @@ afterEach(() => { current.plan = undefined; });
 describe.each(plans)("$name in the owner app", ({ tier, pro }) => {
   it.each(["en", "ar"] as const)("shows the plan page in %s", (locale) => {
     const html = renderToStaticMarkup(<PlanDetails businessId="b" locale={locale} plan={usage(tier, pro)} itemUsage={12} />);
-    expect(html).toContain(locale === "en" ? `Tier ${tier} · Pro: ${pro ? "On" : "Off"}` : `الفئة ${tier} · Pro: ${pro ? "مفعّل" : "غير مفعّل"}`);
+    expect(html).toContain(locale === "en" ? `Tier ${tier} · Pro: ${pro ? "On" : "Off"}` : `الباقة ${tier} · Pro: ${pro ? "مفعّل" : "غير مفعّل"}`);
     expect(html).toContain(locale === "en" ? "Needs Pro" : "يحتاج Pro");
     expect(html).not.toMatch(oldTiers);
     if (tier === 1) expect(html).not.toContain("plan-items");
@@ -57,7 +57,7 @@ describe.each(plans)("$name in the owner app", ({ tier, pro }) => {
     const bot = html.slice(html.indexOf(locale === "en" ? "The Telegram bot" : "بوت تيليجرام")).split("</li>")[0]!;
     const badge = tier === 3 && pro ? (locale === "en" ? "Included" : "متاح")
       : tier === 3 ? (locale === "en" ? "Comes with Pro" : "متوفر مع Pro")
-        : pro ? (locale === "en" ? "Tier 3" : "الفئة 3") : (locale === "en" ? "Tier 3 with Pro" : "الفئة 3 مع Pro");
+        : pro ? (locale === "en" ? "Tier 3" : "الباقة 3") : (locale === "en" ? "Tier 3 with Pro" : "الباقة 3 مع Pro");
     expect(bot).toContain(`>${badge}<`);
   });
 

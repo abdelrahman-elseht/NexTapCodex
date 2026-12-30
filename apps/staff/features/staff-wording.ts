@@ -136,7 +136,7 @@ export function auditActorLabel(actorId: string, locale: StaffLocale): string {
 export function planTierLabel(value: string | number | null | undefined, locale: StaffLocale): string {
   const tier = typeof value === "number" ? value : typeof value === "string" ? Number(value.replace(/^T/i, "")) : NaN;
   if (!Number.isInteger(tier) || tier < 1) return locale === "ar" ? "غير محددة" : "Not set";
-  return locale === "ar" ? `الفئة ${tier}` : `Tier ${tier}`;
+  return locale === "ar" ? `الباقة ${tier}` : `Tier ${tier}`;
 }
 
 /** The plan with its Pro switch: "Tier 2" or "Tier 2 Pro". */

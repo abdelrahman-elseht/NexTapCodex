@@ -65,7 +65,7 @@ describe("staff plans: three tiers and Pro", () => {
     expect(planLabel(null, 1, "en")).toBe("Not set");
     for (const code of ["plan_item_limit", "plan_choice_limit", "plan_answer_limit"]) {
       expect(staffErrorWords(code, "en"), code).toContain("Tier 3");
-      expect(staffErrorWords(code, "ar"), code).toContain("الفئة 3");
+      expect(staffErrorWords(code, "ar"), code).toContain("الباقة 3");
     }
   });
 

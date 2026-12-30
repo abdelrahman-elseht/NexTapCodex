@@ -1,6 +1,7 @@
 // Owns branch catalog independence and sharing transitions; excludes catalog publication and media copying.
 import type { D1Database } from "@cloudflare/workers-types";
-import { assertPlanMenuLimits, getCatalog, getEffectiveCatalogPageId, type Catalog } from "./catalog";
+import { getCatalog, getEffectiveCatalogPageId, type Catalog } from "./catalog";
+import { assertPlanMenuLimits } from "./catalog-plan-limits";
 import { DomainError } from "./errors";
 import { getBusinessEntitlements } from "./entitlements";
 

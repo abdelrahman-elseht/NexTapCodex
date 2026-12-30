@@ -76,8 +76,8 @@ export const questionDocs: HelpDoc[] = [
     title: { en: "Where did my old orders go?", ar: "أين ذهبت الطلبات القديمة؟" },
     words: { en: "old orders missing lost history", ar: "طلبات قديمة اختفت ضاعت السجل" },
     answer: [
-      { en: "Open Orders and tap 45 days. The order list keeps the last 45 days only.", ar: "افتح «الطلبات» واضغط «45 يومًا». تحتفظ قائمة الطلبات بآخر 45 يومًا فقط." },
-      { en: "For the money of older days, tap Sales, then All.", ar: "لمبالغ الأيام الأقدم، اضغط «المبيعات»، ثم «كل المدة»." },
+      { en: "With Pro, open Orders and tap 45 days: the list keeps the last 45 days only. Without Pro it shows the last 7 days.", ar: "مع Pro، افتح «الطلبات» واضغط «45 يومًا»: تحتفظ القائمة بآخر 45 يومًا فقط. وبدون Pro تعرض آخر 7 أيام." },
+      { en: "For the money of older days, with Pro, tap Sales, then All.", ar: "لمبالغ الأيام الأقدم، مع Pro، اضغط «المبيعات»، ثم «كل المدة»." },
     ],
   },
   {

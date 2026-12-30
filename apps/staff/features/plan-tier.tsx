@@ -24,7 +24,7 @@ export const planTiers = [
 
 export const proWords = {
   en: "Button presses and the AI setup assistant; from tier 2 all sales and history, on tier 3 the Telegram bot",
-  ar: "عدّ الضغطات ومساعد الإعداد الذكي، ومن الفئة 2 كل المبيعات والسجل، ومع الفئة 3 بوت تيليجرام",
+  ar: "عدّ الضغطات ومساعد الإعداد الذكي، ومن الباقة 2 كل المبيعات والسجل، ومع الباقة 3 بوت تيليجرام",
 };
 
 /** The one Pro switch beside the three tiers, here and on the New business screen. */
@@ -49,10 +49,10 @@ export function LockedPlanCard({ planTier, pro, branchPages, locale }: { planTie
     <CardHeader><CardTitle>{ar ? "خطة الاشتراك" : "Plan"}</CardTitle></CardHeader>
     <CardContent className="grid gap-4">
       <fieldset className="grid gap-2 sm:grid-cols-2" disabled>
-        <legend className="sr-only">{ar ? "الفئة الحالية" : "Current tier"}</legend>
+        <legend className="sr-only">{ar ? "الباقة الحالية" : "Current tier"}</legend>
         {planTiers.map((option) => <label key={option.tier} className="flex items-start gap-3 rounded-lg border p-3 text-sm text-muted-foreground has-[:checked]:border-muted-foreground">
           <input type="radio" name="plan-tier" className="mt-1" checked={option === current} readOnly />
-          <span className="grid gap-0.5"><span className="font-medium">{ar ? "الفئة" : "Tier"} {option.tier}</span><span>{ar ? option.ar : option.en} · {option.images} {ar ? "صورة" : "images"}</span></span>
+          <span className="grid gap-0.5"><span className="font-medium">{ar ? "الباقة" : "Tier"} {option.tier}</span><span>{ar ? option.ar : option.en} · {option.images} {ar ? "صورة" : "images"}</span></span>
         </label>)}
       </fieldset>
       <ProSwitch checked={pro} disabled locale={locale} />
@@ -123,14 +123,14 @@ export function PlanTierForm({ value, businessId, businessName, livePages, branc
       <span className="text-muted-foreground tabular-nums">{ar ? "الصور في أكثر الصفحات صوراً" : "Images on the fullest page"}: {value.imageUsage} / {value.imageLimit ?? "∞"}</span>
     </div>
     <fieldset className="grid gap-2">
-      <legend className="mb-1 text-sm font-medium">{ar ? "اختر الفئة" : "Choose tier"}</legend>
+      <legend className="mb-1 text-sm font-medium">{ar ? "اختر الباقة" : "Choose tier"}</legend>
       <div className="grid gap-2 sm:grid-cols-2">
         {planTiers.map((option) => {
           const over = option.images !== "∞" && value.imageUsage > Number(option.images);
           return <label key={option.tier} className="flex cursor-pointer items-start gap-3 rounded-lg border p-3 text-sm has-[:checked]:border-primary has-[:focus-visible]:ring-3 has-[:focus-visible]:ring-ring/50">
             <input type="radio" name="plan-tier" className="mt-1 accent-primary" checked={tier === option.tier} onChange={() => setTier(option.tier)} />
             <span className="grid gap-0.5">
-              <span className="font-medium">{ar ? "الفئة" : "Tier"} {option.tier}</span>
+              <span className="font-medium">{ar ? "الباقة" : "Tier"} {option.tier}</span>
               <span className="text-muted-foreground">{ar ? option.ar : option.en} · {option.images} {ar ? "صورة" : "images"}</span>
               {over && <span className="text-destructive">{ar ? "الاستخدام الحالي يتجاوز هذا الحد؛ لن تُقبل صور جديدة." : "Current usage exceeds this limit; new uploads will be blocked."}</span>}
             </span>

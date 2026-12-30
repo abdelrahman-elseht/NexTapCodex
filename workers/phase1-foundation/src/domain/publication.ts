@@ -197,7 +197,7 @@ export async function publishPage(env: PublicationEnvironment, input: PublishPag
   const orderHoursOn = input.ownerPublish === true || page.order_hours_on === 1 || page.published_publication_id === null;
   applyPageFacts(effective.profile, page, { now: new Date(), orderHoursOn });
   // The page carries the loyalty line as it is now; a later change on the Loyalty screen reaches the page at the next publish.
-  // Loyalty is tier 4: below it the page carries no loyalty line and asks for no stamps.
+  // Loyalty is tier 3: below it the page carries no loyalty line and asks for no stamps.
   const program = await programRead;
   effective.profile.loyalty = program ? pageLoyalty(program) : null;
   const presentation = presentationOf({ businessTypePresetId: page.business_type_preset_id,

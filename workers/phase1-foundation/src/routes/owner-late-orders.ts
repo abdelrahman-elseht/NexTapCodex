@@ -19,7 +19,7 @@ type App = { Bindings: Env; Variables: AppVariables };
 const router = new Hono<App>();
 const lateOrders = "/owner/businesses/:businessId/pages/:pageId/late-orders";
 
-// `badge` is false below tier 4: the Late badge is a staff extra, so the owner app shows no Late on its order cards there.
+// `badge` is false below tier 3: the Late badge is a staff extra, so the owner app shows no Late on its order cards there.
 router.get(lateOrders, async (context) => {
   const denied = await authorizeOwnerRoute(context, "page:edit");
   if (denied) return denied;
@@ -33,7 +33,7 @@ router.get(lateOrders, async (context) => {
 });
 
 // The wait is per business; any branch's owner app with page:edit can set it (a cashier phone is locked out of owner routes).
-// The Late badge is on the cashier screen, a tier 4 staff extra, so setting the wait is too.
+// The Late badge is on the cashier screen, a tier 3 staff extra, so setting the wait is too.
 router.put(lateOrders, async (context) => {
   const denied = await authorizeBranch(context, "staffExtras");
   if (denied) return denied;

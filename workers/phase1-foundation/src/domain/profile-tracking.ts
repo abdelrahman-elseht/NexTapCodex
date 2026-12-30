@@ -1,5 +1,5 @@
 // Owns content-derived tracking: the stable action ids of a page's buttons (the analytics pack, tier plan 2026-12-14:
-// every button and menu item counted on T3/T4, no per-button limits and no owner selection). Route authorization stays in
+// every button and menu item counted with Pro, no per-button limits and no owner selection). Route authorization stays in
 // the route modules; the counting itself is domain/taps.ts.
 import type { D1Database } from "@cloudflare/workers-types";
 import { DomainError } from "./errors";

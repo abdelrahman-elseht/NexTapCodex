@@ -1,4 +1,4 @@
-// Owns the owner tracking option types: the names of a page's counted buttons and menu items (analytics pack, T3/T4).
+// Owns the owner tracking option types: the names of a page's counted buttons and menu items (analytics pack, Pro).
 // Excludes rendering and transport (analytics.tsx loads them; analytics-report.tsx turns them into names).
 import type { Locale } from "../catalog/catalog-model";
 
