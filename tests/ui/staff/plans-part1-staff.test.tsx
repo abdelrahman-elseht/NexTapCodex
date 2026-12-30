@@ -7,7 +7,8 @@ import { describe, expect, it } from "vitest";
 import { NewBusinessScreen } from "@/apps/staff/features/new-business";
 import { planChange } from "@/apps/staff/features/plan-change";
 import { LockedPlanCard, PlanTierForm } from "@/apps/staff/features/plan-tier";
-import type { StaffPlanTier } from "@/apps/staff/features/staff-api";
+import type { StaffMe, StaffPlanTier } from "@/apps/staff/features/staff-api";
+import { StaffRightsProvider } from "@/apps/staff/features/staff-rights";
 import { staffErrorWords } from "@/apps/staff/features/staff-error-words";
 import { monthlyPriceEgp, monthlyPriceLabel, overviewFacts, planLabel } from "@/apps/staff/features/staff-wording";
 
@@ -57,6 +58,14 @@ describe("staff plans: three tiers and Pro", () => {
     expect(html).toContain('role="switch"');
     expect(html).not.toMatch(/role="switch"[^>]*checked=""/);
     expect(html).toContain("EGP 350 a month");
+  });
+
+  it("greys Pro on New business for a role that may not change plans, and says who to ask", () => {
+    const me = { role: "editor", capabilities: ["read", "edit", "media"], addressRequests: false } as unknown as StaffMe;
+    const html = renderToStaticMarkup(<StaffRightsProvider me={me}><MemoryRouter><NewBusinessScreen /></MemoryRouter></StaffRightsProvider>);
+    expect(html).toMatch(/<input(?=[^>]*role="switch")(?=[^>]*disabled="")[^>]*>/);
+    expect(html).not.toMatch(/<input(?=[^>]*name="new-business-tier")(?=[^>]*disabled="")[^>]*>/);
+    expect(html).toContain("t turn on Pro. Ask an administrator.");
   });
 
   it("names the plan with Pro on the overview, and words the menu limits", () => {

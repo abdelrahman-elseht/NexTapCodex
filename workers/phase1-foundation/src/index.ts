@@ -281,6 +281,9 @@ app.post("/admin/businesses", authenticateStaff, async (context) => {
   if (denied) return denied;
   try {
     const body = await context.req.json<{ businessId: string; name: string; imagePlanTier: "T1" | "T2" | "T3"; pro?: unknown }>();
+    // Pro is part of the plan, so starting with it needs the right to change plans, as PUT plan-tier does.
+    const proDenied = body.pro === true ? requireCapability(context, "entitlement:manage") : null;
+    if (proDenied) return proDenied;
     await createBusiness(context.env.DB, {
       businessId: body.businessId, name: body.name, imagePlanTier: body.imagePlanTier, pro: body.pro === true,
       actorId: context.get("actor").subject,
