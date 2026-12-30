@@ -1,6 +1,8 @@
 // Covers the menu's category colours (catalog.js): a page never wears the colour of the door at its end, a door never the
-// colour of the door beside it, for any number of categories and with empty ones left out of the doors. Runs catalog.js on a
-// stand-in page. Excludes what the colours look like (site-overlay.css).
+// colour of the door beside it, for any number of categories and with empty ones left out of the doors, and a page's last
+// door goes down to the page's end. Runs catalog.js on a stand-in page and reads that door's rule in site-overlay.css.
+// Excludes what they look like, which needs a browser.
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { loadMenu } from "./site-menu-load";
 
@@ -40,4 +42,16 @@ describe("category colours", () => {
     expect(colours(full(4)).map((page) => page.tone)).toEqual(["cream", "gold", "wine", "light", "gold"]);
     expect(colours(full(4))[4]!.doors).toEqual(["cream"]);
   });
+});
+
+// A page with one or two items is shorter than its least height: its own colour showed under its last door (owner, Dec 30).
+it("grows each page's last door down to the page's end, its colour going on below", () => {
+  const { page } = loadMenu(full(3));
+  for (let i = 0; i < 4; i += 1) expect(String(page(i).kids.at(-1)!.className), `page ${i}`).toMatch(/^door /);
+  const css = readFileSync("workers/phase1-foundation/public/profile-assets/site/site-overlay.css", "utf8");
+  const line = (start: string) => css.split("\n").find((l) => l.startsWith(start));
+  expect(line(".section {")).toContain("display: flex; flex-direction: column;");
+  const last = line(".section > .door:last-child {");
+  expect(last).toContain("flex-grow: 1");
+  expect(last).toContain("box-shadow: 0 999px 0 999px var(--tone)");
 });

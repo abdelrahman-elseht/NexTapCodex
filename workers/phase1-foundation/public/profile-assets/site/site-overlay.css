@@ -49,7 +49,7 @@
 /* ---------- A category's page ---------- */
 .sections-wrap { position: relative; overflow: hidden; overflow: clip; touch-action: pan-y; background: var(--secondary); }
 #sections { position: relative; }
-.section { position: relative; width: 390px; min-height: 700px; padding-top: 23px; color: var(--on); }
+.section { position: relative; display: flex; flex-direction: column; width: 390px; min-height: 700px; padding-top: 23px; color: var(--on); }
 /* the page's colour is a plain sheet of its own: a phone draws a long page in parts, and a part not drawn yet let the page behind show */
 .section::before { content: ""; position: absolute; inset: 0; z-index: -1; background: var(--tone); }
 /* a layer of its own from the start: made as the turn began, it stood empty in Safari until its words and stickers were drawn */
@@ -62,9 +62,10 @@
 .product:not(.is-offer) > .pc > img.product-photo { z-index: -1; background-color: var(--deep); }
 .product:not(.is-offer, .no-photo) > .pc { background: none; }
 .section.is-leaving { position: absolute; left: 0; top: 0; z-index: 1; }
-/* the new page can be longer than the one leaving: below the old page's last door its own colour goes on to the foot of the
-   screen and moves with it, so the folder opens instead of bare background showing (clip-path keeps it off the sides) */
-.is-leaving > .door:last-child { box-shadow: 0 999px 0 999px var(--tone); clip-path: inset(0 0 -999px); }
+/* A page's last folder goes down to the page's end, however little it holds: it grows there and takes the taps. Its colour
+   also goes on below it, for when the filter box slides it, or a new page longer than the leaving one shows under it
+   (clip-path keeps that colour off the sides; its top stands clear of the folder, or a phone narrower than 390 draws a line there). */
+.section > .door:last-child { flex-grow: 1; box-shadow: 0 999px 0 999px var(--tone); clip-path: inset(-9px 0 -999px); }
 [data-nextap-editor] .section { min-height: 0; padding-bottom: 20px; }
 .tone-cream { --tone: var(--secondary); --on: var(--primary); }
 .tone-gold { --tone: var(--accent); --on: var(--ink); }
