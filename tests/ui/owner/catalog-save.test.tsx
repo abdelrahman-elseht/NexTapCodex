@@ -728,6 +728,20 @@ describe("an item in several categories", () => {
     expect(by("data-testid", "undo-add")).toHaveLength(0);
   });
 
+  it("clears the menu search with its x, which is not placed by a transform the press style would replace", async () => {
+    await openMenu([product("tea", { categoryIds: ["bake"] }), product("cake", { categoryIds: ["bake"] })]);
+    press(button("From your menu"));
+    const search = () => by("aria-label", "Search your menu")[0]!;
+    type(search(), "cake");
+    expect(draw().filter((element) => element.props.role === "checkbox")).toHaveLength(1);
+    const clear = by("aria-label", "Clear the search")[0]!;
+    // The shared button moves 1 px down while pressed with a translate of its own: centring by translate jumps away from the finger.
+    expect(clear.props.className).not.toContain("translate");
+    press(clear);
+    expect(search().props.value).toBe("");
+    expect(draw().filter((element) => element.props.role === "checkbox")).toHaveLength(2);
+  });
+
   it("is deleted with nothing to choose when every item stays in another category", async () => {
     await openMenu([product("tea", { categoryIds: ["bake", "break"] })]);
     press(by("data-help", "catalog.category.edit")[0]!);

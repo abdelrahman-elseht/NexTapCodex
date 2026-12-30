@@ -50,7 +50,7 @@ export function AddFromMenu({ businessId, pageId, locale, category, categories, 
         <Search aria-hidden="true" className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
         <Input type="search" value={query} onChange={(event) => setQuery(event.target.value)} aria-label={text(locale, "Search your menu", "ابحث في قائمتك")}
           placeholder={text(locale, "Search your menu", "ابحث في قائمتك")} className="h-12 border-0 bg-muted ps-10 pe-12 text-base [&::-webkit-search-cancel-button]:hidden" />
-        {query && <Button type="button" variant="ghost" size="touch-icon" className="absolute end-0.5 top-1/2 -translate-y-1/2" aria-label={text(locale, "Clear the search", "امسح البحث")} onClick={() => setQuery("")}><X aria-hidden="true" /></Button>}
+        {query && <Button type="button" variant="ghost" size="touch-icon" className="absolute inset-y-0 end-0.5 my-auto" aria-label={text(locale, "Clear the search", "امسح البحث")} onClick={() => setQuery("")}><X aria-hidden="true" /></Button>}
       </div>
       {!groups.length && <p className="py-4 text-center text-sm text-muted-foreground">{text(locale, "No product matches this search.", "لا يوجد منتج يطابق البحث.")}</p>}
       {groups.map((group) => <div key={group.id} role="group" aria-label={group.name} className="grid">
