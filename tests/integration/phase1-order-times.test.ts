@@ -183,6 +183,32 @@ describe("ordering times on publish", () => {
     expect((await live()).html).toBe(after.html);
   });
 
+  it.each(["a publish by staff", "a page refresh after a deploy"])("keeps the owner's own choice per order type through %s", async (by) => {
+    await takesOrders();
+    env.ASSETS = { fetch: async (address: string) => new Response(new Uint8Array(await readFile(new URL(`.${new URL(address).pathname}`, publicFolder)))) } as unknown as Env["ASSETS"];
+    // dine-in has no stored choice; delivery has its own times (midnight to 03:00); pickup is always on
+    await saveProfile({ ...profile, orderTimes: { delivery: { kind: "own", week: week(0, 180) }, pickup: { kind: "always" } } });
+    oldRule.on = by.startsWith("a page refresh");
+    await staffPublish("staff-choice");
+    if (oldRule.on) {
+      oldRule.on = false;   // the deploy
+      expect((await ok("/admin/page-refresh", "POST", { firstPageId: "np" }) as { run: { refreshed: number } }).run.refreshed).toBe(1);
+    }
+    const plan = (await live()).plan;
+    // always on keeps only the café's closed dates; its own times are kept as written
+    expect([plan.m.pickup!.w[0], plan.m.delivery!.own, plan.m.delivery!.w[0]]).toEqual([[0, 0, 1440], 1, [0, 0, 180]]);
+
+    // the café is closed by its opening hours
+    vi.setSystemTime(cairo("2027-01-12T02:38"));
+    expect((await order("pickup")).status, "always on").toBe(202);
+    expect((await order("delivery")).status, "its own times, open").toBe(202);
+    expect(await order("dine_in"), "no stored choice").toMatchObject({ status: 429, body: { reason: "hours", opensAt: cairo("2027-01-12T09:00") } });
+    // the café is open: a type with its own times is still shut
+    vi.setSystemTime(cairo("2027-01-12T10:00"));
+    expect((await order("dine_in")).status).toBe(202);
+    expect(await order("delivery"), "its own times, shut").toMatchObject({ status: 429, body: { reason: "hours", opensAt: cairo("2027-01-13T00:00") } });
+  });
+
   it("keeps a page with no opening hours open always", async () => {
     await takesOrders();
     await saveProfile({ ...profile, openingWeek: undefined, openingExceptions: undefined, openingHours: [] });

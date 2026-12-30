@@ -158,8 +158,8 @@ function cafeTime(ms: number, tz: string): string {
 
 /**
  * The plan of a profile as it is being published: after the schedules' effects (weekly hours, a live open or closed
- * schedule). The hours always apply, whoever publishes; a page with no hours stays open. A stored choice that is not valid
- * follows the hours. `emptied` is, per type, the weekdays (0 Sunday) its buffers leave with no time, for the owner's screen.
+ * schedule). A type follows the opening hours by default, unless the owner chose its own times or always on; a page with no
+ * hours stays open. A stored choice that is not valid follows the hours. `emptied` is, per type, the weekdays (0 Sunday) its buffers leave with no time, for the owner's screen.
  */
 export function compileOrderPlan(profile: BusinessProfileViewModel, options: { now: Date }):
   { plan: OrderPlan & { at: number }; emptied: Partial<Record<OrderModeId, number[]>> } {
