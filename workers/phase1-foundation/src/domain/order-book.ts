@@ -57,8 +57,8 @@ export interface OrderBookApi {
   friendsStamped(orderId: string, friends: StampedFriend[]): Promise<void>;
   ready(orderId: string, now?: number): Promise<made.ReadyResult>;
   received(orderId: string, device: string, now?: number): Promise<made.ReceivedAnswer>;
-  marks(sinceMs: number): Promise<made.OrderMarks>;
-  staffView(orderId: string): Promise<made.StaffView | null>;
+  marks(sinceMs: number, now?: number): Promise<made.OrderMarks>;
+  staffView(orderId: string, now?: number): Promise<made.StaffView | null>;
   savePush(orderId: string, device: string, push: string): Promise<boolean>;
   staffCancel(orderId: string, by: string, sinceMs: number, now?: number): Promise<made.StaffCancelResult>;
   stampRemoved(orderId: string): Promise<void>;
@@ -338,9 +338,9 @@ export class OrderBook implements OrderBookApi {
 
   // after the confirm: domain/order-book-made.ts
   ready(orderId: string, now = Date.now()) { return made.ready(this.sql, this.pageId, orderId, now); }
-  received(orderId: string, device: string, now = Date.now()) { return made.received(this.sql, this.pageId, orderId, device, now); }
-  marks(sinceMs: number) { return made.marks(this.sql, this.pageId, sinceMs); }
-  staffView(orderId: string) { return made.staffView(this.sql, this.pageId, orderId); }
+  received(orderId: string, device: string, now = Date.now(), stored?: () => void) { return made.received(this.sql, this.pageId, orderId, device, now, stored); }
+  marks(sinceMs: number, now = Date.now()) { return made.marks(this.sql, this.pageId, sinceMs, now); }
+  staffView(orderId: string, now = Date.now()) { return made.staffView(this.sql, this.pageId, orderId, now); }
   savePush(orderId: string, device: string, push: string) { return made.savePush(this.sql, this.pageId, orderId, device, push); }
   staffCancel(orderId: string, by: string, sinceMs: number, now = Date.now()) { return made.staffCancel(this.sql, this.pageId, orderId, by, sinceMs, now); }
   stampRemoved(orderId: string) { return made.stampRemoved(this.sql, this.pageId, orderId); }

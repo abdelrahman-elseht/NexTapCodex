@@ -119,6 +119,9 @@ export class UnrungOrders {
 
   /** A booked order came or changed (domain/order-book-later.ts), or it is time to start on it (`remind`): where it stands, no content. */
   later(step: BookedStep, remind = false): void { for (const socket of this.sockets()) send(socket, { type: "later", ...step, ...(remind ? { remind: true } : {}) }); }
+  /** The guest said "I got it" at `at`: each open screen marks the order, if it has it. The id and how long ago only, so a
+   * connection of any age hears it, as `later` and `gone`. ("got" is taken: it answers a staff tap, order-book-staff-calls.ts.) */
+  picked(id: string, at: number, now = Date.now()): void { for (const socket of this.sockets()) send(socket, { type: "picked", id, age: ageOf({ at }, now) }); }
   get staffOpen(): boolean { return this.sockets().length > 0; }
 
   async expire(now: number): Promise<void> {

@@ -98,6 +98,15 @@ describe("the staff's open connections as an order comes", () => {
     expect(staff.kept()).toEqual([]);
   });
 
+  it("tells every screen, also one too old for content, that the customer has an order, with the id and how long ago only", async () => {
+    const staff = await connections();
+    const fresh = staff.open(), old = staff.open(Date.now() - STAFF_FRESH_MS - 1), gone = staff.open(), orderId = id();
+    gone.socket.send = () => { throw new Error("closed"); };
+    staff.unrung.picked(orderId, NOON - 2000);
+    for (const screen of [fresh, old]) expect([screen.sent, screen.closed]).toEqual([[{ type: "picked", id: orderId, age: 2000 }], null]);
+    expect(staff.kept()).toEqual([]);
+  });
+
   it("keeps an unanswered one 5 minutes at most", async () => {
     const staff = await connections();
     staff.open();

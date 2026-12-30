@@ -1,7 +1,8 @@
 // Keeps this app's list of orders that rang no phone in step with the Worker, over the live connection (live.ts): each order
 // whose content arrives is saved on this phone (keep.ts). Only the cashier's app answers, "saved", once it is: the Worker
 // then lets the content go. A new order that comes over it ahead of its push is saved the same way and rung at once
-// (counter-ring/store.ts), and is never one that rang no phone. Used by cashier.tsx and owner.tsx.
+// (counter-ring/store.ts), and is never one that rang no phone. A customer's "I got it" heard here is marked on the kept order
+// (order-history/store.ts), so an open list moves it at once. Used by cashier.tsx and owner.tsx.
 import { useCallback, useEffect, useRef, useState } from "react";
 import { dropAnswered, readOrderMessage, receiveOrder } from "../counter-ring/store";
 import type { LaterMessage } from "../later/use-later";
@@ -45,6 +46,8 @@ export function useUnrung({ path, role, active, onStale, onGone, onLater }: {
         change((state) => remove(state, message.id));
         if (!message.cancelled) dropAnswered([message.id]);
         calls.current.onGone?.([message.id], message.cancelled);
+      } else if (message.type === "picked") {
+        void import("../order-history/store").then((history) => history.markKeptFromWorker({ received: [message.id], receivedAges: { [message.id]: message.age } })).catch(() => undefined);
       } else if (message.type === "ring") {
         void keepLiveOrder(message.order).then((kept) => {
           if (stopped || !kept) return;

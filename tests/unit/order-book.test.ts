@@ -279,7 +279,7 @@ describe("received: the guest's I got it", () => {
     await confirmed(1); await confirmed(2);
     await orders.savePush(id(1), "d1", '{"sub":1}'); await orders.savePush(id(2), "d2", '{"sub":2}');
     await orders.received(id(1), "d1", NOON + 5000);
-    expect(await orders.ready(id(1), NOON + 6000)).toEqual({ ok: true, push: null, table: expect.any(String), already: true, received: true });
+    expect(await orders.ready(id(1), NOON + 6000)).toEqual({ ok: true, push: null, table: expect.any(String), already: true, received: true, receivedAge: 1000 });
     expect(row(1)).toMatchObject({ ready: null, got: NOON + 5000 });
     // Ready first: the push goes, and received is still recorded beside it
     expect(await orders.ready(id(2), NOON + 5000)).toMatchObject({ ok: true, push: '{"sub":2}' });
@@ -291,10 +291,24 @@ describe("received: the guest's I got it", () => {
     const { orders, confirmed } = await book();
     for (const n of [1, 2, 3, 4]) await confirmed(n, NOON + n);
     await orders.ready(id(1)); await orders.ready(id(2)); await orders.ready(id(4));
-    await orders.received(id(2), "d2"); await orders.received(id(3), "d3");
+    await orders.received(id(2), "d2", NOON + 10_000); await orders.received(id(3), "d3", NOON + 40_000);
     await orders.staffCancel(id(4), "Mona", 0);
-    expect(await orders.marks(NOON)).toEqual({ ready: [id(1)], received: [id(2), id(3)], cancelled: [] });
+    expect(await orders.marks(NOON, NOON + 70_000)).toEqual({ ready: [id(1)], received: [id(2), id(3)], receivedAges: { [id(2)]: 60_000, [id(3)]: 30_000 }, cancelled: [] });
     expect(await orders.marks(NOON + 3600_000)).toEqual({ ready: [], received: [], cancelled: [] });
+  });
+
+  it("says so once, to the send that stored it, and then tells a staff phone how long ago it was", async () => {
+    const { orders, send, confirmed } = await book();
+    await confirmed(1); await send(2);
+    let said = 0;
+    const stored = () => { said += 1; };
+    await orders.received(id(2), "d2", NOON + 4000, stored);
+    await orders.received(id(1), "another phone", NOON + 4000, stored);
+    expect(said).toBe(0);
+    await orders.received(id(1), "d1", NOON + 5000, stored);
+    await orders.received(id(1), "d1", NOON + 9000, stored);
+    expect(said).toBe(1);
+    expect(await orders.staffView(id(1), NOON + 65_000)).toMatchObject({ received: true, receivedAge: 60_000 });
   });
 
   it("leaves nothing on a row a later order takes over", async () => {

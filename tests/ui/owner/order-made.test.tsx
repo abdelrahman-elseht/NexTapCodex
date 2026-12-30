@@ -50,6 +50,12 @@ describe("Ready on the staff's order card", () => {
     expect(await calls.ready(id)).toEqual({ told: false, open: false, received: true });
   });
 
+  it("keeps how long ago the guest said so, from Ready and from the check of an opened order", async () => {
+    const calls = madeCalls("/orders", async () => ({ data: { ready: true, received: true, receivedAge: 90_000, order: { state: "confirmed", received: true, receivedAge: 90_000 } } }));
+    expect(await calls.ready(id)).toMatchObject({ received: true, receivedAge: 90_000 });
+    expect(await calls.check!(id)).toEqual({ state: "confirmed", received: true, receivedAge: 90_000 });
+  });
+
   it("asks before it cancels", () => {
     const markup = renderToStaticMarkup(<CancelStep ar={false} order={order} cancel={none} onCancelled={() => undefined} />);
     expect(markup).toContain("Cancel order");

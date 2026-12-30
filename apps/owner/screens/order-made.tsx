@@ -11,21 +11,25 @@ import { customerWords } from "./order-words";
 
 /** `told`: the guest's phone has a notification on its way. `open`: their page was on screen in the last minute, so it rings.
  * `received`: the guest already said they have it, so nothing was sent. */
-export type ReadyAnswer = { told: boolean; open: boolean; received?: boolean } | { error: string };
+export type ReadyAnswer = { told: boolean; open: boolean; received?: boolean; /** How long ago, in ms, they said so. */ receivedAge?: number } | { error: string };
 export type CancelAnswer = { stampsRemoved: number; stampsKept: number } | { error: string };
 /** What has become of an order, asked as its card opens (the Worker's domain/order-book-made.ts StaffView). */
 export type OrderNow = { state: "waiting" | "confirmed" | "ignored" | "cancelled"; by?: string; cancelledBy?: "guest" | "staff";
-  stamped?: boolean; ready?: boolean; received?: boolean };
+  stamped?: boolean; ready?: boolean; received?: boolean; receivedAge?: number };
 /** `check` answers null when the Worker could not say (offline, an order it no longer holds, an older Worker): the card stays as it is. */
 export type MadeCalls = { ready: (orderId: string) => Promise<ReadyAnswer>; cancel: (orderId: string) => Promise<CancelAnswer>;
   check?: (orderId: string) => Promise<OrderNow | null> };
+
+/** "The guest has it", with how long ago when the Worker says (order-history/store.ts counts back from it). */
+const gotIt = (raw: { received?: unknown; receivedAge?: unknown }) => raw.received !== true ? {}
+  : { received: true, ...(typeof raw.receivedAge === "number" && raw.receivedAge > 0 ? { receivedAge: raw.receivedAge } : {}) };
 
 function orderNow(value: unknown): OrderNow | null {
   const raw = (value && typeof value === "object" ? value : {}) as Record<string, unknown>;
   const state = (["waiting", "confirmed", "ignored", "cancelled"] as const).find((one) => one === raw.state);
   if (!state) return null;
   return { state, ...(typeof raw.by === "string" && raw.by ? { by: raw.by.slice(0, 40) } : {}), ...(state === "cancelled" ? { cancelledBy: raw.cancelledBy === "staff" ? "staff" as const : "guest" as const } : {}),
-    ...(raw.stamped === true ? { stamped: true } : {}), ...(raw.ready === true ? { ready: true } : {}), ...(raw.received === true ? { received: true } : {}) };
+    ...(raw.stamped === true ? { stamped: true } : {}), ...(raw.ready === true ? { ready: true } : {}), ...gotIt(raw) };
 }
 
 /** The requests over one screen's POST, which answers the reply or an error code. `base` is where that screen's orders are. */
@@ -38,8 +42,8 @@ export function madeCalls(base: string, post: (path: string, body: object) => Pr
     },
     ready: async (orderId) => {
       const answer = await post(at(orderId), { action: "ready" });
-      const data = "data" in answer ? answer.data as { told?: unknown; open?: unknown; received?: unknown } | undefined : undefined;
-      return "error" in answer ? answer : { told: data?.told === true, open: data?.open === true, ...(data?.received === true ? { received: true } : {}) };
+      const data = "data" in answer ? answer.data as { told?: unknown; open?: unknown; received?: unknown; receivedAge?: unknown } | undefined : undefined;
+      return "error" in answer ? answer : { told: data?.told === true, open: data?.open === true, ...gotIt(data ?? {}) };
     },
     cancel: async (orderId) => {
       const answer = await post(`${at(orderId)}/cancel`, {});
@@ -79,7 +83,7 @@ export function useReady(order: Pick<PagerOrder, "id">, ready: MadeCalls["ready"
     setBusy(true);
     const result = await ready(order.id).catch(() => ({ error: "offline" }));
     setBusy(false); setAnswer(result);
-    if (!("error" in result)) void history().then((store) => result.received ? store.markKeptFromWorker({ received: [order.id!] }) : store.markKeptReady(order.id!)).catch(() => undefined);
+    if (!("error" in result)) void history().then((store) => result.received ? store.markKeptFromWorker({ received: [order.id!], receivedAges: { [order.id!]: result.receivedAge ?? 0 } }) : store.markKeptReady(order.id!)).catch(() => undefined);
   };
   return { busy, press, done: answer && !("error" in answer) ? answer : null, error: answer && "error" in answer ? answer.error : null };
 }

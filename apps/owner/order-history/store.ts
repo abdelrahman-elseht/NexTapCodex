@@ -10,7 +10,7 @@ export const KEEP_MAX = 5000;
 const STATES = ["done", "ignored", "stamped", "cancelled"] as const;
 export type KeptState = (typeof STATES)[number];
 /** doneAt: when this phone confirmed it; readyAt: when it was marked ready (on this phone, or learned from the Worker); gotAt: when
- * this phone learned the guest has it; notGotAt: staff said on this phone that it was not picked up after all; closedAt: staff closed it on the list of orders being made. byGuest: a "cancelled" the guest
+ * the guest said they have it, on this phone's clock (when it learned of it, from a Worker that does not say); notGotAt: staff said on this phone that it was not picked up after all; closedAt: staff closed it on the list of orders being made. byGuest: a "cancelled" the guest
  * did, while it waited (staff's own cancel, and rows kept before this field, have none). */
 export type KeptOrder = PagerOrder & { key: string; pageId: string; state?: KeptState; byGuest?: true; /** It rang no phone (unrung/). */ unrung?: true; doneAt?: number; readyAt?: number; gotAt?: number; closedAt?: number; notGotAt?: number };
 /** How long the list of orders being made keeps an order: from its confirm, and once ready from then, as the guest's card does. */
@@ -157,17 +157,19 @@ export const markKeptNotGot = (orderId: string): Promise<void> => changeKept(ord
 
 /** What the Worker or a push says of this page's recent orders: which were marked ready, which guests have theirs, and which guests
  * cancelled. Only orders kept on this phone change, each mark is written once, and open screens read again (KEPT_CHANGED). The one
- * place for news that happened elsewhere. An order this phone already answered is never turned into a guest's cancel. */
-export function markKeptFromWorker(marks: { ready?: string[]; received?: string[]; cancelled?: string[] }): Promise<void> {
+ * place for news that happened elsewhere. An order this phone already answered is never turned into a guest's cancel.
+ * `receivedAges`: by id, how long ago in ms the guest said so (an older Worker sends none: now). It is counted back from this
+ * phone's own clock, so a wrong clock never gives more than the five minutes left, nor takes an order off early. */
+export function markKeptFromWorker(marks: { ready?: string[]; received?: string[]; receivedAges?: Record<string, number>; cancelled?: string[] }): Promise<void> {
   const at = Date.now();
   return withStore<void>("readwrite", (store) => {
     const change = (orderId: string, next: (row: Record<string, unknown>) => Record<string, unknown> | null) => {
       const read = store.get(orderId);
       read.onsuccess = () => { const row = read.result as Record<string, unknown> | undefined, changes = row && next(row); if (changes) store.put({ ...row, ...changes }); };
     };
-    const once = (field: "readyAt" | "gotAt") => (orderId: string) => change(orderId, (row) => row[field] ? null : { [field]: at });
-    marks.ready?.forEach(once("readyAt"));
-    marks.received?.forEach(once("gotAt"));
+    const once = (orderId: string, field: "readyAt" | "gotAt", when: number) => change(orderId, (row) => row[field] ? null : { [field]: when });
+    marks.ready?.forEach((orderId) => once(orderId, "readyAt", at));
+    marks.received?.forEach((orderId) => once(orderId, "gotAt", at - Math.max(0, Number(marks.receivedAges?.[orderId]) || 0)));
     marks.cancelled?.forEach((orderId) => change(orderId, (row) => row.state || row.readyAt || row.gotAt ? null : { state: "cancelled", byGuest: true }));
   }).then(changed);
 }

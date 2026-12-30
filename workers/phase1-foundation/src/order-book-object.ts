@@ -135,7 +135,7 @@ export class OrderBookObject extends DurableObject<ObjectEnv> {
     const orderId = typeof message === "string" ? /^got ([0-9a-f-]{36})$/.exec(message)?.[1] : undefined;
     if (!orderId || said > SAID_MAX) return this.close(socket, 1008);
     socket.serializeAttachment({ ...guest, said } satisfies LiveGuest);
-    const answer = await (await this.of(guest.pageId)).received(orderId, guest.device ?? "");
+    const answer = await this.received(guest.pageId, orderId, guest.device ?? "");
     try { socket.send(JSON.stringify(answer)); } catch { /* it just closed: the page says it again by request */ }
   }
   /** A staff tap in place of a request (order-book-staff-calls.ts). False: the message is not one this connection may send. */
@@ -259,7 +259,10 @@ export class OrderBookObject extends DurableObject<ObjectEnv> {
     if (!result.already) { await this.tell(book, args[0]); await this.laterChanged(book, args[0]); }
     return { ...result, open };
   }
-  async received(pageId: string, ...args: Parameters<OrderBookApi["received"]>) { return (await this.of(pageId)).received(...args); }
+  /** The guest's "I got it", by request or over their connection. The first time it is stored, the staff's open screens hear it. */
+  async received(pageId: string, ...[orderId, device, now = Date.now()]: Parameters<OrderBookApi["received"]>) {
+    return (await this.of(pageId)).received(orderId, device, now, () => this.unrung.picked(orderId, now));
+  }
   async marks(pageId: string, ...args: Parameters<OrderBookApi["marks"]>) { return (await this.of(pageId)).marks(...args); }
   async staffView(pageId: string, ...args: Parameters<OrderBookApi["staffView"]>) { return (await this.of(pageId)).staffView(...args); }
   async savePush(pageId: string, ...args: Parameters<OrderBookApi["savePush"]>) { return (await this.of(pageId)).savePush(...args); }

@@ -22,7 +22,11 @@ describe("the list of orders that rang no phone", () => {
     expect(readStaffMessage(JSON.stringify({ type: "order", id: id(1), age: 0, order: { table: "4" } }))).toEqual({ type: "order", id: id(1), age: 0, order: { table: "4" } });
     expect(readStaffMessage(JSON.stringify({ type: "answered", id: id(1), cancelled: true }))).toEqual({ type: "answered", id: id(1), cancelled: true });
     expect(readStaffMessage(JSON.stringify({ type: "ring", id: id(1), order: { table: "4" } }))).toEqual({ type: "ring", id: id(1), order: { table: "4" } });
-    for (const bad of [JSON.stringify({ type: "ring", id: id(1) }), "pong", "{", JSON.stringify({ type: "answered", id: "1" }), JSON.stringify({ type: "new", id: id(1) }), 3]) expect(readStaffMessage(bad)).toBeNull();
+    expect(readStaffMessage(JSON.stringify({ type: "picked", id: id(1), age: 2000, name: "Mona" }))).toEqual({ type: "picked", id: id(1), age: 2000 });
+    expect(readStaffMessage(JSON.stringify({ type: "picked", id: id(1), age: -5 }))).toEqual({ type: "picked", id: id(1), age: 0 });
+    // the line that carries staff taps must leave it for this reader
+    expect(createLine("/owner/businesses/b/pages/p/", () => true).read(JSON.stringify({ type: "picked", id: id(1), age: 0 }))).toBe(false);
+    for (const bad of [JSON.stringify({ type: "picked", id: "1", age: 0 }), JSON.stringify({ type: "ring", id: id(1) }), "pong", "{", JSON.stringify({ type: "answered", id: "1" }), JSON.stringify({ type: "new", id: id(1) }), 3]) expect(readStaffMessage(bad)).toBeNull();
   });
 
   it("keeps the waiting orders oldest first, and names those answered while the app was away", () => {

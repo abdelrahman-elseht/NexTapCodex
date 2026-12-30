@@ -1,6 +1,6 @@
 // The orders this phone confirmed that are still being made, each with Ready (owner, Dec 22), then those ready and not collected yet, and
 // for a few minutes those the guest has ("I got it"), from this phone's kept orders (store.ts). What happened elsewhere arrives with the
-// late-minutes read (counter-ring/late.ts), asked here as the screen opens. It shows nothing while there are none, can be folded for good
+// late-minutes read (counter-ring/late.ts), asked here as the screen opens; "I got it" also over the live connection (../unrung/). It shows nothing while there are none, can be folded for good
 // by a café that never taps Ready, and drops an order after two hours as the guest's page does. The steps themselves are
 // ../screens/order-made.tsx. Loaded on its own, after the page.
 import { useEffect, useState } from "react";
@@ -12,7 +12,7 @@ import { minutesLeft, ReadyStep, type MadeCalls } from "../screens/order-made";
 import { askWhenWaiting } from "../counter-ring/late";
 import { awaitsGuest, KEPT_CHANGED, LIST_MS, listKeptSince, markKeptClosed, type KeptOrder } from "./store";
 
-/** A received order stays this long after this phone learned of it, then leaves by itself. */
+/** A received order stays this long after the guest said so, then leaves by itself. */
 const RECEIVED_MS = 5 * 60_000;
 const FOLDED = "nextap.owner.madeOrdersFolded";
 

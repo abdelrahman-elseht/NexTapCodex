@@ -1,5 +1,5 @@
-// What the staff's live connection says about orders that rang no phone (docs/specs/ui-refactor/UNRUNG_ORDERS.md), and the
-// list of those still waiting, as this app knows it. Pure; tested in tests/unit/owner-unrung.test.ts. The messages are
+// What the staff's live connection says (docs/specs/ui-refactor/UNRUNG_ORDERS.md), and the
+// list of orders that rang no phone and are still waiting, as this app knows it. Pure; tested in tests/unit/owner-unrung.test.ts. The messages are
 // written by the Worker's order book (workers/phase1-foundation/src/order-book-unrung.ts).
 import type { BookedStep } from "../later/store";
 import type { PagerOrder } from "../screens/pager-order";
@@ -16,6 +16,8 @@ export type StaffMessage =
   /** A new order as it comes, ahead of its push: it rings here; it is not one that rang no phone. */
   | { type: "ring"; id: string; order: Record<string, unknown> }
   | { type: "answered"; id: string; cancelled: boolean }
+  /** The customer said "I got it", `age` ms ago. */
+  | { type: "picked"; id: string; age: number }
   /** The booked orders to start on soon, as the connection opens, and then one that changed (../later/store.ts). */
   | { type: "booked"; list: unknown } | { type: "later"; step: BookedStep; remind: boolean };
 
@@ -37,6 +39,7 @@ export function readStaffMessage(data: unknown): StaffMessage | null {
   if (raw.type === "later" && typeof raw.now === "number") return { type: "later", step: raw as unknown as BookedStep, remind: raw.remind === true };
   if (raw.type === "order" && raw.order && typeof raw.order === "object") return { type: "order", id: raw.id, age: ageOf(raw.age), order: raw.order as Record<string, unknown> };
   if (raw.type === "ring" && raw.order && typeof raw.order === "object") return { type: "ring", id: raw.id, order: raw.order as Record<string, unknown> };
+  if (raw.type === "picked") return { type: "picked", id: raw.id, age: ageOf(raw.age) };
   return raw.type === "answered" ? { type: "answered", id: raw.id, cancelled: raw.cancelled === true } : null;
 }
 

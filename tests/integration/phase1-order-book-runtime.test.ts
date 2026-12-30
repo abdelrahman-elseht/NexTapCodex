@@ -160,7 +160,7 @@ describe("the guest's live connection in the Workers runtime", () => {
   });
 
   const got = (id: string, cookie: string) => post("/api/pager/live/got", { orderId: id }, { "content-type": "application/json", "cf-connecting-ip": "192.0.2.9", cookie });
-  const marks = async (path = "/owner/businesses/live-business/pages/live-page/late-orders?age=60000") => await (await miniflare.dispatchFetch(`http://cafe.test${path}`, { headers: owner })).json() as { orders?: { ready: string[]; received: string[]; cancelled: string[] } };
+  const marks = async (path = "/owner/businesses/live-business/pages/live-page/late-orders?age=60000") => await (await miniflare.dispatchFetch(`http://cafe.test${path}`, { headers: owner })).json() as { orders?: { ready: string[]; received: string[]; receivedAges?: Record<string, number>; cancelled: string[] } };
 
   it("gives the staff list the orders their guests cancelled, apart from ready, received and staff's own cancel", async () => {
     const waiting = await send("8"), called = await send("9");
@@ -194,7 +194,7 @@ describe("the guest's live connection in the Workers runtime", () => {
     expect((await marks()).orders!.received).toContain(second.id);
     const unknown = crypto.randomUUID();
     expect(await (await got(unknown, "")).json()).toEqual({ got: unknown });
-    expect(await (await post(`${orders}/${second.id}`, { action: "ready" }, owner)).json()).toEqual({ ready: true, told: false, open: false, already: true, received: true });
+    expect(await (await post(`${orders}/${second.id}`, { action: "ready" }, owner)).json()).toEqual({ ready: true, told: false, open: false, already: true, received: true, receivedAge: expect.any(Number) });
     expect(pushes).toEqual([]);
     // no order book call, and no ids, without the age of an order the phone waits on
     expect((await marks("/owner/businesses/live-business/pages/live-page/late-orders")).orders).toBeUndefined();
@@ -592,6 +592,34 @@ describe("the staff's live connection for an order that rang no phone", () => {
     expect((await post("/api/pager/live/cancel", { orderId: sent.id }, { ...guest("23"), cookie: sent.cookie })).status).toBe(200);
     expect(await till.next(3)).toEqual({ type: "answered", id: sent.id, cancelled: true });
     till.socket.close();
+  });
+
+  it("tells the open staff apps once that the customer has an order, by either way of saying it, with the id and how long ago only", async () => {
+    pushStatus = 201;
+    const till = await connect(`${base}/counter/live`, asCashier()), owners = await connect(`${base}/pager/live${fences}`, asOwner());
+    await till.next(1); await owners.next(1);
+    const over = await sendOrder("24"), request = await sendOrder("25");
+    for (const one of [over, request]) expect((await post(`${orders}/${one.id}`, { action: "done" }, owner)).status).toBeLessThan(300);
+    const said = () => [till, owners].map((screen) => screen.held().filter((one) => one.type === "picked"));
+    const heard = async (count: number) => { for (let i = 0; i < 200 && said().some((list) => list.length < count); i += 1) await new Promise((resolve) => setTimeout(resolve, 10)); await till.settle(); };
+    const page = await live(over);
+    await page.next(1);
+    page.socket.send(`got ${over.id}`);
+    await page.next(2);
+    page.socket.send(`got ${over.id}`);
+    await page.next(3);
+    await heard(1);
+    const tap = () => post("/api/pager/live/got", { orderId: request.id }, { ...guest("25"), cookie: request.cookie });
+    expect((await tap()).status).toBe(200);
+    expect((await tap()).status).toBe(200);
+    await heard(2);
+    // exactly these three fields: nothing of the order, its name or its number
+    const message = (orderId: string) => ({ type: "picked", id: orderId, age: expect.any(Number) });
+    for (const list of said()) {
+      expect(list).toEqual([message(over.id), message(request.id)]);
+      for (const one of list) expect(Number(one.age)).toBeLessThan(10_000);
+    }
+    page.socket.close(); till.socket.close(); owners.socket.close();
   });
 
   it("refuses another site, another business or page, a phone that signed out, and a plain request", async () => {

@@ -63,6 +63,12 @@ An open cashier app must not wait for the push: a push service can accept a mess
 - The app keeps it in the phone's order history by the push's code path and rings. It is not an order that rang no phone, and gets none of those words. The push that follows is the same order: listed once, rung once, its notification silent when the app is on screen (or the order was already answered).
 - Cost per order, with no staff screen open: nothing. Per open screen: one row written and one deleted in the order book; when its connection is older than a minute, one reconnect (one Worker request, one order book request, and the sign-in check's D1 reads: 2 queries on the cashier phone, 3 on the owner app). No D1 write, no polling.
 
+## "I got it" on open screens (2026-12-30)
+
+When the order book first stores a customer's "I got it" (by request or over their connection), it sends each open staff screen `{type:"picked", id, age}`: the order's id and how long ago in ms, nothing of the order. As `answered` and `later`, it also goes on a connection older than a minute, which is not closed. A repeated tap sends nothing. The app marks the order it has kept (an order it does not have is ignored), so an open Ready tab moves it at once; "Not picked up" still wins.
+
+A screen that was not connected learns of it as before, when the app or the order is opened: the late-minutes read (`receivedAges`, by id), the check of one order and the Ready answer (`receivedAge`) carry the same age. The app counts it back from its own clock, so a wrong phone clock never gives more than the 5 minutes left, nor takes an order off early. A tap already 5 minutes old goes straight to history. An older Worker sends no age: the 5 minutes start as the phone learns of it. The time is when the server stored the tap. No polling, D1 read or write, or extra row write; an outgoing WebSocket message is not billed.
+
 ## A dead connection (2026-12-30)
 
 iPhones drop a connection without saying so. On screen the staff app pings every 20 s and replaces a connection that sends nothing back within 8 s, or does not open within 10 s. Back on screen it opens a new one; with a tap still in flight it pings the old one instead, and if nothing comes back the tap goes out as its request. The runtime answers pings without waking the order object. Cost per screen on screen 12 hours a day: about 2,400 more billed request units a month than at the former 75 s (WebSocket messages are billed 20 to 1).

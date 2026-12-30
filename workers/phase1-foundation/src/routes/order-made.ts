@@ -23,7 +23,8 @@ const push = (env: Env, json: string | null, kind: GuestPushKind, orderId: strin
 const MARKS_SLACK_MS = 10 * 60_000, MARKS_MAX_MS = 4 * 3_600_000;
 
 /** For a late-minutes read that also asks about this phone's open orders (`?age=`: how long ago, in ms, its oldest one came):
- * `orders`, the ids marked ready and not received yet, those the guest has and those the guest cancelled. Nothing without `age`, so no order book call. */
+ * `orders`, the ids marked ready and not received yet, those the guest has (and how long ago they said so) and those the guest
+ * cancelled. Nothing without `age`, so no order book call. */
 export async function askedMarks(context: StaffContext, pageId: string): Promise<{ orders?: OrderMarks }> {
   const age = Number(context.req.query("age") ?? 0);
   if (!(age > 0)) return {};
@@ -52,7 +53,8 @@ export async function readyAnswer(context: StaffContext, pageId: string, orderId
   const result = await orderBook(context.env, pageId).ready(orderId);
   if (!result.ok) return context.json({ error: "order_not_confirmed" }, 409);
   const told = await push(context.env, result.push, "ready", orderId);
-  return context.json({ ready: true, told, open: result.open === true, ...(result.already ? { already: true } : {}), ...(result.received ? { received: true } : {}) });
+  return context.json({ ready: true, told, open: result.open === true, ...(result.already ? { already: true } : {}),
+    ...(result.received ? { received: true, receivedAge: result.receivedAge } : {}) });
 }
 
 /** 200 { now, orders }: the booked orders, to start on, being made and ready, soonest start first (domain/order-book-later.ts BookedList).

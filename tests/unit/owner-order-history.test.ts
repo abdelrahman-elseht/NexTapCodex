@@ -423,8 +423,50 @@ describe("what the Worker says of the orders this phone confirmed (received)", (
     await store.markKeptFromWorker({ received: [id(4)] });
     await store.markKeptNotGot(id(4));
     await store.markKeptFromWorker({ received: [id(4)] });
+    await store.markKeptFromWorker({ received: [id(4)], receivedAges: { [id(4)]: 0 } });
     expect(await row(id(4))).toMatchObject({ gotAt: expect.any(Number), notGotAt: expect.any(Number) });
     expect((await row(id(1))).notGotAt).toBeUndefined();
+  });
+
+  /** Where the cashier's page has order `n`, and the minutes-left line under it, from what this phone has kept. */
+  const shownAs = async (store: Awaited<ReturnType<typeof phone>>["store"], n: number, now = Date.now()) => {
+    const { buildTabs, collect } = await import("@/apps/owner/screens/counter/orders/tabs");
+    const { leavesText } = await import("@/apps/owner/screens/counter/orders/words");
+    const history = await store.listKeptOrders("page1");
+    const entry = buildTabs(collect({ ring: [], handled: [], history, records: [], held: [], linked: null }), now).ready.find((one) => one.id === id(n));
+    return entry?.marks.gotAt ? leavesText(entry.marks.gotAt, now, false) : entry ? "waiting" : null;
+  };
+
+  // the phone's own clock, right or hours out: the server only says how long ago
+  it.each([["right", 0], ["three hours ahead", 3 * 3_600_000], ["a day behind", -86_400_000]])("counts the 5 minutes from the tap on a clock that is %s", async (_clock, off) => {
+    const { store, row } = await phone();
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(Date.now() + off);
+    await store.markKeptFromWorker({ received: [id(4)], receivedAges: { [id(4)]: 3 * 60_000 } });
+    expect((await row(id(4))).gotAt).toBe(Date.now() - 3 * 60_000);
+    expect(await shownAs(store, 4)).toBe("Leaves by itself in 2 min");
+    expect(await shownAs(store, 4, Date.now() + 2 * 60_000)).toBeNull();
+    vi.useRealTimers();
+  });
+
+  it("keeps a tap over 5 minutes old out of Ready, and counts from now when an older Worker gives no time, never over 5 minutes", async () => {
+    const { store, row } = await phone();
+    await store.markKeptFromWorker({ ready: [id(1), id(4)] });
+    expect(await shownAs(store, 4)).toBe("waiting");
+    await store.markKeptFromWorker({ received: [id(4)], receivedAges: { [id(4)]: 6 * 60_000 } });
+    expect(await shownAs(store, 4)).toBeNull();
+    // it stays in order history
+    expect(await row(id(4))).toMatchObject({ gotAt: expect.any(Number), state: "done" });
+    await store.markKeptFromWorker({ received: [id(1)], receivedAges: { [id(1)]: -60_000 } });
+    expect(await shownAs(store, 1)).toBe("Leaves by itself in 5 min");
+  });
+
+  it("takes an older Worker's answer, ids only, as said just now", async () => {
+    const { store, row } = await phone();
+    const before = Date.now();
+    await store.markKeptFromWorker({ received: [id(4)] });
+    expect((await row(id(4))).gotAt).toBeGreaterThanOrEqual(before);
+    expect(await shownAs(store, 4)).toBe("Leaves by itself in 5 min");
   });
 
   it("gives the age of the oldest order still waited on, and none once all are received or closed", async () => {

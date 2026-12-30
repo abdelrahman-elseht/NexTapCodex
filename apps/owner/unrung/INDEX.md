@@ -1,6 +1,6 @@
 # Orders over the staff's live connection
 
-Orders that rang no phone, and ringing a new order on an open screen ahead of its push. The staff apps' side of [docs/specs/ui-refactor/UNRUNG_ORDERS.md](../../../docs/specs/ui-refactor/UNRUNG_ORDERS.md). The Worker's side is in `workers/phase1-foundation/src/` (`order-book-unrung.ts`, `order-book-staff-calls.ts`, `domain/order-held.ts`, `domain/staff-ring.ts`, `routes/order-live-staff.ts`).
+Orders that rang no phone, ringing a new order on an open screen ahead of its push, and a customer's "I got it" as they tap it. The staff apps' side of [docs/specs/ui-refactor/UNRUNG_ORDERS.md](../../../docs/specs/ui-refactor/UNRUNG_ORDERS.md). The Worker's side is in `workers/phase1-foundation/src/` (`order-book-unrung.ts`, `order-book-staff-calls.ts`, `domain/order-held.ts`, `domain/staff-ring.ts`, `routes/order-live-staff.ts`).
 
 | File | Owns |
 | --- | --- |

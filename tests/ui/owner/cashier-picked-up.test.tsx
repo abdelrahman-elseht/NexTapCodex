@@ -17,9 +17,12 @@ const harness = `
   import { buildTabs, collect } from "@/apps/owner/screens/counter/orders/tabs";
   import { KEPT_CHANGED } from "@/apps/owner/order-history/changed";
   import { listKeptOrders, markKeptFromWorker } from "@/apps/owner/order-history/store";
+  import { useUnrung } from "@/apps/owner/unrung/use-unrung";
   const place = { base: "/owner/businesses/b/pages/p/counter", ar: false, pageTitle: "Cafe", loyalty: false, onSignedOut: () => undefined };
   const holding = { held: null, sending: [], failed: [] };
   window.got = (orderId) => markKeptFromWorker({ received: [orderId] });
+  // the staff's live connection, played by the test
+  window.WebSocket = class { constructor() { window.live = this; this.readyState = 1; } send() {} close() {} };
   window.keep = (rows) => new Promise((done) => {
     const open = indexedDB.open("nextap-orders", 1);
     open.onupgradeneeded = () => open.result.createObjectStore("orders", { keyPath: "k" }).createIndex("at", "receivedAt");
@@ -33,6 +36,7 @@ const harness = `
     const [history, setHistory] = useState([]);
     const [view, setView] = useState({ tab: "ready", open: {} });
     const session = useSyncExternalStore(subscribeSession, sessionState);
+    useUnrung({ path: () => place.base + "/live", role: "cashier", active: true });
     useEffect(() => {
       const read = () => void listKeptOrders("p").then(setHistory);
       read();
@@ -53,7 +57,7 @@ describe("the customer's \"I got it\" while the order is on screen", () => {
   beforeAll(async () => {
     const bundle = await build({
       stdin: { contents: harness, resolveDir: process.cwd(), loader: "tsx" }, bundle: true, write: false, format: "iife", jsx: "automatic",
-      alias: { "@": path.resolve(process.cwd()) }, define: { "import.meta.env.DEV": "false", "process.env.NODE_ENV": '"production"' },
+      alias: { "@": path.resolve(process.cwd()) }, define: { "import.meta.env.DEV": "false", "import.meta.env.PROD": "false", "process.env.NODE_ENV": '"production"' },
     });
     script = bundle.outputFiles[0]!.text;
     browser = await chromium.launch();
@@ -121,6 +125,17 @@ describe("the customer's \"I got it\" while the order is on screen", () => {
     await page.reload();
     await expectBrowser(open()).toContainText("Guest 2");
     await expectBrowser(page.getByText("Guest 1")).toHaveCount(0);
+  });
+
+  it("moves an order the live connection says was picked up, without a reload, and ignores one this phone does not have", async () => {
+    await expectBrowser(open()).toContainText("Guest 1");
+    const say = (orderId: string, age: number) => page.evaluate((data) => (window as unknown as { live: { onmessage: (event: { data: string }) => void } }).live.onmessage({ data }),
+      JSON.stringify({ type: "picked", id: orderId, age }));
+    await say(id(9), 0);
+    await say(id(2), 3 * 60_000);
+    await expectBrowser(heading()).toBeVisible();
+    expect(await places()).toEqual(["Guest 1", "Picked up by customer", "Guest 2"]);
+    await expectBrowser(page.getByText("Leaves by itself in 2 min")).toBeVisible();
   });
 
   it("moves an order that is not on screen at once", async () => {
