@@ -217,10 +217,12 @@ describe("photos against the tier image limit", () => {
     // 21 other page photos and a logo: 21 + 99 = 120, the tier 2 limit exactly
     for (let i = 0; i < 21; i += 1) await addPageMediaReference(env(), scope, `photo-${i}`, `section:extra:${i}`);
     await addPageMediaReference(env(), scope, "photo-36", "section:profile-view:root.logo");
-    const products = Array.from({ length: 99 }, (_, i) => ({ id: `p${i}`, productCode: `p${i}`, title: { en: `Item ${i}` },
-      options: [], priceMinor: 100, visible: true, priceVisible: true, imageAssetId: `menu-${i}` }));
+    // 33 items with three photos each: tier 2 holds 60 items at most
+    const products = Array.from({ length: 33 }, (_, i) => ({ id: `p${i}`, productCode: `p${i}`, title: { en: `Item ${i}` },
+      options: [], priceMinor: 100, visible: true, priceVisible: true, imageAssetId: `menu-${3 * i}`,
+      details: { photos: [{ imageAssetId: `menu-${3 * i + 1}` }, { imageAssetId: `menu-${3 * i + 2}` }] } }));
     const saved = await saveCatalog(db, { businessId: "limit-biz", pageId: "limit-page", expectedRevision: 1, products, updatedAt: "now" } as never, "en");
-    expect(saved.products).toHaveLength(99);
+    expect(saved.products).toHaveLength(33);
     expect(await countDistinctPageImages(db, "limit-page")).toBe(120);
   });
 

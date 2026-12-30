@@ -115,16 +115,18 @@ test("J3 the image limit refuses the 121st photo on tier 2 with a clear error an
   const cafe = await createCafe(request, { tier: 2, menu: false, name: `Limit Cafe ${uid()}` });
   const ids: string[] = [];
   for (let i = 0; i < 121; i += 1) ids.push(await uploadPhoto(request, cafe, "espresso-bar-card", distinctAvif("espresso-bar-card", i)));
-  const menu120 = menuDraft(120, 4, ids.slice(0, 120), "a");
+  // tier 2 holds 60 items at most, so each item carries two photos
+  const two = menuDraft(60, 4, ids.slice(0, 60), "a");
+  const menu120 = { ...two, products: two.products.map((product, i) => ({ ...product, details: { photos: [{ imageAssetId: ids[60 + i]! }] } })) };
   const saved = await saveCatalog(request, cafe, menu120);
   expect(saved.status, `120 photos: ${saved.text}`).toBeLessThan(300);
-  const menu121 = menuDraft(121, 4, ids, "a");
+  const menu121 = { ...menu120, products: menu120.products.map((product, i) => i ? product : { ...product, details: { photos: [...product.details.photos, { imageAssetId: ids[120]! }] } }) };
   const refused = await saveCatalog(request, cafe, menu121);
   record(SPEC, "tier-2-photo-limit", { savedWith: 120, overStatus: refused.status, body: refused.text.slice(0, 160) });
   expect(refused.status).toBe(409);
   expect(refused.text).toContain("image_count_limit_exceeded");
   const after = await ownerApi(request, cafe).get<{ products: unknown[] }>("/catalog");
-  expect(after.json.products.length, "the 120 already saved stay").toBe(120);
+  expect(after.json.products.length, "the 60 items with their 120 photos stay").toBe(60);
 });
 
 test("J3 downgrade 3 to 1 with 70 photos: nothing is lost, the owner is told, and no new photo can be added", async ({ page, request }) => {

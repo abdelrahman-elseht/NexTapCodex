@@ -7,6 +7,8 @@ import { Button } from "@/apps/shared/components/ui/button";
 import { ownerBusinessRequest, ownerGet, ownerPost, ownerPut } from "../../api";
 import { asError, labels } from "../../ui";
 import { FeatureGate, usePlanFeatures } from "../../plan-features";
+import { ownerErrorText } from "../../error-text";
+import { CATALOG_PRODUCT_LIMIT } from "@/workers/phase1-foundation/src/domain/catalog-limits";
 import { PhotoRoom } from "../live-editor/editors/photo-picker";
 import { menuPhotos, offerPhotos, photoOverLimit, sectionPhotos } from "./photo-room";
 import type { ContextProps } from "../../types";
@@ -310,6 +312,7 @@ function CatalogEditor({ businessId, pageId, locale, mayPublish = true }: Contex
     const named = (value: { en: string; ar: string }) => Boolean(pageLanguage ? value[pageLanguage] : value.en || value.ar);
     const fail = (words: string, box?: "name" | "category") => { setAddMessage({ text: words, problem: true, ...(box ? { box } : {}) }); setAdded("failed"); };
     const language = pageLanguage === "ar" ? text(locale, "in Arabic", "بالعربية") : pageLanguage === "en" ? text(locale, "in English", "بالإنجليزية") : "";
+    if (full) return fail(full);
     const title = { en: newProduct.titleEn.trim(), ar: newProduct.titleAr.trim() };
     const priceMinor = parseCatalogPriceMinor(newProduct.price);
     if (!named(title)) return fail(text(locale, `Type the name ${language} first.`, `اكتب الاسم ${language} أولًا.`), "name");
@@ -364,6 +367,9 @@ function CatalogEditor({ businessId, pageId, locale, mayPublish = true }: Contex
 
   const products = (catalog?.products ?? []).filter((product) => !hold.gone.has(product.id));
   const ids = new Set(products.map((product) => product.id));
+  // Said before the save: the menu already holds all the items its plan (or any plan) allows.
+  const itemLimit = plan?.itemLimit ?? CATALOG_PRODUCT_LIMIT;
+  const full = products.length < itemLimit ? null : ownerErrorText(itemLimit < CATALOG_PRODUCT_LIMIT ? "plan_item_limit" : "catalog_product_limit", "", locale);
   function badIds() {
     return new Set([...badCards, ...Object.keys(boxes).filter((id) => priceBoxProblem(boxes[id], locale) || prepBoxProblem(boxes[id], locale))].filter((id) => ids.has(id)));
   }
@@ -408,7 +414,7 @@ function CatalogEditor({ businessId, pageId, locale, mayPublish = true }: Contex
     changeList("catalog.product.place.moves", products.map((product) => product.id === openProduct!.id ? other : product.id === other.id ? openProduct! : product));
   }
   function add(categoryId: string | null) {
-    setAdded("idle"); setAddMessage({ text: "", problem: false });
+    setAdded("idle"); setAddMessage({ text: full ?? "", problem: Boolean(full) });
     setNewProduct((now) => ({ ...now, categoryId: categoryId ?? now.categoryId, ...(categoryId ? { newCategory: null } : {}) }));
     view.openAdd();
   }
@@ -465,7 +471,7 @@ function CatalogEditor({ businessId, pageId, locale, mayPublish = true }: Contex
           unseenByGuests={unpublishedPage.current || unseen.current.has(product.id)} mayPublish={mayPublish}
           offerNote={offers.offerOf(product.id) && isOwnOffer(offers.offerOf(product.id)!) ? text(locale, "Its offer ends too.", "وسينتهي عرضه أيضًا.") : undefined}
           onBadNumber={(id, bad) => { if (bad) badNumbers.current.add(id); else badNumbers.current.delete(id); setBadCards((now) => bad === now.includes(id) ? now : bad ? [...now, id] : now.filter((entry) => entry !== id)); }}
-          onDuplicate={() => { const copy = duplicateProduct(product, new Set(catalog.products.map((item) => item.productCode))); changeList("catalog.product.duplicate", [...products.slice(0, index + 1), copy, ...products.slice(index + 1)]); }}
+          onDuplicate={() => { if (full) return setNotice(full); const copy = duplicateProduct(product, new Set(catalog.products.map((item) => item.productCode))); changeList("catalog.product.duplicate", [...products.slice(0, index + 1), copy, ...products.slice(index + 1)]); }}
           onDelete={() => remove(product)} />
       </div>)}
       {view.adding && !openProduct && <AddProductWindow businessId={businessId} pageId={pageId} locale={locale} pageLanguage={pageLanguage} currency={unit} value={newProduct}

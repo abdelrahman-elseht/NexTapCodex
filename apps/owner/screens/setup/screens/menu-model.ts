@@ -89,7 +89,7 @@ export const addDoubts = (held: Record<string, Doubt[]>, more: Record<string, Do
  * already taken (`before`) and items the menu already holds by name (typed while the photos were read) are left as they are. A row with no heading goes to a "Menu" section;
  * a price the reader could not read stays empty and is marked.
  */
-export function takeReading(draft: CatalogDraft, read: MenuRead, language: Lang, before: ReadonlySet<string>): Taken {
+export function takeReading(draft: CatalogDraft & { itemLimit?: number }, read: MenuRead, language: Lang, before: ReadonlySet<string>): Taken {
   const keys: string[] = [];
   const more: KeptAddOn[] = [];
   const have = new Set(draft.products.flatMap((product) => [fold(product.title.en), fold(product.title.ar)]).filter(Boolean));
@@ -131,7 +131,7 @@ export function takeReading(draft: CatalogDraft, read: MenuRead, language: Lang,
   previewRead({ ...read, rows }, draft, language).forEach((preview, index) => {
     const product = preview.product;
     if (!product) return;
-    if (draft.products.length + added.length >= CATALOG_PRODUCT_LIMIT) { over += 1; return; }
+    if (draft.products.length + added.length >= (draft.itemLimit ?? CATALOG_PRODUCT_LIMIT)) { over += 1; return; }
     const title = namesOf(preview.values.section, "section", language);
     let section = findSection(categories, title);
     if (!section) { section = newSection(title); categories.push(section); }
@@ -208,11 +208,11 @@ export function readPaste(text: string, asItems: ReadonlySet<string> = new Set()
 export const readList = (text: string): Pasted[] => readPaste(text).items;
 
 /** Pasted items added to the menu; a line under no heading goes to `fallback`'s name, or "Menu". */
-export function addList(draft: CatalogDraft, list: readonly Pasted[], language: Lang): CatalogDraft {
+export function addList(draft: CatalogDraft & { itemLimit?: number }, list: readonly Pasted[], language: Lang): CatalogDraft {
   const categories = [...draft.categories];
   const products = [...draft.products];
   for (const entry of list) {
-    if (products.length >= CATALOG_PRODUCT_LIMIT) break;
+    if (products.length >= (draft.itemLimit ?? CATALOG_PRODUCT_LIMIT)) break;
     const title = namesOf(entry.section || DEFAULT_SECTION, "section", language);
     let section = findSection(categories, title);
     if (!section) { section = newSection(title); categories.push(section); }

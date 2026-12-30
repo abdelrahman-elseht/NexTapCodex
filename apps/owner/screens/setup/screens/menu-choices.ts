@@ -143,7 +143,7 @@ export function cardsFor(menu: CatalogDraft, sectionId: string, offered: { extra
     || Number(Boolean(b.group.required)) - Number(Boolean(a.group.required)) || slugOf(a.group.title).localeCompare(slugOf(b.group.title)));
 }
 
-export type Change = { draft: CatalogDraft; /** Items with no room for one more group. */ full: number };
+export type Change = { draft: CatalogDraft; /** Items with no room for one more group or choice. */ full: number };
 
 /** `copy` put on an item that lacks it, unless the item has no room (the catalog's own limits). */
 function withGroup(product: CatalogProduct, origin: Origin, slug: string, copy: CatalogOption): CatalogProduct | "full" | null {
@@ -159,10 +159,19 @@ function withGroup(product: CatalogProduct, origin: Origin, slug: string, copy: 
   return optionsProblem(next, product.options, "en") ? "full" : { ...product, options: next };
 }
 
+/** The plan's limits (catalog-api.ts loadCatalog puts them on the menu): a change that grows past one is left off the item,
+ *  so the menu never holds what the server would refuse to save. */
+function pastPlan(menu: CatalogDraft & { choiceLimit?: number; answerLimit?: number }, before: CatalogProduct, after: CatalogProduct): boolean {
+  const { choiceLimit = Infinity, answerLimit = Infinity } = menu;
+  return (after.options.length > choiceLimit && after.options.length > before.options.length)
+    || after.options.some((group) => group.values.length > answerLimit && group.values.length > (before.options.find((each) => each.id === group.id)?.values.length ?? 0));
+}
+
 function onItems(menu: CatalogDraft, put: (product: CatalogProduct) => CatalogProduct | "full" | null): Change {
   let full = 0, changed = false;
   const products = menu.products.map((product) => {
-    const next = put(product);
+    let next = put(product);
+    if (next && next !== "full" && pastPlan(menu, product, next)) next = "full";
     if (next === "full") full += 1;
     if (!next || next === "full" || next === product) return product;
     changed = true;

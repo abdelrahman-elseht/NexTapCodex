@@ -6,8 +6,11 @@ import { CATALOG_PRODUCT_LIMIT } from "@/workers/phase1-foundation/src/domain/ca
 import { saveCatalogDraftRequest, type CatalogDraft } from "@/apps/owner/screens/catalog/catalog-model";
 import { pick, type Locale } from "../copy";
 import type { EditorContext } from "./photo-picker";
+import { readPlanFeatures } from "../../../plan-features";
 
-export type CatalogState = CatalogDraft & { revision: number };
+/** The plan's menu limits, when the plan could be read and has them: the setup's adding stops there. */
+export type MenuLimits = { itemLimit?: number; choiceLimit?: number; answerLimit?: number };
+export type CatalogState = CatalogDraft & MenuLimits & { revision: number };
 
 // Server error codes from catalog validation, shown as bilingual text instead of raw codes.
 const catalogErrorText: Record<string, (locale: Locale) => string> = {
@@ -24,8 +27,10 @@ const catalogErrorText: Record<string, (locale: Locale) => string> = {
   invalid_request: (locale) => pick(locale, "Some details are not in a form the page accepts. Check the product and try again.", "بعض التفاصيل ليست بصيغة يقبلها الكتالوج. تحقق من المنتج وحاول مرة أخرى."),
 };
 
-export function loadCatalog(ctx: EditorContext): Promise<CatalogState> {
-  return ownerGet<CatalogState>(ctx.businessId, ctx.pageId, "/catalog");
+export async function loadCatalog(ctx: EditorContext): Promise<CatalogState> {
+  const [catalog, plan] = await Promise.all([ownerGet<CatalogState>(ctx.businessId, ctx.pageId, "/catalog"), readPlanFeatures(ctx.businessId)]);
+  const { itemLimit, choiceLimit, answerLimit } = plan ?? {};
+  return { ...catalog, ...(itemLimit === undefined ? {} : { itemLimit }), ...(choiceLimit === undefined ? {} : { choiceLimit }), ...(answerLimit === undefined ? {} : { answerLimit }) };
 }
 
 /** Saves the whole draft catalog against the revision it was read at; returns the new revision. */
