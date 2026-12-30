@@ -123,7 +123,7 @@
     ctx.shut = !ctx.booking && (t.paused > t.wall || t.shut);
     at = ctx.at ? Date.parse(`${ctx.at}Z`) : 0; on = !!at || ctx.shut; other = false; k = 0;
     for (let i = 0; i < t.count; i++) { const list = t.slots(i); if (at ? list.includes(at) : list.length) { k = i; break; } if (at && i === t.count - 1) other = true; }
-    if (other) k = Math.max(0, Math.floor((at - (now - now % (DAY * MIN))) / (DAY * MIN)) - (t.minute(at) < NIGHT ? 1 : 0));
+    if (other) k = Math.max(0, Math.floor((at - (t.wall - t.wall % (DAY * MIN))) / (DAY * MIN)) - (t.minute(at) < NIGHT ? 1 : 0));
     if (!dialog) make();
     paint();
     dialog.showModal();

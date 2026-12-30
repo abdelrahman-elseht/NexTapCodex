@@ -83,3 +83,19 @@ describe("another time, typed by the minute", () => {
     expect([t.soon(wall("15:00")), t.soon(wall("15:15")), t.soon(wall("15:20"))]).toEqual([true, true, false]);
   });
 });
+
+describe("the window itself", () => {
+  // menu-times-cart.js offers times between the half hours (a time's start, 15 minutes before its end), and Another time takes any
+  it("opens on a chosen time that is none of its half hours, with it under Another time", () => {
+    let drawn = "";
+    const node = (): object => ({ setAttribute: () => undefined, addEventListener: () => undefined, append: () => undefined, showModal: () => undefined, focus: () => undefined,
+      animate: () => ({ finished: Promise.resolve() }), contains: () => false, querySelector: () => null, set innerHTML(html: string) { drawn = html; } });
+    const details = { when: { mode: "pickup", at: "2026-12-17T11:45", booking: false, days: 7, set: () => undefined } };
+    const context = createContext({ __nextapSiteData: { settings: {} }, SiteEscape: { html: String }, matchMedia: () => ({ matches: false }), Date, Intl, JSON, Math,
+      document: { documentElement: { lang: "en" }, activeElement: null, head: node(), body: node(), createElement: node, getElementById: () => details, querySelector: () => null } });
+    (context as { window?: unknown }).window = context;
+    runInContext(source("open-status.js"), context);
+    runInContext(source("cart-time.js"), context);
+    expect(drawn).toContain('type="time" value="11:45"');
+  });
+});
