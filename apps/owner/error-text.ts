@@ -60,6 +60,8 @@ const known: Record<string, Words> = {
   option_price_below_item_price: { en: "A choice can't cost less than the item itself.", ar: "لا يمكن أن يقل سعر الاختيار عن سعر العنصر." },
   ...each("invalid_price invalid_catalog_price", "Enter a valid price.", "أدخل سعرًا صحيحًا."),
   invalid_catalog_description: { en: "The description must be 2000 characters or fewer.", ar: "يجب ألا يزيد الوصف على 2000 حرف." },
+  invalid_menu_times: { en: "Check the menu times: each needs a name in your page’s language, and hours with different From and To.", ar: "راجع أوقات القائمة: كل وقت يحتاج إلى اسم بلغة صفحتك، ووقت بداية مختلف عن وقت النهاية." },
+  menu_time_in_use: { en: "Something is served only at the time you deleted. Reload, then delete it again.", ar: "هناك ما يُقدَّم في الوقت الذي حذفته فقط. أعد التحميل ثم احذفه مرة أخرى." },
   invalid_catalog_category: { en: "Check the categories. A category may have been removed.", ar: "راجع الفئات. ربما تمت إزالة إحدى الفئات." },
   invalid_catalog_media: { en: "A product photo couldn't be used. Choose the photo again.", ar: "تعذر استخدام صورة منتج. اختر الصورة مرة أخرى." },
   ...each("invalid_catalog_product invalid_catalog_details invalid_catalog_localized_text invalid_item_changes", "Check the product details. Each product needs a name in the page language.", "راجع بيانات المنتج. كل منتج يحتاج اسمًا بلغة الصفحة."),
