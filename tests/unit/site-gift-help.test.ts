@@ -1,0 +1,92 @@
+// A ready free item on a browser without its one-time code (gift-help.js, owner Dec 30): when the stamps card gets "Use my free item",
+// what the window's copy button copies, and when cart.js asks for the file. Runs the files with a small stand-in DOM. Excludes the
+// card itself (site-stamps.test.ts) and the window's motion and focus (browser checks).
+import { readFileSync } from "node:fs";
+import { createContext, runInContext } from "node:vm";
+import { describe, expect, it } from "vitest";
+import { siteCopy } from "../../workers/phase1-foundation/src/profile-ui/site/site-copy";
+
+const read = (name: string) => readFileSync(new URL(`../../workers/phase1-foundation/public/profile-assets/site/${name}`, import.meta.url), "utf8");
+const escapeLine = /globalThis\.SiteEscape = .*;/.exec(read("catalog-data.js"))?.[0] ?? "";
+const settle = () => new Promise((resolve) => setImmediate(resolve));
+const card = { state: "card", stamps: 0, stampsNeeded: 5, rewardsReady: 1 };
+
+type Node = Record<string, unknown> & { attributes: Record<string, string>; textContent: string; click?: () => unknown };
+const node = (): Node => {
+  const made: Node = { attributes: {}, textContent: "", setAttribute: (name: string, value: string) => { made.attributes[name] = value; },
+    addEventListener: (type: string, fn: () => unknown) => { if (type === "click") made.click = fn; }, append: () => undefined };
+  return made;
+};
+
+function page(kept: unknown, lang: "en" | "ar" = "en") {
+  let stored = JSON.stringify(kept), button: Node | null = null;
+  const classes = new Set<string>(), copied: string[] = [], styles: string[] = [];
+  const label = node(), link = node();
+  link.querySelector = () => label;
+  const section = { classList: { toggle: (name: string, on: boolean) => { if (on) classes.add(name); else classes.delete(name); } },
+    // the button goes before the stamps' own heading, the line that follows the ready gift
+    querySelector: (selector: string) => selector === ".gift-help" ? button : selector === "p ~ .cart-line" ? { before: (made: Node) => { button = Object.assign(made, { remove: () => { button = null; } }); } } : null };
+  const document = { documentElement: { lang }, querySelector: (selector: string) => selector === "#cart-stamps section" ? section : { append: () => undefined },
+    createElement: () => Object.assign(node(), { querySelector: () => link }), head: { append: (style: { textContent: string }) => { styles.push(style.textContent); } } };
+  const context = createContext({ document, location: { origin: "https://nextap.test", pathname: "/b/cafe/ar", search: "?card=SECRET", hash: "#t=SECRET" },
+    navigator: { clipboard: { writeText: async (text: string) => { copied.push(text); } } }, localStorage: { getItem: () => stored },
+    SiteCopy: { t: (key: string) => siteCopy(lang)(key) }, __nextapSiteData: { publicPageSlug: "cafe" }, queueMicrotask, setTimeout: () => undefined });
+  runInContext("globalThis.window = globalThis", context);
+  runInContext(escapeLine, context);
+  runInContext(read("gift-help.js"), context);
+  return { classes, copied, styles, label, link, button: () => button,
+    /** The card is painted again with what this phone now keeps. */
+    repaint: async (next: unknown) => { stored = JSON.stringify(next); (context.SiteGiftHelp as () => void)(); await settle(); } };
+}
+
+describe("a ready free item on a browser without its code", () => {
+  it("gets a button that opens the help, in place of the claim line, in the page's language", async () => {
+    for (const [lang, words] of [["en", "Use my free item"], ["ar", "استخدم هديتي"]] as const) {
+      const p = page({ card }, lang);
+      await settle();
+      expect(p.button()?.textContent).toBe(words);
+      expect(p.button()?.attributes).toMatchObject({ "data-md-trigger": "", "aria-controls": "gift-help", "aria-haspopup": "dialog" });
+      expect([...p.classes]).toEqual(["is-away"]);
+      expect(p.styles.join()).toContain(".is-away>.cart-desc{display:none}");
+    }
+  });
+
+  it("leaves a browser that has the code as it was, also when the code arrives later", async () => {
+    const p = page({ card, code: "Q" });
+    await settle();
+    expect([p.button(), [...p.classes]]).toEqual([null, []]);
+    await p.repaint({ card });
+    expect(p.button()?.textContent).toBe("Use my free item");
+    await p.repaint({ card, code: "Q" });
+    expect([p.button(), [...p.classes]]).toEqual([null, []]);
+  });
+
+  it("has no button and no claim line while an order holds the gift, and none before one is ready", async () => {
+    const p = page({ card });
+    await settle();
+    await p.repaint({ card: { ...card, held: true } });
+    expect([p.button(), [...p.classes]]).toEqual([null, ["is-away"]]);
+    await p.repaint({ card: { ...card, rewardsReady: 0 } });
+    expect([p.button(), [...p.classes]]).toEqual([null, []]);
+  });
+
+  it("copies the page's plain address, with no card token, code or #t=, and says so", async () => {
+    const p = page({ card });
+    await settle();
+    await p.link.click!();
+    expect(p.copied).toEqual(["https://nextap.test/b/cafe/ar"]);
+    expect(p.label.textContent).toBe("Copied");
+  });
+});
+
+describe("who downloads gift-help.js", () => {
+  it("is a phone with a ready gift and no code, asked by cart.js after each paint of the card", () => {
+    const gift = /gift: \(\) => \{([\s\S]*?)\n {4}\} \};/.exec(read("cart.js"))![1]!;
+    for (const [kept, files] of [[null, []], [{ card: { ...card, rewardsReady: 0 } }, []], [{ card }, ["gift-help"]], [{ card, code: "Q" }, []], [{ card: { ...card, gift: {} }, code: "Q" }, ["gift", "gift-line"]]] as const) {
+      const asked: string[] = [];
+      let looked = 0;
+      runInContext(gift, createContext({ SITE_RAW: { publicPageSlug: "cafe" }, localStorage: { getItem: () => kept && JSON.stringify(kept) }, lateFile: (name: string) => { asked.push(name); }, window: { SiteGiftHelp: () => { looked += 1; } } }));
+      expect([asked, looked], JSON.stringify(kept)).toEqual([files, 1]);
+    }
+  });
+});
