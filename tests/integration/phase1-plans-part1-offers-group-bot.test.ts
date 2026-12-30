@@ -66,7 +66,7 @@ beforeEach(async () => {
       VALUES ('om','oi','nb','owner',3,'now','now')`),
   ]);
 });
-afterEach(async () => { vi.unstubAllGlobals(); await runtime?.dispose(); });
+afterEach(async () => { vi.useRealTimers(); vi.unstubAllGlobals(); await runtime?.dispose(); });
 
 const call = (path: string, method: string, body?: unknown, headers: Record<string, string> = staff) =>
   app.request(path, { method, headers, ...(body === undefined ? {} : { body: JSON.stringify(body) }) }, env);
@@ -136,6 +136,9 @@ describe("group orders start at Tier 2", () => {
   };
 
   it("refuses a group order and a friend's connection by name on T1, and takes both on T2", async () => {
+    // A fixed afternoon inside the demo page's opening hours, or the order is refused as closed.
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-12-30T15:00:00Z"));
     vi.stubGlobal("fetch", vi.fn(async () => new Response(null, { status: 201 })));
     expect((await call(`${root}/publish`, "POST", { expectedDraftRevision: 1, operationId: "first", idempotencyKey: "first" })).status).toBe(200);
     await env.DB.prepare(`INSERT INTO pager_push_subscriptions(id,page_id,endpoint,p256dh,auth,created_at,updated_at)
