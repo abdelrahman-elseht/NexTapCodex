@@ -1,11 +1,11 @@
-// Owns the owner app's AI onboarding routes (tiers 3 and 4): the menu reader (menu pages as photos, or a PDF's text, into rows with options
+// Owns the owner app's AI onboarding routes (Pro; the menu and catalog photo routes also need a plan with a menu): the menu reader (menu pages as photos, or a PDF's text, into rows with options
 // for the existing CSV importer, nothing saved), the menu suggestions (add-ons per section, descriptions) and the owner's picks on them, the later
 // product-photo matching against the saved catalog (services, branches and gallery too), the wizard's profile prefill (page step: name, area, phone, address and hours read from screenshots, logo and cover; nothing saved), and the brand assistant (page fields for the About, buttons and service cards, templates, palettes,
 // order types and the Wi-Fi quick action as suggestions checked by the page's validators, nothing applied). The wizard's own state (name, progress) is in owner-onboarding-wizard.ts, mounted here. Excludes the pipelines (src/onboarding) and saving (the importer and page editor).
 import { Hono } from "hono";
 import { z } from "zod";
 import type { AppVariables, Env } from "../env";
-import { featureMinimumTier, getBusinessEntitlements, getEntitlements } from "../domain/entitlements";
+import { getEntitlements, requireFeature, requireProFeature } from "../domain/entitlements";
 import { getBusinessTypePreset } from "../domain/profile-presentation";
 import { getCatalog } from "../domain/catalog";
 import { DomainError } from "../domain/errors";
@@ -35,8 +35,6 @@ const router = new Hono<App>();
 const owner = "/owner/businesses/:businessId/pages/:pageId/onboarding";
 router.route("/", wizardRoutes);
 
-/** Tiers 3 and 4 (AI design 2026-12-19). A plan feature once the owner app shows the assistant. */
-export const AI_ONBOARDING_MIN_TIER = featureMinimumTier("aiOnboarding");
 /** Photos are the owner's browser-made reading copies; AI_IMAGE_MAX_BYTES keeps one request inside the Worker's memory, and
  * AI_IMAGE_TYPES are the only types the decision model reads (openrouter.ts): anything else would turn every photo into "unsure". */
 const image = z.object({ id: identifier, name: z.string().max(200), mimeType: z.string().max(100),
@@ -48,9 +46,13 @@ const image = z.object({ id: identifier, name: z.string().max(200), mimeType: z.
 const menuImage = image.extend({ dataBase64: image.shape.dataBase64.optional(), sha256: z.string().regex(SHA256_HEX).optional(), readSha256: z.string().regex(SHA256_HEX).optional() })
   .refine((entry) => Boolean(entry.dataBase64) || Boolean(entry.sha256), { message: "photo_bytes_or_hash" });
 
-async function requireAiTier(context: OwnerContext): Promise<void> {
-  const { planTier } = await getBusinessEntitlements(context.env.DB, context.req.param("businessId") ?? "");
-  if (Number(String(planTier ?? "T0").slice(1)) < AI_ONBOARDING_MIN_TIER) throw new DomainError("feature_not_entitled", 403, "feature_not_entitled", { feature: "aiOnboarding", requiredTier: `T${AI_ONBOARDING_MIN_TIER}` });
+/** Pro on any tier (owner, 2026-12-30). `menu`: the menu reader and catalog photos, which a plan with no menu (T1) is refused. */
+async function requireAi(context: OwnerContext, menu = false): Promise<void> {
+  const business = await context.env.DB.prepare("SELECT plan_tier,plan_pro FROM businesses WHERE id = ? AND status = 'active'")
+    .bind(context.req.param("businessId") ?? "").first<{ plan_tier: string | null; plan_pro: number }>();
+  if (!business) throw new DomainError("business_not_found", 404);
+  requireProFeature(business.plan_tier, business.plan_pro, "aiOnboarding");
+  if (menu) requireFeature(business.plan_tier, "catalog");
 }
 
 /** The route's models, with the business's usage meter: each model call is one `ai.usage` log line (model, tokens, cost, time, the kind of failure), the same meter the bot uses. */
@@ -88,7 +90,7 @@ function bytesOf(base64: string, mimeType: string, maxBytes = AI_IMAGE_MAX_BYTES
 router.post(owner + "/menu", async (context) => {
   const denied = await authorizeOwnerRoute(context, "catalog:products_edit");
   if (denied) return denied;
-  await requireAiTier(context);
+  await requireAi(context, true);
   const body = await input(context, z.object({ images: z.array(menuImage).max(20).default([]), pdfText: z.string().max(60_000).optional(),
     batch: z.boolean().default(true),
     // The brand step's tone and language style, when the owner app has them: the other-language writer follows them (default: an Egyptian café's own menu style).
@@ -130,7 +132,7 @@ router.post(owner + "/menu", async (context) => {
 router.post(owner + "/menu/suggest", async (context) => {
   const denied = await authorizeOwnerRoute(context, "catalog:products_edit");
   if (denied) return denied;
-  await requireAiTier(context);
+  await requireAi(context, true);
   const body = await input(context, menuSuggestSchema);
   const page = await brandPage(context);
   try {
@@ -146,7 +148,7 @@ router.post(owner + "/menu/suggest", async (context) => {
 router.post(owner + "/menu/prep-times", async (context) => {
   const denied = await authorizeOwnerRoute(context, "catalog:products_edit");
   if (denied) return denied;
-  await requireAiTier(context);
+  await requireAi(context, true);
   const result = await suggestPrepTimes(modelsOf(context), await input(context, prepTimesSchema));
   return context.json(result, result.refused ? 422 : 200);
 });
@@ -155,7 +157,7 @@ router.post(owner + "/menu/prep-times", async (context) => {
 router.post(owner + "/menu/finish", async (context) => {
   const denied = await authorizeOwnerRoute(context, "catalog:products_edit");
   if (denied) return denied;
-  await requireAiTier(context);
+  await requireAi(context, true);
   const body = await input(context, menuFinishSchema);
   const page = await brandPage(context);
   try {
@@ -171,9 +173,10 @@ router.post(owner + "/menu/finish", async (context) => {
 router.post(owner + "/photos", async (context) => {
   // Catalog photos are catalog edits; services, branches and gallery are page edits.
   const peek = await context.req.json().catch(() => null) as { target?: { kind?: unknown } } | null;
-  const denied = await authorizeOwnerRoute(context, ["services", "branches", "gallery"].includes(String(peek?.target?.kind)) ? "page:edit" : "catalog:products_edit");
+  const pagePhotos = ["services", "branches", "gallery"].includes(String(peek?.target?.kind));
+  const denied = await authorizeOwnerRoute(context, pagePhotos ? "page:edit" : "catalog:products_edit");
   if (denied) return denied;
-  await requireAiTier(context);
+  await requireAi(context, !pagePhotos);
   const body = await input(context, z.object({ images: z.array(image).min(1).max(PHOTOS_PER_BATCH), target: photoTargetSchema.default({ kind: "catalog" }),
     /** Items the app placed in earlier batches of the same call (saved only after the last one). */ earlier: z.array(identifier).max(200).optional() }).strict());
   const target = await loadPhotoTarget(context.env.DB, { businessId: context.req.param("businessId") ?? "", pageId: context.req.param("pageId") ?? "" }, body.target);
@@ -190,7 +193,7 @@ router.post(owner + "/photos", async (context) => {
 router.post(owner + "/photos/same", async (context) => {
   const denied = await authorizeOwnerRoute(context, "catalog:products_edit");
   if (denied) return denied;
-  await requireAiTier(context);
+  await requireAi(context, true);
   const body = await input(context, z.object({ pairs: z.array(z.object({ main: image, extra: image, /** The extra photo shows a drink (its /photos result's kind): the higher bar. */ drink: z.boolean().optional() }).strict()).min(1).max(SAME_PAIRS_MAX) }).strict());
   const vision = modelsOf(context).vision;
   const of = (entry: z.infer<typeof image>) => ({ id: entry.id, name: entry.name, mimeType: entry.mimeType, bytes: bytesOf(entry.dataBase64, entry.mimeType) });
@@ -217,7 +220,7 @@ async function brandPage(context: OwnerContext) {
 router.post(owner + "/brand", async (context) => {
   const denied = await authorizeOwnerRoute(context, "page:edit");
   if (denied) return denied;
-  await requireAiTier(context);
+  await requireAi(context);
   const body = await input(context, z.object({ images: z.array(image).max(6).default([]), texts: z.array(z.string().max(2000)).max(3).default([]),
     links: z.array(z.string().max(300)).max(10).default([]), batch: z.boolean().default(true),
     logoColors: z.array(z.string().regex(/^#[0-9a-f]{6}$/i)).max(6).default([]), logo: image.optional(), arabicFirst: z.boolean().default(false) }).strict());
@@ -238,7 +241,7 @@ router.post(owner + "/brand", async (context) => {
 router.post(owner + "/profile", async (context) => {
   const denied = await authorizeOwnerRoute(context, "page:edit");
   if (denied) return denied;
-  await requireAiTier(context);
+  await requireAi(context);
   const body = await input(context, z.object({ images: z.array(image).max(6).default([]), texts: z.array(z.string().max(2000)).max(3).default([]), batch: z.boolean().default(false) }).strict());
   if (!body.images.length && !body.texts.some((text) => text.trim())) return context.json({ error: "nothing_to_read" }, 400);
   try {
@@ -256,7 +259,7 @@ router.post(owner + "/profile", async (context) => {
 router.post(owner + "/brand/finish", async (context) => {
   const denied = await authorizeOwnerRoute(context, "page:edit");
   if (denied) return denied;
-  await requireAiTier(context);
+  await requireAi(context);
   const body = await input(context, brandFinishSchema);
   const page = await brandPage(context);
   try {

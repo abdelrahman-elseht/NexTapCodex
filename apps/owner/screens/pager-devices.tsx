@@ -1,7 +1,7 @@
 // Owner route screen for the pager devices of a page that runs in-store (a branch, or the main page with no branches), in two
 // tabs (docs/specs/ui-refactor/PHONES_SCREEN.md). Phones: the connected phones, which one rings, the test ring and connecting
 // this browser; a pressed phone opens on its own (name, tables, Save, Remove). Order settings: one line per setting, opening
-// in place. Below tier 4, when over the plan, it also shows the "Choose what to keep" card (../keep-within-plan.tsx).
+// in place. Below tier 3, when over the plan, it also shows the "Choose what to keep" card (../keep-within-plan.tsx).
 // Owns the screen state and copy only; browser support checks and device API calls live in ../pager-devices.ts.
 import { dateClockTime } from "@/apps/shared/clock";
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
@@ -62,6 +62,7 @@ const en = {
   title: pagerName.en,
   description:
     "Waiters have no login. Connect each waiter's phone once; it keeps ringing after they log out.",
+  onePhone: "The phone that rings for new orders. Your plan has one.",
   tabs: "Phones and order settings",
   phonesTab: "Phones",
   settingsTab: "Order settings",
@@ -121,6 +122,7 @@ const copy: Record<"en" | "ar", typeof en> = {
     title: pagerName.ar,
     description:
       "لا يملك النوادل تسجيل دخول. اربط هاتف كل نادل مرة واحدة؛ سيستمر الجرس في العمل بعد تسجيل خروجه.",
+    onePhone: "الهاتف الذي يرن عند وصول طلب جديد. باقتك فيها هاتف واحد.",
     tabs: "الهواتف وإعدادات الطلبات",
     phonesTab: "الهواتف",
     settingsTab: "إعدادات الطلبات",
@@ -212,7 +214,7 @@ export default function PagerDevices({ businessId, pageId, locale }: ContextProp
   // Set once a phone's Save or Remove is done, so closing its view does not ask.
   const settled = useRef(false);
   const ring = useCounterRing();
-  // Live orders, the ring and the number of tables come with tier 3; a second phone, waiter sections, late orders and order limits with tier 4.
+  // Live orders, the ring and the number of tables come with tier 2; a second phone, waiter sections, late orders and order limits with tier 3.
   const plan = usePlanFeatures(businessId);
   const ringLock = lockedTier(plan, "cashierRing");
   const staffLock = lockedTier(plan, "staffExtras");
@@ -222,6 +224,8 @@ export default function PagerDevices({ businessId, pageId, locale }: ContextProp
   // A page without on-site orders has no tables: no table count and no waiter sections (the cashier answers every order).
   const tables = useTakesTableOrders(businessId, pageId);
   const sections = !planLoading && staffLock === null && tables !== false;
+  // A plan with one phone, and it is connected: nothing here says how to connect another.
+  const onePhone = ringOpen && staffLock !== null && (devices?.length ?? 0) >= 1;
 
   // Worker codes become readable sentences; anything else keeps its own message.
   function errorText(e: unknown) {
@@ -374,6 +378,7 @@ export default function PagerDevices({ businessId, pageId, locale }: ContextProp
   const thisDevice = devices?.find((device) => device.thisDevice);
   const thisConnected = thisDevice !== undefined;
   const broken = thisConnected && (support === "denied" || noPush);
+  const otherPhone = onePhone && !thisConnected;
   // For the lessons: why this phone cannot connect, and the button only where it can.
   const barrier = support === "ios-needs-home-screen" ? { help: "pager.ios" } : support === "denied" ? { help: "pager.blocked" } : undefined;
   const connectMark = barrier ? undefined : { help: "pager.connect" };
@@ -450,7 +455,7 @@ export default function PagerDevices({ businessId, pageId, locale }: ContextProp
       )}
       {/* Kept mounted under a phone's view, so nothing is read again on the way back. */}
       <div hidden={phone !== null}>
-        <PageHeader title={t.title} description={t.description} help={{ topic: "pager", locale }} />
+        <PageHeader title={t.title} description={onePhone ? t.onePhone : t.description} help={{ topic: "pager", locale }} />
         <div role="tablist" aria-label={t.tabs} data-help="pager.tabs" onKeyDown={onTabKeys} className="mb-4 grid grid-cols-2 gap-2">
           {tabs.map(({ id, label, help }) => (
             <button key={id} type="button" role="tab" id={`pager-tab-${id}`} aria-selected={tab === id} aria-controls={`pager-panel-${id}`}
@@ -470,7 +475,7 @@ export default function PagerDevices({ businessId, pageId, locale }: ContextProp
           </p>}
           {said}
           <div className="grid gap-2">
-            {support && supportText[support] && (
+            {!otherPhone && support && supportText[support] && (
               <p className="text-sm" data-help={barrier?.help}>{supportText[support]}</p>
             )}
             {/* A plan that rings no phone, or not this one, comes first: allowing notifications would not change it. */}
@@ -478,9 +483,9 @@ export default function PagerDevices({ businessId, pageId, locale }: ContextProp
               : thisDevice?.quiet ? <p data-help="pager.connected" className="text-center text-sm text-muted-foreground">{t.connectedQuiet}</p>
               : broken ? <p role="alert" className="text-sm text-destructive">{t.willNotRing}</p>
               : thisConnected ? <p data-help="pager.connected" className="text-center text-sm text-muted-foreground">{t.ringsHere}</p>
-              : lost ? <p role="alert" className="text-sm text-destructive">{t.lost}</p> : null}
+              : lost && !otherPhone ? <p role="alert" className="text-sm text-destructive">{t.lost}</p> : null}
             {planLoading ? null : ringLock !== null ? <FeatureLock feature="cashierRing" tier={ringLock} locale={locale} />
-              : staffLock !== null && !thisConnected && (devices?.length ?? 0) >= 1 ? <div data-help="pager.one-phone"><FeatureLock feature="staffExtras" tier={staffLock} locale={locale} /></div>
+              : otherPhone && staffLock !== null ? <div data-help="pager.one-phone"><FeatureLock feature="staffExtras" tier={staffLock} locale={locale} /></div>
               : (
                 // Once connected, the button stays for a reconnect (new permission, new phone setup) but reads as the quiet choice.
                 <Button

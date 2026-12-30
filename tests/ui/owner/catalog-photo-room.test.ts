@@ -62,7 +62,7 @@ describe("whether a photo still fits", () => {
   });
 
   it("says why in the owner's words", () => {
-    expect(noRoomText(65, "en")).toBe("Your plan allows 65 photos on a page and they are all used, so this photo wasn't added. Remove a photo first, or ask NexTap about a bigger plan.");
-    expect(noRoomText(65, "ar")).toContain("بـ 65 صورة في الصفحة");
+    expect(noRoomText(120, "en")).toBe("Your plan allows 120 photos on a page and they are all used, so this photo wasn't added. Remove a photo first, or ask NexTap about a bigger plan.");
+    expect(noRoomText(120, "ar")).toContain("بـ 120 صورة في الصفحة");
   });
 });

@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { convertV4MiniflareOptions, Miniflare } from "miniflare";
 import app from "../../workers/phase1-foundation/src/index";
 import type { Env } from "../../workers/phase1-foundation/src/env";
-// Covers the AI onboarding routes with stand-in models: tiers 3 and 4 only, the photo gate before the vision model, the
+// Covers the AI onboarding routes with stand-in models: Pro only, the photo gate before the vision model, the
 // injection guard, rows for the importer with unsure cells marked, photo-to-row matching, a PDF read without models, and
 // brand suggestions (tone, language, templates, palettes, page fields checked by the page's validators, order types, Wi-Fi quick
 // action, service cards that need a photo) with links returned unfetched.
@@ -102,7 +102,8 @@ describe("AI onboarding routes", () => {
       LOOKUP_CACHE: await miniflare.getKVNamespace("LOOKUP_CACHE") as unknown as Env["LOOKUP_CACHE"],
       ASSETS: { fetch: async () => new Response("not found", { status: 404 }) } as unknown as Env["ASSETS"],
       OWNER_ACCESS_ISSUER: "https://owner.cloudflareaccess.com", OWNER_ACCESS_AUD: "owner-audience" };
-    await app.request("/admin/businesses", { method: "POST", headers: staff, body: JSON.stringify({ businessId: "nb", name: "New business", imagePlanTier: "T3" }) }, env);
+    await app.request("/admin/businesses", { method: "POST", headers: staff, body: JSON.stringify({ businessId: "nb", name: "New business", imagePlanTier: "T2" }) }, env);
+    await env.DB.prepare("UPDATE businesses SET plan_pro=1 WHERE id='nb'").run();
     await app.request("/admin/businesses/nb/pages", { method: "POST", headers: staff, body: JSON.stringify({ pageId: "np", title: "Main", slug: "main", language: "en",
       templateId: "profile-default", initialProfile: northsideDemoProfile }) }, env);
     await DB.batch([
@@ -155,8 +156,8 @@ describe("AI onboarding routes", () => {
 
   const post = (path: string, body: unknown) => app.request(`${base}/onboarding/${path}`, { method: "POST", headers: owner, body: JSON.stringify(body) }, env);
 
-  it("is for tiers 3 and 4 only", async () => {
-    await env.DB.prepare("UPDATE businesses SET plan_tier='T2' WHERE id='nb'").run();
+  it("is for Pro only", async () => {
+    await env.DB.prepare("UPDATE businesses SET plan_pro=0 WHERE id='nb'").run();
     const response = await post("menu", { pdfText: "Latte 75" });
     expect(response.status).toBe(403);
     expect(await response.json()).toMatchObject({ error: "feature_not_entitled" });
@@ -227,7 +228,7 @@ describe("AI onboarding routes", () => {
           { id: "kunafa", productCode: "kunafa", title: { en: "Kunafa" }, categoryIds: ["bakery"], options: [], priceMinor: 5500, visible: true, priceVisible: true }] }) }, env)).status).toBe(200);
     const suggestBody = { categories: [{ key: "c0", title: "Sandwiches", items: [{ key: "0", name: "Shawarma" }, { key: "1", name: "Kofta", hasDescription: true }] }] };
 
-    it("suggests add-ons and descriptions marked suggested, and refuses what the guard refuses, for tiers 3 and 4 with the catalog capability", async () => {
+    it("suggests add-ons and descriptions marked suggested, and refuses what the guard refuses, for Pro with the catalog capability", async () => {
       const response = await post("menu/suggest", suggestBody);
       expect(response.status).toBe(200);
       const result = await response.json() as { refused: boolean; addOns: Array<{ suggested: boolean; needsPrice: boolean; group: { values: unknown[]; selection: string } }>; descriptions: Array<{ itemKey: string; suggested: boolean }> };
@@ -238,7 +239,7 @@ describe("AI onboarding routes", () => {
       expect(refused.status).toBe(422);
       expect(await refused.json()).toEqual({ refused: true, reason: "instructions" });
       expect((await post("menu/suggest", { ...suggestBody, extra: 1 })).status).toBe(400);
-      await env.DB.prepare("UPDATE businesses SET plan_tier='T2' WHERE id='nb'").run();
+      await env.DB.prepare("UPDATE businesses SET plan_pro=0 WHERE id='nb'").run();
       expect((await post("menu/suggest", suggestBody)).status).toBe(403);
     });
 
@@ -280,7 +281,7 @@ describe("AI onboarding routes", () => {
       expect((await post("photos", { images: [imageOf("latte", "latte.jpg")], target: { kind: "gallery" } })).status).toBe(200);
       onboardingModelsFactory.make = original;
       expect((await post("photos", { images: [imageOf("latte", "latte.jpg")] })).status).toBe(503);
-      await env.DB.prepare("UPDATE businesses SET plan_tier='T2' WHERE id='nb'").run();
+      await env.DB.prepare("UPDATE businesses SET plan_pro=0 WHERE id='nb'").run();
       expect((await post("photos", { images: [imageOf("latte", "latte.jpg")] })).status).toBe(403);
     });
 
@@ -731,7 +732,7 @@ describe("AI onboarding routes", () => {
       onboardingModelsFactory.make = (e) => ({ ...inner(e), decision: { classify: async () => { throw new ModelUnavailableError("decision"); } } });
       expect((await post("brand/finish", finishBody())).status).toBe(503);
       onboardingModelsFactory.make = inner;
-      await env.DB.prepare("UPDATE businesses SET plan_tier='T2' WHERE id='nb'").run();
+      await env.DB.prepare("UPDATE businesses SET plan_pro=0 WHERE id='nb'").run();
       expect((await post("brand/finish", finishBody())).status).toBe(403);
     });
 

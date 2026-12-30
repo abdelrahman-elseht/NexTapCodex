@@ -1,5 +1,6 @@
 // Owns who may read a page's order history (routes/owner-order-history.ts) against the real D1 migrations: the business's
-// own signed-in owner, never another café, a cashier phone or a signed-out one; any plan; each branch its own orders.
+// own signed-in owner, never another café, a cashier phone or a signed-out one; each branch its own orders. What each plan
+// reads is phase1-plans-part1-sales.test.ts.
 // The order book runs on D1 here (no ORDER_BOOK binding). No real customers.
 import { readFile, readdir } from "node:fs/promises";
 import { join, resolve } from "node:path";
@@ -38,7 +39,7 @@ describe("owner order history route", () => {
       "INSERT INTO business_pages (id,business_id,parent_page_id,title,slug,page_kind,created_at,updated_at) VALUES (?,?,?,?,?,?,'now','now')")
       .bind(id, business, parent, id, id, parent ? "branch" : "main");
     await DB.batch([
-      ...["cafe", "other"].map((id) => DB.prepare("INSERT INTO businesses (id,name,plan_tier,created_at,updated_at) VALUES (?,?,'T4','now','now')").bind(id, id)),
+      ...["cafe", "other"].map((id) => DB.prepare("INSERT INTO businesses (id,name,plan_tier,plan_pro,created_at,updated_at) VALUES (?,?,'T3',1,'now','now')").bind(id, id)),
       page("cafe-main", "cafe", null), page("cafe-branch", "cafe", "cafe-main"), page("cafe-second", "cafe", "cafe-main"),
       page("other-main", "other", null), page("other-branch", "other", "other-main"),
       ...["cafe", "other"].map((id) => DB.prepare("INSERT INTO owner_business_grant_state (business_id,revision,updated_at) VALUES (?,1,'now')").bind(id)),
@@ -60,8 +61,7 @@ describe("owner order history route", () => {
 
   afterEach(async () => miniflare?.dispose());
 
-  it("gives the owner their branch's orders, never cached, on any plan", async () => {
-    await env.DB.prepare("UPDATE businesses SET plan_tier='T1' WHERE id='cafe'").run();
+  it("gives the owner their branch's orders, never cached, and refuses them once the plan has no live orders", async () => {
     const response = await app.request(path("cafe", "cafe-branch"), { headers: ownerHeaders }, env);
     expect(response.status).toBe(200);
     expect(response.headers.get("cache-control")).toBe("private, no-store");
@@ -70,6 +70,10 @@ describe("owner order history route", () => {
     expect(body.orders.map((order) => [order.id, order.who?.name])).toEqual([["cafe-branch-order", "Branch guest"]]);
     expect(JSON.stringify(body)).not.toMatch(/Second guest|Other guest/);
     expect((await app.request(`${path("cafe", "cafe-branch")}?before=yesterday`, { headers: ownerHeaders }, env)).status).toBe(400);
+    await env.DB.prepare("UPDATE businesses SET plan_tier='T1' WHERE id='cafe'").run();
+    const refused = await app.request(path("cafe", "cafe-branch"), { headers: ownerHeaders }, env);
+    expect(refused.status).toBe(403);
+    expect(await refused.json()).toEqual({ error: "feature_not_entitled", feature: "cashierRing", requiredTier: 2 });
   });
 
   it("refuses another café, a page of another café, a collaborator without edit, a signed-out phone and a cashier's phone", async () => {

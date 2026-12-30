@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { featureMinimumTier, getEntitlements, planFeatures, requireFeature, tierHasFeature } from "../../workers/phase1-foundation/src/domain/entitlements";
+import { featureMinimumTier, getEntitlements, planFeatures, planHasProFeature, proFeatureNeed, requireFeature, tierHasFeature } from "../../workers/phase1-foundation/src/domain/entitlements";
 
 describe("business plan entitlements", () => {
   it.each([
-    ["T1", false, 35], ["T2", true, 65], ["T3", true, 135], ["T4", true, null],
+    ["T1", false, 35], ["T2", true, 120], ["T3", true, null],
   ] as const)("maps %s to its catalog and page image entitlements", (tier, catalog, maxPageImages) => {
     expect(getEntitlements(tier)).toMatchObject({
       planTier: tier, catalog, cart: catalog, maxPageImages,
@@ -12,26 +12,26 @@ describe("business plan entitlements", () => {
 
   it.each([
     ["T1", []],
-    ["T2", ["catalog", "cart", "offers", "groupOrders", "waiterScan"]],
-    ["T3", ["catalog", "cart", "offers", "groupOrders", "waiterScan", "cashierRing", "analyticsPack", "aiOnboarding"]],
-    ["T4", [...planFeatures]],
+    ["T2", ["catalog", "cart", "offers", "groupOrders", "waiterScan", "cashierRing"]],
+    ["T3", [...planFeatures]],
   ] as const)("gives %s exactly its tier plan features", (tier, expected) => {
     const features = getEntitlements(tier).features;
     expect(planFeatures.filter((feature) => features[feature])).toEqual(expected);
   });
 
   it("refuses a feature the tier lacks with the tier it needs", () => {
-    expect(() => requireFeature("T2", "cashierRing")).toThrowError(expect.objectContaining({
-      code: "feature_not_entitled", status: 403, details: { feature: "cashierRing", requiredTier: 3 } }));
-    expect(() => requireFeature("T3", "loyalty")).toThrowError(expect.objectContaining({ details: { feature: "loyalty", requiredTier: 4 } }));
+    expect(() => requireFeature("T1", "cashierRing")).toThrowError(expect.objectContaining({
+      code: "feature_not_entitled", status: 403, details: { feature: "cashierRing", requiredTier: 2 } }));
+    expect(() => requireFeature("T2", "loyalty")).toThrowError(expect.objectContaining({ details: { feature: "loyalty", requiredTier: 3 } }));
     expect(() => requireFeature(null, "waiterScan")).toThrowError(expect.objectContaining({ code: "feature_not_entitled" }));
-    expect(() => requireFeature("T4", "staffExtras")).not.toThrow();
+    expect(() => requireFeature("T3", "staffExtras")).not.toThrow();
     expect(tierHasFeature("T2", "waiterScan")).toBe(true);
     expect(tierHasFeature("synthetic-test", "cart")).toBe(false);
-    expect(featureMinimumTier("analyticsPack")).toBe(3);
-    expect(featureMinimumTier("aiOnboarding")).toBe(3);
-    expect(tierHasFeature("T2", "aiOnboarding")).toBe(false);
-    expect(tierHasFeature("T3", "aiOnboarding")).toBe(true);
+    expect(featureMinimumTier("cashierRing")).toBe(2);
+    expect(proFeatureNeed("T1", false, "analyticsPack")).toEqual({ requiredTier: 1, requiredPro: true });
+    expect(proFeatureNeed("T1", false, "aiOnboarding")).toEqual({ requiredTier: 1, requiredPro: true });
+    expect(planHasProFeature("T2", false, "aiOnboarding")).toBe(false);
+    expect(planHasProFeature("T2", true, "aiOnboarding")).toBe(true);
   });
 
   it("rejects missing and non-product tiers", () => {

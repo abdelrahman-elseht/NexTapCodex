@@ -43,7 +43,7 @@ describe("a category's own photo", () => {
     const insert = db.prepare(`INSERT INTO media_assets
       (id,business_id,page_id,privacy,media_role,object_key,content_type,byte_length,sha256,created_at)
       VALUES (?,'cat-biz','cat-page','private','original',?,?,1,?,'now')`);
-    await db.batch(Array.from({ length: 68 }, (_, i) => insert.bind(`photo-${i}`, `private/cat-biz/cat-page/photo-${i}`, i === 67 ? "image/webp" : "image/avif", "a".repeat(64))));
+    await db.batch(Array.from({ length: 123 }, (_, i) => insert.bind(`photo-${i}`, `private/cat-biz/cat-page/photo-${i}`, i === 67 ? "image/webp" : "image/avif", "a".repeat(64))));
   });
 
   afterEach(async () => { await miniflare?.dispose(); });
@@ -71,20 +71,21 @@ describe("a category's own photo", () => {
   });
 
   it("counts a category's own photo toward the image limit, and a reused product photo once", async () => {
-    // 63 other photos; tier 2 allows 65
-    for (let i = 1; i <= 63; i += 1) await addPageMediaReference(env(), scope, `photo-${i}`, `section:extra:${i}`);
+    // 118 other photos (1 to 63 and 68 to 122); tier 2 allows 120
+    const others = [...Array.from({ length: 63 }, (_, i) => i + 1), ...Array.from({ length: 55 }, (_, i) => i + 68)];
+    for (const i of others) await addPageMediaReference(env(), scope, `photo-${i}`, `section:extra:${i}`);
     await save(1, [category("drinks")], [product("tea", "photo-0")]);
-    expect(await countDistinctPageImages(db, "cat-page")).toBe(64);
-    // the product's photo on its category too: still 64
+    expect(await countDistinctPageImages(db, "cat-page")).toBe(119);
+    // the product's photo on its category too: still 119
     await save(2, [category("drinks", "photo-0")], [product("tea", "photo-0")]);
-    expect(await countDistinctPageImages(db, "cat-page")).toBe(64);
-    // an uploaded photo on a second category: 65, the limit
+    expect(await countDistinctPageImages(db, "cat-page")).toBe(119);
+    // an uploaded photo on a second category: 120, the limit
     await save(3, [category("drinks", "photo-0"), category("food", "photo-64")], [product("tea", "photo-0")]);
-    expect(await countDistinctPageImages(db, "cat-page")).toBe(65);
+    expect(await countDistinctPageImages(db, "cat-page")).toBe(120);
     // a third, new photo is refused, and the saved menu stays
     await expect(save(4, [category("drinks", "photo-65"), category("food", "photo-64")], [product("tea", "photo-0")]))
       .rejects.toMatchObject({ code: "image_count_limit_exceeded", status: 409 });
-    expect(await countDistinctPageImages(db, "cat-page")).toBe(65);
+    expect(await countDistinctPageImages(db, "cat-page")).toBe(120);
   });
 
   it("is published with its public file and type, and the guest page gets its address", async () => {

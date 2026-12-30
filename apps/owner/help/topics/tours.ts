@@ -121,8 +121,8 @@ export const tours: readonly Topic[] = [
   ]),
   tour("usage", w("Plan & usage", "الخطة والاستخدام"), [
     part("tour.usage.contact", w("Change plan", "تغيير الخطة"), w("Only NexTap changes your plan. Message them here.", "NexTap وحدها تغيّر خطتك. راسلها من هنا.")),
-    part("tour.usage.plan", w("Your plan", "خطتك"), w("Your tier and how many photos you use.", "فئة خطتك وعدد الصور المستخدمة.")),
-    part("tour.usage.features", w("Features", "الميزات"), w("What you have, and which tier adds the rest.", "ما لديك، وفي أي فئة تجد الباقي.")),
+    part("tour.usage.plan", w("Your plan", "خطتك"), w("Your tier, Pro on or off, and the photos and items used.", "باقتك، وهل Pro مفعّل، وعدد الصور والأصناف المستخدمة.")),
+    part("tour.usage.features", w("Features", "الميزات"), w("What you have, and which tier or Pro adds the rest.", "ما لديك، وما تضيفه كل باقة أو Pro.")),
     STYLE,
   ]),
 ];

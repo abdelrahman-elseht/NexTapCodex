@@ -41,7 +41,8 @@ describe("stop orders", () => {
       LOOKUP_CACHE: await miniflare.getKVNamespace("LOOKUP_CACHE") as unknown as Env["LOOKUP_CACHE"],
       ASSETS: { fetch: async () => new Response("not found", { status: 404 }) } as unknown as Env["ASSETS"],
       OWNER_ACCESS_ISSUER: "https://owner.cloudflareaccess.com", OWNER_ACCESS_AUD: "owner-audience" };
-    await app.request("/admin/businesses", { method: "POST", headers: staff, body: JSON.stringify({ businessId: "nb", name: "New business", imagePlanTier: "T4" }) }, env);
+    await app.request("/admin/businesses", { method: "POST", headers: staff, body: JSON.stringify({ businessId: "nb", name: "New business", imagePlanTier: "T3" }) }, env);
+    await env.DB.prepare("UPDATE businesses SET plan_pro=1 WHERE id='nb'").run();
     // the language switch is on, so the page has a second-language copy with its own version file (b/main/ar/v)
     await app.request("/admin/businesses/nb/pages", { method: "POST", headers: staff, body: JSON.stringify({ pageId: "np", title: "Main", slug: "main", language: "en",
       templateId: "profile-default", initialProfile: { ...northsideDemoProfile, languageSwitch: true, i18n: { ar: { businessName: "نورثسايد" } } } }) }, env);
@@ -184,7 +185,7 @@ describe("stop orders", () => {
     expect(await history()).toEqual([]);
 
     expect((await call(stopsPath, stop("delivery"))).status).toBe(200);
-    await env.DB.prepare("UPDATE businesses SET plan_tier='T2' WHERE id='nb'").run();
+    await env.DB.prepare("UPDATE businesses SET plan_tier='T1' WHERE id='nb'").run();
     expect((await call(stopsPath)).body.canStop).toBe(false);
     const low = await call(stopsPath, stop("pickup"));
     expect(low).toMatchObject({ status: 403, body: { error: "feature_not_entitled" } });
@@ -215,8 +216,8 @@ describe("stop orders", () => {
     expect(await history()).toEqual([{ actor: mona, operation: "page.order_stops.stop", facts: { ...facts, duration: "today" } },
       { actor: mona, operation: "page.order_stops.resume", facts }]);
 
-    await env.DB.prepare("UPDATE businesses SET plan_tier='T2' WHERE id='nb'").run();
-    expect(await call(counterPath, stop("all"), { cookie })).toMatchObject({ status: 403, body: { error: "feature_not_entitled", requiredTier: 3 } });
+    await env.DB.prepare("UPDATE businesses SET plan_tier='T1' WHERE id='nb'").run();
+    expect(await call(counterPath, stop("all"), { cookie })).toMatchObject({ status: 403, body: { error: "feature_not_entitled", requiredTier: 2 } });
     expect((await call(counterPath, { action: "resume", type: "all" }, { cookie })).status).toBe(200);
   });
 });

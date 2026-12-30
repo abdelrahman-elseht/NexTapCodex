@@ -67,9 +67,9 @@ describe("rollup and report", () => {
     }
     const now = "2026-12-01T00:00:00Z";
     await db.batch([
-      // biz is on tier 3 (analytics pack); lite is on tier 2, so its page is never counted.
-      db.prepare(`INSERT INTO businesses (id, name, status, image_plan_tier, plan_tier, created_at, updated_at)
-        VALUES ('biz', 'Cafe', 'active', 'T2', 'T3', ?, ?), ('lite', 'Kiosk', 'active', 'T2', 'T2', ?, ?)`).bind(now, now, now, now),
+      // biz is on tier 2 with Pro (analytics pack); lite is on tier 2 without it, so its page is never counted.
+      db.prepare(`INSERT INTO businesses (id, name, status, image_plan_tier, plan_tier, plan_pro, created_at, updated_at)
+        VALUES ('biz', 'Cafe', 'active', 'T2', 'T2', 1, ?, ?), ('lite', 'Kiosk', 'active', 'T2', 'T2', 0, ?, ?)`).bind(now, now, now, now),
       ...[["cairo-page", "Africa/Cairo", "biz"], ["ny-page", "America/New_York", "biz"], ["quiet-page", "Africa/Cairo", "biz"], ["lite-page", "Africa/Cairo", "lite"]]
         .map(([id, zone, business]) =>
           db.prepare(`INSERT INTO business_pages (id, business_id, title, slug, language, template_id, page_kind, parent_page_id, timezone, created_at, updated_at)
@@ -110,7 +110,7 @@ describe("rollup and report", () => {
     expect(second).toEqual(["Africa/Cairo 2026-12-13"]);
     expect(calls).toEqual([{ start: "2026-12-12T22:00:00.000Z", end: "2026-12-13T22:00:00.000Z" }]);
     const stored = await db.prepare("SELECT page_id, day, kind, item_id, taps FROM page_tap_days WHERE day = '2026-12-13' ORDER BY page_id, item_id").all();
-    // Every page of a tier 3/4 business, buttons and items; not the tier 2 page or bad rows; New York's Dec 13 has not ended yet.
+    // Every page of a Pro business, buttons and items; not the page without Pro or bad rows; New York's Dec 13 has not ended yet.
     expect(stored.results).toEqual([
       { page_id: "cairo-page", day: "2026-12-13", kind: "a", item_id: "phone", taps: 4 },
       { page_id: "cairo-page", day: "2026-12-13", kind: "p", item_id: "prod-1", taps: 2 },
@@ -175,11 +175,11 @@ describe("rollup and report", () => {
         products: [{ productId: "prod-1", count: 6 }], countedThrough: "2026-12-12" });
     const page = await pageTapReport(db, { businessId: "biz", pageId: "cairo-page", fromDay: "2026-12-01", throughDay: "2026-12-14" });
     expect(page).toMatchObject({ pageName: "cairo-page", timeZone: "Africa/Cairo", countedThrough: "2026-12-12", status: "available",
-      // Tier 3 has the menu, so its "catalog" button is listed too.
+      // Tier 2 has the menu, so its "catalog" button is listed too.
       report: { actions: [{ action: "phone", count: 5 }, { action: "whatsapp", count: 0 }, { action: "catalog", count: 0 },
         { action: "social:instagram", count: 1 }] } });
     expect(await pageTapReport(db, { businessId: "lite", pageId: "lite-page", fromDay: "2026-12-01", throughDay: "2026-12-14" }))
-      .toMatchObject({ status: "not_in_plan", requiredTier: 3 });
+      .toMatchObject({ status: "not_in_plan", requiredTier: 1, requiredPro: true });
     expect(await pageTapReport(db, { businessId: "other", pageId: "cairo-page", fromDay: "2026-12-01", throughDay: "2026-12-14" })).toBeNull();
     await expect(pageTapReport(db, { businessId: "biz", pageId: "cairo-page", fromDay: "2026-12-14", throughDay: "2026-12-01" })).rejects.toThrow();
     await expect(pageTapReport(db, { businessId: "biz", pageId: "cairo-page", fromDay: "2026-13-01", throughDay: "2026-12-01" })).rejects.toThrow();
@@ -227,7 +227,7 @@ describe("tap endpoint", () => {
 });
 
 describe("beacon", () => {
-  it("is only on tier 3 and 4 pages, and never in the editor", () => {
+  it("is only on Pro pages, and never in the editor", () => {
     expect(tapBeaconScript("page-1", false, false)).toBe("");
     expect(tapBeaconScript("page-1", undefined, false)).toBe("");
     expect(tapBeaconScript(undefined, true, false)).toBe("");

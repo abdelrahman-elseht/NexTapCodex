@@ -42,6 +42,8 @@ export type AdviceAnswer = {
   once: { people: number; money: Money; list: OnceGuest[] };
   /** The published checkout offers that are on and running today. */
   offers: OrderDeal[];
+  /** The plan does not name past guests: `stopped` and `once` are empty, and this is the tier that has them. */
+  locked?: { guests: { requiredTier: number } };
   failed?: string[];
 };
 
@@ -180,7 +182,8 @@ function onceOf(orders: ReadonlyArray<SavedOrder & { day: string }>, today: stri
     .map(([phone, person]) => ({ name: person.name, phone, lastDay: person.lastDay })) };
 }
 
-export async function readAdvice(db: D1Database, book: { history(): Promise<SavedOrder[]> }, pageId: string, input: { timeZone: string; now?: number; deals?: readonly OrderDeal[] }): Promise<AdviceAnswer> {
+/** `guestsFromTier`: set when the plan has no guest lists. They are then neither worked out nor in the answer. */
+export async function readAdvice(db: D1Database, book: { history(): Promise<SavedOrder[]> }, pageId: string, input: { timeZone: string; now?: number; deals?: readonly OrderDeal[]; guestsFromTier?: number | undefined }): Promise<AdviceAnswer> {
   const now = input.now ?? Date.now(), zone = input.timeZone;
   const dayOf = (at: number) => dayIn(at, zone);
   const today = dayOf(now);
@@ -190,8 +193,9 @@ export async function readAdvice(db: D1Database, book: { history(): Promise<Save
   // today is not over: an order waiting now is not missed yet
   const before = orders.filter((order) => order.day >= from && order.day < today);
   const failed = [...broken].sort();
-  return { today, confirmed: orders.filter((order) => order.state === "confirmed").length, waiting: waitingOf(before, zone), stopped: stoppedOf(orders, today),
-    together: togetherOf(orders.filter((order) => order.day >= from)), slow: slowOf(before, zone), once: onceOf(orders, today),
+  const guests = input.guestsFromTier === undefined;
+  return { today, confirmed: orders.filter((order) => order.state === "confirmed").length, waiting: waitingOf(before, zone), stopped: guests ? stoppedOf(orders, today) : [],
+    together: togetherOf(orders.filter((order) => order.day >= from)), slow: slowOf(before, zone), once: guests ? onceOf(orders, today) : { people: 0, money: {}, list: [] },
     offers: (input.deals ?? []).filter((deal) => deal.on && (!deal.from || deal.from <= today) && (!deal.to || deal.to >= today)),
-    ...(failed.length ? { failed } : {}) };
+    ...(input.guestsFromTier === undefined ? {} : { locked: { guests: { requiredTier: input.guestsFromTier } } }), ...(failed.length ? { failed } : {}) };
 }

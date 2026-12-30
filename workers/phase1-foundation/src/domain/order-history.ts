@@ -1,10 +1,11 @@
 // Owns the owner's read of a page's order history (docs/specs/ui-refactor/HISTORY_SCREEN.md): the orders still on the order
 // book's rows (today, and a day not written yet) together with D1's day packs and daily totals, so no order shows twice or is
-// missed while a day is being written. Money and counts for every day; full orders for the last 45 (order-records.ts).
+// missed while a day is being written. Money and counts for every day; full orders for the last 45 (order-records.ts). With
+// `lastDays` (a plan without Pro) both stop at that many days, and nothing older is read.
 // Excludes who may ask (routes/owner-order-history.ts) and the screen.
 import type { D1Database } from "@cloudflare/workers-types";
 import { dayIn, hourIn } from "./order-book";
-import { allStoredDays, packedDays, readPacks, type StoredDay } from "./order-history-store";
+import { allStoredDays, packedDays, readPacks, storedDays, type StoredDay } from "./order-history-store";
 import { summarise, type DaySales } from "./order-day-summary";
 import { mergeDays, ORDER_RECORD_DAYS, oldestKeptDay, shiftDay, type SavedOrder } from "./order-records";
 
@@ -29,10 +30,10 @@ const storedDay = (row: StoredDay): HistoryDay => {
 };
 
 export async function readHistory(db: D1Database, book: { history(): Promise<SavedOrder[]> }, pageId: string,
-  input: { timeZone: string; before?: string | undefined; now?: number; chunk?: number }): Promise<HistoryAnswer> {
+  input: { timeZone: string; before?: string | undefined; lastDays?: number | undefined; now?: number; chunk?: number }): Promise<HistoryAnswer> {
   const now = input.now ?? Date.now(), zone = input.timeZone, chunk = input.chunk ?? HISTORY_CHUNK;
   const dayOf = (at: number) => dayIn(at, zone);
-  const today = dayOf(now), oldest = oldestKeptDay(today);
+  const today = dayOf(now), oldest = input.lastDays ? shiftDay(today, 1 - input.lastDays) : oldestKeptDay(today);
   const first = !input.before;
   // tomorrow: a day written before the café's time zone moved back may sit one day ahead
   const end = first ? shiftDay(today, 2) : input.before!;
@@ -57,10 +58,12 @@ export async function readHistory(db: D1Database, book: { history(): Promise<Sav
     .filter((order) => order.sale)
     .sort((a, b) => b.day.localeCompare(a.day) || b.at - a.at || b.id.localeCompare(a.id));
   const failed = [...broken].filter((day) => day >= oldest).sort();
-  const answer: HistoryAnswer = { today, timeZone: zone, keptDays: ORDER_RECORD_DAYS, orders, more: more ? from : null, ...(failed.length ? { failed } : {}) };
+  const answer: HistoryAnswer = { today, timeZone: zone, keptDays: input.lastDays ?? ORDER_RECORD_DAYS, orders, more: more ? from : null, ...(failed.length ? { failed } : {}) };
   if (!first) return answer;
-  const days = new Map((await allStoredDays(db, pageId)).map((row) => [row.day, storedDay(row)]));
+  const stored = input.lastDays ? (await storedDays(db, pageId, oldest, end)).values() : await allStoredDays(db, pageId);
+  const days = new Map([...stored].map((row) => [row.day, storedDay(row)]));
   for (const [day, list] of merged) {
+    if (input.lastDays && day < oldest) continue;
     // counted before orders were saved, or its pack cannot be read: the stored counts are whole, the rows may not be
     if (days.has(day) && (!saved.has(day) || broken.has(day))) continue;
     const summary = summarise(list, (at) => hourIn(at, zone));

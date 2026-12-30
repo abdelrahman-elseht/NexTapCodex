@@ -124,7 +124,8 @@ beforeAll(async () => {
     PUBLIC_OUTPUT: bucket, PRIVATE_MEDIA: await runtime.getR2Bucket("PRIVATE_MEDIA"), LOOKUP_CACHE: await runtime.getKVNamespace("LOOKUP_CACHE"), ASSETS } as unknown as Env;
   env = { ...plain, PUBLIC_OUTPUT: output as unknown as Env["PUBLIC_OUTPUT"] };
   for (const [index, cafe] of CAFES.entries()) {
-    await ok(call("/admin/businesses", "POST", { businessId: cafe, name: `Cafe ${cafe}`, imagePlanTier: index % 2 ? "T2" : "T4" }), 201);
+    await ok(call("/admin/businesses", "POST", { businessId: cafe, name: `Cafe ${cafe}`, imagePlanTier: index % 2 ? "T2" : "T3" }), 201);
+      if (!(index % 2)) await env.DB.prepare("UPDATE businesses SET plan_pro=1 WHERE id=?").bind(cafe).run();
     // delta shows both languages, Arabic first
     const extra = cafe === "delta" ? { guestLanguage: "ar", languageSwitch: true } : {};
     await ok(call(`/admin/businesses/${cafe}/pages`, "POST", { pageId: `${cafe}-page`, title: "Main", slug: cafe, language: "en", templateId: "profile-default",

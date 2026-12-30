@@ -84,7 +84,7 @@ export function useStamps({ ar, base, state, order, onSignedOut }: { ar: boolean
     return () => { current = false; };
   }, [base, linkPhone]);
   const waitUntil = card?.nextStampAt && Date.parse(card.nextStampAt) > Date.now() ? card.nextStampAt : null;
-  // Tier 3's cashier phone confirms orders but gives no stamps: loyalty is tier 4 (owner, Dec 16). An older Worker sends no flag.
+  // Tier 2's cashier phone confirms orders but gives no stamps: loyalty is tier 3. An older Worker sends no flag.
   const loyalty = state?.loyalty !== false;
   const minimumMinor = state?.program.minOrderMinor ?? 0;
 

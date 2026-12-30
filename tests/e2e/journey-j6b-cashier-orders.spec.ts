@@ -1,7 +1,7 @@
 // Journey J6b: the cashier answering orders. On the red ringing screen: one order after another, a double press, Undo, a new
 // order meanwhile, a send that fails, another phone first, and when the sound stops and comes back. On the Orders page: one
 // order open and the next in its place, Undo, the send after five seconds or at once (next answer, tab change, hidden
-// page), a send that fails, a new order while a number is being typed, a customer who cancelled, and a tier 3 phone without
+// page), a send that fails, a new order while a number is being typed, a customer who cancelled, and a tier 2 phone without
 // Stamps.
 import { expect, test, type Page } from "@playwright/test";
 import { armRing, counterApi, createLiveCafe, createStaff, deliverToCounter, lockCounterPhone, openCounterPhone, ringMessage, setLoyalty, signInCashier } from "./journey-cashier";
@@ -16,8 +16,8 @@ test.beforeEach(() => { test.skip(!isPhoneProject(test.info()), "Journeys run on
 test.beforeAll(() => { evidenceDir(SPEC); });
 
 /** A café with a signed-in cashier on a counter phone, and a way to send a table order to it. */
-async function counter(browser: Parameters<typeof openCounterPhone>[0], request: Parameters<typeof createStaff>[0], options: { tier?: 3 | 4; loyalty?: boolean; clock?: boolean; live?: boolean } = {}) {
-  const { cafe, sink } = await createLiveCafe(request, { name: `Orders Cafe ${uid()}`, menu: 4, ...(options.tier ? { tier: options.tier } : {}) });
+async function counter(browser: Parameters<typeof openCounterPhone>[0], request: Parameters<typeof createStaff>[0], options: { tier?: 2 | 3; loyalty?: boolean; clock?: boolean; live?: boolean } = {}) {
+  const { cafe, sink } = await createLiveCafe(request, { name: `Orders Cafe ${uid()}`, menu: 4, ...(options.tier ? { tier: options.tier, pro: true } : {}) });
   const staff = await createStaff(request, cafe);
   if (options.loyalty !== false) await setLoyalty(request, cafe);
   const lock = await lockCounterPhone(request, cafe, "Orders counter");
@@ -674,10 +674,10 @@ test("J6b the red screen writes the customer's card, the offers, an offer price,
   }
 });
 
-test("J6b a tier 3 cashier phone confirms orders and has no Stamps", async ({ browser, request }) => {
+test("J6b a tier 2 cashier phone confirms orders and has no Stamps", async ({ browser, request }) => {
   test.slow();
   pushed = 0;
-  const { cafe, sink, context, page } = await counter(browser, request, { tier: 3, loyalty: false });
+  const { cafe, sink, context, page } = await counter(browser, request, { tier: 2, loyalty: false });
   try {
     await order(page, cafe, sink, "4", "Dan");
     await seeOrders(page);

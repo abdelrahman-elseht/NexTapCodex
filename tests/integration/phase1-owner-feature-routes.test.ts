@@ -87,7 +87,7 @@ describe("owner-facing feature routes", () => {
     const read = await app.request(path, { headers: ownerHeaders }, env);
     expect(read.status).toBe(200);
     expect(read.headers.get("x-owner-module-revision")).toBe("6");
-    // Counting is automatic on tier 3 and 4, so there is no selection to save.
+    // Counting is automatic with Pro, so there is no selection to save.
     expect((await app.request(path, { method: "PUT", headers: ownerHeaders,
       body: JSON.stringify({ expectedRevision: 0, actions: ["whatsapp"], productIds: [] }) }, env)).status).toBe(404);
   });
@@ -209,14 +209,14 @@ describe("owner-facing feature routes", () => {
     expect(await staleAnalytics.json()).toEqual({ error: "stale_revision" });
   });
 
-  it("lists every counted button and item on a tier 3 page, and nothing below tier 3", async () => {
+  it("lists every counted button and item on a Pro page, and nothing without Pro", async () => {
     const path = "/owner/businesses/owner-business/pages/owner-page/tracking";
-    expect(await (await app.request(path, { headers: ownerHeaders }, env)).json()).toEqual({ enabled: false, requiredTier: 3, groups: [] });
-    await env.DB.prepare("UPDATE businesses SET plan_tier='T3' WHERE id='owner-business'").run();
+    expect(await (await app.request(path, { headers: ownerHeaders }, env)).json()).toEqual({ enabled: false, requiredTier: 1, requiredPro: true, groups: [] });
+    await env.DB.prepare("UPDATE businesses SET plan_pro=1 WHERE id='owner-business'").run();
     const response = await app.request(path, { headers: ownerHeaders }, env);
     expect(response.status).toBe(200);
     const options = await response.json() as { enabled: boolean; requiredTier: number; groups: Array<{ id: string; options: Array<{ id: string; title?: { en: string }; category?: { en: string }; thumbnail?: { contentType: string } | null }> }> };
-    expect(options).toMatchObject({ enabled: true, requiredTier: 3 });
+    expect(options).toMatchObject({ enabled: true, requiredTier: 1 });
     expect(options.groups.find(({ id }) => id === "contact")?.options.map(({ id }) => id)).toEqual(["phone", "whatsapp", "vcard"]);
     expect(options.groups.find(({ id }) => id === "location")?.options.map(({ id }) => id)).toContain("branch:0");
     expect(options.groups.find(({ id }) => id === "social")?.options.map(({ id }) => id)).toContain("social:instagram");

@@ -129,12 +129,12 @@ export const orderDocs: HelpDoc[] = [
       {
         shot: { screen: "overview", ring: "nav.order-history" },
         title: { en: "Open Order history", ar: "افتح «سجل الطلبات»" },
-        line: { en: "Pick Today, 7 days, 30 days or 45 days. Tap an order to see everything in it.", ar: "اختر «اليوم» أو «7 أيام» أو «30 يومًا» أو «45 يومًا». اضغط على أي طلب لرؤية تفاصيله." },
+        line: { en: "Pick Today or 7 days, or with Pro 30 days or 45 days. Tap an order to see everything in it.", ar: "اختر «اليوم» أو «7 أيام»، ومع Pro أيضًا «30 يومًا» أو «45 يومًا». اضغط على أي طلب لرؤية تفاصيله." },
         tips: [{ en: "The money counts confirmed orders, delivery fees included. Cancelled and ignored orders are not in it.", ar: "تُحسب المبالغ من الطلبات المؤكدة، مع رسوم التوصيل. ولا تشمل الملغاة والمتجاهلة." }],
       },
       {
-        title: { en: "Tap Download orders to get them as a file", ar: "اضغط «تنزيل الطلبات» للحصول عليها في ملف" },
-        tips: [{ en: "The list shows the last 45 days. For older orders, keep the files you download.", ar: "تعرض القائمة آخر 45 يومًا. للطلبات الأقدم احتفظ بالملفات التي نزّلتها." }],
+        title: { en: "With Pro, tap Download orders to get them as a file", ar: "مع Pro، اضغط «تنزيل الطلبات» للحصول عليها في ملف" },
+        tips: [{ en: "The list shows the last 45 days with Pro, and the last 7 days without it. For older orders, keep the files you download.", ar: "تعرض القائمة آخر 45 يومًا مع Pro، وآخر 7 أيام بدونه. للطلبات الأقدم احتفظ بالملفات التي نزّلتها." }],
       },
       { title: { en: "Open the file in Excel or Google Sheets", ar: "افتح الملف في إكسل أو جوجل شيتس" } },
     ],
@@ -147,22 +147,22 @@ export const orderDocs: HelpDoc[] = [
       {
         shot: { screen: "overview", ring: "nav.order-history" },
         title: { en: "Open Order history, then tap Sales", ar: "افتح «سجل الطلبات» واضغط «المبيعات»" },
-        line: { en: "Pick the days, then All or one week day.", ar: "اختر الأيام، ثم «كل الأيام» أو يومًا واحدًا من الأسبوع." },
+        line: { en: "It shows the last 7 days. With Pro, pick the days, then All or one week day.", ar: "تعرض آخر 7 أيام. ومع Pro اختر الأيام، ثم «كل الأيام» أو يومًا واحدًا من الأسبوع." },
         tips: [{ en: "The money counts confirmed orders, delivery fees included.", ar: "تُحسب المبالغ من الطلبات المؤكدة، مع رسوم التوصيل." }],
       },
       {
-        title: { en: "Tap a square in Busy times", ar: "اضغط على مربع في «أوقات الزحام»" },
+        title: { en: "With Pro, tap a square in Busy times", ar: "مع Pro، اضغط على مربع في «أوقات الزحام»" },
         line: { en: "It shows the orders, the money and what sold then.", ar: "ترى الطلبات والمبالغ وما بيع وقتها." },
       },
       {
         title: { en: "Tap a row at the bottom for more", ar: "اضغط على سطر بالأسفل للتفاصيل" },
-        line: { en: "Items, Offers, Lost orders, How people order, Regular customers and Page presses.", ar: "«الأصناف» و«العروض» و«الطلبات الضائعة» و«طريقة الطلب» و«العملاء الدائمون» و«الضغط على صفحتك»." },
+        line: { en: "Regular customers comes with tier 3. Items, Offers, Lost orders, How people order and Page presses come with Pro.", ar: "«العملاء الدائمون» متوفر في الباقة 3. و«الأصناف» و«العروض» و«الطلبات الضائعة» و«طريقة الطلب» و«الضغط على صفحتك» متوفرة مع Pro." },
         tips: [{ en: "Regular customers counts people who ordered 3 times or more with the same number.", ar: "«العملاء الدائمون» هم من طلبوا 3 مرات أو أكثر بالرقم نفسه." }],
       },
       {
-        title: { en: "Tap What to do now at the top", ar: "اضغط «ماذا تفعل الآن» بالأعلى" },
+        title: { en: "With Pro, tap What to do now at the top", ar: "مع Pro، اضغط «ماذا تفعل الآن» بالأعلى" },
         line: { en: "It shows what could bring more money, the biggest first. A part appears when there are enough orders.", ar: "يعرض خطوات قد تزيد مبيعاتك، الأكبر أولًا. يظهر كل جزء عندما تكفي الطلبات." },
-        tips: [{ en: "Message them opens WhatsApp one person at a time. You press send.", ar: "«أرسل لهم رسالة» يفتح واتساب لشخص واحد كل مرة، وأنت تضغط الإرسال." }],
+        tips: [{ en: "The lists of past customers come with tier 3 and Pro. Message them opens WhatsApp one person at a time. You press send.", ar: "قوائم العملاء السابقين متوفرة في الباقة 3 مع Pro. «أرسل لهم رسالة» يفتح واتساب لشخص واحد كل مرة، وأنت تضغط الإرسال." }],
       },
     ],
   },

@@ -232,6 +232,7 @@ describe("staff AI check", () => {
     const staffJson = { "content-type": "application/json", "x-local-test-staff": "test-admin" };
     beforeEach(async () => {
       await app.request("/admin/businesses", { method: "POST", headers: staffJson, body: JSON.stringify({ businessId: "nb", name: "Test Café", imagePlanTier: "T3" }) }, env);
+      await env.DB.prepare("UPDATE businesses SET plan_pro=1 WHERE id='nb'").run();
       await app.request("/admin/businesses/nb/pages", { method: "POST", headers: staffJson, body: JSON.stringify({ pageId: "np", title: "Main", slug: "test-cafe", language: "ar",
         templateId: "profile-default", initialProfile: northsideDemoProfile }) }, env);
       expect((await app.request("/admin/businesses/nb/pages/np/catalog", { method: "PUT", headers: staffJson, body: JSON.stringify({ expectedRevision: 1,
@@ -344,7 +345,8 @@ describe("staff AI check", () => {
 
     it("matches product photos to a staging page's saved catalog, by section or all of it, and for services, branches and the gallery", async () => {
       withGlm(true);
-      await app.request("/admin/businesses", { method: "POST", headers: staffJson, body: JSON.stringify({ businessId: "nb", name: "Test Café", imagePlanTier: "T3" }) }, env);
+      await app.request("/admin/businesses", { method: "POST", headers: staffJson, body: JSON.stringify({ businessId: "nb", name: "Test Café", imagePlanTier: "T2" }) }, env);
+      await env.DB.prepare("UPDATE businesses SET plan_pro=1 WHERE id='nb'").run();
       await app.request("/admin/businesses/nb/pages", { method: "POST", headers: staffJson, body: JSON.stringify({ pageId: "np", title: "Main", slug: "test-cafe", language: "ar",
         templateId: "profile-default", initialProfile: northsideDemoProfile }) }, env);
       expect((await app.request("/admin/businesses/nb/pages/np/catalog", { method: "PUT", headers: staffJson, body: JSON.stringify({ expectedRevision: 1, categories: [{ id: "hot", title: { ar: "مشروبات <b>ساخنة", en: "Hot" } }],
@@ -430,7 +432,8 @@ describe("staff AI check", () => {
     const count = async (sql: string, ...binds: unknown[]) => (await env.DB.prepare(sql).bind(...binds).first<{ n: number }>())?.n;
 
     it("creates a new business and page, saves the catalog with its options, writes the About and services, publishes and returns the link; test-cafe is untouched", async () => {
-      await app.request("/admin/businesses", { method: "POST", headers: staffJson, body: JSON.stringify({ businessId: "nb", name: "Test Café", imagePlanTier: "T3" }) }, env);
+      await app.request("/admin/businesses", { method: "POST", headers: staffJson, body: JSON.stringify({ businessId: "nb", name: "Test Café", imagePlanTier: "T2" }) }, env);
+      await env.DB.prepare("UPDATE businesses SET plan_pro=1 WHERE id='nb'").run();
       await app.request("/admin/businesses/nb/pages", { method: "POST", headers: staffJson, body: JSON.stringify({ pageId: "np", title: "Main", slug: "test-cafe", language: "ar",
         templateId: "profile-default", initialProfile: northsideDemoProfile }) }, env);
       const before = await env.DB.prepare("SELECT (SELECT content_json FROM page_sections WHERE page_id='np') AS content, (SELECT draft_revision FROM business_pages WHERE id='np') AS draft, (SELECT COUNT(*) FROM catalog_products WHERE page_id='np') AS products, (SELECT revision FROM businesses WHERE id='nb') AS revision").first();
@@ -520,7 +523,8 @@ describe("staff AI check", () => {
     });
 
     it("lists the trials newest first with links, and archives one without deleting it, but never a business that is not a trial", async () => {
-      await app.request("/admin/businesses", { method: "POST", headers: staffJson, body: JSON.stringify({ businessId: "nb", name: "Test Café", imagePlanTier: "T3" }) }, env);
+      await app.request("/admin/businesses", { method: "POST", headers: staffJson, body: JSON.stringify({ businessId: "nb", name: "Test Café", imagePlanTier: "T2" }) }, env);
+      await env.DB.prepare("UPDATE businesses SET plan_pro=1 WHERE id='nb'").run();
       withModels();
       const first = await (await trial({ businessName: "First" })).json() as Trial;
       const second = await (await trial({ businessName: "Second" })).json() as Trial;

@@ -142,7 +142,7 @@ function Choice({ chosen, onPick, className, children }: { chosen: boolean; onPi
 }
 
 /** The view a pressed phone opens. canEdit false (no cashier ring in the plan, or the plan not read yet) shows it and keeps
- *  only Remove; sections false (no waiter sections: tier 4) edits the name only, and the saved section is left alone. */
+ *  only Remove; sections false (no waiter sections: tier 3) edits the name only, and the saved section is left alone. */
 export function PhoneView({ locale, pageName, device, index, tableCount, added, note, error, busy, onSave, onBack, onRemove, canEdit = true, sections = true, headingRef }: {
   locale: Locale; pageName: string; device: PagerDevice; index: number; tableCount: number | null; added: string; note?: string | null;
   error?: string | null; busy: boolean; canEdit?: boolean; sections?: boolean; headingRef?: Ref<HTMLHeadingElement>;
@@ -245,7 +245,7 @@ export function TableCountForm({ locale, tableCount, busy, state, onSave }: {
   );
 }
 
-/** Which phone rings: below tier 4 one phone, on tier 4 all of them, or each for its tables once one has its own. */
+/** Which phone rings: below tier 3 one phone, on tier 3 all of them, or each for its tables once one has its own. */
 export function RingNote({ locale, devices, tableCount, oneOnly }: { locale: Locale; devices: PagerDevice[]; tableCount: number | null; oneOnly: boolean }) {
   const t = sectionCopy(locale);
   if (!devices.length) return null;

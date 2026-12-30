@@ -65,7 +65,7 @@ describe("loyalty stamps and cashier mode", () => {
       LOOKUP_CACHE: await miniflare.getKVNamespace("LOOKUP_CACHE") as unknown as Env["LOOKUP_CACHE"],
       ASSETS: { fetch: async () => new Response("not found", { status: 404 }) } as unknown as Env["ASSETS"] };
     await DB.batch([
-      DB.prepare("INSERT INTO businesses (id,name,plan_tier,created_at,updated_at) VALUES ('loyal-business','Loyal','T4','now','now')"),
+      DB.prepare("INSERT INTO businesses (id,name,plan_tier,plan_pro,created_at,updated_at) VALUES ('loyal-business','Loyal','T3',1,'now','now')"),
       DB.prepare("INSERT INTO business_pages (id,business_id,title,slug,page_kind,created_at,updated_at) VALUES ('loyal-main','loyal-business','Main','loyal-main','main','now','now')"),
       DB.prepare("INSERT INTO business_pages (id,business_id,parent_page_id,title,slug,page_kind,created_at,updated_at) VALUES ('loyal-branch','loyal-business','loyal-main','Zamalek','loyal-branch','branch','now','now')"),
       DB.prepare("INSERT INTO owner_business_grant_state (business_id,revision,updated_at) VALUES ('loyal-business',1,'now')"),
@@ -137,17 +137,17 @@ describe("loyalty stamps and cashier mode", () => {
     await DB.prepare("UPDATE counter_cashiers SET active=0 WHERE id=?").bind(omar).run();
     await refused(await lines(1), 401, "cashier_sign_in_required");
     await DB.prepare("UPDATE counter_cashiers SET active=1 WHERE id=?").bind(omar).run();
-    await DB.prepare("UPDATE businesses SET plan_tier='T2'").run();
+    await DB.prepare("UPDATE businesses SET plan_tier='T1'").run();
     await refused(await lines(1), 403, "feature_not_entitled");
-    await DB.prepare("UPDATE businesses SET plan_tier='T4'").run();
+    await DB.prepare("UPDATE businesses SET plan_tier='T3'").run();
     await DB.prepare("UPDATE counter_locks SET revoked_at='now'").run();
     await refused(await lines(1), 403, "counter_required");
   });
 
-  it("keeps loyalty and the staff extras (more cashiers, waiter tables, more phones, late badge, order limits) on tier 4", async () => {
-    await DB.prepare("UPDATE businesses SET plan_tier='T3' WHERE id='loyal-business'").run();
-    const loyalty = { error: "feature_not_entitled", feature: "loyalty", requiredTier: 4 };
-    const staff = { error: "feature_not_entitled", feature: "staffExtras", requiredTier: 4 };
+  it("keeps loyalty and the staff extras (more cashiers, waiter tables, more phones, late badge, order limits) on tier 3", async () => {
+    await DB.prepare("UPDATE businesses SET plan_tier='T2' WHERE id='loyal-business'").run();
+    const loyalty = { error: "feature_not_entitled", feature: "loyalty", requiredTier: 3 };
+    const staff = { error: "feature_not_entitled", feature: "staffExtras", requiredTier: 3 };
     // the settings stay readable, so the owner app can show the lock
     expect((await call(settings + "/settings")).status).toBe(200);
     expect((await call(page + "/late-orders")).status).toBe(200);
@@ -164,18 +164,18 @@ describe("loyalty stamps and cashier mode", () => {
       expect(response.status).toBe(403);
       expect(await response.json()).toEqual(body);
     }
-    await DB.prepare("UPDATE businesses SET plan_tier='T4' WHERE id='loyal-business'").run();
+    await DB.prepare("UPDATE businesses SET plan_tier='T3' WHERE id='loyal-business'").run();
     expect((await call(page + "/late-orders", { method: "PUT", body: { minutes: 9 } })).status).toBe(200);
     expect((await call(settings + "/cashiers", { body: { name: "Mona", role: "cashier", pin: "1234", tables: "1-4" } })).status).toBe(201);
   });
 
-  it("gives tier 3 one cashier PIN phone: one cashier, one manager, one phone, no tables, alerts but no stamps (owner, Dec 16)", async () => {
-    const extras = { error: "feature_not_entitled", feature: "staffExtras", requiredTier: 4 };
-    // tier 2 has no cashier phone at all
-    await DB.prepare("UPDATE businesses SET plan_tier='T2'").run();
+  it("gives tier 2 one cashier PIN phone: one cashier, one manager, one phone, no tables, alerts but no stamps (owner, Dec 16)", async () => {
+    const extras = { error: "feature_not_entitled", feature: "staffExtras", requiredTier: 3 };
+    // tier 1 has no cashier phone at all
+    await DB.prepare("UPDATE businesses SET plan_tier='T1'").run();
     expect(await json(await call(settings + "/cashiers", { body: { name: "Mona", role: "cashier", pin: "1234" } })))
-      .toEqual({ error: "feature_not_entitled", feature: "cashierRing", requiredTier: 3 });
-    await DB.prepare("UPDATE businesses SET plan_tier='T3'").run();
+      .toEqual({ error: "feature_not_entitled", feature: "cashierRing", requiredTier: 2 });
+    await DB.prepare("UPDATE businesses SET plan_tier='T2'").run();
     const mona = (await json(await call(settings + "/cashiers", { body: { name: "Mona", role: "cashier", pin: "1234" } }))).id as string;
     expect(mona).toBeTruthy();
     const second = await call(settings + "/cashiers", { body: { name: "Sara", role: "cashier", pin: "5555" } });
@@ -202,30 +202,30 @@ describe("loyalty stamps and cashier mode", () => {
     expect(state.loyalty).toBe(false);
     expect(state.cashiers.map((cashier: { name: string }) => cashier.name).sort()).toEqual(["Nour", "Omar"]);
     expect((await call(counter + "/sign-in", { body: { cashierId: nour, pin: "2468" }, cookie })).status).toBe(200);
-    // the cashier's phone takes order alerts; loyalty stays tier 4
+    // the cashier's phone takes order alerts; loyalty stays tier 3
     const ring = await call(counter + "/pager-device", { body: { endpoint: "https://push.example.test/counter-t3", keys: { p256dh: "BPkey", auth: "authkey" } }, cookie });
     expect(ring.status).toBe(200);
-    expect(await json(await call(counter + "/lookup", { body: { phone }, cookie }))).toEqual({ error: "feature_not_entitled", feature: "loyalty", requiredTier: 4 });
+    expect(await json(await call(counter + "/lookup", { body: { phone }, cookie }))).toEqual({ error: "feature_not_entitled", feature: "loyalty", requiredTier: 3 });
     expect((await call(counter + "/stamp", { body: { phone, idempotencyKey: "t3-stamp-1" }, cookie })).status).toBe(403);
     // leaving cashier mode still takes the manager PIN
     expect(await json(await call(counter + "/unlock", { body: { cashierId: omar, pin: "9876" }, cookie }))).toEqual({ locked: false });
   });
 
-  it("after a move down to tier 3, only the first cashier and the first manager sign in; the rest wait for tier 4", async () => {
+  it("after a move down to tier 2, only the first cashier and the first manager sign in; the rest wait for tier 3", async () => {
     const { cookie, mona, omar } = await lockedPhone();
     const sara = (await json(await call(settings + "/cashiers", { body: { name: "Sara", role: "cashier", pin: "5555", tables: "" } }))).id as string;
-    await DB.prepare("UPDATE businesses SET plan_tier='T3'").run();
+    await DB.prepare("UPDATE businesses SET plan_tier='T2'").run();
     const state = await json(await call(counter + "/state", { cookie }));
     expect(state.cashiers.map((cashier: { id: string }) => cashier.id).sort()).toEqual([mona, omar].sort());
     expect(await json(await call(counter + "/sign-in", { body: { cashierId: sara, pin: "5555" }, cookie })))
-      .toEqual({ error: "feature_not_entitled", feature: "staffExtras", requiredTier: 4 });
+      .toEqual({ error: "feature_not_entitled", feature: "staffExtras", requiredTier: 3 });
     expect((await call(counter + "/sign-in", { body: { cashierId: mona, pin: "1234" }, cookie })).status).toBe(200);
-    await DB.prepare("UPDATE businesses SET plan_tier='T4'").run();
+    await DB.prepare("UPDATE businesses SET plan_tier='T3'").run();
     expect((await call(counter + "/sign-in", { body: { cashierId: sara, pin: "5555" }, cookie })).status).toBe(200);
   });
 
-  it("after a move down to tier 3, the owner keeps one of each and the rest can no longer sign in or ring (owner, Dec 16)", async () => {
-    // a tier 4 café: 2 cashiers, 2 managers, 3 counter phones (one linked to order alerts) and 2 phones connected in the owner app
+  it("after a move down to tier 2, the owner keeps one of each and the rest can no longer sign in or ring (owner, Dec 16)", async () => {
+    // a tier 3 café: 2 cashiers, 2 managers, 3 counter phones (one linked to order alerts) and 2 phones connected in the owner app
     const { cookie: first, mona, omar } = await lockedPhone();
     const sara = (await json(await call(settings + "/cashiers", { body: { name: "Sara", role: "cashier", pin: "5555" } }))).id as string;
     const hany = (await json(await call(settings + "/cashiers", { body: { name: "Hany", role: "manager", pin: "4444" } }))).id as string;
@@ -239,11 +239,11 @@ describe("loyalty stamps and cashier mode", () => {
     const credentials = { publicKey: "x", privateKey: "x", subject: "mailto:test@example.test" };
     const tried = async () => { pagerPublicKeyCacheBust(); const r = await sendPager(DB, "loyal-branch", { kind: "test" }, credentials, async () => new Response(null, { status: 201 })); return r.delivered + r.failed; };
     expect(await tried()).toBe(3);
-    // tier 4 is within its limits: no card, and nothing to remove
+    // tier 3 is within its limits: no card, and nothing to remove
     expect((await json(await call(settings + "/keep-staff"))).over).toBe(false);
     expect(await json(await call(settings + "/keep-staff", { body: { counterPhones: [], staff: [], devices: [] } }))).toEqual({ error: "staff_within_plan" });
 
-    await DB.prepare("UPDATE businesses SET plan_tier='T3'").run();
+    await DB.prepare("UPDATE businesses SET plan_tier='T2'").run();
     const listed = await json(await call(settings + "/keep-staff"));
     expect(listed.over).toBe(true);
     expect([listed.counterPhones.length, listed.cashiers.length, listed.managers.length, listed.devices.length]).toEqual([3, 2, 2, 2]);
@@ -252,11 +252,11 @@ describe("loyalty stamps and cashier mode", () => {
     // a keep-list still over the plan
     const over = await call(settings + "/keep-staff", { body: { counterPhones: [front, others[0]], staff: [mona, omar], devices: ["device-a"] } });
     expect(over.status).toBe(409);
-    expect(await over.json()).toEqual({ error: "keep_over_plan_limit", feature: "staffExtras", requiredTier: 4 });
+    expect(await over.json()).toEqual({ error: "keep_over_plan_limit", feature: "staffExtras", requiredTier: 3 });
     expect((await call(settings + "/keep-staff", { body: { counterPhones: [front], staff: [mona, omar, sara], devices: [] } })).status).toBe(409);
     // another business's ids
     await DB.batch([
-      DB.prepare("INSERT INTO businesses (id,name,plan_tier,created_at,updated_at) VALUES ('other-business','Other','T3','now','now')"),
+      DB.prepare("INSERT INTO businesses (id,name,plan_tier,plan_pro,created_at,updated_at) VALUES ('other-business','Other','T2',1,'now','now')"),
       DB.prepare("INSERT INTO counter_cashiers (id,business_id,name,role,pin_salt,pin_hash,created_at,updated_at) VALUES ('other-cashier','other-business','Zed','cashier',?,?,'now','now')")
         .bind("s".repeat(32), "h".repeat(64)),
     ]);
@@ -286,8 +286,8 @@ describe("loyalty stamps and cashier mode", () => {
     expect((await json(await call(settings + "/keep-staff"))).over).toBe(false);
     for (const cookie of [second, third]) expect(await json(await call(counter + "/state", { cookie }))).toEqual({ error: "counter_required" });
     expect((await call(counter + "/sign-in", { body: { cashierId: mona, pin: "1234" }, cookie: first })).status).toBe(200);
-    // back on tier 4 the removed staff and phones stay removed: their PINs no longer sign in, only the kept connected phone rings
-    await DB.prepare("UPDATE businesses SET plan_tier='T4'").run();
+    // back on tier 3 the removed staff and phones stay removed: their PINs no longer sign in, only the kept connected phone rings
+    await DB.prepare("UPDATE businesses SET plan_tier='T3'").run();
     for (const [cashierId, pin] of [[hany, "4444"], [sara, "5555"]]) {
       expect(await json(await call(counter + "/sign-in", { body: { cashierId, pin }, cookie: first }))).toEqual({ error: "cashier_not_found" });
     }
@@ -338,7 +338,7 @@ describe("loyalty stamps and cashier mode", () => {
     expect(await json(await call("/owner/counter", { cookie }))).toEqual({ locked: true, businessId: "loyal-business", pageId: "loyal-branch", label: "Front counter" });
     // discovery shows the locked phone its own business and page only, not the owner's other businesses or pages (job 7)
     await env.DB.batch([
-      env.DB.prepare("INSERT INTO businesses (id,name,plan_tier,created_at,updated_at) VALUES ('other-business','Other','T4','now','now')"),
+      env.DB.prepare("INSERT INTO businesses (id,name,plan_tier,plan_pro,created_at,updated_at) VALUES ('other-business','Other','T3',1,'now','now')"),
       env.DB.prepare("INSERT INTO business_pages (id,business_id,title,slug,page_kind,created_at,updated_at) VALUES ('other-main','other-business','Other main','other-main','main','now','now')"),
       env.DB.prepare("INSERT INTO owner_business_grant_state (business_id,revision,updated_at) VALUES ('other-business',1,'now')"),
       env.DB.prepare("INSERT INTO owner_memberships (id,identity_id,business_id,membership_kind,grant_revision,created_at,updated_at) VALUES ('other-owner-member','loyal-owner-id','other-business','owner',1,'now','now')"),
@@ -460,10 +460,10 @@ describe("loyalty stamps and cashier mode", () => {
     // Past the undo window the latest stamp stays.
     await DB.prepare("UPDATE loyalty_events SET created_at=? WHERE id=?").bind(new Date(Date.now() - 11 * 60_000).toISOString(), third.eventId).run();
     expect(await json(await call(counter + "/undo", { body: { phone, eventId: third.eventId }, cookie }))).toEqual({ error: "undo_unavailable" });
-    // A move down to tier 3 leaves the phone in cashier mode, but its card actions wait for tier 4 again.
+    // A move down to tier 2 leaves the phone in cashier mode, but its card actions wait for tier 3 again.
+    await DB.prepare("UPDATE businesses SET plan_tier='T2'").run();
+    expect(await json(await call(counter + "/lookup", { body: { phone }, cookie }))).toEqual({ error: "feature_not_entitled", feature: "loyalty", requiredTier: 3 });
     await DB.prepare("UPDATE businesses SET plan_tier='T3'").run();
-    expect(await json(await call(counter + "/lookup", { body: { phone }, cookie }))).toEqual({ error: "feature_not_entitled", feature: "loyalty", requiredTier: 4 });
-    await DB.prepare("UPDATE businesses SET plan_tier='T4'").run();
     expect((await call(counter + "/lookup", { body: { phone }, cookie })).status).toBe(200);
   });
 

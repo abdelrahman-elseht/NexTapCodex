@@ -5,7 +5,7 @@
 import type { BusinessProfileViewModel } from "../profile-ui/profile-view-model";
 import type { ProfileTemplate } from "../profile-templates";
 import type { PublishedCatalog } from "./catalog";
-import { getEntitlements, tierHasFeature } from "./entitlements";
+import { getEntitlements, planHasProFeature, tierHasFeature } from "./entitlements";
 import { compileOrderPlan } from "./order-times";
 import { analyticsActionsFor } from "./profile-tracking";
 import { publicProfileUrlForSlug } from "./public-page-url";
@@ -13,15 +13,15 @@ import { renderPublicationPages } from "./publication-pages";
 import type { PublicationEnvironment } from "./publication";
 import type { PageRow } from "./publication-reads";
 
-export function applyPageFacts(profile: BusinessProfileViewModel, page: Pick<PageRow, "id" | "plan_tier">,
+export function applyPageFacts(profile: BusinessProfileViewModel, page: Pick<PageRow, "id" | "plan_tier" | "plan_pro">,
   options: { now: Date }): void {
   profile.catalogEnabled = getEntitlements(page.plan_tier).catalog;
-  // The analytics pack (T3/T4): every button marked and the tap counter on the page; other tiers get neither.
+  // The analytics pack (Pro): every button marked and the tap counter on the page; without Pro neither.
   profile.analyticsPageId = page.id;
   // When guests' orders can be sent: the same plan goes into the snapshot (the order route) and the page data (the phone).
   profile.orderPlan = compileOrderPlan(profile, { now: options.now }).plan;
-  profile.analyticsActions = analyticsActionsFor(page.plan_tier, profile);
-  profile.analyticsEnabled = tierHasFeature(page.plan_tier, "analyticsPack");
+  profile.analyticsActions = analyticsActionsFor(page.plan_tier, page.plan_pro, profile);
+  profile.analyticsEnabled = planHasProFeature(page.plan_tier, page.plan_pro, "analyticsPack");
   profile.waiterScan = tierHasFeature(page.plan_tier, "waiterScan");
 }
 
@@ -35,7 +35,7 @@ export function renderLivePages(env: Pick<PublicationEnvironment, "PUBLIC_PROFIL
     pageUrl: publicProfileUrlForSlug(env, page.slug), assets: env.ASSETS,
     render: (model, pageUrl) => template.renderProfile(model, {
       catalog: content.catalog,
-      // Live orders to the cashier (the pager) are tier 3 and up; a tier 2 page's dine-in cart shows the waiter's order code.
+      // Live orders to the cashier (the pager) are tier 2 and up.
       publicPageSlug: page.operates === 1 && tierHasFeature(page.plan_tier, "cashierRing") ? page.slug : null,
       // The link preview's og:url and og:image need the public origin; without it the page carries the text tags only.
       pageUrl,

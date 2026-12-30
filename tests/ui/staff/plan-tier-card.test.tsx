@@ -7,19 +7,20 @@ import { planChange } from "@/apps/staff/features/plan-change";
 import { PlanTierForm } from "@/apps/staff/features/plan-tier";
 import type { StaffPlanTier } from "@/apps/staff/features/staff-api";
 
-const value = { tier: 3, planTier: "T3", revision: 2, imageUsage: 4, imageLimit: 135 } as unknown as StaffPlanTier;
+const value = { tier: 2, pro: false, planTier: "T2", revision: 2, imageUsage: 4, imageLimit: 120 } as unknown as StaffPlanTier;
 
 describe("staff plan card", () => {
   it("keeps the saved message after the form reloads with the new tier", () => {
-    const html = renderToStaticMarkup(<PlanTierForm value={value} businessId="biz" businessName="Nile Corner" livePages={2} locale="en" savedText="Plan updated. 1 of 1 live pages republished." onSaved={() => undefined} />);
+    const html = renderToStaticMarkup(<PlanTierForm value={value} businessId="biz" businessName="Nile Corner" livePages={2} branchPages={2} locale="en" savedText="Plan updated. 1 of 1 live pages republished." onSaved={() => undefined} />);
     expect(html).toContain("Plan updated. 1 of 1 live pages republished.");
-    expect(html).toContain("Tier 3");
+    expect(html).toContain("Tier 2");
   });
 
   it("says what stops and starts before a change, and never the colours, which every tier keeps", () => {
-    expect(planChange(3, 2, 2, false)).toEqual({ pages: "2 live pages change now.", stops: "cashier ring, analytics, photo setup helper", starts: "", photos: "Photos per page: 65 (now 135)" });
-    expect(planChange(3, 4, 1, false)).toEqual({ pages: "1 live page changes now.", stops: "", starts: "loyalty, staff tools", photos: "Photos per page: no limit (now 135)" });
-    expect(planChange(null, 1, 0, false)).toEqual({ pages: "No page is open to customers yet.", stops: "", starts: "", photos: "Photos per page: 35" });
+    const plain = (tier: number) => ({ tier, pro: false });
+    expect(planChange(plain(3), plain(2), 2, false)).toEqual({ pages: "2 live pages change now.", stops: "loyalty, staff tools, regular customers", starts: "", photos: "Photos per page: 120 (now no limit)" });
+    expect(planChange(plain(2), plain(3), 1, false)).toEqual({ pages: "1 live page changes now.", stops: "", starts: "loyalty, staff tools, regular customers", photos: "Photos per page: no limit (now 120)" });
+    expect(planChange(null, plain(1), 0, false)).toEqual({ pages: "No page is open to customers yet.", stops: "", starts: "", photos: "Photos per page: 35" });
   });
 
   it("refreshes the business status card after a tier change", () => {

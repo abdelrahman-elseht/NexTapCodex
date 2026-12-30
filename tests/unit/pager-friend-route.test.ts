@@ -8,12 +8,12 @@ import type { Env } from "../../workers/phase1-foundation/src/env";
 // what only the phone has, and a code of it: its id is the start of the hash (group-cart.js)
 const proof = "0123456789abcdef".repeat(2), id = createHash("sha256").update(Buffer.from(proof, "hex")).digest("hex").slice(0, 8);
 const code = `${id}1798372800000`, second = `${id}1798372800001`, another = `${id === "0a1b2c3d" ? "1" : "0"}a1b2c3d1798372800000`;
-function cafe({ off = false, limited = false, book = true } = {}) {
+function cafe({ off = false, limited = false, book = true, planTier = "T2" } = {}) {
   const keys: string[] = [], reads: string[] = [], opened: { url: string; codes: string | null }[] = [];
   const env = {
     ...(off ? { FRIEND_STAMPS: "off" } : {}),
     PAGER_ORDER_IP_LIMITER: { limit: async ({ key }: { key: string }) => { keys.push(key); return { success: !limited }; } },
-    DB: { prepare: (sql: string) => ({ bind: () => ({ first: async () => { reads.push(sql); return { pageId: "page-1", page_id: "page-1", id: "page-1" }; } }) }) },
+    DB: { prepare: (sql: string) => ({ bind: () => ({ first: async () => { reads.push(sql); return { pageId: "page-1", page_id: "page-1", id: "page-1", planTier }; } }) }) },
     ...(book ? { ORDER_BOOK: { idFromName: (name: string) => name, get: () => ({ fetch: async (url: string, init: { headers: Record<string, string> }) => {
       opened.push({ url, codes: init.headers["Sec-WebSocket-Protocol"] ?? null }); return new Response("open"); } }) } } : {}),
   } as unknown as Env;
@@ -35,6 +35,12 @@ describe("the friend's connection route", () => {
       expect(await page.ask(codes), codes).toBe(400);
       expect([page.keys, page.reads, page.opened]).toEqual([[], [], []]);
     }
+  });
+  it("is part of group orders: a plan without them is refused after the same one read, and nothing is opened", async () => {
+    const page = cafe({ planTier: "T1" });
+    expect(await page.ask()).toBe(403);
+    expect(page.reads).toHaveLength(1);
+    expect(page.opened).toEqual([]);
   });
   it("asks nothing for odd ids, when switched off, or with no order book, and no database when limited", async () => {
     for (const [options, codes, status] of [[{}, `01012345678, ${proof}`, 400], [{}, "", 400], [{ off: true }, undefined, 501], [{ book: false }, undefined, 501], [{ limited: true }, undefined, 429]] as const) {

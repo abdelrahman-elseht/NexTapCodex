@@ -61,11 +61,11 @@ describe("guest pager submission", () => {
       PAGER_ORDER_PAGE_LIMITER: { limit: async () => ({ success: deniedLimiter !== "page" }) },
     };
     await DB.batch([
-      DB.prepare("INSERT INTO businesses (id,name,plan_tier,created_at,updated_at) VALUES ('pager-business','Pager','T4','now','now')"),
+      DB.prepare("INSERT INTO businesses (id,name,plan_tier,plan_pro,created_at,updated_at) VALUES ('pager-business','Pager','T3',1,'now','now')"),
       DB.prepare("INSERT INTO business_pages (id,business_id,title,slug,page_kind,created_at,updated_at) VALUES ('pager-main','pager-business','Main','pager-main','main','now','now')"),
       DB.prepare("INSERT INTO business_pages (id,business_id,parent_page_id,title,slug,page_kind,created_at,updated_at) VALUES ('pager-branch','pager-business','pager-main','Branch','pager-branch','branch','now','now')"),
       // One main page per business is a schema invariant, so the main-page 404 case uses its own business.
-      DB.prepare("INSERT INTO businesses (id,name,plan_tier,created_at,updated_at) VALUES ('pager-other-business','Other','T4','now','now')"),
+      DB.prepare("INSERT INTO businesses (id,name,plan_tier,plan_pro,created_at,updated_at) VALUES ('pager-other-business','Other','T3',1,'now','now')"),
       DB.prepare("INSERT INTO business_pages (id,business_id,title,slug,page_kind,created_at,updated_at) VALUES ('pager-other-main','pager-other-business','Other Main','pager-other-main','main','now','now')"),
       DB.prepare(`INSERT INTO page_publications (id,page_id,business_id,version,snapshot_json,manifest_json,html_key,html_sha256,html_bytes,verified_at,created_at)
         VALUES ('pager-pub','pager-branch','pager-business',1,'{}','{}','pager.html','${"a".repeat(64)}',0,'now','now')`),
@@ -276,17 +276,17 @@ describe("guest pager submission", () => {
     expect((await send("55555555-5555-4555-8555-555555555553", { LOCAL_DEMO_PAGE_SLUG: "pager-branch" })).status).toBe(202);
   });
 
-  it("refuses live orders below tier 3 (a tier 2 cart shows the waiter's order code instead), except on the demo's own page", async () => {
+  it("refuses live orders below tier 2, except on the demo's own page", async () => {
     await addSubscription("tier-phone");
-    await env.DB.prepare("UPDATE businesses SET plan_tier='T2' WHERE id='pager-business'").run();
+    await env.DB.prepare("UPDATE businesses SET plan_tier='T1' WHERE id='pager-business'").run();
     const refused = await submit({ ...goodBody, idempotencyKey: "66666666-6666-4666-8666-666666666661" });
     expect(refused.status).toBe(403);
-    expect(await refused.json()).toEqual({ error: "feature_not_entitled", feature: "cashierRing", requiredTier: 3 });
+    expect(await refused.json()).toEqual({ error: "feature_not_entitled", feature: "cashierRing", requiredTier: 2 });
     expect(fetchMock).not.toHaveBeenCalled();
     const demo = await app.request(submitUrl, { method: "POST", headers: { "content-type": "application/json", "cf-connecting-ip": "192.0.2.10", ...newPhone() },
       body: JSON.stringify({ ...goodBody, idempotencyKey: "66666666-6666-4666-8666-666666666662" }) }, { ...env, LOCAL_DEMO_PAGE_SLUG: "pager-branch" });
     expect(demo.status).toBe(202);
-    await env.DB.prepare("UPDATE businesses SET plan_tier='T3' WHERE id='pager-business'").run();
+    await env.DB.prepare("UPDATE businesses SET plan_tier='T2' WHERE id='pager-business'").run();
     expect((await submit({ ...goodBody, idempotencyKey: "66666666-6666-4666-8666-666666666663" })).status).toBe(202);
   });
 
@@ -341,8 +341,8 @@ describe("guest pager submission", () => {
       expect((await submit(tableBody("A3", "a4444444-4444-4444-8444-444444444444"))).status).toBe(202);
     });
 
-    it("holds guests to a count saved on tier 3", async () => {
-      await env.DB.prepare("UPDATE businesses SET plan_tier='T3' WHERE id='pager-business'").run();
+    it("holds guests to a count saved on tier 2", async () => {
+      await env.DB.prepare("UPDATE businesses SET plan_tier='T2' WHERE id='pager-business'").run();
       await addSubscription("s1");
       expect((await owner("/settings", "PUT", { tableCount: 6 })).status).toBe(200);
       const outside = await submit(tableBody("7", "a5555555-5555-4555-8555-555555555555"));

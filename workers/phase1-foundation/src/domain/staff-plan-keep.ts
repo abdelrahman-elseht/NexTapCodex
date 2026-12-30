@@ -1,7 +1,7 @@
-// Owns "Choose what to keep" after a move below tier 4 (owner, Dec 16, Job 8 item 9): which counter phones, cashier and
+// Owns "Choose what to keep" after a move below tier 3 (owner, Dec 16, Job 8 item 9): which counter phones, cashier and
 // manager PINs and connected ringing phones a business has over its plan's staff limits, and removing the rest in one D1
 // batch. A tier change itself removes nothing (domain/entitlements.ts changeBusinessPlanTier). Limits: counter.ts
-// BASIC_STAFF; ringing below tier 4: pager-push.ts phonesForTier. Route: routes/owner-loyalty.ts keep-staff.
+// BASIC_STAFF; ringing below tier 3: pager-push.ts phonesForTier. Route: routes/owner-loyalty.ts keep-staff.
 import type { D1Database } from "@cloudflare/workers-types";
 import { DomainError } from "./errors";
 import { BASIC_STAFF, revokeLockStatements, signOutEverywhere } from "./counter";
@@ -9,12 +9,12 @@ import { pagerPublicKeyCacheBust } from "./pager-push";
 import { pagerSubscriptionDelete } from "./pager-subscriptions";
 
 type Item = { id: string; label: string | null; createdAt: string };
-/** Oldest first, so the first of each list is the one that works below tier 4 today. Counter phones and staff are the
+/** Oldest first, so the first of each list is the one that works below tier 3 today. Counter phones and staff are the
  *  business's; devices are this page's phones connected in the owner app (a counter phone's own alerts go with it). */
 export type StaffOverPlan = { over: boolean; counterPhones: Item[]; cashiers: Item[]; managers: Item[]; devices: Item[] };
 export type KeepChoice = { counterPhones: string[]; staff: string[]; devices: string[] };
 
-/** A ringing phone below tier 4 is one connected in the owner app; at most this many stay. */
+/** A ringing phone below tier 3 is one connected in the owner app; at most this many stay. */
 const BASIC_DEVICES = 1;
 
 export async function staffOverPlan(db: D1Database, businessId: string, pageId: string, basic: boolean): Promise<StaffOverPlan> {
@@ -60,7 +60,7 @@ export async function keepWithinPlan(db: D1Database, place: { businessId: string
   const kept = (items: Item[], ids: string[]) => items.filter((item) => ids.includes(item.id));
   if (new Set(keep.counterPhones).size > BASIC_STAFF.phones || kept(staff.cashiers, keep.staff).length > BASIC_STAFF.perRole
     || kept(staff.managers, keep.staff).length > BASIC_STAFF.perRole || new Set(keep.devices).size > BASIC_DEVICES) {
-    throw new DomainError("keep_over_plan_limit", 409, undefined, { feature: "staffExtras", requiredTier: 4 });
+    throw new DomainError("keep_over_plan_limit", 409, undefined, { feature: "staffExtras", requiredTier: 3 });
   }
   const extras = (items: Item[], ids: string[], limit: number) => (items.length > limit ? items.filter((item) => !ids.includes(item.id)) : []);
   const locks = extras(staff.counterPhones, keep.counterPhones, BASIC_STAFF.phones);

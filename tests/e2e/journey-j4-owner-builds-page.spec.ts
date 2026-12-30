@@ -20,7 +20,7 @@ const deal = { id: "welcome-ten", kind: "order_off", on: true, name: "Welcome 10
 test("J4 owner builds the page and the guest sees the texts, 13 items with photos, deal, order types, charges, hours and the chosen template", async ({ page, request }) => {
   test.slow();
   test.setTimeout(240_000);
-  const cafe = await createCafe(request, { tier: 3, menu: 12, categories: 4, publish: false, name: `Builder Cafe ${uid()}`, profile: { orderDeals: [deal] } });
+  const cafe = await createCafe(request, { tier: 2, pro: true, menu: 12, categories: 4, publish: false, name: `Builder Cafe ${uid()}`, profile: { orderDeals: [deal] } });
 
   // texts: the owner's own update line and about text, saved before publishing
   await rewriteProfile(request, cafe, { name: cafe.name, profile: {
@@ -90,7 +90,7 @@ test("J4 owner builds the page and the guest sees the texts, 13 items with photo
 
 test("J4 order types the owner turns off disappear from the guest cart", async ({ page, request }) => {
   test.slow();
-  const cafe = await createCafe(request, { tier: 3, menu: 4, name: `Modes Cafe ${uid()}` });
+  const cafe = await createCafe(request, { tier: 2, pro: true, menu: 4, name: `Modes Cafe ${uid()}` });
   const owner = ownerApi(request, cafe);
   const modes = await owner.get<{ draftRevision: number }>("/order-modes");
   const set = await owner.put<Json>("/order-modes", { expectedRevision: modes.json.draftRevision, orderModes: ["pickup", "delivery"] });

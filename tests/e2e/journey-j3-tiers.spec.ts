@@ -1,5 +1,5 @@
-// Journey J3: tiers 1, 2 and 3 (and 4) in turn: what the owner app offers and locks, the image limits, the waiter page
-// (tier 2 and up), the cashier phone (tier 3 and up), loyalty (tier 4), and a downgrade with content over the lower tier's
+// Journey J3: tiers 1, 2 (with Pro) and 3 (with Pro) in turn: what the owner app offers and locks, the image limits, the waiter page
+// and cashier phone (tier 2 and up), loyalty (tier 3), and a downgrade with content over the lower tier's
 // limits: nothing is lost and the owner is told. Tier rules: workers/phase1-foundation/src/domain/entitlements.ts.
 // Evidence: ...\product-s7\journey-j3-tiers\ and results.jsonl.
 import { expect, request as playwrightRequest, test, type Page } from "@playwright/test";
@@ -16,24 +16,24 @@ test.beforeEach(() => { test.skip(!isPhoneProject(test.info()), "Journeys run on
 test.beforeAll(() => { evidenceDir(SPEC); });
 
 /**
- * Tier 3 opens the Loyalty screen as its cashier part only (one cashier phone with cashier and manager PINs) and says
- * stamps come with tier 4: owner decision 2026-12-16, docs/REBUILD_EXECUTION_PLAN.md tier plan, apps/owner/screens/loyalty.tsx.
+ * Tier 2 opens the Loyalty screen as its cashier part only (one cashier phone with cashier and manager PINs) and says
+ * stamps come with tier 3: owner decision 2026-12-16, docs/REBUILD_EXECUTION_PLAN.md tier plan, apps/owner/screens/loyalty.tsx.
  */
 async function expectCashierOnlyScreen(page: Page): Promise<void> {
   const main = page.getByTestId("owner-main");
   await expect(main).toHaveAttribute("data-page", "owner-loyalty", { timeout: 20_000 });
   await expect(main.getByRole("heading", { name: "Cashier phone", exact: true })).toBeVisible({ timeout: 20_000 });
-  await expect(main).toContainText("Loyalty stamps come with tier 4");
+  await expect(main).toContainText("Loyalty stamps come with tier 3");
   await expect(main.getByRole("region", { name: "Program" })).toHaveCount(0);
 }
 
-type PlanUsage = { tier: number; imageUsage: number; imageLimit: number | null; entitlements: { catalog: boolean; cart: boolean; features?: Record<string, boolean> } };
-const expectedLimit: Record<1 | 2 | 3 | 4, number | null> = { 1: 35, 2: 65, 3: 135, 4: null };
+type PlanUsage = { tier: number; imageUsage: number; imageLimit: number | null; entitlements: { catalog: boolean; cart: boolean; features?: Record<string, boolean> }; proFeatures?: Record<string, boolean> };
+const expectedLimit: Record<1 | 2 | 3, number | null> = { 1: 35, 2: 120, 3: null };
 
-for (const tier of [1, 2, 3, 4] as const) {
+for (const tier of [1, 2, 3] as const) {
   test(`J3 tier ${tier}: plan features, image limit, waiter page and what the owner app locks`, async ({ page, request }) => {
     test.slow();
-    const cafe = await createCafe(request, { tier, menu: tier >= 2 ? 6 : false, tables: tier >= 3 ? 8 : null, name: `Tier ${tier} Cafe ${uid()}` });
+    const cafe = await createCafe(request, { tier, pro: tier >= 2, menu: tier >= 2 ? 6 : false, tables: tier >= 2 ? 8 : null, name: `Tier ${tier} Cafe ${uid()}` });
     const usage = await ownerApi(request, cafe).get<PlanUsage>(`/owner/businesses/${cafe.businessId}/plan-usage`);
     expect(usage.status, usage.text).toBe(200);
     expect(usage.json.tier).toBe(tier);
@@ -41,8 +41,9 @@ for (const tier of [1, 2, 3, 4] as const) {
     expect(usage.json.entitlements.catalog).toBe(tier >= 2);
     expect(usage.json.entitlements.cart).toBe(tier >= 2);
     const features = usage.json.entitlements.features ?? {};
-    const want: Record<string, boolean> = { waiterScan: tier >= 2, cashierRing: tier >= 3, analyticsPack: tier >= 3, loyalty: tier >= 4, staffExtras: tier >= 4 };
+    const want: Record<string, boolean> = { waiterScan: tier >= 2, cashierRing: tier >= 2, loyalty: tier >= 3, staffExtras: tier >= 3 };
     for (const [feature, on] of Object.entries(want)) expect(features[feature], `${feature} at tier ${tier}`).toBe(on);
+    expect(usage.json.proFeatures?.analyticsPack, `tap counts at tier ${tier}`).toBe(tier >= 2);
 
     // the waiter page: only from tier 2
     const waiter = await request.get(`${WORKER}/b/${cafe.slug}/waiter`);
@@ -54,15 +55,15 @@ for (const tier of [1, 2, 3, 4] as const) {
       expect(await waiter.text()).toContain("No waiter page");
     }
 
-    // cashier phone (tier 3) and loyalty (tier 4) at the API
-    if (tier >= 3) await createStaff(request, cafe); // a counter phone needs a manager PIN first
+    // cashier phone (tier 2) and loyalty (tier 3) at the API
+    if (tier >= 2) await createStaff(request, cafe); // a counter phone needs a manager PIN first
     // a client of its own: the new phone's lock cookie must not reach the owner calls below (they would answer 423 counter_locked)
     const phoneClient = await playwrightRequest.newContext();
     const phone = await ownerApi(phoneClient, cafe).post("/loyalty/counter-phones", { label: `T${tier} phone` });
     await phoneClient.dispose();
-    expect(phone.status, `counter phone at tier ${tier}: ${phone.text}`).toBe(tier >= 3 ? 201 : 403);
+    expect(phone.status, `counter phone at tier ${tier}: ${phone.text}`).toBe(tier >= 2 ? 201 : 403);
     const loyalty = await ownerApi(request, cafe).put("/loyalty/settings", { enabled: true, stampsNeeded: 5, rewardEn: "Free coffee", rewardAr: "قهوة مجانية", cooldownMinutes: 0, cashierDailyCap: 50, lineMode: "default", lineEn: "", lineAr: "", groupStamps: "owner" });
-    expect(loyalty.status, `loyalty at tier ${tier}: ${loyalty.text}`).toBe(tier >= 4 ? 200 : 403);
+    expect(loyalty.status, `loyalty at tier ${tier}: ${loyalty.text}`).toBe(tier >= 3 ? 200 : 403);
     const catalog = await ownerApi(request, cafe).get("/catalog");
     expect(catalog.status, `owner catalog at tier ${tier}`).toBe(tier >= 2 ? 200 : 403);
 
@@ -79,51 +80,53 @@ for (const tier of [1, 2, 3, 4] as const) {
       await expect(lock).toContainText("included from tier 2");
       await shot(page, SPEC, "tier-1-catalog-locked");
     }
-    if (tier === 3) {
+    if (tier === 2) {
       await page.goto(`${OWNER_APP}${ownerRoute(cafe, "loyalty")}`);
       await expectCashierOnlyScreen(page);
-      await shot(page, SPEC, "tier-3-loyalty-cashier-only");
-    } else if (tier <= 2) {
+      await shot(page, SPEC, "tier-2-loyalty-cashier-only");
+    } else if (tier === 1) {
       await page.goto(`${OWNER_APP}${ownerRoute(cafe, "loyalty")}`);
       const lock = page.getByTestId("owner-feature-locked");
       await expect(lock).toBeVisible({ timeout: 20_000 });
       await expect(lock).toHaveAttribute("data-feature", "loyalty");
-      await expect(lock).toContainText("included from tier 4");
+      await expect(lock).toContainText("included from tier 3");
       await expect(lock).toContainText("Ask NexTap to change your plan");
       await shot(page, SPEC, `tier-${tier}-loyalty-locked`);
     } else {
       await page.goto(`${OWNER_APP}${ownerRoute(cafe, "loyalty")}`);
       await expect(page.getByTestId("owner-main")).toHaveAttribute("data-page", "owner-loyalty", { timeout: 20_000 });
       await expect(page.getByTestId("owner-feature-locked")).toHaveCount(0);
-      await shot(page, SPEC, "tier-4-loyalty-open");
+      await shot(page, SPEC, "tier-3-loyalty-open");
     }
-    if (tier === 2) {
+    if (tier === 1) {
       await page.goto(`${OWNER_APP}${ownerRoute(cafe, "pager-devices")}`);
       const lock = page.getByTestId("owner-feature-locked").first();
       await expect(lock).toBeVisible({ timeout: 20_000 });
       await expect(lock).toHaveAttribute("data-feature", "cashierRing");
-      await shot(page, SPEC, "tier-2-cashier-ring-locked");
+      await shot(page, SPEC, "tier-1-cashier-ring-locked");
     }
     record(SPEC, `tier-${tier}`, { imageLimit: usage.json.imageLimit, features, waiterStatus: waiter.status(), counterPhoneStatus: phone.status, loyaltyStatus: loyalty.status, catalogStatus: catalog.status });
   });
 }
 
-test("J3 the image limit refuses the 66th photo on tier 2 with a clear error and keeps the 65 saved", async ({ request }) => {
+test("J3 the image limit refuses the 121st photo on tier 2 with a clear error and keeps the 120 saved", async ({ request }) => {
   test.slow();
   test.setTimeout(240_000);
   const cafe = await createCafe(request, { tier: 2, menu: false, name: `Limit Cafe ${uid()}` });
   const ids: string[] = [];
-  for (let i = 0; i < 66; i += 1) ids.push(await uploadPhoto(request, cafe, "espresso-bar-card", distinctAvif("espresso-bar-card", i)));
-  const menu65 = menuDraft(65, 4, ids.slice(0, 65), "a");
-  const saved = await saveCatalog(request, cafe, menu65);
-  expect(saved.status, `65 photos: ${saved.text}`).toBeLessThan(300);
-  const menu66 = menuDraft(66, 4, ids, "a");
-  const refused = await saveCatalog(request, cafe, menu66);
-  record(SPEC, "tier-2-photo-limit", { savedWith: 65, sixtySixthStatus: refused.status, body: refused.text.slice(0, 160) });
+  for (let i = 0; i < 121; i += 1) ids.push(await uploadPhoto(request, cafe, "espresso-bar-card", distinctAvif("espresso-bar-card", i)));
+  // tier 2 holds 60 items at most, so each item carries two photos
+  const two = menuDraft(60, 4, ids.slice(0, 60), "a");
+  const menu120 = { ...two, products: two.products.map((product, i) => ({ ...product, details: { photos: [{ imageAssetId: ids[60 + i]! }] } })) };
+  const saved = await saveCatalog(request, cafe, menu120);
+  expect(saved.status, `120 photos: ${saved.text}`).toBeLessThan(300);
+  const menu121 = { ...menu120, products: menu120.products.map((product, i) => i ? product : { ...product, details: { photos: [...product.details.photos, { imageAssetId: ids[120]! }] } }) };
+  const refused = await saveCatalog(request, cafe, menu121);
+  record(SPEC, "tier-2-photo-limit", { savedWith: 120, overStatus: refused.status, body: refused.text.slice(0, 160) });
   expect(refused.status).toBe(409);
   expect(refused.text).toContain("image_count_limit_exceeded");
   const after = await ownerApi(request, cafe).get<{ products: unknown[] }>("/catalog");
-  expect(after.json.products.length, "the 65 already saved stay").toBe(65);
+  expect(after.json.products.length, "the 60 items with their 120 photos stay").toBe(60);
 });
 
 test("J3 downgrade 3 to 1 with 70 photos: nothing is lost, the owner is told, and no new photo can be added", async ({ page, request }) => {
@@ -172,23 +175,23 @@ test("J3 downgrade 3 to 1 with 70 photos: nothing is lost, the owner is told, an
   record(SPEC, "downgrade-3-to-1", { productsBefore: beforeCount, menuReadAtTier1: after.status, productsAfterUpgrade: again.json.products.length, imageUsage: plan.json.imageUsage, imageLimit: plan.json.imageLimit });
 });
 
-test("J3 downgrade 4 to 3 keeps the loyalty program, cashiers and stamps settings and shows the lock", async ({ page, request }) => {
+test("J3 downgrade 3 to 2 keeps the loyalty program, cashiers and stamps settings and shows the lock", async ({ page, request }) => {
   test.slow();
-  const cafe = await createCafe(request, { tier: 4, menu: 4, tables: 6, name: `Loyalty Downgrade ${uid()}` });
+  const cafe = await createCafe(request, { tier: 3, menu: 4, tables: 6, name: `Loyalty Downgrade ${uid()}` });
   await setLoyalty(request, cafe, { stampsNeeded: 7 });
   const staff = await createStaff(request, cafe);
-  const down = await setTier(request, cafe, 3, "E2E downgrade 4 to 3");
+  const down = await setTier(request, cafe, 2, "E2E downgrade 3 to 2");
   expect(down.status, down.text).toBeLessThan(300);
   const locked = await ownerApi(request, cafe).put("/loyalty/settings", { enabled: true, stampsNeeded: 9, rewardEn: "Free coffee", rewardAr: "قهوة مجانية", cooldownMinutes: 0, cashierDailyCap: 50, lineMode: "default", lineEn: "", lineAr: "", groupStamps: "owner" });
-  expect(locked.status, "changing loyalty is locked at tier 3").toBe(403);
+  expect(locked.status, "changing loyalty is locked at tier 2").toBe(403);
   await openOwner(page, ownerRoute(cafe, "loyalty"));
   await expectCashierOnlyScreen(page);
-  await shot(page, SPEC, "downgrade-4-to-3-loyalty-locked");
-  const up = await setTier(request, cafe, 4, "E2E upgrade back");
+  await shot(page, SPEC, "downgrade-3-to-2-loyalty-locked");
+  const up = await setTier(request, cafe, 3, "E2E upgrade back");
   expect(up.status, up.text).toBeLessThan(300);
   const program = await ownerApi(request, cafe).get<Json>("/loyalty/settings");
   expect(program.status).toBe(200);
   expect(program.text, "the saved program and the staff list are still there").toContain('"stampsNeeded":7');
   expect(program.text).toContain(staff.cashierName);
-  record(SPEC, "downgrade-4-to-3", { stampsNeededKept: 7, cashierId: staff.cashierId });
+  record(SPEC, "downgrade-3-to-2", { stampsNeededKept: 7, cashierId: staff.cashierId });
 });

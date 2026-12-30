@@ -50,7 +50,7 @@ async function expectPublished(page: Page, cafe: Cafe) {
 test("numbers typed in the setup are still there after a reload and publishing, and a refused price changes nothing", tags, async ({ page, request }, info) => {
   test.skip(!isPhoneProject(info), "the setup is used on a phone");
   test.setTimeout(180_000);
-  const cafe = await createCafe(request, { tier: 3, profile: {
+  const cafe = await createCafe(request, { tier: 2, pro: true, profile: {
     openingWeek: { timezone: "Africa/Cairo", intervals: week }, orderModes: ["onsite", "delivery"], orderCharges: {},
   } });
   await page.addInitScript(() => { if (window === window.top) localStorage.setItem("nextap.owner.onboarding.language", "en"); });

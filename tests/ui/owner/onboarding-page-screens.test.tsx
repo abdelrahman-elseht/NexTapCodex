@@ -45,7 +45,7 @@ describe("style colours", () => {
 
 describe("the full-page demo", () => {
   const context: PreviewContext = {
-    pageId: "p1", templateId: "site", language: "ar", planTier: "tier3", presetId: null,
+    pageId: "p1", templateId: "site", language: "ar", planTier: "tier3", planPro: true, presetId: null,
     brand: { paletteId: "default", logoAssetId: null, coverAssetId: null, siteTemplateId: null }, classicPalette: null, wifiFields: [], loyalty: null,
     catalogEnabled: true, catalog: null, media: {}, basePath: "/owner/businesses/b1/pages/p1",
   };

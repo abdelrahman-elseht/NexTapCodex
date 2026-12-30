@@ -56,7 +56,7 @@ beforeAll(async () => {
   const fact = { label: { en: "Ready in", ar: "جاهز خلال" }, value: { en: "15 min", ar: "15 دقيقة" } };
   const snapshot = JSON.stringify({ catalog: { categories: [{ id: "c" }], products: [{ id: "latte", title: { en: "Latte" }, priceMinor: 5000, categoryIds: ["c"], details: { facts: [fact] } }] }, profile: {} });
   await db.batch([
-    "INSERT INTO businesses (id,name,plan_tier,created_at,updated_at) VALUES ('live-business','Live','T4','now','now')",
+    "INSERT INTO businesses (id,name,plan_tier,plan_pro,created_at,updated_at) VALUES ('live-business','Live','T3',1,'now','now')",
     "INSERT INTO business_pages (id,business_id,title,slug,page_kind,created_at,updated_at) VALUES ('live-page','live-business','Main','live','main','now','now')",
     "INSERT INTO owner_business_grant_state (business_id,revision,updated_at) VALUES ('live-business',1,'now')",
     "INSERT INTO owner_identities (id,issuer,subject,verified_email,email_key,created_at,updated_at) VALUES ('live-id','https://owner.cloudflareaccess.com','live-owner','live-owner@example.test','live-owner@example.test','now','now')",

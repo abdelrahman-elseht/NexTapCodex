@@ -63,7 +63,7 @@ export function AnalyticsPanel({ businessId, locale }: { businessId: string; loc
 export function TapReportView({ report, names, locale, onExport }: { report: StaffTapReport; names: TapNameOptions | null; locale: "en" | "ar"; onExport: (csv: string) => void }) {
   const ar = locale === "ar";
   if (report.status !== "available") return <div role="status" className="grid gap-1 text-sm">
-    <p className="font-medium">{ar ? `عدّ الضغطات متاح من الباقة ${report.requiredTier}` : `Tap counts come with tier ${report.requiredTier}`}</p>
+    <p className="font-medium">{report.requiredPro ? (ar ? "عدّ الضغطات متوفر مع Pro" : "Tap counts: Comes with Pro") : ar ? `عدّ الضغطات متاح من الباقة ${report.requiredTier}` : `Tap counts come with tier ${report.requiredTier}`}</p>
     <p className="text-muted-foreground">{ar ? "باقة هذا النشاط لا تشمل عدّ الضغطات، فلا توجد أرقام. يبدأ العدّ بعد تغيير الباقة." : "This business's plan has no tap counts, so there are no numbers. Counting starts once the plan includes it."}</p>
   </div>;
   const columns = tapColumns(report.days, names, locale);

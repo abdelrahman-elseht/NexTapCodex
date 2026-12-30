@@ -29,7 +29,7 @@ import { guestCard, isCardToken, groupMembersJson, MAX_GROUP_MEMBERS, orderCardT
 import { holdForOrder, priceWithGift, type GiftedOrder, type GiftForPricing } from "../domain/loyalty-gift-order";
 import { settleRefused } from "../domain/loyalty-gift-settle";
 import { guestStamp, guestStatus, isWinCode, WIN_CODE } from "../domain/loyalty-win";
-import { tierHasFeature } from "../domain/entitlements";
+import { featureMinimumTier, tierHasFeature } from "../domain/entitlements";
 type App = { Bindings: Env; Variables: AppVariables };
 
 /** The public Wi-Fi lead form: one guest address can send at most the per-guest limit a minute to one form, and one form
@@ -164,18 +164,18 @@ router.post("/api/pager/:slug", async (c) => {
       AND p.availability_state='available' AND b.status='active'`).bind(slug, demoPage ? 1 : 0, order.offers?.length ? 1 : 0, wantsPrice ? 1 : 0).first<{ pageId: string; businessId: string; planTier: string | null; tableCount: number | null; ringRemote: number | null; loyaltyOn: number | null; groupStamps: string | null; stampsNeeded: number | null;
       tableWaitingMax: number | null; phoneGapMinutes: number | null; readyBuffer: number | null; defaultReady: number | null; timezone: string | null; language: string | null; pricing: string | null; deals: string | null; orderPlan: string | null; orderRemote: string | null; shownLanguage: string | null; stops: string | null; presetId: string | null }>();
   if (!page) return c.json({ error: "not_found" }, 404);
-  // Live orders to the cashier are tier 3 and up; a tier 2 page's cart never calls this route (it shows the waiter's order
-  // code instead). The local and hosted demo page keeps taking orders whatever its business's tier, as the showcase.
-  if (!demoPage && !tierHasFeature(page.planTier, "cashierRing")) return c.json({ error: "feature_not_entitled", feature: "cashierRing", requiredTier: 3 }, 403);
-  // Loyalty (stamps on orders, group stamps) is tier 4: below it the page's program is treated as off.
+  // Group orders and live orders to the cashier are tier 2; a group one is refused by its own name. The demo takes any tier.
+  const refused = demoPage ? undefined : ([...(order.members?.length ? ["groupOrders"] as const : []), "cashierRing"] as const)
+    .find((feature) => !tierHasFeature(page.planTier, feature));
+  if (refused) return c.json({ error: "feature_not_entitled", feature: refused, requiredTier: featureMinimumTier(refused) }, 403);
+  // Loyalty (stamps on orders, group stamps) is tier 3: below it the page's program is treated as off.
   if (!demoPage && !tierHasFeature(page.planTier, "loyalty")) page.loyaltyOn = 0;
-  // The owner's order limits are a tier 4 staff extra: below it the default limits apply (domain/order-limits.ts).
+  // The owner's order limits are a tier 3 staff extra: below it the default limits apply (domain/order-limits.ts).
   if (!demoPage && !tierHasFeature(page.planTier, "staffExtras")) { page.tableWaitingMax = null; page.phoneGapMinutes = null; }
   const now = new Date(), timeZone = page.timezone ?? "Africa/Cairo", language = page.language === "ar" ? "ar" : "en";
-  // A new order of a type that is closed or stopped now is refused (domain/order-closed.ts). A new guest page adds
-  // ?t=1&l=<its language>&at=<pickup time>. An order the book already has (a retry, or one a waiter scanned in) is
-  // answered "already received" instead: the book is asked only when refusing. Without `l`, the message is in the language
-  // the published page shows its guests.
+  // A new order of a type that is closed or stopped now is refused (domain/order-closed.ts). A new guest page adds ?t=1&l=<its
+  // language>&at=<pickup time>. An order the book already has (a retry, or one a waiter scanned in) is answered "already received" instead:
+  // the book is asked only when refusing. Without `l`, the message is in the language the published page shows its guests.
   const asked = c.req.query("l") ?? page.shownLanguage;
   const said = asked === "ar" || asked === "en" ? asked : language, bookingType = isBookingType(page.presetId);
   const source = wantsPrice ? pricingSource(page.pricing) : null;

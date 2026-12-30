@@ -8,7 +8,7 @@ import type { TrackingOptions } from "@/apps/owner/screens/tracking/tracking-mod
 
 const action = (id: string, en: string, ar: string) => ({ id, kind: "action" as const, label: { en, ar } });
 const product = (id: string, en: string, ar: string) => ({ id, kind: "product" as const, label: { en, ar }, title: { en, ar } });
-const options: TrackingOptions = { enabled: true, requiredTier: 3, groups: [
+const options: TrackingOptions = { enabled: true, requiredTier: 1, groups: [
   { id: "contact", label: { en: "Contact", ar: "التواصل" }, options: [action("whatsapp", "WhatsApp", "واتساب"), action("phone", "Phone", "الهاتف"),
     action("directions", "Directions", "الاتجاهات"), action("reviews", "Reviews", "التقييمات"), action("social:tiktok", "TikTok", "تيك توك")] },
   { id: "products", label: { en: "Catalog items", ar: "منتجات الكتالوج" }, options: [product("p1", "Spanish latte", "سبانش لاتيه"), product("p2", "Iced latte", "آيس لاتيه")] },
@@ -62,8 +62,8 @@ describe("page presses", () => {
     expect(html(zero, "en", noMenu)).not.toContain("Items opened");
   });
 
-  it("says which tier counts taps when the plan has no analytics pack", () => {
-    expect(renderToStaticMarkup(<NotInPlan tier={3} locale="en" />)).toContain("Tap counts come with tier 3");
+  it("says taps are counted with Pro when the plan has no analytics pack", () => {
+    expect(renderToStaticMarkup(<NotInPlan locale="en" />)).toContain("Tap counts come with Pro");
   });
 });
 

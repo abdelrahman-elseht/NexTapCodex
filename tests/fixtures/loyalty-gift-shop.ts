@@ -49,7 +49,7 @@ export class GiftShop {
       VAPID_PRIVATE_KEY: "yfWPiYE-n46HLnH0KqZOF1fJJU3MYrct3AELtAQ-oRw", VAPID_SUBJECT: "mailto:pager@example.test",
       PAGER_IP_LIMITER: free, PAGER_PAGE_LIMITER: free, PAGER_DEDUPE_LIMITER: free, PAGER_PHONE_LIMITER: free, PAGER_ORDER_IP_LIMITER: free, PAGER_ORDER_PAGE_LIMITER: free } as unknown as Env;
     await DB.batch([
-      DB.prepare("INSERT INTO businesses (id,name,plan_tier,created_at,updated_at) VALUES ('gift-business','Gift','T4','now','now')"),
+      DB.prepare("INSERT INTO businesses (id,name,plan_tier,plan_pro,created_at,updated_at) VALUES ('gift-business','Gift','T3',1,'now','now')"),
       DB.prepare("INSERT INTO business_pages (id,business_id,title,slug,page_kind,created_at,updated_at) VALUES ('main','gift-business','Main','main','main','now','now')"),
       DB.prepare("INSERT INTO owner_business_grant_state (business_id,revision,updated_at) VALUES ('gift-business',1,'now')"),
       DB.prepare(`INSERT INTO owner_identities (id,issuer,subject,verified_email,email_key,created_at,updated_at)
@@ -80,7 +80,7 @@ export class GiftShop {
     // the order book makes its own table at the first order
     const books = (await this.DB.prepare("SELECT name FROM sqlite_master WHERE name='order_book'").all<{ name: string }>()).results.map((row) => row.name);
     await this.DB.batch(["loyalty_reward_claims", "loyalty_events", "loyalty_daily", "loyalty_cards", "loyalty_programs", "loyalty_gifts", ...books].map((table) => this.DB.prepare(`DELETE FROM ${table}`)));
-    await this.DB.prepare("UPDATE businesses SET plan_tier='T4'").run();
+    await this.DB.prepare("UPDATE businesses SET plan_tier='T3'").run();
   }
   async close() { vi.unstubAllGlobals(); await this.miniflare.dispose(); }
 

@@ -1,6 +1,6 @@
 // Journey J5: the guest. Browse, search and filter, language switch, item window, quantities, table order -> receipt with the
 // order code, delivery order -> WhatsApp handoff (intercepted), Wi-Fi, ordering together, open or closed. Each test makes its
-// own café (tier 4) and its own local pager phone, so a guest order really reaches a "staff phone" and the pushed order is
+// own café (tier 3) and its own local pager phone, so a guest order really reaches a "staff phone" and the pushed order is
 // checked. Evidence: ...\product-s7\journey-j5-guest\ (video for the main order).
 import { expect, test } from "@playwright/test";
 import { counterApi, createLiveCafe, createStaff, lockCounterPhone, setLoyalty } from "./journey-cashier";

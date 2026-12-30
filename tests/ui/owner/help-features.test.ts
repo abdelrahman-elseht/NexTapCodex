@@ -14,7 +14,7 @@ const { visibleDocs } = await import("@/apps/owner/help/visible");
 const { helpDocs } = await import("@/apps/owner/help/topics/docs");
 const { forgetPlanFeatures } = await import("@/apps/owner/plan-features");
 
-const planUsage = (features: Record<string, boolean>) => ({ tier: 4, entitlements: { features }, featureTiers: {} });
+const planUsage = (features: Record<string, boolean>) => ({ tier: 3, entitlements: { features }, featureTiers: {} });
 
 describe("How to use: features of this business", () => {
   afterEach(() => { answers.clear(); forgetPlanFeatures(); });

@@ -15,8 +15,8 @@ ON CONFLICT(business_id) DO NOTHING;
 -- The seeded business is a bare row (tests/fixtures/phase1-d1/seed.sql), so give it what a business and page made in the staff
 -- app get (domain/pages.ts createBusiness and createPage): every owner module on its page, so pager, loyalty, catalog,
 -- schedule, Wi-Fi leads and tracking open as the owner, plus the page's profile, contact and catalog rows.
--- Top plan (T4) so catalog and cart are on; only while nobody changed the plan in the staff app, so a later choice stays.
-UPDATE businesses SET plan_tier='T4' WHERE id='biz-test-001' AND plan_tier='T1'
+-- Top plan (T3 with Pro) so catalog and cart are on; only while nobody changed the plan in the staff app, so a later choice stays.
+UPDATE businesses SET plan_tier='T3',plan_pro=1 WHERE id='biz-test-001' AND plan_tier='T1'
   AND NOT EXISTS (SELECT 1 FROM audit_events WHERE business_id='biz-test-001' AND operation='business.plan_tier.change');
 
 INSERT OR IGNORE INTO owner_business_grant_state(business_id,revision,updated_at)

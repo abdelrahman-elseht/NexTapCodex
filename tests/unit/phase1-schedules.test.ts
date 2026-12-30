@@ -25,9 +25,10 @@ beforeAll(async () => {
   await applyMigration("infra/cloudflare/d1/migrations/0001_local_phase1_foundation.sql");
   await applyMigration("infra/cloudflare/d1/migrations/0002_local_phase1_domain_contracts.sql");
   await applyMigration("infra/cloudflare/d1/migrations/0003_local_business_revision.sql");
+  await applyMigration("infra/cloudflare/d1/migrations/0005_business_plan_entitlements.sql");
   await applyMigration("infra/cloudflare/d1/migrations/0014_staff_lifecycle.sql");
-  await db.prepare(`INSERT INTO businesses (id,name,status,created_at,updated_at)
-    VALUES ('b1','Business','active','2026-01-01','2026-01-01')`).run();
+  await db.prepare(`INSERT INTO businesses (id,name,status,plan_tier,created_at,updated_at)
+    VALUES ('b1','Business','active','T2','2026-01-01','2026-01-01')`).run();
   await db.prepare(`INSERT INTO business_pages (id,business_id,page_kind,title,slug,language,template_id,created_at,updated_at)
     VALUES ('pg1','b1','main','Business','business','en','profile-default','2026-01-01','2026-01-01')`).run();
 });

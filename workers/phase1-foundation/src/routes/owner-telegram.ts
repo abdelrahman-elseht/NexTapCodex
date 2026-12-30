@@ -4,6 +4,7 @@ import { Hono } from "hono";
 import { z } from "zod";
 import type { AppVariables, Env } from "../env";
 import { botLinkStatus, closeLink, createLinkCode } from "../bot/links";
+import { requireBusinessProFeature } from "../domain/entitlements";
 import { authorizeOwnerBusinessRoute } from "./owner-collaborators";
 import { identifier, input } from "./owner-route-helpers";
 
@@ -34,6 +35,8 @@ router.post(path + "/link-code", async (context) => {
   const ownMembership = await context.env.DB.prepare("SELECT id FROM owner_memberships WHERE identity_id=? AND business_id=? AND active=1")
     .bind(actor.identityId, businessId).first<{ id: string }>();
   if (!ownMembership) return context.json({ error: "forbidden" }, 403);
+  // The bot is Tier 3 with Pro: no new code without it. A linked bot stays linked, and Disconnect below always works.
+  await requireBusinessProFeature(context.env.DB, businessId, "telegramBot");
   const { code, expiresAt } = await createLinkCode(context.env.DB, { businessId, membershipId: body.membershipId ?? ownMembership.id,
     pageId: body.pageId, createdBy: actor.identityId, now: new Date() });
   return context.json({ url: `https://t.me/${username}?start=${code}`, expiresAt }, 201);

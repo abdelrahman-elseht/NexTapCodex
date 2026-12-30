@@ -8,7 +8,7 @@ describe("staff plain wording", () => {
   it("names plan tiers one way everywhere", () => {
     expect(planTierLabel("T3", "en")).toBe("Tier 3");
     expect(planTierLabel(3, "en")).toBe("Tier 3");
-    expect(planTierLabel("T2", "ar")).toBe("الفئة 2");
+    expect(planTierLabel("T2", "ar")).toBe("الباقة 2");
     expect(planTierLabel(null, "en")).toBe("Not set");
   });
 
@@ -59,7 +59,7 @@ describe("staff plain wording", () => {
   it("labels the Overview card facts in Arabic", () => {
     const facts = overviewFacts({ business: { businessId: "b", name: "Café", status: "active", planTier: "T3", revision: 1, updatedAt: "" }, pages: [] }, "ar");
     expect(facts.map(([label]) => label)).toEqual(["النشاط التجاري", "الحالة", "الخطة", "الصفحات"]);
-    expect(facts[2]![1]).toBe("الفئة 3");
+    expect(facts[2]![1]).toBe("الباقة 3");
     for (const [label] of facts) expect(label).not.toMatch(/[A-Za-z]/);
   });
 

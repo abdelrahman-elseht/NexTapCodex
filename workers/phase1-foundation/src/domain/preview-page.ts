@@ -6,7 +6,7 @@ import type { BusinessProfileViewModel } from "../profile-ui/profile-view-model"
 import { withProfileDraftDefaults } from "../profile-ui/profile-draft-defaults";
 import { getProfileTemplate } from "../profile-templates";
 import type { PublishedCatalog } from "./catalog";
-import { getEntitlements, tierHasFeature } from "./entitlements";
+import { getEntitlements, planHasProFeature, tierHasFeature } from "./entitlements";
 import type { PageLoyalty } from "./loyalty-page-line";
 import { presentationOf } from "./profile-presentation";
 import { analyticsActionsFor } from "./profile-tracking";
@@ -22,6 +22,7 @@ export type PreviewContext = {
   templateId: string;
   language: string;
   planTier: string | null;
+  planPro: boolean;
   presetId: string | null;
   brand: { paletteId: string; logoAssetId: string | null; coverAssetId: string | null; siteTemplateId: string | null };
   /** The classic style's palette colours; null when the brand uses another style (its own colours apply). */
@@ -69,8 +70,8 @@ export function previewPageHtml(content: Partial<BusinessProfileViewModel> & { o
   model.mediaBasePath = `${context.basePath}/preview/media`;
   model.analyticsPageId = context.pageId;
   model.editorCatalogReference = `${context.basePath}/preview/catalog.json`;
-  model.analyticsActions = analyticsActionsFor(context.planTier, model);
-  model.analyticsEnabled = tierHasFeature(context.planTier, "analyticsPack");
+  model.analyticsActions = analyticsActionsFor(context.planTier, context.planPro, model);
+  model.analyticsEnabled = planHasProFeature(context.planTier, context.planPro, "analyticsPack");
   model.waiterScan = tierHasFeature(context.planTier, "waiterScan");
   model.loyalty = context.loyalty;
   if (context.catalog) {

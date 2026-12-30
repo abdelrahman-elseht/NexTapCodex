@@ -25,7 +25,7 @@ const median = (values: number[]) => [...values].sort((a, b) => a - b)[Math.floo
 
 test("S-a 100 products in 12 categories: 20 added in the owner screen, the editor opens fast, the guest page paints on Slow 3G, search and a 50-line cart work, the 301st product is refused", async ({ page, request, browser }) => {
   test.setTimeout(900_000);
-  const cafe = await createCafe(request, { tier: 4, menu: false, tables: 8, name: `Big Menu ${uid()}` });
+  const cafe = await createCafe(request, { tier: 3, menu: false, tables: 8, name: `Big Menu ${uid()}` });
   const photoIds: string[] = [];
   for (const file of CARD_PHOTOS) photoIds.push(await uploadPhoto(request, cafe, file));
   // 80 through the API first, so the 20 added in the owner screen land on top and the total is 100

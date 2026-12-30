@@ -110,7 +110,7 @@ describe("ordering times on publish", () => {
   const cairo = (time: string) => Date.parse(`${time}:00+02:00`);
   const staffPublish = async (key: string) => ok(`${admin}/publish`, "POST", { expectedDraftRevision: await revision(), operationId: key, idempotencyKey: key });
 
-  /** What the order route needs beyond publishing: live orders (tier 3 and up), the order book, push keys and limiters. */
+  /** What the order route needs beyond publishing: live orders (tier 2 and up), the order book, push keys and limiters. */
   async function takesOrders() {
     const allow = { limit: async () => ({ success: true }) };
     Object.assign(env, { VAPID_PUBLIC_KEY: "BP4z9KsN6nGRTbVYI_c7VJSPQTBtkgcy27mlmlMoZIIgDll6e3vCYLocInmYWAmS6TlzAC8wEqKK6PBru3jl7A8",
@@ -119,7 +119,7 @@ describe("ordering times on publish", () => {
       PAGER_ORDER_IP_LIMITER: allow, PAGER_ORDER_PAGE_LIMITER: allow });
     env.ORDER_BOOK = fakeOrderBook(env.DB).namespace as unknown as NonNullable<Env["ORDER_BOOK"]>;
     await env.DB.batch([
-      env.DB.prepare("UPDATE businesses SET plan_tier='T4' WHERE id='nb'"),
+      env.DB.prepare("UPDATE businesses SET plan_tier='T3', plan_pro=1 WHERE id='nb'"),
       env.DB.prepare(`INSERT INTO pager_push_subscriptions(id,page_id,endpoint,p256dh,auth,created_at,updated_at)
         VALUES ('s1','np','https://push.example.test/s1','BCVxsr7N_eNgVRqvHtD0zTZsEc6-VV-JvLexhqUzORcxaOzi6-AYWXvTBHm4bjyPjs7Vd8pZGH6SRpkNtoIAiw4','BTBZMqHH6r4Tts7J_aSIgg','now','now')`),
     ]);
@@ -275,7 +275,7 @@ describe("ordering times on publish", () => {
       body: JSON.stringify({ expectedRevision: await revision(), ...body }) }, env);
     const first = await read();
     // A live page follows its hours already, whoever published it.
-    expect(first).toMatchObject({ orderTimes: {}, followsTimes: true, ordering: true, liveOrders: false, booking: false, timezone: "Africa/Cairo",
+    expect(first).toMatchObject({ orderTimes: {}, followsTimes: true, ordering: true, liveOrders: true, booking: false, timezone: "Africa/Cairo",
       hours: { openingWeek: profile.openingWeek, openingExceptions: profile.openingExceptions } });
 
     const times = { delivery: { kind: "hours", open: 30, close: -30 }, pickup: { kind: "own", week: week(600, 900) }, onsite: { kind: "always" } };

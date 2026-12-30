@@ -84,7 +84,7 @@ describe("an order for a later time", () => {
     book = fakeOrderBook(raw, { VAPID_PUBLIC_KEY: env.VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY: env.VAPID_PRIVATE_KEY, VAPID_SUBJECT: env.VAPID_SUBJECT });
     env.ORDER_BOOK = book.namespace as unknown as NonNullable<Env["ORDER_BOOK"]>;
     await raw.batch([
-      raw.prepare("INSERT INTO businesses (id,name,plan_tier,created_at,updated_at) VALUES ('cafe','Cafe','T4','now','now')"),
+      raw.prepare("INSERT INTO businesses (id,name,plan_tier,plan_pro,created_at,updated_at) VALUES ('cafe','Cafe','T3',1,'now','now')"),
       raw.prepare("INSERT INTO business_pages (id,business_id,title,slug,page_kind,created_at,updated_at) VALUES ('main','cafe','Main','main','main','now','now')"),
       raw.prepare("INSERT INTO business_pages (id,business_id,parent_page_id,title,slug,page_kind,created_at,updated_at) VALUES ('branch','cafe','main','Branch','branch','branch','now','now')"),
       raw.prepare(`INSERT INTO page_publications (id,page_id,business_id,version,snapshot_json,manifest_json,html_key,html_sha256,html_bytes,verified_at,created_at)

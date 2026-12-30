@@ -1,4 +1,4 @@
-// The whole Worker in the real Workers runtime (workerd, with its Durable Object and D1) over one small café on tier 4, with
+// The whole Worker in the real Workers runtime (workerd, with its Durable Object and D1) over one small café on tier 3 with Pro, with
 // staff signed in by session cookie as in production (LOCAL_TEST_AUTH off): one owner phone and one cashier phone. Used by
 // phase1-staff-line-runtime.test.ts and by hand-run cost checks.
 import { createHash } from "node:crypto";
@@ -42,7 +42,7 @@ export async function startCafe({ root = resolve("."), entry, vars = {} }: { roo
   }
   const issuer = "https://owner.cloudflareaccess.com", email = "line@example.test", later = "2099-01-01T00:00:00.000Z";
   await db.batch([
-    `INSERT INTO businesses (id,name,plan_tier,created_at,updated_at) VALUES ('${BUSINESS}','Line','T4','now','now')`,
+    `INSERT INTO businesses (id,name,plan_tier,plan_pro,created_at,updated_at) VALUES ('${BUSINESS}','Line','T3',1,'now','now')`,
     `INSERT INTO business_pages (id,business_id,title,slug,page_kind,created_at,updated_at) VALUES ('${PAGE}','${BUSINESS}','Main','${SLUG}','main','now','now')`,
     `INSERT INTO owner_business_grant_state (business_id,revision,updated_at) VALUES ('${BUSINESS}',1,'now')`,
     `INSERT INTO owner_identities (id,issuer,subject,verified_email,email_key,created_at,updated_at) VALUES ('line-id','${issuer}','line-owner','${email}','${email}','now','now')`,

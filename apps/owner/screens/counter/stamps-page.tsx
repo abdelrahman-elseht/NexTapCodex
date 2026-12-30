@@ -1,5 +1,5 @@
 // The cashier's Stamps page: the customer's number and "Add stamp", or Find card, or the camera for a free-item code, with
-// "How stamps work" under it. A found card is card-panel.tsx. Absent when the plan has no loyalty (tier 3).
+// "How stamps work" under it. A found card is card-panel.tsx. Absent when the plan has no loyalty (tier 2).
 import { ChevronRight } from "lucide-react";
 import { Button } from "@/apps/shared/components/ui/button";
 import { Input } from "@/apps/shared/components/ui/input";

@@ -76,8 +76,8 @@ export const questionDocs: HelpDoc[] = [
     title: { en: "Where did my old orders go?", ar: "أين ذهبت الطلبات القديمة؟" },
     words: { en: "old orders missing lost history", ar: "طلبات قديمة اختفت ضاعت السجل" },
     answer: [
-      { en: "Open Orders and tap 45 days. The order list keeps the last 45 days only.", ar: "افتح «الطلبات» واضغط «45 يومًا». تحتفظ قائمة الطلبات بآخر 45 يومًا فقط." },
-      { en: "For the money of older days, tap Sales, then All.", ar: "لمبالغ الأيام الأقدم، اضغط «المبيعات»، ثم «كل المدة»." },
+      { en: "With Pro, open Orders and tap 45 days: the list keeps the last 45 days only. Without Pro it shows the last 7 days.", ar: "مع Pro، افتح «الطلبات» واضغط «45 يومًا»: تحتفظ القائمة بآخر 45 يومًا فقط. وبدون Pro تعرض آخر 7 أيام." },
+      { en: "For the money of older days, with Pro, tap Sales, then All.", ar: "لمبالغ الأيام الأقدم، مع Pro، اضغط «المبيعات»، ثم «كل المدة»." },
     ],
   },
   {
@@ -85,7 +85,7 @@ export const questionDocs: HelpDoc[] = [
     title: { en: "Why is a button not there?", ar: "لماذا لا يظهر زر؟" },
     words: { en: "button missing locked not allowed permission plan screen", ar: "زرار مش موجود مقفول مش مسموح صلاحية باقة خطة شاشة" },
     answer: [
-      { en: "Some things come with a higher plan. Plan & usage shows what yours includes.", ar: "بعض الأشياء في باقة أعلى. تعرض «الخطة والاستخدام» ما في باقتك." },
+      { en: "Some things come with a higher plan or with Pro. Plan & usage shows what yours includes.", ar: "بعض الأشياء في باقة أعلى أو مع Pro. تعرض «الخطة والاستخدام» ما في باقتك." },
       { en: "A team member sees only what the owner allowed in People & access.", ar: "يرى عضو الفريق ما سمح به المالك فقط من «الأشخاص والصلاحيات»." },
     ],
   },

@@ -2,7 +2,8 @@
 // orders view: a time range, its sales money and counts,
 // the café's orders (one opens in place), and the download. Numbers and orders come from ../order-history/server.ts; this
 // phone's own list (../order-history/store.ts) covers orders the history does not list and a read that fails. Owns the CSV download/share and
-// clearing this phone's copy.
+// clearing this phone's copy. The answer says what the plan has: without Pro 7 days, this phone's own orders cut the same, and
+// no download; a plan with no live orders is refused and sees the lock.
 import { clockTime, dateClockTime, zoneWords } from "@/apps/shared/clock";
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
@@ -25,9 +26,10 @@ import { clearKeptOrders, KEPT_CHANGED, listKeptOrders, type KeptOrder } from ".
 import { buildOrderCsv, localStamp } from "../order-history/csv";
 import { cafeZone, canShareFiles, keepOnPhone, lastExportAt, markExported, saveCsv } from "../order-history/safety";
 import {
-  cafeDay, fromServer, loadHistory, money, onlyOnPhone, RANGES, rangeStart, shiftDay, totals,
+  cafeDay, fromServer, loadHistory, money, onlyOnPhone, planRefused, RANGES, rangeStart, shiftDay, SHORT_RANGES, totals, wasShort,
   type HistoryAnswer, type HistoryRow, type Range, type ServerDay,
 } from "../order-history/server";
+import { defaultFeatureTiers, FeatureLock, ProLock } from "../plan-features";
 import { MADE_FOR_MS, pagerOrderHash } from "./pager-order";
 import { OrderLines, orderHeading } from "./order-lines";
 import { callLink, whatsappLink } from "./guest-card-share";
@@ -62,6 +64,7 @@ const copy = {
     clear: "Clear this phone's copy", clearTitle: "Clear the orders saved on this phone?", clearBody: "This removes this phone's copy. It can't be undone.",
     keep: "Keep", confirm: "Clear", cleared: (n: number) => `${enCount(n, "order")} removed from this phone.`, broke: "That didn't work. Try again.",
     dayFailed: (days: string) => `Couldn't load the orders of ${days}. That money is still counted.`,
+    withPro: (days: number) => `Pro shows the last ${days} days here and lets you download them as a file.`,
   },
   ar: {
     title: "سجل الطلبات",
@@ -85,12 +88,13 @@ const copy = {
     clear: "مسح نسخة هذا الهاتف", clearTitle: "مسح الطلبات المحفوظة على هذا الهاتف؟", clearBody: "يحذف هذا نسخة الهاتف. لا يمكن التراجع.",
     keep: "إبقاء", confirm: "مسح", cleared: (n: number) => `تم حذف ${arCount(n, ["طلب واحد", "طلبين", "طلبات", "طلبًا"])} من هذا الهاتف.`, broke: "لم ينجح ذلك. حاول مرة أخرى.",
     dayFailed: (days: string) => `تعذّر تحميل طلبات ${days}. مبالغها ما زالت محسوبة.`,
+    withPro: (days: number) => `مع Pro تظهر هنا طلبات آخر ${days} يومًا، ويمكنك تنزيلها في ملف.`,
   },
 };
 
-type Loaded = { today: string; timeZone?: string | undefined; keptDays: number; days: ServerDay[]; since: string | null; orders: HistoryRow[]; more: string | null; failed: string[]; known: Set<string> };
+type Loaded = { short: boolean; today: string; timeZone?: string | undefined; keptDays: number; days: ServerDay[]; since: string | null; orders: HistoryRow[]; more: string | null; failed: string[]; known: Set<string> };
 
-const loaded = (answer: HistoryAnswer, pageId: string, known: Set<string>): Loaded => ({ known, today: answer.today, timeZone: answer.timeZone, keptDays: answer.keptDays, days: answer.days ?? [], since: answer.since ?? null,
+const loaded = (answer: HistoryAnswer, pageId: string, known: Set<string>): Loaded => ({ known, short: Boolean(answer.locked), today: answer.today, timeZone: answer.timeZone, keptDays: answer.keptDays, days: answer.days ?? [], since: answer.since ?? null,
   orders: answer.orders.map((order) => fromServer(order, pageId)), more: answer.more, failed: answer.failed ?? [] });
 /** A later read added to what is loaded: its orders, and any day it could not read. */
 const added = (data: Loaded, next: HistoryAnswer, pageId: string): Loaded => ({ ...data, orders: [...data.orders, ...next.orders.map((order) => fromServer(order, pageId))],
@@ -133,8 +137,12 @@ function Orders({ businessId, pageId, locale }: ContextProps) {
   const t = copy[locale];
   const [data, setData] = useState<Loaded | null>(null);
   const [failed, setFailed] = useState(false);
+  const [refused, setRefused] = useState(false);
   const [kept, setKept] = useState<KeptOrder[]>([]);
-  const [range, setRange] = useState<Range>("today");
+  const [chosen, setRange] = useState<Range>("today");
+  // without Pro there are 7 days, and this phone's own orders show no older ones either
+  const short = data ? data.short : wasShort(pageId);
+  const range: Range = short && chosen !== "today" ? "7" : chosen;
   const [shown, setShown] = useState(PAGE);
   const [openKey, setOpenKey] = useState<string | null>(null);
   const [notice, setNotice] = useState("");
@@ -153,17 +161,19 @@ function Orders({ businessId, pageId, locale }: ContextProps) {
     try {
       const had = await listing;
       const next = loaded(await loadHistory(businessId, pageId), pageId, new Set(had.flatMap((order) => order.id ? [order.id] : [])));
-      // older days already fetched stay on the screen
-      setData((before) => !before || next.more === null || (before.more !== null && before.more >= next.more) ? next
+      // older days already fetched stay on the screen, unless Pro came or went: a short read was done after 7 days
+      setData((before) => !before || before.short !== next.short || next.more === null || (before.more !== null && before.more >= next.more) ? next
         : { ...next, orders: [...next.orders, ...before.orders.filter((order) => order.day < next.more!)], more: before.more,
           failed: [...new Set([...next.failed, ...before.failed.filter((day) => day < next.more!)])] });
-      setFailed(false);
-    } catch { setFailed(true); }
+      setFailed(false); setRefused(false);
+    } catch (error) {
+      if (planRefused(error)) { setData(null); setFailed(false); setRefused(true); } else setFailed(true);
+    }
   }, [businessId, pageId]);
 
   // Asks the phone to keep its own copy when space runs low (no prompt on iPhone or Android Chrome).
   useEffect(() => { void keepOnPhone(); }, []);
-  useEffect(() => { setData(null); setOpenKey(null); setLastExport(lastExportAt(pageId)); void read(); }, [pageId, read]);
+  useEffect(() => { setData(null); setRefused(false); setOpenKey(null); setLastExport(lastExportAt(pageId)); void read(); }, [pageId, read]);
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout> | undefined;
     const again = () => {
@@ -239,6 +249,29 @@ function Orders({ businessId, pageId, locale }: ContextProps) {
     setConfirming(false);
   };
 
+  const phoneCopy = (
+    <>
+      {kept.length > 0 && (
+        <div className="mt-2 grid justify-items-center gap-1 pb-4">
+          {lastExport !== null && !short && !refused && <p className="text-xs text-muted-foreground">{t.lastDownload(dateClockTime(lastExport, locale, { day: "numeric", month: "short" }, zone))}</p>}
+          <Button type="button" variant="ghost" className="text-destructive hover:text-destructive" data-help="tour.orders.clear" onClick={() => setConfirming(true)}>{t.clear}</Button>
+        </div>
+      )}
+      <AlertDialog open={confirming} onOpenChange={setConfirming}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>{t.clearTitle}</AlertDialogTitle>
+            <AlertDialogDescription>{t.clearBody}</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>{t.keep}</AlertDialogCancel>
+            <AlertDialogAction variant="destructive" onClick={(event) => { event.preventDefault(); void clear(); }}>{t.confirm}</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </>
+  );
+  if (refused) return <><FeatureLock feature="cashierRing" tier={defaultFeatureTiers.cashierRing} locale={locale} />{notice && <p role="status" className="mt-3 text-sm">{notice}</p>}{phoneCopy}</>;
   if (!data && !failed) return <LoadingState />;
 
   // The widest choice is the days full orders are kept, so its button says that number and its money covers no more.
@@ -247,7 +280,8 @@ function Orders({ businessId, pageId, locale }: ContextProps) {
   const currency = data?.days.flatMap((day) => Object.keys(day.money))[0] ?? data?.orders.find((order) => order.prices)?.prices!.currency;
   const amounts = sum ? Object.entries(sum.money) : [];
   const big = amounts.length ? amounts.map(([code, minor]) => money(minor, code, locale)).join(" · ") : currency ? money(0, currency, locale) : null;
-  const nothing = !(data?.days.length) && !rows.length && !kept.length;
+  // a short answer cannot say there was never an order
+  const nothing = !short && !(data?.days.length) && !rows.length && !kept.length;
   // the café counted none of what is listed: "EGP 0, 0 orders" above those orders would read as no orders at all
   const onlyHere = sum?.orders === 0 && complete && phoneOnly.length > 0;
   const dayName = (day: string) => day === today ? t.today : day === shiftDay(today, -1) ? t.yesterday
@@ -266,8 +300,8 @@ function Orders({ businessId, pageId, locale }: ContextProps) {
       )}
       {nothing ? (!failed && <div data-help="tour.orders.list"><EmptyState title={t.empty} description={t.emptyBody} /></div>) : (
         <>
-          <div className="grid grid-cols-4 gap-2" role="group" aria-label={t.title} data-help="tour.orders.range">
-            {RANGES.map((key) => (
+          <div className={`grid gap-2 ${short ? "grid-cols-2" : "grid-cols-4"}`} role="group" aria-label={t.title} data-help="tour.orders.range">
+            {(short ? SHORT_RANGES : RANGES).map((key) => (
               <Button key={key} type="button" className="h-11" variant={range === key ? "default" : "secondary"} aria-pressed={range === key} data-quick-action={key === "today" ? "today" : undefined} onClick={() => setRange(key)}>{key === "all" ? t.keptRange(keptDays) : t.ranges[key]}</Button>
             ))}
           </div>
@@ -298,7 +332,12 @@ function Orders({ businessId, pageId, locale }: ContextProps) {
         </>
       )}
       {notice && <p role="status" className="mt-3 text-sm">{notice}</p>}
-      {!nothing && (
+      {short ? (
+        <div className="mt-6 grid gap-2">
+          <ProLock feature="fullSales" locale={locale} />
+          <p className="text-sm text-muted-foreground">{t.withPro(KEPT_DAYS)}</p>
+        </div>
+      ) : !nothing && (
         // above the phone's bottom bar (bottom-bar.tsx), never under it
         <div className="sticky bottom-[var(--nx-bar,0px)] mt-6 grid gap-2 bg-background py-3">
           <Button type="button" className="h-12 w-full text-base" data-quick-action="export-csv" data-help="tour.orders.save" disabled={busy || (!rows.length && complete)} onClick={() => void exportCsv(false)}>
@@ -307,24 +346,7 @@ function Orders({ businessId, pageId, locale }: ContextProps) {
           {canShareFiles() && <Button type="button" variant="secondary" className="h-11 w-full" disabled={busy || (!rows.length && complete)} onClick={() => void exportCsv(true)}>{t.share}</Button>}
         </div>
       )}
-      {kept.length > 0 && (
-        <div className="mt-2 grid justify-items-center gap-1 pb-4">
-          {lastExport !== null && <p className="text-xs text-muted-foreground">{t.lastDownload(dateClockTime(lastExport, locale, { day: "numeric", month: "short" }, zone))}</p>}
-          <Button type="button" variant="ghost" className="text-destructive hover:text-destructive" data-help="tour.orders.clear" onClick={() => setConfirming(true)}>{t.clear}</Button>
-        </div>
-      )}
-      <AlertDialog open={confirming} onOpenChange={setConfirming}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>{t.clearTitle}</AlertDialogTitle>
-            <AlertDialogDescription>{t.clearBody}</AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>{t.keep}</AlertDialogCancel>
-            <AlertDialogAction variant="destructive" onClick={(event) => { event.preventDefault(); void clear(); }}>{t.confirm}</AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      {phoneCopy}
     </>
   );
 }

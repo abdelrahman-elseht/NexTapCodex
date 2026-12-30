@@ -1,9 +1,9 @@
 // Owns content-derived tracking: the stable action ids of a page's buttons (the analytics pack, tier plan 2026-12-14:
-// every button and menu item counted on T3/T4, no per-button limits and no owner selection). Route authorization stays in
+// every button and menu item counted with Pro, no per-button limits and no owner selection). Route authorization stays in
 // the route modules; the counting itself is domain/taps.ts.
 import type { D1Database } from "@cloudflare/workers-types";
 import { DomainError } from "./errors";
-import { featureMinimumTier, getEntitlements, tierHasFeature } from "./entitlements";
+import { getEntitlements, planHasProFeature, proFeatureNeed } from "./entitlements";
 import { socialPlatform, socialPlatforms } from "./profile-tracking-platform";
 import { contactAction, contactEntries, contactHref, hasContactList, isPaymentKind, kindName } from "./profile-contacts";
 
@@ -11,8 +11,8 @@ export { socialPlatform };
 type LocalizedLabel = { en: string; ar: string };
 export interface TrackingOption { id: string; label: LocalizedLabel; kind: "action" | "product"; title?: LocalizedLabel; category?: LocalizedLabel; thumbnail?: { mediaAssetId: string; contentType: string } | null }
 export interface TrackingOptionGroup { id: string; label: LocalizedLabel; options: TrackingOption[] }
-/** The page's counted buttons and items with their names. `enabled` is false when the tier has no analytics pack. */
-export interface TrackingOptions { enabled: boolean; requiredTier: number; groups: TrackingOptionGroup[] }
+/** The page's counted buttons and items with their names. `enabled` is false without Pro. */
+export interface TrackingOptions { enabled: boolean; requiredTier: number; requiredPro?: true; groups: TrackingOptionGroup[] }
 
 export function paymentMethod(alt: string): string {
   const normalized = alt.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, "");
@@ -78,23 +78,24 @@ export function pageActionGroups(profile: Record<string, unknown>, catalogAllowe
   return groups;
 }
 
-/** The action ids a page's buttons are marked with: all of them on a tier with the analytics pack, none otherwise. */
-export function analyticsActionsFor(planTier: string | null | undefined, profile: unknown): string[] {
-  if (!tierHasFeature(planTier, "analyticsPack")) return [];
+/** The action ids a page's buttons are marked with: all of them with Pro, none otherwise. */
+export function analyticsActionsFor(planTier: string | null | undefined, pro: boolean | number, profile: unknown): string[] {
+  if (!planHasProFeature(planTier, pro, "analyticsPack")) return [];
   return pageActionGroups(record(profile), getEntitlements(planTier).catalog).flatMap((group) => group.options.map(({ id }) => id));
 }
 
 /** The names of a page's counted buttons and menu items, for the owner and staff reports. */
 export async function getTrackingOptions(db: D1Database, input: { businessId: string; pageId: string }): Promise<TrackingOptions> {
-  const page = await db.prepare(`SELECT b.plan_tier, s.content_json FROM business_pages p JOIN businesses b ON b.id=p.business_id
+  const page = await db.prepare(`SELECT b.plan_tier, b.plan_pro, s.content_json FROM business_pages p JOIN businesses b ON b.id=p.business_id
       LEFT JOIN page_sections s ON s.page_id=p.id AND s.section_kind='profile-view'
       WHERE p.id=? AND p.business_id=? AND p.deleted_at IS NULL AND p.archived_at IS NULL`)
     .bind(input.pageId, input.businessId)
-    .first<{ plan_tier: string | null; content_json: string | null }>();
+    .first<{ plan_tier: string | null; plan_pro: number; content_json: string | null }>();
   if (!page) throw new DomainError("page_not_found", 404);
-  const enabled = tierHasFeature(page.plan_tier, "analyticsPack");
-  const requiredTier = featureMinimumTier("analyticsPack");
-  if (!enabled) return { enabled, requiredTier, groups: [] };
+  const need = proFeatureNeed(page.plan_tier, page.plan_pro, "analyticsPack");
+  const enabled = need === null;
+  const requiredTier = need?.requiredTier ?? 1;
+  if (need) return { enabled, ...need, groups: [] };
   const catalogAllowed = getEntitlements(page.plan_tier).catalog;
   const groups = pageActionGroups(page.content_json ? record(JSON.parse(page.content_json)) : {}, catalogAllowed);
   if (catalogAllowed) await addVisibleProducts(db, input, groups.find((group) => group.id === "products")!);

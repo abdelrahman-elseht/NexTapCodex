@@ -22,10 +22,11 @@ describe("the staff's tap report", () => {
     expect(markup).not.toContain("Export CSV");
   });
 
-  it("says the plan has no tap counts, with no numbers or CSV", () => {
-    const report: StaffTapReport = { timeZone: "Africa/Cairo", status: "not_in_plan", requiredTier: 3 };
-    expect(view(report)).toContain("Tap counts come with tier 3");
-    expect(view(report, "ar")).toContain("عدّ الضغطات متاح من الباقة 3");
+  it("says tap counts come with Pro, with no numbers or CSV", () => {
+    const report: StaffTapReport = { timeZone: "Africa/Cairo", status: "not_in_plan", requiredTier: 1, requiredPro: true };
+    expect(view(report)).toContain("Comes with Pro");
+    expect(view(report)).not.toContain("tier 1");
+    expect(view(report, "ar")).toContain("متوفر مع Pro");
     expect(view(report)).not.toContain("Export CSV");
   });
 });

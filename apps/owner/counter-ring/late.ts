@@ -72,7 +72,7 @@ export async function refreshLate(place: Place): Promise<void> {
     if (answer.ok && answer.data.orders) void history().then((store) => store.markKeptFromWorker(answer.data.orders!)).catch(() => undefined);
     // failed (offline, signed out): the next opening asks again at once
     if (!answer.ok) askedAt.delete(key);
-    // Below tier 4 the Worker answers badge: false, saved as 0 minutes, which means no order turns Late.
+    // Below tier 3 the Worker answers badge: false, saved as 0 minutes, which means no order turns Late.
     if (answer.ok) { const minutes = (answer.data as { badge?: boolean }).badge === false ? 0 : parseLateMinutes(answer.data.minutes); if (minutes !== null) rememberLateMinutes(place.businessId, minutes); }
   } catch { askedAt.delete(key); /* offline: the saved value (or the default) keeps counting */ }
 }
@@ -100,7 +100,7 @@ export function useLateMinutes(urls: Array<string | null>): (url: string | null)
   return useCallback((url) => { const saved = snapshot[placeOf(url)?.businessId ?? ""]; return saved === 0 ? 0 : lateMinutesOrDefault(saved); }, [snapshot]);
 }
 
-/** Late right now: unanswered, not a test ring, and waiting for at least the business's minutes. 0 minutes (below tier 4)
+/** Late right now: unanswered, not a test ring, and waiting for at least the business's minutes. 0 minutes (below tier 3)
  *  means no Late badge at all. */
 export const isLate = (order: LateOrderLike, minutes: number, now = Date.now()): boolean =>
   minutes > 0 && !order.test && isLateOrder({ arrivedAt: order.at, answeredAt: order.answeredAt ?? null, minutes, now });

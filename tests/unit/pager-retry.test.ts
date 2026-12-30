@@ -7,7 +7,7 @@ const credentials = { publicKey: "BP4z9KsN6nGRTbVYI_c7VJSPQTBtkgcy27mlmlMoZIIgDl
   privateKey: "yfWPiYE-n46HLnH0KqZOF1fJJU3MYrct3AELtAQ-oRw", subject: "mailto:pager@example.test" };
 const message = { tableNumber: "4", customerName: "Ahmed", items: [{ name: "Tea", quantity: 1 }] };
 type Row = { id: string; endpoint: string; p256dh: string; auth: string; tables: string | null; planTier: string };
-const row = (id: string, tables: string | null = null, p256dh = receiverPublic): Row => ({ id, endpoint: `https://push.example.test/${id}`, p256dh, auth: "BTBZMqHH6r4Tts7J_aSIgg", tables, planTier: "T4" });
+const row = (id: string, tables: string | null = null, p256dh = receiverPublic): Row => ({ id, endpoint: `https://push.example.test/${id}`, p256dh, auth: "BTBZMqHH6r4Tts7J_aSIgg", tables, planTier: "T3" });
 function fakeDb(rows: Row[]) {
   const deleted: string[] = [];
   const db = { prepare: (sql: string) => ({ bind: (...args: unknown[]) => ({
@@ -128,23 +128,23 @@ describe("pager retry", () => {
   });
 });
 
-describe("phones that ring below tier 4", () => {
-  it("rings only the first phone connected, for every table, until the café is on tier 4 again", () => {
+describe("phones that ring below tier 3", () => {
+  it("rings only the first phone connected, for every table, until the café is on tier 3 again", () => {
     const rows = [
-      { id: "b", tables: "1-4", createdAt: "2026-12-14T10:00:00Z", planTier: "T3" },
-      { id: "a", tables: "5-8", createdAt: "2026-12-14T09:00:00Z", planTier: "T3" },
+      { id: "b", tables: "1-4", createdAt: "2026-12-14T10:00:00Z", planTier: "T2" },
+      { id: "a", tables: "5-8", createdAt: "2026-12-14T09:00:00Z", planTier: "T2" },
     ];
-    expect(phonesForTier(rows)).toEqual([{ id: "a", tables: null, createdAt: "2026-12-14T09:00:00Z", planTier: "T3" }]);
+    expect(phonesForTier(rows)).toEqual([{ id: "a", tables: null, createdAt: "2026-12-14T09:00:00Z", planTier: "T2" }]);
     expect(rows[1]!.tables).toBe("5-8");
-    const tier4 = rows.map((row) => ({ ...row, planTier: "T4" }));
-    expect(phonesForTier(tier4)).toEqual(tier4);
+    const tier3 = rows.map((row) => ({ ...row, planTier: "T3" }));
+    expect(phonesForTier(tier3)).toEqual(tier3);
     expect(phonesForTier([])).toEqual([]);
   });
 
-  it("below tier 4, rings the cashier phone when there is one, even if the owner's phone was connected first (owner, Dec 16)", () => {
+  it("below tier 3, rings the cashier phone when there is one, even if the owner's phone was connected first (owner, Dec 16)", () => {
     const rows = [
-      { id: "owner", tables: null, createdAt: "2026-12-14T08:00:00Z", planTier: "T3", counterLockId: null },
-      { id: "cashier", tables: "1-4", createdAt: "2026-12-14T09:00:00Z", planTier: "T3", counterLockId: "lock-1" },
+      { id: "owner", tables: null, createdAt: "2026-12-14T08:00:00Z", planTier: "T2", counterLockId: null },
+      { id: "cashier", tables: "1-4", createdAt: "2026-12-14T09:00:00Z", planTier: "T2", counterLockId: "lock-1" },
     ];
     expect(phonesForTier(rows).map((phone) => [phone.id, phone.tables])).toEqual([["cashier", null]]);
   });

@@ -51,7 +51,7 @@ describe("setup preview drawn in the browser", () => {
 
   it("opens the drawn page in the wizard's language, with the page's own switch still leading to the other one", () => {
     const content = { language: "en", direction: "ltr", businessName: "Morning Bun", languageSwitch: true, i18n: { ar: { businessName: "مورنينج بن" } } } as never;
-    const facts = { pageId: "p1", templateId: "profile-default", language: "en", planTier: "tier3", presetId: null, brand: { paletteId: "default", logoAssetId: null, coverAssetId: null, siteTemplateId: null },
+    const facts = { pageId: "p1", templateId: "profile-default", language: "en", planTier: "tier3", planPro: true, presetId: null, brand: { paletteId: "default", logoAssetId: null, coverAssetId: null, siteTemplateId: null },
       classicPalette: null, wifiFields: [], loyalty: null, catalogEnabled: false, catalog: null, media: {}, basePath: "/owner/businesses/b1/pages/p1" } as PreviewContext;
     const draw = (viewer: string | null, lang: string | null = null) => previewPageHtml(content, facts, { customer: true, viewer, lang, languageSwitchHref: languageSwitchHash })!;
     expect(draw(null)).toContain('<html lang="en"');

@@ -15,7 +15,7 @@ Parent: [Help](../INDEX.md). One topic's steps are the single source for its doc
 
 A lesson that fills a whole screen uses `fillAndSave` (the screen is lit; its Done, Save or Add is followed). `publishPage` ends as saved for someone who may not publish (`Step.or`).
 
-A publish step carries `later` (how to publish afterwards), so the owner can answer "Not yet"; where part of the saved change already works, the topic's `done.later` says so instead of "Only you see it". A done step that replaces the whole app (cashier mode) has `leaves`. A line that names a feature a lower plan lacks has its own `need` (a test walks tiers 1 to 4).
+A publish step carries `later` (how to publish afterwards), so the owner can answer "Not yet"; where part of the saved change already works, the topic's `done.later` says so instead of "Only you see it". A done step that replaces the whole app (cashier mode) has `leaves`. A line that names a feature a lower plan lacks has its own `need` (a test walks tiers 1 to 3). What Pro adds is said in the words ("With Pro, ..."), not hidden.
 
 A new feature adds or updates its topic here in the same change: facts and button names as the app shows them today, a `need` for anything a plan, page, role or setting can lack, and an id listed in `../content.ts` if Help home should put it forward.
 

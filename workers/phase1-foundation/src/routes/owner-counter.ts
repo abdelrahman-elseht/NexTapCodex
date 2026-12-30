@@ -79,7 +79,7 @@ const CASHIER_HEADER = "x-nextap-cashier";
  *  screen that shows a signed-in cashier is refused once that sign-in is over (the owner turned the cashier off): the lock is
  *  already read by counterGate, so this costs nothing. A phone where nobody signed in keeps what "phone" allows.
  *  `need`: "phone" for the phone itself (state, sign-in, confirming orders); "ring" for a signed-in cashier's order alerts
- *  (tier 3, cashierRing); "loyalty" for a signed-in cashier's stamps and free items (tier 4). */
+ *  (tier 2, cashierRing); "loyalty" for a signed-in cashier's stamps and free items (tier 3). */
 export async function requireCounter(context: OwnerContext, need: "phone" | "ring" | "loyalty"): Promise<Response | null> {
   const lock = context.get("counterLock");
   const actor = context.get("ownerActor");
@@ -93,7 +93,7 @@ export async function requireCounter(context: OwnerContext, need: "phone" | "rin
   context.set("counterPlanTier", lock.planTier);
   if (need === "phone") return null;
   if (!lock.cashierId) return context.json({ error: "cashier_sign_in_required" }, 401);
-  // One cashier phone rings at tier 3; stamps and free items are tier 4 (owner, Dec 16). A phone left in cashier mode
+  // One cashier phone rings at tier 2; stamps and free items are tier 3 (owner, Dec 30). A phone left in cashier mode
   // after a move down can still read, sign in and leave with the manager PIN; what its tier lacks is refused.
   const feature = need === "ring" ? "cashierRing" : "loyalty";
   if (!tierHasFeature(lock.planTier, feature)) return context.json({ error: "feature_not_entitled", feature, requiredTier: featureMinimumTier(feature) }, 403);
@@ -144,7 +144,7 @@ router.post(counter + "/orders/:orderId{[0-9a-f-]{36}}", async (context) => {
   const phoneActor = { ...actorOf(context), cashierName: lock.cashierName ?? lock.label ?? "Counter" };
   if (body.action === "start") return startAnswer(context, phoneActor, orderId, lock.cashierName ?? lock.label ?? "");
   if (body.action === "check") return checkAnswer(context, lock.pageId, orderId);
-  // Confirm with the guest's stamp (routes/owner-loyalty.ts confirmAnswer): the stamp needs a signed-in cashier and tier 4
+  // Confirm with the guest's stamp (routes/owner-loyalty.ts confirmAnswer): the stamp needs a signed-in cashier and tier 3
   if (body.action === "done" && body.stamp) {
     return confirmAnswer(context, orderId, lock.cashierName ?? lock.label ?? "", actorOf(context), body.stamp,
       !lock.cashierId ? "cashier_sign_in_required" : tierHasFeature(context.get("counterPlanTier"), "loyalty") ? null : "feature_not_entitled");
@@ -344,7 +344,7 @@ router.get(counter + "/state", async (context) => {
   const [program, cashiers, page, basic] = await Promise.all([getProgram(context.env.DB, lock.businessId), listCashiers(context.env.DB, lock.businessId, true),
     context.env.DB.prepare("SELECT title FROM business_pages WHERE id=?").bind(lock.pageId).first<{ title: string }>(),
     extras ? null : basicStaffIds(context.env.DB, lock.businessId)]);
-  // below tier 4 the phone lists only the one cashier and the one manager who may sign in, with no waiter tables
+  // below tier 3 the phone lists only the one cashier and the one manager who may sign in, with no waiter tables
   const shown = basic ? cashiers.filter((cashier) => basic.has(cashier.id)) : cashiers;
   return context.json({ program, label: lock.label, pageTitle: page?.title ?? "", loyalty: tierHasFeature(tier, "loyalty"),
     cashiers: shown.map(({ id, name, role, tables }) => ({ id, name, role, tables: basic ? null : tables })),
@@ -380,7 +380,7 @@ router.post(counter + "/sign-in", async (context) => {
   if (denied) return denied;
   const body = await input(context, z.object({ cashierId: z.string().min(1).max(64), pin }).strict());
   const lock = context.get("counterLock")!;
-  // below tier 4 only the first cashier and the first manager sign in (a café that moved down keeps the rest saved)
+  // below tier 3 only the first cashier and the first manager sign in (a café that moved down keeps the rest saved)
   if (!tierHasFeature(context.get("counterPlanTier"), "staffExtras") && !(await basicStaffIds(context.env.DB, lock.businessId)).has(body.cashierId)) {
     return context.json({ error: "feature_not_entitled", feature: "staffExtras", requiredTier: featureMinimumTier("staffExtras") }, 403);
   }

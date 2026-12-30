@@ -1,6 +1,7 @@
 // Owns the Sales page's numbers in the app (docs/specs/ui-refactor/SALES_SCREEN.md): what the Worker's two sales reads
 // answer (domain/order-sales.ts), and every range, week day, chart and list added up from the daily totals, so a press
 // asks the server nothing. Money is confirmed orders only. Pure but for the two loads; screens/sales.tsx draws it.
+import type { ShortSalesAnswer } from "@/workers/phase1-foundation/src/domain/plan-sales-view";
 import { ownerGet } from "../api";
 
 export type Money = Record<string, number>;
@@ -17,11 +18,17 @@ export type ServerSalesDay = { day: string; orders: number; confirmed: number; c
 /** `1`: hidden from guests. */
 export type MenuItem = [id: string, en: string, ar: string, hidden?: 1];
 export type SalesData = { today: string; hour: number; since: string | null; days: ServerSalesDay[]; menu: MenuItem[] };
+/** Without Pro: 7 days of money and orders and the 3 items that sold most. Nothing else is in it, so nothing else can be shown. */
+export type ShortSales = ShortSalesAnswer;
+export type SalesAnswer = SalesData | ShortSales;
+export const isShort = (answer: SalesAnswer): answer is ShortSales => "locked" in answer;
 export type Regular = { name: string; phone: string; orders: number; money: Money };
 /** `failed`: days whose saved orders could not be read. */
-export type Regulars = { count: number; customers: Regular[]; failed?: string[] };
+export type Regulars = { count: number; customers: Regular[]; failed?: string[];
+  /** Without Pro: always over all the kept days, whatever days were asked for. */
+  locked?: { pro: true } };
 
-export const loadSales = (businessId: string, pageId: string, all: boolean) => ownerGet<SalesData>(businessId, pageId, `/pager/sales${all ? "?all=1" : ""}`);
+export const loadSales = (businessId: string, pageId: string, all: boolean) => ownerGet<SalesAnswer>(businessId, pageId, `/pager/sales${all ? "?all=1" : ""}`);
 export const loadRegulars = (businessId: string, pageId: string, from: string, weekday: number | null) =>
   ownerGet<Regulars>(businessId, pageId,
     `/pager/sales/regulars${from || weekday !== null ? `?${new URLSearchParams({ ...(from ? { from } : {}), ...(weekday === null ? {} : { weekday: String(weekday) }) })}` : ""}`);
@@ -293,6 +300,18 @@ export function moneyBars(data: SalesData, range: SalesRange): { unit: "day" | "
     if (found) { bar.money += moneySum(found.sales?.total ?? {}); bar.orders += found.confirmed; }
   }
   return { unit, bars: [...bars.values()] };
+}
+
+/** The short Sales added up: its 7 days in a row, quiet ones included. */
+export function shortSum(sales: ShortSales): { orders: number; unpriced: number; money: Money; bars: Bar[] } {
+  const byDay = new Map(sales.days.map((day) => [day.day, day])), money: Money = {};
+  let orders = 0, unpriced = 0;
+  const bars = Array.from({ length: 7 }, (_, index): Bar => {
+    const day = addDays(sales.today, index - 6), found = byDay.get(day);
+    if (found) { orders += found.confirmed; unpriced += found.unpriced; addMoney(money, found.money); }
+    return { key: day, from: day, to: day, money: moneySum(found?.money ?? {}), orders: found?.confirmed ?? 0 };
+  });
+  return { orders, unpriced, money, bars };
 }
 
 /** For an Arabic page: every item still on the menu under its Arabic name, a meal offer with no title of its own under its
