@@ -26,9 +26,18 @@ const socialGlyphs: Record<string, string> = {
   x: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M22 4s-.7 2.1-2 3.4c1.6 10-9.4 17.3-18 11.6 2.2.1 4.4-.6 6-2C3 15.5.5 9.6 3 5c2.2 2.6 5.6 4.1 9 4-.9-4.2 4-6.6 7-3.8 1.1 0 3-1.2 3-1.2z"/></svg>',
 };
 
+/** A label of three words or more, joined into the two most even lines: the footer breaks a label at its spaces (site.css). */
+function twoLines(label: string): string {
+  const words = label.split(" ");
+  if (words.length < 3) return label;
+  const joined = words.slice(1).map((_, at) => [words.slice(0, at + 1), words.slice(at + 1)].map((line) => line.join("\u00a0")));
+  const longest = (lines: string[]) => Math.max(...lines.map((line) => line.length));
+  return joined.sort((a, b) => longest(a) - longest(b))[0]!.join(" ");
+}
+
 /** One profile action: the glyph beside its label. `attrs` carries the action's hook (share) or analytics attribute. */
 function footerAction(href: string, glyph: string, label: string, attrs = ""): string {
-  return `<li><a href="${href}" class="footer-action"${attrs}>${glyph}<span>${escapeHtml(label)}</span></a></li>`;
+  return `<li><a href="${href}" class="footer-action"${attrs}>${glyph}<span>${escapeHtml(twoLines(label))}</span></a></li>`;
 }
 
 // WhatsApp in the footer's line style (its sprite mark has colors of its own).
@@ -53,7 +62,9 @@ function footerSocials(model: BusinessProfileViewModel, copy: (key: string) => s
   const items = hasContactList(model) ? footerEntries(model) : model.socialLinks.flatMap((link) => {
     const platform = socialPlatform({ href: link.href, icon: link.label });
     const icon = siteIconSrc(link.icon);
-    const glyph = socialGlyphs[platform] ?? (icon ? `<img src="${escapeHtml(icon)}" alt="">` : "");
+    // no social platform is WhatsApp (its links count as "website"), and its icon file is dark on the dark footer
+    const glyph = /^https:\/\/(?:wa\.me|api\.whatsapp\.com)\//.test(link.href) ? whatsappGlyph
+      : socialGlyphs[platform] ?? (icon ? `<img src="${escapeHtml(icon)}" alt="">` : "");
     if (!glyph) return [];
     return [`<li><a href="${safeHref(link.href)}" aria-label="${escapeHtml(link.label)}" class="footer-social"${analyticsAttr(model.analyticsActions, `social:${platform}`)}>${glyph}</a></li>`];
   });
@@ -109,7 +120,7 @@ export function renderSiteFrame(model: BusinessProfileViewModel, stacked = false
     '  <footer class="footer">',
     '    <div class="footer-top" data-reveal>',
     `      <ul class="footer-actions" aria-label="${escapeHtml(copy("Profile"))}">`,
-    `        ${footerAction("#", actionGlyphs.share, copy("Share profile"), ` data-share-profile data-copied="${escapeHtml(copy("Link copied"))}"`)}`,
+    `        ${footerAction("#", actionGlyphs.share, copy("Share profile"), ` data-share-profile data-copied="${escapeHtml(twoLines(copy("Link copied")))}"`)}`,
     // an older page's card file, else shell.js does what "Add to contacts" does (the owner's list is newer than any file);
     // nothing to save, no link
     vcard && !hasContactList(model) ? `        ${footerAction(safeHref(vcard), actionGlyphs.save, copy("Save contact"), analyticsAttr(model.analyticsActions, "vcard"))}`

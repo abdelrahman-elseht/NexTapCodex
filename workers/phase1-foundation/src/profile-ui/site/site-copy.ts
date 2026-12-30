@@ -37,7 +37,6 @@ export const SITE_COPY_AR: Readonly<Record<string, string>> = {
   "Less sugar, no ice…": "سكر أقل، بدون ثلج…",
   "All details": "جميع التفاصيل",
   "Add": "أضف",
-  "Goes to your cart after the last choice.": "يُضاف للسلة بعد آخر اختيار.",
   "Not available now. Close to it:": "غير متاح الآن. هذا قريب منه:",
   "Uncategorised (hidden from customers)": "غير مصنفة (مخفية عن العملاء)",
   "Categories": "الفئات",

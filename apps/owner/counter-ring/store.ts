@@ -161,8 +161,15 @@ export function markOrderAnswered(orderId: string, now = Date.now()): void {
   update({ orders: answer(state.orders), handled });
 }
 
-/** The order's server id ends its notification tag. */
-const idOf = (order: CounterOrder) => order.tag.slice(-36);
+/** The order's server id ends its notification tag; a test ring or an older app's order has none, and keeps its whole tag. */
+const ORDER_ID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+const idOf = (order: Pick<CounterOrder, "tag">) => ORDER_ID.exec(order.tag)?.[0] ?? order.tag;
+
+/** Answered on another phone (the connection says so): it leaves this phone's new list and its ring. */
+export function dropAnswered(orderIds: string[]): void {
+  const tags = state.orders.filter((order) => order.answeredAt === undefined && orderIds.includes(idOf(order))).map((order) => order.tag);
+  if (tags.length) dismissOrders(tags);
+}
 
 /** The guest cancelled a listed order: it leaves the new list and "Not confirmed", is never Late, and the ring stops when no
  * other order waits. */
@@ -199,7 +206,16 @@ async function ringWithoutTap(): Promise<boolean> {
   return true;
 }
 
-async function ring(): Promise<boolean> {
+/** The last try to sound the ring. */
+let sounding: Promise<unknown> = Promise.resolve();
+
+function ring(): Promise<boolean> {
+  const started = sound();
+  sounding = started;
+  return started;
+}
+
+async function sound(): Promise<boolean> {
   const result = ringer.start();
   // The red screen shows at once; whether the browser really plays is known a moment later (ringer.ts checks).
   update({ ringing: true, blocked: false });
@@ -211,7 +227,9 @@ async function ring(): Promise<boolean> {
 async function closeNotifications(tags: Set<string>): Promise<void> {
   try {
     const registration = await navigator.serviceWorker?.getRegistration("/owner/");
-    for (const notification of (await registration?.getNotifications()) ?? []) if (tags.has(notification.tag)) notification.close();
+    // an order that came over the connection has another tag than its push's notification: found by its id
+    const ids = new Set([...tags].map((tag) => idOf({ tag })));
+    for (const notification of (await registration?.getNotifications()) ?? []) if (tags.has(notification.tag) || (notification.tag.startsWith("pager-") && ids.has(idOf(notification)))) notification.close();
   } catch { /* nothing to close */ }
 }
 
@@ -239,16 +257,27 @@ const listed = (order: CounterOrder) => (state.orders.some((o) => o.tag === orde
 /** Handles one order message and answers the worker: "ringing" only once the sound really started. */
 export async function receiveOrder(order: CounterOrder, answer: (reply: "ringing" | "off") => void): Promise<void> {
   if (!state.wanted) { answer("off"); return; }
+  // The same order again under another notification (it came over the connection, then its push, or the other way round):
+  // listed once and rung once. The push's notification is silent unless this phone has not heard the order.
+  const twin = [...state.orders, ...state.handled, ...state.calledOff].find((one) => one.tag !== order.tag && idOf(one) === idOf(order));
+  if (twin) {
+    await Promise.race([sounding, new Promise((resolve) => setTimeout(resolve, ANSWER_WITHIN_MS))]);
+    answer(unheard.has(twin.tag) || (state.blocked && state.orders.some((one) => one.tag === twin.tag)) ? "off" : "ringing");
+    return;
+  }
   // Sound is not unlocked yet (the app was just reopened, often from a notification tap). The order is listed, and the
   // ring is tried anyway: an installed app on Android may play without a tap. Refused, the notification rings instead.
   if (!state.armed) {
     const ringing = ringWithoutTap();
+    sounding = ringing;
+    // not heard until the ring starts
+    unheard.add(order.tag);
     update({ orders: listed(order) });
     void dropCancelled();
     const started = await Promise.race([ringing, new Promise<boolean>((resolve) => setTimeout(() => resolve(false), ANSWER_WITHIN_MS))]);
     // Refused: on iPhone the notification of an app that is open on screen makes no sound either, so this order has
     // not been heard. It rings as soon as a tap unlocks sound (armFromTap).
-    if (!started) unheard.add(order.tag);
+    if (started) unheard.delete(order.tag);
     answer(started ? "ringing" : "off");
     return;
   }
@@ -268,8 +297,9 @@ export function ordersFromNotifications(list: ShownNotification[], origin: strin
   return list.flatMap((notification) => {
     if (!notification.tag.startsWith("pager-")) return [];
     const data = (notification.data && typeof notification.data === "object" ? notification.data : {}) as Record<string, unknown>;
-    // The owner set counter mode to ring for table orders only: delivery and pickup stay normal notifications.
-    if (data.quiet === true) return [];
+    // The owner set counter mode to ring for table orders only: delivery and pickup stay normal notifications. One already
+    // answered when its push came is not rung again.
+    if (data.quiet === true || data.answered === true) return [];
     const at = Number(data.at);
     if (!Number.isFinite(at) || now - at > CATCH_UP_MS || at - now > 60_000) return [];
     const order = readOrderMessage({ type: ORDER_MESSAGE, tag: notification.tag, title: notification.title, body: notification.body, url: data.open, test: data.test === true }, origin, at);
@@ -286,8 +316,9 @@ export async function catchUp(): Promise<void> {
     const registration = await navigator.serviceWorker?.getRegistration("/owner/");
     shown = ((await registration?.getNotifications()) ?? []) as ShownNotification[];
   } catch { return; }
-  const known = new Set([...state.orders, ...state.handled].map((order) => order.tag));
-  const missed = ordersFromNotifications(shown, window.location.origin).filter((order) => !known.has(order.tag));
+  const known = new Set([...state.orders, ...state.handled].map(idOf));
+  // by the order's id: one that came over the connection has another tag than its push
+  const missed = ordersFromNotifications(shown, window.location.origin).filter((order) => !known.has(idOf(order)) && Boolean(known.add(idOf(order))));
   if (!missed.length) return;
   update({ orders: [...missed.sort((a, b) => b.at - a.at), ...state.orders].slice(0, MAX_ORDERS) });
   await dropCancelled();

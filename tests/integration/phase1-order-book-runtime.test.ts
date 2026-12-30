@@ -160,7 +160,7 @@ describe("the guest's live connection in the Workers runtime", () => {
   });
 
   const got = (id: string, cookie: string) => post("/api/pager/live/got", { orderId: id }, { "content-type": "application/json", "cf-connecting-ip": "192.0.2.9", cookie });
-  const marks = async (path = "/owner/businesses/live-business/pages/live-page/late-orders?age=60000") => await (await miniflare.dispatchFetch(`http://cafe.test${path}`, { headers: owner })).json() as { orders?: { ready: string[]; received: string[]; cancelled: string[] } };
+  const marks = async (path = "/owner/businesses/live-business/pages/live-page/late-orders?age=60000") => await (await miniflare.dispatchFetch(`http://cafe.test${path}`, { headers: owner })).json() as { orders?: { ready: string[]; received: string[]; receivedAges?: Record<string, number>; cancelled: string[] } };
 
   it("gives the staff list the orders their guests cancelled, apart from ready, received and staff's own cancel", async () => {
     const waiting = await send("8"), called = await send("9");
@@ -194,7 +194,7 @@ describe("the guest's live connection in the Workers runtime", () => {
     expect((await marks()).orders!.received).toContain(second.id);
     const unknown = crypto.randomUUID();
     expect(await (await got(unknown, "")).json()).toEqual({ got: unknown });
-    expect(await (await post(`${orders}/${second.id}`, { action: "ready" }, owner)).json()).toEqual({ ready: true, told: false, open: false, already: true, received: true });
+    expect(await (await post(`${orders}/${second.id}`, { action: "ready" }, owner)).json()).toEqual({ ready: true, told: false, open: false, already: true, received: true, receivedAge: expect.any(Number) });
     expect(pushes).toEqual([]);
     // no order book call, and no ids, without the age of an order the phone waits on
     expect((await marks("/owner/businesses/live-business/pages/live-page/late-orders")).orders).toBeUndefined();
@@ -512,8 +512,10 @@ describe("the staff's live connection for an order that rang no phone", () => {
     const heard: Array<Record<string, unknown>> = [];
     socket?.addEventListener("message", (event) => { if (event.data !== "pong") heard.push(JSON.parse(event.data) as Record<string, unknown>); });
     socket?.accept();
-    const next = async (count: number) => { for (let i = 0; i < 200 && heard.length < count; i += 1) await new Promise((resolve) => setTimeout(resolve, 10)); return heard[count - 1] ?? null; };
-    return { status: answer.status, socket: socket!, heard, next, settle: () => new Promise((resolve) => setTimeout(resolve, 100)) };
+    // `next` and `held`: what concerns orders that rang no phone; every new order also rings (phase1-staff-ring.test.ts)
+    const held = () => heard.filter((one) => one.type !== "ring");
+    const next = async (count: number) => { for (let i = 0; i < 200 && held().length < count; i += 1) await new Promise((resolve) => setTimeout(resolve, 10)); return held()[count - 1] ?? null; };
+    return { status: answer.status, socket: socket!, heard, held, next, settle: () => new Promise((resolve) => setTimeout(resolve, 100)) };
   }
   const fences = "?g=1&s=1&a=1&m=1&pg=0";
   let cashier: Record<string, string> = {};
@@ -532,7 +534,7 @@ describe("the staff's live connection for an order that rang no phone", () => {
   });
   afterAll(() => { pushStatus = 201; });
 
-  it("stores nothing for an order that rang a phone, and says nothing to an open staff app", async () => {
+  it("holds nothing for an order that rang a phone, and only rings the open staff app", async () => {
     pushStatus = 201;
     const till = await connect(`${base}/counter/live`, asCashier());
     expect(till.status).toBe(101);
@@ -540,7 +542,7 @@ describe("the staff's live connection for an order that rang no phone", () => {
     const sent = await sendOrder("21");
     expect([sent.status, sent.answer.unrung]).toEqual([202, undefined]);
     await till.settle();
-    expect(till.heard).toHaveLength(1);
+    expect(till.heard.map((one) => one.type)).toEqual(["hello", "ring"]);
     // the order object itself answers a cashier for one order's lines (an order too big for its notification)
     const lines = await miniflare.dispatchFetch(`http://cafe.test${base}/counter/orders/${sent.id}/lines`, { headers: asCashier() });
     expect(await lines.json()).toMatchObject({ items: [{ n: "Latte", q: 2 }] });
@@ -568,7 +570,7 @@ describe("the staff's live connection for an order that rang no phone", () => {
     const later = await connect(`${base}/pager/live${fences}`, asOwner());
     expect(await later.next(1)).toMatchObject({ type: "hello", open: [{ id: sent.id }] });
     await later.settle();
-    expect(later.heard).toHaveLength(1);
+    expect(later.held()).toHaveLength(1);
     expect((await post(`${base}/counter/orders/${sent.id}`, { action: "done" }, asCashier())).status).toBeLessThan(300);
     expect(await till.next(3)).toEqual({ type: "answered", id: sent.id });
     expect(await later.next(2)).toEqual({ type: "answered", id: sent.id });
@@ -590,6 +592,34 @@ describe("the staff's live connection for an order that rang no phone", () => {
     expect((await post("/api/pager/live/cancel", { orderId: sent.id }, { ...guest("23"), cookie: sent.cookie })).status).toBe(200);
     expect(await till.next(3)).toEqual({ type: "answered", id: sent.id, cancelled: true });
     till.socket.close();
+  });
+
+  it("tells the open staff apps once that the customer has an order, by either way of saying it, with the id and how long ago only", async () => {
+    pushStatus = 201;
+    const till = await connect(`${base}/counter/live`, asCashier()), owners = await connect(`${base}/pager/live${fences}`, asOwner());
+    await till.next(1); await owners.next(1);
+    const over = await sendOrder("24"), request = await sendOrder("25");
+    for (const one of [over, request]) expect((await post(`${orders}/${one.id}`, { action: "done" }, owner)).status).toBeLessThan(300);
+    const said = () => [till, owners].map((screen) => screen.held().filter((one) => one.type === "picked"));
+    const heard = async (count: number) => { for (let i = 0; i < 200 && said().some((list) => list.length < count); i += 1) await new Promise((resolve) => setTimeout(resolve, 10)); await till.settle(); };
+    const page = await live(over);
+    await page.next(1);
+    page.socket.send(`got ${over.id}`);
+    await page.next(2);
+    page.socket.send(`got ${over.id}`);
+    await page.next(3);
+    await heard(1);
+    const tap = () => post("/api/pager/live/got", { orderId: request.id }, { ...guest("25"), cookie: request.cookie });
+    expect((await tap()).status).toBe(200);
+    expect((await tap()).status).toBe(200);
+    await heard(2);
+    // exactly these three fields: nothing of the order, its name or its number
+    const message = (orderId: string) => ({ type: "picked", id: orderId, age: expect.any(Number) });
+    for (const list of said()) {
+      expect(list).toEqual([message(over.id), message(request.id)]);
+      for (const one of list) expect(Number(one.age)).toBeLessThan(10_000);
+    }
+    page.socket.close(); till.socket.close(); owners.socket.close();
   });
 
   it("refuses another site, another business or page, a phone that signed out, and a plain request", async () => {

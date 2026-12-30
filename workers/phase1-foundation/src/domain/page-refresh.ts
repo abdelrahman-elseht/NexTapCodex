@@ -38,7 +38,6 @@ interface LiveRow {
   manifest_key: string | null; manifest_sha256: string | null; manifest_bytes: number | null;
 }
 interface Snapshot extends Record<string, unknown> {
-  orderHoursOn?: number;
   presentation: ReturnType<typeof presentationOf>;
   profile: BusinessProfileViewModel;
   catalog: PublishedCatalog | null;
@@ -180,7 +179,7 @@ function withPageFacts(snapshot: Snapshot, page: PageRow): Snapshot {
   const profile = { ...snapshot.profile };
   profile.pageTimeZone ??= page.timezone ?? "Africa/Cairo";
   const publishedAt = (profile.orderPlan as { at?: number } | null | undefined)?.at;
-  applyPageFacts(profile, page, { now: publishedAt ? new Date(publishedAt) : new Date(), orderHoursOn: snapshot.orderHoursOn === 1 });
+  applyPageFacts(profile, page, { now: publishedAt ? new Date(publishedAt) : new Date() });
   const { preset, palette, siteTemplate } = snapshot.presentation;
   const presentation = presentationOf({ businessTypePresetId: preset.id, orderModes: (profile as { orderModes?: unknown }).orderModes },
     { siteTemplateId: siteTemplate ?? null }, palette);

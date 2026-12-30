@@ -2,7 +2,8 @@
 // (ready, not picked up) or Later (confirmed, for a time staff have not started on). Pure. It joins everything this phone knows: the ring's lists (counter-ring/store.ts), the order
 // history kept by the service worker (order-history/store.ts), what this screen did (session.ts), the held answers
 // (held-answer.ts) and an order opened from a notification link. An order is in exactly one tab, or none once it is closed,
-// ignored or past its time. Tested in tests/unit/cashier-order-tabs.test.ts.
+// ignored or past its time. Ready has two parts (readyParts): those still waiting, then those the customer says they have.
+// Tested in tests/unit/cashier-order-tabs.test.ts.
 import { HANDLED_MS, type CounterOrder } from "../../../counter-ring/store";
 import { LIST_MS, type KeptOrder, type KeptState } from "../../../order-history/store";
 import type { Booked } from "../../../later/store";
@@ -11,7 +12,8 @@ import type { HoldAction, SendProblem } from "./held-answer";
 
 export type Tab = "new" | "making" | "ready" | "later";
 /** As order history keeps them (order-history/store.ts KeptOrder). */
-export type Marks = { state?: KeptState; byGuest?: boolean; doneAt?: number; /** "Start making" on a booked order. */ startedAt?: number; readyAt?: number; gotAt?: number; closedAt?: number };
+export type Marks = { state?: KeptState; byGuest?: boolean; doneAt?: number; /** "Start making" on a booked order. */ startedAt?: number; readyAt?: number; gotAt?: number; closedAt?: number;
+  /** Staff pressed "Not picked up" on this phone: `gotAt` no longer counts here. */ notGotAt?: number };
 export type Entry = {
   /** The order's server id (orders from older apps and test rings have none). */ id: string | null;
   key: string;
@@ -34,7 +36,7 @@ export type Entry = {
 const UNRUNG_MS = 24 * 3_600_000;
 /** A list read this soon after an order came or was answered may not know it yet. */
 const SETTLED_MS = 30_000;
-/** A received order stays in Ready this long, as on the owner's list (order-history/made-orders.tsx). */
+/** An order the customer has ("I got it") stays in Ready this long, as on the owner's list (order-history/made-orders.tsx). */
 export const RECEIVED_MS = 5 * 60_000;
 
 export const linesOf = (order: Pick<CounterOrder, "url">): PagerOrder | null => {
@@ -70,9 +72,9 @@ export function collect({ ring, handled, history, records, held, booked, linked 
     const one = entry(keyOf(row), row, row.receivedAt);
     one.kept = true;
     if (row.unrung) one.unrung = true;
-    const { state, byGuest, doneAt, readyAt, gotAt, closedAt } = row;
+    const { state, byGuest, doneAt, readyAt, gotAt, closedAt, notGotAt } = row;
     one.marks = { ...(state ? { state } : {}), ...(byGuest ? { byGuest } : {}), ...(doneAt ? { doneAt } : {}), ...(readyAt ? { readyAt } : {}),
-      ...(gotAt ? { gotAt } : {}), ...(closedAt ? { closedAt } : {}) };
+      ...(gotAt ? { gotAt } : {}), ...(closedAt ? { closedAt } : {}), ...(notGotAt ? { notGotAt } : {}) };
   }
   for (const [list, ringing] of [[ring, true], [handled, false]] as const) {
     for (const order of list) {
@@ -116,6 +118,12 @@ export function collect({ ring, handled, history, records, held, booked, linked 
     const { due, start } = one.order ?? {};
     // not on a list read since it came: started long ago, cancelled or received on another phone
     if (!one.booked && due && start) one.booked = { due, start, listed: !booked?.readAt || booked.readAt < Math.max(one.at, one.marks.doneAt ?? 0) + SETTLED_MS };
+    // "Not picked up": the server goes on saying the customer has it, and this phone goes on as if it were only ready
+    const { gotAt, notGotAt } = one.marks;
+    if (gotAt && notGotAt) {
+      one.marks = { ...one.marks, readyAt: one.marks.readyAt ?? gotAt };
+      delete one.marks.gotAt;
+    }
   }
   return [...found.values()];
 }
@@ -129,7 +137,8 @@ export function tabOf(entry: Entry, now: number): Tab | null {
   if (entry.hold === "held" || entry.hold === "sending") return entry.holdAction !== "done" ? null : waitsToStart(entry, now) ? "later" : "making";
   if (marks.state === "cancelled") return (marks.byGuest && now - entry.at < LIST_MS) || linked ? "new" : null;
   if (marks.state === "ignored") return linked ? "new" : null;
-  if (marks.gotAt) return now - marks.gotAt < RECEIVED_MS || linked ? "ready" : null;
+  // leaves by itself, also when opened from its notification
+  if (marks.gotAt) return now - marks.gotAt < RECEIVED_MS ? "ready" : null;
   if (marks.readyAt) return now - marks.readyAt < LIST_MS || linked ? "ready" : null;
   if (marks.state && booked && !booked.listed) return linked ? "making" : null;
   if (marks.state && waitsToStart(entry, marks.doneAt ?? 0)) return "later";
@@ -144,7 +153,23 @@ export function tabOf(entry: Entry, now: number): Tab | null {
 export const madeFrom = ({ marks }: Entry) => marks.startedAt ?? marks.doneAt;
 const due = (entry: Entry) => (madeFrom(entry) ?? Number.MAX_SAFE_INTEGER) + (entry.order?.readyInMinutes ?? 0) * 60_000;
 
-/** New: oldest first. Making: due first, those still being sent last. Ready: waiting longest first. Later: soonest start first. */
+const readySortKey = (entry: Entry) => entry.marks.readyAt ?? entry.at;
+
+/** Ready in its two parts: the orders still waiting, then those the customer has. `held`, an order open on screen since before
+ * the customer's "I got it", keeps its place while another waits below it, so it never moves away under a finger. */
+export function readyParts(ready: Entry[], held?: string): { waiting: Entry[]; picked: Entry[] } {
+  const waiting = ready.filter((entry) => !entry.marks.gotAt), picked = ready.filter((entry) => entry.marks.gotAt);
+  const index = picked.findIndex((entry) => entry.key === held);
+  if (index >= 0) {
+    const [one] = picked.splice(index, 1);
+    const below = waiting.findIndex((other) => readySortKey(other) > readySortKey(one!));
+    if (below >= 0) waiting.splice(below, 0, one!); else picked.unshift(one!);
+  }
+  return { waiting, picked };
+}
+
+/** New: oldest first. Making: due first, those still being sent last. Ready: waiting longest first, then those the customer has,
+ * in the order they said so. Later: soonest start first. */
 export function buildTabs(entries: Entry[], now: number): Record<Tab, Entry[]> {
   const tabs: Record<Tab, Entry[]> = { new: [], making: [], ready: [], later: [] };
   for (const entry of entries) {
@@ -153,7 +178,8 @@ export function buildTabs(entries: Entry[], now: number): Record<Tab, Entry[]> {
   }
   tabs.new.sort((a, b) => a.at - b.at);
   tabs.making.sort((a, b) => due(a) - due(b) || a.at - b.at);
-  tabs.ready.sort((a, b) => (a.marks.gotAt ?? a.marks.readyAt ?? a.at) - (b.marks.gotAt ?? b.marks.readyAt ?? b.at));
+  tabs.ready.sort((a, b) => Number(Boolean(a.marks.gotAt)) - Number(Boolean(b.marks.gotAt))
+    || (a.marks.gotAt ?? readySortKey(a)) - (b.marks.gotAt ?? readySortKey(b)));
   tabs.later.sort((a, b) => a.booked!.start - b.booked!.start || a.at - b.at);
   return tabs;
 }

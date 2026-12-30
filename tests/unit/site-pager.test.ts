@@ -207,6 +207,14 @@ describe("the pager's files", () => {
     expect(read("crumple.js")).toContain("document.body.appendChild(Object.assign(document.createElement('style')");
   });
 
+  it("leaves the line and the buttons under the paper in the page's flow, so they never cover it", () => {
+    expect(show).toContain(".pg-card>.rp-say{position:relative;");
+    expect(show).toContain(".pg-card>.so-actions{position:relative;");
+    expect(show).not.toContain("sticky");
+    expect(show).not.toContain(".so-actions::before");
+    expect(read("order-card.js")).not.toContain("sticky");
+  });
+
   it("fetches the loyalty film ahead for an order that will get a stamp, and only then", () => {
     const map = Object.fromEntries(["stamps", "stamp-card", "stamp-sound", "last-stamp"].map((n) => [`/profile-assets/site/${n}.js`, `/h/${n}.js`]));
     const fetched = ({ phone = "010", loyalty = true, still = false, stamps = 1 }) => {

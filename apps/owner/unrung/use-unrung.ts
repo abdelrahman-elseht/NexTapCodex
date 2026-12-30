@@ -1,11 +1,14 @@
 // Keeps this app's list of orders that rang no phone in step with the Worker, over the live connection (live.ts): each order
 // whose content arrives is saved on this phone (keep.ts). Only the cashier's app answers, "saved", once it is: the Worker
-// then lets the content go. Used by cashier.tsx and owner.tsx.
+// then lets the content go. A new order that comes over it ahead of its push is saved the same way and rung at once
+// (counter-ring/store.ts), and is never one that rang no phone. A customer's "I got it" heard here is marked on the kept order
+// (order-history/store.ts), so an open list moves it at once. Used by cashier.tsx and owner.tsx.
 import { useCallback, useEffect, useRef, useState } from "react";
+import { dropAnswered, readOrderMessage, receiveOrder } from "../counter-ring/store";
 import type { LaterMessage } from "../later/use-later";
 import { KEPT_CHANGED } from "../order-history/changed";
 import { cleanPagerOrder } from "../screens/pager-order";
-import { keepHeldOrder } from "./keep";
+import { keepHeldOrder, keepLiveOrder } from "./keep";
 import { createLine } from "./line";
 import { askAccess, connectLive, socketUrl, type Live } from "./live";
 import { hello, NOTHING, put, readStaffMessage, remove, type Unrung } from "./state";
@@ -41,7 +44,18 @@ export function useUnrung({ path, role, active, onStale, onGone, onLater }: {
         if (next.gone.length) calls.current.onGone?.(next.gone, false);
       } else if (message.type === "answered") {
         change((state) => remove(state, message.id));
+        if (!message.cancelled) dropAnswered([message.id]);
         calls.current.onGone?.([message.id], message.cancelled);
+      } else if (message.type === "picked") {
+        void import("../order-history/store").then((history) => history.markKeptFromWorker({ received: [message.id], receivedAges: { [message.id]: message.age } })).catch(() => undefined);
+      } else if (message.type === "ring") {
+        void keepLiveOrder(message.order).then((kept) => {
+          if (stopped || !kept) return;
+          const order = readOrderMessage(kept.ring, window.location.origin);
+          // listed first, then the lists read it from the phone's history; off screen the push's notification rings instead
+          if (order && document.visibilityState === "visible") void receiveOrder(order, () => undefined);
+          window.dispatchEvent(new Event(KEPT_CHANGED));
+        });
       } else {
         const id = message.id;
         const known = current.current.waiting.find((one) => one.id === id);

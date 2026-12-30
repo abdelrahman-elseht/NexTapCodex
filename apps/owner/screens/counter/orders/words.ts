@@ -5,7 +5,7 @@ import { shownZone } from "../../../order-history/safety";
 import { orderHeading } from "../../order-lines";
 import type { PagerOrder } from "../../pager-order";
 import type { SendProblem } from "./held-answer";
-import type { Tab } from "./tabs";
+import { RECEIVED_MS, type Tab } from "./tabs";
 
 export type Locale = "en" | "ar";
 
@@ -13,6 +13,18 @@ const minutes = (n: number, ar: boolean) => ar ? arCount(n, ["دقيقة واح�
 /** After «منذ» and «متأخر» the dual takes its other form. */
 const by = (n: number, ar: boolean) => ar ? arCount(n, ["دقيقة واحدة", "دقيقتين", "دقائق", "دقيقة"]) : `${n} min`;
 const ago = (n: number, ar: boolean) => ar ? `منذ ${by(n, ar)}` : `${n} min ago`;
+/** The heading of Ready's section for orders the customer says they have ("I got it"), and the mark on one of them. */
+export const pickedUpHeading: Record<Locale, string> = { en: "Picked up by customer", ar: "استلمها العميل" };
+export const pickedUpMark: Record<Locale, string> = { en: "Picked up by customer", ar: "استلمه العميل" };
+
+/** Whole minutes until such an order leaves the list (tabs.ts RECEIVED_MS). */
+export function leavesText(gotAt: number, now: number, ar: boolean): string {
+  const left = gotAt + RECEIVED_MS - now;
+  if (left <= 60_000) return ar ? "يختفي تلقائيًا بعد أقل من دقيقة" : "Leaves by itself in less than a minute";
+  const n = Math.ceil(left / 60_000);
+  return ar ? `يختفي تلقائيًا بعد ${by(n, ar)}` : `Leaves by itself in ${by(n, ar)}`;
+}
+
 /** On the café's clock, not the phone's. */
 export const clock = (at: number, ar: boolean) => clockTime(at, ar ? "ar" : "en", shownZone());
 

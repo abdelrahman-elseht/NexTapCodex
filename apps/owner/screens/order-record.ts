@@ -23,5 +23,5 @@ export function recordCheck(id: string, answer: OrderNow): void {
   if (answer.state === "ignored") markKeptOrder(id, "ignored");
   else if (answer.cancelledBy === "staff") markKeptOrder(id, "cancelled");
   else if (answer.cancelledBy || answer.ready || answer.received) void import("../order-history/store").then((history) => history.markKeptFromWorker({
-    ...(answer.cancelledBy ? { cancelled: [id] } : {}), ...(answer.ready ? { ready: [id] } : {}), ...(answer.received ? { received: [id] } : {}) })).catch(() => undefined);
+    ...(answer.cancelledBy ? { cancelled: [id] } : {}), ...(answer.ready ? { ready: [id] } : {}), ...(answer.received ? { received: [id], receivedAges: { [id]: answer.receivedAge ?? 0 } } : {}) })).catch(() => undefined);
 }

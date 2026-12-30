@@ -8,8 +8,9 @@ import { isLate } from "../../../counter-ring/late";
 import { orderHeading } from "../../order-lines";
 import type { OrderRecord } from "./session";
 import { dayTime, dueLine, startsText } from "../../../later/words";
+import { PickedUp } from "./open-parts";
 import { madeFrom, overdue, type Entry, type Tab } from "./tabs";
-import { dueText, itemsLine, moreItems, problemText, readySince, sinceText, type Locale } from "./words";
+import { dueText, itemsLine, leavesText, moreItems, problemText, readySince, sinceText, type Locale } from "./words";
 
 const LEAVE_MS = 180;
 const moves = () => typeof window !== "undefined" && !window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
@@ -45,10 +46,11 @@ export function OrderRow({ entry, tab, locale, now, lateUrl, lateMinutes, record
   const cancelled = entry.marks.state === "cancelled";
   const late = tab === "new" && !cancelled && isLate({ at: entry.at, answeredAt: entry.answeredAt, test: entry.test, url: lateUrl }, lateMinutes, now);
   const noStamp = tab === "making" && Boolean(record?.fields ? record.fields.stampError : record?.reply?.stamp && !record.reply.stamp.ok);
-  const notTold = tab === "ready" && Boolean(record?.ready && !("error" in record.ready) && !record.ready.open && !record.ready.told);
+  const gotAt = tab === "ready" ? entry.marks.gotAt : undefined;
+  const notTold = tab === "ready" && !gotAt && Boolean(record?.ready && !("error" in record.ready) && !record.ready.open && !record.ready.told);
   const meta = entry.hold === "held" || entry.hold === "sending" ? (ar ? "لم يُرسل بعد" : "Not sent yet")
     : tab === "new" ? sinceText(entry.at, now, ar)
-    : tab === "ready" ? (entry.marks.gotAt ? (ar ? "تم الاستلام" : "Received") : readySince(entry.marks.readyAt ?? entry.at, now, ar))
+    : tab === "ready" ? (gotAt ? "" : readySince(entry.marks.readyAt ?? entry.at, now, ar))
     : tab === "later" ? dayTime(entry.booked!.due, now, locale)
     : past !== null ? dueText(past, ar) : sinceText(madeFrom(entry) ?? entry.at, now, ar);
   const title = order ? orderHeading(order, locale) : entry.test ? (ar ? "رنة تجريبية" : "Test ring") : entry.title || (ar ? "طلب جديد" : "New order");
@@ -69,6 +71,7 @@ export function OrderRow({ entry, tab, locale, now, lateUrl, lateMinutes, record
         {order?.mode && order.details && <span className="truncate text-sm"><bdi>{order.details}</bdi></span>}
         <span className="line-clamp-2 text-sm break-words text-muted-foreground" dir="auto">{order ? itemsLine(order, locale) : entry.body}</span>
         {order && order.truncated > 0 && <span className="text-sm text-muted-foreground">{moreItems(order.truncated, locale)}</span>}
+        {gotAt && <span className="grid gap-0.5 text-sm"><PickedUp locale={locale} /><span className="text-muted-foreground">{leavesText(gotAt, now, ar)}</span></span>}
         {cancelled && <span className="text-sm font-medium text-destructive">{ar ? "ألغى العميل هذا الطلب." : "The customer cancelled this order."}</span>}
         {entry.hold === "failed" && <span className="text-sm font-medium text-destructive">{problemText(entry.problem ?? "failed", ar)}</span>}
         {noStamp && <span className="text-sm font-medium text-amber-700">{ar ? "بدون ختم" : "No stamp"}</span>}

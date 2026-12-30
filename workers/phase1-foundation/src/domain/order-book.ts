@@ -9,6 +9,7 @@
 import type { D1Database, DurableObjectNamespace } from "@cloudflare/workers-types";
 import { d1OrderSql, migrateOrderBook, type OrderSql } from "./order-book-schema";
 import { orderLimitsOrDefault } from "./order-limits";
+import type { StaffRing } from "./staff-ring";
 import type { StampNote } from "./loyalty-win";
 import * as made from "./order-book-made";
 import { friendsStamped, type StampedFriend } from "./order-book-friends";
@@ -34,7 +35,7 @@ export interface OrderBookApi {
   lines(orderId: string, sinceMs: number): Promise<OrderSale["items"] | null>;
   guard(input: GuardInput): Promise<GuardResult>;
   takeScanned(input: { table: string; device: string; orderId: string; now?: number; claim?: OrderClaim | null; timeZone?: string | null; stampTotalMinor?: number | null;
-    readyInMinutes?: number | null; record?: OrderRecord | null; gift?: gifts.OrderGift | null }): Promise<"taken" | "already" | "cancelled">;
+    readyInMinutes?: number | null; record?: OrderRecord | null; gift?: gifts.OrderGift | null; ring?: StaffRing | undefined }): Promise<"taken" | "already" | "cancelled">;
   release(orderId: string): Promise<void>;
   /** "unrung": the order book object also says the order rang no phone and is still unanswered. */
   sentBy(orderId: string, by: { device: string } | { address: string }): Promise<boolean | "unrung">;
@@ -56,8 +57,8 @@ export interface OrderBookApi {
   friendsStamped(orderId: string, friends: StampedFriend[]): Promise<void>;
   ready(orderId: string, now?: number): Promise<made.ReadyResult>;
   received(orderId: string, device: string, now?: number): Promise<made.ReceivedAnswer>;
-  marks(sinceMs: number): Promise<made.OrderMarks>;
-  staffView(orderId: string): Promise<made.StaffView | null>;
+  marks(sinceMs: number, now?: number): Promise<made.OrderMarks>;
+  staffView(orderId: string, now?: number): Promise<made.StaffView | null>;
   savePush(orderId: string, device: string, push: string): Promise<boolean>;
   staffCancel(orderId: string, by: string, sinceMs: number, now?: number): Promise<made.StaffCancelResult>;
   stampRemoved(orderId: string): Promise<void>;
@@ -337,9 +338,9 @@ export class OrderBook implements OrderBookApi {
 
   // after the confirm: domain/order-book-made.ts
   ready(orderId: string, now = Date.now()) { return made.ready(this.sql, this.pageId, orderId, now); }
-  received(orderId: string, device: string, now = Date.now()) { return made.received(this.sql, this.pageId, orderId, device, now); }
-  marks(sinceMs: number) { return made.marks(this.sql, this.pageId, sinceMs); }
-  staffView(orderId: string) { return made.staffView(this.sql, this.pageId, orderId); }
+  received(orderId: string, device: string, now = Date.now(), stored?: () => void) { return made.received(this.sql, this.pageId, orderId, device, now, stored); }
+  marks(sinceMs: number, now = Date.now()) { return made.marks(this.sql, this.pageId, sinceMs, now); }
+  staffView(orderId: string, now = Date.now()) { return made.staffView(this.sql, this.pageId, orderId, now); }
   savePush(orderId: string, device: string, push: string) { return made.savePush(this.sql, this.pageId, orderId, device, push); }
   staffCancel(orderId: string, by: string, sinceMs: number, now = Date.now()) { return made.staffCancel(this.sql, this.pageId, orderId, by, sinceMs, now); }
   stampRemoved(orderId: string) { return made.stampRemoved(this.sql, this.pageId, orderId); }

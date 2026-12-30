@@ -22,6 +22,8 @@ import { masked, problemText, sinceText, type Locale } from "./words";
 
 /** A second tap of a double tap would land on the next order's button. */
 const SETTLE_MS = 300;
+/** After the open order left with no press here (orders-page.tsx), a press meant for it may still be on its way. */
+const MOVED_MS = 1000;
 
 /** Takes a row out of New that needs no answer: a cancelled order, a test ring, one opened again from its link. */
 export function closeEntry(entry: Entry): void {
@@ -30,7 +32,7 @@ export function closeEntry(entry: Entry): void {
   if (entry.id) void markKeptClosed(entry.id).catch(() => undefined);
 }
 
-export function NewOrder({ entry, again, place, now, lateMinutes, onAnswered }: { entry: Entry; again: number; place: Place; now: number; lateMinutes: number; onAnswered: () => void }) {
+export function NewOrder({ entry, moved, again, place, now, lateMinutes, onAnswered }: { entry: Entry; /** It took the place of an order that left by itself. */ moved: boolean; again: number; place: Place; now: number; lateMinutes: number; onAnswered: () => void }) {
   const { ar, base } = place, locale: Locale = ar ? "ar" : "en";
   const order = entry.order, at = headingId(entry.key);
   const [details, setDetails] = useState(false);
@@ -47,7 +49,7 @@ export function NewOrder({ entry, again, place, now, lateMinutes, onAnswered }: 
 
   const late = isLate({ at: entry.at, answeredAt: entry.answeredAt, test: entry.test, url: base }, lateMinutes, now) && card.main === "confirm";
   const press = (action: "done" | "ignore") => {
-    if (!order?.id || Date.now() - opened.current < SETTLE_MS) return;
+    if (!order?.id || Date.now() - opened.current < (moved ? MOVED_MS : SETTLE_MS)) return;
     card.touch();
     if (answerOrder(action, { base, order, stamp: action === "done" ? card.askStamp() : undefined, group: card.group, phone: card.typed })) onAnswered();
   };

@@ -7,6 +7,7 @@ import { z } from "zod";
 import type { AppVariables, Env } from "../env";
 import { formatPagerPayload, pagerBackground, sendPager, type PagerMessage } from "../domain/pager-push";
 import { holdUnrung } from "../domain/order-held";
+import { staffRing } from "../domain/staff-ring";
 import { orderRecord } from "../domain/order-records";
 import { verifiedOfferLines } from "../domain/order-deals";
 import { isBookingType } from "../domain/business-type-wording";
@@ -163,8 +164,7 @@ router.post("/api/pager/:slug", async (c) => {
       AND p.availability_state='available' AND b.status='active'`).bind(slug, demoPage ? 1 : 0, order.offers?.length ? 1 : 0, wantsPrice ? 1 : 0).first<{ pageId: string; businessId: string; planTier: string | null; tableCount: number | null; ringRemote: number | null; loyaltyOn: number | null; groupStamps: string | null; stampsNeeded: number | null;
       tableWaitingMax: number | null; phoneGapMinutes: number | null; readyBuffer: number | null; defaultReady: number | null; timezone: string | null; language: string | null; pricing: string | null; deals: string | null; orderPlan: string | null; orderRemote: string | null; shownLanguage: string | null; stops: string | null; presetId: string | null }>();
   if (!page) return c.json({ error: "not_found" }, 404);
-  // Group orders and live orders to the cashier come with tier 2. A group order is refused by its own name. The local and
-  // hosted demo page keeps taking orders whatever its business's tier, as the showcase.
+  // Group orders and live orders to the cashier are tier 2; a group one is refused by its own name. The demo takes any tier.
   const refused = demoPage ? undefined : ([...(order.members?.length ? ["groupOrders"] as const : []), "cashierRing"] as const)
     .find((feature) => !tierHasFeature(page.planTier, feature));
   if (refused) return c.json({ error: "feature_not_entitled", feature: refused, requiredTier: featureMinimumTier(refused) }, 403);
@@ -173,10 +173,9 @@ router.post("/api/pager/:slug", async (c) => {
   // The owner's order limits are a tier 3 staff extra: below it the default limits apply (domain/order-limits.ts).
   if (!demoPage && !tierHasFeature(page.planTier, "staffExtras")) { page.tableWaitingMax = null; page.phoneGapMinutes = null; }
   const now = new Date(), timeZone = page.timezone ?? "Africa/Cairo", language = page.language === "ar" ? "ar" : "en";
-  // A new order of a type that is closed or stopped now is refused (domain/order-closed.ts). A new guest page adds
-  // ?t=1&l=<its language>&at=<pickup time>. An order the book already has (a retry, or one a waiter scanned in) is
-  // answered "already received" instead: the book is asked only when refusing. Without `l`, the message is in the language
-  // the published page shows its guests.
+  // A new order of a type that is closed or stopped now is refused (domain/order-closed.ts). A new guest page adds ?t=1&l=<its
+  // language>&at=<pickup time>. An order the book already has (a retry, or one a waiter scanned in) is answered "already received" instead:
+  // the book is asked only when refusing. Without `l`, the message is in the language the published page shows its guests.
   const asked = c.req.query("l") ?? page.shownLanguage;
   const said = asked === "ar" || asked === "en" ? asked : language, bookingType = isBookingType(page.presetId);
   const source = wantsPrice ? pricingSource(page.pricing) : null;
@@ -282,7 +281,11 @@ router.post("/api/pager/:slug", async (c) => {
       : order.items.map((i) => ({ name: i.name, quantity: i.quantity, ...(i.options ? { options: i.options } : {}),
         // a page from before lines carried item ids: nothing could be priced or checked, and staff are told on each line
         ...(wantsPrice ? {} : { problem: "unchecked" as const }) })) };
-  const guard = await orders.guard({ readyInMinutes: readyIn, groupMembers: groupMembersJson(members), table: guardTable, device: await deviceKey(page.pageId, phoneId, ip), address: await addressKey(page.pageId, ip), newDevice,
+  // "Ring for table orders only" is for orders WhatsApp confirms; `c=1` says the cashier app confirms this one, so it rings.
+  const message: PagerMessage = { businessId: page.businessId, pageId: page.pageId, orderId, ...(readyIn ? { readyInMinutes: readyIn } : {}), ...(remote && page.ringRemote === 0 && c.req.query("c") !== "1" ? { counterQuiet: true } : {}), ...(later ? { later } : {}), ...content };
+  // open staff screens ring as the order is written, without waiting for the push; a booked order rings at its time instead
+  const ring = later ? undefined : await staffRing(c.env, page.pageId, message, table);
+  const guard = await orders.guard({ ring, readyInMinutes: readyIn, groupMembers: groupMembersJson(members), table: guardTable, device: await deviceKey(page.pageId, phoneId, ip), address: await addressKey(page.pageId, ip), newDevice,
     repeatKey: await repeatKey(page.pageId, guardTable, order.items), orderId, limits: { tableWaitingMax: page.tableWaitingMax, phoneGapMinutes: page.phoneGapMinutes },
     claim, timeZone: page.timezone, stampTotalMinor: priced ? stampTotalMinor(priced) : null, record: orderRecord({ ...content, readyInMinutes: readyIn }, priced?.detail), later, gift: gift ?? null });
   if (!guard.ok) {
@@ -297,9 +300,7 @@ router.post("/api/pager/:slug", async (c) => {
       429, { "Retry-After": String(guard.retryAfterSeconds) });
   }
   const cardToken = claim ? await orderCardToken(loyaltyCardSecret(c.env), page.businessId, claim.key) : null;
-  const message: PagerMessage = { businessId: page.businessId, pageId: page.pageId, orderId: guard.orderId, ...(guard.flagged ? { flagged: true } : {}), ...(guard.repeat ? { repeat: true } : {}), ...(readyIn ? { readyInMinutes: readyIn } : {}),
-    // "Ring for table orders only" is for orders WhatsApp confirms; `c=1` says the cashier app confirms this one, so it rings.
-    ...(remote && page.ringRemote === 0 && c.req.query("c") !== "1" ? { counterQuiet: true } : {}), ...(later ? { later } : {}), ...content };
+  Object.assign(message, { orderId: guard.orderId, ...(guard.flagged ? { flagged: true } : {}), ...(guard.repeat ? { repeat: true } : {}) });
   const result = push ? await sendPager(c.env.DB, page.pageId, message, push, fetch, table, pagerBackground(() => c.executionCtx)) : { delivered: 0 };
   // orderId lets the guest's page ask whether staff confirmed it (POST /api/pager/:slug/status) and cancel it. A priced
   // order also returns the server's lines and totals, which the guest's receipt shows.

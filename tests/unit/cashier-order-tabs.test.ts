@@ -1,7 +1,8 @@
 // Which tab each order is in on the cashier's Orders page (apps/owner/screens/counter/orders/tabs.ts): one tab at most, from
 // the ring's lists, the phone's order history, what this screen did, the held answers and an order opened from its link.
 import { describe, expect, it } from "vitest";
-import { buildTabs, collect, keyOf, overdue, RECEIVED_MS, type Known } from "../../apps/owner/screens/counter/orders/tabs";
+import { buildTabs, collect, keyOf, overdue, readyParts, RECEIVED_MS, type Known } from "../../apps/owner/screens/counter/orders/tabs";
+import { leavesText } from "../../apps/owner/screens/counter/orders/words";
 import type { PagerOrder } from "../../apps/owner/screens/pager-order";
 import type { CounterOrder } from "../../apps/owner/counter-ring/store";
 import type { KeptOrder } from "../../apps/owner/order-history/store";
@@ -122,5 +123,54 @@ describe("tab placement", () => {
     expect(making.map((entry) => entry.key)).toEqual([id(2), id(1)]);
     expect(overdue(making[0]!, NOW)).toBe(-4);
     expect(overdue(making[1]!, NOW + 14 * 60_000)).toBe(4);
+  });
+});
+
+describe("an order the customer says they have", () => {
+  const made = (n: number, more: Partial<KeptOrder> = {}) => kept(order(n), { state: "done", doneAt: NOW - 20 * 60_000, readyAt: NOW - (10 - n) * 60_000, ...more });
+  const ready = (history: KeptOrder[], now = NOW) => buildTabs(collect(known({ history })), now).ready;
+  const parts = (history: KeptOrder[], held?: string) => {
+    const { waiting, picked } = readyParts(ready(history), held);
+    return { waiting: waiting.map((entry) => entry.key), picked: picked.map((entry) => entry.key) };
+  };
+
+  it("moves under the orders still waiting, in the order the customers said so", () => {
+    const history = [made(1, { gotAt: NOW - 1000 }), made(2), made(3, { gotAt: NOW - 2000 }), made(4)];
+    expect(ready(history).map((entry) => entry.key)).toEqual([id(2), id(4), id(3), id(1)]);
+    expect(parts(history)).toEqual({ waiting: [id(2), id(4)], picked: [id(3), id(1)] });
+  });
+
+  it("keeps its place while it is the one on screen and another waits below it", () => {
+    const history = [made(1), made(2, { gotAt: NOW }), made(3), made(4, { gotAt: NOW - 1000 })];
+    expect(parts(history, id(2))).toEqual({ waiting: [id(1), id(2), id(3)], picked: [id(4)] });
+    // nothing waits below it: it is the first of the section
+    expect(parts([made(1), made(2, { gotAt: NOW }), made(4, { gotAt: NOW - 1000 })], id(2))).toEqual({ waiting: [id(1)], picked: [id(2), id(4)] });
+  });
+
+  it("leaves five minutes after, also when opened from its notification", () => {
+    const value = order(1), history = [made(1, { gotAt: NOW })], linked = { order: value, at: NOW };
+    expect(tabs({ history, linked }, NOW + RECEIVED_MS - 1).ready).toEqual([id(1)]);
+    expect(tabs({ history, linked }, NOW + RECEIVED_MS)).toEqual({ new: [], making: [], ready: [] });
+  });
+
+  it("goes back to waiting after \"Not picked up\", whatever is read later, for the normal Ready time", () => {
+    const history = [made(1, { gotAt: NOW, notGotAt: NOW + 1000 })];
+    const [entry] = ready(history, NOW + RECEIVED_MS);
+    expect([entry!.marks.gotAt, entry!.marks.readyAt]).toEqual([undefined, NOW - 9 * 60_000]);
+    expect(ready(history, NOW + 2 * HOUR)).toEqual([]);
+    // this screen's own mark, before the history has it, and a later answer that still says the customer has it
+    const value = order(1), record = { key: keyOf(value), order: value, marks: { notGotAt: NOW + 1000, gotAt: NOW + 30_000 } };
+    expect(buildTabs(collect(known({ history: [made(1, { gotAt: NOW })], records: [record] })), NOW).ready[0]!.marks.gotAt).toBeUndefined();
+    // the customer's button was there before Ready: it still waits in Ready, not back in Making
+    expect(ready([kept(value, { state: "done", doneAt: NOW - 1000, gotAt: NOW, notGotAt: NOW })])).toHaveLength(1);
+  });
+
+  it("counts its minutes down in both languages", () => {
+    const at = (left: number, ar: boolean) => leavesText(NOW, NOW + RECEIVED_MS - left, ar);
+    expect([300_000, 240_001, 240_000, 120_000, 60_001, 60_000, 0].map((left) => at(left, false))).toEqual([
+      "Leaves by itself in 5 min", "Leaves by itself in 5 min", "Leaves by itself in 4 min", "Leaves by itself in 2 min", "Leaves by itself in 2 min",
+      "Leaves by itself in less than a minute", "Leaves by itself in less than a minute"]);
+    expect([300_000, 180_000, 120_000, 30_000].map((left) => at(left, true))).toEqual([
+      "يختفي تلقائيًا بعد 5 دقائق", "يختفي تلقائيًا بعد 3 دقائق", "يختفي تلقائيًا بعد دقيقتين", "يختفي تلقائيًا بعد أقل من دقيقة"]);
   });
 });

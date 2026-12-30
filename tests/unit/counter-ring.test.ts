@@ -406,6 +406,56 @@ describe("pager service worker and counter mode", () => {
   });
 });
 
+describe("one order that comes over the connection and by push", () => {
+  const orderId = "0d4b7c1e-2f3a-4b5c-8d6e-000000000007";
+  const message = (stamp: number) => ({ tag: `pager-4-${stamp}-${orderId}`, title: "Table 4", body: "2 × Latte", url: "/owner/businesses/b/pages/p/pager-devices", test: false, at: Date.now() });
+  beforeEach(() => vi.resetModules());
+  afterEach(() => { vi.unstubAllGlobals(); vi.useRealTimers(); });
+
+  it("is listed once and rung once; the second copy's notification stays silent", async () => {
+    const { store, start } = await startStore();
+    await store.turnCounterRingOn();
+    const first = vi.fn(), second = vi.fn();
+    await store.receiveOrder(message(1), first);
+    await store.receiveOrder(message(2), second);
+    expect([first.mock.calls, second.mock.calls]).toEqual([[["ringing"]], [["ringing"]]]);
+    expect(start).toHaveBeenCalledTimes(1);
+    expect(store.getCounterState().orders.map((order) => order.tag)).toEqual([`pager-4-1-${orderId}`]);
+    // answered: its push, however late, brings nothing back
+    store.dismissOrders([`pager-4-1-${orderId}`]);
+    await store.receiveOrder(message(3), second);
+    expect(store.getCounterState()).toMatchObject({ orders: [], ringing: false });
+    expect(start).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps the notification's sound when the first copy was not heard", async () => {
+    const { store } = await startStore("blocked");
+    await store.turnCounterRingOn();
+    const answer = vi.fn();
+    await store.receiveOrder(message(1), () => undefined);
+    await store.receiveOrder(message(2), answer);
+    expect(answer).toHaveBeenCalledWith("off");
+  });
+
+  it("leaves the ring when it was answered on another phone", async () => {
+    const { store } = await startStore();
+    await store.turnCounterRingOn();
+    await store.receiveOrder(message(1), () => undefined);
+    store.dropAnswered([orderId]);
+    expect(store.getCounterState()).toMatchObject({ orders: [], ringing: false });
+  });
+
+  it("is not listed twice by the catch-up from its push's notification", async () => {
+    const { store } = await startStore("ringing", true);
+    await store.turnCounterRingOn();
+    await store.receiveOrder(message(1), () => undefined);
+    vi.stubGlobal("document", { visibilityState: "visible", addEventListener: () => undefined });
+    vi.stubGlobal("navigator", { serviceWorker: { getRegistration: async () => ({ getNotifications: async () => [{ tag: `pager-4-2-${orderId}`, title: "Table 4", body: "2 × Latte", data: { at: Date.now() }, close: () => undefined }] }) } });
+    await store.catchUp();
+    expect(store.getCounterState().orders.map((order) => order.tag)).toEqual([`pager-4-1-${orderId}`]);
+  });
+});
+
 describe("counter mode after the app reopened from a notification, before any tap", () => {
   beforeEach(() => vi.resetModules());
   afterEach(() => vi.unstubAllGlobals());

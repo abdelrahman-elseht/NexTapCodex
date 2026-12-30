@@ -20,6 +20,7 @@ import { deviceKey } from "../domain/pager-order-guard";
 import { orderBook } from "../domain/order-book";
 import { pagerBackground, pagerPublicKeyCacheBust, sendPager } from "../domain/pager-push";
 import { tableNumberWithin } from "../domain/pager-tables";
+import { staffRing } from "../domain/staff-ring";
 import { orderClaim } from "./pager";
 import { askedMarks, cancelAnswer, checkAnswer, laterAnswer, markAnswer, readyAnswer, startAnswer } from "./order-made";
 import { claimOrderByPhone, MAX_GROUP_MEMBERS, stampGroupLater } from "../domain/loyalty-guest";
@@ -265,12 +266,13 @@ router.post(counter + "/orders/scan", async (context) => {
     items: priced ? priced.lines.map((line) => ({ name: line.name, quantity: line.quantity, ...(line.options ? { options: line.options } : {}),
       ...(line.lineMinor !== undefined ? { minor: line.lineMinor } : {}), ...(line.problem ? { problem: line.problem } : {}), ...(line.offer ? { offer: true } : {}) }))
       : order.items.map((i) => ({ name: i.name, quantity: i.quantity, ...(i.options ? { options: i.options } : {}) })) };
-  const taken = await orders.takeScanned({ readyInMinutes: readyIn, table: order.tableNumber, orderId, device: await deviceKey(lock.pageId, `staff:${lock.id}`, ""), claim: stamp, timeZone: page.timezone,
+  const message = { businessId: lock.businessId, pageId: lock.pageId, orderId, ...(readyIn ? { readyInMinutes: readyIn } : {}), ...content };
+  const taken = await orders.takeScanned({ ring: await staffRing(env, lock.pageId, message, table), readyInMinutes: readyIn, table: order.tableNumber, orderId, device: await deviceKey(lock.pageId, `staff:${lock.id}`, ""), claim: stamp, timeZone: page.timezone,
     stampTotalMinor: priced ? stampTotalMinor(priced) : null, record: orderRecord({ ...content, readyInMinutes: readyIn }, priced?.detail), gift: gift ?? null });
   // A code the guest cancelled stops working: nothing is written or rung, and the waiter is told why.
   if (taken === "cancelled") await settleRefused(env.DB, orderId, gift);
   if (taken !== "taken") return context.json(taken === "cancelled" ? { already: true, cancelled: true } : { already: true });
-  const result = await sendPager(env.DB, lock.pageId, { businessId: lock.businessId, pageId: lock.pageId, orderId, ...(readyIn ? { readyInMinutes: readyIn } : {}), ...content },
+  const result = await sendPager(env.DB, lock.pageId, message,
     { publicKey: env.VAPID_PUBLIC_KEY, privateKey: env.VAPID_PRIVATE_KEY, subject: env.VAPID_SUBJECT }, fetch, table, pagerBackground(() => context.executionCtx));
   if (result.delivered) return context.json({ sent: true, ...view }, 201);
   await orders.release(orderId);

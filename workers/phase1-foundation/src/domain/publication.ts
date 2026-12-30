@@ -66,12 +66,6 @@ export interface PublishPageInput {
    */
   trustLivePhotos?: boolean;
   auditOperation?: "publication.activate" | "publication.plan_tier_republish";
-  /**
-   * The owner's own Publish (routes/owner.ts, and nothing else): turns on ordering times for the page (order-times.ts).
-   * So does a page's first publish, whoever makes it (staff, or the AI check's trial page): nobody has ordered from it yet.
-   * Every other publish keeps what the live publication decided, and compiles the plan again from the current hours.
-   */
-  ownerPublish?: boolean;
 }
 
 export interface PublicationResult {
@@ -193,9 +187,7 @@ export async function publishPage(env: PublicationEnvironment, input: PublishPag
     effective.profile.pageTimeZone = picked;
     if (effective.profile.openingWeek) effective.profile.openingWeek = { ...effective.profile.openingWeek, timezone: picked };
   } else effective.profile.pageTimeZone = page.timezone ?? "Africa/Cairo";
-  // A page that was never live follows its times from the start; a live one is only turned on by its owner's own Publish.
-  const orderHoursOn = input.ownerPublish === true || page.order_hours_on === 1 || page.published_publication_id === null;
-  applyPageFacts(effective.profile, page, { now: new Date(), orderHoursOn });
+  applyPageFacts(effective.profile, page, { now: new Date() });
   // The page carries the loyalty line as it is now; a later change on the Loyalty screen reaches the page at the next publish.
   // Loyalty is tier 3: below it the page carries no loyalty line and asks for no stamps.
   const program = await programRead;
@@ -224,7 +216,6 @@ export async function publishPage(env: PublicationEnvironment, input: PublishPag
     hasMenu: page.has_menu === 1,
     draftRevision: page.draft_revision,
     catalogRevision,
-    ...(orderHoursOn ? { orderHoursOn: 1 } : {}),
     brand: {
       businessId: brand.businessId, revision: brand.revision, paletteId: brand.paletteId,
       logoAssetId: brand.logoAssetId, coverAssetId: brand.coverAssetId, updatedAt: brand.updatedAt,

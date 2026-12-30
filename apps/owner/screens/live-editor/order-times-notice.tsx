@@ -1,6 +1,6 @@
 // Owns the one notice before the owner's Publish that starts ordering times ("Orders will follow your hours"), for the
-// page editor's Publish and the setup wizard's. It is asked for only while the live page does not follow times yet and
-// publishing would block something. Publish goes on, "Change the times" and Cancel publish nothing. When the check itself
+// page editor's Publish and the setup wizard's. It is asked for only before a page's first
+// publish (a live page follows the times already) and when publishing would block something. Publish goes on, "Change the times" and Cancel publish nothing. When the check itself
 // fails nothing is published either. Excludes publishing (publish.ts) and the order types window.
 import { useRef, useState } from "react";
 import { ownerGet } from "@/apps/owner/api";

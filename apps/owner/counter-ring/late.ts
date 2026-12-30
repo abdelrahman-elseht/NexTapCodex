@@ -37,7 +37,7 @@ export function rememberLateMinutes(businessId: string, minutes: number): void {
   listeners.forEach((listener) => listener());
 }
 
-type LateAnswer = { minutes: number; badge?: boolean; orders?: { ready?: string[]; received?: string[]; cancelled?: string[] } };
+type LateAnswer = { minutes: number; badge?: boolean; orders?: { ready?: string[]; received?: string[]; receivedAges?: Record<string, number>; cancelled?: string[] } };
 /** A screen that opens again this soon asks nothing: it was just answered. */
 const REUSE_MS = 15_000;
 /** When each branch was last asked, and how often the app had been left by then. */
