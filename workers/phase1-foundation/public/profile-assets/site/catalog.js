@@ -230,14 +230,19 @@
   // a category the owner's own chip row leaves out still gets its chip, or its items could not be reached
   SECTIONS.forEach((s) => { if (!CHIPS.some((c) => c.category === s.id)) CHIPS.push({ label: s.name || s.title, image: items.find((p) => p.section === s.id && p.photo)?.photo || '', category: s.id }); });
   if (CHIPS[0]?.category !== null) { const at = CHIPS.findIndex((c) => c.category === null); if (at > 0) CHIPS.unshift(...CHIPS.splice(at, 1)); }
-  const TONES = ['cream', 'gold', 'wine', 'light'];
-  const toneOf = (i) => TONES[i % 4];
   const WAVES = ['M0 0H390V22Q390 8 368 8H344C318 8 322 26 290 26C258 26 262 8 232 8H22Q0 8 0 22Z', 'M0 0H390V22Q390 8 368 8H158C128 8 132 26 100 26C68 26 72 8 46 8H22Q0 8 0 22Z'];
   const wave = (i) => `<svg class="wave" viewBox="0 0 390 27" aria-hidden="true"><path d="${WAVES[i % 2]}"/></svg>`;
   // "12 items", with the words Arabic uses for one, two, a few and many
   const itemsText = (n) => SiteCopy.t(n === 1 ? '1 item' : n === 2 ? '2 items' : n < 11 ? '{n} items' : '{n} items.', { n }).replace(/\.$/, '');
   const inOrder = (list, sort) => (sort ? [...list].sort((a, b) => (a.price - b.price) * (sort === 1 ? 1 : -1)) : list);
   const listOf = (i) => items.filter((p) => CHIPS[i].category === null || p.section === CHIPS[i].category);
+  // A category takes its turn of four tones, but only All, the first, is cream, and none wears the tone of the next one with
+  // items: so a page never matches the door at its end, nor a door the one beside it, whatever is empty and left out.
+  const tones = ['cream'];
+  for (let i = CHIPS.length - 1, next; i > 0; i--) {
+    tones[i] = [['cream', 'gold', 'wine', 'light'][i % 4], 'gold', 'wine'].find((t) => t !== 'cream' && t !== next);
+    if (listOf(i).length) next = tones[i];
+  }
 
   // All opens on what is on offer today: one item from up to six categories, the discounted ones first. With fewer than
   // three discounts it is simply the menu, starting with each category's first item.
@@ -250,14 +255,14 @@
 
   // Sort and filter, inside the category they belong to (owner, Dec 29): one small button under its big word. A press opens
   // the choices in place, the cards step down, and each change shows on them at once. It touches this category only; on All
-  // it goes over the whole menu. Nothing to sort in one or two items, so they have no button.
+  // it goes over the whole menu. Nothing to sort in a single item, so it has no button.
   function addSift(page, i, title) {
     const pool = listOf(i), base = page.list, all = CHIPS[i].category === null, prices = pool.map((p) => p.price), counts = new Map();
     pool.forEach((p) => new Set(keywordsOf(p)).forEach((k) => counts.set(k, (counts.get(k) || 0) + 1)));
     // the keywords the owner already writes for each item, the most used first; one that every item has sorts nothing out
     const tags = [...counts.keys()].filter((k) => counts.get(k) < pool.length).sort((x, y) => counts.get(y) - counts.get(x));
     const priced = new Set(prices).size > 1, high = Math.ceil(Math.max(...prices));
-    if (EDITOR || pool.length < 3 || !(priced || tags.length)) return;
+    if (EDITOR || pool.length < 2 || !(priced || tags.length)) return;
     const bar = el('div', 'sift'), box = el('div', 'sift-box'), { wall } = page.menu, word = page.querySelector('.big-word');
     bar.innerHTML = `<button class="sift-btn" type="button" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6H20M7 12H17M10 18H14"/><circle class="knob" cx="9" cy="6" r="1.4"/><circle class="knob" cx="14" cy="12" r="1.4"/></svg>${SiteEscape.html(SiteCopy.t('Filters'))}</button><p role="status"><b></b><span dir="auto"></span></p><button class="text-link" type="button" hidden>${SiteEscape.html(SiteCopy.t('Clear'))}</button>`;
     const [btn, status, clear] = bar.children, [count, what] = status.children;
@@ -381,7 +386,7 @@
 
   // A coloured band that leads to category i: under All one for each category, and the next one at a category's end.
   function door(i, from, end) {
-    const c = CHIPS[i], node = el('div', `door tone-${toneOf(i)} from-${from}${end ? ' is-end' : ''}`);
+    const c = CHIPS[i], node = el('div', `door tone-${tones[i]} from-${from}${end ? ' is-end' : ''}`);
     node.innerHTML = `${wave(i)}<small>${SiteEscape.html(end ? SiteCopy.t('Next') : itemsText(listOf(i).length))}</small><b dir="auto" data-fit="${RTL < 0 ? 46 : 54} ${c.image ? end ? 226 : 252 : 350} 22">${SiteEscape.html(c.label)}</b>${c.image ? `<img data-src="${SiteEscape.html(c.image)}" alt="" decoding="async">` : ''}`;
     const img = node.querySelector('img');
     if (img) near?.observe(img);
@@ -394,7 +399,7 @@
     if (pages.has(i)) return pages.get(i);
     const { category, label } = CHIPS[i], section = SECTIONS.find((s) => s.id === category), all = category === null;
     const { title, list } = all ? forAll() : { title: section && !section.name ? section.title : label, list: listOf(i) };
-    const page = el('section', `section tone-${toneOf(i)}`), tone = toneOf(i);
+    const tone = tones[i], page = el('section', `section tone-${tone}`);
     page.setAttribute('aria-label', label);
     page.innerHTML = `${wave(i)}<h2 class="big-word" dir="auto" data-fit="${RTL < 0 ? 76 : 88} 358 46">${SiteEscape.html(title)}</h2>`;
     const wall = el('div', 'section-row');
@@ -406,7 +411,7 @@
     // under All a door to every category, at a category's end the next one
     const after = CHIPS.map((_, j) => (i + 1 + j) % CHIPS.length).filter((j) => j !== i && listOf(j).length);
     const doors = CHIPS.length < 3 || EDITOR ? [] : !all ? after.slice(0, 1) : after;
-    doors.forEach((j, n) => page.append(door(j, n ? toneOf(doors[n - 1]) : tone, !all)));
+    doors.forEach((j, n) => page.append(door(j, n ? tones[doors[n - 1]] : tone, !all)));
     addSift(page, i, title);
     fitPage(page);
     pages.set(i, page);

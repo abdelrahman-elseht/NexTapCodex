@@ -1,9 +1,8 @@
 /* Quick add (lazy: catalog.js loads it once the menu is on screen and the phone is idle, or at the first touch of a +).
    Owns what the + on a card does, and the small things around it:
-   - an item with nothing to choose goes straight in: its photo flies to the cart and the + turns into the count;
-   - an item with choices turns its card over, required or not. All its choices are on the back when they fit the screen, else
-     the required ones; required choices alone add it with the last one, optional ones wait for Add. What is too tall for
-     the screen even so scrolls on the back: the + never opens the item window by itself;
+   - an item not in the cart yet turns its card over, with choices or without. All its choices are on the back when they fit
+     the screen, else the required ones; what is too tall even so scrolls there: the + never opens the item window by itself.
+     The item goes in only with Add: its photo flies to the cart and the + turns into the count;
    - the count opens to − and +, and closes by itself;
    - the cart button opens to the count and the total after an add, and goes back to its shape 5 s after the last one;
    - the chosen category's list of names, and the two items a sold-out window offers instead.
@@ -127,26 +126,23 @@ globalThis.SiteQuick = (() => {
   // card's height at the half turn, when neither side shows, and grows from there. One easing, so the two halves meet.
   const box = document.createElement('dialog');
   box.className = 'card-turn';
-  box.innerHTML = `<div class="ct-dim"></div><div class="ct-box"><div class="ct-front" inert></div><div class="ct-back"><div class="ct-head"><b dir="auto"></b><span class="ct-price">${flow(0)} <span class="cur">${esc(CURRENCY)}</span></span><button type="button" class="ct-close text-link" aria-label="${esc(t('Close'))}">${CROSS}</button></div><div class="ct-groups"></div><div class="ct-foot"><button type="button" class="ct-more text-link">${esc(t('All details'))}${icon('M9 6l6 6-6 6')}</button><span>${esc(t('Goes to your cart after the last choice.'))}</span><button type="button" class="ct-add"><b>${esc(t('Add'))}</b></button></div></div></div>`;
+  box.innerHTML = `<div class="ct-dim"></div><div class="ct-box"><div class="ct-front" inert></div><div class="ct-back"><div class="ct-head"><b dir="auto"></b><button type="button" class="ct-close text-link" aria-label="${esc(t('Close'))}">${CROSS}</button></div><div class="ct-groups"></div><div class="ct-foot"><button type="button" class="ct-more text-link">${esc(t('All details'))}${icon('M9 6l6 6-6 6')}</button><button type="button" class="ct-add"><b>${esc(t('Add'))}</b><span class="ct-price">${flow(0)} <span class="cur">${esc(CURRENCY)}</span></span></button></div></div></div>`;
   app.append(box);
   const [dim, frame] = box.children, [front, back] = frame.children;
-  const [head, host, foot] = back.children, [title, price, cross] = head.children, [more, hint, addIt] = foot.children;
-  const priceFlow = price.firstChild;
+  const [head, host, foot] = back.children, [title, cross] = head.children, [more, addIt] = foot.children;
+  const priceFlow = addIt.querySelector('flow-number');
   priceFlow.format = NF_MONEY;
-  let open = null;   // the card that is turned: { p, card, runs, go, timer }
+  let open = null;   // the card that is turned: { p, card, runs, go }
   const tall = (on) => { host.classList.toggle('is-tall', on); host.style.maxHeight = ''; };
   const turning = (on) => box.classList.toggle('is-turning', on);
   const priceNow = () => priceFlow.setAttribute('value', Math.round((current.price + optionDelta()) * 100) / 100);
 
   // What the back holds. All of the item's choices where they fit the screen; else only the required ones, and the rest is one
-  // press away in the window. With optional choices on it the guest says when it is done (Add); without, the last choice adds.
+  // press away in the window. False where that is too tall, or would leave out every choice the item has.
   function fill(p, groups, room) {
-    const built = builtGroups.get(p), asks = groups.some((group) => !group.required);
+    const built = builtGroups.get(p);
     host.replaceChildren(...groups.map((group) => built[p.options.indexOf(group)]));
-    addIt.hidden = !asks;
-    hint.hidden = asks;
-    (asks ? addIt : head).insertBefore(price, asks ? null : cross);
-    return groups.length && back.offsetHeight <= room;
+    return (groups.length || !p.options.length) && back.offsetHeight <= room;
   }
   function copyCard(card) {
     const copy = card.cloneNode(true), look = getComputedStyle(card), img = card.querySelector('.product-photo'), add = copy.querySelector('.product-add');
@@ -208,12 +204,7 @@ globalThis.SiteQuick = (() => {
     open = { p, card, runs, go };
     // turned: the back lies flat, an ordinary window, until it turns back
     runs[0].onfinish = () => { if (open?.runs === runs) { runs.forEach((run) => run.cancel()); turning(false); } };
-    onPick = () => {
-      priceNow();
-      clearTimeout(open?.timer);
-      // the last mark finishes its scribble, then the card turns back and its item goes in
-      if (open && addIt.hidden && !missingChoice()) open.timer = setTimeout(put, 720);
-    };
+    onPick = priceNow;
   }
   function put() {
     if (!open) return;
@@ -226,7 +217,6 @@ globalThis.SiteQuick = (() => {
     if (!was) return;
     open = null;
     onPick = null;
-    clearTimeout(was.timer);
     turning(true);
     const at = was.runs[0].currentTime, runs = was.go(true);
     if (at !== null) runs.forEach((run) => { run.currentTime = 560 - at; });   // turned back half way: from there
@@ -242,7 +232,7 @@ globalThis.SiteQuick = (() => {
     was.then?.();
     was.then = null;
   }
-  box.addEventListener('close', () => { if (open) { const was = open; open = null; clearTimeout(was.timer); tidy(was); } });   // Escape closes at once
+  box.addEventListener('close', () => { if (open) { const was = open; open = null; tidy(was); } });   // Escape closes at once
   dim.onclick = cross.onclick = () => turnBack(() => {});
   addIt.onclick = put;
   more.onclick = () => {
@@ -257,7 +247,6 @@ globalThis.SiteQuick = (() => {
   function plus(p, card) {
     if (open) return;
     if (countOf(p)) return stepper(p, card);
-    if (!p.options.length) return drop(p, card, []);
     turnCard(p, card);
   }
 

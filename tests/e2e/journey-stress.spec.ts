@@ -103,7 +103,7 @@ test("S-a 100 products in 12 categories: 20 added in the owner screen, the edito
   const searchMs = Date.now() - searchStart;
   await page.locator("#search-close").click();
   await expect(page.locator("#search-layer[open]")).toHaveCount(0);
-  // an item with nothing to choose goes straight into the cart from its +: every item, category by category, until 50 are in
+  // an item with nothing to choose goes into the cart from its + and then Add: every item, category by category, until 50 are in
   const chips = page.locator("#chips .chip");
   let addable = 0;
   for (let i = 1; i < (await chips.count()) && addable < 50; i += 1) {
@@ -112,6 +112,7 @@ test("S-a 100 products in 12 categories: 20 added in the owner screen, the edito
     const adds = page.locator("#sections .product-add");
     for (let n = 0; n < (await adds.count()) && addable < 50; n += 1) {
       await adds.nth(n).click();
+      await page.locator(".card-turn[open] .ct-add").click();
       await expect(adds.nth(n)).toHaveText("1", { timeout: 10_000 });
       addable += 1;
     }
