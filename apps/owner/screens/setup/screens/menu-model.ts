@@ -43,6 +43,11 @@ export function namesOf(text: string, kind: "item" | "section", language: Lang):
 }
 
 export const sectionOf = (product: CatalogProduct) => product.categoryIds?.[0] ?? "";
+/** The item moved to `to` from `from` (the section it was put in first, unless said): its other sections stay. */
+export const movedTo = (product: CatalogProduct, to: string, from = sectionOf(product)): string[] => {
+  const ids = product.categoryIds ?? [];
+  return [...new Set(ids.includes(from) ? ids.map((id) => (id === from ? to : id)) : [to, ...ids])];
+};
 export const itemsIn = (products: readonly CatalogProduct[], sectionId: string) => products.filter((product) => product.categoryIds?.includes(sectionId));
 
 /** The section with this name in either language, or none. */
@@ -165,13 +170,14 @@ export function putSection(draft: CatalogDraft, section: CatalogCategory, at: nu
   return { ...draft, categories: rest };
 }
 
-/** A section gone, its items moved into another one (none: it held nothing). */
-export function removeSection(draft: CatalogDraft, id: string, into: string | null): CatalogDraft {
+/** A section gone. `merge`: all its items go into `into`. Else an item also in another section stays there, and only one
+ *  that is nowhere else goes to `into` (none: there is no such item). */
+export function removeSection(draft: CatalogDraft, id: string, into: string | null, merge = false): CatalogDraft {
   return {
     ...draft,
     categories: draft.categories.filter((category) => category.id !== id),
     products: draft.products.map((product) => !product.categoryIds?.includes(id) ? product
-      : { ...product, categoryIds: [...new Set(product.categoryIds.flatMap((each) => each === id ? (into ? [into] : []) : [each]))] }),
+      : { ...product, categoryIds: [...new Set(product.categoryIds.flatMap((each) => each !== id ? [each] : into && (merge || product.categoryIds!.length === 1) ? [into] : []))] }),
   };
 }
 

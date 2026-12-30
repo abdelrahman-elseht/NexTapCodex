@@ -14,7 +14,7 @@ import { useSetup, useStepFrame } from "../step";
 import { MenuChips, chipsOf } from "./menu-chips";
 import { sectionPhoto, Tick } from "./menu-fields";
 import { dropIdea, ideasFor, suggestSections, takeIdea, READY_SECTIONS } from "./menu-lists";
-import { move, say } from "./menu-model";
+import { move, movedTo, say } from "./menu-model";
 import { SectionList } from "./menu-section-list";
 import { AddButton, ItemSheet, PasteSheet, ReadySheet, SectionSheet, UnclearSheet } from "./menu-sheets";
 import { AddMenu, hasCommon, toggleCommon } from "./sections-add";
@@ -189,7 +189,7 @@ function Ideas({ menu, draft, onEdit }: { menu: Menu; draft: CatalogDraft; onEdi
     void menu.change((now) => ({
       ...now,
       categories: now.categories.some((entry) => entry.id === section.id) ? now.categories : [...now.categories, section],
-      products: now.products.map((product) => (product.id in moved.from ? { ...product, categoryIds: [section.id] } : product)),
+      products: now.products.map((product) => (product.id in moved.from ? { ...product, categoryIds: movedTo(product, section.id, moved.from[product.id]) } : product)),
     }));
     return section;
   }

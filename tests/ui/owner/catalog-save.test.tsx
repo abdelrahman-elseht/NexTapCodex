@@ -40,7 +40,7 @@ import Catalog from "@/apps/owner/screens/catalog/index";
 import type { CatalogCategory, CatalogProduct, Locale } from "@/apps/owner/screens/catalog/catalog-model";
 
 type Element = ReactElement<Record<string, unknown>>;
-const OWN = new Set(["CatalogEditor", "ProductList", "ProductRow", "ProductPage", "PublishBar", "AddProductWindow", "CategorySheet", "SheetFrame", "QuietLine", "GroupBox", "ProductAdvanced"]);
+const OWN = new Set(["CatalogEditor", "ProductList", "ProductRow", "ProductPage", "PublishBar", "AddProductWindow", "CategorySheet", "SheetFrame", "QuietLine", "GroupBox", "ProductAdvanced", "AddFromMenu", "AlsoRow"]);
 
 const product = (id: string, patch: Partial<CatalogProduct> = {}): CatalogProduct =>
   ({ id, productCode: id, title: { en: id, ar: "شاي" }, options: [], priceMinor: 500, visible: true, priceVisible: true, categoryIds: [], ...patch });
@@ -687,4 +687,83 @@ it.each([
   expect(words(draw().find((element) => element.props["data-testid"] === "catalog-said"))).toBe(saidThen);
   await wait(10_000);
   expect(draw().some((element) => element.props["data-testid"] === "catalog-said")).toBe(false);
+});
+
+// One item in several categories (menu times, job 0).
+describe("an item in several categories", () => {
+  const categories: CatalogCategory[] = [{ id: "break", title: { en: "Breakfast", ar: "الفطار" } }, { id: "bake", title: { en: "Bakery", ar: "المخبوزات" } }];
+  async function openMenu(products: CatalogProduct[]) {
+    stored = { revision: 1, categories, products };
+    locale = "en";
+    api.ownerPut.mockImplementation(fenced);
+    draw(); await wait(0);
+  }
+  const by = (name: string, value: string) => draw().filter((element) => element.props[name] === value);
+  const button = (label: string) => draw().find((element) => words(element) === label && element.props.onClick)!;
+  const categoriesOf = () => Object.fromEntries(stored.products.map((entry) => [entry.id, entry.categoryIds]));
+
+  it("shows a full row where it was put first and a short row under its other categories", async () => {
+    await openMenu([product("tea", { categoryIds: ["bake", "break"] })]);
+    expect(by("data-testid", "row-tea")).toHaveLength(1);
+    expect(words(by("data-testid", "also-tea")[0])).toContain("Also in Bakery");
+    press(by("data-testid", "also-tea")[0]!);
+    expect(shown.product).toBe("tea");
+  });
+
+  it("is added from the menu in one go, not twice, and Undo takes it back out", async () => {
+    await openMenu([product("tea", { categoryIds: ["bake"] }), product("cake", { categoryIds: ["bake"] }), product("egg", { categoryIds: ["break"] })]);
+    press(button("From your menu"));
+    const ticks = draw().filter((element) => element.props.role === "checkbox");
+    expect(ticks.map((tick) => [words(tick), Boolean(tick.props.disabled)])).toEqual([["eggAlready in Breakfast", true], ["tea", false], ["cake", false]]);
+    press(ticks[1]!);
+    press(draw().filter((element) => element.props.role === "checkbox")[2]!);
+    press(button("Add 2 items"));
+    await wait(0);
+    expect(categoriesOf()).toEqual({ tea: ["bake", "break"], cake: ["bake", "break"], egg: ["break"] });
+    expect(draw().some((element) => element.props.role === "checkbox")).toBe(false);
+    const undo = by("data-testid", "undo-add")[0]!;
+    press(undo);
+    await wait(0);
+    expect(categoriesOf()).toEqual({ tea: ["bake"], cake: ["bake"], egg: ["break"] });
+    expect(by("data-testid", "undo-add")).toHaveLength(0);
+  });
+
+  it("clears the menu search with its x, which is not placed by a transform the press style would replace", async () => {
+    await openMenu([product("tea", { categoryIds: ["bake"] }), product("cake", { categoryIds: ["bake"] })]);
+    press(button("From your menu"));
+    const search = () => by("aria-label", "Search your menu")[0]!;
+    type(search(), "cake");
+    expect(draw().filter((element) => element.props.role === "checkbox")).toHaveLength(1);
+    const clear = by("aria-label", "Clear the search")[0]!;
+    // The shared button moves 1 px down while pressed with a translate of its own: centring by translate jumps away from the finger.
+    expect(clear.props.className).not.toContain("translate");
+    press(clear);
+    expect(search().props.value).toBe("");
+    expect(draw().filter((element) => element.props.role === "checkbox")).toHaveLength(2);
+  });
+
+  it("is deleted with nothing to choose when every item stays in another category", async () => {
+    await openMenu([product("tea", { categoryIds: ["bake", "break"] })]);
+    press(by("data-help", "catalog.category.edit")[0]!);
+    press(button("Delete category"));
+    expect(draw().some((element) => element.props.role === "radio")).toBe(false);
+    press(by("data-help", "catalog.category.delete.yes")[0]!);
+    await wait(0);
+    expect(categoriesOf()).toEqual({ tea: ["bake"] });
+  });
+
+  it("is added to a second category on its own page, and leaving the only one asks first", async () => {
+    await openMenu([product("tea", { categoryIds: ["bake"] })]);
+    shown.product = "tea";
+    // the chips on the item's own page, not the list's category tabs, which stay mounted behind it
+    const chip = (name: string) => { const all = draw(); return all.slice(pageStart(all, "tea")).find((element) => element.props["aria-pressed"] !== undefined && words(element) === name)!; };
+    press(chip("Breakfast"));
+    expect(chip("Breakfast").props["aria-pressed"]).toBe(true);
+    expect(chip("Bakery").props["aria-pressed"]).toBe(true);
+    press(chip("Bakery"));
+    press(chip("Breakfast"));
+    expect(chip("Breakfast").props["aria-pressed"]).toBe(true);
+    press(button("Take out"));
+    expect(chip("Breakfast").props["aria-pressed"]).toBe(false);
+  });
 });

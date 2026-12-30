@@ -15,7 +15,7 @@ import { PhotoPicker } from "@/apps/owner/screens/live-editor/editors/photo-pick
 import { MORE_PRODUCT_PHOTOS } from "@/workers/phase1-foundation/src/domain/catalog-limits";
 import { useSetup } from "../step";
 import { Chips, nameIt, priceText } from "./menu-fields";
-import { other, say, type Lang } from "./menu-model";
+import { movedTo, other, say, sectionOf, type Lang } from "./menu-model";
 import { highestPrice, tooHigh } from "./prices-model";
 import type { TypedState } from "./prices-typed";
 
@@ -117,7 +117,8 @@ export function PlaceSheet({ menu, product, typed, set, onClose }: { menu: Catal
   const { locale } = useSetup();
   const t = (en: string, ar: string) => (locale === "en" ? en : ar);
   const bad = typed.bad(product.id).includes("code");
-  const chosen = menu.categories.find((each) => product.categoryIds?.includes(each.id))?.id ?? null;
+  // The section it was put in first; choosing another changes that one only.
+  const chosen = (menu.categories.find((each) => each.id === sectionOf(product)) ?? menu.categories.find((each) => product.categoryIds?.includes(each.id)))?.id ?? null;
 
   return (
     <BottomSheet locale={locale} onClose={onClose}>
@@ -125,7 +126,7 @@ export function PlaceSheet({ menu, product, typed, set, onClose }: { menu: Catal
         footer={<Button type="button" className={main} data-place-done onClick={onClose}>{t("Done", "تم")}</Button>}>
         <div className="grid gap-2">
           <span className="text-sm font-medium">{t("Section", "القسم")}</span>
-          <Chips label={t("Section", "القسم")} chosen={chosen} onChoose={(id) => set((now) => ({ ...now, categoryIds: [id] }))}
+          <Chips label={t("Section", "القسم")} chosen={chosen} onChoose={(id) => set((now) => ({ ...now, categoryIds: movedTo(now, id, chosen ?? undefined) }))}
             list={menu.categories.map((each) => ({ id: each.id, name: say(each.title, locale) }))} />
         </div>
         <SwitchRow checked={!product.visible} onCheckedChange={(hidden) => set((now) => ({ ...now, visible: !hidden }))} label={t("Hidden from guests", "مخفي عن العملاء")} />

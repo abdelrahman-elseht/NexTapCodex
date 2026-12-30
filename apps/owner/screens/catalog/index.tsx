@@ -21,7 +21,7 @@ import { LeaveGuard } from "../../leave-guard";
 import { SuggestedFields, type FieldSuggestion } from "./suggested-fields";
 import { createSingleRun } from "../../publish-feedback";
 import { catalogPublishOutcome, CatalogPublishStatus, type CatalogPublishAnswer, type CatalogPublishOutcome } from "./publish-status";
-import { arCount } from "@/apps/shared/plural";
+import { arCount, enCount } from "@/apps/shared/plural";
 import { currencyLabel, pageCurrency } from "../live-editor/editors/currency";
 import { AddProductWindow, newProductTyped, NO_NEW_PRODUCT } from "./add-product";
 import { priceBoxProblem, prepBoxProblem, type Boxes } from "./boxes";
@@ -30,7 +30,9 @@ import { isOwnOffer, offerCell, offerPrice, waitingOffers } from "./offer-view";
 import { OptionFlow } from "./option-flow";
 import { addButton } from "./sheet-parts";
 import { headingOf, ProductList, ProductsHeader } from "./product-list";
-import { nameOf, ProductRow } from "./product-row";
+import { AlsoRow, nameOf, ProductRow } from "./product-row";
+import { AddFromMenu } from "./add-from-menu";
+import { useFromMenu } from "./use-from-menu";
 import { PublishBar, waitingLine } from "./publish-bar";
 import { SoldOutToday } from "./sold-out-today";
 import { UNDO_MS, useHeldDelete, type HeldDelete } from "./use-held-delete";
@@ -301,7 +303,7 @@ function CatalogEditor({ businessId, pageId, locale, mayPublish = true }: Contex
   /** Delete: the product leaves the screen now and is sent after the 10 seconds of Undo (use-held-delete.ts). */
   function remove(product: CatalogProduct) {
     view.close();
-    setNotice(""); setCategoryGone(null); setPublishOutcome(null);
+    fromMenu.forget(); setNotice(""); setCategoryGone(null); setPublishOutcome(null);
     setListed({ of: "catalog.product.delete.confirm", state: "saved" });
     hold.hold({ id: product.id, name: nameOf(product, locale) });
   }
@@ -347,7 +349,7 @@ function CatalogEditor({ businessId, pageId, locale, mayPublish = true }: Contex
 
   async function saveCategories(categories: CatalogCategory[], products: CatalogProduct[], done: Record<Locale, string> | null = null): Promise<string | null> {
     let why = "";
-    setCategorySaved("saving"); setCategoryGone(null);
+    setCategorySaved("saving"); setCategoryGone(null); fromMenu.forget();
     const saved = await saveDraft({ ...catalog!, categories, products }, (words) => { why = words; });
     setCategorySaved(saved ? "saved" : "failed");
     if (saved) setCategoryGone(done);
@@ -413,6 +415,8 @@ function CatalogEditor({ businessId, pageId, locale, mayPublish = true }: Contex
     if (!other) return;
     changeList("catalog.product.place.moves", products.map((product) => product.id === openProduct!.id ? other : product.id === other.id ? openProduct! : product));
   }
+  const fromMenu = useFromMenu({ products, save: (next, refused) => saveDraft({ ...catalog!, products: next }, refused),
+    said: (ids, categoryId) => addedWords(ids.length, catalog!.categories.find((category) => category.id === categoryId)!), locale });
   function add(categoryId: string | null) {
     setAdded("idle"); setAddMessage({ text: full ?? "", problem: Boolean(full) });
     setNewProduct((now) => ({ ...now, categoryId: categoryId ?? now.categoryId, ...(categoryId ? { newCategory: null } : {}) }));
@@ -451,8 +455,9 @@ function CatalogEditor({ businessId, pageId, locale, mayPublish = true }: Contex
         <ProductList above={<SoldOutToday businessId={businessId} pageId={pageId} locale={locale} products={products} onDone={setNotice}
             onSelling={(sold) => setCatalog((current) => current && { ...current, products: current.products.map((item) => sold.includes(item.id) ? { ...item, soldOutUntilUtc: null } : item) })} />}
           locale={locale} products={products} categories={catalog.categories} untitled={untitled} query={query} onQuery={setQuery} tab={tab} onTab={setTab}
-          onAddHere={add} onEditCategory={(id) => setCategoryOpen({ id })} onNewCategory={() => setCategoryOpen({ id: null })}
-          row={(product, first, putIn) => <ProductRow key={product.id} putIn={putIn} businessId={businessId} pageId={pageId} locale={locale} product={product} currency={unit} boxes={boxes[product.id]}
+          onAddHere={add} onFromMenu={fromMenu.open} onEditCategory={(id) => setCategoryOpen({ id })} onNewCategory={() => setCategoryOpen({ id: null })}
+          row={(product, first, putIn, alsoIn) => alsoIn ? <AlsoRow key={product.id} businessId={businessId} pageId={pageId} locale={locale} product={product} alsoIn={alsoIn} onOpen={() => view.openProduct(product.id)} />
+            : <ProductRow key={product.id} putIn={putIn} businessId={businessId} pageId={pageId} locale={locale} product={product} currency={unit} boxes={boxes[product.id]}
             offer={offers.offers ? offerCell(offers.offerOf(product.id), product.priceMinor, locale, timeZone) : null} needsTitle={untitled.has(product.id)} quickAction={first}
             onBoxes={(patch) => { typeBoxes(product.id, patch); edited(product.id); }}
             onChange={(patch) => { edited(product.id); changeProduct({ ...product, ...patch }); }}
@@ -486,15 +491,24 @@ function CatalogEditor({ businessId, pageId, locale, mayPublish = true }: Contex
         status={<CatalogPublishStatus businessId={businessId} pageId={pageId} locale={locale} publishing={publishing} outcome={publishOutcome} newerChanges={publishOutcome !== null && "sent" in publishOutcome && content(catalog) !== publishOutcome.sent} />}
         extra={openProduct && <Button type="button" variant="outline" data-help="catalog.product.options.add" className={addButton} onClick={() => setFlow({ productId: openProduct.id })}><Plus aria-hidden="true" />{text(locale, "Add to this item", "أضف إلى هذا الصنف")}</Button>}
         saved={barSave?.status === "saved" && !barSave.published} said={categoryGone?.[locale] ?? ""}
-        undo={hold.held && { name: hold.held.name, onUndo: () => { hold.undo(); setListed({ of: "catalog.product.delete.confirm", state: "undone" }); } }}
+        undo={hold.held ? { name: hold.held.name, onUndo: () => { hold.undo(); setListed({ of: "catalog.product.delete.confirm", state: "undone" }); } } : fromMenu.undo}
         save={toSave ? { state: barSave, disabled: saving || badIds().size > 0 || openTitleMissing, also: alsoSaved.map((product) => nameOf(product, locale)), problem: badIds().size ? text(locale, "Fix the number marked in red first.", "صحّح الرقم المحدد بالأحمر أولًا.") : openTitleMissing ? text(locale, "This item needs a name first.", "هذا الصنف يحتاج إلى اسم أولًا.") : "", onSave: () => void saves.run(saveKey, (refused) => saveDraft(catalog, refused)) } : null}
         publish={!unsavedMenu() && (menuWaiting || offerWaiting.length || publishing) ? { state: publishState, busy: publishing, disabled: saving || publishing, waiting: waitingLine(waiting, locale), onPublish: () => void publish() } : null} />
+      {fromMenu.category && catalog.categories.some((category) => category.id === fromMenu.category) && <AddFromMenu businessId={businessId} pageId={pageId} locale={locale}
+        category={catalog.categories.find((category) => category.id === fromMenu.category)!} categories={catalog.categories} products={products} saving={saving} error={fromMenu.error} onAdd={(ids) => void fromMenu.add(ids)} onClose={fromMenu.close} />}
       {sheetProduct && <OfferSheet businessId={businessId} pageId={pageId} locale={locale} currency={unit} product={sheetProduct} productName={productName}
         timeZone={timeZone} offer={offers.offerOf(sheetProduct.id)} choice={offers.choiceOf(sheetProduct)} onChoice={(choice) => offers.type(sheetProduct.id, choice)}
         busy={offers.busy || saving} error={offers.error} onClose={offers.close}
         onSave={() => { setPublishOutcome(null); setPublication({ state: "idle", of: null }); void hold.flush().then(() => offers.save(sheetProduct)); }} />}
     </>}
   </div></PhotoRoom.Provider>;
+}
+
+/** "5 items added to Breakfast", beside Undo. */
+function addedWords(count: number, category: CatalogCategory): Record<Locale, string> {
+  const ar = count >= 3 && count <= 10 ? "أضيفت" : "أضيف";
+  return { en: `${enCount(count, "item")} added to ${category.title.en || category.title.ar}`,
+    ar: `${ar} ${arCount(count, ["منتج واحد", "منتجان", "منتجات", "منتجًا"])} إلى ${category.title.ar || category.title.en}` };
 }
 
 /** What a save changed, by name, for the line that says what waits to be published. */

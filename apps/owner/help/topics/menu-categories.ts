@@ -79,7 +79,7 @@ export const deleteCategory: Topic = {
     step("see", "catalog.category.delete", w("Tap Delete category", "اضغط «احذف الفئة»"), w("Tap Delete category.", "اضغط «احذف الفئة»."),
       { screen: "catalog", appears: "catalog.category.delete.dialog", short: w("Delete", "حذف") }),
     done("catalog.category.delete.yes", "catalog", w("Confirm", "أكّد"),
-      w("Has items? Pick where they go, then Move and delete. Empty? Tap Delete.", "فيها أصناف؟ اختر مكانها ثم «انقل واحذف». فارغة؟ اضغط «حذف»."), {
+      w("Asked where items go? Pick, then Move and delete. If not, tap Delete.", "سُئلت أين تنقل الأصناف؟ اختر ثم «انقل واحذف». وإلا اضغط «حذف»."), {
         ...onlyYou,
         // The whole question: where the items go is chosen in it too.
         light: "catalog.category.delete.dialog",
