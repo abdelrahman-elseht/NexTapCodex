@@ -85,7 +85,7 @@ export const questionDocs: HelpDoc[] = [
     title: { en: "Why is a button not there?", ar: "لماذا لا يظهر زر؟" },
     words: { en: "button missing locked not allowed permission plan screen", ar: "زرار مش موجود مقفول مش مسموح صلاحية باقة خطة شاشة" },
     answer: [
-      { en: "Some things come with a higher plan. Plan & usage shows what yours includes.", ar: "بعض الأشياء في باقة أعلى. تعرض «الخطة والاستخدام» ما في باقتك." },
+      { en: "Some things come with a higher plan or with Pro. Plan & usage shows what yours includes.", ar: "بعض الأشياء في باقة أعلى أو مع Pro. تعرض «الخطة والاستخدام» ما في باقتك." },
       { en: "A team member sees only what the owner allowed in People & access.", ar: "يرى عضو الفريق ما سمح به المالك فقط من «الأشخاص والصلاحيات»." },
     ],
   },

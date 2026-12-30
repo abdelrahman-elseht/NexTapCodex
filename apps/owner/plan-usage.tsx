@@ -1,5 +1,6 @@
-// Owns the owner plan and usage screen. Tier assignment remains a staff action. Over the photo limit it opens the list
-// of counted photos (plan-photos.tsx) at `#photos`, so the phone's Back returns here.
+// Owns the owner plan and usage screen: tier, Pro, photos and menu items used, what the tier includes and what needs Pro.
+// Tier and Pro are changed by staff only. Over the photo limit it opens the list of counted photos (plan-photos.tsx) at
+// `#photos`, so the phone's Back returns here.
 import { useEffect, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { PlanPhotos, type Group } from "@/apps/owner/plan-photos";
@@ -10,7 +11,8 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/app
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger } from "@/apps/shared/components/ui/sheet";
 import { EmptyState, ErrorState, LoadingState } from "@/apps/shared/data-state";
 import type { ApiError } from "@/apps/shared";
-import { ownerBusinessPath, ownerRequest } from "@/apps/owner/api";
+import { ApiRequestError } from "@/apps/shared/api-client";
+import { ownerBusinessPath, ownerGet, ownerRequest } from "@/apps/owner/api";
 import { contactUrl } from "@/apps/owner/contact";
 import { ShowPage } from "@/apps/owner/ui";
 import { OwnerPlanTemplate } from "@/apps/owner/plan-template";
@@ -25,7 +27,16 @@ export interface PlanUsage {
   entitlements: { catalog: boolean; cart: boolean; features?: Partial<Record<PlanFeature, boolean>> } | null;
   /** The tier each feature starts at, so a locked feature can say which tier includes it. */
   featureTiers?: Partial<Record<PlanFeature, number>>;
+  /** Pro on or off, with what Pro gives this tier and the lowest tier of each Pro feature. */
+  pro?: boolean;
+  proFeatures?: Partial<Record<PlanFeature, boolean>>;
+  proFeatureTiers?: Partial<Record<PlanFeature, number>>;
+  /** Items the plan's menu may hold; 0: no menu on this tier. */
+  itemLimit?: number | null;
 }
+
+/** The features only Pro has, in the order the plan table lists them. */
+const PRO_FEATURES: readonly PlanFeature[] = ["analyticsPack", "aiOnboarding", "fullSales", "guestAdvice", "telegramBot"];
 
 const copy = {
   en: {
@@ -42,6 +53,8 @@ const copy = {
     contactDetail: "Your plan is managed by NexTap. Send us a message and we will get back to you.",
     email: "Email", whatsapp: "WhatsApp",
     fromTier: (tier: number) => `Tier ${tier}`,
+    pro: "Pro", proOn: "On", proOff: "Off", items: "Items in this page's menu",
+    proPart: "Needs Pro", withPro: "Comes with Pro", tierWithPro: (tier: number) => `Tier ${tier} with Pro`,
   },
   ar: {
     title: "الخطة والاستخدام", description: "تدير NexTap خطتك. تواصل مع NexTap لتغييرها.",
@@ -57,6 +70,8 @@ const copy = {
     contactDetail: "تدير NexTap خطتك. أرسل لنا رسالة وسنعاود التواصل معك.",
     email: "البريد الإلكتروني", whatsapp: "واتساب",
     fromTier: (tier: number) => `الفئة ${tier}`,
+    pro: "Pro", proOn: "مفعّل", proOff: "غير مفعّل", items: "الأصناف في منيو هذه الصفحة",
+    proPart: "يحتاج Pro", withPro: "متوفر مع Pro", tierWithPro: (tier: number) => `الفئة ${tier} مع Pro`,
   },
 } as const;
 
@@ -79,6 +94,7 @@ export function OwnerPlanUsage({ businessId, pageId, locale }: { businessId: str
   }, [businessId, attempt]);
 
   const ready = state.status === "ready" && state.businessId === businessId ? state.plan : null;
+  const itemUsage = useItemUsage(businessId, pageId, Boolean(ready?.itemLimit));
   if (showPhotos && ready && ready.imageLimit !== null) {
     const back = () => {
       if ((location.state as { fromPlan?: boolean } | null)?.fromPlan) void navigate(-1);
@@ -102,9 +118,25 @@ export function OwnerPlanUsage({ businessId, pageId, locale }: { businessId: str
       </div>
       {state.status === "loading" && <LoadingState />}
       {state.status === "error" && <ErrorState error={state.error} onRetry={() => setAttempt((value) => value + 1)} />}
-      {ready && <PlanDetails plan={ready} businessId={businessId} locale={locale} onPhotos={openPhotos} />}
+      {ready && <PlanDetails plan={ready} businessId={businessId} locale={locale} onPhotos={openPhotos} itemUsage={itemUsage} />}
     </div>
   );
+}
+
+/** The items in this page's menu, read only on a plan with a menu. A page with no menu yet has none; unread shows nothing. */
+function useItemUsage(businessId: string, pageId: string, wanted: boolean): number | undefined {
+  const key = `${businessId}/${pageId}`;
+  const [read, setRead] = useState<{ key: string; count: number } | null>(null);
+  useEffect(() => {
+    if (!wanted) return;
+    let active = true;
+    const keep = (count: number) => { if (active) setRead({ key, count }); };
+    ownerGet<{ products?: unknown[] }>(businessId, pageId, "/catalog")
+      .then((catalog) => keep(catalog.products?.length ?? 0))
+      .catch((error: unknown) => { if (error instanceof ApiRequestError && error.status === 404) keep(0); });
+    return () => { active = false; };
+  }, [businessId, pageId, wanted, key]);
+  return wanted && read?.key === key ? read.count : undefined;
 }
 
 function PlanContact({ t, locale }: { t: PlanCopy; locale: "en" | "ar" }) {
@@ -125,21 +157,28 @@ function PlanContact({ t, locale }: { t: PlanCopy; locale: "en" | "ar" }) {
   );
 }
 
-export function PlanDetails({ plan, businessId, locale, onPhotos }: { plan: PlanUsage; businessId: string; locale: "en" | "ar"; onPhotos?: () => void }) {
+export function PlanDetails({ plan, businessId, locale, onPhotos, itemUsage }: { plan: PlanUsage; businessId: string; locale: "en" | "ar"; onPhotos?: () => void; itemUsage?: number | undefined }) {
   const t = copy[locale];
-  const { entitlements } = plan;
-  if (plan.tier === null || !entitlements) return <EmptyState title={t.unset} description={t.unsetDetail} />;
+  const { entitlements, tier: current } = plan;
+  if (current === null || !entitlements) return <EmptyState title={t.unset} description={t.unsetDetail} />;
 
   // Every tier feature, in the order the tiers add them; a missing one names the tier that includes it.
   const listed = entitlements.features;
   const features: ReadonlyArray<readonly [string, boolean, number]> = listed
-    ? (Object.keys(defaultFeatureTiers) as PlanFeature[]).sort((a, b) => defaultFeatureTiers[a] - defaultFeatureTiers[b])
+    ? (Object.keys(defaultFeatureTiers) as PlanFeature[]).filter((feature) => !PRO_FEATURES.includes(feature)).sort((a, b) => defaultFeatureTiers[a] - defaultFeatureTiers[b])
       .map((feature) => [featureName(feature, locale), listed[feature] === true, plan.featureTiers?.[feature] ?? defaultFeatureTiers[feature]] as const)
     : [[t.catalog, entitlements.catalog, 2], [t.cart, entitlements.cart, 2]];
+  // What Pro gives: a locked one says Pro alone when the tier is high enough, otherwise the tier too.
+  const proRows = plan.proFeatures ? PRO_FEATURES.map((feature) => {
+    const enabled = plan.proFeatures?.[feature] === true;
+    const need = plan.proFeatureTiers?.[feature] ?? defaultFeatureTiers[feature];
+    const locked = current >= need ? t.withPro : plan.pro ? t.fromTier(need) : t.tierWithPro(need);
+    return [featureName(feature, locale), enabled, enabled ? t.included : locked] as const;
+  }) : [];
   return (
     <div className="grid gap-4 md:grid-cols-2">
       <Card data-help="tour.usage.plan">
-        <CardHeader><CardTitle>{t.plan}</CardTitle><CardDescription>{t.tier} {plan.tier}</CardDescription></CardHeader>
+        <CardHeader><CardTitle>{t.plan}</CardTitle><CardDescription data-testid="plan-tier">{t.tier} {current}{plan.pro === undefined ? "" : ` · ${t.pro}: ${plan.pro ? t.proOn : t.proOff}`}</CardDescription></CardHeader>
         <CardContent className="grid gap-3">
           {plan.imageLimit === null ? (
             <div className="flex items-baseline justify-between gap-3 text-sm">
@@ -149,6 +188,12 @@ export function PlanDetails({ plan, businessId, locale, onPhotos }: { plan: Plan
           ) : (
             <ImageUsageRing used={plan.imageUsage} limit={plan.imageLimit} t={t} />
           )}
+          {Boolean(plan.itemLimit) && itemUsage !== undefined && (
+            <div className="flex items-baseline justify-between gap-3 text-sm" data-testid="plan-items">
+              <span className="text-muted-foreground">{t.items}</span>
+              <span className={`font-medium tabular-nums${itemUsage > plan.itemLimit! ? " text-destructive" : ""}`} dir="ltr">{itemUsage} / {plan.itemLimit}</span>
+            </div>
+          )}
           {plan.imageLimit !== null && plan.imageUsage > plan.imageLimit && onPhotos && (
             <Button type="button" size="touch-lg" className="w-full text-base" data-testid="see-photos" onClick={onPhotos}>{t.seePhotos}</Button>
           )}
@@ -157,20 +202,30 @@ export function PlanDetails({ plan, businessId, locale, onPhotos }: { plan: Plan
       <Card data-help="tour.usage.features">
         <CardHeader><CardTitle>{t.features}</CardTitle></CardHeader>
         <CardContent>
-          <ul className="grid gap-2">
-            {features.map(([label, enabled, tier]) => (
-              <li key={label} className="flex items-center justify-between gap-3 text-sm" data-included={enabled ? "yes" : "no"}>
-                <span>{label}</span>
-                <Badge variant={enabled ? "default" : "outline"}>{enabled ? t.included : t.fromTier(tier)}</Badge>
-              </li>
-            ))}
-          </ul>
+          <FeatureList rows={features.map(([label, enabled, tier]) => [label, enabled, enabled ? t.included : t.fromTier(tier)] as const)} />
+          {proRows.length > 0 && <>
+            <h3 className="mt-5 mb-2 text-sm font-semibold">{t.proPart}</h3>
+            <FeatureList rows={proRows} />
+          </>}
         </CardContent>
       </Card>
       <div className="md:col-span-2">
         <OwnerPlanTemplate key={businessId} businessId={businessId} locale={locale} />
       </div>
     </div>
+  );
+}
+
+function FeatureList({ rows }: { rows: ReadonlyArray<readonly [string, boolean, string]> }) {
+  return (
+    <ul className="grid gap-2">
+      {rows.map(([label, enabled, badge]) => (
+        <li key={label} className="flex items-center justify-between gap-3 text-sm" data-included={enabled ? "yes" : "no"}>
+          <span>{label}</span>
+          <Badge variant={enabled ? "default" : "outline"}>{badge}</Badge>
+        </li>
+      ))}
+    </ul>
   );
 }
 

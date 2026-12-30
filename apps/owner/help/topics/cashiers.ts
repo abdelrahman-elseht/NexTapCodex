@@ -3,9 +3,9 @@
 import type { Topic } from "../types";
 import { go, onePhoneRings, saving, step, w, worksNow } from "./steps";
 
-// Said word for word as the pictures and the tier test expect the screen's name (below tier 4 it has no stamps).
+// Said word for word as the pictures and the tier test expect the screen's name (below tier 3 it has no stamps).
 const toLoyalty = go("loyalty", "loyalty.screen", w("Open the cashier screen", "افتح شاشة الكاشير"), w("Open Loyalty stamps", "افتح «أختام الولاء»"));
-/** The Staff tab. Below tier 4 the screen has no tabs and shows the staff already, so this step is skipped. */
+/** The Staff tab. Below tier 3 the screen has no tabs and shows the staff already, so this step is skipped. */
 const toStaff = (appears: Parameters<typeof go>[1]) => [toLoyalty,
   step("see", "loyalty.tab-staff", w("Open Staff", "افتح «الموظفين»"), w("Tap Staff.", "اضغط «الموظفين»."), { screen: "loyalty", appears,
     via: { anchor: "loyalty.back", say: w("Tap the arrow to go back.", "اضغط السهم للرجوع.") } })];
