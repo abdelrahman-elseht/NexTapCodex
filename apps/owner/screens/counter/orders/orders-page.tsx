@@ -1,5 +1,6 @@
 // The cashier's Orders page: the New, Making, Ready and Later tabs, one open order and the others as rows (from 900 px, the list
-// on one side and the open order on the other). The open order is pinned: a new order joins the list and never replaces it.
+// on one side and the open order on the other). The open order is pinned: a new order joins the list and never replaces it. One
+// that leaves New with no press on this phone (answered on another) is replaced by one that cannot be answered for a moment.
 // Ready ends with the orders the customer says they have, under their own heading; its count leaves them out (tabs.ts readyParts).
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { cn } from "@/apps/shared/utils";
@@ -53,6 +54,13 @@ export function OrdersPage({ orders, place, view, setView, show, onShown, again,
   held.current = tab === "ready" && open && (!open.marks.gotAt || open.key === held.current) ? open.key : undefined;
 
   const answered = useRef(false);
+  // New's order on screen, and whether it took the place of one this phone did not press away
+  const [shown, setShown] = useState<{ key?: string | undefined; moved: boolean }>({ moved: false });
+  const inNew = ready && tab === "new" ? open?.key : undefined;
+  if (inNew !== shown.key) {
+    const own = answered.current || [orders.holding.held, ...orders.holding.sending].some((item) => item?.id === shown.key);
+    setShown({ key: inNew, moved: Boolean(shown.key) && !own && !list.some((entry) => entry.key === shown.key) });
+  }
   // pin what is on screen: a later arrival, or an older order coming back, never takes its place
   useEffect(() => {
     if (!ready) return;
@@ -100,7 +108,7 @@ export function OrdersPage({ orders, place, view, setView, show, onShown, again,
   const rows = useLeaving(list, wide ? undefined : open?.key);
 
   const openView = open && (tab === "new"
-    ? <NewOrder key={open.key} entry={open} again={again} place={place} now={now} lateMinutes={orders.lateMinutes} onAnswered={onAnswered} />
+    ? <NewOrder key={open.key} entry={open} moved={shown.moved} again={again} place={place} now={now} lateMinutes={orders.lateMinutes} onAnswered={onAnswered} />
     : <MadeOrder key={open.key} entry={open} again={again} tab={tab} place={place} now={now} onAnswered={onAnswered} />);
   const row = (entry: Entry) => (
     <OrderRow entry={entry} tab={tab} locale={locale} now={now} lateUrl={base} lateMinutes={orders.lateMinutes} record={session.records.get(entry.key)}

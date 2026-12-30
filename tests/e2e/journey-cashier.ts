@@ -68,7 +68,8 @@ export function counterApi(request: APIRequestContext, cafe: Cafe, token: string
 }
 
 /** A second browser context that is a locked counter phone: its calls carry the lock cookie, the app starts in cashier mode. */
-export async function openCounterPhone(browser: Browser, cafe: Cafe, token: string, options: { video?: string; ring?: boolean; clock?: boolean; viewport?: { width: number; height: number } } = {}): Promise<{ context: BrowserContext; page: Page }> {
+export async function openCounterPhone(browser: Browser, cafe: Cafe, token: string, options: { video?: string; ring?: boolean; clock?: boolean; viewport?: { width: number; height: number };
+  /** `false`: the live connection never gets through, so the phone learns of another's answer only when it asks. */ live?: boolean } = {}): Promise<{ context: BrowserContext; page: Page }> {
   const context = await browser.newContext({
     viewport: options.viewport ?? MOBILE, hasTouch: true, isMobile: true, reducedMotion: "no-preference",
     ...(options.video ? { recordVideo: { dir: evidenceDir(options.video), size: MOBILE } } : {}),
@@ -79,6 +80,7 @@ export async function openCounterPhone(browser: Browser, cafe: Cafe, token: stri
   }, { ring: options.ring ?? true });
   if (options.clock) await context.clock.install({ time: new Date() });
   const page = await context.newPage();
+  if (options.live === false) await page.routeWebSocket(/\/counter\/live/, (socket) => { void socket.close(); });
   // A route cannot touch a WebSocket: the live connection's handshake carries the phone's cookie and identity itself.
   await context.addCookies([{ name: "nextap_counter", value: token, url: OWNER_APP }]);
   await page.setExtraHTTPHeaders(ownerIdentity);

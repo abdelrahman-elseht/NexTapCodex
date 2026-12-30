@@ -23,6 +23,7 @@ It excludes Worker route/domain acceptance, shared runtime tests, and cross-role
 - `owner-api.test.ts`: owner API fences, including the business revision for people changes and the one retry after `stale_revision`.
 - `editor-number-boxes.test.tsx`: order charges, checkout offers and card price boxes typed key by key and pasted.
 - `order-page-whole.test.tsx`: a very big order cut short by its notification is read in full once from order history; a whole order asks for nothing; the "more items" line stays when that read cannot be made.
+- `cashier-live-answers.test.tsx`: an order answered on another phone while the cashier's screens are open (a stand-in Worker and socket, real browser): which order is said, once; the one that takes its place cannot be answered at once; this phone's own answer is not told back.
 - `unrung-window.test.tsx`: when the window about an order that rang no phone opens: saved values on screen do not hold it, typing that is not saved does, until the save.
 - `list-cards.test.ts`: how a list screen saves its cards: a new card once complete, move, remove, Undo, a save sent again.
 - `editor-done.test.tsx`: Done in the page editor windows (invalid box, waiting for the save, failure and retry, a late answer).

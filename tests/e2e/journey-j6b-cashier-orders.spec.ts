@@ -16,14 +16,19 @@ test.beforeEach(() => { test.skip(!isPhoneProject(test.info()), "Journeys run on
 test.beforeAll(() => { evidenceDir(SPEC); });
 
 /** A café with a signed-in cashier on a counter phone, and a way to send a table order to it. */
-async function counter(browser: Parameters<typeof openCounterPhone>[0], request: Parameters<typeof createStaff>[0], options: { tier?: 3 | 4; loyalty?: boolean; clock?: boolean } = {}) {
+async function counter(browser: Parameters<typeof openCounterPhone>[0], request: Parameters<typeof createStaff>[0], options: { tier?: 3 | 4; loyalty?: boolean; clock?: boolean; live?: boolean } = {}) {
   const { cafe, sink } = await createLiveCafe(request, { name: `Orders Cafe ${uid()}`, menu: 4, ...(options.tier ? { tier: options.tier } : {}) });
   const staff = await createStaff(request, cafe);
   if (options.loyalty !== false) await setLoyalty(request, cafe);
   const lock = await lockCounterPhone(request, cafe, "Orders counter");
-  const { context, page } = await openCounterPhone(browser, cafe, lock.token, { ring: true, clock: options.clock === true });
+  const { context, page } = await openCounterPhone(browser, cafe, lock.token, { ring: true, clock: options.clock === true, live: options.live !== false });
+  // The Worker tells open screens of an answer only for an order that came while one was connected: `live: true` waits for that.
+  const joined = options.live !== true ? Promise.resolve() : new Promise<void>((done) => page.on("websocket", (socket) => {
+    if (socket.url().includes("/counter/live")) socket.on("framereceived", (frame) => { if (String(frame.payload).includes('"type":"hello"')) done(); });
+  }));
   await signInCashier(page, staff.cashierName, staff.cashierPin);
   await expect(page.getByTestId("cashier-bottom")).toBeVisible({ timeout: 15_000 });
+  await joined;
   /** Every answer the phone really sends, in order. */
   const sent: Array<{ id: string; action: string }> = [];
   page.on("request", (one) => {
@@ -149,10 +154,10 @@ test("J6b the red screen confirms one order after another, and never one by a do
   }
 });
 
-test("J6b on the red screen a send that fails comes back with why, and another phone's answer is said", async ({ browser, request }) => {
+for (const live of [true, false]) test(`J6b on the red screen a send that fails comes back with why, and another phone's answer is said ${live ? "as it happens" : "at Confirm, with no live connection"}`, async ({ browser, request }) => {
   test.slow();
   pushed = 0;
-  const { cafe, sink, context, page, token } = await counter(browser, request);
+  const { cafe, sink, context, page, sent, token } = await counter(browser, request, { live });
   try {
     const ids: string[] = [];
     for (const [index, name] of ["Ana", "Ben", "Cara", "Dan"].entries()) ids.push(await order(page, cafe, sink, String(index + 1), name));
@@ -173,18 +178,85 @@ test("J6b on the red screen a send that fails comes back with why, and another p
     await expect(confirm).toBeEnabled();
     const first = await counterApi(request, cafe, token).post(`/orders/${ids[2]}`, { action: "done" });
     expect([200, 204], first.text).toContain(first.status);
-    await confirm.click();
-    await expect(box).toContainText("Ana");
-    await expect(box).toContainText("Not saved");
-    down = false;
-    await confirm.click(); // sends Cara's now, and Ana's is held again
-    await expect(page.getByTestId("ring-notice")).toContainText("Already confirmed");
+    if (live) {
+      // no press: the screen names the order another phone took, and opens the oldest, which did not send
+      await expect(page.getByTestId("ring-notice")).toContainText("Table 3 · Already confirmed");
+      await expect(box).toContainText("Ana");
+      await expect(box).toContainText("Not saved");
+      await expect(screen).toContainText("2 new orders");
+      await expect(line("Cara")).toHaveCount(0);
+      down = false;
+    } else {
+      await confirm.click();
+      await expect(box).toContainText("Ana");
+      await expect(box).toContainText("Not saved");
+      down = false;
+    }
+    await confirm.click(); // Ana's is held again (with no live connection, Cara's is sent now)
+    if (!live) await expect(page.getByTestId("ring-notice")).toContainText("Already confirmed");
     await expect(box).toContainText("Dan");
     await confirm.click();
     await expect(screen).toBeHidden();
     await expect(tabNamed(page, "Making 4")).toBeVisible({ timeout: 12_000 });
     await expect(tabNamed(page, "New 0")).toBeVisible();
     await expect(page.getByTestId("send-failed")).toHaveCount(0);
+    // Cara's was answered elsewhere: this phone never sends one for it once it was told
+    await expect.poll(() => sent.filter((one) => one.id === ids[2]).length).toBe(live ? 0 : 1);
+  } finally {
+    await context.close().catch(() => {});
+    await sink.close();
+  }
+});
+
+test("J6b another phone's ignore of the only ringing order closes the red screen and says so on Orders", async ({ browser, request }) => {
+  test.slow();
+  pushed = 0;
+  const { cafe, sink, context, page, sent, token } = await counter(browser, request, { live: true });
+  try {
+    const orderId = await order(page, cafe, sink, "3", "Cara");
+    await armRing(page);
+    const { screen, box, confirm } = red(page);
+    await expect(box).toContainText("Cara");
+    await expect(confirm).toBeEnabled();
+    const first = await counterApi(request, cafe, token).post(`/orders/${orderId}`, { action: "ignore" });
+    expect([200, 204], first.text).toContain(first.status);
+    await expect(screen).toBeHidden();
+    await expect(page.getByTestId("cashier-notice")).toHaveCount(1);
+    await expect(page.getByTestId("cashier-notice")).toContainText("Table 3 · Ignored on another phone.");
+    await expect(tabNamed(page, "New 0")).toBeVisible();
+    await expect(tabNamed(page, "Making 0")).toBeVisible();
+    expect(sent).toEqual([]);
+  } finally {
+    await context.close().catch(() => {});
+    await sink.close();
+  }
+});
+
+test("J6b an order another phone confirms leaves New by itself, and the next one is not confirmed by a press already on its way", async ({ browser, request }) => {
+  test.slow();
+  pushed = 0;
+  const { cafe, sink, context, page, sent, token } = await counter(browser, request, { live: true });
+  try {
+    const ana = await order(page, cafe, sink, "1", "Ana");
+    const ben = await order(page, cafe, sink, "2", "Ben");
+    await seeOrders(page);
+    await expect(open(page)).toContainText("Table 1 · Ana");
+    const first = await counterApi(request, cafe, token).post(`/orders/${ana}`, { action: "done" });
+    expect([200, 204], first.text).toContain(first.status);
+    await expect(open(page)).toContainText("Table 2 · Ben");
+    // the press that was meant for Ana
+    await page.getByTestId("confirm-order").click();
+    await expect(page.getByTestId("undo-bar")).toHaveCount(0);
+    await expect(tabNamed(page, "New 1")).toBeVisible();
+    await expect(page.getByTestId("cashier-notice")).toHaveCount(1);
+    await expect(page.getByTestId("cashier-notice")).toContainText("Table 1 · Already confirmed by");
+    await page.waitForTimeout(1100);
+    await page.getByTestId("confirm-order").click();
+    await expect(page.getByTestId("undo-bar")).toContainText("Table 2 confirmed");
+    await expect.poll(() => sent, { timeout: 12_000 }).toEqual([{ id: ben, action: "done" }]);
+    await expect(tabNamed(page, "Making 2")).toBeVisible();
+    // this phone's own answer is not told back to it
+    await expect(page.getByTestId("cashier-notice").filter({ hasText: "Table 2" })).toHaveCount(0);
   } finally {
     await context.close().catch(() => {});
     await sink.close();
@@ -285,7 +357,7 @@ test("J6b one press confirms and opens the next; Undo sends nothing; the next an
 test("J6b a send that fails puts the order back in New with why, and Try again sends it", async ({ browser, request }) => {
   test.slow();
   pushed = 0;
-  const { cafe, sink, context, page, sent } = await counter(browser, request);
+  const { cafe, sink, context, page, sent } = await counter(browser, request, { live: true });
   try {
     await order(page, cafe, sink, "5", "Eva");
     await seeOrders(page).catch(() => undefined);
@@ -304,8 +376,8 @@ test("J6b a send that fails puts the order back in New with why, and Try again s
     await expect(tabNamed(page, "New 1")).toBeVisible({ timeout: 15_000 });
     await expect(tabNamed(page, "Making 0")).toBeVisible();
     await expect(page.getByTestId("send-failed")).toHaveCount(0);
-    // the reopened app asks for its one tap before it may ring
-    await armRing(page);
+    // the reopened app asks for its one tap, and its live connection rings the order that still waits
+    await seeOrders(page);
     await press(page, "confirm-order");
     await tabNamed(page, "Making 1").click();
     await expect(page.getByTestId("send-failed")).toContainText("Not saved", { timeout: 10_000 });
@@ -413,10 +485,36 @@ test("J6b a new order while a number is being typed joins the list and changes n
   }
 });
 
-test("J6b an order the customer cancelled is never shown as confirmed", async ({ browser, request }) => {
+test("J6b an order the customer cancels while it is open in New says so by itself, with nothing to confirm", async ({ browser, request }) => {
   test.slow();
   pushed = 0;
-  const { cafe, sink, context, page } = await counter(browser, request);
+  const { cafe, sink, context, page, sent } = await counter(browser, request, { live: true });
+  try {
+    const orderId = await order(page, cafe, sink, "3", "Cara");
+    await seeOrders(page);
+    await expect(open(page)).toContainText("Table 3 · Cara");
+    const cancel = await request.post(`${WORKER}/api/pager/${cafe.slug}/cancel`, { data: { orderId } });
+    expect(cancel.status(), await cancel.text()).toBe(200);
+    await expect(open(page)).toContainText("The customer cancelled this order");
+    await expect(open(page)).toContainText("Table 3 · Cara");
+    await expect(page.getByTestId("confirm-order")).toHaveCount(0);
+    await expect(tabNamed(page, "Making 0")).toBeVisible();
+    // the open order says it: no second message at the foot
+    await expect(page.getByTestId("cashier-notice")).toHaveCount(0);
+    await press(page, "close-order");
+    await expect(tabNamed(page, "New 0")).toBeVisible();
+    await expect(tabNamed(page, "Making 0")).toBeVisible();
+    expect(sent).toEqual([]);
+  } finally {
+    await context.close().catch(() => {});
+    await sink.close();
+  }
+});
+
+test("J6b an order the customer cancelled is never shown as confirmed, with no live connection", async ({ browser, request }) => {
+  test.slow();
+  pushed = 0;
+  const { cafe, sink, context, page } = await counter(browser, request, { live: false });
   try {
     const orderId = await order(page, cafe, sink, "3", "Cara");
     await seeOrders(page);
@@ -439,10 +537,50 @@ test("J6b an order the customer cancelled is never shown as confirmed", async ({
   }
 });
 
-test("J6b on the red screen a customer's cancel takes the place of Confirm, told or refused", async ({ browser, request }) => {
+test("J6b on the red screen a customer's cancel takes the place of Confirm by itself", async ({ browser, request }) => {
   test.slow();
   pushed = 0;
-  const { cafe, sink, context, page, sent } = await counter(browser, request);
+  const { cafe, sink, context, page, sent } = await counter(browser, request, { live: true });
+  const cancel = async (orderId: string) => {
+    const answer = await request.post(`${WORKER}/api/pager/${cafe.slug}/cancel`, { data: { orderId } });
+    expect(answer.status(), await answer.text()).toBe(200);
+  };
+  try {
+    const ana = await order(page, cafe, sink, "1", "Ana");
+    const ben = await order(page, cafe, sink, "2", "Ben");
+    await armRing(page);
+    const { screen, box, confirm } = red(page);
+    const said = page.getByTestId("ring-cancelled"), next = page.getByTestId("ring-next");
+    await expect(box).toContainText("Ana");
+
+    await cancel(ana);
+    await expect(said).toContainText("The customer cancelled this order");
+    await expect(box).toContainText("Ana");
+    await expect(confirm).toHaveCount(0);
+    await expect(page.getByTestId("ring-later")).toHaveCount(0);
+    await next.click();
+    await expect(box).toContainText("Ben");
+    await expect(said).toHaveCount(0);
+
+    // the only one: the screen stays until the press, which closes it
+    await cancel(ben);
+    await expect(said).toBeVisible();
+    await expect(screen).toContainText("Order cancelled");
+    await expect(next).toHaveText("Close");
+    await next.click();
+    await expect(screen).toBeHidden();
+    await expect(tabNamed(page, "Making 0")).toBeVisible();
+    expect(sent).toEqual([]);
+  } finally {
+    await context.close().catch(() => {});
+    await sink.close();
+  }
+});
+
+test("J6b on the red screen a customer's cancel takes the place of Confirm, told or refused, with no live connection", async ({ browser, request }) => {
+  test.slow();
+  pushed = 0;
+  const { cafe, sink, context, page, sent } = await counter(browser, request, { live: false });
   const cancel = async (orderId: string) => {
     const answer = await request.post(`${WORKER}/api/pager/${cafe.slug}/cancel`, { data: { orderId } });
     expect(answer.status(), await answer.text()).toBe(200);
