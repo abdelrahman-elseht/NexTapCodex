@@ -15,16 +15,17 @@ const slugPattern = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 // Every owner module starts assigned on a new page, so its owner can edit it; tier entitlements still gate each feature.
 const ownerPageModules = [...new Set(Object.values(ownerDelegableCapabilities))];
 
+/** A new business starts without Pro (owner, 2026-12-30) unless the caller asks for it. */
 export async function createBusiness(db: D1Database, input: {
-  businessId: string; name: string; imagePlanTier: string; actorId: string;
+  businessId: string; name: string; imagePlanTier: string; pro?: boolean; actorId: string;
 }): Promise<void> {
   const name = input.name.trim();
   if (!input.businessId.trim() || name.length < 1 || name.length > 200) throw new DomainError("invalid_business", 400);
   getEntitlements(input.imagePlanTier);
   const now = new Date().toISOString();
   const result = await db.batch([
-    db.prepare("INSERT INTO businesses (id, name, status, image_plan_tier, plan_tier, created_at, updated_at) VALUES (?, ?, 'active', ?, ?, ?, ?)")
-      .bind(input.businessId, name, input.imagePlanTier, input.imagePlanTier, now, now),
+    db.prepare("INSERT INTO businesses (id, name, status, image_plan_tier, plan_tier, plan_pro, created_at, updated_at) VALUES (?, ?, 'active', ?, ?, ?, ?, ?)")
+      .bind(input.businessId, name, input.imagePlanTier, input.imagePlanTier, input.pro ? 1 : 0, now, now),
     db.prepare(`INSERT INTO audit_events (id, actor_id, operation, business_id, entity_type, entity_id, outcome, metadata_json, created_at)
       VALUES (?, ?, 'business.create', ?, 'business', ?, 'succeeded', '{}', ?)`)
       .bind(crypto.randomUUID(), input.actorId, input.businessId, input.businessId, now),

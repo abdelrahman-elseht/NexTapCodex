@@ -1,59 +1,90 @@
 import type { D1Database } from "@cloudflare/workers-types";
 import { DomainError } from "./errors";
 
-export type PlanTier = "T1" | "T2" | "T3" | "T4";
+export type PlanTier = "T1" | "T2" | "T3";
 
 /**
- * What a tier gets (owner tier plan, Dec 14 2026). One list, read by the server, publication and the owner app.
- * T1 home page only; T2 menu, cart, offers, group orders and the waiter scan page (dine-in) with WhatsApp delivery and
- * pickup; T3 adds live orders to the cashier with the ring (on one cashier phone with one cashier PIN and one manager PIN,
- * owner 2026-12-16), the number of tables (owner 2026-12-24) and the analytics pack; T4 adds loyalty and the staff extras (more cashiers and waiters with PINs, waiter
- * table sections, ringing on several phones, late badge, order limits). The palette is not a
- * tier feature (owner decision 2026-12-15): the owner picks it once on any tier, then staff change it (domain/palettes.ts).
+ * What a plan gets (owner, 2026-12-30): three tiers, and Pro as its own switch beside them, never six tiers. One list, read
+ * by the server, publication and the owner app. T1 home page only; T2 menu, cart, offers, group orders, the waiter scan page
+ * and live orders to the cashier with the ring and the number of tables, on one cashier phone with one cashier PIN and one
+ * manager PIN (owner 2026-12-16); T3 adds loyalty, the staff extras (more cashiers and waiters with PINs, waiter table
+ * sections, ringing on several phones, late badge, order limits) and regular customers. The palette is not a tier feature
+ * (owner decision 2026-12-15): the owner picks it once on any tier, then staff change it (domain/palettes.ts).
  */
-export const planFeatures = ["catalog", "cart", "offers", "groupOrders", "waiterScan", "cashierRing", "analyticsPack",
-  "loyalty", "staffExtras", "aiOnboarding"] as const;
+export const planFeatures = ["catalog", "cart", "offers", "groupOrders", "waiterScan", "cashierRing",
+  "loyalty", "staffExtras", "regulars"] as const;
 export type PlanFeature = typeof planFeatures[number];
 
+/** What only Pro has: button presses and busy hours, the AI setup assistant, all sales and orders with comparisons, advice
+ * that names past guests, and the Telegram bot. A type of its own, so the type check refuses one where Pro is not asked. */
+export const proFeatures = ["analyticsPack", "aiOnboarding", "fullSales", "guestAdvice", "telegramBot"] as const;
+export type ProFeature = typeof proFeatures[number];
+
 /** The lowest tier that includes each feature; every tier above it has it too. */
-const featureFromTier: Record<PlanFeature, 1 | 2 | 3 | 4> = {
-  catalog: 2, cart: 2, offers: 2, groupOrders: 2, waiterScan: 2,
-  cashierRing: 3, analyticsPack: 3, aiOnboarding: 3,
-  loyalty: 4, staffExtras: 4,
+const featureFromTier: Record<PlanFeature, 1 | 2 | 3> = {
+  catalog: 2, cart: 2, offers: 2, groupOrders: 2, waiterScan: 2, cashierRing: 2,
+  loyalty: 3, staffExtras: 3, regulars: 3,
 };
 
+/** The lowest tier whose Pro includes each Pro feature. */
+const proFeatureFromTier: Record<ProFeature, 1 | 2 | 3> = {
+  analyticsPack: 1, aiOnboarding: 1, fullSales: 2, guestAdvice: 3, telegramBot: 3,
+};
+
+/** The tier's part of a plan; Pro is never in here. A null limit is none of the plan's own: the technical limits still hold. */
 export interface PlanEntitlements {
   planTier: PlanTier;
   catalog: boolean;
   cart: boolean;
   maxPageImages: number | null;
+  maxItems: number;
+  /** Choices on one item: a group counts as one, however many answers it has. */
+  maxItemChoices: number | null;
+  maxChoiceAnswers: number | null;
   features: Readonly<Record<PlanFeature, boolean>>;
 }
 
-const imageLimits: Record<PlanTier, number | null> = { T1: 35, T2: 65, T3: 135, T4: null };
+const limits: Record<PlanTier, Pick<PlanEntitlements, "maxPageImages" | "maxItems" | "maxItemChoices" | "maxChoiceAnswers">> = {
+  T1: { maxPageImages: 35, maxItems: 0, maxItemChoices: 0, maxChoiceAnswers: 0 },
+  T2: { maxPageImages: 120, maxItems: 60, maxItemChoices: 3, maxChoiceAnswers: 20 },
+  T3: { maxPageImages: null, maxItems: 300, maxItemChoices: null, maxChoiceAnswers: null },
+};
+
+const tierNumber = (planTier: PlanTier): number => Number(planTier.slice(1));
 
 function buildPlan(planTier: PlanTier): PlanEntitlements {
-  const tier = Number(planTier.slice(1));
+  const tier = tierNumber(planTier);
   const features = Object.freeze(Object.fromEntries(planFeatures.map((feature) => [feature, tier >= featureFromTier[feature]])) as Record<PlanFeature, boolean>);
-  return Object.freeze({ planTier, catalog: features.catalog, cart: features.cart,
-    maxPageImages: imageLimits[planTier], features });
+  return Object.freeze({ planTier, catalog: features.catalog, cart: features.cart, ...limits[planTier], features });
 }
 
-const plans: Record<PlanTier, PlanEntitlements> = { T1: buildPlan("T1"), T2: buildPlan("T2"), T3: buildPlan("T3"), T4: buildPlan("T4") };
+const plans: Record<PlanTier, PlanEntitlements> = { T1: buildPlan("T1"), T2: buildPlan("T2"), T3: buildPlan("T3") };
 
-/** The tier number (1 to 4) a feature first appears in, for the owner app's "needs tier N" locks. */
+/** The tier number (1 to 3) a feature first appears in, for the owner app's "needs tier N" locks. */
 export function featureMinimumTier(feature: PlanFeature): number {
   return featureFromTier[feature];
-}
-
-/** The tiers that include a feature, for SQL filters such as the tap rollup's page list. */
-export function tiersWithFeature(feature: PlanFeature): PlanTier[] {
-  return (Object.keys(plans) as PlanTier[]).filter((tier) => plans[tier].features[feature]);
 }
 
 /** True when the tier includes the feature; an unknown or missing tier has nothing beyond the home page. */
 export function tierHasFeature(planTier: string | null | undefined, feature: PlanFeature): boolean {
   return Boolean(planTier && Object.hasOwn(plans, planTier) && plans[planTier as PlanTier].features[feature]);
+}
+
+/** What a plan is missing for a Pro feature: the tier it needs, and `requiredPro` when Pro is off. */
+export interface ProFeatureNeed { requiredTier: number; requiredPro?: true }
+
+/** Null when the plan has the Pro feature, otherwise what it needs. `pro` is `businesses.plan_pro` (0 or 1) or a boolean, and
+ * always asked for: read it in the same query as the tier. An unknown or missing tier has no Pro feature. */
+export function proFeatureNeed(planTier: string | null | undefined, pro: boolean | number, feature: ProFeature): ProFeatureNeed | null {
+  const requiredTier = proFeatureFromTier[feature];
+  const hasTier = Boolean(planTier && Object.hasOwn(plans, planTier) && tierNumber(planTier as PlanTier) >= requiredTier);
+  const hasPro = pro === true || pro === 1;
+  return hasTier && hasPro ? null : { requiredTier, ...(hasPro ? {} : { requiredPro: true as const }) };
+}
+
+/** True when the plan has the Pro feature: Pro is on and the tier is high enough. */
+export function planHasProFeature(planTier: string | null | undefined, pro: boolean | number, feature: ProFeature): boolean {
+  return proFeatureNeed(planTier, pro, feature) === null;
 }
 
 /** Server-side refusal: 403 `feature_not_entitled` with the feature and the tier it needs. */
@@ -63,12 +94,26 @@ export function requireFeature(planTier: string | null | undefined, feature: Pla
   }
 }
 
+/** The same refusal for a Pro feature, with `requiredPro: true` when Pro is what is missing. */
+export function requireProFeature(planTier: string | null | undefined, pro: boolean | number, feature: ProFeature): void {
+  const need = proFeatureNeed(planTier, pro, feature);
+  if (need) throw new DomainError("feature_not_entitled", 403, "feature_not_entitled", { feature, ...need });
+}
+
 /** Reads the business's tier and refuses the feature when the tier lacks it. */
 export async function requireBusinessFeature(db: D1Database, businessId: string, feature: PlanFeature): Promise<void> {
   const business = await db.prepare("SELECT plan_tier FROM businesses WHERE id = ? AND status = 'active'")
     .bind(businessId).first<{ plan_tier: string | null }>();
   if (!business) throw new DomainError("business_not_found", 404);
   requireFeature(business.plan_tier, feature);
+}
+
+/** Reads the business's tier and Pro, and refuses the Pro feature when the plan lacks it. */
+export async function requireBusinessProFeature(db: D1Database, businessId: string, feature: ProFeature): Promise<void> {
+  const business = await db.prepare("SELECT plan_tier,plan_pro FROM businesses WHERE id = ? AND status = 'active'")
+    .bind(businessId).first<{ plan_tier: string | null; plan_pro: number }>();
+  if (!business) throw new DomainError("business_not_found", 404);
+  requireProFeature(business.plan_tier, business.plan_pro, feature);
 }
 
 /** Brand images that never count toward the page image limit (owner 2026-12-15: "No, leave them out"). The references stay,
@@ -101,27 +146,30 @@ export async function getBusinessEntitlements(db: D1Database, businessId: string
   return getEntitlements(business.plan_tier);
 }
 
-/** The plan and image use; imageUsage is the fullest page's distinct images, since the limit is per page (owner OK 2026-12-15). */
+/** The plan, its limits and image use, and which features need Pro; imageUsage is the fullest page's distinct images, since the limit is per page (owner OK 2026-12-15). */
 export async function getBusinessPlanUsage(db: D1Database, businessId: string) {
-  const row = await db.prepare(`SELECT b.plan_tier AS planTier,b.revision,
+  const row = await db.prepare(`SELECT b.plan_tier AS planTier,b.plan_pro AS pro,b.revision,
       (SELECT COALESCE(MAX(page_usage.image_count),0) FROM (
         SELECT r.page_id,COUNT(DISTINCT r.media_asset_id) AS image_count FROM page_media_references r
         JOIN business_pages p ON p.id=r.page_id WHERE p.business_id=b.id AND r.${COUNTED_IMAGE_SQL} GROUP BY r.page_id
       ) page_usage) AS imageUsage
     FROM businesses b WHERE b.id=? AND b.status='active'`).bind(businessId)
-    .first<{ planTier: string | null; revision: number; imageUsage: number }>();
+    .first<{ planTier: string | null; pro: number; revision: number; imageUsage: number }>();
   if (!row) throw new DomainError("business_not_found", 404);
   // An unconfigured or legacy tier is reported as null so staff can still read and assign it.
   const entitlements = row.planTier && Object.hasOwn(plans, row.planTier) ? plans[row.planTier as PlanTier] : null;
-  return { tier: entitlements ? Number(entitlements.planTier.slice(1)) : null, planTier: entitlements?.planTier ?? null,
+  return { tier: entitlements ? tierNumber(entitlements.planTier) : null, planTier: entitlements?.planTier ?? null, pro: row.pro === 1,
     revision: row.revision, entitlements, imageUsage: row.imageUsage, imageLimit: entitlements?.maxPageImages ?? null,
-    featureTiers: featureFromTier };
+    itemLimit: entitlements?.maxItems ?? null, choiceLimit: entitlements?.maxItemChoices ?? null, answerLimit: entitlements?.maxChoiceAnswers ?? null,
+    featureTiers: featureFromTier, proFeatureTiers: proFeatureFromTier,
+    proFeatures: Object.fromEntries(proFeatures.map((feature) => [feature, planHasProFeature(row.planTier, row.pro, feature)])) as Record<ProFeature, boolean> };
 }
 
+/** Changes the tier and Pro together: one revision, one audit row. Without `pro` the business keeps the one it has. */
 export async function changeBusinessPlanTier(db: D1Database, input: {
-  businessId: string; actorId: string; tier: number; reason: string; expectedRevision: number;
+  businessId: string; actorId: string; tier: number; pro?: boolean | undefined; reason: string; expectedRevision: number;
 }) {
-  if (!Number.isInteger(input.tier) || input.tier < 1 || input.tier > 4) throw new DomainError("invalid_plan_tier", 400);
+  if (!Number.isInteger(input.tier) || input.tier < 1 || input.tier > 3) throw new DomainError("invalid_plan_tier", 400);
   const reason = input.reason.trim();
   if (!reason || reason.length > 500) throw new DomainError("invalid_reason", 400);
   if (!Number.isInteger(input.expectedRevision) || input.expectedRevision < 0) throw new DomainError("invalid_revision", 400);
@@ -129,13 +177,13 @@ export async function changeBusinessPlanTier(db: D1Database, input: {
   const updatedAt = new Date().toISOString();
   const revision = input.expectedRevision + 1;
   const writes = await db.batch([
-    db.prepare(`UPDATE businesses SET plan_tier=?,revision=revision+1,updated_at=?
+    db.prepare(`UPDATE businesses SET plan_tier=?,plan_pro=COALESCE(?,plan_pro),revision=revision+1,updated_at=?
       WHERE id=? AND status='active' AND revision=?`)
-      .bind(planTier, updatedAt, input.businessId, input.expectedRevision),
+      .bind(planTier, input.pro === undefined ? null : Number(input.pro), updatedAt, input.businessId, input.expectedRevision),
     db.prepare(`INSERT INTO audit_events(id,actor_id,operation,business_id,entity_type,entity_id,outcome,metadata_json,created_at)
       SELECT ?,?,'business.plan_tier.change',?,'business',?,'succeeded',?,? WHERE changes()=1`)
       .bind(crypto.randomUUID(), input.actorId, input.businessId, input.businessId,
-        JSON.stringify({ tier: input.tier, reason, revision }), updatedAt),
+        JSON.stringify({ tier: input.tier, ...(input.pro === undefined ? {} : { pro: input.pro }), reason, revision }), updatedAt),
   ]);
   if (writes.some((write) => !write.success)) throw new DomainError("plan_tier_update_failed", 503);
   if (writes[0]?.meta.changes !== 1) {

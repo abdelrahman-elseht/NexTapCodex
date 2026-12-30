@@ -280,9 +280,9 @@ app.post("/admin/businesses", authenticateStaff, async (context) => {
   const denied = requireCapability(context, "edit");
   if (denied) return denied;
   try {
-    const body = await context.req.json<{ businessId: string; name: string; imagePlanTier: "T1" | "T2" | "T3" | "T4" }>();
+    const body = await context.req.json<{ businessId: string; name: string; imagePlanTier: "T1" | "T2" | "T3" }>();
     await createBusiness(context.env.DB, {
-      ...body,
+      businessId: body.businessId, name: body.name, imagePlanTier: body.imagePlanTier,
       actorId: context.get("actor").subject,
     });
     if (isLocalBrowserTestIdentity(context)) await provisionLocalBrowserOwner(context.env.DB, body.businessId);
