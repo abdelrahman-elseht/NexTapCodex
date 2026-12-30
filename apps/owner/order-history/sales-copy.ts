@@ -75,6 +75,11 @@ const en = {
   empty: "No sales yet", emptyBody: "Sales appear here after your first order.", emptyRange: "No orders in these days.",
   emptyWeekday: (day: number) => `No ${DAYS.en.long[day]} orders in these days.`,
   failed: "Couldn't load your sales.", retry: "Try again",
+  // what the plan does not have
+  lastDays: "Last 7 days, today included", noneConfirmed: "No confirmed orders in the last 7 days.",
+  withPro: "More with Pro", olderDays: "30 days, all time and each week day", compare: "Compared with the days before",
+  tier: (n: number) => `Tier ${n}`, ask: "Ask NexTap to change your plan.",
+  regularsKept: (n: number) => `${n} or more orders with the same phone number in the last 45 days. An order with no number is not counted.`,
 };
 
 export type SalesCopy = typeof en;
@@ -145,6 +150,10 @@ const ar: SalesCopy = {
   empty: "لا توجد مبيعات بعد", emptyBody: "تظهر المبيعات هنا بعد أول طلب.", emptyRange: "لا توجد طلبات في هذه الأيام.",
   emptyWeekday: (day) => `لا توجد طلبات يوم ${bare(day)} في هذه الأيام.`,
   failed: "تعذّر تحميل المبيعات.", retry: "أعد المحاولة",
+  lastDays: "آخر 7 أيام، ومنها اليوم", noneConfirmed: "لا توجد طلبات مؤكدة في آخر 7 أيام.",
+  withPro: "المزيد مع Pro", olderDays: "30 يومًا، وكل المدة، وكل يوم من الأسبوع", compare: "المقارنة مع الأيام السابقة",
+  tier: (n) => `الباقة ${n}`, ask: "اطلب من NexTap تغيير باقتك.",
+  regularsKept: (n) => `${n} طلبات أو أكثر بنفس رقم الهاتف في آخر 45 يومًا. الطلب بلا رقم لا يُحتسب.`,
 };
 
 export const salesCopy: Record<Locale, SalesCopy> = { en, ar };

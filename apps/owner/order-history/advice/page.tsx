@@ -9,9 +9,11 @@ import { ownerGet } from "../../api";
 import { whatsappLink } from "../../screens/guest-card-share";
 import type { OfferStart } from "../../screens/live-editor/editors/offer-start";
 import type { SalesData } from "../sales";
+import { planRefused } from "../server";
 import { Chip, TONE_DOT, TONE_TEXT } from "../change";
+import { FeatureLock, ProLock } from "../../plan-features";
 import { Line } from "../sales-charts";
-import { hour, longDate, type Locale } from "../sales-copy";
+import { hour, longDate, salesCopy, type Locale } from "../sales-copy";
 import { money } from "../sales-money";
 import { comingBusy } from "./busy";
 import { adviceCopy } from "./copy";
@@ -25,6 +27,10 @@ export const ADVICE_VIEWS: readonly AdviceView[] = ["orders", "message", "once",
 type Props = { businessId: string; pageId: string; locale: Locale; data: SalesData; currency: string; view: AdviceView;
   onOpen: (view: AdviceView) => void; onOffers: (start: OfferStart) => void; onItem: (key: string) => void; onPhones: () => void };
 
+/** `locked`: the plan has the advice but not its two lists of guests, which then come empty and are never "nobody". */
+type Answer = AdviceAnswer & { locked?: { guests: { requiredTier: number } } };
+const GUEST_LISTS: readonly string[] = ["stopped", "once"];
+
 /** This many show before "more": the open one and three lines. */
 const SHOWN = 4;
 const DAY_MS = 86_400_000;
@@ -32,21 +38,22 @@ const daysBetween = (from: string, to: string) => Math.round((Date.parse(`${to}T
 
 export default function AdvicePage({ businessId, pageId, locale, data, currency, view, onOpen, onOffers, onItem, onPhones }: Props) {
   const t = adviceCopy[locale];
-  const [advice, setAdvice] = useState<AdviceAnswer | null>(null);
-  const [failed, setFailed] = useState(false);
+  const [advice, setAdvice] = useState<Answer | null>(null);
+  const [failed, setFailed] = useState<"" | "read" | "plan">("");
   const [skipped, setSkipped] = useState(() => skippedPhones(pageId));
   const [showAll, setShowAll] = useState(false);
   // the one opened suggestion; undefined: the first one, as the page opens
   const [chosen, setChosen] = useState<string | null | undefined>(undefined);
   const read = useCallback(() => {
     let live = true;
-    setFailed(false); setAdvice(null);
-    ownerGet<AdviceAnswer>(businessId, pageId, "/pager/sales/advice").then((next) => { if (live) setAdvice(next); }, () => { if (live) setFailed(true); });
+    setFailed(""); setAdvice(null);
+    ownerGet<Answer>(businessId, pageId, "/pager/sales/advice").then((next) => { if (live) setAdvice(next); }, (error) => { if (live) setFailed(planRefused(error) ? "plan" : "read"); });
     return () => { live = false; };
   }, [businessId, pageId]);
   useEffect(() => read(), [read]);
   const skip = (phones: Set<string>) => { setSkipped(phones); keepSkipped(pageId, phones); };
 
+  if (failed === "plan") return <ProLock feature="fullSales" locale={locale} />;
   if (failed) return (
     <div role="alert" className="grid justify-items-start gap-2">
       <p className="text-sm text-destructive">{t.failed}</p>
@@ -73,6 +80,8 @@ export default function AdvicePage({ businessId, pageId, locale, data, currency,
       </ul>
     </>
   );
+  const guestsTier = advice.locked?.guests.requiredTier;
+  if (guestsTier && (view === "message" || view === "once")) return <FeatureLock feature="guestAdvice" tier={guestsTier} locale={locale} />;
   if (view === "message" || view === "once") return <>{unread}<Messages key={view} pageId={pageId} locale={locale} today={data.today}
     people={view === "once" ? advice.once.list : advice.stopped} skipped={skipped} onSkip={skip} /></>;
   if (view === "busy") {
@@ -93,7 +102,9 @@ export default function AdvicePage({ businessId, pageId, locale, data, currency,
   );
 
   const age = data.since ? Math.max(0, daysBetween(data.since, data.today)) : 0;
-  const { list, later } = suggest({ advice, data, currency, locale, age, itemName, skipped });
+  const { list, later: coming } = suggest({ advice, data, currency, locale, age, itemName, skipped });
+  // a guest list the plan does not have is not on its way either
+  const later = guestsTier ? coming.filter((each) => !GUEST_LISTS.includes(each.id)) : coming;
   const go = (card: Advice) => card.go === "offers" ? onOffers(card.start) : card.go === "item" ? onItem(card.key)
     : card.go === "phones" ? onPhones() : onOpen(card.go);
   const openId = chosen === undefined ? list[0]?.id ?? null : chosen;
@@ -144,6 +155,12 @@ export default function AdvicePage({ businessId, pageId, locale, data, currency,
       {hidden > 0 && <Button type="button" variant="ghost" className="min-h-11 w-full" aria-expanded={showAll}
         // showing all closes the open one to a line, so the lines fit one screen; showing fewer opens the first again
         onClick={() => { setShowAll(!showAll); setChosen(showAll ? undefined : null); }}>{showAll ? t.less : t.more(hidden)}</Button>}
+      {guestsTier && (
+        <div className="mt-4 border-t" data-advice-locked>
+          <ul>{[t.stoppedTitle, t.onceTitle].map((name) => <Line key={name} name={name} value={<span className="text-sm">{salesCopy[locale].tier(guestsTier)}</span>} />)}</ul>
+          <p className="mt-2 text-sm text-muted-foreground">{salesCopy[locale].ask}</p>
+        </div>
+      )}
     </>
   );
 }

@@ -2,19 +2,22 @@
 // money, orders and the change, money by day, the week's busy times, and rows that each open their own part. The open part
 // is in the address (#sales/items), so the phone's Back button closes it. Numbers come from ../order-history/sales.ts; one
 // read holds every range but "All", which is read when it is first pressed. "Page presses" (#sales/presses) is the one part
-// that is not about orders: ../order-history/presses.tsx reads it, so it opens with no orders at all.
+// that is not about orders: ../order-history/presses.tsx reads it, so it opens with no orders at all. The answer itself says
+// what the plan has: without Pro it is a short one (ShortSalesPage), and a plan with no live orders is refused (FeatureLock).
 import { useCallback, useEffect, useMemo, useRef, useState, type MutableRefObject, type ReactNode } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { Button } from "@/apps/shared/components/ui/button";
 import { EmptyState, LoadingState } from "@/apps/shared/data-state";
 import type { ContextProps } from "../types";
-import { arabicNames, bestWeekday, busiestSquare, cell, activeSteps, daysIn, itemMoneyBefore, loadSales, lostCompared, moneyBars, moneySum, salesFrom, SALES_RANGES, soldIn, summarise, summaryBefore,
-  SLOT_HOURS, WEEK, type SalesData, type SalesRange, type ServerSalesDay, type Summary } from "../order-history/sales";
+import { arabicNames, bestWeekday, busiestSquare, cell, activeSteps, daysIn, isShort, itemMoneyBefore, loadSales, lostCompared, moneyBars, moneySum, salesFrom, SALES_RANGES, soldIn, summarise, summaryBefore,
+  SLOT_HOURS, WEEK, type SalesAnswer, type SalesData, type SalesRange, type ServerSalesDay, type Summary } from "../order-history/sales";
 import { amounts, dayNames, hour, longDate, monthName, salesCopy, type Locale, type SalesCopy } from "../order-history/sales-copy";
 import { money } from "../order-history/sales-money";
 import { Answer, Bars, HourScale, Line, slotEnd, WeekGrid } from "../order-history/sales-charts";
-import { HowPart, ItemPart, ItemsPart, LostPart, mostKind, OffersPart } from "../order-history/sales-parts";
+import { HowPart, ItemPart, ItemsPart, LostPart, mostKind, OffersPart, ShortSalesPage } from "../order-history/sales-parts";
 import RegularsPart from "../order-history/sales-regulars";
+import { planRefused } from "../order-history/server";
+import { defaultFeatureTiers, FeatureLock, lockedTier, ProLock, usePlanFeatures } from "../plan-features";
 import { TONE_TEXT } from "../order-history/change";
 import { Compared } from "../order-history/sales-compared";
 import { adviceCopy } from "../order-history/advice/copy";
@@ -26,7 +29,7 @@ import PagePresses, { pressesCopy } from "../order-history/presses";
 /** A read this young is used again when the page is shown again. */
 const FRESH_MS = 60_000;
 const DATES = 8, TOP = 3, SOLD = 8;
-export type SalesCache = MutableRefObject<Map<string, { at: number; data: SalesData }>>;
+export type SalesCache = MutableRefObject<Map<string, { at: number; data: SalesAnswer }>>;
 
 export default function Sales({ businessId, pageId, locale, cache, presses }: ContextProps & { cache: SalesCache; presses: boolean }) {
   const t = salesCopy[locale];
@@ -34,8 +37,12 @@ export default function Sales({ businessId, pageId, locale, cache, presses }: Co
   const [weekday, setWeekday] = useState<number | null>(null);
   const all = range === "all";
   const key = `${pageId}${all ? "|all" : ""}`;
-  const [loaded, setLoaded] = useState<{ key: string; data: SalesData } | null>(() => cache.current.has(key) ? { key, data: cache.current.get(key)!.data } : null);
+  const [loaded, setLoaded] = useState<{ key: string; data: SalesAnswer } | null>(() => cache.current.has(key) ? { key, data: cache.current.get(key)!.data } : null);
   const [failed, setFailed] = useState(false);
+  /** The plan has no sales to read (tier 1). */
+  const [refused, setRefused] = useState(false);
+  // the app has read it already; it only names the tier on the row, the answers decide what shows
+  const regularsTier = lockedTier(usePlanFeatures(businessId), "regulars");
   const wanted = useRef(key);
   wanted.current = key;
   const { hash, state } = useLocation();
@@ -51,8 +58,11 @@ export default function Sales({ businessId, pageId, locale, cache, presses }: Co
     try {
       const data = await loadSales(businessId, pageId, all);
       cache.current.set(key, { at: Date.now(), data });
-      if (wanted.current === key) setLoaded({ key, data });
-    } catch { if (wanted.current === key) setFailed(true); }
+      if (wanted.current === key) { setRefused(false); setLoaded({ key, data }); }
+    } catch (error) {
+      if (wanted.current !== key) return;
+      if (planRefused(error)) { cache.current.clear(); setLoaded(null); setRefused(true); } else setFailed(true);
+    }
   }, [businessId, pageId, all, key, cache]);
   useEffect(() => { setFailed(false); if (reads) void read(); }, [read, reads]);
   useEffect(() => {
@@ -70,7 +80,8 @@ export default function Sales({ businessId, pageId, locale, cache, presses }: Co
 
   // another branch's numbers are never shown while this one loads
   const answer = loaded && loaded.key.split("|")[0] === pageId ? loaded.data : null;
-  const data = useMemo(() => answer && locale === "ar" ? arabicNames(answer) : answer, [answer, locale]);
+  const short = answer && isShort(answer) ? answer : null;
+  const data = useMemo(() => !answer || isShort(answer) ? null : locale === "ar" ? arabicNames(answer) : answer, [answer, locale]);
   const stale = loaded?.key !== key;
   const days = useMemo(() => data ? daysIn(data, range, weekday) : [], [data, range, weekday]);
   const sum = useMemo(() => summarise(days, data?.today ?? ""), [days, data]);
@@ -96,6 +107,21 @@ export default function Sales({ businessId, pageId, locale, cache, presses }: Co
   // the last row of Sales, there with no orders too and when the orders cannot be read
   const pressesLine = presses ? <Line name={pressesCopy[locale].title} under={pressesCopy[locale].under} onPress={() => open("presses")} /> : null;
   const alone = pressesLine && <ul className="mt-6 border-t">{pressesLine}</ul>;
+  const partNames: Record<string, string> = { items: t.items, offers: t.offers, lost: t.lost, how: t.how, regulars: t.regulars };
+  const regularsRow = <Line name={t.regulars} under={t.regularsLine} value={regularsTier === null ? undefined : <span className="text-sm">{t.tier(regularsTier)}</span>} onPress={() => open("regulars")} />;
+  if (refused || short) {
+    const lock = refused ? <FeatureLock feature="cashierRing" tier={defaultFeatureTiers.cashierRing} locale={locale} /> : <ProLock feature="fullSales" locale={locale} />;
+    if (part) return (
+      <section data-sales-part={part}>
+        <button type="button" className="min-h-11 text-sm text-muted-foreground" onClick={() => back("sales")}>
+          <span aria-hidden="true">‹</span> {t.sales}
+        </button>
+        <h2 className="mb-3 text-2xl font-semibold tracking-tight">{part === "todo" ? adviceCopy[locale].title : partNames[part] ?? (part === "item" ? t.items : t.sales)}</h2>
+        {part === "regulars" && short ? <RegularsPart businessId={businessId} pageId={pageId} from="" weekday={null} currency="EGP" locale={locale} /> : lock}
+      </section>
+    );
+    return short ? <>{error}<ShortSalesPage sales={short} locale={locale}>{regularsRow}{pressesLine}</ShortSalesPage></> : <>{lock}{alone}</>;
+  }
   if (!data) return error ? <>{error}{alone}</> : <LoadingState />;
 
   if (part === "todo") {
@@ -118,7 +144,7 @@ export default function Sales({ businessId, pageId, locale, cache, presses }: Co
   }
   if (part) {
     const title = part === "item" ? sum.items.get(itemKey)?.name ?? t.items
-      : ({ items: t.items, offers: t.offers, lost: t.lost, how: t.how, regulars: t.regulars } as Record<string, string>)[part] ?? t.sales;
+      : partNames[part] ?? t.sales;
     const before = part === "item" ? itemMoneyBefore(data, range, weekday, itemKey) : null;
     const itemsBefore = part === "items" && (range === "7" || range === "30") ? summaryBefore(data, range, weekday) : null;
     const itemNow = sum.items.get(itemKey)?.minor ?? 0;
@@ -188,7 +214,7 @@ export default function Sales({ businessId, pageId, locale, cache, presses }: Co
           {weekday === null && range !== "today"
             ? <WholeWeek key={range} data={data} range={range} days={days} sum={sum} currency={currency} locale={locale} />
             : <OneDay key={`${range} ${weekday}`} data={data} weekday={weekday} days={days} sum={sum} currency={currency} locale={locale} />}
-          <Rows sum={sum} t={t} currency={currency} locale={locale} onOpen={open} last={pressesLine} />
+          <Rows sum={sum} t={t} currency={currency} locale={locale} onOpen={open} last={<>{regularsRow}{pressesLine}</>} />
         </>
       )}
     </section>
@@ -318,7 +344,6 @@ function Rows({ sum, t, currency, locale, onOpen, last }: { sum: Summary; t: Sal
     ["offers", t.offers, offer ? t.offerMost(offer.name) : t.noOffers],
     ["lost", t.lost, lost ? t.lostLine(lost) : t.none],
     ["how", t.how, sum.orders ? t.mostKind[mostKind(sum)] : t.none],
-    ["regulars", t.regulars, t.regularsLine],
   ];
   return (
     <ul className="mt-6 border-t">

@@ -1,7 +1,7 @@
 // Owns Order history's numbers in the app: what the Worker's history read answers (domain/order-history.ts), its orders in
 // the shape the cards and the CSV already take, the time ranges, a range's money and counts, and which of this phone's own
 // orders the read does not list; also the whole of a very big order for its page. Pure but for the two reads.
-import { ownerGet } from "../api";
+import { ownerGet, OwnerAccessError } from "../api";
 import { cleanPagerOrder, type PagerOrder, type PagerOrderItem } from "../screens/pager-order";
 import { cafeZone, keepCafeZone } from "./safety";
 import type { KeptOrder, KeptState } from "./store";
@@ -14,13 +14,26 @@ export type ServerOrder = {
   who?: { name?: string; phone?: string; details?: string; building?: string; instructions?: string; note?: string };
 };
 export type ServerDay = { day: string; orders: number; confirmed: number; cancelled: number; ignored: number; money: Record<string, number>; unpriced: number };
-export type HistoryAnswer = { today: string; timeZone?: string; keptDays: number; days?: ServerDay[]; since?: string | null; orders: ServerOrder[]; more: string | null; failed?: string[] };
+export type HistoryAnswer = { today: string; timeZone?: string; keptDays: number; days?: ServerDay[]; since?: string | null; orders: ServerOrder[]; more: string | null; failed?: string[];
+  /** Without Pro: only the last `keptDays` days are here, and there are more. */
+  locked?: { pro: true } };
 
 export const loadHistory = async (businessId: string, pageId: string, before?: string) => {
   const answer = await ownerGet<HistoryAnswer>(businessId, pageId, `/pager/history${before ? `?before=${before}` : ""}`);
   if (answer.timeZone) keepCafeZone(pageId, answer.timeZone);
+  keepShort(pageId, Boolean(answer.locked));
   return answer;
 };
+
+/** The café's plan does not have what was asked for (403 `feature_not_entitled`): said as a lock, never as an error to try again. */
+export const planRefused = (error: unknown): boolean => error instanceof OwnerAccessError && error.code === "feature_not_entitled";
+
+const shortKey = (pageId: string) => `nextap-history-short:${pageId}`;
+/** Whether the last read was short (no Pro), so this phone's own 60 days are cut the same when the café cannot be asked. */
+export const wasShort = (pageId: string): boolean => { try { return localStorage.getItem(shortKey(pageId)) !== null; } catch { return false; } };
+function keepShort(pageId: string, short: boolean): void {
+  try { if (short) localStorage.setItem(shortKey(pageId), "1"); else localStorage.removeItem(shortKey(pageId)); } catch { /* private mode: nothing to keep */ }
+}
 
 /** All the lines of a very big order, which one notification cannot carry (the Worker's domain/pager-push.ts cuts them),
  * from the orders the café keeps. For a cut order only. Null when the order is not there or has no more lines; throws when
@@ -58,6 +71,8 @@ export function fromServer(order: ServerOrder, pageId: string): HistoryRow {
 
 export type Range = "today" | "7" | "30" | "all";
 export const RANGES: readonly Range[] = ["today", "7", "30", "all"];
+/** The ranges a plan without Pro has: its 7 days. */
+export const SHORT_RANGES: readonly Range[] = ["today", "7"];
 
 const DAY_MS = 86_400_000;
 export const shiftDay = (day: string, by: number): string => new Date(Date.parse(`${day}T00:00:00Z`) + by * DAY_MS).toISOString().slice(0, 10);
