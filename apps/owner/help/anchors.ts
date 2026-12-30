@@ -29,6 +29,8 @@ export const ANCHORS = [
   "catalog.add", "catalog.search", "catalog.product.offer", "catalog.product.ready", "catalog.product.ready.input", "catalog.back",
   /** Only while nothing waits to be published. */
   "catalog.nothing-waiting",
+  /** The line above the first category that opens the Menu times page. */
+  "catalog.menu-times",
   /** Where someone who may not publish reads who has to (screens/catalog/publish-bar.tsx). */
   "catalog.ask-publisher",
   /** The offer sheet of the Products list. `catalog.offer.save` answers with saving | saved | failed. */

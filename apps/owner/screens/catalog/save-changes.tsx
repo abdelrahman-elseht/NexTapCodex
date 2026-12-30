@@ -23,7 +23,7 @@ export class ChangedElsewhere<T extends Stored = Stored> extends Error {
 }
 
 /** What a save of this draft would store, so that the Worker's filled-in defaults and key order do not count. */
-export const content = (draft: CatalogDraft) => JSON.stringify(tidy(toCatalogPayload(draft)));
+export const content = (draft: CatalogDraft) => JSON.stringify(tidy({ ...toCatalogPayload(draft), menuTimes: draft.menuTimes }));
 
 /**
  * Sends the whole draft. A revision refusal can be the owner's own doing (a save that arrived but whose answer was lost),
@@ -78,6 +78,7 @@ export function keepTypedSince<T extends Stored>(saved: T, sentFrom: T, now: T |
   const typed = new Map(shown.products.filter((product) => !sentFrom.products.includes(product)).map((product) => [product.id, product]));
   const soldOut = new Map(shown.products.map((product) => [product.id, product.soldOutUntilUtc]));
   return { ...saved, categories: shown.categories === sentFrom.categories ? saved.categories : shown.categories,
+    ...(shown.menuTimes === sentFrom.menuTimes ? {} : { menuTimes: shown.menuTimes }),
     products: saved.products.map((product) => {
       const until = soldOut.get(product.id);
       return typed.get(product.id) ?? (until ? { ...product, soldOutUntilUtc: until } : product);
@@ -114,6 +115,8 @@ export function useProductSaves() {
   return {
     states,
     run,
+    /** This button's save is running: `run` would do nothing. */
+    busy: (id: string) => running.current.has(id),
     /** The owner changed this product: its button goes back to "Save changes" (after the request, if one is running). */
     edited(id: string) {
       // Read from the current state: a photo upload can report its change from an older render.

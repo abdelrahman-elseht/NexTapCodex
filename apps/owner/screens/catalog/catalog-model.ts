@@ -2,6 +2,7 @@
 import { validateSizeChart, type SizeChart } from "@/workers/phase1-foundation/src/domain/size-chart";
 import { readHundredths } from "@/apps/owner/number-text";
 import { MORE_PRODUCT_PHOTOS } from "@/workers/phase1-foundation/src/domain/catalog-limits";
+import type { MenuTime } from "@/workers/phase1-foundation/src/domain/menu-times";
 
 /** The server's own size chart check (domain/size-chart.ts), as a yes or no. */
 const sizeChartOk = (chart: unknown): boolean => { try { validateSizeChart(chart); return true; } catch { return false; } };
@@ -49,7 +50,8 @@ export type CatalogProduct = {
   /** The menu times it follows, sent back as read, so a copy keeps them: [] is all day, absent is the same as its sections. */
   times?: string[] | null;
 };
-export type CatalogDraft = { categories: CatalogCategory[]; products: CatalogProduct[]; photoTypes?: PhotoTypes | undefined };
+/** menuTimes: the menu's times (domain/menu-times.ts); absent: none. A save sends them only when the Menu times page changed them. */
+export type CatalogDraft = { categories: CatalogCategory[]; products: CatalogProduct[]; photoTypes?: PhotoTypes | undefined; menuTimes?: MenuTime[] | undefined };
 export type CustomField = { id?: string; fieldKey: string; label: Localized; valueType: "text" | "number" | "boolean" | "select" | "multi_select"; required: boolean; optionGroupId?: string | null };
 export type OptionGroup = { id: string; options: Array<{ value: string; label: Localized }> };
 
@@ -174,8 +176,9 @@ export function toCatalogPayload(draft: CatalogDraft) {
   };
 }
 
-export async function saveCatalogDraftRequest<T>(put: (path: string, body: unknown) => Promise<T>, revision: number, draft: CatalogDraft): Promise<T> {
-  return put("/catalog", { expectedRevision: revision, ...toCatalogPayload(draft) });
+/** `menuTimes`: the times, when they changed; left out, the server keeps what it has. */
+export async function saveCatalogDraftRequest<T>(put: (path: string, body: unknown) => Promise<T>, revision: number, draft: CatalogDraft, menuTimes?: MenuTime[]): Promise<T> {
+  return put("/catalog", { expectedRevision: revision, ...toCatalogPayload(draft), ...(menuTimes ? { menuTimes } : {}) });
 }
 
 export async function addSuggestedFieldRequest<T>(put: (path: string, body: unknown) => Promise<T>, suggestion: Pick<CustomField, "fieldKey" | "label" | "valueType">): Promise<CustomField> {
