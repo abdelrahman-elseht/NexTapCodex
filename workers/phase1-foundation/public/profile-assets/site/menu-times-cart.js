@@ -6,13 +6,15 @@
    while all its items are. The server is the last word: what its 429 names goes grey too, whatever this phone thinks. Sold out wins.
    cart.js calls mark(lines) before it draws, stub(setTime) as it writes the button, fix() when the button is tapped with a grey line,
    and said() with the 429 left on .cart-page.off. One timer waits for the next change. Excludes the rule (menu-times.js), the guest
-   menu (menu-times-view.js, window.SiteMenuView) and which order times are allowed (cart-time.js, order-times.js).
+   menu (menu-times-view.js, window.SiteMenuView), which order times are allowed (cart-time.js, order-times.js) and whether one can be
+   sent now: under a stop or closed hours (order-times.js) the foot says nothing of menu times.
 
    For other scripts (the item window), window.SiteCartTimes. A line is { productId, options: [{ name, value }] }, as the cart's.
      fits(lines, at?, mode?) → whether every line can be ordered at `at` (café time "YYYY-MM-DDTHH:MM", '' for now) in `mode`
        ('dine_in', 'delivery' or 'pickup'); both default to the cart's own.
      next(lines, mode?) → Promise of { at, words, due }, the next allowed order time that fits every line, or null (none, or dine-in).
-       (The cart's own button, when a picked time does not fit, offers the fitting time closest to the picked one.)
+       (The cart's own button, when a picked time does not fit, offers the fitting time closest to the picked one:
+       an order time, a menu time's start, or 15 minutes before its end.)
      choose(time) sets the cart's order time to what next() gave.
      off(idOrLine) → whether it is outside its time for the cart's order (no 15 minutes): for suggestions, which never offer it. A
        line object that is off gets why after its name, for the empty cart's "Sold out or changed" note.
@@ -174,11 +176,13 @@
   // to it; without it, the next one there is
   function search(lines, type, near) {
     const t = SiteCartTime.allowed(type, days() || 7, zone), today = t.wall - (t.wall % (DAY * MIN)), soonest = t.wall + 30 * MIN;
-    const starts = [...new Set(times().flatMap((time) => time.hours.map((pair) => pair[0])))];
+    // the times' own edges: each start, and 15 minutes before each end (owner, Dec 30); one before six is also that day's night
+    const edges = times().flatMap((time) => time.hours.flatMap((pair) => [pair[0], (pair[1] + DAY - 15) % DAY]));
+    const extra = [...new Set(edges.flatMap((minute) => (minute < 360 ? [minute, minute + DAY] : [minute])))];
     const wanted = near ? Date.parse(`${near}Z`) : 0;
     let best = null, far = Infinity;
     for (let k = 0; k < t.count; k++) {
-      const own = starts.map((minute) => today + (k * DAY + minute) * MIN).filter((c) => c >= soonest && t.open(c));
+      const own = extra.map((minute) => today + (k * DAY + minute) * MIN).filter((c) => c >= soonest && t.open(c));
       for (const c of [...new Set([...t.slots(k), ...own])].sort((a, b) => a - b)) {
         if (wanted && c - wanted >= far) return best;
         if (Math.abs(c - wanted) >= far || !fitsAt(lines, c)) continue;
@@ -224,6 +228,9 @@
     return out.join(' ');
   }
 
+  // order-times.js says the chosen type cannot be sent now (a stop, or closed hours): it labels that type's button
+  const held = () => Boolean($('#cart-receive [aria-pressed="true"]')?.hasAttribute('aria-label'));
+
   /** The bill's foot, over cart.js's own words. */
   function stub(set) {
     if (set) setTime = set;
@@ -235,6 +242,13 @@
     if (fees) fees.hidden = all;
     if (all) foot.querySelector('.cart-sum-total flow-number')?.setAttribute('value', 0);
     if (!off.length || items.some(isSold)) return;   // sold out: the cart's own words
+    // a stop or closed hours win whole: order-times.js has the button and says why, and nothing here may say otherwise
+    if (held()) {
+      note.textContent = '';
+      note.hidden = true;
+      note.classList.remove('is-bad');
+      return;
+    }
     const at = picked(), time = offered(), n = Math.min(off.length, 3) - 1;
     offer = at ? time : null;
     // one sentence about the picked time only when it holds for every grey line
@@ -306,6 +320,16 @@
 
   globalThis.SiteCartTimes = { mark, stub, fix, said, fits, next, choose, off };
   document.addEventListener('visibilitychange', () => { if (!document.hidden && items.length) tick(); });
+  // a stop or an opening that order-times.js learns of with the cart drawn: the foot is written again
+  const receive = $('#cart-receive');
+  let was = held();
+  if (receive) {
+    new MutationObserver(() => {
+      if (held() === was) return;
+      was = held();
+      if (items.some((line) => line.off)) window.Cart.sync();
+    }).observe(receive, { subtree: true, attributeFilter: ['aria-label', 'aria-pressed'] });
+  }
   window.Cart?.sync();
   said();
 })();
