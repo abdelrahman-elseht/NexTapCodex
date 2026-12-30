@@ -27,8 +27,8 @@ export function StaffSetupProblem({ reason, place, locale }: { reason: string; p
   const fixInLoyalty: Record<string, [string, string]> = {
     manager_pin_required: ["Add a manager first: only a manager's PIN can take a phone out of cashier mode. The owner adds one in Loyalty stamps, under “Cashiers and PINs”. Then open this link again.",
       "أضف مديرًا أولًا: رقم المدير السري فقط يُخرج الهاتف من وضع الكاشير. يضيفه المالك في «أختام الولاء» ضمن «الكاشير والأرقام السرية»، ثم افتح هذا الرابط مرة أخرى."],
-    one_phone_below_tier_4: ["Your plan has one cashier phone, and another phone is already set up. Turn that one off in Loyalty stamps, then open this link again. More phones come with tier 4.",
-      "باقتك فيها هاتف كاشير واحد، وهناك هاتف آخر مُعدّ بالفعل. أوقفه من «أختام الولاء»، ثم افتح هذا الرابط مرة أخرى. هواتف أكثر متوفرة في الباقة ٤."],
+    one_phone_below_tier_4: ["Your plan has one cashier phone, and another phone is already set up. Turn that one off in Loyalty stamps, then open this link again. More phones come with tier 3.",
+      "باقتك فيها هاتف كاشير واحد، وهناك هاتف آخر مُعدّ بالفعل. أوقفه من «أختام الولاء»، ثم افتح هذا الرابط مرة أخرى. هواتف أكثر متوفرة في الباقة ٣."],
     too_many_counter_phones: ["Up to 20 phones can be in cashier mode. Turn one off in Loyalty stamps, then open this link again.",
       "الحد الأقصى ٢٠ هاتفًا في وضع الكاشير. أوقف أحدها من «أختام الولاء»، ثم افتح هذا الرابط مرة أخرى."],
   };
@@ -68,8 +68,8 @@ export function StaffPhoneConfirm({ place, ar, busy, onConfirm, onBack }: { plac
   return (
     <>
       <p className="text-sm font-medium">{ar ? `هل تجعل هذا الهاتف هاتف موظفين لـ ${place.name}؟` : `Make this phone a staff phone for ${place.name}?`}</p>
-      <p className="text-sm text-muted-foreground">{ar ? "سيعرض الطلبات ويرن معها، ويضيف أختام الولاء في الباقة ٤. يمكنك إزالته لاحقًا من الولاء."
-        : "It will show orders and ring for them, and give loyalty stamps on tier 4. You can remove it later in Loyalty."}</p>
+      <p className="text-sm text-muted-foreground">{ar ? "سيعرض الطلبات ويرن معها، ويضيف أختام الولاء في الباقة ٣. يمكنك إزالته لاحقًا من الولاء."
+        : "It will show orders and ring for them, and give loyalty stamps on tier 3. You can remove it later in Loyalty."}</p>
       <Button type="button" disabled={busy} onClick={onConfirm} data-testid="staff-setup-confirm">{ar ? "اجعله هاتف موظفين" : "Make it a staff phone"}</Button>
       {onBack ? <Button type="button" variant="outline" disabled={busy} onClick={onBack}>{ar ? "رجوع" : "Back"}</Button> : null}
     </>

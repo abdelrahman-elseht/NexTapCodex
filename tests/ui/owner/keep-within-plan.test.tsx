@@ -35,6 +35,6 @@ describe("Choose what to keep card", () => {
   it("has Arabic copy", () => {
     const html = render({ over: true, counterPhones: [], cashiers: [item("c1", "Mona"), item("c2", "Sara")], managers: [], devices: [] }, "ar");
     expect(html).toContain("اختر ما تحتفظ به");
-    expect(html).toContain("لو رجعت إلى الباقة ٤ لن يعود");
+    expect(html).toContain("لو رجعت إلى الباقة ٣ لن يعود");
   });
 });

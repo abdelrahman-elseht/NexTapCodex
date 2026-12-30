@@ -33,7 +33,7 @@ test("without Pro the owner sees which tier adds tap counts and the page counts 
   await expect(page).toHaveURL(/\/order-history#sales\/presses$/, { timeout: 20_000 });
   const main = page.getByTestId("owner-main");
   await expect(main).toHaveAttribute("data-page", "owner-order-history");
-  await expect(main.getByTestId("owner-analytics-not-in-plan")).toContainText("Tap counts come with tier 1", { timeout: 20_000 });
+  await expect(main.getByTestId("owner-analytics-not-in-plan")).toContainText("Tap counts come with Pro", { timeout: 20_000 });
   await expect(main.getByRole("checkbox")).toHaveCount(0);
 
   await page.goto(`${worker}/local/live/b/synthetic-profile`);

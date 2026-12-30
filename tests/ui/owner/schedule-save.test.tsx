@@ -18,7 +18,11 @@ vi.mock("react", async (original) => ({
 const api = vi.hoisted(() => ({ ownerGet: vi.fn(), ownerPut: vi.fn() }));
 vi.mock("@/apps/owner/api", async (original) => ({ ...await original<typeof import("@/apps/owner/api")>(), ...api }));
 
+const plan = vi.hoisted(() => ({ value: undefined as unknown }));
+vi.mock("@/apps/owner/plan-features", async (original) => ({ ...await original<typeof import("@/apps/owner/plan-features")>(), usePlanFeatures: () => plan.value }));
+
 import Schedules from "@/apps/owner/screens/schedules";
+import { FeatureLock } from "@/apps/owner/plan-features";
 import { ownerErrorText } from "@/apps/owner/error-text";
 import { LeaveGuard } from "@/apps/owner/leave-guard";
 import { ApiRequestError } from "@/apps/shared/api-client";
@@ -48,7 +52,7 @@ async function saveClosedDates() {
   await new Promise((resolve) => setTimeout(resolve, 0));
 }
 
-beforeEach(() => { react.slots = []; locale = "en"; api.ownerGet.mockReset().mockResolvedValue({ schedules: [] }); api.ownerPut.mockReset(); });
+beforeEach(() => { react.slots = []; locale = "en"; plan.value = undefined; api.ownerGet.mockReset().mockResolvedValue({ schedules: [] }); api.ownerPut.mockReset(); });
 
 describe("Save draft in Planned changes", () => {
   it("sends Closed when the box shows Closed and was not touched", async () => {
@@ -93,5 +97,25 @@ describe("leaving Planned changes", () => {
     expect(unsaved()).toBe(true);
     (find((element) => words(element) === "Close editor" && typeof element.props.onClick === "function").props.onClick as () => void)();
     expect(unsaved()).toBe(false);
+  });
+});
+
+describe("offers and the plan", () => {
+  const offerChoice = () => find((element) => typeof element.props.onClick === "function" && words(element) === "Offer");
+  const open = () => (find((element) => element.props["data-help"] === "schedules.new").props.onClick as () => void)();
+
+  it("locks a new offer on a plan without offers, and leaves hours and announcements open", () => {
+    plan.value = { tier: 1, features: { offers: false }, featureTiers: { offers: 2 } };
+    open();
+    expect(offerChoice().props.disabled).toBe(true);
+    expect(find((element) => element.type === FeatureLock).props).toMatchObject({ feature: "offers", tier: 2 });
+    expect(find((element) => typeof element.props.onClick === "function" && words(element) === "Announcement").props.disabled).toBe(false);
+  });
+
+  it("opens offers where the plan has them", () => {
+    plan.value = { tier: 2, features: { offers: true }, featureTiers: { offers: 2 } };
+    open();
+    expect(offerChoice().props.disabled).toBe(false);
+    expect(draw().some((element) => element.type === FeatureLock)).toBe(false);
   });
 });

@@ -1,7 +1,7 @@
 // Owner route screen for the pager devices of a page that runs in-store (a branch, or the main page with no branches), in two
 // tabs (docs/specs/ui-refactor/PHONES_SCREEN.md). Phones: the connected phones, which one rings, the test ring and connecting
 // this browser; a pressed phone opens on its own (name, tables, Save, Remove). Order settings: one line per setting, opening
-// in place. Below tier 4, when over the plan, it also shows the "Choose what to keep" card (../keep-within-plan.tsx).
+// in place. Below tier 3, when over the plan, it also shows the "Choose what to keep" card (../keep-within-plan.tsx).
 // Owns the screen state and copy only; browser support checks and device API calls live in ../pager-devices.ts.
 import { dateClockTime } from "@/apps/shared/clock";
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
@@ -212,7 +212,7 @@ export default function PagerDevices({ businessId, pageId, locale }: ContextProp
   // Set once a phone's Save or Remove is done, so closing its view does not ask.
   const settled = useRef(false);
   const ring = useCounterRing();
-  // Live orders, the ring and the number of tables come with tier 3; a second phone, waiter sections, late orders and order limits with tier 4.
+  // Live orders, the ring and the number of tables come with tier 2; a second phone, waiter sections, late orders and order limits with tier 3.
   const plan = usePlanFeatures(businessId);
   const ringLock = lockedTier(plan, "cashierRing");
   const staffLock = lockedTier(plan, "staffExtras");

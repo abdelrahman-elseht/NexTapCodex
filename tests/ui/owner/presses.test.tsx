@@ -62,8 +62,8 @@ describe("page presses", () => {
     expect(html(zero, "en", noMenu)).not.toContain("Items opened");
   });
 
-  it("says which tier counts taps when the plan has no analytics pack", () => {
-    expect(renderToStaticMarkup(<NotInPlan tier={3} locale="en" />)).toContain("Tap counts come with tier 3");
+  it("says taps are counted with Pro when the plan has no analytics pack", () => {
+    expect(renderToStaticMarkup(<NotInPlan locale="en" />)).toContain("Tap counts come with Pro");
   });
 });
 

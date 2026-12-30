@@ -1,6 +1,6 @@
 // Owns the owner's "Loyalty stamps" screen: its three tabs (Customers, Stamp card, Staff), the pages opened from a line
 // (kept in the browser's history, so Back closes them), the "Saved" bar, the locked-cashier box above the tabs, loading, and
-// which part a plan gets (tier 3: only staff and cashier mode, with the "Choose what to keep" card when over the plan). The tabs are in ./loyalty-parts/;
+// which part a plan gets (tier 2: only staff and cashier mode, with the "Choose what to keep" card when over the plan). The tabs are in ./loyalty-parts/;
 // requests go to routes/owner-loyalty.ts and rules live in the Worker. Spec: docs/specs/ui-refactor/LOYALTY_SCREEN.md.
 import { useEffect, useState, type KeyboardEvent } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
@@ -30,7 +30,7 @@ type Settings = { program: Program; cashiers: Cashier[]; phones: Phone[]; timezo
 type Tab = "customers" | "card" | "staff";
 const TAB_OF: Record<LoyaltyView, Tab> = { move: "customers", delete: "customers", free: "card", pick: "card", start: "card", wait: "card", minimum: "card", words: "card", group: "card", limits: "card", person: "staff", add: "staff", phone: "staff" };
 
-/** Which part of this screen a plan gets: tier 4 the whole screen with staff extras; tier 3 only the cashier part (one
+/** Which part of this screen a plan gets: tier 3 the whole screen with staff extras; tier 2 only the cashier part (one
  *  cashier, one manager, cashier mode, no tables; owner, Dec 16); below it the loyalty lock. A plan still loading
  *  (undefined) or not read (null) gets the whole screen's gate, as before: the Worker still refuses what the tier lacks. */
 export function loyaltyScreen(plan: PlanFeatureState | null | undefined): { cashierOnly: boolean; extras: boolean } {
@@ -46,7 +46,7 @@ export default function LoyaltySettings(props: ContextProps) {
     title={props.locale === "ar" ? "أختام الولاء" : "Loyalty stamps"}><LoyaltyEditor key={props.pageId} {...props} {...screen} /></FeatureGateView>;
 }
 
-/** cashierOnly: tier 3 (cashiers and cashier mode only); extras: tier 4 staff extras (waiter tables, more staff and phones). */
+/** cashierOnly: tier 2 (cashiers and cashier mode only); extras: tier 3 staff extras (waiter tables, more staff and phones). */
 function LoyaltyEditor({ businessId, pageId, locale, cashierOnly, extras }: ContextProps & { cashierOnly: boolean; extras: boolean }) {
   const ar = locale === "ar";
   const tr = (en: string, arabic: string) => (ar ? arabic : en);
@@ -98,8 +98,8 @@ function LoyaltyEditor({ businessId, pageId, locale, cashierOnly, extras }: Cont
     return (
       <div data-testid="owner-main" data-page="owner-loyalty" data-help="loyalty.screen" className={cn("mx-auto grid w-full max-w-lg content-start gap-4", saved && "pb-28")}>
         {!view && <PageHeader title={title} help={{ topic: "cashiers", locale }}
-          description={tr("One counter phone where your cashier signs in with a PIN and gets the order alerts, apart from your own account. Loyalty stamps come with tier 4.",
-            "هاتف واحد على الكاونتر يسجّل فيه الكاشير برقم سري ويستلم تنبيهات الطلبات، بعيدًا عن حسابك. أختام الولاء متوفرة في الباقة ٤.")} />}
+          description={tr("One counter phone where your cashier signs in with a PIN and gets the order alerts, apart from your own account. Loyalty stamps come with tier 3.",
+            "هاتف واحد على الكاونتر يسجّل فيه الكاشير برقم سري ويستلم تنبيهات الطلبات، بعيدًا عن حسابك. أختام الولاء متوفرة في الباقة ٣.")} />}
         {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
         {!extras && !view && <KeepWithinPlan businessId={businessId} pageId={pageId} locale={locale} onDone={() => void load()} />}
         {locked}
