@@ -255,14 +255,14 @@
 
   // Sort and filter, inside the category they belong to (owner, Dec 29): one small button under its big word. A press opens
   // the choices in place, the cards step down, and each change shows on them at once. It touches this category only; on All
-  // it goes over the whole menu. Nothing to sort in one or two items, so they have no button.
+  // it goes over the whole menu. Nothing to sort in a single item, so it has no button.
   function addSift(page, i, title) {
     const pool = listOf(i), base = page.list, all = CHIPS[i].category === null, prices = pool.map((p) => p.price), counts = new Map();
     pool.forEach((p) => new Set(keywordsOf(p)).forEach((k) => counts.set(k, (counts.get(k) || 0) + 1)));
     // the keywords the owner already writes for each item, the most used first; one that every item has sorts nothing out
     const tags = [...counts.keys()].filter((k) => counts.get(k) < pool.length).sort((x, y) => counts.get(y) - counts.get(x));
     const priced = new Set(prices).size > 1, high = Math.ceil(Math.max(...prices));
-    if (EDITOR || pool.length < 3 || !(priced || tags.length)) return;
+    if (EDITOR || pool.length < 2 || !(priced || tags.length)) return;
     const bar = el('div', 'sift'), box = el('div', 'sift-box'), { wall } = page.menu, word = page.querySelector('.big-word');
     bar.innerHTML = `<button class="sift-btn" type="button" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6H20M7 12H17M10 18H14"/><circle class="knob" cx="9" cy="6" r="1.4"/><circle class="knob" cx="14" cy="12" r="1.4"/></svg>${SiteEscape.html(SiteCopy.t('Filters'))}</button><p role="status"><b></b><span dir="auto"></span></p><button class="text-link" type="button" hidden>${SiteEscape.html(SiteCopy.t('Clear'))}</button>`;
     const [btn, status, clear] = bar.children, [count, what] = status.children;
