@@ -63,6 +63,10 @@ An open cashier app must not wait for the push: a push service can accept a mess
 - The app keeps it in the phone's order history by the push's code path and rings. It is not an order that rang no phone, and gets none of those words. The push that follows is the same order: listed once, rung once, its notification silent when the app is on screen (or the order was already answered).
 - Cost per order, with no staff screen open: nothing. Per open screen: one row written and one deleted in the order book; when its connection is older than a minute, one reconnect (one Worker request, one order book request, and the sign-in check's D1 reads: 2 queries on the cashier phone, 3 on the owner app). No D1 write, no polling.
 
+## A dead connection (2026-12-30)
+
+iPhones drop a connection without saying so. On screen the staff app pings every 20 s and replaces a connection that sends nothing back within 8 s, or does not open within 10 s. Back on screen it opens a new one; with a tap still in flight it pings the old one instead, and if nothing comes back the tap goes out as its request. The runtime answers pings without waking the order object. Cost per screen on screen 12 hours a day: about 2,400 more billed request units a month than at the former 75 s (WebSocket messages are billed 20 to 1).
+
 ## Known limits
 
 - A screen that comes on screen hears an order only over the next 5 minutes this way; later, its notification or the list brings it, as before.

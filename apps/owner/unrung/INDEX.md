@@ -5,7 +5,7 @@ Orders that rang no phone, and ringing a new order on an open screen ahead of it
 | File | Owns |
 | --- | --- |
 | `state.ts` | The live connection's messages and the list of waiting orders (pure); the owner's 3-minute wait |
-| `live.ts` | The one WebSocket: open only while the app is on screen, growing waits, no polling; stops after a refusal |
+| `live.ts` | The one WebSocket: open only while the app is on screen, pinged so a dead line is replaced within half a minute, growing waits, no polling; stops after a refusal |
 | `line.ts` | Staff's order taps (Confirm, Ready, the check, Cancel, stamps) over the same WebSocket, and the plain request whenever it cannot carry one |
 | `keep.ts` | Hands a held or a new order to `public/pager-sw.js`, which saves it in order history like a push |
 | `opened.ts` | The orders the owner opened on this device, so the window does not return for them |
