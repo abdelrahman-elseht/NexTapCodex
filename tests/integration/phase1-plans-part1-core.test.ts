@@ -6,8 +6,8 @@ import { convertV4MiniflareOptions, Miniflare } from "miniflare";
 import app from "../../workers/phase1-foundation/src/index";
 import type { Env } from "../../workers/phase1-foundation/src/env";
 import type { DomainError } from "../../workers/phase1-foundation/src/domain/errors";
-import { getEntitlements, planHasProFeature, proFeatureNeed, requireBusinessProFeature, requireFeature, requireProFeature,
-  tierHasFeature } from "../../workers/phase1-foundation/src/domain/entitlements";
+import { getEntitlements, planFeatures, planHasProFeature, proFeatureNeed, proFeatures, requireBusinessProFeature, requireFeature,
+  requireProFeature, tierHasFeature } from "../../workers/phase1-foundation/src/domain/entitlements";
 
 const migrationDirectory = "infra/cloudflare/d1/migrations";
 const publicFolder = new URL("../../workers/phase1-foundation/public", import.meta.url);
@@ -99,8 +99,8 @@ describe("the six plans", () => {
   it("no longer knows tier 4, and gives an unknown tier nothing", () => {
     for (const tier of ["T4", null, undefined]) {
       expect(() => getEntitlements(tier)).toThrow("image_plan_unconfigured");
-      expect(tierHasFeature(tier, "catalog")).toBe(false);
-      expect(planHasProFeature(tier, true, "analyticsPack")).toBe(false);
+      for (const feature of planFeatures) expect(tierHasFeature(tier, feature), `${feature} on ${tier}`).toBe(false);
+      for (const feature of proFeatures) expect(planHasProFeature(tier, true, feature), `${feature} on ${tier}`).toBe(false);
     }
   });
 
@@ -179,6 +179,7 @@ describe("staff change the tier and Pro", () => {
     const created = await request("/admin/businesses", "POST", { businessId: "tier-four", name: "Tier four", imagePlanTier: "T4" });
     expect(created.status).toBe(409);
     expect(await created.json()).toMatchObject({ error: "image_plan_unconfigured" });
+    expect(await DB.prepare("SELECT id FROM businesses WHERE id = 'tier-four'").first()).toBeNull();
     await create("refusals", "T2");
     const { revision } = await plan("refusals");
     expect((await request(planPath("refusals"), "PUT", { tier: 4, reason: "Too high", expectedRevision: revision })).status).toBe(400);
@@ -198,11 +199,18 @@ describe("staff change the tier and Pro", () => {
       { expectedDraftRevision: 1, operationId: "only-pro-1", idempotencyKey: "only-pro-1" });
     expect(published.status, await published.clone().text()).toBe(200);
     const { revision } = await plan("only-pro");
+    const livePage = async () => {
+      const row = await DB.prepare(`SELECT pp.html_key AS htmlKey FROM business_pages p JOIN page_publications pp ON pp.id = p.published_publication_id
+        WHERE p.id = 'only-pro-page'`).first<{ htmlKey: string }>();
+      return (await (await env.PUBLIC_OUTPUT.get(row!.htmlKey))!.text());
+    };
+    expect(await livePage()).not.toContain("data-analytics-action=");
 
     const on = await change("only-pro", { tier: 2, pro: true, expectedRevision: revision });
     expect(on).toMatchObject({ tier: 2, pro: true, revision: revision + 1, republished: [{ pageId: "only-pro-page", republished: true }] });
     expect(await audits("only-pro")).toEqual([{ tier: 2, pro: true, reason: "Plan change test", revision: revision + 1 }]);
     await requireBusinessProFeature(DB, "only-pro", "fullSales");
+    expect(await livePage(), "the republished page counts presses").toContain("data-analytics-action=");
 
     const kept = await change("only-pro", { tier: 3, expectedRevision: revision + 1 });
     expect(kept).toMatchObject({ tier: 3, pro: true, revision: revision + 2 });

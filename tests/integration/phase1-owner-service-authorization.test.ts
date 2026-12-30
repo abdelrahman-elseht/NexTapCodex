@@ -106,18 +106,19 @@ describe("owner-service Wi-Fi API safety", () => {
     expect(audit?.metadata_json).not.toContain("needle@example.test");
   });
 
-  it("counts every button on tier 3 and 4 pages, with no per-button limit, and nothing on tier 1 and 2", async () => {
-    for (const tier of ["T1", "T2", "T3", "T4"] as const) {
-      const businessId = `tracking-${tier}`;
+  it("counts every button on Pro pages, with no per-button limit, and nothing without Pro", async () => {
+    for (const [tier, pro] of [["T1", 0], ["T2", 0], ["T2", 1], ["T3", 1]] as const) {
+      const businessId = `tracking-${tier}-${pro}`;
       const pageId = `${businessId}-page`;
       expect((await app.request("/admin/businesses", { method: "POST", headers: admin,
         body: JSON.stringify({ businessId, name: businessId, imagePlanTier: tier }) }, env)).status).toBe(201);
       expect((await app.request(`/admin/businesses/${businessId}/pages`, { method: "POST", headers: admin,
         body: JSON.stringify({ pageId, title: pageId, slug: pageId, language: "en", templateId: "profile-default", initialProfile: profile }) }, env)).status).toBe(201);
-      await env.DB.prepare("UPDATE businesses SET plan_tier=? WHERE id=?").bind(tier, businessId).run();
+      await env.DB.prepare("UPDATE businesses SET plan_tier=?,plan_pro=? WHERE id=?").bind(tier, pro, businessId).run();
       const options = await getTrackingOptions(env.DB, { businessId, pageId });
-      expect(options.requiredTier).toBe(3);
-      expect(options.enabled).toBe(tier === "T3" || tier === "T4");
+      expect(options.requiredTier).toBe(1);
+      expect(options.requiredPro).toBe(pro ? undefined : true);
+      expect(options.enabled).toBe(pro === 1);
       if (options.enabled) expect(options.groups.flatMap((group) => group.options).length).toBeGreaterThan(0);
       else expect(options.groups).toEqual([]);
     }

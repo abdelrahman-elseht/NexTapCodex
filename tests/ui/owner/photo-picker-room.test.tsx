@@ -51,18 +51,18 @@ afterEach(() => { vi.unstubAllGlobals(); });
 describe("the photo picker at the photo limit", () => {
   it("does not open the file chooser for a photo that would not fit, and says why", () => {
     const over = vi.fn(() => true);
-    react.room = { limit: 65, over };
+    react.room = { limit: 120, over };
     const { preventDefault, said } = upload();
     expect(over).toHaveBeenCalledWith("old", null);
     expect(preventDefault).toHaveBeenCalled();
-    expect(said).toEqual([noRoomText(65, "en")]);
+    expect(said).toEqual([noRoomText(120, "en")]);
   });
 
   it("says why in the app's language after it is switched", () => {
-    react.room = { limit: 65, over: () => true };
+    react.room = { limit: 120, over: () => true };
     upload();
     react.locale = "ar";
-    expect(status()).toEqual([noRoomText(65, "ar")]);
+    expect(status()).toEqual([noRoomText(120, "ar")]);
   });
 
   it("does the same with the Worker's refusal of an uploaded photo", async () => {
@@ -79,7 +79,7 @@ describe("the photo picker at the photo limit", () => {
     expect(status()).toEqual([uploadFailureText(refusal, "ar")]);
   });
 
-  it.each([["there is room", { limit: 65, over: () => false }], ["the screen knows no limit", null]])("opens it when %s", (_name, room) => {
+  it.each([["there is room", { limit: 120, over: () => false }], ["the screen knows no limit", null]])("opens it when %s", (_name, room) => {
     react.room = room;
     const { preventDefault, said } = upload();
     expect(preventDefault).not.toHaveBeenCalled();

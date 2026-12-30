@@ -11,7 +11,7 @@ import { connectSinkToPage, startPushSink, type PushOrder, type PushSink } from 
 
 export type Staff = { cashierId: string; cashierName: string; cashierPin: string; managerId: string; managerName: string; managerPin: string };
 
-/** Turns loyalty on and sets the program (stamps per free item etc.). Tier 4 only. */
+/** Turns loyalty on and sets the program (stamps per free item etc.). Tier 3 only. */
 export async function setLoyalty(request: APIRequestContext, cafe: Cafe, program: Partial<{ stampsNeeded: number; cooldownMinutes: number; cashierDailyCap: number; undoMinutes: number; groupStamps: "owner" | "members" }> = {}): Promise<void> {
   const result = await ownerApi(request, cafe).put("/loyalty/settings", {
     enabled: true, stampsNeeded: 5, rewardEn: "Free coffee", rewardAr: "قهوة مجانية", cooldownMinutes: 0, cashierDailyCap: 50, undoMinutes: 10,
@@ -20,7 +20,7 @@ export async function setLoyalty(request: APIRequestContext, cafe: Cafe, program
   expect(result.status, `loyalty settings: ${result.text}`).toBe(200);
 }
 
-/** One cashier and one manager with PINs (the limit below tier 4). */
+/** One cashier and one manager with PINs (the limit below tier 3). */
 export async function createStaff(request: APIRequestContext, cafe: Cafe, pins: { cashier?: string; manager?: string } = {}): Promise<Staff> {
   const owner = ownerApi(request, cafe);
   const cashierPin = pins.cashier ?? "4821";
@@ -160,10 +160,10 @@ export async function armRing(page: Page): Promise<void> {
 
 /**
  * A published café whose orders reach a local pager phone (the sink). Close the sink in a finally block.
- * Default: tier 4, 8 tables, language switch on, on-site, pickup and delivery.
+ * Default: tier 3 with Pro, 8 tables, language switch on, on-site, pickup and delivery.
  */
 export async function createLiveCafe(request: APIRequestContext, options: CafeOptions = {}): Promise<{ cafe: Cafe; sink: PushSink }> {
-  const cafe = await createCafe(request, { tier: 4, menu: 12, tables: 8, languageSwitch: true, ...options });
+  const cafe = await createCafe(request, { tier: 3, menu: 12, tables: 8, languageSwitch: true, ...options });
   const sink = await startPushSink();
   connectSinkToPage(cafe.pageId, sink, { label: "E2E counter phone" });
   return { cafe, sink };

@@ -58,9 +58,9 @@ describe("Phase 1 owner service contracts", () => {
     expect(response.status).toBe(201);
   }
 
-  it("lists every button and visible item for tier 3 and 4 pages, with no per-button limit and no save route", async () => {
+  it("lists every button and visible item for Pro pages, with no per-button limit and no save route", async () => {
     await createBusiness("tracking-business", "tracking-main", "tracking-main");
-    await env.DB.prepare("UPDATE businesses SET plan_tier='T3' WHERE id='tracking-business'").run();
+    await env.DB.prepare("UPDATE businesses SET plan_pro=1 WHERE id='tracking-business'").run();
     const products = Array.from({ length: 30 }, (_, index) => ({
       id: `main-item-${index}`, productCode: `main-item-${index}`, title: { en: `Product ${index}`, ar: `منتج ${index}` },
       options: [], priceMinor: 100, visible: true, priceVisible: true,
@@ -69,7 +69,7 @@ describe("Phase 1 owner service contracts", () => {
       body: JSON.stringify({ expectedRevision: 1, products }) }, env)).status).toBe(200);
     const options = await (await app.request("/admin/businesses/tracking-business/pages/tracking-main/tracking", { headers: admin }, env)).json() as {
       enabled: boolean; requiredTier: number; groups: Array<{ id: string; options: Array<{ id: string }> }> };
-    expect(options).toMatchObject({ enabled: true, requiredTier: 3 });
+    expect(options).toMatchObject({ enabled: true, requiredTier: 1 });
     expect(options.groups.find((group) => group.id === "products")?.options).toHaveLength(30);
     expect((await app.request("/admin/businesses/tracking-business/pages/tracking-main/tracking", { method: "PUT", headers: admin,
       body: JSON.stringify({ expectedRevision: 0, actions: ["phone"], productIds: [] }) }, env)).status).toBe(404);
@@ -77,7 +77,7 @@ describe("Phase 1 owner service contracts", () => {
     await createBusiness("tier-two", "tier-two-page", "tier-two-page", "T2");
     await env.DB.prepare("UPDATE businesses SET plan_tier='T2' WHERE id='tier-two'").run();
     expect(await (await app.request("/admin/businesses/tier-two/pages/tier-two-page/tracking", { headers: admin }, env)).json())
-      .toEqual({ enabled: false, requiredTier: 3, groups: [] });
+      .toEqual({ enabled: false, requiredTier: 1, requiredPro: true, groups: [] });
   });
 
   it("rejects malformed Vodafone Cash wallet numbers at the section API boundary", async () => {

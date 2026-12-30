@@ -47,7 +47,7 @@ async function setup(): Promise<{ env: Env; lastRefuser: () => string; calls: st
     }
   }
   await DB.batch([
-    DB.prepare("INSERT INTO businesses (id,name,plan_tier,created_at,updated_at) VALUES ('cafe','Cafe','T4','now','now')"),
+    DB.prepare("INSERT INTO businesses (id,name,plan_tier,plan_pro,created_at,updated_at) VALUES ('cafe','Cafe','T3',1,'now','now')"),
     DB.prepare("INSERT INTO business_pages (id,business_id,title,slug,page_kind,created_at,updated_at) VALUES ('cafe-main','cafe','Main','cafe-main','main','now','now')"),
     DB.prepare(`INSERT INTO page_publications (id,page_id,business_id,version,snapshot_json,manifest_json,html_key,html_sha256,html_bytes,verified_at,created_at)
       VALUES ('cafe-pub','cafe-main','cafe',1,'{}','{}','cafe.html','${"a".repeat(64)}',0,'now','now')`),

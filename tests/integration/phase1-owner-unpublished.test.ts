@@ -56,7 +56,8 @@ describe("unpublished changes", () => {
       expect(answer.status, await answer.clone().text()).toBe(200);
     };
 
-    expect((await post("/admin/businesses", { businessId: "wait-business", name: "Waiting business", imagePlanTier: "T4" })).status).toBe(201);
+    expect((await post("/admin/businesses", { businessId: "wait-business", name: "Waiting business", imagePlanTier: "T3" })).status).toBe(201);
+    await env.DB.prepare("UPDATE businesses SET plan_pro=1 WHERE id='wait-business'").run();
     expect((await post("/admin/businesses/wait-business/pages", { pageId: "wait-page", title: "Waiting page",
       slug: "wait-page", language: "en", templateId: "profile-default", initialProfile: profile })).status).toBe(201);
     expect(await waiting()).toBe(true);

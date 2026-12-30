@@ -106,7 +106,7 @@ describe("private upload to immutable public publication", () => {
 
     // Job 7 item 1: publishing failed above about 70 photos because D1's publish row (64 KB cap) listed every photo. 150
     // more gallery photos (copies of the WebP under new ids) now publish; D1 keeps a slim manifest and R2 the full one.
-    await DB.prepare("UPDATE businesses SET plan_tier='T4' WHERE id='media-business'").run();
+    await DB.prepare("UPDATE businesses SET plan_tier='T3',plan_pro=1 WHERE id='media-business'").run();
     const webpRow = await DB.prepare("SELECT object_key, byte_length, sha256, created_at FROM media_assets WHERE id = ?").bind(webp.id)
       .first<{ object_key: string; byte_length: number; sha256: string; created_at: string }>();
     const copies = Array.from({ length: 150 }, (_, index) => `many-${String(index).padStart(3, "0")}`);

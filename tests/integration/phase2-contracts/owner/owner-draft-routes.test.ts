@@ -99,7 +99,7 @@ describe("owner draft page API", () => {
   it("tells Home today's money, the waiting orders and whether a staff phone can ring", async () => {
     const snapshot = JSON.stringify({ draftRevision: 1, profile: { language: "en", contact: { whatsapp: "+201001234567" } } });
     await env.DB.batch([
-      env.DB.prepare("UPDATE businesses SET plan_tier='T3' WHERE id='b'"),
+      env.DB.prepare("UPDATE businesses SET plan_tier='T2',plan_pro=1 WHERE id='b'"),
       env.DB.prepare("INSERT INTO page_publications(id,page_id,business_id,version,snapshot_json,manifest_json,html_key,html_sha256,html_bytes,verified_at,created_at) VALUES('pub','p','b',1,?,'{}','k',?,0,'now','now')").bind(snapshot, "0".repeat(64)),
       env.DB.prepare("UPDATE business_pages SET published_publication_id='pub' WHERE id='p'"),
     ]);

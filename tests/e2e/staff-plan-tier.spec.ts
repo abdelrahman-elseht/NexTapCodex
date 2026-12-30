@@ -9,7 +9,7 @@ test("staff assigns a plan tier with an audited reason and the owner sees the ne
   tag: "@domain:entitlements @risk:high @env:local @mutation:write",
 }, async ({ page, request }, testInfo) => {
   const before = await (await request.get(`${workerOrigin}/admin/businesses/${businessId}/plan-tier`, { headers: staffHeaders })).json() as { tier: number };
-  const target = before.tier === 3 ? 4 : 3;
+  const target = before.tier === 2 ? 3 : 2;
 
   await proxyLocalWorker(page, { "x-local-test-staff": "test-admin" });
   await page.goto(`http://127.0.0.1:4193/business/${businessId}/settings`);

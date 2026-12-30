@@ -38,7 +38,7 @@ describe("owner order history route", () => {
       "INSERT INTO business_pages (id,business_id,parent_page_id,title,slug,page_kind,created_at,updated_at) VALUES (?,?,?,?,?,?,'now','now')")
       .bind(id, business, parent, id, id, parent ? "branch" : "main");
     await DB.batch([
-      ...["cafe", "other"].map((id) => DB.prepare("INSERT INTO businesses (id,name,plan_tier,created_at,updated_at) VALUES (?,?,'T4','now','now')").bind(id, id)),
+      ...["cafe", "other"].map((id) => DB.prepare("INSERT INTO businesses (id,name,plan_tier,plan_pro,created_at,updated_at) VALUES (?,?,'T3',1,'now','now')").bind(id, id)),
       page("cafe-main", "cafe", null), page("cafe-branch", "cafe", "cafe-main"), page("cafe-second", "cafe", "cafe-main"),
       page("other-main", "other", null), page("other-branch", "other", "other-main"),
       ...["cafe", "other"].map((id) => DB.prepare("INSERT INTO owner_business_grant_state (business_id,revision,updated_at) VALUES (?,1,'now')").bind(id)),

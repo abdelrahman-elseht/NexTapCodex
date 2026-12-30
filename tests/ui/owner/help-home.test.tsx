@@ -17,7 +17,8 @@ const home = (locale: "en" | "ar", state?: { gone: true }) => renderToStaticMark
   </MemoryRouter>);
 
 const tier = (at: number): HelpContext => ({ ...context, plan: { tier: at, featureTiers: defaultFeatureTiers,
-  features: Object.fromEntries(Object.entries(defaultFeatureTiers).map(([feature, from]) => [feature, at >= from])) } });
+  // Pro is on from tier 2 here and off on tier 1, as for the cafés moved from the old tiers.
+  features: Object.fromEntries(Object.entries(defaultFeatureTiers).map(([feature, from]) => [feature, at >= from && (at >= 2 || !["analyticsPack", "aiOnboarding", "fullSales", "guestAdvice", "telegramBot"].includes(feature))])) } });
 /** The words of each row or tile inside one part of Help home. */
 function shown(at: number, part: string) {
   const html = renderToStaticMarkup(<MemoryRouter><HelpHome docs={visibleDocs(helpDocs, tier(at))} all={helpDocs} context={tier(at)} locale="en"
@@ -29,21 +30,20 @@ function shown(at: number, part: string) {
 describe("what Help home puts forward", () => {
   it.each([
     [1, ["Your page", "Share & QR code", "Wi-Fi setup", "Home"]],
-    [2, ["Products", "Your page", "Wi-Fi setup", "Share & QR code"]],
+    [2, ["Products", "Your page", "Orders and cashiers", "Wi-Fi setup"]],
     [3, ["Products", "Your page", "Orders and cashiers", "Wi-Fi setup"]],
-    [4, ["Products", "Your page", "Orders and cashiers", "Wi-Fi setup"]],
   ])("shows tier %i the screens its owners open most", (at, screens) => {
     expect(shown(at, "tour.help.screens")).toEqual(screens);
   });
 
-  it.each([1, 2, 3, 4])("offers guest Wi-Fi and the QR code among tier %i's jobs", (at) => {
+  it.each([1, 2, 3])("offers guest Wi-Fi and the QR code among tier %i's jobs", (at) => {
     expect(shown(at, "tour.help.jobs")).toEqual(expect.arrayContaining(["set up guest Wi-Fi", "print my QR code"]));
   });
 });
 
 /** The screen cards of a team member with every page access, or of the owner (null). */
 function cards(access: ReadonlySet<string> | null, locale: "en" | "ar") {
-  const who: HelpContext = { ...tier(4), role: access ? "staff" : "owner", access };
+  const who: HelpContext = { ...tier(3), role: access ? "staff" : "owner", access };
   const html = renderToStaticMarkup(<MemoryRouter initialEntries={["/help?all=screens"]}><HelpHome docs={visibleDocs(helpDocs, who)} all={helpDocs}
     context={who} locale={locale} base="/help" onBack={() => undefined} headingRef={() => undefined} /></MemoryRouter>);
   return Array.from(html.matchAll(/<button[^>]*>(.*?)<\/button>/g), (found) => found[1]!)

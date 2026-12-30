@@ -2,7 +2,7 @@
 INSERT OR IGNORE INTO staff_business_grants (subject, business_id, granted_by, created_at)
 VALUES ('test-auditor', 'biz-test-001', 'test-admin', '2026-12-05T00:00:00.000Z');
 
-UPDATE businesses SET plan_tier='T3' WHERE id='biz-test-001';
+UPDATE businesses SET plan_tier='T2',plan_pro=1 WHERE id='biz-test-001';
 
 INSERT OR IGNORE INTO owner_identities (id, issuer, subject, verified_email, email_key, active, created_at, updated_at)
 VALUES ('phase2-owner-identity', 'https://nextap.cloudflareaccess.com', 'phase2-owner', 'owner@example.test', 'owner@example.test', 1,

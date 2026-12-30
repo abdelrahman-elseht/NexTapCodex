@@ -17,7 +17,7 @@ test.beforeAll(() => { evidenceDir(SPEC); });
 
 test("J2 owner redeems the invitation, lands in the owner app, picks the business and sees plan and usage", async ({ page, request }) => {
   test.slow();
-  const cafe = await createCafe(request, { tier: 3, menu: 6, name: `Owner Cafe ${uid()}` });
+  const cafe = await createCafe(request, { tier: 2, pro: true, menu: 6, name: `Owner Cafe ${uid()}` });
   // a valid redemption (the Worker would answer redeemed:true) is stubbed; the sign-in step is outside local scope
   await openOwner(page, "/");
   await page.route("**/owner/invitations/redeem", (route) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ redeemed: true }) }));
@@ -47,7 +47,7 @@ test("J2 owner redeems the invitation, lands in the owner app, picks the busines
   await page.goto(`${OWNER_APP}${ownerRoute(cafe, "usage")}`);
   const usage = page.getByTestId("owner-main");
   await expect(usage).toHaveAttribute("data-page", "owner-usage", { timeout: 20_000 });
-  await expect(usage).toContainText("Tier 3");
+  await expect(usage).toContainText("Tier 2");
   await expect(usage).toContainText("Included features");
   await expect(usage.locator("[data-included=yes]").first()).toBeVisible();
   await expect(usage.locator("[data-included=no]").first()).toBeVisible();
@@ -58,7 +58,7 @@ test("J2 owner redeems the invitation, lands in the owner app, picks the busines
 });
 
 test("J2 a collaborator the owner invites has collaborator rights only", async ({ request }) => {
-  const cafe = await createCafe(request, { tier: 3, menu: 4, name: `Collab Cafe ${uid()}` });
+  const cafe = await createCafe(request, { tier: 2, pro: true, menu: 4, name: `Collab Cafe ${uid()}` });
   const owner = ownerApi(request, cafe);
   // the owner invites by email: the invitation is recorded and listed even though email delivery is not available locally
   const email = `invitee-${uid()}@example.test`;

@@ -1,5 +1,5 @@
-// Covers the owner app's tier 3 cashier phone (owner, Dec 16, job 7 call 7): which part of the Loyalty screen each tier gets,
-// the tier list wording, and that the cashier screen and the tier 3 screen leave stamps out. Server rules: phase1-loyalty-counter.
+// Covers the owner app's tier 2 cashier phone (owner, Dec 16, job 7 call 7): which part of the Loyalty screen each tier gets,
+// the tier list wording, and that the cashier screen and the tier 2 screen leave stamps out. Server rules: phase1-loyalty-counter.
 import { readFileSync } from "node:fs";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -12,34 +12,34 @@ const all: PlanFeature[] = ["catalog", "cart", "offers", "groupOrders", "waiterS
 const plan = (tier: number): PlanFeatureState => ({ tier, featureTiers: defaultFeatureTiers,
   features: Object.fromEntries(all.map((feature) => [feature, tier >= defaultFeatureTiers[feature]])) });
 
-describe("tier 3 cashier phone in the owner app", () => {
-  it("gives tier 3 only the cashier part, tier 4 the whole screen with tables, and tier 2 the lock", () => {
-    expect(loyaltyScreen(plan(3))).toEqual({ cashierOnly: true, extras: false });
-    expect(loyaltyScreen(plan(4))).toEqual({ cashierOnly: false, extras: true });
-    // tier 2 falls to the loyalty gate (locked); a plan not read yet or not read at all also goes to the gate
-    expect(loyaltyScreen(plan(2))).toEqual({ cashierOnly: false, extras: false });
+describe("tier 2 cashier phone in the owner app", () => {
+  it("gives tier 2 only the cashier part, tier 3 the whole screen with tables, and tier 1 the lock", () => {
+    expect(loyaltyScreen(plan(2))).toEqual({ cashierOnly: true, extras: false });
+    expect(loyaltyScreen(plan(3))).toEqual({ cashierOnly: false, extras: true });
+    // tier 1 falls to the loyalty gate (locked); a plan not read yet or not read at all also goes to the gate
+    expect(loyaltyScreen(plan(1))).toEqual({ cashierOnly: false, extras: false });
     expect(loyaltyScreen(undefined).cashierOnly).toBe(false);
     expect(loyaltyScreen(null)).toEqual({ cashierOnly: false, extras: true });
   });
 
-  it("names one cashier phone with a PIN at tier 3 and more staff at tier 4 in the tier list", () => {
+  it("names one cashier phone with a PIN at tier 2 and more staff at tier 3 in the tier list", () => {
     expect(featureName("cashierRing", "en")).toContain("one cashier phone with a cashier PIN");
     expect(featureName("cashierRing", "ar")).toContain("هاتف كاشير واحد");
     expect(featureName("staffExtras", "en")).toContain("more cashiers and waiters with PINs");
-    const lock = renderToStaticMarkup(createElement(FeatureLock, { feature: "cashierRing", tier: 3, locale: "en" }));
-    expect(lock).toContain("included from tier 3");
+    const lock = renderToStaticMarkup(createElement(FeatureLock, { feature: "cashierRing", tier: 2, locale: "en" }));
+    expect(lock).toContain("included from tier 2");
   });
 
-  it("says the staff phone rings for orders and gives stamps only on tier 4", () => {
+  it("says the staff phone rings for orders and gives stamps only on tier 3", () => {
     const html = renderToStaticMarkup(createElement(StaffPhoneConfirm, { place: { businessId: "b", pageId: "p", name: "Cafe" }, ar: false, busy: false, onConfirm: () => undefined }));
-    expect(html).toContain("ring for them, and give loyalty stamps on tier 4");
+    expect(html).toContain("ring for them, and give loyalty stamps on tier 3");
     expect(readFileSync("apps/owner/screens/counter/staff-setup.tsx", "utf8")).toContain('feature="cashierRing" tier={defaultFeatureTiers.cashierRing}');
   });
 
-  it("keeps the stamp card, customers, daily view and waiter tables off the tier 3 screen", () => {
+  it("keeps the stamp card, customers, daily view and waiter tables off the tier 2 screen", () => {
     const screen = readFileSync("apps/owner/screens/loyalty.tsx", "utf8");
     expect(screen).toContain('cashierOnly ? Promise.resolve() : ownerGet<Summary>');
-    // Tier 3 returns with the staff before any tab is drawn.
+    // Tier 2 returns with the staff before any tab is drawn.
     const tier3 = screen.slice(screen.indexOf("  if (cashierOnly) {"), screen.indexOf("  const tabs:"));
     expect(tier3).toContain("{staff}");
     expect(tier3).not.toMatch(/<Customers|<StampCard|role="tablist"/);

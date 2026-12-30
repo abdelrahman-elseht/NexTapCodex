@@ -168,7 +168,7 @@ describe("ordering times on publish", () => {
       body: JSON.stringify({ expectedRevision: await revision(), ...body }) }, env);
     await asBefore();
     const first = await read();
-    expect(first).toMatchObject({ orderTimes: {}, followsTimes: false, ordering: true, liveOrders: false, booking: false, timezone: "Africa/Cairo",
+    expect(first).toMatchObject({ orderTimes: {}, followsTimes: false, ordering: true, liveOrders: true, booking: false, timezone: "Africa/Cairo",
       hours: { openingWeek: profile.openingWeek, openingExceptions: profile.openingExceptions } });
 
     const times = { delivery: { kind: "hours", open: 30, close: -30 }, pickup: { kind: "own", week: week(600, 900) }, onsite: { kind: "always" } };

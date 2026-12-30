@@ -82,8 +82,8 @@ describe("waiter scan page on the static host", () => {
     // The guest page knows it may show the table code (tier 2 and up) ...
     const guestPage = await (await PUBLIC_OUTPUT.get("b/waiter-cafe"))!.text();
     expect(guestPage).toContain('"waiter":1');
-    // ... and has no live orders to the cashier (tier 3 and up), so its dine-in cart ends in that code.
-    expect(guestPage).toContain('"publicPageSlug":null');
+    // ... and, from tier 2, sends its live orders to the cashier.
+    expect(guestPage).toContain('"publicPageSlug":"waiter-cafe"');
     // ... and the waiter page beside it carries the menu and the café's name, with the page policy in its metadata.
     const stored = await PUBLIC_OUTPUT.get("b/waiter-cafe/waiter");
     expect(stored).not.toBeNull();
@@ -188,7 +188,8 @@ describe("waiter scan page on the static host", () => {
     expect(await PUBLIC_OUTPUT.head("b/togo-cafe/waiter")).toBeNull();
 
     // The local demo's page (LOCAL_DEMO_PAGE_SLUG) has its waiter page even never published, as on the public demo.
-    expect((await request("/admin/businesses", "POST", { businessId: "demo-business", name: "Demo business", imagePlanTier: "T4" })).status).toBe(201);
+    expect((await request("/admin/businesses", "POST", { businessId: "demo-business", name: "Demo business", imagePlanTier: "T3" })).status).toBe(201);
+    await env.DB.prepare("UPDATE businesses SET plan_pro=1 WHERE id='demo-business'").run();
     expect((await request("/admin/businesses/demo-business/pages", "POST", {
       pageId: "demo-page", title: "Demo page", slug: "demo-cafe", language: "en", templateId: "profile-default", initialProfile: profile,
     })).status).toBe(201);

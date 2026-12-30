@@ -79,7 +79,7 @@ describe("loyalty for guest orders and the guest's own card", () => {
       PAGER_DEDUPE_LIMITER: { limit: async () => ({ success: true }) }, PAGER_PHONE_LIMITER: { limit: async () => ({ success: true }) },
       PAGER_ORDER_IP_LIMITER: { limit: async () => ({ success: true }) }, PAGER_ORDER_PAGE_LIMITER: { limit: async () => ({ success: true }) } };
     await DB.batch([
-      DB.prepare("INSERT INTO businesses (id,name,plan_tier,created_at,updated_at) VALUES ('loyal-business','Loyal','T4','now','now')"),
+      DB.prepare("INSERT INTO businesses (id,name,plan_tier,plan_pro,created_at,updated_at) VALUES ('loyal-business','Loyal','T3',1,'now','now')"),
       DB.prepare("INSERT INTO business_pages (id,business_id,title,slug,page_kind,created_at,updated_at) VALUES ('loyal-main','loyal-business','Main','loyal-main','main','now','now')"),
       DB.prepare("INSERT INTO business_pages (id,business_id,parent_page_id,title,slug,page_kind,created_at,updated_at) VALUES ('loyal-branch','loyal-business','loyal-main','Zamalek','loyal-branch','branch','now','now')"),
       DB.prepare("INSERT INTO owner_business_grant_state (business_id,revision,updated_at) VALUES ('loyal-business',1,'now')"),
@@ -409,7 +409,7 @@ describe("loyalty for guest orders and the guest's own card", () => {
     // the same checks as the order's actions: an unknown order, a person without this page, a tier without the ring
     expect((await call(`${page}/pager/orders/${crypto.randomUUID()}`, { body: { action: "check" } })).status).toBe(404);
     expect((await call(`${page}/pager/orders/${id}`, { body: { action: "check" }, headers: headersFor("stranger") })).status).toBe(403);
-    await DB.prepare("UPDATE businesses SET plan_tier='T2' WHERE id='loyal-business'").run();
+    await DB.prepare("UPDATE businesses SET plan_tier='T1' WHERE id='loyal-business'").run();
     expect(await check(false)).toBe(403);
     // the owner route asks for the ring's tier; a cashier phone needs only its cookie, as for confirm and cancel
     expect((await call(`${counter}/orders/${id}`, { body: { action: "check" } })).status).toBe(403);

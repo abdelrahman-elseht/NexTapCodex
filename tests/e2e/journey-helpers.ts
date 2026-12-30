@@ -116,10 +116,12 @@ export function ownerApi(request: APIRequestContext, cafe: { businessId: string;
 }
 
 // ---------------------------------------------------------------- café builder
-export type Cafe = { businessId: string; pageId: string; slug: string; name: string; nameAr: string; tier: 1 | 2 | 3 | 4; photoIds: string[]; productIds: string[] };
+export type Cafe = { businessId: string; pageId: string; slug: string; name: string; nameAr: string; tier: 1 | 2 | 3; photoIds: string[]; productIds: string[] };
 
 export type CafeOptions = {
-  tier?: 1 | 2 | 3 | 4;
+  tier?: 1 | 2 | 3;
+  /** Pro on or off; default: on for tier 3, off below. */
+  pro?: boolean;
   name?: string;
   slug?: string;
   cover?: boolean;
@@ -133,7 +135,7 @@ export type CafeOptions = {
   categories?: number;
   /** Business type preset; "restaurant" gives on-site, pickup and delivery. */
   preset?: string | null;
-  /** Table count for the pager (tier 3 and up). */
+  /** Table count for the pager (tier 2 and up). */
   tables?: number | null;
   languageSwitch?: boolean;
   /** Publish the page and the menu (default true). */
@@ -268,12 +270,12 @@ export async function republish(request: APIRequestContext, cafe: Pick<Cafe, "bu
 }
 
 /** Moves the business to another tier through the staff route (as the staff plan screen does). */
-export async function setTier(request: APIRequestContext, cafe: Pick<Cafe, "businessId">, tier: 1 | 2 | 3 | 4, reason = "E2E tier change"): Promise<ApiResult<Json>> {
+export async function setTier(request: APIRequestContext, cafe: Pick<Cafe, "businessId">, tier: 1 | 2 | 3, reason = "E2E tier change", pro?: boolean): Promise<ApiResult<Json>> {
   const staff = staffApi(request);
   const path = `/admin/businesses/${cafe.businessId}/plan-tier`;
   const current = await staff.get<{ revision: number }>(path);
   expect(current.status, `plan tier read: ${current.text}`).toBe(200);
-  return staff.put(path, { tier, reason, expectedRevision: current.json.revision });
+  return staff.put(path, { tier, ...(pro === undefined ? {} : { pro }), reason, expectedRevision: current.json.revision });
 }
 
 /** Sets the Wi-Fi network on the draft (the Wi-Fi quick action tile). */
@@ -295,7 +297,9 @@ export async function setWifi(request: APIRequestContext, cafe: Pick<Cafe, "busi
  * services, and (tier 2 and up) a menu with photos, order types and charges. Everything goes through the Worker's routes.
  */
 export async function createCafe(request: APIRequestContext, options: CafeOptions = {}): Promise<Cafe> {
-  const tier = options.tier ?? 4;
+  const tier = options.tier ?? 3;
+  // Pro is its own switch; the staff create route leaves it off. Tier 3 has it unless the caller says otherwise.
+  const pro = options.pro ?? tier === 3;
   const id = uid("c");
   const name = options.name ?? `E2E Cafe ${id}`;
   const nameAr = `مقهى الاختبار ${id}`;
@@ -305,6 +309,10 @@ export async function createCafe(request: APIRequestContext, options: CafeOption
   const staff = staffApi(request);
   const made = await staff.post("/admin/businesses", { businessId, name, imagePlanTier: `T${tier}` });
   expect(made.status, `business: ${made.text}`).toBe(201);
+  if (pro) {
+    const plan = await setTier(request, { businessId }, tier, "E2E Pro on", true);
+    expect(plan.status, `plan: ${plan.text}`).toBe(200);
+  }
   const preset = options.preset === undefined ? "restaurant" : options.preset;
   const page = await staff.post(`/admin/businesses/${businessId}/pages`, {
     pageId, title: name, slug, language: "en", templateId: "profile-default",
@@ -324,7 +332,7 @@ export async function createCafe(request: APIRequestContext, options: CafeOption
     expect(saved.status, `catalog: ${saved.text}`).toBeLessThan(300);
     cafe.productIds = menu.products.map((product) => product.id);
   }
-  if (options.tables && tier >= 3) {
+  if (options.tables && tier >= 2) {
     const set = await owner.put("/pager/settings", { tableCount: options.tables });
     expect(set.status, `pager settings: ${set.text}`).toBe(200);
   }

@@ -45,7 +45,8 @@ describe("owner onboarding wizard", () => {
       LOOKUP_CACHE: await miniflare.getKVNamespace("LOOKUP_CACHE") as unknown as Env["LOOKUP_CACHE"],
       ASSETS: { fetch: async () => new Response("not found", { status: 404 }) } as unknown as Env["ASSETS"],
       OWNER_ACCESS_ISSUER: "https://owner.cloudflareaccess.com", OWNER_ACCESS_AUD: "owner-audience" };
-    await app.request("/admin/businesses", { method: "POST", headers: staff, body: JSON.stringify({ businessId: "nb", name: "New business", imagePlanTier: "T3" }) }, env);
+    await app.request("/admin/businesses", { method: "POST", headers: staff, body: JSON.stringify({ businessId: "nb", name: "New business", imagePlanTier: "T2" }) }, env);
+    await env.DB.prepare("UPDATE businesses SET plan_pro=1 WHERE id='nb'").run();
     await app.request("/admin/businesses/nb/pages", { method: "POST", headers: staff, body: JSON.stringify({ pageId: "np", title: "Main", slug: "main", language: "en",
       templateId: "profile-default", initialProfile: northsideDemoProfile }) }, env);
     await DB.batch([
@@ -238,12 +239,12 @@ describe("owner onboarding wizard", () => {
       expect((await state()).templateChosen).toBe(true);
     });
 
-    it("works on every tier; aiAvailable needs tier 3 and configured models", async () => {
-      await env.DB.prepare("UPDATE businesses SET plan_tier='T2' WHERE id='nb'").run();
+    it("works on every tier; aiAvailable needs Pro and configured models", async () => {
+      await env.DB.prepare("UPDATE businesses SET plan_pro=0 WHERE id='nb'").run();
       expect((await state()).aiAvailable).toBe(false);
       expect((await put(progress, { step: "page", fields: { nameEn: "empty" } })).status).toBe(200);
       expect(await state()).toMatchObject({ step: "page", aiAvailable: false });
-      await env.DB.prepare("UPDATE businesses SET plan_tier='T4' WHERE id='nb'").run();
+      await env.DB.prepare("UPDATE businesses SET plan_tier='T3',plan_pro=1 WHERE id='nb'").run();
       expect((await state()).aiAvailable).toBe(true);
       onboardingModelsFactory.make = original; // no key, so the stand-ins
       expect((await state()).aiAvailable).toBe(false);
@@ -413,14 +414,14 @@ describe("owner onboarding wizard", () => {
       expect(reads).toEqual([]);
     });
 
-    it("is for tiers 3 and 4 with the page:edit capability, and needs something to read", async () => {
+    it("is for Pro with the page:edit capability, and needs something to read", async () => {
       expect((await post("profile", {})).status).toBe(400);
       expect(await (await post("profile", { texts: ["   "] })).json()).toEqual({ error: "nothing_to_read" });
       expect((await post("profile", { images: [{ ...imageOf("insta"), mimeType: "image/gif" }] })).status).toBe(400);
       expect((await post("profile", { images: Array(7).fill(imageOf("insta")) })).status).toBe(400);
       expect((await post("profile", { images: [imageOf("insta")], extra: 1 })).status).toBe(400);
       expect((await app.request(`${base}/onboarding/profile`, { method: "POST", headers: { ...owner, "x-local-test-owner": "stranger" }, body: JSON.stringify({ texts: ["x"] }) }, env)).status).toBe(403);
-      await env.DB.prepare("UPDATE businesses SET plan_tier='T2' WHERE id='nb'").run();
+      await env.DB.prepare("UPDATE businesses SET plan_pro=0 WHERE id='nb'").run();
       const response = await post("profile", { images: [imageOf("insta")] });
       expect(response.status).toBe(403);
       expect(await response.json()).toMatchObject({ error: "feature_not_entitled", feature: "aiOnboarding" });

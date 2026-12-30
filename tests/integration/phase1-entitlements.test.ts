@@ -51,7 +51,7 @@ describe("plan entitlements through local request routes", () => {
     await miniflare?.dispose();
   });
 
-  async function createBusiness(tier: "T1" | "T2" | "T3" | "T4", id: string): Promise<void> {
+  async function createBusiness(tier: "T1" | "T2" | "T3", id: string): Promise<void> {
     const response = await app.request("/admin/businesses", {
       method: "POST", headers, body: JSON.stringify({ businessId: id, name: id, imagePlanTier: tier }),
     }, env);
@@ -98,7 +98,7 @@ describe("plan entitlements through local request routes", () => {
   });
 
   it("refuses a 301st product on the staff catalog route with catalog_product_limit, as the owner route does", async () => {
-    await createBusiness("T2", "plan-limit");
+    await createBusiness("T3", "plan-limit");
     const path = "/admin/businesses/plan-limit/pages/plan-limit-page/catalog";
     const products = (count: number) => Array.from({ length: count }, (_, index) => ({ id: `item-${index + 1}`,
       productCode: `P${index + 1}`, title: { en: `Item ${index + 1}` }, options: [], priceMinor: 100, visible: true, priceVisible: true }));

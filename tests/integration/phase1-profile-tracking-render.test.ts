@@ -45,7 +45,7 @@ describe("profile tracking render metadata", () => {
 
   afterEach(async () => { await miniflare?.dispose(); });
 
-  it("marks every button with the stable page ID on tier 3, and adds nothing below tier 3", async () => {
+  it("marks every button with the stable page ID with Pro, and adds nothing without it", async () => {
     const business = await app.request("/admin/businesses", {
       method: "POST", headers: authHeaders,
       body: JSON.stringify({ businessId: "tracking-render-business", name: "Tracking fixture", imagePlanTier: "T1" }),
@@ -61,7 +61,7 @@ describe("profile tracking render metadata", () => {
     const plain = await (await app.request("/local/preview/stable-page-id-42", { headers: authHeaders }, env)).text();
     expect(plain).not.toContain("data-analytics-action=");
     expect(plain).not.toContain('<script data-p="');
-    await env.DB.prepare("UPDATE businesses SET plan_tier='T3' WHERE id='tracking-render-business'").run();
+    await env.DB.prepare("UPDATE businesses SET plan_tier='T2',plan_pro=1 WHERE id='tracking-render-business'").run();
 
     const preview = await app.request("/local/preview/stable-page-id-42", { headers: authHeaders }, env);
     expect(preview.status).toBe(200);

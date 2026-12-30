@@ -29,7 +29,7 @@ describe("Choose what to keep card", () => {
     // the first (oldest) phone is the one picked
     expect(html.indexOf('checked=""')).toBeLessThan(html.indexOf("Front"));
     expect(html.indexOf("Front")).toBeLessThan(html.indexOf("Bar"));
-    expect(html).toContain("If you move back to tier 4, they do not come back");
+    expect(html).toContain("If you move back to tier 3, they do not come back");
   });
 
   it("has Arabic copy", () => {

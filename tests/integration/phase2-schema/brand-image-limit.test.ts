@@ -140,7 +140,7 @@ describe("photos against the tier image limit", () => {
 
   it("saves About or hours on a page at its limit when a photo only that section holds is kept (job 8: was a 500)", async () => {
     // 36 other photos, so the page is over the tier 1 limit of 35 with the gallery-only photo-36 on top (37 in all)
-    await db.prepare("UPDATE businesses SET plan_tier='T3' WHERE id='limit-biz'").run();
+    await db.prepare("UPDATE businesses SET plan_tier='T2' WHERE id='limit-biz'").run();
     await db.prepare("INSERT INTO page_catalogs(page_id,revision,updated_at) VALUES('limit-page',1,'now')").run();
     for (let i = 0; i < 36; i += 1) await addPageMediaReference(env(), scope, `photo-${i}`, `section:extra:${i}`);
     const gallery = (ids: number[], title = "Cafe") => ({ title, gallery: ids.map((i) => ({ src: "", alt: `Photo ${i}`, mediaAssetId: `photo-${i}` })) });
@@ -164,64 +164,64 @@ describe("photos against the tier image limit", () => {
     const insert = db.prepare(`INSERT INTO media_assets
       (id,business_id,page_id,privacy,media_role,object_key,content_type,byte_length,sha256,created_at)
       VALUES (?,'limit-biz','limit-page','private','original',?,'image/avif',1,?,'now')`);
-    await db.batch(Array.from({ length: 30 }, (_, i) => insert.bind(`more-${i}`, `private/limit-biz/limit-page/more-${i}`, "d".repeat(64))));
+    await db.batch(Array.from({ length: 85 }, (_, i) => insert.bind(`more-${i}`, `private/limit-biz/limit-page/more-${i}`, "d".repeat(64))));
     await db.prepare("UPDATE businesses SET plan_tier='T3' WHERE id='limit-biz'").run();
     await db.prepare("INSERT INTO page_catalogs(page_id,revision,updated_at) VALUES('limit-page',1,'now')").run();
-    // 65 other photos fill tier 2 (65), and the menu's own photo makes 66 once the page has moved down from tier 3
+    // 120 other photos fill tier 2 (120), and the menu's own photo makes 121 once the page has moved down from tier 3
     for (let i = 0; i < 35; i += 1) await addPageMediaReference(env(), scope, `photo-${i}`, `section:extra:${i}`);
-    for (let i = 0; i < 30; i += 1) await addPageMediaReference(env(), scope, `more-${i}`, `section:extra:more-${i}`);
+    for (let i = 0; i < 85; i += 1) await addPageMediaReference(env(), scope, `more-${i}`, `section:extra:more-${i}`);
     const product = (id: string, imageAssetId: string, en = "Item") => ({ id, productCode: id, title: { en }, options: [], priceMinor: 100,
       visible: true, priceVisible: true, imageAssetId });
     const save = (expectedRevision: number, products: ReturnType<typeof product>[]) =>
       saveCatalog(db, { businessId: "limit-biz", pageId: "limit-page", expectedRevision, products, updatedAt: "now" } as never, "en");
     await save(1, [product("a", "photo-35")]);
     await db.prepare("UPDATE businesses SET plan_tier='T2' WHERE id='limit-biz'").run();
-    expect(await countDistinctPageImages(db, "limit-page")).toBe(66);
-    // a title change and a photo swap (66 stays 66) both save
+    expect(await countDistinctPageImages(db, "limit-page")).toBe(121);
+    // a title change and a photo swap (121 stays 121) both save
     const renamed = await save(2, [product("a", "photo-35", "Renamed")]);
     expect(renamed.products[0]?.title).toEqual({ en: "Renamed" });
     await save(3, [product("a", "photo-36")]);
-    expect(await countDistinctPageImages(db, "limit-page")).toBe(66);
+    expect(await countDistinctPageImages(db, "limit-page")).toBe(121);
     // a second menu photo grows the page: 409, and the saved menu is untouched
     await expect(save(4, [product("a", "photo-36"), product("b", "photo-37")])).rejects.toMatchObject({ code: "image_count_limit_exceeded", status: 409 });
-    expect(await countDistinctPageImages(db, "limit-page")).toBe(66);
+    expect(await countDistinctPageImages(db, "limit-page")).toBe(121);
   });
 
   it("never lets a menu save and an About save that run together take the page past its limit", async () => {
     const insert = db.prepare(`INSERT INTO media_assets
       (id,business_id,page_id,privacy,media_role,object_key,content_type,byte_length,sha256,created_at)
       VALUES (?,'limit-biz','limit-page','private','original',?,'image/avif',1,?,'now')`);
-    await db.batch(Array.from({ length: 30 }, (_, i) => insert.bind(`more-${i}`, `private/limit-biz/limit-page/more-${i}`, "d".repeat(64))));
+    await db.batch(Array.from({ length: 85 }, (_, i) => insert.bind(`more-${i}`, `private/limit-biz/limit-page/more-${i}`, "d".repeat(64))));
     await db.prepare("UPDATE businesses SET plan_tier='T2' WHERE id='limit-biz'").run();
     await db.prepare("INSERT INTO page_catalogs(page_id,revision,updated_at) VALUES('limit-page',1,'now')").run();
     const base = { pageId: "limit-page", businessId: "limit-biz", sectionKind: "profile-view", actorId: "owner-1" };
     const revision = await createSection(db, { ...base, position: 0, expectedRevision: 1, content: { title: "Cafe" } });
-    // 64 photos on the page: one more fits, two do not
+    // 119 photos on the page: one more fits, two do not
     for (let i = 0; i < 34; i += 1) await addPageMediaReference(env(), scope, `photo-${i}`, `section:extra:${i}`);
-    for (let i = 0; i < 30; i += 1) await addPageMediaReference(env(), scope, `more-${i}`, `section:extra:more-${i}`);
+    for (let i = 0; i < 85; i += 1) await addPageMediaReference(env(), scope, `more-${i}`, `section:extra:more-${i}`);
     const menu = saveCatalog(db, { businessId: "limit-biz", pageId: "limit-page", expectedRevision: 1, updatedAt: "now",
       products: [{ id: "a", productCode: "a", title: { en: "Item" }, options: [], priceMinor: 100, visible: true, priceVisible: true, imageAssetId: "photo-35" }] } as never, "en");
     const about = updateSection(db, { ...base, expectedRevision: revision, content: { title: "Cafe", gallery: [{ src: "", alt: "Room", mediaAssetId: "photo-36" }] } });
     const outcomes = await Promise.allSettled([menu, about]);
     expect(outcomes.filter((outcome) => outcome.status === "fulfilled")).toHaveLength(1);
-    expect(await countDistinctPageImages(db, "limit-page")).toBe(65);
+    expect(await countDistinctPageImages(db, "limit-page")).toBe(120);
   });
 
   it("saves a menu with 99 photos (D1 takes 100 values per statement), and a page logo does not count (job 7 MED)", async () => {
-    await db.prepare("UPDATE businesses SET plan_tier='T3' WHERE id='limit-biz'").run();
+    await db.prepare("UPDATE businesses SET plan_tier='T2' WHERE id='limit-biz'").run();
     await db.prepare("INSERT INTO page_catalogs(page_id,revision,updated_at) VALUES('limit-page',1,'now')").run();
     const insert = db.prepare(`INSERT INTO media_assets
       (id,business_id,page_id,privacy,media_role,object_key,content_type,byte_length,sha256,created_at)
       VALUES (?,'limit-biz','limit-page','private','original',?,'image/avif',1,?,'now')`);
     await db.batch(Array.from({ length: 99 }, (_, i) => insert.bind(`menu-${i}`, `private/limit-biz/limit-page/menu-${i}`, "c".repeat(64))));
-    // 36 other page photos and a logo: 36 + 99 = 135, the tier 3 limit exactly
-    for (let i = 0; i < 36; i += 1) await addPageMediaReference(env(), scope, `photo-${i}`, `section:extra:${i}`);
+    // 21 other page photos and a logo: 21 + 99 = 120, the tier 2 limit exactly
+    for (let i = 0; i < 21; i += 1) await addPageMediaReference(env(), scope, `photo-${i}`, `section:extra:${i}`);
     await addPageMediaReference(env(), scope, "photo-36", "section:profile-view:root.logo");
     const products = Array.from({ length: 99 }, (_, i) => ({ id: `p${i}`, productCode: `p${i}`, title: { en: `Item ${i}` },
       options: [], priceMinor: 100, visible: true, priceVisible: true, imageAssetId: `menu-${i}` }));
     const saved = await saveCatalog(db, { businessId: "limit-biz", pageId: "limit-page", expectedRevision: 1, products, updatedAt: "now" } as never, "en");
     expect(saved.products).toHaveLength(99);
-    expect(await countDistinctPageImages(db, "limit-page")).toBe(135);
+    expect(await countDistinctPageImages(db, "limit-page")).toBe(120);
   });
 
   it("shows the fullest page's count in Plan & usage, not all pages added up", async () => {

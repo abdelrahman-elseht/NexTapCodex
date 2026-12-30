@@ -39,7 +39,7 @@ describe("owner late-order setting", () => {
       LOOKUP_CACHE: await miniflare.getKVNamespace("LOOKUP_CACHE") as unknown as Env["LOOKUP_CACHE"],
       ASSETS: { fetch: async () => new Response("not found", { status: 404 }) } as unknown as Env["ASSETS"] };
     await DB.batch([
-      ...["late-business", "other-business"].map((id) => DB.prepare("INSERT INTO businesses (id,name,plan_tier,created_at,updated_at) VALUES (?,?,'T4','now','now')").bind(id, id)),
+      ...["late-business", "other-business"].map((id) => DB.prepare("INSERT INTO businesses (id,name,plan_tier,plan_pro,created_at,updated_at) VALUES (?,?,'T3',1,'now','now')").bind(id, id)),
       DB.prepare("INSERT INTO business_pages (id,business_id,title,slug,page_kind,created_at,updated_at) VALUES ('late-main','late-business','Main','late-main','main','now','now')"),
       DB.prepare("INSERT INTO business_pages (id,business_id,parent_page_id,title,slug,page_kind,created_at,updated_at) VALUES ('late-branch','late-business','late-main','Branch','late-branch','branch','now','now')"),
       DB.prepare("INSERT INTO business_pages (id,business_id,title,slug,page_kind,created_at,updated_at) VALUES ('other-main','other-business','Other main','other-main','main','now','now')"),
@@ -74,12 +74,12 @@ describe("owner late-order setting", () => {
     expect(row?.n).toBe(1);
   });
 
-  it("turns the Late badge off below tier 4 and keeps the saved wait for a move back up", async () => {
+  it("turns the Late badge off below tier 3 and keeps the saved wait for a move back up", async () => {
     expect((await save(12)).status).toBe(200);
-    await env.DB.prepare("UPDATE businesses SET plan_tier='T3' WHERE id='late-business'").run();
+    await env.DB.prepare("UPDATE businesses SET plan_tier='T2' WHERE id='late-business'").run();
     expect(await (await app.request(base, { headers: ownerHeaders }, env)).json()).toEqual({ minutes: 12, badge: false });
     expect((await save(20)).status).toBe(403);
-    await env.DB.prepare("UPDATE businesses SET plan_tier='T4' WHERE id='late-business'").run();
+    await env.DB.prepare("UPDATE businesses SET plan_tier='T3' WHERE id='late-business'").run();
     expect(await (await app.request(base, { headers: ownerHeaders }, env)).json()).toEqual({ minutes: 12, badge: true });
   });
 
