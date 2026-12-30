@@ -1,22 +1,32 @@
-// Owns which plan features a business has (and its photo limit), read once per business from /plan-usage, and the note a screen shows in place of a locked feature.
+// Owns which plan features a business has (tier, Pro, photo and menu limits), read once per business from /plan-usage, and the note a screen shows in place of a locked feature.
 import { useEffect, useState, type ReactNode } from "react";
 import { ownerBusinessPath, ownerRequest } from "@/apps/owner/api";
 import { PageHeader } from "@/apps/owner/ui";
 
-/** Features the Worker gates by tier (workers/phase1-foundation/src/domain/entitlements.ts). */
-export type PlanFeature = "catalog" | "cart" | "offers" | "groupOrders" | "waiterScan" | "cashierRing" | "analyticsPack" | "loyalty" | "staffExtras" | "aiOnboarding";
+/** Features the Worker gates by tier, then those only Pro has (workers/phase1-foundation/src/domain/entitlements.ts). */
+export type PlanFeature = "catalog" | "cart" | "offers" | "groupOrders" | "waiterScan" | "cashierRing" | "loyalty" | "staffExtras" | "regulars"
+  | "analyticsPack" | "aiOnboarding" | "fullSales" | "guestAdvice" | "telegramBot";
+
+const proOnly: ReadonlySet<PlanFeature> = new Set<PlanFeature>(["analyticsPack", "aiOnboarding", "fullSales", "guestAdvice", "telegramBot"]);
 
 export interface PlanFeatureState {
   tier: number | null;
+  /** Pro on or off; absent: not known. */
+  pro?: boolean;
   features: Partial<Record<PlanFeature, boolean>>;
   featureTiers: Partial<Record<PlanFeature, number>>;
   /** Photos one page may hold; absent: no limit, or none known. */
   imageLimit?: number;
+  /** Items in the menu, choices on one item and answers in one choice; absent: no limit of the plan's own, or none known. */
+  itemLimit?: number;
+  choiceLimit?: number;
+  answerLimit?: number;
 }
 
-/** The tier each feature starts at, used when the Worker's answer does not list it. Matches the Worker's featureFromTier. */
+/** The tier each feature starts at, used when the Worker's answer does not list it. Matches the Worker's featureFromTier and, for Pro features, proFeatureFromTier. */
 export const defaultFeatureTiers: Record<PlanFeature, number> = {
-  catalog: 2, cart: 2, offers: 2, groupOrders: 2, waiterScan: 2, cashierRing: 3, analyticsPack: 3, loyalty: 4, staffExtras: 4, aiOnboarding: 3,
+  catalog: 2, cart: 2, offers: 2, groupOrders: 2, waiterScan: 2, cashierRing: 2, loyalty: 3, staffExtras: 3, regulars: 3,
+  analyticsPack: 1, aiOnboarding: 1, fullSales: 2, guestAdvice: 3, telegramBot: 3,
 };
 
 /** The tier a locked feature needs, or null when the plan includes it (or the plan could not be read: the Worker still refuses). */
@@ -31,8 +41,13 @@ const reads = new Map<string, Promise<PlanFeatureState | null>>();
 export function readPlanFeatures(businessId: string): Promise<PlanFeatureState | null> {
   let read = reads.get(businessId);
   if (!read) {
-    read = ownerRequest<{ tier: number | null; entitlements: { features?: PlanFeatureState["features"] } | null; featureTiers?: PlanFeatureState["featureTiers"]; imageLimit?: number | null }>(ownerBusinessPath(businessId, "/plan-usage"))
-      .then((plan) => ({ tier: plan.tier, features: plan.entitlements?.features ?? {}, featureTiers: plan.featureTiers ?? {}, ...(plan.imageLimit ? { imageLimit: plan.imageLimit } : {}) }))
+    read = ownerRequest<{ tier: number | null; pro?: boolean; entitlements: { features?: PlanFeatureState["features"] } | null; proFeatures?: PlanFeatureState["features"];
+      featureTiers?: PlanFeatureState["featureTiers"]; proFeatureTiers?: PlanFeatureState["featureTiers"]; imageLimit?: number | null;
+      itemLimit?: number | null; choiceLimit?: number | null; answerLimit?: number | null }>(ownerBusinessPath(businessId, "/plan-usage"))
+      .then((plan) => ({ tier: plan.tier, ...(typeof plan.pro === "boolean" ? { pro: plan.pro } : {}),
+        features: { ...plan.entitlements?.features, ...plan.proFeatures }, featureTiers: { ...plan.featureTiers, ...plan.proFeatureTiers },
+        ...(plan.imageLimit ? { imageLimit: plan.imageLimit } : {}), ...(plan.itemLimit != null ? { itemLimit: plan.itemLimit } : {}),
+        ...(plan.choiceLimit != null ? { choiceLimit: plan.choiceLimit } : {}), ...(plan.answerLimit != null ? { answerLimit: plan.answerLimit } : {}) }))
       .catch(() => { reads.delete(businessId); return null; });
     reads.set(businessId, read);
   }
@@ -61,6 +76,10 @@ const names: Record<PlanFeature, { en: string; ar: string }> = {
   waiterScan: { en: "The waiter scan page", ar: "صفحة المسح للنادل" },
   cashierRing: { en: "Live orders with the cashier ring, on one cashier phone with a cashier PIN", ar: "الطلبات المباشرة مع رنة الكاشير، على هاتف كاشير واحد برقم سري للكاشير" },
   analyticsPack: { en: "Tap counts", ar: "عدّ الضغطات" },
+  regulars: { en: "Regular customers", ar: "الزبائن الدائمون" },
+  fullSales: { en: "All sales and orders", ar: "كل المبيعات والطلبات" },
+  guestAdvice: { en: "Advice about past guests", ar: "نصائح عن الزبائن السابقين" },
+  telegramBot: { en: "The Telegram bot", ar: "بوت تيليجرام" },
   loyalty: { en: "Loyalty stamps", ar: "أختام الولاء" },
   staffExtras: { en: "Staff tools (more cashiers and waiters with PINs, waiter sections, more than one phone, order limits, late orders)", ar: "أدوات الفريق (عدد أكبر من الكاشير والنُدُل بأرقام سرية، أقسام النُدُل، أكثر من هاتف، حدود الطلبات، الطلبات المتأخرة)" },
   aiOnboarding: { en: "The setup assistant that reads your photos", ar: "مساعد التجهيز الذي يقرأ صورك" },
@@ -77,6 +96,21 @@ export function FeatureLock({ feature, tier, locale }: { feature: PlanFeature; t
   </div>;
 }
 
+/** The note for a feature only Pro has, on a plan whose tier is high enough. */
+export function ProLock({ feature, locale }: { feature?: PlanFeature; locale: "en" | "ar" }) {
+  const ar = locale === "ar";
+  return <div role="status" data-testid="owner-feature-locked" data-feature={feature} data-pro="" className="grid gap-1 rounded-md border border-dashed p-3 text-sm">
+    <p className="font-medium">{feature ? `${names[feature][locale]}: ` : ""}{ar ? "متوفر مع Pro" : "Comes with Pro"}</p>
+    <p className="text-muted-foreground">{ar ? "اطلب من NexTap تغيير باقتك." : "Ask NexTap to change your plan."}</p>
+  </div>;
+}
+
+/** True when Pro is all a locked feature is missing: show ProLock, not FeatureLock. */
+export function lockedByPro(plan: PlanFeatureState | null | undefined, feature: PlanFeature): boolean {
+  const need = lockedTier(plan, feature);
+  return need !== null && proOnly.has(feature) && plan?.pro === false && plan.tier !== null && plan.tier >= need;
+}
+
 type GateProps = { feature: PlanFeature; locale: "en" | "ar"; page: string; title: string; children: ReactNode };
 
 /** A whole screen that needs a feature: below its tier the screen shows its title and the lock instead of loading what the Worker refuses. */
@@ -90,7 +124,8 @@ export function FeatureGateView({ plan, feature, locale, page, title, children }
   if (plan !== undefined && tier === null) return <>{children}</>;
   return <div data-testid="owner-main" data-page={page}>
     <PageHeader title={title} description="" />
-    {tier !== null ? <FeatureLock feature={feature} tier={tier} locale={locale} />
+    {lockedByPro(plan, feature) ? <ProLock feature={feature} locale={locale} />
+      : tier !== null ? <FeatureLock feature={feature} tier={tier} locale={locale} />
       : <p className="text-sm text-muted-foreground">{locale === "ar" ? "جارٍ التحميل…" : "Loading…"}</p>}
   </div>;
 }

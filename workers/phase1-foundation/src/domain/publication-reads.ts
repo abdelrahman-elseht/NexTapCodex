@@ -15,6 +15,7 @@ export interface PageRow {
   operates: number;
   template_id: string;
   plan_tier: string;
+  plan_pro: number;
   draft_revision: number;
   publication_version: number;
   published_publication_id: string | null;
@@ -32,7 +33,7 @@ export interface PageRow {
 /** What a publish needs to know about the page, in one read; null when the business has no such page. */
 export async function readPublishPage(db: D1Database, businessId: string, pageId: string): Promise<PageRow | null> {
   return db.prepare(`SELECT p.id, p.business_id, p.slug, p.page_kind, p.template_id, p.draft_revision, p.publication_version,
-    p.published_publication_id, p.has_menu, p.business_type_preset_id, p.timezone, b.plan_tier,
+    p.published_publication_id, p.has_menu, p.business_type_preset_id, p.timezone, b.plan_tier, b.plan_pro,
     json_extract(live.snapshot_json, '$.orderHoursOn') AS order_hours_on,
     json_extract(live.snapshot_json, '$.scheduleEffects') AS shown_schedules,
     CASE WHEN ${operatingPageCondition("p")} THEN 1 ELSE 0 END AS operates,

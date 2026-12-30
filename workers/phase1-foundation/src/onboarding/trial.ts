@@ -123,7 +123,7 @@ export async function runOnboardingTrial(env: Env, models: OnboardingModels, inp
   if (!catalog?.products.length && !finish) { done("create", "skipped", "nothing_to_create"); return result; }
   const businessId = `ai-trial-${token}`, pageId = `${businessId}-page`, slug = `ai-trial-${token}`, name = `${TRIAL_PREFIX} ${input.businessName}`;
   const created = await attempt("create", async () => {
-    await createBusiness(env.DB, { businessId, name, imagePlanTier: "T3", actorId: input.actorId });
+    await createBusiness(env.DB, { businessId, name, imagePlanTier: "T3", pro: true, actorId: input.actorId });
     await createPage(env.DB, { pageId, businessId, title: name, slug, language: input.language, templateId: "profile-default", actorId: input.actorId, businessTypePresetId: input.presetId,
       initialProfile: { language: input.language, direction: input.language === "ar" ? "rtl" : "ltr", businessName: input.businessName, brandName: input.businessName,
         contact: { phone: input.phone || TRIAL_PLACEHOLDER_PHONE }, about: { heading: "", body: "" }, services: [] } });

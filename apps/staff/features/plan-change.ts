@@ -5,8 +5,8 @@ import { getEntitlements, planFeatures, type PlanFeature, type PlanTier } from "
 
 const featureWords: Record<PlanFeature, readonly [en: string, ar: string]> = {
   catalog: ["menu", "القائمة"], cart: ["cart", "السلة"], offers: ["offers", "العروض"], groupOrders: ["group orders", "طلبات المجموعة"],
-  waiterScan: ["waiter scan", "مسح النادل"], cashierRing: ["cashier ring", "رنين الكاشير"], analyticsPack: ["analytics", "الإحصائيات"],
-  loyalty: ["loyalty", "الولاء"], staffExtras: ["staff tools", "أدوات الموظفين"], aiOnboarding: ["photo setup helper", "مساعد التجهيز بالصور"],
+  waiterScan: ["waiter scan", "مسح النادل"], cashierRing: ["cashier ring", "رنين الكاشير"],
+  loyalty: ["loyalty", "الولاء"], staffExtras: ["staff tools", "أدوات الموظفين"], regulars: ["regular customers", "الزبائن الدائمين"],
 };
 
 const planOf = (tier: number) => getEntitlements(`T${tier}` as PlanTier);
