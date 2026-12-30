@@ -87,6 +87,7 @@ describe("Sales and Order history by plan", () => {
     const bundle = await build({
       stdin: { contents: harness, resolveDir: process.cwd(), loader: "tsx" }, bundle: true, write: false, format: "iife", jsx: "automatic",
       alias: { "@": path.resolve(process.cwd()) }, define: { "import.meta.env.DEV": "false", "process.env.NODE_ENV": '"production"' },
+      loader: { ".css": "empty" },
     });
     script = bundle.outputFiles[0]!.text;
     browser = await chromium.launch();
