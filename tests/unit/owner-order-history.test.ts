@@ -364,6 +364,15 @@ describe("what the Worker says of the orders this phone confirmed (received)", (
     expect((await row(id(1))).closedAt).toEqual(expect.any(Number));
   });
 
+  it("keeps \"Not picked up\" over a later read that still says the guest has it", async () => {
+    const { store, row } = await phone();
+    await store.markKeptFromWorker({ received: [id(4)] });
+    await store.markKeptNotGot(id(4));
+    await store.markKeptFromWorker({ received: [id(4)] });
+    expect(await row(id(4))).toMatchObject({ gotAt: expect.any(Number), notGotAt: expect.any(Number) });
+    expect((await row(id(1))).notGotAt).toBeUndefined();
+  });
+
   it("gives the age of the oldest order still waited on, and none once all are received or closed", async () => {
     const { store, row } = await phone();
     const oldest = Math.min((await row(id(1))).receivedAt, (await row(id(4))).receivedAt), now = Date.now() + 5000;

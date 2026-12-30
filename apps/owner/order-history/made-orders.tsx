@@ -28,7 +28,7 @@ export function listTitle(making: KeptOrder[], after: KeptOrder[], ar: boolean):
   if (making.length) return ar ? `قيد التحضير (${making.length})` : `Being made (${making.length})`;
   const waiting = after.filter((order) => !order.gotAt).length;
   if (waiting) return ar ? `جاهز، لم يُستلم (${waiting})` : `Ready, not collected (${waiting})`;
-  return ar ? `تم الاستلام (${after.length})` : `Received (${after.length})`;
+  return ar ? `استلمها العميل (${after.length})` : `Picked up by customer (${after.length})`;
 }
 
 export default function MadeOrders({ ar, pageId, base, calls }: { ar: boolean; pageId: string; /** The screen's address for this branch, for the late-minutes read. */ base: string; calls: MadeCalls }) {

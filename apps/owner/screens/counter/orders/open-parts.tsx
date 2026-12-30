@@ -1,14 +1,15 @@
 // What the open order of every tab shows the same way: its heading (the place and name, with the time or lateness at the
 // other end), its items, the number of a delivery or pickup with WhatsApp and Call, and the "Details" that stay folded: when it
-// came, the money and a table order's number.
+// came, the money and a table order's number. Also the mark of an order the customer says they have, for the rows too.
 import type { ReactNode } from "react";
+import { CircleCheck } from "lucide-react";
 import { Button, buttonVariants } from "@/apps/shared/components/ui/button";
 import { cn } from "@/apps/shared/utils";
 import { callLink, whatsappLink } from "../../guest-card-share";
 import { OrderLines, orderHeading } from "../../order-lines";
 import type { PagerOrder } from "../../pager-order";
 import { cashierLines, useWholeOrder } from "../../whole-order";
-import { clock, type Locale } from "./words";
+import { clock, pickedUpMark, type Locale } from "./words";
 
 export const headingId = (key: string) => `order-${key.replace(/[^\w-]/g, "")}`;
 
@@ -29,6 +30,15 @@ export function Items({ order, locale, money, base }: { order: PagerOrder; local
     <OrderLines order={lines} locale={locale} roomy money={money} />
     {order.mode && <CustomerNumber order={order} ar={locale === "ar"} />}
   </>;
+}
+
+/** A green check with the words, so it is never colour alone. */
+export function PickedUp({ locale }: { locale: Locale }) {
+  return (
+    <span className="flex items-center gap-1.5 font-semibold text-success-foreground">
+      <CircleCheck aria-hidden="true" className="size-5 shrink-0 text-success" />{pickedUpMark[locale]}
+    </span>
+  );
 }
 
 /** The plain text buttons under the main one. */

@@ -10,9 +10,9 @@ export const KEEP_MAX = 5000;
 const STATES = ["done", "ignored", "stamped", "cancelled"] as const;
 export type KeptState = (typeof STATES)[number];
 /** doneAt: when this phone confirmed it; readyAt: when it was marked ready (on this phone, or learned from the Worker); gotAt: when
- * this phone learned the guest has it; closedAt: staff closed it on the list of orders being made. byGuest: a "cancelled" the guest
+ * this phone learned the guest has it; notGotAt: staff said on this phone that it was not picked up after all; closedAt: staff closed it on the list of orders being made. byGuest: a "cancelled" the guest
  * did, while it waited (staff's own cancel, and rows kept before this field, have none). */
-export type KeptOrder = PagerOrder & { key: string; pageId: string; state?: KeptState; byGuest?: true; /** It rang no phone (unrung/). */ unrung?: true; doneAt?: number; readyAt?: number; gotAt?: number; closedAt?: number };
+export type KeptOrder = PagerOrder & { key: string; pageId: string; state?: KeptState; byGuest?: true; /** It rang no phone (unrung/). */ unrung?: true; doneAt?: number; readyAt?: number; gotAt?: number; closedAt?: number; notGotAt?: number };
 /** How long the list of orders being made keeps an order: from its confirm, and once ready from then, as the guest's card does. */
 export const LIST_MS = 2 * 3_600_000;
 /** Still on the list with something to happen: confirmed here, in time, and the guest has not said they have it. A booked order
@@ -29,7 +29,8 @@ const keptOrder = (row: Record<string, unknown>, pageId: string): KeptOrder => {
   const state = stateOf(row.state);
   return { ...cleanPagerOrder(row), key: row.k as string, pageId, ...(state ? { state } : {}), ...(row.byGuest === true ? { byGuest: true as const } : {}), ...(row.unrung === true ? { unrung: true as const } : {}),
     ...(typeof row.doneAt === "number" ? { doneAt: row.doneAt } : {}), ...(typeof row.readyAt === "number" ? { readyAt: row.readyAt } : {}),
-    ...(typeof row.gotAt === "number" ? { gotAt: row.gotAt } : {}), ...(typeof row.closedAt === "number" ? { closedAt: row.closedAt } : {}) };
+    ...(typeof row.gotAt === "number" ? { gotAt: row.gotAt } : {}), ...(typeof row.closedAt === "number" ? { closedAt: row.closedAt } : {}),
+    ...(typeof row.notGotAt === "number" ? { notGotAt: row.notGotAt } : {}) };
 };
 
 function openHistory(): Promise<IDBDatabase> {
@@ -150,6 +151,9 @@ export const markKeptReady = (orderId: string): Promise<void> => changeKept(orde
 
 /** Staff closed it on the list of orders being made. */
 export const markKeptClosed = (orderId: string): Promise<void> => changeKept(orderId, () => ({ closedAt: Date.now() }));
+
+/** Staff said "Not picked up" on the cashier's Orders page. `gotAt` stays, as the Worker's answer goes on saying it. */
+export const markKeptNotGot = (orderId: string): Promise<void> => changeKept(orderId, () => ({ notGotAt: Date.now() }));
 
 /** What the Worker or a push says of this page's recent orders: which were marked ready, which guests have theirs, and which guests
  * cancelled. Only orders kept on this phone change, each mark is written once, and open screens read again (KEPT_CHANGED). The one
