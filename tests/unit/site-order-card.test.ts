@@ -162,6 +162,20 @@ describe("a confirmed order", () => {
     expect(html).not.toContain('data-oc="pay"');
     expect(html).toMatch(/class="so-btn" type="button" data-got="1"/);
   });
+  it("draws I got it as a button under Pay, and keeps it while the ways to pay are open", () => {
+    const p = page({ tiles: tiles(), store: { "nextap:made:cafe": [made()] } }), outlined = /class="so-btn so-alt" type="button" data-got="1"/;
+    const html = p.card.made(made());
+    expect(html).toMatch(/class="so-btn" type="button" data-oc="pay"/);
+    expect(html).toMatch(outlined);
+    expect(html).not.toMatch(/text-link" type="button" data-got/);
+    p.tap("pay");
+    const open = p.card.made(made());
+    expect(open).toContain("oc-pay");
+    expect(open.match(/data-got="1"/g)).toHaveLength(1);
+    expect(open).toMatch(outlined);
+    // a booked one has its Cancel there instead
+    expect(p.card.made(made({ booked: true, in: 0, due: NOW + 5 * 60 * MIN, start: NOW + 4 * 60 * MIN }))).not.toContain('data-got="1"');
+  });
   it("puts I got it first once it is ready, with Pay after it", () => {
     const said = words(page({ tiles: tiles() }).card.made(made({ ready: NOW })));
     expect(said).toContain("|I got it|Pay 319.20 EGP|");

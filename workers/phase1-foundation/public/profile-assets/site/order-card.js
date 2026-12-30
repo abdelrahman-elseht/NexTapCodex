@@ -95,10 +95,11 @@
     const got = cls => button('got:1', m === 'pickup' ? w.collected : w.got, '', cls), total = amount(o), pays = tiles().length && !way(o), open = pays && paying.has(o.id);
     const pay = cls => button('pay', `${w.pay}${total ? ` ${o.bill.total}` : ''}`, '', cls), call = tel() && link(tel(), remote ? w.callC : w.call, use('call'), quiet, ''), first = o.ready && !o.booked;
     const under = o.lost ? w.lost(o.bill?.total) : o.booked && o.start ? w.start(clock(o.start)) : '', place = way(o) && o.body.details ? `${w.to} \u2068${o.body.details}\u2069` : m === 'pickup' && !o.booked && here ? `${w.at} \u2068${here}\u2069` : '';
+    const second = o.booked ? '' : got('so-btn so-alt');   // under Pay: a button too, and clearly the second one
     const map = m === 'pickup' && place && [...document.querySelectorAll('.footer-action[href*="map"],a.qa[href*="map"]')][0]?.getAttribute('href'), ring = !first && !ringing() && button('ring', w.ringS, icon(BELL), quiet);
-    const follow = !first && !open && social(), low = first ? (remote ? row([call]) : '') : row([o.booked ? button('unbook', w.cancel, '', quiet) : pays && got(quiet), ...(late ? [call, chat(o) && link(chat(o), w.wa, use('whatsapp'), quiet)] : [o.booked ? call : ring])]);
+    const follow = !first && !open && social(), low = first ? (remote ? row([call]) : '') : row([o.booked && button('unbook', w.cancel, '', quiet), ...(late ? [call, chat(o) && link(chat(o), w.wa, use('whatsapp'), quiet)] : [o.booked ? call : ring])]);
     return `${head}<div class="so-actions so-stack${open ? ' is-open' : ''}">${under ? `<p class="oc-under oc-mid">${esc(under)}</p>` : ''}${place ? row([`<p class="oc-under">${esc(place)}</p>`, map && link(map, w.dir, icon(PIN), quiet)]) : ''}
-      ${open ? `<div class="oc-card oc-pay"><button class="oc-text text-link oc-back" type="button" data-oc="pay">${icon('M15 5l-7 7 7 7')}<span>${esc(w.pay)}${total ? ` <bdi>${esc(o.bill.total)}</bdi>` : ''}</span></button>${waysHTML(o)}</div>` : first ? got('so-btn') + (pays ? pay('so-btn so-alt') : '') : pays ? pay('so-btn') : got('so-btn')}
+      ${open ? `<div class="oc-card oc-pay"><button class="oc-text text-link oc-back" type="button" data-oc="pay">${icon('M15 5l-7 7 7 7')}<span>${esc(w.pay)}${total ? ` <bdi>${esc(o.bill.total)}</bdi>` : ''}</span></button>${waysHTML(o)}</div>` + (first ? '' : second) : first ? got('so-btn') + (pays ? pay('so-btn so-alt') : '') : pays ? pay('so-btn') + second : got('so-btn')}
       ${low}</div>${follow ? `<div class="oc-follow"><span>${esc(w.follow)}</span><div>${follow}</div></div>` : ''}`;
   };
   /** The paper's one line and its stamp, where the pager's own words don't fit: undefined for those. */
