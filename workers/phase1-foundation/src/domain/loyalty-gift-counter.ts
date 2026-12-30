@@ -1,6 +1,7 @@
 // Owns the signed-in cashier putting a customer's ready gift on an order already sent (routes/owner-counter-gift.ts): which orders may take
 // one, the card (the one of the order's own number, never one the request names), and the order's new money, from the lines and prices it
-// was accepted with. The page's offers and charges must still give those same amounts, so the difference is only the gift.
+// was accepted with. The page's offers and charges must still give those same amounts, so the difference is only the gift. A cashier
+// alone cannot put it on (GiftApproval).
 // Excludes the price rules (order-pricing.ts priceLines), the card's hold and use (loyalty-gift-hold.ts, -settle.ts) and the row's
 // writes (order-book-gift.ts).
 import type { D1Database } from "@cloudflare/workers-types";
@@ -12,7 +13,7 @@ import { holdForOrder } from "./loyalty-gift-order";
 import { settleConfirmed } from "./loyalty-gift-settle";
 import { ORDER_STAMP_HOURS } from "./loyalty-guest";
 import { cardTarget } from "./loyalty-target";
-import { usedMark, type StampNote } from "./loyalty-win";
+import { usedMark, winCodeCard, type StampNote } from "./loyalty-win";
 import type { OrderBookApi } from "./order-book";
 import type { CounterOrder, GiftRowValues, OrderGift } from "./order-book-gift";
 import { PRICING_PATHS, priceLines, pricingSource, stampTotalMinor, type PricingSource } from "./order-pricing";
@@ -28,7 +29,11 @@ type Name = { en: string; ar: string };
  * its stamp, which stays. */
 export type GiftPreview = { usable: boolean; reason?: GiftRefusal; gift?: Name; totalMinor?: number; withGiftMinor?: number; offMinor?: number; currency?: string; stamped?: true };
 export type GiftApplied = { ok: true; state: "held" | "used"; already?: true; gift: Name; totalMinor: number; beforeMinor: number; offMinor: number; currency: string };
-export type GiftApply = GiftApplied | { ok: false; error: GiftRefusal | "prices_changed" | "gift_failed"; preview?: GiftPreview };
+export type GiftApply = GiftApplied | { ok: false; error: GiftRefusal | "prices_changed" | "gift_failed" | "customer_needed" | "card_code_invalid"; preview?: GiftPreview };
+/** Who lets the gift be used (owner, Dec 30), so a cashier cannot use it for themselves: `manager`, a signed-in one; `code`, the
+ * one-time code of the card from the customer's phone, scanned now; `pinCard`, the card whose PIN the customer just typed on their
+ * own phone (loyalty-gift-ask.ts). */
+export type GiftApproval = { manager?: boolean; code?: string | undefined; pinCard?: string };
 
 /** `actor`: the signed-in cashier and their page. `orders`: that page's book; `books`: any page's, for a hold whose time ran out. */
 export type CounterPlace = { db: D1Database; orders: OrderBookApi; books: BookOf; secret: () => string; actor: StampActor; now: Date };
@@ -174,9 +179,16 @@ async function finish(place: CounterPlace, orderId: string, already: boolean): P
   return answer?.state === "lost" ? changed(place, orderId) : { ok: false, error: "gift_failed" };
 }
 
+async function unapproved(place: CounterPlace, { manager, code, pinCard }: GiftApproval, order: CounterOrder, gift: OrderGift): Promise<"customer_needed" | "card_code_invalid" | null> {
+  if (manager || pinCard === gift.c) return null;
+  if (code === undefined) return "customer_needed";
+  const scanned = await winCodeCard(place.db, place.secret(), place.actor.businessId, code);
+  return scanned && scanned.key === order.claimKey && scanned.used === gift.u ? null : "card_code_invalid";
+}
+
 /** Puts the card's gift on the order when its total with it is still `expectTotalMinor`: an order still to be confirmed holds it (the
  * Confirm spends it), a confirmed one spends it now. A second call for the same order answers `already` and uses nothing more. */
-export async function applyCounterGift(place: CounterPlace, orderId: string, expectTotalMinor: number): Promise<GiftApply> {
+export async function applyCounterGift(place: CounterPlace, orderId: string, expectTotalMinor: number, approval: GiftApproval): Promise<GiftApply> {
   const found = await place.orders.counterOrder(orderId);
   // the same tap again, or another phone's a moment earlier: what is there is finished, never put twice
   if (found && !found.off && standing(found.gift)) return finish(place, orderId, true);
@@ -185,7 +197,9 @@ export async function applyCounterGift(place: CounterPlace, orderId: string, exp
     const { preview, plan } = await look(place, orderId);
     if (!plan) return { ok: false, error: preview.reason!, preview };
     if (preview.withGiftMinor !== expectTotalMinor) return { ok: false, error: "prices_changed", preview };
-    // A customer's approval, when one is required, is checked here: nothing above holds, spends or puts this order's gift.
+    // Nothing above holds, spends or puts this order's gift.
+    const refused = await unapproved(place, approval, plan.order, plan.gift);
+    if (refused) return { ok: false, error: refused, preview };
     // The hold comes first, as when a guest sends an order: one card, one order.
     if (!await hold(place, orderId, plan.gift, plan.order)) return changed(place, orderId);
     if (await place.orders.putGift(orderId, plan.gift, plan.next, plan.order, since(place.now))) return finish(place, orderId, false);

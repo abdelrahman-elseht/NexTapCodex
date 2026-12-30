@@ -6,6 +6,8 @@ import { join, resolve } from "node:path";
 import { convertV4MiniflareOptions, Miniflare } from "miniflare";
 import { vi } from "vitest";
 import app from "../../workers/phase1-foundation/src/index";
+import { loyaltyCardSecret, loyaltyPhoneSecret, normalizePhone, phoneKey } from "../../workers/phase1-foundation/src/domain/loyalty-keys";
+import { cardCode } from "../../workers/phase1-foundation/src/domain/loyalty-win";
 import type { Env } from "../../workers/phase1-foundation/src/env";
 import { pagerPublicKeyCacheBust } from "../../workers/phase1-foundation/src/domain/pager-push";
 
@@ -107,9 +109,14 @@ export class GiftShop {
       if (stamped.status !== 201) throw new Error(`stamp ${stamped.status} ${await stamped.text()}`);
     }
   }
-  /** What staff's WhatsApp link carries, and the one-time code in it that a phone keeps. */
+  /** What staff's WhatsApp link carries: a token that shows the count. */
   async link(phone = PHONE): Promise<string> { return (await json(await this.counter("/card-link", { phone }))).token as string; }
-  async code(phone = PHONE): Promise<string> { return (await this.link(phone)).slice(0, 44); }
+  /** The one-time code the customer's own phone holds for the gift ready now (what their PIN answers), which staff never get. */
+  async code(phone = PHONE): Promise<string> {
+    const secret = loyaltyPhoneSecret(this.env), key = await phoneKey(secret, "gift-business", normalizePhone(phone)!);
+    const card = (await this.DB.prepare("SELECT id,rewards_redeemed AS used FROM loyalty_cards WHERE business_id='gift-business' AND phone_key=?").bind(key).first<{ id: string; used: number }>())!;
+    return cardCode(loyaltyCardSecret(this.env), "gift-business", card.id, card.used);
+  }
 
   async guest(path: string, body: unknown, device: string = crypto.randomUUID()): Promise<Response> {
     return app.request(`/api/${path}`, { method: "POST", headers: { "content-type": "application/json", "cf-connecting-ip": "192.0.2.10", cookie: `nx_pager=${device}` }, body: JSON.stringify(body) }, this.env);

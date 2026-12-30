@@ -282,13 +282,27 @@ export class OrderBookObject extends DurableObject<ObjectEnv> {
     const book = await this.of(pageId);
     await book.settleGift(...args);
     await this.tell(book, args[0]);
+    await this.giftChanged(book, args[0]);
   }
   async counterOrder(pageId: string, ...args: Parameters<OrderBookApi["counterOrder"]>) { return (await this.of(pageId)).counterOrder(...args); }
   async putGift(pageId: string, ...args: Parameters<OrderBookApi["putGift"]>) {
     const book = await this.of(pageId);
     const done = await book.putGift(...args);
-    if (done) await this.tell(book, args[0]);
+    if (done) { await this.tell(book, args[0]); await this.giftChanged(book, args[0]); }
     return done;
+  }
+  async readAsk(pageId: string, ...args: Parameters<OrderBookApi["readAsk"]>) { return (await this.of(pageId)).readAsk(...args); }
+  async staffGift(pageId: string, ...args: Parameters<OrderBookApi["staffGift"]>) { return (await this.of(pageId)).staffGift(...args); }
+  /** A cashier's request for a gift changed: the guest's page hears it, and the staff's open screens. */
+  async swapAsk(pageId: string, ...args: Parameters<OrderBookApi["swapAsk"]>) {
+    const book = await this.of(pageId);
+    const done = await book.swapAsk(...args);
+    if (done) { await this.tell(book, args[0]); await this.giftChanged(book, args[0]); }
+    return done;
+  }
+  /** One row read, and none while no staff screen is open. */
+  private async giftChanged(book: OrderBook, orderId: string): Promise<void> {
+    if (this.unrung.staffOpen) this.unrung.gift(orderId, await book.staffGift(orderId));
   }
   async guestView(pageId: string, ...args: Parameters<OrderBookApi["guestView"]>) { return (await this.of(pageId)).guestView(...args); }
   async history(pageId: string) { return (await this.of(pageId)).history(); }

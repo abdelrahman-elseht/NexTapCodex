@@ -4,6 +4,7 @@
 // is counted or told as the other. routes/order-live-staff.ts checked who is connecting. Hibernation API: a waiting connection
 // costs nothing, and the app's "ping" is answered by the runtime (order-book-object.ts).
 import { anyHeld, closeHeld, dropContent, expireHeld, holdOrder, isHeld, nextExpiry, openHeld, type HeldOrder } from "./domain/order-held";
+import type { StaffGift } from "./domain/order-book-ask";
 import type { BookedList, BookedStep } from "./domain/order-book-later";
 import type { OrderSql } from "./domain/order-book-schema";
 import { formatPagerPayload } from "./domain/pager-push";
@@ -122,6 +123,9 @@ export class UnrungOrders {
   /** The guest said "I got it" at `at`: each open screen marks the order, if it has it. The id and how long ago only, so a
    * connection of any age hears it, as `later` and `gone`. ("got" is taken: it answers a staff tap, order-book-staff-calls.ts.) */
   picked(id: string, at: number, now = Date.now()): void { for (const socket of this.sockets()) send(socket, { type: "picked", id, age: ageOf({ at }, now) }); }
+  /** A gift on the order, or a request for one, changed (domain/order-book-ask.ts): each open screen shows the new total and how
+   * the request stands. No guest data, so a connection of any age hears it, as `picked`. */
+  gift(id: string, now: StaffGift): void { for (const socket of this.sockets()) send(socket, { type: "gift", id, ...now }); }
   get staffOpen(): boolean { return this.sockets().length > 0; }
 
   async expire(now: number): Promise<void> {

@@ -772,7 +772,7 @@ describe("guest pager submission", () => {
       expect(first.status).toBe(202);
       const cookie = first.headers.get("set-cookie") ?? "";
       expect(cookie).toMatch(/^nx_pager=[0-9a-f-]{36};/);
-      expect(cookie).toMatch(/Path=\/api\/pager/); expect(cookie).toMatch(/HttpOnly/); expect(cookie).toMatch(/Secure/); expect(cookie).toMatch(/SameSite=Strict/);
+      expect(cookie).toMatch(/Path=\/api;/); expect(cookie).toMatch(/HttpOnly/); expect(cookie).toMatch(/Secure/); expect(cookie).toMatch(/SameSite=Strict/);
       const id = /^nx_pager=([0-9a-f-]{36})/.exec(cookie)![1]!;
       expect((await order("6", id)).status).toBe(429);
       // A phone that already has the cookie is not given a new one; another first-time guest on the same Wi-Fi is not held.

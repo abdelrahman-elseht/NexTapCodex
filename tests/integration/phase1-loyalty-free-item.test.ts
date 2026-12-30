@@ -8,6 +8,7 @@ import { convertV4MiniflareOptions, Miniflare } from "miniflare";
 import app from "../../workers/phase1-foundation/src/index";
 import type { Env } from "../../workers/phase1-foundation/src/env";
 import { cardToken, loyaltyCardSecret, loyaltyPhoneSecret, phoneKey } from "../../workers/phase1-foundation/src/domain/loyalty-keys";
+import { cardCode } from "../../workers/phase1-foundation/src/domain/loyalty-win";
 import { refreshStaticPage } from "../../workers/phase1-foundation/src/domain/public-static-host";
 
 const migrations = resolve("infra/cloudflare/d1/migrations");
@@ -48,15 +49,14 @@ describe("free-item code", () => {
     return cookie!;
   }
 
-  /** Three stamps (one free item ready) and the guest's card token from the card-link route. */
+  /** Three stamps (one free item ready), and what the guest's phone then holds: the one-time code its PIN answers. */
   async function readyCard(cookie: string): Promise<string> {
     for (const n of [1, 2, 3]) {
       await DB.prepare("UPDATE loyalty_cards SET last_stamp_at='2000-01-01T00:00:00.000Z'").run();
       expect((await call(counter + "/stamp", { body: { phone, idempotencyKey: `stamp-000${n}` }, cookie })).status).toBeLessThan(300);
     }
-    const link = await json(await call(counter + "/card-link", { body: { phone }, cookie }));
-    expect(link.token).toMatch(/^[A-Za-z0-9_-]{64}$/);
-    return link.token as string;
+    const id = await DB.prepare("SELECT id FROM loyalty_cards").first<string>("id");
+    return cardCode(loyaltyCardSecret(env), "loyal-business", id!, 0);
   }
 
   beforeEach(async () => {
@@ -118,22 +118,21 @@ describe("free-item code", () => {
 
   it("refuses a code signed for another business, a forged code, and a malformed one", async () => {
     const cookie = await signedInCashier();
-    await readyCard(cookie);
-    const secret = loyaltyCardSecret(env);
-    const otherBusiness = await cardToken(secret, "other-business", await phoneKey(loyaltyPhoneSecret(env), "other-business", "01012345678"));
+    const real = await readyCard(cookie);
+    const secret = loyaltyCardSecret(env), id = (await DB.prepare("SELECT id FROM loyalty_cards").first<string>("id"))!;
+    const otherBusiness = await cardCode(secret, "other-business", id, 0);
     for (const path of ["/lookup-token", "/redeem-token"]) {
       const body = path === "/lookup-token" ? { token: otherBusiness } : { token: otherBusiness, expectedRewardsRedeemed: 0, idempotencyKey: "redeem-x001" };
       const refused = await call(counter + path, { body, cookie });
       expect(refused.status).toBe(404);
       expect(await json(refused)).toMatchObject({ error: "card_code_invalid" });
     }
-    const real = await cardToken(secret, "loyal-business", await phoneKey(loyaltyPhoneSecret(env), "loyal-business", "01012345678"));
-    const forged = real.slice(0, 60) + (real.endsWith("AAAA") ? "BBBB" : "AAAA");
+    const forged = real.slice(0, 40) + (real.endsWith("AAAA") ? "BBBB" : "AAAA");
     expect((await call(counter + "/lookup-token", { body: { token: forged }, cookie })).status).toBe(404);
     expect((await call(counter + "/lookup-token", { body: { token: "short" }, cookie })).status).toBe(400);
-    // A valid code for a guest with no card yet.
-    const noCard = await cardToken(secret, "loyal-business", await phoneKey(loyaltyPhoneSecret(env), "loyal-business", "01099999999"));
-    expect(await json(await call(counter + "/lookup-token", { body: { token: noCard }, cookie }))).toMatchObject({ error: "card_not_found" });
+    // A code signed for a card that is not there.
+    const noCard = await cardCode(secret, "loyal-business", crypto.randomUUID(), 0);
+    expect(await json(await call(counter + "/lookup-token", { body: { token: noCard }, cookie }))).toMatchObject({ error: "card_code_invalid" });
     expect(await DB.prepare("SELECT COUNT(*) AS n FROM loyalty_events WHERE kind='redeem'").first("n")).toBe(0);
   });
 
@@ -172,7 +171,7 @@ describe("free-item code", () => {
   });
 
   it("needs a signed-in cashier on this business's cashier phone", async () => {
-    const token = "A".repeat(64);
+    const token = "A".repeat(44);
     expect((await call(counter + "/lookup-token", { body: { token } })).status).toBe(403);
     expect((await call(counter + "/redeem-token", { body: { token, expectedRewardsRedeemed: 0, idempotencyKey: "redeem-0001" } })).status).toBe(403);
   });
@@ -191,7 +190,7 @@ describe("free-item code", () => {
       expect(html).toContain("Nile Cafe");
       expect(html).toContain('data-template="You won {reward}!" data-fallback="a free item"');
       expect(html).not.toContain("A free drink");
-      expect(html).toContain("This page only shows a code for the cashier. No login or payment.");
+      expect(html).toContain("This page shows your free item. No login or payment.");
       expect(html).toContain("--primary:#123456;--secondary:#ABCDEF");
       // the celebration confetti takes the palette's own colours, with a light shade of its accent in place of the template's gold
       expect(html).toContain('data-confetti="#123456,#ABCDEF,#cde1f5"');
@@ -202,7 +201,7 @@ describe("free-item code", () => {
       expect(html).not.toMatch(/[A-Za-z0-9_-]{64}/);
       if (path.startsWith("/b/")) {
         expect(html).toContain('<meta property="og:title" content="Nile Cafe · Your free item">');
-        expect(html).toContain('<meta property="og:description" content="A code to show the cashier for your free item. No login or payment.">');
+        expect(html).toContain('<meta property="og:description" content="See your free item. No login or payment.">');
         expect(html).toContain('<meta property="og:site_name" content="Nile Cafe">');
         expect(html).toContain('<meta property="og:image" content="https://cafes.example/profile-assets/site/assets/logo.png">');
         expect(html).toContain('<meta property="og:url" content="https://cafes.example/b/loyal-branch/free">');

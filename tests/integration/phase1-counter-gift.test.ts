@@ -11,11 +11,14 @@ const PAIR = { kind: "combo", ids: ["latte-a", "cake-a"], priceMinor: 9000 };
 const FREE_DELIVERY = { kind: "deal", deal: { kind: "free_delivery" } };
 
 describe("the cashier uses a customer's gift on their order", () => {
-  let shop: GiftShop, published: string;
+  let shop: GiftShop, published: string, omar: string;
   beforeAll(async () => {
     shop = await GiftShop.open("phase1-counter-gift");
     await shop.program();
     await shop.signIn();
+    // a manager puts a gift on directly; a cashier's ways are phase1-loyalty-gift-approval.test.ts
+    omar = (await shop.DB.prepare("SELECT id FROM counter_cashiers WHERE name='Omar'").first<string>("id"))!;
+    expect((await shop.counter("/sign-in", { cashierId: omar, pin: "9876" })).status).toBe(200);
     published = (await shop.DB.prepare("SELECT snapshot_json AS s FROM page_publications WHERE id='pub-a'").first<string>("s"))!;
   });
   afterAll(async () => shop?.close());
@@ -88,7 +91,7 @@ describe("the cashier uses a customer's gift on their order", () => {
       await shop.confirm(orderId, "a", null);
       expect(await apply(orderId, total)).toMatchObject({ status: 200, body: { applied: true, state: "used", totalMinor: total } });
       expect([await shop.uses(), await holds(), (await card()).stamps]).toEqual([1, null, 0]);
-      expect(await shop.DB.prepare("SELECT cashier_name FROM loyalty_events WHERE kind='redeem'").first("cashier_name")).toBe("Mona");
+      expect(await shop.DB.prepare("SELECT cashier_name FROM loyalty_events WHERE kind='redeem'").first("cashier_name")).toBe("Omar");
       expect(await money(orderId)).toEqual(await asSent());
     });
   });
@@ -301,12 +304,11 @@ describe("the cashier uses a customer's gift on their order", () => {
     await shop.DB.prepare("UPDATE businesses SET plan_tier='T1'").run();
     expect(await apply(orderId)).toMatchObject({ status: 403, body: { error: "feature_not_entitled" } });
     await shop.DB.prepare("UPDATE businesses SET plan_tier='T3'").run();
-    const mona = await shop.DB.prepare("SELECT id FROM counter_cashiers WHERE name='Mona'").first<string>("id");
     expect((await shop.counter("/sign-out", {})).status).toBeLessThan(300);
     expect((await apply(orderId)).status).toBe(401);
     expect((await preview(orderId)).status).toBe(401);
     expect([await holds(), await shop.uses(), (await row(orderId)).gift]).toEqual([null, 0, null]);
-    expect((await shop.counter("/sign-in", { cashierId: mona, pin: "1234" })).status).toBe(200);
+    expect((await shop.counter("/sign-in", { cashierId: omar, pin: "9876" })).status).toBe(200);
   });
 
   it("refuses a card or a number named in the request", async () => {

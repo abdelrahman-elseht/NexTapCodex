@@ -110,7 +110,7 @@ export async function stampSingleOrder(db: D1Database, orders: OrderBookApi, sec
     const readyBefore = existing ? Math.floor(existing.stamps / cardTarget(existing, program.stampsNeeded)) : 0;
     await orders.finishStamp(orderId, actor.cashierName, now.getTime(),
       await stampNote(secret, actor.businessId, { card: view, cardId: card.id, eventId, readyBefore, giftCard: taken.giftCard, program }));
-    return { card: view, eventId, last3: claim.phone_last3, shareToken: await shareCode(secret, actor.businessId, key, card.id, view),
+    return { card: view, eventId, last3: claim.phone_last3, shareToken: await shareCode(secret, actor.businessId, key),
       rewardEn: program.rewardEn, rewardAr: program.rewardAr, groupStamped: 0 };
   }
   // Not stamped. Find out why, with the same answers stampCard gives. A stamp already given with this key (a retry)
@@ -121,7 +121,7 @@ export async function stampSingleOrder(db: D1Database, orders: OrderBookApi, sec
   // the count at its next cart visit)
   if (replay && card) {
     const view = await viewOf(db, actor.businessId, key, card, program, now);
-    return { card: view, eventId: replay.id, last3: claim.phone_last3, shareToken: await shareCode(secret, actor.businessId, key, card.id, view),
+    return { card: view, eventId: replay.id, last3: claim.phone_last3, shareToken: await shareCode(secret, actor.businessId, key),
       rewardEn: program.rewardEn, rewardAr: program.rewardAr, groupStamped: 0 };
   }
   await handBack();

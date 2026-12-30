@@ -12,4 +12,4 @@ Navigation: Parent [source index](../INDEX.md); related [security index](../secu
 
 `staff-me.ts` (`GET /admin/me`) answers the signed-in staff member's role, rights and whether they may answer address requests, so the staff app can grey what a route would refuse.
 
-`loyalty-pin.ts` owns the customer's gift PIN calls: `POST /api/loyalty/pin/<slug>/set|change|unlock|forgot|reset` from the guest page, and the clear by a signed-in counter manager (`…/counter/pin-reset`) or the business owner (`…/loyalty/pin-reset`).
+`loyalty-pin.ts` owns the customer's gift PIN calls: `POST /api/loyalty/pin/<slug>/set|change|unlock|forgot|reset|use` from the guest page (`use` answers a cashier's request for a gift on the guest's order), and the clear by a signed-in counter manager (`…/counter/pin-reset`) or the business owner (`…/loyalty/pin-reset`).

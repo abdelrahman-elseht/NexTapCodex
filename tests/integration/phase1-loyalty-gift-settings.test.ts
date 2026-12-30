@@ -44,8 +44,8 @@ describe("the owner's loyalty gift", () => {
     // the next one it earns is the new gift; the older one is used first
     await shop.stamps(3);
     expect(await list()).toBe(16);
-    const link = await shop.link();
-    expect((await shop.counter("/redeem-token", { token: link, expectedRewardsRedeemed: 0, idempotencyKey: "redeem-old-gift-0001" })).status).toBeLessThan(300);
+    const shown = await shop.code();
+    expect((await shop.counter("/redeem-token", { token: shown, expectedRewardsRedeemed: 0, idempotencyKey: "redeem-old-gift-0001" })).status).toBeLessThan(300);
     expect(await shop.card({ code: await shop.code(), gift: 1 })).toMatchObject({ rewardEn: "A free cake", rewardsReady: 1, gift: { deal: expect.objectContaining({ productIds: ["cake-a"] }) } });
   });
 

@@ -82,11 +82,11 @@ describe("the customer's gift PIN", () => {
       expect(await unlock("1357")).toMatchObject({ error: "wrong_pin" });
     });
 
-    it("with a gift ready, refuses the token and the code in staff's WhatsApp link", async () => {
+    it("with a gift ready, refuses the order's token alone and the token in staff's WhatsApp link", async () => {
       const { token } = await order();
       await shop.stamps(3);
       const link = await shop.link();
-      for (const proof of [{ token }, { token: link }, { code: link.slice(0, 44) }, { token, code: link.slice(0, 44) }]) {
+      for (const proof of [{ token }, { token: link }]) {
         expect(await pin("set", { ...proof, pin: PIN })).toMatchObject({ status: 403, error: "ask_manager" });
       }
       expect(await shop.DB.prepare("SELECT COUNT(*) AS n FROM loyalty_pins").first("n")).toBe(0);
@@ -362,9 +362,8 @@ describe("the customer's gift PIN", () => {
       const audit = await shop.DB.prepare("SELECT actor_id,metadata_json FROM audit_events WHERE operation='loyalty_pin_cleared' ORDER BY created_at DESC LIMIT 1").first<Json>();
       expect(audit!.actor_id).toBe(cashiers.omar);
       expect(JSON.parse(audit!.metadata_json)).toEqual({ phone_last3: "678", by: "Omar", role: "manager", token_enough_minutes: 15 });
-      // staff's link code is still not enough
-      const link = await shop.link();
-      expect(await pin("set", { code: link.slice(0, 44), pin: PIN })).toMatchObject({ error: "ask_manager" });
+      // staff's link is still not enough
+      expect(await pin("set", { token: await shop.link(), pin: PIN })).toMatchObject({ error: "ask_manager" });
       at(start + 16 * 60_000);
       expect(await pin("set", { token, pin: PIN })).toMatchObject({ error: "ask_manager" });
       at(start + 14 * 60_000);

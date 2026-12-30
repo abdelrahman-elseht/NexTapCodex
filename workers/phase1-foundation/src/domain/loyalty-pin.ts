@@ -75,10 +75,10 @@ export async function tryPin(db: D1Database, secret: string, businessId: string,
 }
 
 /**
- * The first PIN of a card that has none, in one conditional write. With no gift ready, the card token or code that opened the card
- * is enough (the caller checked it). With a gift ready it needs either the code of the customer's own order (`ownUsed`: the free
+ * The first PIN of a card that has none, in one conditional write. With no gift ready, the order's card token or a code of the
+ * card is enough (the caller checked it). With a gift ready it needs either the code of the customer's own order (`ownUsed`: the free
  * items used that the code names) with no gift from before it, so one gift ready, or a manager's clear in the last
- * MANAGER_ALLOW_MINUTES (`managerMayAllow`: the request holds a card token or such a code). `needed`: the program's stamps needed.
+ * MANAGER_ALLOW_MINUTES (`managerMayAllow`: the request holds an order's card token or such a code). `needed`: the program's stamps needed.
  */
 export async function setFirstPin(db: D1Database, input: { cardId: string; businessId: string; key: string | null; salt: string; hash: string; emailKey: string | null;
   needed: number; ownUsed: number | null; managerMayAllow: boolean }, now: Date): Promise<void> {

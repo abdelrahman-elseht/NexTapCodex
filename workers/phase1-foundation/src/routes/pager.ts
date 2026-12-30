@@ -242,12 +242,12 @@ router.post("/api/pager/:slug", async (c) => {
   }
   // One order per phone every few minutes and a cap on waiting orders per table, both the owner's per-business settings
   // (default 2 minutes and 3 orders; domain/order-limits.ts, domain/pager-order-guard.ts). The phone is known by a random
-  // id in an HttpOnly cookie that only this route reads; a phone without one gets one now.
+  // id in an HttpOnly cookie only the guest's own routes read (this, status, ready, a gift's PIN); a phone without one gets one.
   let phoneId = getCookie(c, deviceCookie) ?? "";
   const newDevice = !/^[0-9a-f-]{36}$/.test(phoneId);
   if (newDevice) {
     phoneId = crypto.randomUUID();
-    setCookie(c, deviceCookie, phoneId, { path: "/api/pager", httpOnly: true, secure: true, sameSite: "Strict", maxAge: 30 * 86_400 });
+    setCookie(c, deviceCookie, phoneId, { path: "/api", httpOnly: true, secure: true, sameSite: "Strict", maxAge: 30 * 86_400 });
   }
   const guardTable = remote ? await remoteKey(order.mode as "delivery" | "pickup", page.pageId, phone!) : order.tableNumber!;
   // A group order's guests who added a number, when the owner chose "members": their claims ride on the order's own row.

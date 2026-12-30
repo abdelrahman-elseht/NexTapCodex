@@ -171,9 +171,9 @@ describe("loyalty for guest orders and the guest's own card", () => {
     expect(result.card).toMatchObject({ stamps: 1, stampsNeeded: 3, firstName: "Ali", last3: "678" });
     expect(await DB.prepare("SELECT state FROM order_book WHERE id=?").bind(orderId).first("state")).toBe("done");
     // The answer carries the reward's name and the guest's card link for the WhatsApp message with the count.
-    // With no free item ready the link's token only shows the count, like the order's own (domain/loyalty-win.ts shareCode).
+    // The link's token only shows the count (domain/loyalty-win.ts shareCode); the order's own also sets a first PIN, so they differ.
     expect(result).toMatchObject({ rewardEn: "A free drink", rewardAr: "مشروب مجاني", link: { url: expect.stringMatching(/\/b\//) } });
-    expect(result.link.token).toBe(cardToken);
+    expect(result.link.token).not.toBe(cardToken);
     expect(await json(await guestCard(result.link.token))).toMatchObject({ state: "card", stamps: 1 });
     // The guest's next order brings the same token, so the phone keeps its count.
     const again = await order({ mode: "delivery", phone: "01012345678", details: "12 Nile St" });

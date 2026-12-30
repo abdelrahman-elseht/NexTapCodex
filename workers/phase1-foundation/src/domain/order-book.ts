@@ -18,6 +18,7 @@ import type { CancelResult, ConfirmResult, GuardInput, GuestOrderState, GuestOrd
 import type { LaterTimes } from "./order-later";
 import { writeRow } from "./order-book-row";
 import * as gifts from "./order-book-gift";
+import * as asks from "./order-book-ask";
 import { writeDays, type DayTotals } from "./order-book-nightly";
 import { HISTORY_COLUMNS, recordText, savedOrder, type HistoryRow, type OrderRecord, type OrderSale, type SavedOrder } from "./order-records";
 import {
@@ -70,6 +71,10 @@ export interface OrderBookApi {
   /** Staff's apply of a gift (loyalty-gift-counter.ts): the order as it stands, and the one conditional write. */
   counterOrder(orderId: string): Promise<gifts.CounterOrder | null>;
   putGift(orderId: string, gift: gifts.OrderGift, next: gifts.GiftRowValues, seen: gifts.CounterOrder, sinceMs: number): Promise<boolean>;
+  /** A cashier's request for the customer to approve that gift (order-book-ask.ts), and what staff's screens are told of both. */
+  readAsk(orderId: string, device?: string): Promise<asks.AskRow | null>;
+  swapAsk(orderId: string, to: string | null, from?: string): Promise<boolean>;
+  staffGift(orderId: string): Promise<asks.StaffGift>;
   /** Every order still on a row (the last two days), for the owner's history. */
   history(): Promise<SavedOrder[]>;
 }
@@ -217,11 +222,14 @@ export class OrderBook implements OrderBookApi {
    * (its device key; owner, Dec 22). */
   async guestView(orderId: string, device: string | null, now = Date.now()): Promise<GuestOrderView | null> {
     const row = (await this.sql.all<{ state: string; guest_cancelled: number; device_key: string; closed_at: number | null; stamped: string | null; note: string | null;
-      staff: number | null; ready: number | null; minutes: number | null; due: number | null; start: number | null; created_at: number; started: number | null; gift: string | null }>(`SELECT state,guest_cancelled,device_key,closed_at,claim_stamped_at AS stamped,stamp_note AS note,
-      staff_cancelled_at AS staff,ready_at AS ready,ready_in_minutes AS minutes,due_at AS due,start_at AS start,created_at,started_at AS started,gift FROM order_book WHERE id=? AND page_id=?`, orderId, this.pageId))[0];
+      staff: number | null; ready: number | null; minutes: number | null; due: number | null; start: number | null; created_at: number; started: number | null; gift: string | null;
+      gift_ask: string | null; scanned: number | null; got: number | null }>(`SELECT state,guest_cancelled,device_key,closed_at,claim_stamped_at AS stamped,stamp_note AS note,
+      staff_cancelled_at AS staff,ready_at AS ready,ready_in_minutes AS minutes,due_at AS due,start_at AS start,created_at,started_at AS started,gift,gift_ask,scanned,guest_got_at AS got FROM order_book WHERE id=? AND page_id=?`, orderId, this.pageId))[0];
     if (!row || row.state === "blocked") return null;
     if (row.state === "ignored") return { state: "ignored" };
-    if (row.state !== "done") return { state: "waiting", ...gifts.appliedGift(row.gift) };
+    // a cashier's request reaches only the phone that may answer it, as for "I got it" (order-book-made.ts received)
+    const asked = row.got === null && ((device !== null && device === row.device_key) || Number(row.scanned) === 1) ? asks.guestAsk(row.gift_ask, row.gift, now) : {};
+    if (row.state !== "done") return { state: "waiting", ...gifts.appliedGift(row.gift), ...asked };
     if (Number(row.guest_cancelled) === 1) return { state: "cancelled" };
     const gift = gifts.giftFrom(row.gift), ended = gift?.s ? { gift: gift.s, ...(gift.s === "lost" && gift.x.prices ? { total: gift.x.prices.total } : {}) } : {};
     const note = () => { const { c, ...rest } = JSON.parse(row.note!) as StampNote; return { note: { ...rest, ...(c && device === row.device_key ? { c } : {}) } }; };
@@ -230,7 +238,7 @@ export class OrderBook implements OrderBookApi {
     const closedAt = Number(row.closed_at ?? now);
     const wanted = later.guestLater(row);
     const view: GuestOrderView = { state: "confirmed", ...wanted, ...(wanted?.booked ? {} : { made: Math.max(0, now - Math.max(closedAt, wanted ? Number(row.started ?? 0) : 0)), ...(row.minutes ? { in: Number(row.minutes) } : {}) }),
-      ...(row.ready ? { ready: Math.max(0, now - Number(row.ready)) } : {}), ...ended, ...gifts.appliedGift(row.gift) };
+      ...(row.ready ? { ready: Math.max(0, now - Number(row.ready)) } : {}), ...ended, ...gifts.appliedGift(row.gift), ...asked };
     if (gift && !gift.s && now - closedAt < stampingMs) return { ...view, soon: true };
     if (!row.stamped) return row.note ? { ...view, ...note() } : view;
     if (!row.note) return { ...view, ...(now - closedAt < stampingMs ? { soon: true as const } : { held: true as const }) };
@@ -340,6 +348,9 @@ export class OrderBook implements OrderBookApi {
   friendsStamped(orderId: string, friends: StampedFriend[]) { return friendsStamped(this.sql, this.pageId, orderId, friends); }
   counterOrder(orderId: string) { return gifts.counterOrder(this.sql, this.pageId, orderId); }
   putGift(orderId: string, gift: gifts.OrderGift, next: gifts.GiftRowValues, seen: gifts.CounterOrder, sinceMs: number) { return gifts.putGift(this.sql, this.pageId, orderId, gift, next, seen, sinceMs); }
+  readAsk(orderId: string, device?: string) { return asks.readAsk(this.sql, this.pageId, orderId, device); }
+  swapAsk(orderId: string, to: string | null, from?: string) { return asks.swapAsk(this.sql, this.pageId, orderId, to, from); }
+  staffGift(orderId: string) { return asks.orderStaffGift(this.sql, this.pageId, orderId, Date.now()); }
 
   // after the confirm: domain/order-book-made.ts
   ready(orderId: string, now = Date.now()) { return made.ready(this.sql, this.pageId, orderId, now); }
