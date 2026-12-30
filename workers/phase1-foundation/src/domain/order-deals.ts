@@ -27,7 +27,8 @@ export type OrderDeal = {
   to?: string;
   /** Week days it runs, 0 Sunday to 6 Saturday; absent means every day. */
   days?: number[];
-  /** Minutes after midnight [start, end): 15:00 to 17:00 is [900, 1020]; a start after the end runs past midnight. */
+  /** Minutes after midnight [start, end): 15:00 to 17:00 is [900, 1020]; a start after the end runs past midnight, and the
+   * hours after midnight still count as the day it started on (`days`, `from`, `to`). */
   hours?: [number, number];
   /** Order types it applies to; absent means all. */
   modes?: OrderDealMode[];
@@ -200,11 +201,16 @@ export function inHours(hours: readonly [number, number] | undefined, minute: nu
   return start < end ? start <= minute && minute < end : start <= minute || minute < end;
 }
 
+const pastMidnight = (deal: OrderDeal): boolean => Boolean(deal.hours && deal.hours[0] > deal.hours[1]);
+
 /** True when the deal is on, now falls inside its dates, week days and hours, and (when given) the order type is one of its
  * types. The cart's liveDeals uses the same rule on the phone's clock; the order route passes the page's time zone so a
  * phone's wrong clock cannot turn an offer on. */
 export function dealIsLive(deal: OrderDeal, now: Date, timeZone?: string, mode?: OrderDealMode): boolean {
-  const { day, weekday, minute } = dayAt(now, timeZone);
+  const at = dayAt(now, timeZone), { minute } = at;
+  // after midnight, an offer that runs past it is still the evening before's: its week day and dates are the ones it started on
+  const night = pastMidnight(deal) && minute < deal.hours![1];
+  const day = night ? new Date(Date.parse(at.day) - 86_400_000).toISOString().slice(0, 10) : at.day, weekday = night ? (at.weekday + 6) % 7 : at.weekday;
   return deal.on && (!deal.from || deal.from <= day) && (!deal.to || day <= deal.to) && (!deal.days || deal.days.includes(weekday))
     && inHours(deal.hours, minute) && (!mode || !deal.modes || deal.modes.includes(mode));
 }
@@ -215,9 +221,9 @@ export function minAfterOffersLast(deals: readonly OrderDeal[]): OrderDeal[] {
   return [...deals.filter((deal) => !deal.minAfterOffers), ...deals.filter((deal) => deal.minAfterOffers)];
 }
 
-/** True when the deal can never apply again (its last day has passed). */
+/** True when the deal can never apply again: its last day has passed, and for one that runs past midnight the day after it too. */
 export function dealHasEnded(deal: OrderDeal, now: Date): boolean {
-  return Boolean(deal.to && deal.to < localDay(now));
+  return Boolean(deal.to && deal.to < localDay(pastMidnight(deal) ? new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1) : now));
 }
 
 const OFFER_WORDS = {

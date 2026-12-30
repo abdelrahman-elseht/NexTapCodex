@@ -4,10 +4,10 @@ import { ownerBusinessPath, ownerRequest } from "@/apps/owner/api";
 import { PageHeader } from "@/apps/owner/ui";
 
 /** Features the Worker gates by tier, then those only Pro has (workers/phase1-foundation/src/domain/entitlements.ts). */
-export type PlanFeature = "catalog" | "cart" | "offers" | "groupOrders" | "waiterScan" | "cashierRing" | "loyalty" | "staffExtras" | "regulars"
-  | "analyticsPack" | "aiOnboarding" | "fullSales" | "guestAdvice" | "telegramBot";
+export type PlanFeature = "catalog" | "cart" | "offers" | "groupOrders" | "waiterScan" | "cashierRing" | "loyalty" | "staffExtras" | "regulars" | "menuTimes"
+  | "analyticsPack" | "aiOnboarding" | "fullSales" | "guestAdvice" | "telegramBot" | "menuTimesEdit";
 
-const proOnly: ReadonlySet<PlanFeature> = new Set<PlanFeature>(["analyticsPack", "aiOnboarding", "fullSales", "guestAdvice", "telegramBot"]);
+const proOnly: ReadonlySet<PlanFeature> = new Set<PlanFeature>(["analyticsPack", "aiOnboarding", "fullSales", "guestAdvice", "telegramBot", "menuTimesEdit"]);
 
 export interface PlanFeatureState {
   tier: number | null;
@@ -25,8 +25,8 @@ export interface PlanFeatureState {
 
 /** The tier each feature starts at, used when the Worker's answer does not list it. Matches the Worker's featureFromTier and, for Pro features, proFeatureFromTier. */
 export const defaultFeatureTiers: Record<PlanFeature, number> = {
-  catalog: 2, cart: 2, offers: 2, groupOrders: 2, waiterScan: 2, cashierRing: 2, loyalty: 3, staffExtras: 3, regulars: 3,
-  analyticsPack: 1, aiOnboarding: 1, fullSales: 2, guestAdvice: 3, telegramBot: 3,
+  catalog: 2, cart: 2, offers: 2, groupOrders: 2, waiterScan: 2, cashierRing: 2, loyalty: 3, staffExtras: 3, regulars: 3, menuTimes: 3,
+  analyticsPack: 1, aiOnboarding: 1, fullSales: 2, guestAdvice: 3, telegramBot: 3, menuTimesEdit: 3,
 };
 
 /** The tier a locked feature needs, or null when the plan includes it (or the plan could not be read: the Worker still refuses). */
@@ -77,6 +77,8 @@ const names: Record<PlanFeature, { en: string; ar: string }> = {
   cashierRing: { en: "Live orders with the cashier ring, on one cashier phone with a cashier PIN", ar: "الطلبات المباشرة مع رنة الكاشير، على هاتف كاشير واحد برقم سري للكاشير" },
   analyticsPack: { en: "Tap counts", ar: "عدّ الضغطات" },
   regulars: { en: "Regular customers", ar: "العملاء الدائمون" },
+  menuTimes: { en: "Menu times", ar: "أوقات القائمة" },
+  menuTimesEdit: { en: "Changing menu times", ar: "تعديل أوقات القائمة" },
   fullSales: { en: "All sales and orders", ar: "كل المبيعات والطلبات" },
   guestAdvice: { en: "Advice about past guests", ar: "نصائح عن العملاء السابقين" },
   telegramBot: { en: "The Telegram bot", ar: "بوت تيليجرام" },

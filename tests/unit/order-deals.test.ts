@@ -265,3 +265,32 @@ describe("verifiedOfferLines (the order route's check)", () => {
     expect(verifiedOfferLines([{ id: "x" }], ["x"], { mode: "delivery", now, timeZone: "Africa/Cairo", language: "en" })).toEqual([]);
   });
 });
+
+// A week day names the evening an offer starts in: Thursday 10 PM to 2 AM still runs at 1 AM on Friday, and has not begun at 1 AM on
+// Thursday (that is Wednesday's night). The Worker's rule and the cart's, which must agree.
+describe("an offer past midnight on one week day", () => {
+  const night: OrderDeal = { id: "night", kind: "order_off", on: true, pct: 10, days: [4], hours: [1320, 120] };
+  const local = (day: number, hour: number, minute = 0) => new Date(2026, 11, day, hour, minute); // December 17, 2026 is a Thursday
+  const inCart = (deal: OrderDeal, now: Date) => cart.amounts([{ productId: "latte", priceMinor: 10_000, qty: 1 }], { currency: "EGP", deals: [deal] }, "onsite", now).deals.length === 1;
+  it.each([
+    ["1 AM on Friday", local(18, 1), true],
+    ["1 AM on Thursday", local(17, 1), false],
+    ["9:59 PM on Thursday", local(17, 21, 59), false],
+    ["10 PM on Thursday", local(17, 22), true],
+    ["1:59 AM on Friday", local(18, 1, 59), true],
+    ["2 AM on Friday", local(18, 2), false],
+    ["10 PM on Friday", local(18, 22), false],
+  ])("%s", (_name, now, on) => {
+    expect({ server: dealIsLive(night, now), cart: inCart(night, now) }).toEqual({ server: on, cart: on });
+  });
+  it("reads the same on the café's clock", () => {
+    expect(dealIsLive(night, new Date("2026-12-18T01:00:00+02:00"), "Africa/Cairo")).toBe(true);
+    expect(dealIsLive(night, new Date("2026-12-17T01:00:00+02:00"), "Africa/Cairo")).toBe(false);
+  });
+  it("counts its first and last date by the evening it starts in", () => {
+    const one: OrderDeal = { id: "one", kind: "order_off", on: true, pct: 10, from: "2026-12-17", to: "2026-12-17", hours: [1320, 120] };
+    for (const [now, on] of [[local(17, 1), false], [local(17, 23), true], [local(18, 1), true], [local(18, 23), false]] as const) {
+      expect({ server: dealIsLive(one, now), cart: inCart(one, now) }).toEqual({ server: on, cart: on });
+    }
+  });
+});

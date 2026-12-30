@@ -35,11 +35,15 @@
   const chargeSettings = (charges, modeId) => charges?.[CHARGE_KEYS[modeId]] || {};
 
   // The owner's checkout offers live on the phone's clock (domain/order-deals.ts dealIsLive): on, inside from/to, on a listed
-  // week day, inside the hour window [start, end) (a start after the end runs past midnight), for a listed order type.
+  // week day, inside the hour window [start, end) (a start after the end runs past midnight, and the hours after it still count
+  // as the day it started on), for a listed order type.
   const liveDeals = (deals, now, mode) => {
-    const day = now.toLocaleDateString('sv'), m = now.getHours() * 60 + now.getMinutes();
-    return (deals || []).filter(({ on, from, to, days, hours: h, modes }) => on && !(from > day) && !(to < day) && (!days || days.includes(now.getDay()))
-      && (!modes || modes.includes(mode)) && (!h || (h[0] < h[1] ? h[0] <= m && m < h[1] : h[0] <= m || m < h[1])));
+    const m = now.getHours() * 60 + now.getMinutes(), eve = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1, 12);
+    return (deals || []).filter(({ on, from, to, days, hours: h, modes }) => {
+      const over = h && h[0] > h[1], date = over && m < h[1] ? eve : now, day = date.toLocaleDateString('sv');
+      return on && !(from > day) && !(to < day) && (!days || days.includes(date.getDay()))
+        && (!modes || modes.includes(mode)) && (!h || (over ? h[0] <= m || m < h[1] : h[0] <= m && m < h[1]));
+    });
   };
 
   // Charge amounts in minor units over the given lines ({ productId, priceMinor, qty }), as the old cart computed them, after the

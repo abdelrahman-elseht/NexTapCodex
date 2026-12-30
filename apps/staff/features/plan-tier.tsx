@@ -12,7 +12,7 @@ import { StillNeeded } from "./screens/shared";
 import { ConfirmSheet } from "./screens/confirm-sheet";
 import { NoRight, useAllowed } from "./staff-rights";
 import { monthlyPriceLabel, planLabel } from "./staff-wording";
-import { planChange } from "./plan-change";
+import { becomeAllDay, planChange } from "./plan-change";
 import { AsyncRegion as Region, failed, useRequest } from "./staff-state";
 import { arCount, enCount } from "@/apps/shared/plural";
 
@@ -116,6 +116,7 @@ export function PlanTierForm({ value, businessId, businessName, livePages, branc
     } catch (error) { setStatus(failed(error).message); } finally { setPending(false); }
   }
   const change = tier === null ? null : planChange(value.tier === null ? null : { tier: value.tier, pro: value.pro }, { tier, pro }, livePages, ar);
+  const allDay = tier === null ? "" : becomeAllDay(value.timedSections, tier, ar);
   return <form className="grid gap-4" onSubmit={ask}>
     <div className="flex flex-wrap items-center gap-2 text-sm">
       <span className="text-muted-foreground">{ar ? "الحالية:" : "Current:"}</span>
@@ -154,6 +155,7 @@ export function PlanTierForm({ value, businessId, businessName, livePages, branc
       {change && <>
         <p>{change.pages}</p>
         {change.stops && <p><b className="text-foreground">{ar ? "يتوقف:" : "Stops:"}</b> {change.stops}</p>}
+        {allDay && <p><b className="text-foreground">{ar ? "تصبح متاحة طوال اليوم:" : "Become all day:"}</b> {allDay}. {ar ? "تبقى أوقاتها محفوظة." : "Their times stay saved."}</p>}
         {change.starts && <p><b className="text-foreground">{ar ? "يبدأ:" : "Starts:"}</b> {change.starts}</p>}
         <p>{change.photos}</p>
       </>}

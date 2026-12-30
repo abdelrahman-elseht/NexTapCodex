@@ -57,7 +57,7 @@ describe("migration 0062: four old plans become three with Pro", () => {
     const add = (id: string, tier: string, status = "active") => DB.prepare(
       "INSERT INTO businesses (id, name, status, plan_tier, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)").bind(id, id, status, tier, now, now).run();
     await add("old-1", "T1"); await add("old-2", "T2"); await add("old-3", "T3"); await add("old-4", "T4"); await add("old-4-off", "T4", "inactive");
-    await migrate((name) => name.startsWith("0062"));
+    await migrate((name) => name >= "0062");
     await add("fresh", "T2");
     const rows = await DB.prepare("SELECT id, plan_tier AS tier, plan_pro AS pro FROM businesses ORDER BY id").all<{ id: string; tier: string; pro: number }>();
     expect(rows.results).toEqual([
@@ -74,7 +74,7 @@ describe("migration 0062: four old plans become three with Pro", () => {
 
 describe("the six plans", () => {
   const fromT2 = ["catalog", "cart", "offers", "groupOrders", "waiterScan", "cashierRing"] as const;
-  const fromT3 = ["loyalty", "staffExtras", "regulars"] as const;
+  const fromT3 = ["loyalty", "staffExtras", "regulars", "menuTimes"] as const;
 
   it("gives each tier its features and limits", () => {
     expect(getEntitlements("T1")).toMatchObject({ maxPageImages: 35, maxItems: 0, maxItemChoices: 0, maxChoiceAnswers: 0 });
@@ -221,11 +221,11 @@ describe("staff change the tier and Pro", () => {
       const saved = await change("six-plans", { tier, pro, expectedRevision: revision });
       const [imageLimit, itemLimit, choiceLimit, answerLimit] = limits[tier];
       expect(saved, `tier ${tier}, Pro ${pro}`).toMatchObject({ tier, planTier: `T${tier}`, pro, revision: revision + 1, imageLimit, itemLimit, choiceLimit, answerLimit,
-        featureTiers: { catalog: 2, cashierRing: 2, loyalty: 3, staffExtras: 3, regulars: 3 },
-        proFeatureTiers: { analyticsPack: 1, aiOnboarding: 1, fullSales: 2, guestAdvice: 3, telegramBot: 3 } });
+        featureTiers: { catalog: 2, cashierRing: 2, loyalty: 3, staffExtras: 3, regulars: 3, menuTimes: 3 },
+        proFeatureTiers: { analyticsPack: 1, aiOnboarding: 1, fullSales: 2, guestAdvice: 3, telegramBot: 3, menuTimesEdit: 3 } });
       expect(saved.entitlements!.features).toEqual({ catalog: tier >= 2, cart: tier >= 2, offers: tier >= 2, groupOrders: tier >= 2, waiterScan: tier >= 2,
-        cashierRing: tier >= 2, loyalty: tier === 3, staffExtras: tier === 3, regulars: tier === 3 });
-      expect(saved.proFeatures).toEqual({ analyticsPack: pro, aiOnboarding: pro, fullSales: pro && tier >= 2, guestAdvice: pro && tier === 3, telegramBot: pro && tier === 3 });
+        cashierRing: tier >= 2, loyalty: tier === 3, staffExtras: tier === 3, regulars: tier === 3, menuTimes: tier === 3 });
+      expect(saved.proFeatures).toEqual({ analyticsPack: pro, aiOnboarding: pro, fullSales: pro && tier >= 2, guestAdvice: pro && tier === 3, telegramBot: pro && tier === 3, menuTimesEdit: pro && tier === 3 });
       revision = saved.revision;
     }
   });

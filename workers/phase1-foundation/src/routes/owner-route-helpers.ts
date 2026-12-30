@@ -7,12 +7,15 @@ import { getBusinessEntitlements } from "../domain/entitlements";
 import { DomainError } from "../domain/errors";
 import { localOwnerDemo } from "../security/identity";
 import { MEDIA_ASSET_ID_MAX_LENGTH } from "../domain/media-slots";
+import { MAX_MENU_TIMES } from "../domain/menu-times";
 
 export type OwnerApp = { Bindings: Env; Variables: AppVariables };
 export type OwnerContext = Context<OwnerApp>;
 export const identifier = z.string().min(1).max(200);
 /** A stored photo's id, which is longer than other ids (MEDIA_ASSET_ID_MAX_LENGTH). */
 export const mediaAssetId = z.string().min(1).max(MEDIA_ASSET_ID_MAX_LENGTH);
+/** The menu times a section or an item follows (domain/menu-times.ts): left out keeps the stored ones, null clears them. */
+export const menuTimeIds = z.array(z.string().max(24)).max(MAX_MENU_TIMES).nullable().optional();
 export const revision = z.number().int().positive();
 /** Prints of the same phone's saves that had not answered when this one left (domain/drafts.ts). */
 export const afterPrints = z.array(z.string().max(40)).min(1).max(16).optional();

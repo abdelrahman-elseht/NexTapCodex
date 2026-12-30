@@ -9,8 +9,8 @@ export type Locale = "en" | "ar";
 export type Localized = { en: string; ar: string };
 /** The stored type of each extra or choice photo, from the server, so the preview can be drawn. */
 export type PhotoTypes = Record<string, "image/avif" | "image/webp">;
-/** imageAssetId: the guest menu chip's own photo (absent or null: none); imageContentType: its stored type, from the server, for the editor preview. */
-export type CatalogCategory = { id: string; title: Localized; position?: number; imageAssetId?: string | null; imageContentType?: "image/avif" | "image/webp" | null };
+/** times: the menu times it follows (workers/.../domain/menu-times.ts), sent back as read; absent is all day. imageAssetId: the guest menu chip's own photo (absent or null: none); imageContentType: its stored type, from the server, for the editor preview. */
+export type CatalogCategory = { id: string; title: Localized; position?: number; imageAssetId?: string | null; imageContentType?: "image/avif" | "image/webp" | null; times?: string[] | null };
 /** A customer choice group such as Milk with Oat, Dairy, and Almond. A choice with productId is another catalog item (an add-on, or a pick in a combo): the page shows that item's name and photo, and its price unless priceMinorDelta sets one (0 means included). */
 export type OptionChoice = string | Partial<Localized> | { label: string | Partial<Localized>; priceMinorDelta?: number; soldOut?: boolean; productId?: string; imageAssetId?: string };
 export function choiceLabel(choice: OptionChoice, locale: Locale): string {
@@ -46,6 +46,8 @@ export type CatalogProduct = {
   position?: number;
   /** "Sold out today": set by the server while the item is sold out (live state, never sent back in the draft). */
   soldOutUntilUtc?: string | null;
+  /** The menu times it follows, sent back as read, so a copy keeps them: [] is all day, absent is the same as its sections. */
+  times?: string[] | null;
 };
 export type CatalogDraft = { categories: CatalogCategory[]; products: CatalogProduct[]; photoTypes?: PhotoTypes | undefined };
 export type CustomField = { id?: string; fieldKey: string; label: Localized; valueType: "text" | "number" | "boolean" | "select" | "multi_select"; required: boolean; optionGroupId?: string | null };
@@ -152,14 +154,15 @@ function storedOption(option: CatalogOption) {
 
 export function toCatalogPayload(draft: CatalogDraft) {
   return {
-    categories: draft.categories.map(({ id, title, imageAssetId }) => ({ id, title: filledText(title), ...(imageAssetId ? { imageAssetId } : {}) })),
-    products: draft.products.map(({ id, productCode, title, description, options, details, priceMinor, visible, priceVisible, statusLabels, imageAssetId, categoryIds, customFields }) => ({
+    categories: draft.categories.map(({ id, title, imageAssetId, times }) => ({ id, title: filledText(title), ...(imageAssetId ? { imageAssetId } : {}), ...(times === undefined ? {} : { times }) })),
+    products: draft.products.map(({ id, productCode, title, description, options, details, priceMinor, visible, priceVisible, statusLabels, imageAssetId, categoryIds, customFields, times }) => ({
       id, productCode, title: filledText(title), ...(description ? { description: filledText(description) } : {}), options: options.map(storedOption), priceMinor, visible, priceVisible,
       ...(details ? { details: { ...(details.tags ? { tags: details.tags.map(filledText) } : {}), ...(details.facts ? { facts: details.facts.map((fact) => ({ label: filledText(fact.label), value: filledText(fact.value) })).filter((fact) => Object.keys(fact.label).length || Object.keys(fact.value).length) } : {}), ...(details.includes ? { includes: details.includes.map(filledText).filter((line) => Object.keys(line).length) } : {}), ...(details.sizeChart ? { sizeChart: details.sizeChart } : {}), ...(details.photos?.length ? { photos: details.photos.map(({ imageAssetId }) => ({ imageAssetId })) } : {}) } } : {}),
       ...(statusLabels ? { statusLabels } : {}),
       ...(imageAssetId !== undefined ? { imageAssetId } : {}),
       ...(categoryIds ? { categoryIds } : {}),
       ...(customFields ? { customFields } : {}),
+      ...(times === undefined ? {} : { times }),
     })),
   };
 }

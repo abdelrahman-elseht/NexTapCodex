@@ -6,7 +6,7 @@ import { getEntitlements, planFeatures, planHasProFeature, proFeatures, type Pla
 const featureWords: Record<PlanFeature | ProFeature, readonly [en: string, ar: string]> = {
   catalog: ["menu", "القائمة"], cart: ["cart", "السلة"], offers: ["offers", "العروض"], groupOrders: ["group orders", "طلبات المجموعة"],
   waiterScan: ["waiter scan", "مسح النادل"], cashierRing: ["cashier ring", "رنين الكاشير"],
-  loyalty: ["loyalty", "الولاء"], staffExtras: ["staff tools", "أدوات الموظفين"], regulars: ["regular customers", "العملاء الدائمين"],
+  loyalty: ["loyalty", "الولاء"], staffExtras: ["staff tools", "أدوات الموظفين"], regulars: ["regular customers", "العملاء الدائمين"], menuTimes: ["menu times", "أوقات القائمة"], menuTimesEdit: ["changing menu times", "تعديل أوقات القائمة"],
   analyticsPack: ["button presses and busy hours", "عدّ الضغطات وساعات الزحمة"], aiOnboarding: ["AI setup assistant", "مساعد الإعداد الذكي"],
   fullSales: ["all sales and order history, comparisons, advice and downloads", "كل المبيعات وسجل الطلبات والمقارنات والنصائح والتنزيل"],
   guestAdvice: ["advice that names past guests", "نصائح بأسماء العملاء السابقين"], telegramBot: ["Telegram bot", "بوت تيليجرام"],
@@ -21,6 +21,13 @@ function featuresOf(plan: StaffPlan | null): Array<PlanFeature | ProFeature> {
   if (!plan) return [];
   return [...planFeatures.filter((feature) => planOf(plan.tier).features[feature]),
     ...proFeatures.filter((feature) => planHasProFeature(`T${plan.tier}`, plan.pro, feature))];
+}
+
+/** The sections that become all day with this change, by name, with their page when they are on more than one; "" when none do. */
+export function becomeAllDay(sections: ReadonlyArray<{ page: string; title: { en?: string; ar?: string } }> | undefined, tier: number, ar: boolean): string {
+  if (!sections?.length || planOf(tier).features.menuTimes) return "";
+  const pages = new Set(sections.map((section) => section.page)).size > 1;
+  return sections.map(({ page, title }) => `${(ar ? title.ar || title.en : title.en || title.ar) ?? ""}${pages ? ` (${page})` : ""}`).join(ar ? "، " : ", ");
 }
 
 /** `from` is null for a business with no tier yet, which has nothing beyond the home page. */

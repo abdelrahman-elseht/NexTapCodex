@@ -16,7 +16,9 @@ import { arMinutes } from "../domain/arabic-minutes";
 import { cardStanding } from "../domain/loyalty-standing";
 import { BY_GUEST } from "../domain/order-book-made";
 import { cancelConfirmedOrder } from "../domain/order-staff-cancel";
-import { orderPrepMinutes, priceOrder, type PricedLine, type PricedOrder, pricingSource, PRICING_PATHS, stampTotalMinor } from "../domain/order-pricing";
+import { orderPrepMinutes, priceOrder, type PricedOrder, pricingSource, PRICING_PATHS, stampTotalMinor } from "../domain/order-pricing";
+import { priceOrderCode } from "../domain/order-code-pricing";
+import { menuMoment, notOrderable, offTimeRefusal, soldOutWords } from "../domain/order-refused";
 import { defaultReadyOrDefault, readyInMinutes } from "../domain/late-order";
 import { operatingPageCondition } from "../domain/operating-pages";
 import { canonicalTableNumber, tableNumberWithin } from "../domain/pager-tables";
@@ -145,10 +147,11 @@ router.post("/api/pager/:slug", async (c) => {
   // checkout offers in one json_extract (domain/order-pricing.ts PRICING_PATHS), one more row read and no extra round trip.
   // An unpriced order with offers reads the page's checkout offers instead: the published ones, or the draft's on the demo
   // page that takes orders before it is published (the demo page reads both, as it may have no published page yet).
+  // A menu with times is read for an order without item ids too, to refuse an item outside its time by its name.
   // The published ordering plan and the running stops come in the same read (domain/order-closed.ts).
   const page = await c.env.DB.prepare(`SELECT p.id AS pageId,p.business_id AS businessId,b.plan_tier AS planTier,ps.table_count AS tableCount,cs.ring_remote AS ringRemote,lp.enabled AS loyaltyOn,lp.group_stamps AS groupStamps,lp.stamps_needed AS stampsNeeded,
       bcs.table_waiting_max AS tableWaitingMax,bcs.phone_gap_minutes AS phoneGapMinutes,bcs.ready_buffer_minutes AS readyBuffer,bcs.default_ready_minutes AS defaultReady,p.timezone AS timezone,p.language AS language,
-      CASE WHEN ?4=1 THEN json_extract(pp.snapshot_json,${PRICING_PATHS.map((path) => `'${path}'`).join(",")}) END AS pricing,
+      CASE WHEN ?4=1 OR json_type(pp.snapshot_json,'$.catalog.menuTimes')='array' THEN json_extract(pp.snapshot_json,${PRICING_PATHS.map((path) => `'${path}'`).join(",")}) END AS pricing,
       json_extract(pp.snapshot_json,'$.profile.orderPlan') AS orderPlan,json_extract(pp.snapshot_json,'$.profile.orderRemote') AS orderRemote,json_extract(pp.snapshot_json,'$.profile.language') AS shownLanguage,os.stops_json AS stops,
       json_extract(pp.snapshot_json,'$.profile.presentation.preset.id') AS presetId,
       CASE WHEN ?3=1 AND (?4=0 OR ?2=1) THEN CASE WHEN ?2=1
@@ -177,9 +180,13 @@ router.post("/api/pager/:slug", async (c) => {
   // ?t=1&l=<its language>&at=<pickup time>. An order the book already has (a retry, or one a waiter scanned in) is
   // answered "already received" instead: the book is asked only when refusing. Without `l`, the message is in the language
   // the published page shows its guests.
+  // The order's id is the guest phone's idempotency key, so the same order sent twice (or scanned by a waiter after it
+  // arrived) is one order: the second copy writes nothing and rings no one.
+  const orderId = order.idempotencyKey.toLowerCase();
   const asked = c.req.query("l") ?? page.shownLanguage;
   const said = asked === "ar" || asked === "en" ? asked : language, bookingType = isBookingType(page.presetId);
-  const source = wantsPrice ? pricingSource(page.pricing) : null;
+  const menu = pricingSource(page.pricing), source = wantsPrice ? menu : null;
+  if (menu && !demoPage && !tierHasFeature(page.planTier, "menuTimes")) delete menu.menuTimes;
   // An order for a later time is judged by that time (domain/order-later.ts); one for now, or for a time already here, by the clock.
   const prep = source ? orderPrepMinutes(source, order.items) : null;
   const wanted = order.at && order.mode !== "dine_in" ? laterOrder({ wall: order.at, mode: order.mode, remote: orderRemoteOf(page.orderRemote), planJson: page.orderPlan, stopsJson: page.stops, timeZone,
@@ -187,21 +194,17 @@ router.post("/api/pager/:slug", async (c) => {
   const later = wanted && "times" in wanted ? wanted.times : null;
   const closed = wanted && "refused" in wanted ? laterRefused(wanted.refused, order.mode as "delivery" | "pickup", said, bookingType) : later ? null : closedOrder({ planJson: page.orderPlan, stopsJson: page.stops, mode: order.mode, now: now.getTime(), newPage: c.req.query("t") === "1",
     pickupAt: c.req.query("at"), soon: c.req.query("c") === "1", language: said, booking: bookingType });
-  if (closed) {
-    const orderId = order.idempotencyKey.toLowerCase();
-    return await orderBook(c.env, page.pageId).state(orderId) ? c.json({ accepted: true, orderId, already: true }, 202) : c.json(closed, 429);
-  }
+  const received = async () => await orderBook(c.env, page.pageId).state(orderId) ? c.json({ accepted: true, orderId, already: true }, 202) : null;
+  if (closed) return await received() ?? c.json(closed, 429);
   // Staff get the server's price: each line from the published page, the offers it allows now on the café's clock, and
   // the totals. Without item ids or a published page the order goes as before, with the names and offers the guest sent.
-  // The order's id is the guest phone's idempotency key, so the same order sent twice (or scanned by a waiter after it
-  // arrived) is one order: the second copy writes nothing and rings no one.
-  const orderId = order.idempotencyKey.toLowerCase();
+  const served = menuMoment(later?.due, order.mode === "pickup" && !order.at ? c.req.query("at") : undefined, now.getTime(), timeZone);
   const place = { db: c.env.DB, books: (pageId: string) => orderBook(c.env, pageId), secret: () => loyaltyCardSecret(c.env), businessId: page.businessId, enabled: page.loyaltyOn === 1 };
-  const price = (gift: GiftForPricing | null) => source ? priceOrder(source, order.items, { mode: order.mode, now, timeZone, language, gift }) : null;
+  const price = (gift: GiftForPricing | null) => source ? priceOrder(source, order.items, { mode: order.mode, now, timeZone, language, gift, served }) : null;
   const { priced, gift, missed }: GiftedOrder<ReturnType<typeof price>> = source ? await priceWithGift(place, order.gift, orderId, source, language, price, now)
     : { priced: null, ...(order.gift ? { missed: "cart" } : {}) };
   // The same order again after its gift was used or its hold ended is not a new one: the book has it, so it is answered as received.
-  const already = async () => missed && await orderBook(c.env, page.pageId).state(orderId) ? c.json({ accepted: true, orderId, already: true }, 202) : null;
+  const already = async () => missed ? received() : null;
   let published: unknown;
   try { published = page.deals ? JSON.parse(page.deals) : undefined; } catch { published = undefined; }
   const offers = priced ? priced.offers.map((offer) => offer.label)
@@ -210,6 +213,10 @@ router.post("/api/pager/:slug", async (c) => {
   // A delivery or pickup order has no table: it rings every phone.
   const table = remote ? null : tableNumberWithin(order.tableNumber!, page.tableCount ?? null);
   if (!remote && page.tableCount != null && table === null) return c.json({ error: "table_out_of_range", tableCount: page.tableCount }, 422);
+  // An item outside its menu time is refused whatever page or phone sent it, with its name, its time and when it is next on.
+  const checked = priced?.lines ?? (menu?.menuTimes ? priceOrderCode(menu, order.items, { mode: order.mode, now, timeZone, language, served }).lines : []);
+  const off = offTimeRefusal(checked, order.items, { language: said, now: now.getTime(), timeZone, moment: served });
+  if (off) return await received() ?? c.json(off, 429);
   // The server's totals, for staff (the push) and for the guest (the 202 and 409 replies).
   const totals = priced ? totalsOf(priced) : null;
   // The guest's cart prices from the menu loaded with its page; the owner may have repriced an item or marked one sold out
@@ -321,25 +328,8 @@ router.post("/api/pager/:slug", async (c) => {
  * rings. Anyone else's copy of the id, an order still on its way, or one that never went through answers 429 as before.
  * Retries count only on their own key ("replay:", 6 a minute per order id), so a flood of one id stays a few reads.
  */
-/** "Sold out: ..." for the lines that ran out, each named as the guest's own cart sent it (so in the guest's language);
- * null when none did. `lines` and `items` are in the same order. */
-function soldOutWords(lines: PricedLine[], items: Array<{ name: string }>, language: "en" | "ar"): string | null {
-  const names = [...new Set(lines.flatMap((line, at) => line.problem !== "sold_out" ? []
-    : [line.soldChoice ? `${items[at]!.name} (${line.soldChoice})` : items[at]!.name]))];
-  if (!names.length) return null;
-  if (language === "ar") return `نفد: ${names.join("، ")}. احذف ما نفد من طلبك ثم أرسله مرة أخرى.`;
-  return `Sold out: ${names.join(", ")}. Remove ${names.length > 1 ? "them" : "it"} from your order, then send it again.`;
-}
-
 /** The server's totals as the push, the record and the guest's page read them. */
 const totalsOf = ({ subtotalMinor, serviceMinor, taxMinor, deliveryFeeMinor, totalMinor, currency }: PricedOrder) => ({ subtotalMinor, serviceMinor, taxMinor, deliveryFeeMinor, totalMinor, currency });
-
-/** Why an order with no line that can be taken was not sent, in the guest page's language. */
-function notOrderable(line: { name: string; problem?: string }, language: "en" | "ar"): string {
-  if (line.problem === "option") return language === "ar" ? `لم يُرسل الطلب. اختيارات «${line.name}» تغيّرت: حدّث الصفحة، ثم احذفه وأضفه من جديد، أو اسأل فريق العمل.`
-    : `Not sent. The choices for ${line.name} need picking again: reload the page, remove it and add it again, or ask the staff.`;
-  return language === "ar" ? `لم يُرسل الطلب. «${line.name}» غير متاح الآن، احذفه من طلبك.` : `Not sent. ${line.name} is not available now. Remove it from your order.`;
-}
 
 async function orderRetry(c: Context<App>, input: { slug: string; ip: string; orderId: string; phone: string | null }): Promise<Response> {
   const refused = () => c.json({ error: "rate_limited", retryAfterSeconds: 60 }, 429, { "Retry-After": "60" });

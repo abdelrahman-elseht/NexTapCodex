@@ -16,10 +16,11 @@ import { publicPageUrl } from "../domain/public-page-url";
 import { canonicalProfileUrl } from "../domain/qr-share";
 import { assertSlugRequestable, normalizeSlug } from "../domain/pages";
 import { DomainError } from "../domain/errors";
+import { MAX_MENU_TIMES, type MenuTime } from "../domain/menu-times";
 import { addCatalogItem, editCatalogItem, type CatalogItemChange } from "../domain/catalog-item-edit";
 import { missingLanguageCount } from "../domain/localized-text";
 import soldOutRoutes from "./owner-sold-out";
-import { authorizeOwnerPreview, authorizeOwnerRoute, identifier, input, mediaAssetId, requireCatalogEntitlement, revision } from "./owner-route-helpers";
+import { authorizeOwnerPreview, authorizeOwnerRoute, identifier, input, mediaAssetId, menuTimeIds, requireCatalogEntitlement, revision } from "./owner-route-helpers";
 
 type App = { Bindings: Env; Variables: AppVariables };
 const owner = "/owner/businesses/:businessId/pages/:pageId";
@@ -170,19 +171,23 @@ router.put(owner + "/catalog", async (context) => {
   const rawProducts = raw && typeof raw === "object" ? (raw as { products?: unknown }).products : undefined;
   if (Array.isArray(rawProducts)) assertCatalogProductCount(rawProducts.length);
   const body = await input(context, z.object({ expectedRevision: revision,
-    categories: z.array(z.object({ id: identifier, title: z.record(z.string(), z.string().max(200)), imageAssetId: mediaAssetId.nullable().optional() })).max(100).optional(),
+    categories: z.array(z.object({ id: identifier, title: z.record(z.string(), z.string().max(200)), imageAssetId: mediaAssetId.nullable().optional(), times: menuTimeIds })).max(100).optional(),
+    // the menu's times, checked by domain/menu-times.ts validateMenuTimes; left out: kept as they are
+    menuTimes: z.array(z.unknown()).max(MAX_MENU_TIMES).optional(),
     products: z.array(z.object({ id: identifier, productCode: identifier, title: z.record(z.string(), z.string().max(200)),
       // Either language may be absent: the page language is filled, the other is optional.
       description: z.partialRecord(z.enum(["en", "ar"]), z.string().max(2000)).optional(),
       details: z.unknown().optional(),
       options: z.array(z.unknown()).max(100), priceMinor: z.number().int().nonnegative().nullable(), visible: z.boolean(), priceVisible: z.boolean(),
       statusLabels: z.record(z.string(), z.string().max(100)).optional(), imageAssetId: mediaAssetId.nullable().optional(),
-      categoryIds: z.array(identifier).max(100).optional(), customFields: z.record(z.string(), z.unknown()).optional(),
+      categoryIds: z.array(identifier).max(100).optional(), customFields: z.record(z.string(), z.unknown()).optional(), times: menuTimeIds,
     })).max(CATALOG_PRODUCT_LIMIT),
   }).strict());
   const result = await saveCatalog(context.env.DB, { expectedRevision: body.expectedRevision,
-    ...(body.categories === undefined ? {} : { categories: body.categories.map(({ imageAssetId, ...category }) => ({ ...category, ...(imageAssetId ? { imageAssetId } : {}) })) }),
-    products: body.products.map(({ statusLabels, imageAssetId, categoryIds, customFields, description, details, ...product }) => ({ ...product,
+    ...(body.categories === undefined ? {} : { categories: body.categories.map(({ imageAssetId, times, ...category }) => ({ ...category, ...(imageAssetId ? { imageAssetId } : {}), ...(times === undefined ? {} : { times }) })) }),
+    ...(body.menuTimes ? { menuTimes: body.menuTimes as MenuTime[] } : {}),
+    products: body.products.map(({ statusLabels, imageAssetId, categoryIds, customFields, description, details, times, ...product }) => ({ ...product,
+      ...(times === undefined ? {} : { times }),
       ...(description ? { description } : {}),
       ...(details !== undefined ? { details: details as NonNullable<CatalogProductInput["details"]> } : {}),
       ...(statusLabels ? { statusLabels } : {}), ...(imageAssetId !== undefined ? { imageAssetId } : {}),

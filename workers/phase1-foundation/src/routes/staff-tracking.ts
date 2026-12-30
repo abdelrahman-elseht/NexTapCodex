@@ -10,6 +10,7 @@ import { quoteCsvCell } from "./csv";
 import { auditLeadAccess, input } from "./owner";
 import { authorizeBusiness } from "../security/authorization";
 import { changeBusinessPlanTier, getBusinessPlanUsage } from "../domain/entitlements";
+import { timedSections } from "../domain/catalog-menu-times";
 import { republishAfterTierChange } from "../domain/plan-tier-republish";
 type App = { Bindings: Env; Variables: AppVariables };
 const page = "/admin/businesses/:businessId/pages/:pageId";
@@ -22,7 +23,10 @@ router.get(business + "/plan-tier", async (context) => {
   const businessId = context.req.param("businessId") ?? "";
   const scopeDenied = await authorizeBusiness(context, businessId, "entitlement:manage");
   if (scopeDenied) return scopeDenied;
-  return context.json(await getBusinessPlanUsage(context.env.DB, businessId));
+  const usage = await getBusinessPlanUsage(context.env.DB, businessId);
+  // the sections a move below tier 3 makes all day, which staff read before they confirm it
+  const sections = usage.entitlements?.features.menuTimes ? await timedSections(context.env.DB, businessId) : [];
+  return context.json({ ...usage, ...(sections.length ? { timedSections: sections } : {}) });
 });
 
 router.put(business + "/plan-tier", async (context) => {

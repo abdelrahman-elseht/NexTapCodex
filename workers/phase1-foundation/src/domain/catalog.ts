@@ -10,6 +10,8 @@ import { validateCatalogInputForLanguage } from "./catalog-validation";
 import { parseCustomFieldValues, parseLocalizedText, validateLocalizedRecord, validateStoredOptions } from "./catalog-records";
 import { validateCustomFieldValues } from "./catalog-custom-fields";
 import type { OfferStickerText } from "./offer-stickers";
+import { menuTimesOf, menuTimesToSave, timesOf } from "./catalog-menu-times";
+import { publishedMenuTimes, withoutMenuTimes, type MenuTime } from "./menu-times";
 
 export interface CatalogProductInput {
   id: string;
@@ -25,6 +27,8 @@ export interface CatalogProductInput {
   imageAssetId?: string | null;
   categoryIds?: string[];
   customFields?: Record<string, unknown>;
+  /** The menu times it follows (menu-times.ts): ids, [] all day. On a save, absent keeps the stored ones and null clears them (the same as its sections). */
+  times?: string[] | null;
 }
 
 export type CatalogLocalizedText = Partial<Record<"en" | "ar", string>>;
@@ -56,8 +60,9 @@ export interface CatalogOptionGroup {
   selection?: "single" | "multi"; max?: number; required?: boolean;
 }
 
-/** imageAssetId: the category chip's own photo (an upload or a product photo of the same page); absent or null for none. */
-export interface CatalogCategoryInput { id: string; title: Record<string, string>; imageAssetId?: string | null }
+/** imageAssetId: the category chip's own photo (an upload or a product photo of the same page); absent or null for none.
+ *  times: as a product's; none is all day. */
+export interface CatalogCategoryInput { id: string; title: Record<string, string>; imageAssetId?: string | null; times?: string[] | null }
 
 /** Every photo a catalog draft uses: its products' (productImageIds) and its categories' own photos, each once. */
 export function catalogImageIds(input: { categories?: ReadonlyArray<{ imageAssetId?: string | null }>; products: ReadonlyArray<{ imageAssetId?: string | null; options?: unknown[]; details?: unknown }> }): string[] {
@@ -72,21 +77,25 @@ export interface CatalogInput {
   expectedRevision: number;
   categories?: CatalogCategoryInput[];
   products: CatalogProductInput[];
+  /** The menu's times (menu-times.ts); absent keeps the stored ones. */
+  menuTimes?: MenuTime[];
+  /** NexTap's staff save it, not the owner (who may change menu times: catalog-menu-times.ts). */
+  staff?: boolean;
   updatedAt: string;
 }
 
-export interface CatalogProduct extends CatalogProductInput { position: number; statusLabels: Record<string, string>; imageAssetId: string | null; categoryIds: string[] }
+export interface CatalogProduct extends CatalogProductInput { position: number; statusLabels: Record<string, string>; imageAssetId: string | null; categoryIds: string[]; times?: string[] }
 /** imageContentType: published snapshots only, the type of the category photo's public file (publication-media transformCatalogMedia). */
-export interface CatalogCategory extends CatalogCategoryInput { position: number; imageContentType?: "image/avif" | "image/webp" }
-export interface Catalog { pageId: string; revision: number; publishedRevision: number; categories: CatalogCategory[]; products: CatalogProduct[] }
-export type PublicCatalogProduct = Pick<CatalogProduct, "id" | "productCode" | "title" | "description" | "details" | "options" | "position" | "statusLabels" | "imageAssetId" | "categoryIds"> & { imageWindowAssetId?: string; imageWindowContentType?: "image/avif" | "image/webp"; imageContentType?: "image/avif" | "image/webp"; /** Blurred preview data URI of the card photo (media_assets.preview). */ imagePreview?: string; priceMinor?: number; offer?: { priceMinorBefore?: number; priceMinorAfter?: number; title?: string; description?: string; discount: { type: "percent" | "fixed"; value: number }; badge: "hot" | "new" | "limited" | "bestseller" | "discount" | "family" | "combo" | "sticker" | null; stickerText?: OfferStickerText; endsAtUtc: string }; visible?: false;
+export interface CatalogCategory extends CatalogCategoryInput { position: number; imageContentType?: "image/avif" | "image/webp"; times?: string[] }
+export interface Catalog { pageId: string; revision: number; publishedRevision: number; categories: CatalogCategory[]; products: CatalogProduct[]; menuTimes?: MenuTime[] }
+export type PublicCatalogProduct = Pick<CatalogProduct, "id" | "productCode" | "title" | "description" | "details" | "options" | "position" | "statusLabels" | "imageAssetId" | "categoryIds" | "times"> & { imageWindowAssetId?: string; imageWindowContentType?: "image/avif" | "image/webp"; imageContentType?: "image/avif" | "image/webp"; /** Blurred preview data URI of the card photo (media_assets.preview). */ imagePreview?: string; priceMinor?: number; offer?: { priceMinorBefore?: number; priceMinorAfter?: number; title?: string; description?: string; discount: { type: "percent" | "fixed"; value: number }; badge: "hot" | "new" | "limited" | "bestseller" | "discount" | "family" | "combo" | "sticker" | null; stickerText?: OfferStickerText; endsAtUtc: string }; visible?: false;
   /** "Sold out today": when the item turns orderable again (catalog-sold-out.ts); absent when it is orderable. */
   soldOutUntilUtc?: string };
 
 type ProductRow = {
   id: string; product_code: string; title_json: string; description_json: string; details_json: string; options_json: string;
   price_minor: number | null; visible: number; price_visible: number; position: number;
-  status_labels_json: string; image_asset_id: string | null; custom_fields_json: string;
+  status_labels_json: string; image_asset_id: string | null; custom_fields_json: string; times_json?: string | null;
 };
 
 /** What a publish has just read and need not read again: the business's plan, and that this page's menu is its own (no branch link). */
@@ -97,31 +106,32 @@ export async function getCatalog(db: D1Database, scope: { businessId: string; pa
   const [, target, effectivePageId] = await Promise.all([
     requireCatalog(db, scope.businessId, known.plan),
     // The revision fences writes to the requested branch, even while its content is linked.
-    db.prepare(`SELECT pc.revision, pc.published_revision AS publishedRevision FROM page_catalogs pc
+    db.prepare(`SELECT pc.revision, pc.published_revision AS publishedRevision, pc.menu_times_json FROM page_catalogs pc
     JOIN business_pages bp ON bp.id = pc.page_id
     WHERE pc.page_id = ? AND bp.business_id = ? AND bp.deleted_at IS NULL`)
-      .bind(scope.pageId, scope.businessId).first<{ revision: number; publishedRevision: number }>(),
+      .bind(scope.pageId, scope.businessId).first<{ revision: number; publishedRevision: number; menu_times_json: string | null }>(),
     known.ownCatalog ? scope.pageId : getEffectiveCatalogPageId(db, scope.businessId, scope.pageId),
   ]);
   if (!target) return null;
-  const [rows, categories, mappings] = await Promise.all([
+  const [rows, categories, mappings, timesRow] = await Promise.all([
     db.prepare("SELECT * FROM catalog_products WHERE page_id = ? ORDER BY position").bind(effectivePageId).all<ProductRow>(),
     db.prepare("SELECT * FROM catalog_categories WHERE page_id = ? ORDER BY position")
-      .bind(effectivePageId).all<{ id: string; title_json: string; position: number; image_asset_id: string | null }>(),
+      .bind(effectivePageId).all<{ id: string; title_json: string; position: number; image_asset_id: string | null; times_json: string | null }>(),
     db.prepare(`SELECT product_id, category_id FROM catalog_product_categories
     WHERE page_id = ? ORDER BY position`).bind(effectivePageId).all<{ product_id: string; category_id: string }>(),
+    effectivePageId === scope.pageId ? target : db.prepare("SELECT menu_times_json FROM page_catalogs WHERE page_id = ?").bind(effectivePageId).first<{ menu_times_json: string | null }>(),
   ]);
   const categoryIds = new Map<string, string[]>();
   for (const mapping of mappings.results ?? []) {
     categoryIds.set(mapping.product_id, [...(categoryIds.get(mapping.product_id) ?? []), mapping.category_id]);
   }
-  return { pageId: scope.pageId, revision: target.revision, publishedRevision: target.publishedRevision,
+  return { pageId: scope.pageId, revision: target.revision, publishedRevision: target.publishedRevision, ...menuTimesOf(timesRow),
     categories: (categories.results ?? []).flatMap((category) => readable("category", category.id, () => {
       const title = parseLocalizedText(category.title_json);
       if (!category.id.trim() || !Number.isInteger(category.position) || category.position < 0 || !Object.keys(title).length) {
         throw new DomainError("invalid_catalog_record", 500);
       }
-      return { id: category.id, title, position: category.position, ...(category.image_asset_id ? { imageAssetId: category.image_asset_id } : {}) };
+      return { id: category.id, title, position: category.position, ...(category.image_asset_id ? { imageAssetId: category.image_asset_id } : {}), ...timesOf(category) };
     })),
     products: (rows.results ?? []).flatMap((row) => readable("product", row.id, () => ({ ...mapProduct(row), categoryIds: categoryIds.get(row.id) ?? [] }))) };
 }
@@ -158,6 +168,8 @@ export interface PublishedOffer {
 export interface PublishedCatalog {
   pageId: string; revision: number; categories: CatalogCategory[]; products: PublicCatalogProduct[];
   offers?: PublishedOffer[];
+  /** Absent when nothing on the menu follows a time. */
+  menuTimes?: MenuTime[];
   tracking?: { actions: string[]; productIds: string[] };
 }
 
@@ -175,7 +187,7 @@ export async function getCatalogSnapshotByRevision(
   const published = snapshot as Omit<PublishedCatalog, "pageId" | "revision">;
   if (!Array.isArray(published.products) || !Array.isArray(published.categories)) throw new DomainError("invalid_catalog_snapshot", 500);
   return { pageId: scope.pageId, revision: scope.revision, categories: published.categories, products: published.products,
-    ...(published.offers ? { offers: published.offers } : {}), tracking: published.tracking ?? { actions: [], productIds: [] } };
+    ...(published.offers ? { offers: published.offers } : {}), ...(published.menuTimes ? { menuTimes: published.menuTimes } : {}), tracking: published.tracking ?? { actions: [], productIds: [] } };
 }
 
 export async function getPublishedCatalog(db: D1Database, scope: { businessId: string; pageId: string },
@@ -192,7 +204,7 @@ export async function getPublishedCatalog(db: D1Database, scope: { businessId: s
   const published = snapshot as Omit<PublishedCatalog, "pageId" | "revision">;
   if (!Array.isArray(published.products) || !Array.isArray(published.categories)) throw new DomainError("invalid_catalog_snapshot", 500);
   return { pageId: scope.pageId, revision: row.revision, categories: published.categories, products: published.products,
-    ...(published.offers ? { offers: published.offers } : {}), tracking: published.tracking ?? { actions: [], productIds: [] } };
+    ...(published.offers ? { offers: published.offers } : {}), ...(published.menuTimes ? { menuTimes: published.menuTimes } : {}), tracking: published.tracking ?? { actions: [], productIds: [] } };
 }
 
 export async function publishCatalog(db: D1Database, input: {
@@ -236,8 +248,9 @@ async function catalogSnapshotFromDraft(db: D1Database, draft: Catalog, scope: {
   const categoryKept = (id: string) => options.keepUnusedCategories === true || usedCategoryIds.has(id);
   // Kept in the snapshot shape for older readers; items are counted by the tap counter (Pro), not by a selection.
   const tracking = { actions: [] as string[], productIds: [] as string[] };
+  const categories = draft.categories.filter((category) => categoryKept(category.id));
   return {
-    categories: draft.categories.filter((category) => categoryKept(category.id)),
+    categories,
     products: shownProducts.map((product) => {
       const publicProduct: PublicCatalogProduct = {
         id: product.id, productCode: product.productCode, title: product.title,
@@ -245,23 +258,27 @@ async function catalogSnapshotFromDraft(db: D1Database, draft: Catalog, scope: {
         ...(product.details ? { details: product.details } : {}),
         options: product.options, position: product.position, statusLabels: product.statusLabels,
         imageAssetId: product.imageAssetId, categoryIds: product.categoryIds.filter(categoryKept),
+        ...(product.times ? { times: product.times } : {}),
       };
       if (product.priceVisible && product.priceMinor !== null) publicProduct.priceMinor = product.priceMinor;
       if (!product.visible) publicProduct.visible = false;
       return publicProduct;
     }),
+    // the editor's preview keeps a time nothing follows yet
+    ...(options.includeHidden ? draft.menuTimes ? { menuTimes: draft.menuTimes } : {} : publishedMenuTimes({ ...draft, categories, products: shownProducts })),
     tracking,
   };
 }
 
 /** Owner preview of the unpublished draft, in the published catalog shape. Read-only; never written to storage. */
 export async function getDraftCatalogPreview(db: D1Database, scope: { businessId: string; pageId: string }): Promise<PublishedCatalog | null> {
-  const [draft, page, effectivePageId] = await Promise.all([
+  const [saved, page, effectivePageId] = await Promise.all([
     getCatalog(db, scope),
     pageLanguages(db, scope.businessId, scope.pageId).catch(() => null),
     getEffectiveCatalogPageId(db, scope.businessId, scope.pageId),
   ]);
-  if (!draft) return null;
+  if (!saved) return null;
+  const draft = saved.menuTimes && !(await getBusinessEntitlements(db, scope.businessId)).features.menuTimes ? withoutMenuTimes(saved) : saved;
   const pageLanguage = page?.language ?? "en";
   const snapshot = await catalogSnapshotFromDraft(db, draft, { businessId: scope.businessId, pageId: effectivePageId }, { keepUnusedCategories: true, includeHidden: true });
   const complete = (value: Partial<Record<"en" | "ar", string>> | undefined) => ({
@@ -271,6 +288,7 @@ export async function getDraftCatalogPreview(db: D1Database, scope: { businessId
     categories: snapshot.categories.map((category) => ({ ...category, title: complete(category.title) })),
     products: snapshot.products.map((product) => ({ ...product, title: complete(product.title),
       ...(product.description ? { description: complete(product.description) } : {}) })),
+    ...(snapshot.menuTimes ? { menuTimes: snapshot.menuTimes } : {}),
     ...(snapshot.tracking ? { tracking: snapshot.tracking } : {}) };
 }
 
@@ -293,7 +311,7 @@ export async function activateCatalogPublication(db: D1Database, input: {
     return { ...activated, pageId: input.pageId };
   }
   if (catalog.pageId !== input.pageId || catalog.revision !== input.expectedRevision) throw new DomainError("catalog_snapshot_scope_mismatch", 409);
-  const encoded = JSON.stringify({ categories: catalog.categories, products: catalog.products,
+  const encoded = JSON.stringify({ categories: catalog.categories, products: catalog.products, ...(catalog.menuTimes ? { menuTimes: catalog.menuTimes } : {}),
     tracking: catalog.tracking ?? { actions: [], productIds: [] } });
   const writes = await db.batch([
     db.prepare(`INSERT INTO catalog_publications (id,page_id,revision,snapshot_json,created_at,artifact_key,artifact_sha256,artifact_bytes)
@@ -338,13 +356,14 @@ export async function saveCatalog(db: D1Database, input: CatalogInput, requested
   await validateCustomFieldValues(db, input.businessId, input.products);
   await validateImageOwnership(db, input.businessId, input.pageId, catalogImageIds(input), entitlement.maxPageImages);
   await assertCatalogIdsFree(db, input);
-  const catalog = await db.prepare(`SELECT pc.revision FROM page_catalogs pc
+  const catalog = await db.prepare(`SELECT pc.revision, pc.menu_times_json FROM page_catalogs pc
     JOIN business_pages bp ON bp.id = pc.page_id
     WHERE pc.page_id = ? AND bp.business_id = ? AND bp.deleted_at IS NULL`)
-    .bind(input.pageId, input.businessId).first<{ revision: number }>();
+    .bind(input.pageId, input.businessId).first<{ revision: number; menu_times_json: string | null }>();
   if (!catalog) throw new DomainError("page_not_found", 404);
   if (catalog.revision !== input.expectedRevision) throw new DomainError("revision_conflict", 409);
   await assertPlanMenuLimits(db, entitlement, input.pageId, input.products);
+  const times = await menuTimesToSave(db, { ...input, categories: input.categories ?? [], planTier: entitlement.planTier }, catalog.menu_times_json);
   const nextRevision = input.expectedRevision + 1;
   // Race guard (runs before the DELETEs): a duplicate page_catalogs key rolls the batch back, but only when the save grows the
   // page's counted photos past its limit (the photos outside the catalog plus this menu's, against the count now). A page
@@ -354,8 +373,8 @@ export async function saveCatalog(db: D1Database, input: CatalogInput, requested
         UNION SELECT value FROM json_each(?)))`;
   const imageIds = JSON.stringify(catalogImageIds(input));
   const statements = [
-    db.prepare("UPDATE page_catalogs SET revision = ?, updated_at = ? WHERE page_id = ? AND revision = ?")
-      .bind(nextRevision, input.updatedAt, input.pageId, input.expectedRevision),
+    db.prepare("UPDATE page_catalogs SET revision = ?, updated_at = ?, menu_times_json = ? WHERE page_id = ? AND revision = ?")
+      .bind(nextRevision, input.updatedAt, times.menuTimes, input.pageId, input.expectedRevision),
     // D1 batches keep running after a conditional statement affects zero rows.
     // A duplicate key makes a failed CAS abort and roll back the whole batch.
     db.prepare(`INSERT INTO page_catalogs (page_id, revision, updated_at)
@@ -373,16 +392,16 @@ export async function saveCatalog(db: D1Database, input: CatalogInput, requested
     db.prepare(`DELETE FROM page_media_references WHERE page_id = ? AND reference_key LIKE 'catalog:%'
       AND EXISTS (SELECT 1 FROM page_catalogs WHERE page_id = ? AND revision = ?)`)
       .bind(input.pageId, input.pageId, nextRevision),
-    ...(input.categories ?? []).map((category, position) => db.prepare(`INSERT INTO catalog_categories (id, page_id, title_json, position, image_asset_id)
-      SELECT ?, ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM page_catalogs WHERE page_id = ? AND revision = ?)`)
-      .bind(category.id, input.pageId, JSON.stringify(category.title), position, category.imageAssetId ?? null, input.pageId, nextRevision)),
+    ...(input.categories ?? []).map((category, position) => db.prepare(`INSERT INTO catalog_categories (id, page_id, title_json, position, image_asset_id, times_json)
+      SELECT ?, ?, ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM page_catalogs WHERE page_id = ? AND revision = ?)`)
+      .bind(category.id, input.pageId, JSON.stringify(category.title), position, category.imageAssetId ?? null, times.category(category.id), input.pageId, nextRevision)),
     ...input.products.map((product, position) => db.prepare(`INSERT INTO catalog_products
-      (id, page_id, product_code, title_json, description_json, details_json, options_json, price_minor, visible, price_visible, position, status_labels_json, image_asset_id, custom_fields_json)
-      SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ? WHERE EXISTS
+      (id, page_id, product_code, title_json, description_json, details_json, options_json, price_minor, visible, price_visible, position, status_labels_json, image_asset_id, custom_fields_json, times_json)
+      SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ? WHERE EXISTS
       (SELECT 1 FROM page_catalogs WHERE page_id = ? AND revision = ?)`)
       .bind(product.id, input.pageId, product.productCode, JSON.stringify(product.title), JSON.stringify(product.description ?? {}), JSON.stringify(product.details ?? {}), JSON.stringify(product.options),
         product.priceMinor, Number(product.visible), Number(product.priceVisible), position,
-        JSON.stringify(product.statusLabels ?? {}), product.imageAssetId ?? null, JSON.stringify(product.customFields ?? {}),
+        JSON.stringify(product.statusLabels ?? {}), product.imageAssetId ?? null, JSON.stringify(product.customFields ?? {}), times.product(product.id),
         input.pageId, nextRevision)),
     ...input.products.flatMap((product) => (product.categoryIds ?? []).map((categoryId, position) => db.prepare(`INSERT INTO catalog_product_categories
       (product_id, category_id, page_id, position) SELECT ?, ?, ?, ? WHERE EXISTS
@@ -441,7 +460,7 @@ function mapProduct(row: ProductRow): CatalogProduct {
   return { id: row.id, productCode: row.product_code, title, ...(Object.keys(description).length ? { description } : {}), ...(Object.keys(details).length ? { details: details as NonNullable<CatalogProductInput["details"]> } : {}),
     options, priceMinor: row.price_minor, visible: row.visible === 1,
     priceVisible: row.price_visible === 1, position: row.position,
-    statusLabels, imageAssetId: row.image_asset_id, categoryIds: [], customFields: parseCustomFieldValues(row.custom_fields_json) };
+    statusLabels, imageAssetId: row.image_asset_id, categoryIds: [], customFields: parseCustomFieldValues(row.custom_fields_json), ...timesOf(row) };
 }
 
 async function validateImageOwnership(

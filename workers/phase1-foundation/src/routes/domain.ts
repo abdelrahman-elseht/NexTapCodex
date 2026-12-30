@@ -21,6 +21,8 @@ import { setPageAvailability } from "../domain/pages";
 import { setPageArchived, replaceCard } from "../domain/staff-lifecycle";
 import { isScheduleLive, republishAfterScheduleCancel, showPublishedSchedule } from "../domain/schedule-republish";
 import ownerRouter, { input, identifier, mediaAssetId, revision, scope } from "./owner";
+import { menuTimeIds } from "./owner-route-helpers";
+import { MAX_MENU_TIMES, type MenuTime } from "../domain/menu-times";
 import { ownerDiscoveryFenceHeaders } from "./owner-discovery-fences";
 import ownerProfileSettingsRouter from "./owner-profile-settings";
 import ownerShareRouter from "./owner-share";
@@ -134,21 +136,23 @@ app.put(page + "/catalog", async (context) => {
   if (Array.isArray(rawProducts)) assertCatalogProductCount(rawProducts.length);
   const body = await input(context, z.object({
     expectedRevision: revision,
-    categories: z.array(z.object({ id: identifier, title: z.record(z.string(), z.string().max(200)) })).max(100).optional(),
+    categories: z.array(z.object({ id: identifier, title: z.record(z.string(), z.string().max(200)), times: menuTimeIds })).max(100).optional(),
+    menuTimes: z.array(z.unknown()).max(MAX_MENU_TIMES).optional(),
     products: z.array(z.object({
       id: identifier, productCode: identifier, title: z.record(z.string(), z.string().max(200)),
       options: z.array(z.unknown()).max(100), priceMinor: z.number().int().nonnegative().nullable(),
       details: z.unknown().optional(),
       visible: z.boolean(), priceVisible: z.boolean(), statusLabels: z.record(z.string(), z.string().max(100)).optional(),
       imageAssetId: mediaAssetId.nullable().optional(), categoryIds: z.array(identifier).max(100).optional(),
-      customFields: z.record(z.string(), z.unknown()).optional(),
+      customFields: z.record(z.string(), z.unknown()).optional(), times: menuTimeIds,
     })).max(CATALOG_PRODUCT_LIMIT),
   }));
   const result = await saveCatalog(context.env.DB, {
     expectedRevision: body.expectedRevision,
-    ...(body.categories ? { categories: body.categories } : {}),
-    products: body.products.map(({ statusLabels, imageAssetId, categoryIds, customFields, details, ...product }) => ({
-      ...product,
+    ...(body.categories ? { categories: body.categories.map(({ times, ...category }) => ({ ...category, ...(times === undefined ? {} : { times }) })) } : {}),
+    ...(body.menuTimes ? { menuTimes: body.menuTimes as MenuTime[] } : {}), staff: true,
+    products: body.products.map(({ statusLabels, imageAssetId, categoryIds, customFields, details, times, ...product }) => ({
+      ...product, ...(times === undefined ? {} : { times }),
       ...(details !== undefined ? { details: details as NonNullable<CatalogProductInput["details"]> } : {}),
       ...(statusLabels ? { statusLabels } : {}),
       ...(imageAssetId !== undefined ? { imageAssetId } : {}),

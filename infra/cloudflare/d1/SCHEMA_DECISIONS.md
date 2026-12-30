@@ -268,3 +268,13 @@ Owner decision 2026-12-30: three tiers, and Pro as its own switch beside them, n
 - The move loses which T2 businesses were T3 before, so the exact way back is a copy of the tiers taken before the deploy.
 
 Deploy order: the migration, then the Workers, then Refresh pages once (live pages are saved copies). Between the two, the old Workers read the new tiers with the old meaning: a business that was T3 takes no live orders and one that was T4 has no loyalty. A Worker rolled back needs the tiers put back too.
+
+## Migration 0063: menu times (`page_catalogs.menu_times_json`, `times_json` on sections and items)
+
+Owner decision 2026-12-30: named times (breakfast, lunch, a Ramadan menu) that sections and items follow, tier 3.
+
+- The times are one JSON list on the menu's own row, not a table: they are read and saved only with the whole menu, under its revision, and a branch's copy keeps their ids. Shape and checks: `domain/menu-times.ts`.
+- `times_json` holds ids. On a section NULL is all day. On an item NULL is the same as its sections and `[]` is all day.
+- They are draft data like prices: guests see them after Publish, from the snapshot, and nothing is written when a time starts or ends. A move below tier 3 deletes nothing; the published page leaves them out.
+
+Deploy order: the migration, then the Workers.

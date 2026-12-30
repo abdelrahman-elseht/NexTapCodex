@@ -16,7 +16,7 @@ const title = (value: Text, language: "en" | "ar") => typeof value === "string" 
   : value?.[language]?.trim() || value?.[language === "en" ? "ar" : "en"]?.trim() || "";
 /** The code's name is cut to 80 letters (site/pager-request.js), or 60 on a guest page from before Job 8 item 5. */
 const sentAs = (name: string, line: string) => { const letters = Array.from(name); return letters.slice(0, 80).join("") === line || letters.slice(0, 60).join("") === line; };
-const rank = (problem: PricedLine["problem"] | "none") => ["none", "sold_out", "option", "gone"].indexOf(problem ?? "none");
+const rank = (problem: PricedLine["problem"] | "none") => ["none", "sold_out", "off_time", "option", "gone"].indexOf(problem ?? "none");
 
 /** The code's lines with the item id each one names on the published page (NOT_ON_MENU when none does). */
 export function codeItemIds(source: PricingSource, items: readonly PricingItem[], input: Parameters<typeof priceOrder>[2]): PricingItem[] {
@@ -39,7 +39,7 @@ export function codeItemIds(source: PricingSource, items: readonly PricingItem[]
 export type ScannedLine = Omit<PricedLine, "problem"> & { problem?: PricedLine["problem"] | "not_on_menu" };
 export type ScannedPricedOrder = Omit<PricedOrder, "lines"> & { lines: ScannedLine[] };
 
-/** The scanned order priced from the published page: every line has a price or a flag (sold_out, option, gone, or
+/** The scanned order priced from the published page: every line has a price or a flag (sold_out, off_time, option, gone, or
  * not_on_menu when no item on the page has that name). */
 export function priceOrderCode(source: PricingSource, items: readonly PricingItem[], input: Parameters<typeof priceOrder>[2]): ScannedPricedOrder {
   const coded = codeItemIds(source, items, input);

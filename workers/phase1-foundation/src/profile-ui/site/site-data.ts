@@ -5,6 +5,7 @@ import type { OrderCharges } from "../../domain/order-charges";
 import type { OrderDeal } from "../../domain/order-deals";
 import type { OrderPlan } from "../../domain/order-rule";
 import type { SitePageData } from "./site-page-data";
+import type { MenuTime } from "../../domain/menu-times";
 import type { CatalogOptionGroup, CatalogOptionValue, CatalogProductDetails, PublishedCatalog, PublishedOffer } from "../../domain/catalog";
 import type { LiveOffers } from "../profile-view-model";
 import { withReadableMinutes } from "../../domain/prep-time";
@@ -75,15 +76,19 @@ export interface SiteCatalogProduct {
   offer?: SiteProductOffer;
   /** "Sold out today": until this moment the item shows as sold out and can't be ordered (catalog-sold-out.ts). */
   soldOutUntilUtc?: string;
+  /** The menu times the item follows itself: [] is all day, absent is the same as its sections. */
+  times?: string[];
 }
 
 /** The published catalog artifact shape (catalog-publication.ts), plus the optional presentation fields noted above. */
 export interface SiteCatalog {
   pageId: string;
   /** imageAssetId: the category chip's own photo (its URL is in SiteData.media); absent when the owner set none. */
-  categories: Array<{ id: string; title: LocalizedText; position: number; imageAssetId?: string }>;
+  categories: Array<{ id: string; title: LocalizedText; position: number; imageAssetId?: string; times?: string[] }>;
   products: SiteCatalogProduct[];
   offers?: SiteBundleOffer[];
+  /** The menu's times, only on a page that has some; which are on now is menu-times.js's rule, on the clock of SiteData.menuTimeZone. */
+  menuTimes?: MenuTime[];
 }
 
 export interface SiteData {
@@ -100,6 +105,8 @@ export interface SiteData {
   /** Words of the messages visitors send (site-messages.ts): the owner's wording or the page language's default. Absent: the scripts' English words. */
   messages?: Readonly<Record<string, string>>;
   catalog: SiteCatalog;
+  /** The café's time zone, on a page with menu times. */
+  menuTimeZone?: string;
   /** Live schedule offers (the same shape the public page embeds as live-offers); null when none apply. */
   liveOffers: { products: Record<string, SiteProductOffer>; offers: SiteBundleOffer[] } | null;
   /** Asset id to photo URL for the demo. Real pages leave it empty and use the published /media/<id>.avif route. */
@@ -164,7 +171,7 @@ export function siteCatalogData(catalog: PublishedCatalog | null | undefined, li
   return {
     catalog: {
       pageId: source.pageId,
-      categories: source.categories.map(({ id, title, position, imageAssetId }) => ({ id, title, position, ...(imageAssetId ? { imageAssetId } : {}) })),
+      categories: source.categories.map(({ id, title, position, imageAssetId, times }) => ({ id, title, position, ...(imageAssetId ? { imageAssetId } : {}), ...(times?.length ? { times } : {}) })),
       products: source.products.map((product) => ({
         id: product.id, productCode: product.productCode, title: product.title,
         ...(product.description ? { description: product.description } : {}),
@@ -178,8 +185,10 @@ export function siteCatalogData(catalog: PublishedCatalog | null | undefined, li
         priceVisible: product.priceMinor !== undefined,
         ...(product.offer ? { offer: product.offer } : {}),
         ...(product.soldOutUntilUtc ? { soldOutUntilUtc: product.soldOutUntilUtc } : {}),
+        ...(product.times ? { times: product.times } : {}),
       })),
       ...(source.offers ? { offers: source.offers.map((offer) => siteBundleOffer(offer, language)) } : {}),
+      ...(source.menuTimes ? { menuTimes: source.menuTimes } : {}),
     },
     liveOffers: liveOffers ? { products: liveOffers.products, offers: liveOffers.offers.map((offer) => siteBundleOffer(offer, language)) } : null,
     media: { ...choicePhotoMedia(source.products, mediaBasePath), ...categoryPhotoMedia(source.categories, mediaBasePath), ...offerPhotoMedia([...(source.offers ?? []), ...(liveOffers?.offers ?? [])], mediaBasePath) },

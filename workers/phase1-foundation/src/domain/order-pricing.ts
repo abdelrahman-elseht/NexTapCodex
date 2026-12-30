@@ -1,7 +1,7 @@
 // Owns the server's price of a guest order (owner decision 2026-12-16, about $0.36 a month at 500 cafés): each line is priced
 // from the published page the guest ordered from, the checkout offers are applied on the café's clock, and staff get the
 // line prices and totals. The guest's cart (public site cart-order.js amounts, catalog-data.js prices) does the same math
-// on the phone; tests/unit/order-pricing.test.ts keeps the two equal. A line the page no longer offers (gone, sold out, a
+// on the phone; tests/unit/order-pricing.test.ts keeps the two equal. A line the page no longer offers (gone, sold out, outside its menu time, a
 // choice that is not there, a required choice that is missing) is named for staff and left out of the total, so no order
 // is taken without its required choices.
 // Excludes the order route's checks (routes/pager.ts), the push format (pager-push.ts) and what staff screens draw.
@@ -13,23 +13,26 @@ import { optionGroups } from "../profile-ui/site/site-data";
 import { offerChoicesOverLimit } from "./offer-options";
 import { withGift, type GiftLine } from "./gift-pricing";
 import type { MenuGift } from "./loyalty-gift";
+import { servedAt, type MenuMoment, type MenuTime, type OffTime } from "./menu-times";
 
 /** The published page's parts that set prices: one D1 json_extract with these paths, in this order (routes/pager.ts). */
 export const PRICING_PATHS = ["$.catalog.products", "$.catalog.categories", "$.catalog.offers", "$.profile.liveOffers", "$.profile.orderCharges",
-  "$.profile.orderDeals", "$.profile.orderDealsBestOnly", "$.profile.currency"] as const;
+  "$.profile.orderDeals", "$.profile.orderDealsBestOnly", "$.profile.currency", "$.catalog.menuTimes"] as const;
 
 type Text = string | { en?: string; ar?: string } | undefined;
 type Choice = { label?: Text; priceMinorDelta?: number; soldOut?: boolean; productId?: string } | Text;
 type Group = { title?: Text; values?: Choice[]; required?: boolean };
 export type Product = { id: string; title?: Text; productCode?: string; options?: unknown; categoryIds?: string[]; priceMinor?: number | null; visible?: boolean; priceVisible?: boolean;
-  offer?: LiveProductOffer; soldOutUntilUtc?: string; details?: Parameters<typeof prepMinutesOf>[0] };
+  offer?: LiveProductOffer; soldOutUntilUtc?: string; times?: string[]; details?: Parameters<typeof prepMinutesOf>[0] };
 type LiveProductOffer = { priceMinorBefore?: number; priceMinorAfter?: number; discount?: { type: "percent" | "fixed"; value: number }; endsAtUtc: string };
 type Bundle = { productIds: string[]; title?: string; priceMinor: number; endsAtUtc: string; options?: unknown[]; item?: string };
-export type PricingSource = { products: Product[]; categories: Array<{ id: string; title?: Text }>; offers: Bundle[]; liveOffers: { products?: Record<string, LiveProductOffer>; offers?: Bundle[] } | null;
-  charges: OrderCharges | null; deals: OrderDeal[]; best: boolean; currency: string };
+export type PricingSource = { products: Product[]; categories: Array<{ id: string; title?: Text; times?: string[] }>; offers: Bundle[]; liveOffers: { products?: Record<string, LiveProductOffer>; offers?: Bundle[] } | null;
+  charges: OrderCharges | null; deals: OrderDeal[]; best: boolean; currency: string; /** The menu's times (menu-times.ts); absent or empty: everything is served all day. */ menuTimes?: MenuTime[] };
 export type PricingItem = { id?: string | undefined; name: string; quantity: number; options?: string[] | undefined };
-export type PricedLine = { name: string; quantity: number; options?: string[]; lineMinor?: number; problem?: "gone" | "sold_out" | "option";
-  /** When a choice, not the item itself, is what sold out: that "Group: Choice" as the request sent it. */
+export type PricedLine = { name: string; quantity: number; options?: string[]; lineMinor?: number; problem?: "gone" | "sold_out" | "off_time" | "option";
+  /** On an off_time line: the time it is served in, and when that starts next on the café's clock. */
+  offTime?: OffTime;
+  /** When a choice, not the item itself, is what sold out or is off: that "Group: Choice" as the request sent it. */
   soldChoice?: string;
   /** A priced line sold at an offer price (the item's own live offer, or a meal offer), so staff read that it is one. */
   offer?: true };
@@ -68,9 +71,10 @@ export function pricingSource(raw: string | null | undefined): PricingSource | n
   if (!isArray<unknown>(parts) || !isArray<Product>(parts[0])) return null;
   const deals = isArray<OrderDeal>(parts[5]) ? parts[5] : [];
   try { validateOrderDeals(deals); } catch { return null; }
-  return { products: parts[0], categories: isArray<{ id: string; title?: Text }>(parts[1]) ? parts[1] : [], offers: isArray<Bundle>(parts[2]) ? parts[2] : [],
+  return { products: parts[0], categories: isArray<{ id: string; title?: Text; times?: string[] }>(parts[1]) ? parts[1] : [], offers: isArray<Bundle>(parts[2]) ? parts[2] : [],
     liveOffers: isObject(parts[3]) ? parts[3] as PricingSource["liveOffers"] : null, charges: isObject(parts[4]) ? parts[4] as OrderCharges : null,
-    deals, best: parts[6] === true || parts[6] === 1, currency: typeof parts[7] === "string" && /^[A-Z]{3}$/.test(parts[7]) ? parts[7] : "EGP" };
+    deals, best: parts[6] === true || parts[6] === 1, currency: typeof parts[7] === "string" && /^[A-Z]{3}$/.test(parts[7]) ? parts[7] : "EGP",
+    ...(isArray<MenuTime>(parts[8]) ? { menuTimes: parts[8] } : {}) };
 }
 
 /** The page language's text first, then the other language's (catalog-data.js text). */
@@ -146,7 +150,8 @@ export const isItemNote = (option: string): boolean => /^(?:Note|ملاحظة): 
  * items and, in the café's time zone, the checkout offers.
  */
 export function priceOrder(source: PricingSource, items: readonly PricingItem[], input: { mode: OrderDealMode; now: Date; timeZone: string; language: "en" | "ar";
-  /** The guest's loyalty gift on this menu (loyalty-gift.ts giftOnMenu) and its name; used only when it lowers the total. */ gift?: { on: MenuGift; name: string } | null }): PricedOrder | null {
+  /** The guest's loyalty gift on this menu (loyalty-gift.ts giftOnMenu) and its name; used only when it lowers the total. */ gift?: { on: MenuGift; name: string } | null;
+  /** The moment menu times are judged at; absent: now, an order for now. */ served?: MenuMoment }): PricedOrder | null {
   if (!items.length || items.some((item) => !item.id)) return null;
   const { language, now } = input;
   const at = now.getTime();
@@ -170,6 +175,7 @@ export function priceOrder(source: PricingSource, items: readonly PricingItem[],
   const shown = (product: Product | undefined): product is Product => Boolean(product) && product!.visible !== false && product!.priceVisible !== false
     && Number.isSafeInteger(priceOf(product!)) && (product!.categoryIds ?? []).some((id) => categoryIds.has(id));
   const orderable = (product: Product | undefined) => shown(product) && !soldOut(product);
+  const offTimeOf = servedAt({ menuTimes: source.menuTimes ?? [], categories: source.categories }, input.timeZone, input.served ?? { at, late: true });
   const bundles = (source.liveOffers ? source.liveOffers.offers : source.offers) ?? [];
   const lines: PricedLine[] = [];
   const priced: Array<Unit & { qty: number }> = [];
@@ -185,16 +191,19 @@ export function priceOrder(source: PricingSource, items: readonly PricingItem[],
     sold.push(bundle ? { members: members.map((member) => member.id) } : product ? { id: product.id } : {});
     if (bundle ? !(Date.parse(bundle.endsAtUtc) > at) || !members.length : !shown(product)) { lines.push({ ...base, name, problem: "gone" }); continue; }
     if (bundle ? members.some(soldOut) : soldOut(product!)) { lines.push({ ...base, name, problem: "sold_out" }); continue; }
+    // a meal offer is on only while every item in it is
+    const off = (bundle ? members : [product!]).map(offTimeOf).find(Boolean);
+    if (off) { lines.push({ ...base, name, problem: "off_time", offTime: off }); continue; }
     // each option line is "Group: Choice" in either language, cut as the guest's request cuts it
     let deltaMinor = 0;
     const optionMinors: number[] = [];
-    let problem: PricedLine["problem"], soldChoice: string | undefined;
+    let problem: PricedLine["problem"], soldChoice: string | undefined, offTime: OffTime | null = null;
     const labels = [...(item.options ?? [])];
     // the groups as the guest page reads them (site-data.ts optionGroups, then catalog-data.js mapGroup)
     const groups = optionGroups(bundle ? bundle.options : product!.options) as Group[];
     const chosen = new Set<Group>();
     for (const [index, option] of labels.entries()) {
-      let match: { delta: number; soldOut: boolean } | null = null;
+      let match: { delta: number; soldOut: boolean; off: OffTime | null } | null = null;
       for (const group of groups) {
         for (const choice of group.values ?? []) {
           const record = isObject(choice) && Object.prototype.hasOwnProperty.call(choice, "label") ? choice as Exclude<Choice, Text> : null;
@@ -209,13 +218,14 @@ export function priceOrder(source: PricingSource, items: readonly PricingItem[],
           if (match) break;
           if (Array.from(full.trim()).length > 60) labels[index] = marked(option);
           match = { delta: record && Number.isSafeInteger(record.priceMinorDelta) ? record.priceMinorDelta! : linkedOk ? priceOf(linked!)! : 0,
-            soldOut: Boolean(record) && (record!.soldOut === true || (typeof record!.productId === "string" && !linkedOk)) };
+            soldOut: Boolean(record) && (record!.soldOut === true || (typeof record!.productId === "string" && !linkedOk)), off: linkedOk ? offTimeOf(linked!) : null };
           break;
         }
       }
       if (!match && index === labels.length - 1 && isItemNote(option)) { optionMinors.push(0); continue; }
       if (!match) { problem = "option"; break; }
       if (match.soldOut) { problem = "sold_out"; soldChoice = option; break; }
+      if (match.off) { problem = "off_time"; soldChoice = option; offTime = match.off; break; }
       deltaMinor += match.delta;
       optionMinors.push(match.delta * item.quantity);
     }
@@ -223,7 +233,7 @@ export function priceOrder(source: PricingSource, items: readonly PricingItem[],
     // items need more choices than an order line carries, which that page could not ask for
     if (!problem && (groups.some((group) => group.required === true && !chosen.has(group))
       || (bundle && !bundle.item && offerChoicesOverLimit(bundle, source.products)))) problem = "option";
-    if (problem) { lines.push({ ...base, name, problem, ...(soldChoice ? { soldChoice } : {}) }); continue; }
+    if (problem) { lines.push({ ...base, name, problem, ...(offTime ? { offTime } : {}), ...(soldChoice ? { soldChoice } : {}) }); continue; }
     // the line rounded once, in cart.js's own float steps (lineOf, then validItems' priceMinor), so both agree to the minor unit:
     // 20 x 20.05 at 50% is 200.50, not 20 x 10.03
     const major = Math.round(((bundle ? bundle.priceMinor : exactPriceOf(product!)) / 100 + deltaMinor / 100) * item.quantity * 100) / 100;

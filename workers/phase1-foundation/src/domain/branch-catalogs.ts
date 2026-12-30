@@ -54,6 +54,7 @@ export async function configureBranchCatalog(db: D1Database, input: {
 
   let data: Catalog["products"] = [];
   let categories: Catalog["categories"] = [];
+  let menuTimes: Catalog["menuTimes"];
   if (input.mode === "copy" || input.mode === "unlink") {
     const sourcePageId = input.mode === "copy" ? input.sourcePageId : currentSource;
     if (!sourcePageId || sourcePageId === input.pageId) throw new DomainError("invalid_catalog_source", 400);
@@ -62,6 +63,8 @@ export async function configureBranchCatalog(db: D1Database, input: {
     if (!sourceOwner) throw new DomainError("catalog_source_not_found", 404);
     const sourceCatalog = await getCatalog(db, { businessId: input.businessId, pageId: sourcePageId });
     if (!sourceCatalog) throw new DomainError("catalog_source_missing", 404);
+    // the ids of times belong to one menu, so a copy keeps them as they are
+    menuTimes = sourceCatalog.menuTimes;
     const categoryIds = new Map(sourceCatalog.categories.map((category) => [category.id, crypto.randomUUID()]));
     categories = sourceCatalog.categories.map((category) => ({ ...category, id: categoryIds.get(category.id)! }));
     data = sourceCatalog.products.map((product) => ({ ...product, id: crypto.randomUUID(),
@@ -71,8 +74,8 @@ export async function configureBranchCatalog(db: D1Database, input: {
   }
   const next = input.expectedRevision + 1;
   const statements = [
-    db.prepare("UPDATE page_catalogs SET revision=?,updated_at=? WHERE page_id=? AND revision=?")
-      .bind(next, input.updatedAt, input.pageId, input.expectedRevision),
+    db.prepare("UPDATE page_catalogs SET revision=?,updated_at=?,menu_times_json=? WHERE page_id=? AND revision=?")
+      .bind(next, input.updatedAt, menuTimes ? JSON.stringify(menuTimes) : null, input.pageId, input.expectedRevision),
     db.prepare(`INSERT INTO page_catalogs(page_id,revision,updated_at)
       SELECT page_id,revision,updated_at FROM page_catalogs WHERE page_id=? AND changes()=0`).bind(input.pageId),
     db.prepare("DELETE FROM branch_catalog_links WHERE page_id=? AND EXISTS (SELECT 1 FROM page_catalogs WHERE page_id=? AND revision=?)")
@@ -83,15 +86,15 @@ export async function configureBranchCatalog(db: D1Database, input: {
       .bind(input.pageId, input.pageId, next),
     db.prepare("DELETE FROM page_media_references WHERE page_id=? AND reference_key LIKE 'catalog:%' AND EXISTS (SELECT 1 FROM page_catalogs WHERE page_id=? AND revision=?)")
       .bind(input.pageId, input.pageId, next),
-    ...categories.map((category, position) => db.prepare(`INSERT INTO catalog_categories(id,page_id,title_json,position)
-      SELECT ?,?,?,? WHERE EXISTS (SELECT 1 FROM page_catalogs WHERE page_id=? AND revision=?)`)
-      .bind(category.id, input.pageId, JSON.stringify(category.title), position, input.pageId, next)),
+    ...categories.map((category, position) => db.prepare(`INSERT INTO catalog_categories(id,page_id,title_json,position,times_json)
+      SELECT ?,?,?,?,? WHERE EXISTS (SELECT 1 FROM page_catalogs WHERE page_id=? AND revision=?)`)
+      .bind(category.id, input.pageId, JSON.stringify(category.title), position, category.times ? JSON.stringify(category.times) : null, input.pageId, next)),
     ...data.map((product, position) => db.prepare(`INSERT INTO catalog_products
-      (id,page_id,product_code,title_json,options_json,price_minor,visible,price_visible,position,status_labels_json,image_asset_id,custom_fields_json)
-      SELECT ?,?,?,?,?,?,?,?,?,?,NULL,? WHERE EXISTS (SELECT 1 FROM page_catalogs WHERE page_id=? AND revision=?)`)
+      (id,page_id,product_code,title_json,options_json,price_minor,visible,price_visible,position,status_labels_json,image_asset_id,custom_fields_json,times_json)
+      SELECT ?,?,?,?,?,?,?,?,?,?,NULL,?,? WHERE EXISTS (SELECT 1 FROM page_catalogs WHERE page_id=? AND revision=?)`)
       .bind(product.id, input.pageId, product.productCode, JSON.stringify(product.title), JSON.stringify(product.options),
         product.priceMinor, Number(product.visible), Number(product.priceVisible), position, JSON.stringify(product.statusLabels),
-        JSON.stringify(product.customFields ?? {}), input.pageId, next)),
+        JSON.stringify(product.customFields ?? {}), product.times ? JSON.stringify(product.times) : null, input.pageId, next)),
     ...data.flatMap((product) => product.categoryIds.map((categoryId, categoryPosition) => db.prepare(`INSERT INTO catalog_product_categories(product_id,category_id,page_id,position)
       SELECT ?,?,?,? WHERE EXISTS (SELECT 1 FROM page_catalogs WHERE page_id=? AND revision=?)`)
       .bind(product.id, categoryId, input.pageId, categoryPosition, input.pageId, next))),

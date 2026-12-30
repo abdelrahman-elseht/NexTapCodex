@@ -10,6 +10,7 @@ import { derivativeObjectKey, publicDerivativeStatements, writeAndVerify, writeP
 import { applyScheduleEffectsToSnapshot, liveOffersOf } from "./schedule-effects";
 import { loadPublicationSchedules, type ScheduledTransition } from "./publication-schedules";
 import { getEntitlements, tierHasFeature } from "./entitlements";
+import { withoutMenuTimes } from "./menu-times";
 import { getProgram } from "./loyalty";
 import { pageLoyalty } from "./loyalty-page-line";
 import { getBusinessBrandSettings } from "./staff-brand";
@@ -184,6 +185,8 @@ export async function publishPage(env: PublicationEnvironment, input: PublishPag
     effects,
   });
   if (effective.catalog) effective.catalog = transformOfferMedia(effective.catalog, mediaBySourceId);
+  // Menu times are tier 3: below it the page shows every section all day, and the saved menu keeps its times.
+  if (effective.catalog?.menuTimes && !tierHasFeature(page.plan_tier, "menuTimes")) effective.catalog = withoutMenuTimes(effective.catalog);
   // Items the branch marked sold out today; each carries when it turns orderable again, which the page checks by itself.
   if (effective.catalog) effective.catalog = applySoldOut(effective.catalog, await soldOutRead);
   // Checkout offers run on the café's clock (the same zone the server checks them in, routes/pager.ts), not the guest's phone.
