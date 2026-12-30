@@ -7,3 +7,5 @@ Parent: [live editor](../INDEX.md). The hour slider over "See my page" on a page
 - `days.ts`: the café's day and minute now, the days to pick from, and the slider's ends.
 
 The preview's side is `workers/phase1-foundation/public/profile-assets/editor/menu-times-preview.js`, added by `src/domain/preview-page.ts` to the draft preview only.
+
+While the slider shows, the preview keeps at least 320 px: on a short screen the whole of "See my page" scrolls and the slider stays stuck to the top (`../live-editor-screen.tsx`).

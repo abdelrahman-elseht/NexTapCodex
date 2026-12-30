@@ -52,14 +52,19 @@ export default function HourSlider({ locale, menu, hours, post }: Props) {
     : one.key === "normal" ? say(locale, "Normal days", "الأيام العادية")
       : one.from ? datesWords(one.from, one.to, locale) : dayName(weekdayOf(one.date), locale);
 
+  // Compact, so the menu under it has room: "Now" stands by the chosen hour, and the two ends are written inside the slider's own height.
   return (
-    <div data-testid="menu-hour" className="grid shrink-0 grid-cols-[minmax(0,1fr)] border-y px-3 pt-2 md:px-1">
-      <div className="flex items-baseline justify-between gap-3">
-        <span className="min-w-0 text-sm font-semibold">{title}</span>
+    <div data-testid="menu-hour" className="sticky top-0 z-10 grid shrink-0 grid-cols-[minmax(0,1fr)] border-y bg-background px-3 md:px-1">
+      <div className="flex min-h-11 items-center gap-2">
+        <span className="min-w-0 flex-1 text-sm leading-tight font-semibold">{title}</span>
         <bdi className="shrink-0 text-lg font-semibold tabular-nums">{said}</bdi>
+        <button type="button" onClick={() => setChosen(null)}
+          className="min-h-11 min-w-11 shrink-0 rounded-lg px-1 text-xs font-medium underline underline-offset-4 outline-none focus-visible:ring-3 focus-visible:ring-inset focus-visible:ring-ring/50">
+          {say(locale, "Now", "الآن")}
+        </button>
       </div>
       {days.length > 1 && (
-        <div role="group" aria-label={say(locale, "Which day", "أي يوم")} className="mt-1 flex gap-1 overflow-x-auto rounded-xl bg-muted p-1">
+        <div role="group" aria-label={say(locale, "Which day", "أي يوم")} className="flex gap-1 overflow-x-auto rounded-xl bg-muted p-0.5">
           {days.map((one) => (
             <button key={one.key} type="button" aria-pressed={one.key === day.key} onClick={() => setChosen({ day: one.key, minute })}
               className={cn("min-h-11 min-w-11 shrink-0 grow rounded-lg px-2 text-sm font-medium whitespace-nowrap outline-none transition-colors focus-visible:ring-3 focus-visible:ring-inset focus-visible:ring-ring/50", one.key === day.key && "bg-foreground text-background")}>
@@ -68,16 +73,14 @@ export default function HourSlider({ locale, menu, hours, post }: Props) {
           ))}
         </div>
       )}
-      <input type="range" dir={locale === "ar" ? "rtl" : "ltr"} min={from} max={to} step={15} value={minute} aria-label={title} aria-valuetext={said}
-        onChange={(event) => setChosen({ day: day.key, minute: Number(event.target.value) })}
-        className="h-11 w-full cursor-pointer rounded-lg accent-foreground outline-none focus-visible:ring-3 focus-visible:ring-ring/50" />
-      <div className="-mt-2 flex items-center justify-between gap-2 text-xs text-muted-foreground">
-        <bdi>{clockWords(from, locale)}</bdi>
-        <button type="button" onClick={() => setChosen(null)}
-          className="min-h-11 min-w-11 rounded-lg px-2 font-medium text-foreground underline underline-offset-4 outline-none focus-visible:ring-3 focus-visible:ring-ring/50">
-          {say(locale, "Now", "الآن")}
-        </button>
-        <bdi>{clockWords(to, locale)}</bdi>
+      <div className="relative">
+        <input type="range" dir={locale === "ar" ? "rtl" : "ltr"} min={from} max={to} step={15} value={minute} aria-label={title} aria-valuetext={said}
+          onChange={(event) => setChosen({ day: day.key, minute: Number(event.target.value) })}
+          className="block h-11 w-full cursor-pointer rounded-lg accent-foreground outline-none focus-visible:ring-3 focus-visible:ring-inset focus-visible:ring-ring/50" />
+        <div dir={locale === "ar" ? "rtl" : "ltr"} className="pointer-events-none absolute inset-x-0 bottom-0 flex justify-between text-xs leading-none text-muted-foreground">
+          <bdi>{clockWords(from, locale)}</bdi>
+          <bdi>{clockWords(to, locale)}</bdi>
+        </div>
       </div>
     </div>
   );
