@@ -26,7 +26,6 @@ export const pageFixCss = [
   ".footer-word{margin-top:0;padding:18px 0 6px}",
   ".footer-social{width:35px;height:35px}",
   ".footer-social svg,.footer-social img{width:17.5px;height:17.5px}",
-  ".footer-action svg{width:16px;height:16px}",
   ".deal-badge,.b-family,.b-limited,.b-new,.b-combo{font-size:12px}",
   ".deal-badge{letter-spacing:.02em}",
   ".b-limited{letter-spacing:.08em}",

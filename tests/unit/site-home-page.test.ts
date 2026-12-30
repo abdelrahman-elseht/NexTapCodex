@@ -130,3 +130,42 @@ describe("the page's own language", () => {
     expect(renderSitePage(cafe)).toMatch(/qa-label">WhatsApp<[\s\S]*qa-label">Wi-Fi</);
   });
 });
+
+describe("the footer's row", () => {
+  const css = readFileSync(new URL("../../workers/phase1-foundation/public/profile-assets/site/site.css", import.meta.url), "utf8");
+
+  it("sets each action's label on two lines, in English and Arabic", () => {
+    for (const [model, share, save] of [[cafe, "Share profile", "Save contact"], [northsideDemoProfileAr, "مشاركة الملف", "حفظ\u00a0جهة الاتصال"]] as const) {
+      const labels = [...renderSitePage(model).matchAll(/class="footer-action"[^>]*>[\s\S]*?<span>([^<]*)<\/span>/g)].map((match) => match[1]!);
+      expect(labels).toHaveLength(3);
+      expect(labels.slice(0, 2)).toEqual([share, save]);
+      // the line breaks only at a plain space, and each label has one (a joined pair keeps its non-breaking one)
+      for (const label of labels) expect(label.split(" ")).toHaveLength(2);
+    }
+    expect(css).toContain(".footer-action span { width: min-content; }");
+  });
+
+  it("gives the social icons what is left of the actions' row, where they wrap among themselves", () => {
+    expect(css).toContain(".footer-top { flex-wrap: wrap; }");
+    expect(css).toContain(".footer-socials { flex: 1; flex-wrap: wrap; justify-content: flex-end; }");
+    expect(css).toMatch(/\.footer-action svg \{ flex: none; width: 20px; height: 20px;/);
+  });
+});
+
+describe("the plain top above the photo", () => {
+  const css = readFileSync(new URL("../../workers/phase1-foundation/public/profile-assets/site/site.css", import.meta.url), "utf8");
+
+  it("starts the cover under the Open now line, taller by as much, so what shows below the line stays", () => {
+    const [, height, up] = /\.hero-line \+ \.site-hero-cover \{ height: (\d+)px; margin-top: -(\d+)px; \}/.exec(css)!;
+    expect(Number(height) - Number(up)).toBe(252);
+    expect(renderSitePage(cafe)).toMatch(/<\/div><\/div><div class="site-hero-cover">/);
+  });
+
+  it("keeps the place's row as low as the language switch needs, the switch inside it", () => {
+    const html = renderSitePage({ ...cafe, languageSwitchHref: "/b/cafe/ar" } as never);
+    const row = Number(/\.site-place \{[^}]*height: (\d+)px/.exec(css)![1]);
+    const [, top, height] = /\.site-lang\{[^}]*top:(\d+)px;[^}]*height:(\d+)px/.exec(html)!;
+    expect(html).toContain(`html .site-head{min-height:${row}px}`);
+    expect(Number(top) + Number(height)).toBeLessThanOrEqual(row);
+  });
+});

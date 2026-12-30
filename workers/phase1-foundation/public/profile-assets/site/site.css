@@ -21,7 +21,7 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
   /* ---------- Home (owner, Dec 29): the name first and huge, then sections in turn, each its own colour with its title in big letters.
      It moves by CSS alone; the big words' sizes are worked out when the page is published (heading-fit.ts). ---------- */
   .site-head { position: relative; width: 390px; min-height: 16px; background: var(--primary); }
-  .site-place { display: flex; align-items: center; gap: var(--space-15); height: 52px; margin-inline-end: 96px; padding-inline-start: 15px; color: var(--white); }
+  .site-place { display: flex; align-items: center; gap: var(--space-15); height: 40px; margin-inline-end: 96px; padding-inline-start: 15px; color: var(--white); }
   .site-place svg { flex: none; width: 13px; height: 13px; }
   .site-place span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .site-hero { position: relative; background: var(--primary); color: var(--white); overflow: hidden; overflow: clip; }
@@ -42,12 +42,14 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
   .hero-line > .hero-open + .hero-stars { padding-inline-start: var(--space-3); background: linear-gradient(currentColor, currentColor) 0 50% / 1px 15px no-repeat; }
   [dir="rtl"] .hero-line > .hero-open + .hero-stars { background-position-x: 100%; }
   /* with a logo: the logo first, the words and the stars in lines beside it; a closing time that does not fit moves down whole */
-  .hero-line.has-logo { flex-wrap: nowrap; gap: var(--space-4); padding: 10px var(--space-4) 6px; }
+  .hero-line.has-logo { flex-wrap: nowrap; gap: var(--space-4); padding: var(--space-1) var(--space-4) 2px; }
   .hero-line:last-child { padding-bottom: 34px; }   /* no cover: clear of the tilted news band */
   .has-logo > div { display: grid; justify-items: start; min-width: 0; }
   .has-logo .hero-open { padding-block: 7px; text-align: start; }
   .has-logo .hero-open > :not([hidden]) { display: inline-block; }
   .site-hero-cover { position: relative; height: 252px; overflow: hidden; overflow: clip; }
+  /* the photo starts under the line, where its own shade is still the burgundy, so less of the top is plain (owner, Dec 30) */
+  .hero-line + .site-hero-cover { height: 278px; margin-top: -26px; }
   .site-hero-cover > img { position: absolute; inset: 0; width: 100%; height: calc(100% + 30px); object-fit: cover; }
   .site-hero-cover::after { content: ""; position: absolute; inset: 0; background: linear-gradient(var(--primary), rgb(var(--tint-deep) / .12) 40%, rgb(var(--tint-deep) / .5)); }
   /* the logo opens the enlarged logo window (#logo-view); the owner preview shows the plain picture in the same place */
@@ -618,22 +620,23 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
     gap: 18px;
   }
   /* the actions and the social icons share one line */
-  .footer-top { display: flex; flex-direction: row; justify-content: space-between; align-items: center; gap: var(--space-2); }
-  /* profile actions: icon beside a text link, in one row */
-  .footer-actions { display: flex; gap: 10px; list-style: none; }
+  .footer-top { display: flex; flex-direction: row; justify-content: space-between; align-items: center; gap: var(--space-1); }
+  /* profile actions: icon beside a text link of two lines, in one row (owner, Dec 30) */
+  .footer-actions { display: flex; gap: var(--space-15); list-style: none; }
   .footer-action {
     display: flex;
     align-items: center;
-    gap: var(--space-15);
+    gap: var(--space-1);
     font: 600 var(--fs-small)/normal 'Poppins', sans-serif;
     color: var(--white);
     text-decoration: none;
     transition: color 0.3s;
   }
-  .footer-action svg { flex: none; width: var(--icon-xs); height: var(--icon-xs); fill: none; stroke: var(--accent); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  .footer-action span { width: min-content; }
+  .footer-action svg { flex: none; width: 20px; height: 20px; fill: none; stroke: var(--accent); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
   @media (hover: hover) { .footer-action:hover { color: var(--accent); } }
   /* social icons: gold rings */
-  .footer-socials { display: flex; gap: var(--space-15); list-style: none; }
+  .footer-socials { display: flex; gap: var(--space-1); list-style: none; }
   .footer-social {
     display: flex;
     align-items: center;
@@ -650,7 +653,9 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
   .footer-social:active { transform: scale(0.98); }   /* the page's light link press, without a transition */
   .footer-social img { width: 13px; height: 13px; }
   .footer-social svg.ico-fill { fill: currentColor; stroke: none; }
-  .footer-top, .footer-socials { flex-wrap: wrap; }
+  /* the social icons share the actions' row, wrapping inside what is left of it; only with no room for one do they move down */
+  .footer-top { flex-wrap: wrap; }
+  .footer-socials { flex: 1; flex-wrap: wrap; justify-content: flex-end; }
   .footer-text { font: 400 var(--fs-caption)/1.5 'Open Sans', sans-serif; color: var(--white); text-align: center; overflow-wrap: anywhere; }
   @media (prefers-reduced-motion: reduce) { .footer-social:active { transform: none; } }
   /* the big name: a drawing a line, already as wide as its letters (site-profile-frame.ts), so no script measures it */
