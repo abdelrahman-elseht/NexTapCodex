@@ -153,13 +153,13 @@ describe("Phase 1 security route boundaries", () => {
     expect(await response.text()).not.toContain("phone");
   });
 
-  it("reports the page's own nightly tap totals on tier 3, with 0 for buttons nobody tapped, and nothing below tier 3", async () => {
+  it("reports the page's own nightly tap totals with Pro, with 0 for buttons nobody tapped, and nothing without it", async () => {
     await createFixtureBusiness();
     const notInPlan = await app.request("/admin/businesses/security-business/pages/security-page/tracking/report?fromUtcDay=2026-11-01&throughUtcDay=2026-11-30", {
       headers: { "x-local-test-staff": "test-admin" },
     }, env);
-    expect(await notInPlan.json()).toMatchObject({ status: "not_in_plan", requiredTier: 3 });
-    await env.DB.prepare("UPDATE businesses SET plan_tier='T3' WHERE id='security-business'").run();
+    expect(await notInPlan.json()).toMatchObject({ status: "not_in_plan", requiredTier: 1, requiredPro: true });
+    await env.DB.prepare("UPDATE businesses SET plan_pro=1 WHERE id='security-business'").run();
     await env.DB.batch([
       env.DB.prepare(`INSERT INTO page_tap_days(page_id,day,kind,item_id,taps,updated_at) VALUES
         ('security-page','2026-11-03','a','phone',2,'x'),('security-page','2026-11-04','a','phone',3,'x'),

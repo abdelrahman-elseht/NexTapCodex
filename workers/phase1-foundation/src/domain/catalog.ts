@@ -5,6 +5,7 @@ import { checkInPageLanguage, pageLanguages, type PageLanguageCode } from "./pag
 import { COUNTED_IMAGE_SQL, assertImageLimit, getBusinessEntitlements, type PlanEntitlements } from "./entitlements";
 import { localizedText } from "./localized-text";
 import { CATALOG_DESCRIPTION_MAX_LENGTH, CATALOG_SNAPSHOT_MAX_BYTES, CATALOG_STATUS_LABEL_MAX_LENGTH } from "./catalog-limits";
+import { assertPlanMenuLimits } from "./catalog-plan-limits";
 import { validateCatalogInputForLanguage } from "./catalog-validation";
 import { parseCustomFieldValues, parseLocalizedText, validateLocalizedRecord, validateStoredOptions } from "./catalog-records";
 import { validateCustomFieldValues } from "./catalog-custom-fields";
@@ -233,7 +234,7 @@ async function catalogSnapshotFromDraft(db: D1Database, draft: Catalog, scope: {
   const shownProducts = options.includeHidden === true ? draft.products : visibleProducts;
   const usedCategoryIds = new Set(visibleProducts.flatMap((product) => product.categoryIds));
   const categoryKept = (id: string) => options.keepUnusedCategories === true || usedCategoryIds.has(id);
-  // Kept in the snapshot shape for older readers; items are counted by the tap counter (T3/T4), not by a selection.
+  // Kept in the snapshot shape for older readers; items are counted by the tap counter (Pro), not by a selection.
   const tracking = { actions: [] as string[], productIds: [] as string[] };
   return {
     categories: draft.categories.filter((category) => categoryKept(category.id)),
@@ -343,6 +344,7 @@ export async function saveCatalog(db: D1Database, input: CatalogInput, requested
     .bind(input.pageId, input.businessId).first<{ revision: number }>();
   if (!catalog) throw new DomainError("page_not_found", 404);
   if (catalog.revision !== input.expectedRevision) throw new DomainError("revision_conflict", 409);
+  await assertPlanMenuLimits(db, entitlement, input.pageId, input.products);
   const nextRevision = input.expectedRevision + 1;
   // Race guard (runs before the DELETEs): a duplicate page_catalogs key rolls the batch back, but only when the save grows the
   // page's counted photos past its limit (the photos outside the catalog plus this menu's, against the count now). A page

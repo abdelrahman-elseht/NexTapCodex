@@ -6,19 +6,19 @@ vi.mock("@/apps/owner/api", () => ({ ownerRequest, ownerBusinessPath: (business:
 import { FeatureLock, forgetPlanFeatures, lockedTier, readPlanFeatures, type PlanFeatureState } from "@/apps/owner/plan-features";
 import { ownerErrorText } from "@/apps/owner/error-text";
 
-const tier3: PlanFeatureState = {
-  tier: 3,
+const tier2: PlanFeatureState = {
+  tier: 2,
   features: { catalog: true, cart: true, offers: true, groupOrders: true, waiterScan: true, cashierRing: true, analyticsPack: true, loyalty: false, staffExtras: false },
-  featureTiers: { catalog: 2, cart: 2, offers: 2, groupOrders: 2, waiterScan: 2, cashierRing: 3, analyticsPack: 3, loyalty: 4, staffExtras: 4 },
+  featureTiers: { catalog: 2, cart: 2, offers: 2, groupOrders: 2, waiterScan: 2, cashierRing: 2, analyticsPack: 1, loyalty: 3, staffExtras: 3 },
 };
 
 afterEach(() => { vi.resetAllMocks(); forgetPlanFeatures(); });
 
 describe("owner app plan features", () => {
   it("names the tier a missing feature needs and locks nothing it cannot read", () => {
-    expect(lockedTier(tier3, "loyalty")).toBe(4);
-    expect(lockedTier(tier3, "staffExtras")).toBe(4);
-    expect(lockedTier(tier3, "cashierRing")).toBeNull();
+    expect(lockedTier(tier2, "loyalty")).toBe(3);
+    expect(lockedTier(tier2, "staffExtras")).toBe(3);
+    expect(lockedTier(tier2, "cashierRing")).toBeNull();
     expect(lockedTier({ tier: null, features: {}, featureTiers: {} }, "catalog")).toBe(2);
     expect(lockedTier({ tier: 2, features: {}, featureTiers: {} }, "loyalty")).toBeNull();
     expect(lockedTier(null, "loyalty")).toBeNull();
@@ -26,9 +26,9 @@ describe("owner app plan features", () => {
   });
 
   it("reads /plan-usage once per business and reads again after a failed read", async () => {
-    ownerRequest.mockResolvedValueOnce({ tier: 3, entitlements: { features: tier3.features }, featureTiers: tier3.featureTiers });
+    ownerRequest.mockResolvedValueOnce({ tier: 2, entitlements: { features: tier2.features }, featureTiers: tier2.featureTiers });
     const first = await readPlanFeatures("biz-1");
-    expect(first).toEqual(tier3);
+    expect(first).toEqual(tier2);
     expect(await readPlanFeatures("biz-1")).toBe(first);
     expect(ownerRequest).toHaveBeenCalledTimes(1);
     expect(ownerRequest).toHaveBeenCalledWith("/owner/businesses/biz-1/plan-usage");
@@ -42,12 +42,12 @@ describe("owner app plan features", () => {
 
   it("says which tier includes a locked feature, in English and Arabic", async () => {
     const { renderToStaticMarkup } = await import("react-dom/server");
-    const english = renderToStaticMarkup(createElement(FeatureLock, { feature: "loyalty", tier: 4, locale: "en" }));
+    const english = renderToStaticMarkup(createElement(FeatureLock, { feature: "loyalty", tier: 3, locale: "en" }));
     expect(english).toContain('data-feature="loyalty"');
-    expect(english).toContain("Loyalty stamps: included from tier 4");
+    expect(english).toContain("Loyalty stamps: included from tier 3");
     expect(english).toContain("Ask NexTap to change your plan.");
-    const arabic = renderToStaticMarkup(createElement(FeatureLock, { feature: "cashierRing", tier: 3, locale: "ar" }));
-    expect(arabic).toContain("متوفر في الباقة 3 فأعلى");
+    const arabic = renderToStaticMarkup(createElement(FeatureLock, { feature: "cashierRing", tier: 2, locale: "ar" }));
+    expect(arabic).toContain("متوفر في الباقة 2 فأعلى");
     expect(ownerErrorText("feature_not_entitled", "", "en")).toBe("Your plan doesn't include this. Ask NexTap to change your plan.");
   });
 });

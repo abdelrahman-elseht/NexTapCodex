@@ -1,6 +1,6 @@
 import type { D1Database } from "@cloudflare/workers-types";
 import { DomainError } from "./errors";
-import { COUNTED_IMAGE_SQL, assertImageLimit, getEntitlements } from "./entitlements";
+import { COUNTED_IMAGE_SQL, assertImageLimit, getEntitlements, requireBusinessFeature } from "./entitlements";
 import { offerImageIds, offerProductIds, validateOfferProducts } from "./schedule-offers";
 import { livePageSchedules } from "./publication-schedules";
 import { readIdempotentResult, requestDigest } from "./operations";
@@ -57,6 +57,8 @@ export async function saveScheduleDraft(db: D1Database, input: SaveScheduleInput
   const replay = await readIdempotentResult<ScheduleRecord>(db, input.actorId, operation, input.idempotencyKey, request);
   if (replay) return replay;
   await requirePage(db, input.businessId, input.pageId);
+  // Offers start at Tier 2; hours and announcements are every plan's, and cancelling is never refused.
+  if (input.kind === "offer") await requireBusinessFeature(db, input.businessId, "offers");
   if (input.kind === "offer") await validateOfferProducts(db, input.pageId, input.draft);
   const offerImages = input.kind === "offer" ? await checkOfferImages(db, input) : [];
   const previous = await db.prepare("SELECT * FROM page_schedules WHERE id = ? AND page_id = ?")
@@ -171,6 +173,7 @@ export async function publishSchedule(db: D1Database, input: PublishScheduleInpu
   const targetState: ScheduleState = row.schedule_kind === "weekly_hours" || startsNow ? "active" : "scheduled";
   const published = { ...mapSchedule(row), generation: nextGeneration, state: targetState,
     published: JSON.parse(row.draft_json) as unknown, updatedAt: input.publishedAt };
+  if (row.schedule_kind === "offer") await requireBusinessFeature(db, input.businessId, "offers");
   if (row.schedule_kind === "offer") await validateOfferProducts(db, input.pageId, published.published);
   if (await hasScheduleOverlap(db, row, input.id, published.published)) throw new DomainError("schedule_overlap", 409);
   const overlapFence = scheduleOverlapFence(row, input.id);

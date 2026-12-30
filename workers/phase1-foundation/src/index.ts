@@ -25,7 +25,7 @@ import { DomainError } from "./domain/errors";
 import { analyticsActionsFor } from "./domain/profile-tracking";
 import { createBusiness, createPage, renamePage } from "./domain/pages";
 import { updateSection } from "./domain/drafts";
-import { getEntitlements, tierHasFeature } from "./domain/entitlements";
+import { getEntitlements, planHasProFeature, tierHasFeature } from "./domain/entitlements";
 import { publishPage, rollbackPublication } from "./domain/publication";
 import { assetsSource, hashedSiteAsset, inlineSiteStylesheet, readSiteStylesheet, SITE_RTL_SHEET, siteAssetContentType } from "./domain/publication-site-assets";
 import { refreshStaticPage } from "./domain/public-static-host";
@@ -217,11 +217,11 @@ app.get("/local/preview/:pageId", authenticateStaff, async (context) => {
   if (denied) return denied;
   if (context.env.APP_ENV !== "local") return context.json({ error: "not_found" }, 404);
   const pageId = context.req.param("pageId");
-  const row = await context.env.DB.prepare(`SELECT bp.id, bp.template_id, bp.business_id, bp.business_type_preset_id, bp.language, b.plan_tier, ps.content_json FROM business_pages bp
+  const row = await context.env.DB.prepare(`SELECT bp.id, bp.template_id, bp.business_id, bp.business_type_preset_id, bp.language, b.plan_tier, b.plan_pro, ps.content_json FROM business_pages bp
     JOIN businesses b ON b.id = bp.business_id
     JOIN page_sections ps ON ps.page_id = bp.id AND ps.section_kind = 'profile-view'
     WHERE bp.id = ? AND bp.deleted_at IS NULL AND bp.archived_at IS NULL`).bind(pageId)
-    .first<{ id: string; template_id: string; business_id: string; business_type_preset_id: string; language: string; plan_tier: string | null; content_json: string }>();
+    .first<{ id: string; template_id: string; business_id: string; business_type_preset_id: string; language: string; plan_tier: string | null; plan_pro: number; content_json: string }>();
   if (!row) return context.json({ error: "preview_not_found" }, 404);
   const grantDenied = await authorizeBusinessScope(context, row.business_id);
   if (grantDenied) return grantDenied;
@@ -239,8 +239,8 @@ app.get("/local/preview/:pageId", authenticateStaff, async (context) => {
     model.catalogEnabled = getEntitlements(row.plan_tier).catalog;
     model.mediaBasePath = `/local/preview/${encodeURIComponent(pageId)}/media`;
     model.analyticsPageId = row.id;
-    model.analyticsActions = analyticsActionsFor(row.plan_tier, model);
-    model.analyticsEnabled = tierHasFeature(row.plan_tier, "analyticsPack");
+    model.analyticsActions = analyticsActionsFor(row.plan_tier, row.plan_pro, model);
+    model.analyticsEnabled = planHasProFeature(row.plan_tier, row.plan_pro, "analyticsPack");
     model.waiterScan = tierHasFeature(row.plan_tier, "waiterScan");
     const draftCatalog = getEntitlements(row.plan_tier).catalog
       ? await getDraftCatalogPreview(context.env.DB, { businessId: row.business_id, pageId }) : null;
@@ -280,9 +280,13 @@ app.post("/admin/businesses", authenticateStaff, async (context) => {
   const denied = requireCapability(context, "edit");
   if (denied) return denied;
   try {
-    const body = await context.req.json<{ businessId: string; name: string; imagePlanTier: "T1" | "T2" | "T3" | "T4" }>();
+    const body = await context.req.json<{ businessId: string; name: string; imagePlanTier?: "T1" | "T2" | "T3"; pro?: unknown }>();
+    // Only a role that may change plans picks one here (owner, 2026-12-30): the rest start a business on T1 without Pro.
+    const imagePlanTier = body.imagePlanTier ?? "T1";
+    const planDenied = imagePlanTier !== "T1" || body.pro === true ? requireCapability(context, "entitlement:manage") : null;
+    if (planDenied) return planDenied;
     await createBusiness(context.env.DB, {
-      ...body,
+      businessId: body.businessId, name: body.name, imagePlanTier, pro: body.pro === true,
       actorId: context.get("actor").subject,
     });
     if (isLocalBrowserTestIdentity(context)) await provisionLocalBrowserOwner(context.env.DB, body.businessId);

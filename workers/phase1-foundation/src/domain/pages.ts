@@ -15,16 +15,18 @@ const slugPattern = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 // Every owner module starts assigned on a new page, so its owner can edit it; tier entitlements still gate each feature.
 const ownerPageModules = [...new Set(Object.values(ownerDelegableCapabilities))];
 
+/** A new business starts without Pro unless the caller asks for it. Its creator and every administrator active now may open it
+ * (both owner, 2026-12-30): only an administrator can change the plan of one an editor started. */
 export async function createBusiness(db: D1Database, input: {
-  businessId: string; name: string; imagePlanTier: string; actorId: string;
+  businessId: string; name: string; imagePlanTier: string; pro?: boolean; actorId: string;
 }): Promise<void> {
   const name = input.name.trim();
   if (!input.businessId.trim() || name.length < 1 || name.length > 200) throw new DomainError("invalid_business", 400);
   getEntitlements(input.imagePlanTier);
   const now = new Date().toISOString();
   const result = await db.batch([
-    db.prepare("INSERT INTO businesses (id, name, status, image_plan_tier, plan_tier, created_at, updated_at) VALUES (?, ?, 'active', ?, ?, ?, ?)")
-      .bind(input.businessId, name, input.imagePlanTier, input.imagePlanTier, now, now),
+    db.prepare("INSERT INTO businesses (id, name, status, image_plan_tier, plan_tier, plan_pro, created_at, updated_at) VALUES (?, ?, 'active', ?, ?, ?, ?, ?)")
+      .bind(input.businessId, name, input.imagePlanTier, input.imagePlanTier, input.pro ? 1 : 0, now, now),
     db.prepare(`INSERT INTO audit_events (id, actor_id, operation, business_id, entity_type, entity_id, outcome, metadata_json, created_at)
       VALUES (?, ?, 'business.create', ?, 'business', ?, 'succeeded', '{}', ?)`)
       .bind(crypto.randomUUID(), input.actorId, input.businessId, input.businessId, now),
@@ -38,6 +40,10 @@ export async function createBusiness(db: D1Database, input: {
     // Owner invitations are fenced on this row; a new business must start at grant revision 1 or its first invitation conflicts.
     db.prepare(`INSERT INTO owner_business_grant_state (business_id,revision,updated_at)
       SELECT id,1,? FROM businesses WHERE id=?`).bind(now, input.businessId),
+    // Last, with no count checked below: it adds no row when the creator is the only administrator.
+    db.prepare(`INSERT INTO staff_business_grants (subject, business_id, granted_by, created_at)
+      SELECT subject, ?, ?, ? FROM staff_identities WHERE role = 'administrator' AND active = 1 AND subject != ?`)
+      .bind(input.businessId, input.actorId, now, input.actorId),
   ]);
   if (result.some((entry) => !entry.success) || result[0]?.meta.changes !== 1 ||
       result[1]?.meta.changes !== 1 || result[2]?.meta.changes !== 1 || result[3]?.meta.changes !== 1 || result[4]?.meta.changes !== 1 ||

@@ -1,4 +1,4 @@
-// The number of tables opens with the pager on tier 3; splitting tables between waiters stays tier 4 (owner, Dec 24).
+// The number of tables opens with the pager on tier 2; splitting tables between waiters stays tier 3 (owner, Dec 24).
 // The server side is in tests/integration/phase1-pager-subscriptions.test.ts and phase1-pager-submit.test.ts.
 import { renderToStaticMarkup } from "react-dom/server";
 import { MemoryRouter } from "react-router-dom";
@@ -24,10 +24,10 @@ const screen = (tier: number) => {
 };
 
 describe("number of tables and the plan", () => {
-  it("is locked on tier 2 with the tier 3 note, and open from tier 3", () => {
-    expect(screen(2)).not.toContain('id="pager-table-count"');
-    expect(screen(2)).not.toContain('data-feature="staffExtras"');
-    for (const tier of [3, 4]) expect(screen(tier)).toContain('id="pager-table-count"');
+  it("is locked on tier 1 with the tier 2 note, and open from tier 2", () => {
+    expect(screen(1)).not.toContain('id="pager-table-count"');
+    expect(screen(1)).not.toContain('data-feature="staffExtras"');
+    for (const tier of [2, 3]) expect(screen(tier)).toContain('id="pager-table-count"');
   });
 
   it("shows no saved waiter section on a phone when the plan has no sections", () => {
@@ -42,12 +42,12 @@ describe("number of tables and the plan", () => {
     expect(view(true)).toContain("Tables it rings for");
   });
 
-  it("gives tier 3 the table-count help and keeps waiter tables for tier 4", () => {
+  it("gives tier 2 the table-count help and keeps waiter tables for tier 3", () => {
     const seen = (tier: number) => visibleDocs([tableDoc, ...cashierDocs],
       { plan: plan(tier), store: true, role: "owner", loyaltyOn: false, delivery: false } as HelpContext).map((doc) => doc.id);
-    expect(seen(2)).not.toContain("table-count");
-    expect(seen(3)).toContain("table-count");
-    expect(seen(3)).not.toContain("waiter-tables");
-    expect(seen(4)).toEqual(expect.arrayContaining(["table-count", "waiter-tables"]));
+    expect(seen(1)).not.toContain("table-count");
+    expect(seen(2)).toContain("table-count");
+    expect(seen(2)).not.toContain("waiter-tables");
+    expect(seen(3)).toEqual(expect.arrayContaining(["table-count", "waiter-tables"]));
   });
 });

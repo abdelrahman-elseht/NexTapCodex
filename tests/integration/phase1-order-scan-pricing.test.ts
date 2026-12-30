@@ -71,7 +71,7 @@ describe("cashier scan of an order code, priced by the server", () => {
     book = fakeOrderBook(raw);
     env.ORDER_BOOK = book.namespace as unknown as NonNullable<Env["ORDER_BOOK"]>;
     await raw.batch([
-      raw.prepare("INSERT INTO businesses (id,name,plan_tier,created_at,updated_at) VALUES ('scan-business','Scan','T4','now','now')"),
+      raw.prepare("INSERT INTO businesses (id,name,plan_tier,plan_pro,created_at,updated_at) VALUES ('scan-business','Scan','T3',1,'now','now')"),
       raw.prepare("INSERT INTO business_pages (id,business_id,title,slug,page_kind,created_at,updated_at) VALUES ('scan-main','scan-business','Main','scan-main','main','now','now')"),
       raw.prepare("INSERT INTO business_pages (id,business_id,parent_page_id,title,slug,page_kind,created_at,updated_at) VALUES ('scan-branch','scan-business','scan-main','Branch','scan-branch','branch','now','now')"),
       raw.prepare("INSERT INTO owner_business_grant_state (business_id,revision,updated_at) VALUES ('scan-business',1,'now')"),

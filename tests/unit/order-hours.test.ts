@@ -1,5 +1,5 @@
 // Owns the busiest order hours read (workers/phase1-foundation/src/domain/order-hours.ts): hours added over days, ties to
-// the earlier hour, broken rows read as empty, the café's own days (not UTC) and the tier 3 plan check. The owner app no
+// the earlier hour, broken rows read as empty, the café's own days (not UTC) and the Pro plan check. The owner app no
 // longer shows the card; the route stays for apps not yet updated.
 import { DatabaseSync } from "node:sqlite";
 import { describe, expect, it } from "vitest";
@@ -16,12 +16,12 @@ function sqliteD1(file: DatabaseSync): D1Database {
   }) }) } as unknown as D1Database;
 }
 
-function database(planTier: string) {
+function database(planTier: string, pro = 1) {
   const file = new DatabaseSync(":memory:");
-  file.exec(`CREATE TABLE businesses (id TEXT PRIMARY KEY, plan_tier TEXT);
+  file.exec(`CREATE TABLE businesses (id TEXT PRIMARY KEY, plan_tier TEXT, plan_pro INTEGER);
     CREATE TABLE business_pages (id TEXT PRIMARY KEY, business_id TEXT, timezone TEXT);
     CREATE TABLE page_order_days (page_id TEXT, day TEXT, orders INTEGER, by_hour TEXT, PRIMARY KEY (page_id, day));`);
-  file.prepare("INSERT INTO businesses VALUES ('biz', ?)").run(planTier);
+  file.prepare("INSERT INTO businesses VALUES ('biz', ?, ?)").run(planTier, pro);
   file.prepare("INSERT INTO business_pages VALUES ('branch', 'biz', 'Africa/Cairo')").run();
   const day = (pageId: string, date: string, entries: Record<number, number>) => file.prepare("INSERT INTO page_order_days VALUES (?,?,?,?)")
     .run(pageId, date, Object.values(entries).reduce((a, b) => a + b, 0), JSON.stringify(hours(entries)));
@@ -46,7 +46,7 @@ describe("busiest order hours", () => {
   });
 
   it("reads the last N days on the café's calendar, keeps other pages out, and gives the newest day on its own", async () => {
-    const { db, day } = database("T3");
+    const { db, day } = database("T2");
     day("branch", "2026-12-11", { 10: 9 }); // 8 days back from the 19th: outside a 7-day range
     day("branch", "2026-12-15", { 13: 2, 21: 1 });
     day("branch", "2026-12-18", { 21: 4, 9: 1 });
@@ -60,10 +60,10 @@ describe("busiest order hours", () => {
     expect(report.latestDay).toMatchObject({ day: "2026-12-18", busiest: [{ hour: 21, orders: 4 }, { hour: 9, orders: 1 }] });
   });
 
-  it("says which tier has it below tier 3, refuses a range out of bounds, and finds no page of another business", async () => {
-    expect(await pageOrderHours(database("T2").db, { businessId: "biz", pageId: "branch", lastDays: 7 }))
-      .toMatchObject({ status: "not_in_plan", requiredTier: 3 });
-    await expect(pageOrderHours(database("T4").db, { businessId: "biz", pageId: "branch", lastDays: 91 })).rejects.toMatchObject({ code: "invalid_analytics_range" });
-    expect(await pageOrderHours(database("T4").db, { businessId: "other-biz", pageId: "branch", lastDays: 7 })).toBeNull();
+  it("says what it needs without Pro, refuses a range out of bounds, and finds no page of another business", async () => {
+    expect(await pageOrderHours(database("T2", 0).db, { businessId: "biz", pageId: "branch", lastDays: 7 }))
+      .toMatchObject({ status: "not_in_plan", requiredTier: 1, requiredPro: true });
+    await expect(pageOrderHours(database("T3").db, { businessId: "biz", pageId: "branch", lastDays: 91 })).rejects.toMatchObject({ code: "invalid_analytics_range" });
+    expect(await pageOrderHours(database("T3").db, { businessId: "other-biz", pageId: "branch", lastDays: 7 })).toBeNull();
   });
 });

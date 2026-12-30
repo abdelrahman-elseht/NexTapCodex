@@ -136,7 +136,27 @@ export function auditActorLabel(actorId: string, locale: StaffLocale): string {
 export function planTierLabel(value: string | number | null | undefined, locale: StaffLocale): string {
   const tier = typeof value === "number" ? value : typeof value === "string" ? Number(value.replace(/^T/i, "")) : NaN;
   if (!Number.isInteger(tier) || tier < 1) return locale === "ar" ? "غير محددة" : "Not set";
-  return locale === "ar" ? `الفئة ${tier}` : `Tier ${tier}`;
+  return locale === "ar" ? `الباقة ${tier}` : `Tier ${tier}`;
+}
+
+/** The plan with its Pro switch: "Tier 2" or "Tier 2 Pro". */
+export function planLabel(value: string | number | null | undefined, pro: boolean | number | undefined, locale: StaffLocale): string {
+  const label = planTierLabel(value, locale);
+  return pro && label !== planTierLabel(null, locale) ? `${label} Pro` : label;
+}
+
+/** EGP per month, [first branch, each extra branch] without and with Pro (the owner's plans table, Dec 30 2026). Words only: nothing bills from these. */
+const MONTHLY_EGP = [[[350, 260], [700, 525]], [[700, 525], [1050, 790]], [[1050, 790], [1400, 1050]]] as const;
+
+/** The monthly price for a café with this many branch pages; one with no page yet pays the first branch. */
+export function monthlyPriceEgp(tier: number, pro: boolean, pages: number): number {
+  const [first, extra] = MONTHLY_EGP[tier - 1]![pro ? 1 : 0];
+  return first + extra * Math.max(0, pages - 1);
+}
+
+export function monthlyPriceLabel(tier: number, pro: boolean, pages: number, locale: StaffLocale): string {
+  const count = Math.max(1, pages), price = monthlyPriceEgp(tier, pro, count).toLocaleString("en-US");
+  return locale === "ar" ? `${price} جنيه شهريًا (${arCount(count, ["فرع واحد", "فرعان", "فروع", "فرعًا"])})` : `EGP ${price} a month for ${enCount(count, "branch", "branches")}`;
 }
 
 const BUSINESS_STATUS: Record<string, Pair> = { active: ["Active", "نشط"], inactive: ["Inactive", "غير نشط"], archived: ["Archived", "مؤرشف"], deleted: ["Deleted", "محذوف"] };
@@ -171,7 +191,7 @@ export function overviewFacts(data: Pick<StaffOverview, "business" | "pages">, l
   return [
     [ar ? "النشاط التجاري" : "Business", data.business.name],
     [ar ? "الحالة" : "Status", businessStatusLabel(data.business.status, locale)],
-    [ar ? "الخطة" : "Plan", planTierLabel(data.business.planTier, locale)],
+    [ar ? "الخطة" : "Plan", planLabel(data.business.planTier, data.business.planPro, locale)],
     [ar ? "الصفحات" : "Pages", String(data.pages.length)],
   ];
 }

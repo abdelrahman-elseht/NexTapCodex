@@ -1,5 +1,5 @@
 // Owns "Stop orders" over HTTP: read and set for the owner app (page:edit on an operating page, as the neighbouring order
-// routes) and for a cashier phone through its counter session (routes/owner-counter.ts). Stopping is tier 3 and up, as live
+// routes) and for a cashier phone through its counter session (routes/owner-counter.ts). Stopping is tier 2 and up, as live
 // orders are; turning on again is open on every tier, so a move down never leaves a type stuck. A change works at once: the
 // page's static copies are synced and purged, with no publish. Each answer is the state (running stops, café time zone, the
 // live page's order types, whether it reads stops) plus `canStop` for the tier. Rules and storage: domain/order-stops.ts. Mounted from

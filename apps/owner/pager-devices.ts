@@ -4,7 +4,7 @@ import { ownerGet, ownerPost, ownerPath, ownerRequest } from "@/apps/owner/api";
 export type PagerSupport = "ok" | "unsupported" | "ios-needs-home-screen" | "denied";
 
 // `tables` is the phone's waiter section ("1-5,8"); null means it rings for every table.
-// `quiet` is a phone the Worker never rings: below tier 4 only one phone rings (domain/pager-push.ts phonesForTier).
+// `quiet` is a phone the Worker never rings: below tier 3 only one phone rings (domain/pager-push.ts phonesForTier).
 export type PagerDevice = { id: string; createdAt: string; label: string | null; tables: string | null; thisDevice: boolean; quiet?: boolean };
 type PagerListResponse = { subscriptions: Array<Omit<PagerDevice, "thisDevice">>; tableCount: number | null; counterRingRemote?: boolean; vapidPublicKey: string | null };
 const storageKey = (pageId: string) => `nextap.pager.deviceId.${pageId}`;

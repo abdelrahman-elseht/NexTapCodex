@@ -49,6 +49,7 @@ describe("Telegram bot link", () => {
         return new Response(JSON.stringify({ ok: true, result: {} }));
       } } as unknown as NonNullable<Env["TELEGRAM_API"]> };
     await app.request("/admin/businesses", { method: "POST", headers: staff, body: JSON.stringify({ businessId: "nb", name: "New business", imagePlanTier: "T3" }) }, env);
+    await env.DB.prepare("UPDATE businesses SET plan_pro=1 WHERE id='nb'").run();
     await app.request("/admin/businesses/nb/pages", { method: "POST", headers: staff, body: JSON.stringify({ pageId: "np", title: "Main", slug: "main", language: "en",
       templateId: "profile-default", initialProfile: northsideDemoProfile }) }, env);
     await DB.batch([

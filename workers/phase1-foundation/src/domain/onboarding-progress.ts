@@ -4,7 +4,7 @@
 // page draft). Nothing here publishes: `published` and `templateChosen` are read from the page and its brand settings. Excludes the routes.
 import type { D1Database } from "@cloudflare/workers-types";
 import { z } from "zod";
-import { tierHasFeature } from "./entitlements";
+import { planHasProFeature } from "./entitlements";
 import { SETUP_HAND_MAX, SETUP_ID_LENGTH, SETUP_MOVED_MAX, SETUP_PARTS, SETUP_SCREENS, SETUP_TIME_GROUPS } from "./setup-screens";
 import { siteTemplates } from "./site-templates";
 
@@ -118,16 +118,16 @@ function readSkipped(json: string): OnboardingStep[] {
   } catch { return []; }
 }
 
-/** The stored progress, or the start (`welcome`, nothing filled) when there is no row. `aiAvailable` needs the tier (aiOnboarding) and the models configured, which the caller knows. */
+/** The stored progress, or the start (`welcome`, nothing filled) when there is no row. `aiAvailable` needs Pro (aiOnboarding) and the models configured, which the caller knows. */
 export async function getOnboardingProgress(db: D1Database, ids: { businessId: string; pageId: string }, modelsConfigured: boolean): Promise<OnboardingProgress> {
   const row = await db.prepare("SELECT step,fields_json AS fields,skipped_json AS skipped,resume_json AS resume,completed_at AS completedAt,updated_at AS updatedAt FROM owner_onboarding_progress WHERE business_id=? AND page_id=?")
     .bind(ids.businessId, ids.pageId).first<{ step: string; fields: string; skipped: string; resume: string; completedAt: string | null; updatedAt: string }>();
-  const page = await db.prepare(`SELECT b.plan_tier AS planTier,(p.published_publication_id IS NOT NULL) AS published,
+  const page = await db.prepare(`SELECT b.plan_tier AS planTier,b.plan_pro AS pro,(p.published_publication_id IS NOT NULL) AS published,
       (SELECT owner_template_chosen_at IS NOT NULL FROM business_brand_settings WHERE business_id=b.id) AS chosen
     FROM business_pages p JOIN businesses b ON b.id=p.business_id WHERE p.id=? AND p.business_id=?`)
-    .bind(ids.pageId, ids.businessId).first<{ planTier: string | null; published: number; chosen: number | null }>();
+    .bind(ids.pageId, ids.businessId).first<{ planTier: string | null; pro: number; published: number; chosen: number | null }>();
   return { step: currentStep(row?.step) ?? "welcome", fields: row ? readFields(row.fields) : {}, skipped: row ? readSkipped(row.skipped) : [],
-    aiAvailable: tierHasFeature(page?.planTier, "aiOnboarding") && modelsConfigured, completedAt: row?.completedAt ?? null,
+    aiAvailable: planHasProFeature(page?.planTier, page?.pro ?? 0, "aiOnboarding") && modelsConfigured, completedAt: row?.completedAt ?? null,
     published: page?.published === 1, templateChosen: page?.chosen === 1, resume: readResume(row?.resume), updatedAt: row?.updatedAt ?? null };
 }
 

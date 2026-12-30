@@ -71,7 +71,7 @@ describe("staff lifecycle contracts", () => {
 
   it("archives and restores a business, its owner discovery, public availability, and directory filter", async () => {
     expect(await env.DB.prepare("SELECT name,plan_tier AS planTier,image_plan_tier AS imagePlanTier,revision FROM businesses WHERE id='life-migration-sentinel'").first())
-      .toEqual({ name: "Preserved through migration", planTier: "T3", imagePlanTier: "T4", revision: 1 });
+      .toEqual({ name: "Preserved through migration", planTier: "T2", imagePlanTier: "T4", revision: 1 });
     expect(await env.DB.prepare("SELECT business_id FROM business_pages WHERE id='life-sentinel-page'").first()).toEqual({ business_id: "life-migration-sentinel" });
     const owner = { identityId: "life-owner", issuer: "https://owner.example.test", subject: "life-subject" };
     expect((await listOwnerBusinessPages(env.DB, owner)).length).toBe(1);

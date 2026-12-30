@@ -1,5 +1,5 @@
 // The tap counter's beacon (Phase 3 task 5; domain/taps.ts): a small inline script, only on a published page whose tier
-// has the analytics pack (T3/T4, tier plan 2026-12-14), never in the editor. It counts taps on buttons marked
+// has the analytics pack (Pro, plans of 2026-12-30), never in the editor. It counts taps on buttons marked
 // data-analytics-action and on menu items marked data-i (one capturing click listener, no work until a tap) and, when the
 // guest leaves or hides the page or 20 different buttons and items are waiting, sends one summary to /api/taps with
 // navigator.sendBeacon (text/plain, so no extra preflight request). Nothing is sent when nobody tapped. T1/T2 pages get no

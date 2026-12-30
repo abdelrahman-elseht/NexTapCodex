@@ -10,9 +10,11 @@ import { CONTACT_WHATSAPP, contactUrl } from "@/apps/owner/contact";
 import { defaultFeatureTiers, type PlanFeature, type PlanFeatureState } from "@/apps/owner/plan-features";
 import { oldAddress } from "@/apps/owner/screens/help/address";
 
+const PRO = new Set(["analyticsPack", "aiOnboarding", "fullSales", "guestAdvice", "telegramBot"]);
 const plan = (tier: number): PlanFeatureState => ({
   tier,
-  features: Object.fromEntries(Object.entries(defaultFeatureTiers).map(([feature, from]) => [feature, tier >= from])),
+  // Pro is on from tier 2 here and off on tier 1, as for the cafés moved from the old tiers.
+  features: Object.fromEntries(Object.entries(defaultFeatureTiers).map(([feature, from]) => [feature, tier >= from && (tier >= 2 || !PRO.has(feature))])),
   featureTiers: defaultFeatureTiers,
 });
 const at = (tier: number, more: Partial<HelpContext> = {}): HelpContext => ({ plan: plan(tier), store: true, role: "owner", loyaltyOn: true, delivery: true, ...more });
@@ -99,14 +101,13 @@ describe("Help documents", () => {
 describe("who sees what", () => {
   it("shows each tier its own topics and no locked ones", () => {
     same(ids(at(1)), TIER_1);
-    same(ids(at(2)), [...TIER_1, ...TIER_2]);
-    same(ids(at(3)), [...TIER_1, ...TIER_2, ...TIER_3]);
-    same(ids(at(4)), [...TIER_1, ...TIER_2, ...TIER_3, ...TIER_4]);
+    same(ids(at(2)), [...TIER_1, ...TIER_2, ...TIER_3]);
+    same(ids(at(3)), [...TIER_1, ...TIER_2, ...TIER_3, ...TIER_4]);
   });
 
   it("uses no feature above the tier in anything it shows", () => {
-    for (const tier of [1, 2, 3, 4]) {
-      for (const need of needs(visibleDocs(helpDocs, at(tier)))) if (need.feature) expect(tier).toBeGreaterThanOrEqual(defaultFeatureTiers[need.feature]);
+    for (const tier of [1, 2, 3]) {
+      for (const need of needs(visibleDocs(helpDocs, at(tier)))) if (need.feature) expect(plan(tier).features[need.feature], `tier ${tier}, ${need.feature}`).toBe(true);
     }
   });
 
@@ -123,45 +124,45 @@ describe("who sees what", () => {
       ["staffExtras", /waiter sections?|late orders|order limits?|أقسام الويتر/i],
       ["aiOnboarding", /setup assistant|مساعد التجهيز/i],
     ];
-    // Below tier 4 the cashier phone is set up on the screen the menu calls Loyalty stamps, so that name is true there.
+    // Below tier 3 the cashier phone is set up on the screen the menu calls Loyalty stamps, so that name is true there.
     const screenName = ["Open Loyalty stamps", "افتح «أختام الولاء»", "Without stamps, the screen that opens is called Cashier phone.", "بدون أختام، يكون اسم الشاشة التي تفتح «هاتف الكاشير».",
       "The owner can also tap Turn off next to the phone, in Loyalty stamps.", "ويمكن للمالك أيضًا ضغط «إيقاف» بجانب الهاتف، من «أختام الولاء».",
       // The menu has Pager devices wherever the page serves in store, from the Menu plan: its waiter page line is there.
       "Tap Pager devices.", "اضغط «أجهزة الاستدعاء»."];
     const shown = (doc: HelpDoc) => pairs([doc.title, doc.job, doc.answer, doc.steps.map((one) => [one.title, one.line, one.careful, one.tips, one.platforms])]);
-    const wrong = [1, 2, 3, 4].flatMap((tier) => visibleDocs(helpDocs, at(tier)).flatMap((doc) => shown(doc).flatMap(({ en, ar }) =>
-      [en, ar].flatMap((text) => named.filter(([feature, word]) => tier < defaultFeatureTiers[feature] && !screenName.includes(text) && word.test(text))
+    const wrong = [1, 2, 3].flatMap((tier) => visibleDocs(helpDocs, at(tier)).flatMap((doc) => shown(doc).flatMap(({ en, ar }) =>
+      [en, ar].flatMap((text) => named.filter(([feature, word]) => !plan(tier).features[feature] && !screenName.includes(text) && word.test(text))
         .map(([feature]) => `tier ${tier}, ${doc.id}, ${feature}: ${text}`)))));
     expect(wrong).toEqual([]);
   });
 
   it("links a topic only to a question this tier can open", () => {
-    for (const tier of [1, 2, 3, 4]) {
+    for (const tier of [1, 2, 3]) {
       const seen = visibleDocs(helpDocs, at(tier));
       for (const doc of seen) if (doc.related) expect(seen.map((one) => one.id), `tier ${tier}, ${doc.id}`).toContain(doc.related);
     }
   });
 
   it("hides the owner's own jobs from a team member", () => {
-    const staff = ids(at(4, { role: "staff" }));
+    const staff = ids(at(3, { role: "staff" }));
     for (const id of ["cashiers", "people"]) expect(staff).not.toContain(id);
     expect(staff).toEqual(expect.arrayContaining(["new-order", "stamp", "pin", "loyalty-setup", "change-price"]));
-    expect(byId(at(4, { role: "staff" }), "loyalty-setup")!.steps.map((step) => step.title.en)).not.toContain("Then add your cashiers");
+    expect(byId(at(3, { role: "staff" }), "loyalty-setup")!.steps.map((step) => step.title.en)).not.toContain("Then add your cashiers");
   });
 
   it("shows no order topics or lines on a page that takes no orders in the store", () => {
-    const none = at(4, { store: false });
+    const none = at(3, { store: false });
     for (const id of ["pager", "cashiers", "history", "ready", "new-order", "stamp"]) expect(ids(none)).not.toContain(id);
     expect(byId(none, "undo")!.steps.map((step) => step.title.en).join(" ")).not.toMatch(/Pager devices|cashier mode/);
     expect(byId(at(1), "undo")!.steps.map((step) => step.title.en).join(" ")).not.toMatch(/Pager devices|cashier mode/);
   });
 
   it("follows the stamps and delivery settings", () => {
-    const off = ids(at(4, { loyaltyOn: false }));
+    const off = ids(at(3, { loyaltyOn: false }));
     expect(off).not.toContain("stamp");
     expect(off).toContain("loyalty-setup");
-    expect(byId(at(4, { delivery: false }), "new-order")!.steps.flatMap((step) => step.tips ?? [])).toEqual([]);
-    expect(byId(at(4, { delivery: false }), "order-charges")!.steps.map((step) => step.title.en)).not.toContain("Type the delivery fee");
+    expect(byId(at(3, { delivery: false }), "new-order")!.steps.flatMap((step) => step.tips ?? [])).toEqual([]);
+    expect(byId(at(3, { delivery: false }), "order-charges")!.steps.map((step) => step.title.en)).not.toContain("Type the delivery fee");
   });
 
   it("keeps everything reachable when nothing could be read, and puts no locked feature forward", () => {
@@ -202,14 +203,14 @@ describe("Help search", () => {
     expect(found("ليش الهاتف لا يرن")).toEqual(found("لماذا الهاتف لا يرن"));
   });
 
-  // What two owners typed, and the topic that has to lead (tier 4 unless said).
+  // What two owners typed, and the topic that has to lead (tier 3 unless said).
   it.each([
     ["sold out", "sold-out"], ["خلص", "sold-out"], ["نفد", "sold-out"],
     ["change my page name", "page-name"], ["change page name", "page-name"], ["اغير اسم الصفحه", "page-name"],
     ["أقل طلب", "minimum-order"], ["اقل طلب", "minimum-order"], ["minimum order", "minimum-order"],
     ["printer", "share"], ["طابعة", "share"],
   ])("puts the topic meant by \"%s\" first", (query, id) => {
-    const seen = visibleDocs(helpDocs, at(4));
+    const seen = visibleDocs(helpDocs, at(3));
     expect(search(seen, query, helpDocs).filter((doc) => !doc.answer)[0]?.id).toBe(id);
   });
 
@@ -219,7 +220,7 @@ describe("Help search", () => {
 
   it.each(["منيو", "عرض", "كاشير", "menu", "offer", "cashier"])("finds nothing for \"%s\" where the plan has none of it, rather than a topic that only mentions it", (query) => {
     expect(search(visibleDocs(helpDocs, at(1)), query, helpDocs)).toEqual([]);
-    expect(search(visibleDocs(helpDocs, at(4)), query, helpDocs).length).toBeGreaterThan(0);
+    expect(search(visibleDocs(helpDocs, at(3)), query, helpDocs).length).toBeGreaterThan(0);
   });
 
   it.each(["printer", "phone number", "واي فاي", "مواعيد", "photo"])("still answers \"%s\" on the smallest plan", (query) => {
@@ -234,7 +235,7 @@ describe("Help search", () => {
 });
 
 describe("old Help addresses", () => {
-  const seen = visibleDocs(helpDocs, at(4));
+  const seen = visibleDocs(helpDocs, at(3));
 
   it("opens every old topic on its own page", () => {
     for (const id of ["new-order", "ring", "stamp", "ready", "pin", "install", "pager", "cashiers", "history", "sold-out", "edit", "share", "undo"]) {

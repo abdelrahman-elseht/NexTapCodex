@@ -31,11 +31,11 @@ router.put(business + "/plan-tier", async (context) => {
   const businessId = context.req.param("businessId") ?? "";
   const scopeDenied = await authorizeBusiness(context, businessId, "entitlement:manage");
   if (scopeDenied) return scopeDenied;
-  const body = await input(context, z.object({ tier: z.number().int().min(1).max(4),
+  const body = await input(context, z.object({ tier: z.number().int().min(1).max(3), pro: z.boolean().optional(),
     reason: z.string().trim().min(1).max(500), expectedRevision: z.number().int().nonnegative() }).strict());
   const actorId = context.get("actor").subject;
   const plan = await changeBusinessPlanTier(context.env.DB, { businessId, actorId, ...body });
-  // The live pages follow the new tier now (menu, waiter page, cashier ring, loyalty line); a page that fails is listed.
+  // The live pages follow the new plan now (menu, waiter page, cashier ring, loyalty line); a page that fails is listed.
   const republished = await republishAfterTierChange(context.env, { businessId, actorId, revision: plan.revision });
   return context.json({ ...plan, republished });
 });

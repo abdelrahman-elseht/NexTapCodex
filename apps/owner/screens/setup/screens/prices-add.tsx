@@ -13,6 +13,7 @@ import { PhotoPicker } from "@/apps/owner/screens/live-editor/editors/photo-pick
 import { subscribeUploads, uploadsInFlight } from "@/apps/owner/screens/live-editor/fresh-uploads";
 import { CATALOG_PRODUCT_LIMIT } from "@/workers/phase1-foundation/src/domain/catalog-limits";
 import { useSetup } from "../step";
+import { usePlanFeatures } from "@/apps/owner/plan-features";
 import { Chips, PriceBox, nameIt, readPrice } from "./menu-fields";
 import { named, newItem, newSection, other, say, type Lang } from "./menu-model";
 import { highestPrice, tooHigh } from "./prices-model";
@@ -32,6 +33,7 @@ export function AddSheet({ menu, language, currency, typed, sectionId, onChange,
   const { businessId, pageId, locale } = useSetup();
   const t = (en: string, ar: string) => (locale === "en" ? en : ar);
   const draft = typed.add;
+  const limit = usePlanFeatures(businessId)?.itemLimit ?? CATALOG_PRODUCT_LIMIT;
   const [flow, setFlow] = useState<{ groupId?: string | undefined } | null>(() => (typed.group?.at === "add" ? { groupId: typed.group.groupId } : null));
   const [problem, setProblem] = useState<"name" | "price" | "high" | "section" | "full" | null>(null);
   const [added, setAdded] = useState("");
@@ -51,7 +53,7 @@ export function AddSheet({ menu, language, currency, typed, sectionId, onChange,
     if (priceMinor === undefined) { setProblem("price"); return; }
     if (tooHigh(draft.price)) { setProblem("high"); return; }
     if (making && !(language === "en" ? draft.sectionEn : draft.sectionAr).trim()) { setProblem("section"); return; }
-    if (menu.products.length >= CATALOG_PRODUCT_LIMIT) { setProblem("full"); return; }
+    if (menu.products.length >= limit) { setProblem("full"); return; }
     const fresh = making ? newSection(named(draft.sectionEn, draft.sectionAr, language)) : null;
     const into = fresh?.id ?? chosen;
     const item = {
@@ -73,7 +75,7 @@ export function AddSheet({ menu, language, currency, typed, sectionId, onChange,
     : problem === "price" ? t("Type a price such as 75 or 12.50.", "اكتب سعرًا مثل 75 أو 12.50.")
     : problem === "high" ? highestPrice(locale)
     : problem === "section" ? t("Type the section's name.", "اكتب اسم القسم.")
-    : problem === "full" ? t("Your menu holds up to 300 items.", "تتسع القائمة لـ300 صنف.") : "";
+    : problem === "full" ? t(`Your menu holds up to ${limit} items.`, `تتسع القائمة لـ${limit} صنف.`) : "";
   const nameBox = (lang: Lang) => (
     <label key={lang} className="grid gap-0.5 text-xs text-muted-foreground">
       {lang === "en" ? t("Name in English", "الاسم بالإنجليزية") : t("Name in Arabic", "الاسم بالعربية")}

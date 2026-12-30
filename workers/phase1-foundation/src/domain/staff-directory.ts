@@ -34,12 +34,12 @@ export async function getStaffBusinessOverview(
   db: D1Database,
   input: { subject: string; businessId: string; showArchived?: boolean },
 ) {
-  const business = await db.prepare(`SELECT b.id AS businessId,b.name,CASE WHEN b.archived_at IS NOT NULL THEN 'archived' ELSE b.status END AS status,b.plan_tier AS planTier,
+  const business = await db.prepare(`SELECT b.id AS businessId,b.name,CASE WHEN b.archived_at IS NOT NULL THEN 'archived' ELSE b.status END AS status,b.plan_tier AS planTier,b.plan_pro AS planPro,
       b.updated_at AS updatedAt,b.revision
     FROM businesses b JOIN staff_business_grants g ON g.business_id=b.id AND g.subject=?
     WHERE b.id=? AND b.status!='deleted'`)
     .bind(input.subject, input.businessId)
-    .first<{ businessId: string; name: string; status: string; planTier: string | null; updatedAt: string }>();
+    .first<{ businessId: string; name: string; status: string; planTier: string | null; planPro: number; updatedAt: string }>();
   if (!business) return null;
   const pages = await db.prepare(`SELECT p.id AS pageId,p.parent_page_id AS parentPageId,p.page_kind AS pageKind,
       p.title,p.slug,p.template_id AS templateId,p.availability_state AS availabilityState,

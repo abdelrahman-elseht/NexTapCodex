@@ -8,7 +8,7 @@
 import type { AnalyticsEngineDataset, D1Database } from "@cloudflare/workers-types";
 import { DomainError } from "./errors";
 import { dayIn } from "./order-book";
-import { featureMinimumTier, tierHasFeature, tiersWithFeature } from "./entitlements";
+import { proFeatureNeed } from "./entitlements";
 import { analyticsActionsFor, isTrackingActionId } from "./profile-tracking";
 
 /** Most different buttons or items in one summary, and most taps counted for one of them. */
@@ -113,10 +113,9 @@ const ROW_LIMIT = 20_000;
 export async function rollupTaps(env: TapRollupEnv, now: number, query: TapQuery | null = tapQuery(env)): Promise<string[]> {
   const dataset = env.TAPS_DATASET ?? "";
   if (!query || !DATASET.test(dataset)) return [];
-  // Pages of businesses whose tier has the analytics pack (T3/T4); taps sent for any other page are never rolled up.
-  const tiers = tiersWithFeature("analyticsPack");
+  // Pages of businesses with Pro (the analytics pack starts at tier 1); taps sent for any other page are never rolled up.
   const pages = await env.DB.prepare(`SELECT p.id, p.timezone FROM business_pages p JOIN businesses b ON b.id = p.business_id
-    WHERE p.deleted_at IS NULL AND b.plan_tier IN (${tiers.map(() => "?").join(",")})`).bind(...tiers)
+    WHERE p.deleted_at IS NULL AND b.plan_pro = 1`)
     .all<{ id: string; timezone: string | null }>();
   const zones = new Map<string, Set<string>>();
   for (const page of pages.results ?? []) {
@@ -243,8 +242,8 @@ async function tapDays(db: D1Database, input: { pageId: string; fromDay: string;
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 
 /** The owner and staff report route: the page's buttons, its names and its time zone, then tapReport. Days are the page's
- * local days. Null when the page is not in this business; status "not_in_plan" (with the tier it needs) when the
- * business's tier has no analytics pack. */
+ * local days. Null when the page is not in this business; status "not_in_plan" (with what it needs) when the
+ * business has no Pro. */
 /** The café's calendar day `back` days before `now` (YYYY-MM-DD in its own time zone). */
 function cafeDay(now: Date, timeZone: string, back: number): string {
   return new Date(now.getTime() - back * 864e5).toLocaleDateString("en-CA", { timeZone });
@@ -262,21 +261,22 @@ export async function pageTapReport(db: D1Database, input: { businessId: string;
   if (input.lastDays === undefined) checkDays(input.fromDay ?? "", input.throughDay ?? "");
   else if (!Number.isInteger(input.lastDays) || input.lastDays < 1 || input.lastDays > 366) throw new DomainError("invalid_analytics_range", 400);
   const page = await db.prepare(`SELECT b.name AS businessName, p.title AS pageName, p.timezone AS timeZone, b.plan_tier AS planTier,
-      s.content_json AS content
+      b.plan_pro AS pro, s.content_json AS content
     FROM business_pages p JOIN businesses b ON b.id = p.business_id
     LEFT JOIN page_sections s ON s.page_id = p.id AND s.section_kind = 'profile-view'
     WHERE p.id = ? AND p.business_id = ?`).bind(input.pageId, input.businessId)
-    .first<{ businessName: string; pageName: string; timeZone: string | null; planTier: string | null; content: string | null }>();
+    .first<{ businessName: string; pageName: string; timeZone: string | null; planTier: string | null; pro: number; content: string | null }>();
   if (!page) return null;
   const timeZone = page.timeZone || "Africa/Cairo";
   const fromDay = input.lastDays === undefined ? input.fromDay! : cafeDay(input.now ?? new Date(), timeZone, input.lastDays - 1);
   const throughDay = input.lastDays === undefined ? input.throughDay! : cafeDay(input.now ?? new Date(), timeZone, 0);
-  if (!tierHasFeature(page.planTier, "analyticsPack")) {
+  const need = proFeatureNeed(page.planTier, page.pro, "analyticsPack");
+  if (need) {
     return { businessId: input.businessId, pageId: input.pageId, businessName: page.businessName, pageName: page.pageName,
-      trackingSource: "nextap-tap-counter", timeZone, status: "not_in_plan" as const, requiredTier: featureMinimumTier("analyticsPack") };
+      trackingSource: "nextap-tap-counter", timeZone, status: "not_in_plan" as const, ...need };
   }
   const report = await tapReport(db, { pageId: input.pageId, fromDay, throughDay, timeZone,
-    actions: analyticsActionsFor(page.planTier, page.content ? JSON.parse(page.content) : {}) });
+    actions: analyticsActionsFor(page.planTier, page.pro, page.content ? JSON.parse(page.content) : {}) });
   return { businessId: input.businessId, pageId: input.pageId, businessName: page.businessName, pageName: page.pageName,
     trackingSource: "nextap-tap-counter", timeZone, status: "available" as const, countedThrough: report.countedThrough, report,
     ...(input.byDay ? { days: await tapDays(db, { pageId: input.pageId, fromDay, throughDay }) } : {}) };

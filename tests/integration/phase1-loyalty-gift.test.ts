@@ -246,9 +246,9 @@ describe("a loyalty gift used on an order", () => {
     await shop.program({ enabled: false });
     expect(await json(await shop.send({ gift: code, expectTotalMinor: WITH_GIFT }))).toMatchObject({ error: "prices_changed", gift: "off" });
     await shop.program();
-    await shop.DB.prepare("UPDATE businesses SET plan_tier='T3'").run();
+    await shop.DB.prepare("UPDATE businesses SET plan_tier='T2'").run();
     expect(await json(await shop.send({ gift: code, expectTotalMinor: WITH_GIFT }))).toMatchObject({ error: "prices_changed", gift: "off" });
-    await shop.DB.prepare("UPDATE businesses SET plan_tier='T4'").run();
+    await shop.DB.prepare("UPDATE businesses SET plan_tier='T3'").run();
     await ordered({ gift: code, expectTotalMinor: WITH_GIFT });
   });
 

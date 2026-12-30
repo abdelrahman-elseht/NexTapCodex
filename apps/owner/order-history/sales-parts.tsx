@@ -1,11 +1,14 @@
 // Owns the parts the Sales page's rows open: Items and one item, Offers, Lost orders and How people order. Each takes the
-// days already chosen on the page, so nothing here reads. Regular customers is sales-regulars.tsx.
-import { useState } from "react";
+// days already chosen on the page, so nothing here reads. Regular customers is sales-regulars.tsx. Also the whole page as a
+// plan without Pro has it (ShortSalesPage): its 7 days, its top 3 items, and the rest named as locked with no number.
+import { useMemo, useState, type ReactNode } from "react";
 import { Button } from "@/apps/shared/components/ui/button";
 import { Chip, moneyTone, TONE_TEXT } from "./change";
 import { Answer, Bars, HourScale, Line, slotEnd } from "./sales-charts";
-import { activeSteps, neverSold, SLOT_HOURS, type Item, type MenuItem, type Summary } from "./sales";
-import { amounts, hour, salesCopy, type Locale } from "./sales-copy";
+import { ProLock } from "../plan-features";
+import { adviceCopy } from "./advice/copy";
+import { activeSteps, moneySum, neverSold, shortSum, SLOT_HOURS, type Item, type MenuItem, type ShortSales, type Summary } from "./sales";
+import { amounts, hour, longDate, salesCopy, type Locale } from "./sales-copy";
 import { money } from "./sales-money";
 
 export type PartProps = { sum: Summary; currency: string; locale: Locale };
@@ -216,5 +219,53 @@ export function HowPart({ sum, currency, locale }: PartProps) {
         {sum.confirmSeconds !== null && <Line name={t.confirmTime} under={t.usually} value={t.minutes(sum.confirmSeconds)} />}
       </ul>
     </>
+  );
+}
+
+/** Sales without Pro. Everything shown is in the short answer; a locked row has a name only, and nothing opens. `children`: the
+ * rows this plan can open (regular customers, page presses). */
+export function ShortSalesPage({ sales, locale, children }: { sales: ShortSales; locale: Locale; children: ReactNode }) {
+  const t = salesCopy[locale];
+  const [bar, setBar] = useState<string | null>(null);
+  const { orders, unpriced, money: total, bars } = useMemo(() => shortSum(sales), [sales]);
+  const currency = Object.keys(total)[0] ?? "EGP";
+  const pressed = bars.find((each) => each.key === bar);
+  const locked = [t.olderDays, t.compare, adviceCopy[locale].title, t.busy, t.items, t.offers, t.lost, t.how];
+  return (
+    <section data-sales-part="" data-sales-short>
+      <p className="mt-2 text-sm text-muted-foreground">{t.lastDays}</p>
+      {!orders ? <p className="py-4 text-sm text-muted-foreground">{t.noneConfirmed}</p> : (
+        <>
+          <p className="text-4xl font-semibold tracking-tight tabular-nums">{amounts(total, currency, locale)}</p>
+          <p className="mt-1 text-sm text-muted-foreground">{t.confirmed(orders)}</p>
+          {unpriced > 0 && <p className="text-sm text-muted-foreground">{t.unpriced(unpriced)}</p>}
+          {/* orders with no price have no bars to draw */}
+          {moneySum(total) > 0 && (
+            <>
+              <h3 className="mt-6 mb-2 text-base font-semibold">{t.moneyBy.day}</h3>
+              <Bars label={t.moneyBy.day} chosen={bar} onChoose={setBar}
+                bars={bars.map((each) => ({ key: each.key, value: each.money, label: `${longDate(each.key, locale)}: ${money(each.money, currency, locale)}, ${t.count(each.orders)}` }))} />
+              <p className="mt-2 min-h-5 text-sm text-muted-foreground" aria-live="polite">
+                {pressed ? `${longDate(pressed.key, locale)} · ${money(pressed.money, currency, locale)} · ${t.count(pressed.orders)}` : ""}
+              </p>
+            </>
+          )}
+          {sales.top.length > 0 && (
+            <>
+              <h3 className={heading}>{t.most}</h3>
+              <ul>{sales.top.map((item, index) => <Line key={index} name={locale === "ar" ? item.ar : item.name} value={item.quantity}
+                under={item.minor > 0 ? money(item.minor, currency, locale) : undefined} />)}</ul>
+              {sales.top.some((item) => item.minor > 0) && <p className="mt-2 text-sm text-muted-foreground">{t.itemMoney}</p>}
+            </>
+          )}
+        </>
+      )}
+      <ul className="mt-6 border-t">{children}</ul>
+      <h3 className="mt-6 mb-2 text-base font-semibold">{t.withPro}</h3>
+      <ProLock feature="fullSales" locale={locale} />
+      <ul className="mt-2" data-sales-locked>
+        {locked.map((name) => <Line key={name} name={name} value={<span className="text-sm text-muted-foreground">Pro</span>} />)}
+      </ul>
+    </section>
   );
 }

@@ -12,6 +12,7 @@ import { PublishingLabel, publishUnconfirmed, publishUnconfirmedText, slowPublis
 import { utcToLocalInput, localInputToUtc, utcOffsetAt } from "@/apps/owner/schedule-time";
 import { zoneWords } from "@/apps/shared/clock";
 import type { ContextProps, Schedule } from "../types";
+import { FeatureLock, lockedTier, usePlanFeatures } from "../plan-features";
 import { Input } from "@/apps/shared/components/ui/input";
 import { OwnerScheduleDraftFields, emptyScheduleDraft, ownerScheduleDraft, readOwnerScheduleFields, type OwnerScheduleKind } from "@/apps/owner/schedule-editor";
 import { ownerScheduleSaveEnvelope } from "@/apps/owner/schedule-envelope";
@@ -62,6 +63,9 @@ export default function Schedules({ businessId, pageId, locale }: ContextProps) 
   const [showResult, setShowResult] = useState(false);
   const [cancelId, setCancelId] = useState("");
   const [draftIdempotencyKey, setDraftIdempotencyKey] = useState("");
+  // Offers need a tier with them; hours and announcements are open to every tier, and cancelling always is.
+  const offersTier = lockedTier(usePlanFeatures(businessId), "offers");
+  const offerLocked = offersTier !== null && kind === "offer";
   async function load() {
     setLoading(true);
     setError(null);
@@ -379,7 +383,7 @@ export default function Schedules({ businessId, pageId, locale }: ContextProps) 
                   ] as const).map((item) => (
                     <DropdownMenuItem
                       key={item}
-                      disabled={Boolean(selected && selected.kind !== item)}
+                      disabled={Boolean(selected && selected.kind !== item) || (!selected && item === "offer" && offersTier !== null)}
                       onClick={() => {
                         setKind(item);
                         if (!selected) setDraft(emptyScheduleDraft(item));
@@ -400,6 +404,7 @@ export default function Schedules({ businessId, pageId, locale }: ContextProps) 
               />
             </label>
           </div>
+          {offersTier !== null && <FeatureLock feature="offers" tier={offersTier} locale={locale} />}
           {kind !== "weekly_hours" && (
             <div data-help="schedules.times" className="grid gap-3 sm:grid-cols-2">
               {/* The offer lesson waits here for a start date. */}
@@ -460,7 +465,7 @@ export default function Schedules({ businessId, pageId, locale }: ContextProps) 
                 type="button"
                 size="touch"
                 data-help="schedules.save"
-                disabled={busy || incomplete}
+                disabled={busy || incomplete || offerLocked}
                 onClick={() => void save()}
               >
                 {locale === "en" ? "Save draft" : "حفظ المسودة"}

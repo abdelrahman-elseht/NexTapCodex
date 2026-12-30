@@ -64,7 +64,7 @@ test("J7 tier 2 waiter page: a pasted order code is added with its table and lin
 
 test("J7 the page clock decides: a code 3 hours old and one 20 minutes ahead are refused with their own lines, a code with an unknown item too", async ({ page, request }) => {
   test.slow();
-  const cafe = await createCafe(request, { tier: 3, menu: 12, name: `Waiter Age ${uid()}` });
+  const cafe = await createCafe(request, { tier: 2, pro: true, menu: 12, name: `Waiter Age ${uid()}` });
   await page.goto(`${WORKER}/b/${cafe.slug}/waiter`);
   await expect(page.locator('button[data-w="scan"]').first()).toBeVisible({ timeout: 20_000 });
   const now = Date.now();

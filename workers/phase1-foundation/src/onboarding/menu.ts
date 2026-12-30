@@ -1,4 +1,4 @@
-// Owns the AI menu reader (tiers 3 and 4), menu pages only: each uploaded photo gets one decision-model call of closed questions
+// Owns the AI menu reader (Pro, from tier 2), menu pages only: each uploaded photo gets one decision-model call of closed questions
 // (guard, kind, quality, readable, prices, language), a menu page goes to the vision model for rows (with the options, extras and
 // item-window details the page prints) unless the guard refuses it or d1 is confident it is not a menu, not readable or shows no prices (when d1 is only
 // unsure, about the guard, the kind, readable or prices, and a menu page is the likeliest kind, the page is read and its rows are marked), a PDF's text is read by fixed patterns, section names are made one per section

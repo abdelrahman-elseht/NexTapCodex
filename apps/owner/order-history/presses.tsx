@@ -1,6 +1,6 @@
 // Owns "Page presses" (docs/specs/ui-refactor/ANALYTICS_SCREEN.md): what people pressed or opened on the page in the last
 // 30 days, from the nightly tap totals. Shown as a part of Sales (../screens/sales.tsx) and, where Sales cannot be reached,
-// as its own screen (../screens/analytics.tsx). Every button and menu item is counted on tier 3 and 4 (analytics pack).
+// as its own screen (../screens/analytics.tsx). Every button and menu item is counted with Pro (analytics pack).
 // The two reads happen only when the part is opened.
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Button } from "@/apps/shared/components/ui/button";
@@ -15,7 +15,7 @@ import { Answer, Line } from "./sales-charts";
 type Locale = "en" | "ar";
 export type PressesReport = {
   status?: string;
-  /** With status "not_in_plan": the tier that includes the analytics pack. */
+  /** With status "not_in_plan": the lowest tier whose Pro includes the analytics pack. */
   requiredTier?: number;
   /** The newest local day in the nightly totals; null before the page's first night. */
   countedThrough?: string | null;
@@ -42,8 +42,8 @@ export const pressesCopy = {
     empty: "No presses yet. Every button and menu item on your page is counted, and the numbers show here.",
     firstNight: "Presses are added up each night. The first numbers show the morning after your first presses.",
     counted: (date: string) => `Counted through ${date}. Today's presses show tomorrow morning.`,
-    lockTitle: (tier: number) => `Tap counts come with tier ${tier}`,
-    lockBody: "Tier 3 and 4 count every button and menu item on your page. Ask NexTap to change your plan.",
+    lockTitle: "Tap counts come with Pro",
+    lockBody: "Pro counts every button and menu item on your page. Ask NexTap to change your plan.",
   },
   ar: {
     title: "الضغط على صفحتك", under: "ما يضغط عليه العملاء في صفحتك.", loading: "جارٍ تحميل الضغطات",
@@ -57,8 +57,8 @@ export const pressesCopy = {
     empty: "لا ضغطات بعد. كل زر وصنف في صفحتك يُحسب، وتظهر الأرقام هنا.",
     firstNight: "تُجمع الضغطات كل ليلة. تظهر أول الأرقام في الصباح التالي لأول ضغطات.",
     counted: (date: string) => `محسوبة حتى ${date}. تظهر ضغطات اليوم صباح الغد.`,
-    lockTitle: (tier: number) => `عدّ الضغطات متاح من الباقة ${tier}`,
-    lockBody: "الباقتان 3 و4 تعدّان كل زر وصنف في صفحتك. اطلب من NexTap تغيير باقتك.",
+    lockTitle: "عدّ الضغطات متوفر مع Pro",
+    lockBody: "مع Pro يُحسب كل زر وصنف في صفحتك. اطلب من NexTap تغيير باقتك.",
   },
 } as const;
 
@@ -137,10 +137,10 @@ export function PressesView({ presses, locale }: { presses: Presses; locale: Loc
   );
 }
 
-/** Shown when the business's tier has no analytics pack. */
-export function NotInPlan({ tier, locale }: { tier: number; locale: Locale }) {
+/** Shown when the plan has no analytics pack. Every tier has it with Pro, so Pro is all that can be missing. */
+export function NotInPlan({ locale }: { locale: Locale }) {
   return <div role="status" data-testid="owner-analytics-not-in-plan" data-help="tour.stats.locked" className="grid gap-1 text-sm">
-    <p className="font-medium">{pressesCopy[locale].lockTitle(tier)}</p>
+    <p className="font-medium">{pressesCopy[locale].lockTitle}</p>
     <p className="text-muted-foreground">{pressesCopy[locale].lockBody}</p>
   </div>;
 }
@@ -159,7 +159,7 @@ export function usePresses({ businessId, pageId, locale }: ContextProps) {
     try {
       // The totals are kept per day in the café's time zone, so the server picks the days (job 7).
       const report = await ownerGet<PressesReport>(businessId, pageId, `/tracking/report?lastDays=${PRESS_DAYS}`);
-      if (report.status === "not_in_plan") return settle({ requiredTier: report.requiredTier ?? 3 });
+      if (report.status === "not_in_plan") return settle({ requiredTier: report.requiredTier ?? 1 });
       if (report.status !== "available" || !report.report) throw new Error(locale === "en" ? "Something went wrong. Try again." : "حدث خطأ. حاول مرة أخرى.");
       // Names are only read when there are numbers to label. Without them nothing may be called deleted, so a failure is shown.
       settle({ presses: pressRows(report, await ownerGet<TrackingOptions>(businessId, pageId, "/tracking"), locale) });
@@ -173,7 +173,7 @@ export function usePresses({ businessId, pageId, locale }: ContextProps) {
 
 export function PressesContent({ presses, requiredTier, error, retry, locale }: ReturnType<typeof usePresses> & { locale: Locale }) {
   if (error) return <ErrorState error={{ code: "analytics_unavailable", message: error.message }} onRetry={retry} />;
-  if (requiredTier !== undefined) return <NotInPlan tier={requiredTier} locale={locale} />;
+  if (requiredTier !== undefined) return <NotInPlan locale={locale} />;
   return presses ? <PressesView presses={presses} locale={locale} /> : <LoadingState label={pressesCopy[locale].loading} />;
 }
 

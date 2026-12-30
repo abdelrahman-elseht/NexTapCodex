@@ -218,7 +218,7 @@ export async function guestCard(db: D1Database, secret: string, slug: string, to
   const signed = Boolean(card && won && await winCodeSigned(secret, card.business_id, code!));
   if (!card || !(key ? await cardTokenValid(secret, card.business_id, token!, ["card", "view"]) : signed)) return { state: "none" };
   const told = (view: GuestCard, works = false) => won ? { ...view, code: works } : view;
-  // Loyalty is tier 4 (domain/entitlements.ts): below it the card reads as off.
+  // Loyalty is tier 3 (domain/entitlements.ts): below it the card reads as off.
   if (card.enabled !== 1 || !card.stamps_needed || !tierHasFeature(card.plan_tier, "loyalty")) return told({ state: "off" });
   if (card.stamps === null || (!key && card.undone)) return told({ state: "pending" });
   // The card's own number until its next stamp (loyalty-target.ts).

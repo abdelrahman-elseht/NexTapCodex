@@ -262,7 +262,8 @@ export function typeItem(job: Job, ctx: EditorContext, item: CheckItem, name: st
   const { back } = answer(job, item);
   let assetId = "";
   void sending(job, item.sectionId, async () => {
-    if ((await loadCatalog(ctx)).products.length >= CATALOG_PRODUCT_LIMIT) { job.set(() => ({ problem: "menu-full" })); back(); return; }
+    const held = await loadCatalog(ctx, true);
+    if (held.products.length >= (held.itemLimit ?? CATALOG_PRODUCT_LIMIT)) { job.set(() => ({ problem: "menu-full" })); back(); return; }
     assetId ||= (await uploadSlotPhoto(ctx.businessId, ctx.pageId, item.file, "catalog")).id;
     await write(ctx, (menu) => {
       const made = { ...newItem(namesOf(name, "item", language), sectionId, null, menu.products), ...(sectionId ? {} : { categoryIds: [] }), imageAssetId: assetId };

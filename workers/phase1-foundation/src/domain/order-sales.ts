@@ -39,11 +39,12 @@ const storedDay = (row: StoredSalesDay): SalesDay => ({ day: row.day, orders: Nu
   ignored: Number(row.ignored), byHour: parse<number[]>(row.byHour, []), confirmSeconds: row.confirmSeconds === null ? null : Number(row.confirmSeconds),
   sales: wholeSales(parse<Partial<DaySales> | null>(row.sales, null)), items: parse<DayItem[]>(row.items, []) });
 
-export async function readSales(db: D1Database, book: Book, pageId: string, input: { timeZone: string; all?: boolean; now?: number }): Promise<SalesAnswer> {
+/** `lastDays` (a plan without Pro) reads only that many days, whatever `all` says. */
+export async function readSales(db: D1Database, book: Book, pageId: string, input: { timeZone: string; all?: boolean; lastDays?: number | undefined; now?: number }): Promise<SalesAnswer> {
   const now = input.now ?? Date.now(), zone = input.timeZone;
   const dayOf = (at: number) => dayIn(at, zone);
   const today = dayOf(now);
-  const from = input.all ? null : shiftDay(today, 1 - SALES_DAYS);
+  const from = input.lastDays ? shiftDay(today, 1 - input.lastDays) : input.all ? null : shiftDay(today, 1 - SALES_DAYS);
   // the book first, then D1, as in order-history.ts: the nightly run writes D1 before it removes a row
   const live = await book.history();
   const days = new Map((await storedSalesDays(db, pageId, from)).map((row) => [row.day, storedDay(row)]));

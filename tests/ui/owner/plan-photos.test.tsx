@@ -54,9 +54,9 @@ describe("photos that count toward the limit", () => {
   });
 
   it("offers the list only over the limit", () => {
-    const plan = (imageUsage: number): PlanUsage => ({ tier: 2, revision: 1, imageUsage, imageLimit: 65, entitlements: { catalog: true, cart: true } });
+    const plan = (imageUsage: number): PlanUsage => ({ tier: 2, revision: 1, imageUsage, imageLimit: 120, entitlements: { catalog: true, cart: true } });
     const shown = (usage: number) => renderToStaticMarkup(<PlanDetails plan={plan(usage)} businessId="b" locale="en" onPhotos={() => {}} />).includes("See which photos to remove");
-    expect(shown(65)).toBe(false);
-    expect(shown(69)).toBe(true);
+    expect(shown(120)).toBe(false);
+    expect(shown(124)).toBe(true);
   });
 });

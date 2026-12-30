@@ -1,5 +1,5 @@
 // Owns the owner app's "Choose what to keep" card (owner, Dec 16, Job 8 item 9): shown on Loyalty stamps / Cashier phone
-// and Pager devices only while the business is over its plan's staff limits after a move below tier 4. The owner picks
+// and Pager devices only while the business is over its plan's staff limits after a move below tier 3. The owner picks
 // one counter phone, cashier, manager and connected phone; Confirm removes the rest in one request. Rules and limits live
 // in the Worker (domain/staff-plan-keep.ts, routes/owner-loyalty.ts keep-staff); this file holds the card and its copy.
 import { useEffect, useState } from "react";
@@ -21,7 +21,7 @@ const en = {
   unnamedPhone: "Phone",
   added: "Added",
   next: "Keep these",
-  warning: "The others will be removed. If you move back to tier 4, they do not come back: connect the phones and set the PINs again.",
+  warning: "The others will be removed. If you move back to tier 3, they do not come back: connect the phones and set the PINs again.",
   confirm: "Remove the rest",
   back: "Back",
   done: "Done. The others were removed.",
@@ -45,7 +45,7 @@ const copy: Record<"en" | "ar", typeof en> = {
     unnamedPhone: "هاتف",
     added: "أضيف في",
     next: "احتفظ بهذه",
-    warning: "سيُحذف الباقي. لو رجعت إلى الباقة ٤ لن يعود: اربط الهواتف واضبط الأرقام السرية من جديد.",
+    warning: "سيُحذف الباقي. لو رجعت إلى الباقة ٣ لن يعود: اربط الهواتف واضبط الأرقام السرية من جديد.",
     confirm: "احذف الباقي",
     back: "رجوع",
     done: "تم. حُذف الباقي.",

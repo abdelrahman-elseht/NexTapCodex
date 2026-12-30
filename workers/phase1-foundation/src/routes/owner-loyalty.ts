@@ -1,5 +1,5 @@
 // Owns the owner's loyalty and cashier-mode settings routes: the program, cashiers and their PINs, phones in cashier mode
-// (turning this phone on, turning another off), choosing what to keep after a move below tier 4 (keep-staff), the daily
+// (turning this phone on, turning another off), choosing what to keep after a move below tier 3 (keep-staff), the daily
 // view, removing a guest's card on request, and the owner app's one-tap order stamp and private card link. A phone in
 // cashier mode cannot reach these (routes/owner-counter.ts gate). Rules live in domain/loyalty.ts and domain/counter.ts.
 import { Hono } from "hono";
@@ -50,15 +50,15 @@ const businessOf = (context: { req: { param(name: string): string | undefined } 
 /** Cashier PINs, other phones' cashier mode and removing a guest's card are the owner's alone; a collaborator with page
  * access can still read the settings, stamp orders and send card links. The program and fixing a guest's count are the
  * owner's or a collaborator's the owner gave "loyalty:manage" (owner, Dec 19; authorizeLoyaltyManager). */
-// Loyalty is tier 4 (domain/entitlements.ts). One cashier PIN phone comes with tier 3; more staff, tables and phones are tier 4.
+// Loyalty is tier 3 (domain/entitlements.ts). One cashier PIN phone comes with tier 2; more staff, tables and phones are tier 3.
 const requireOwnerOnlyAnyTier = async (context: OwnerContext) => (await authorizeBranch(context)) ?? requireBusinessOwner(context);
 const authorizeOwnerOnly = async (context: OwnerContext, feature: PlanFeature = "loyalty") => (await authorizeBranch(context, feature)) ?? requireBusinessOwner(context);
 async function authorizeLoyaltyManager(context: OwnerContext): Promise<{ denied: Response } | { role: "owner" | "collaborator" }> {
   const denied = await authorizeBranch(context, "loyalty");
   return denied ? { denied } : ownerOrGrant(context, "loyalty:manage");
 }
-/** Cashier PINs and the counter phone start at tier 3 (cashierRing): one cashier, one manager and one phone, no waiter tables;
- *  tier 4 staff extras lift those limits (domain/counter.ts BASIC_STAFF). `basic` is true below tier 4. */
+/** Cashier PINs and the counter phone start at tier 2 (cashierRing): one cashier, one manager and one phone, no waiter tables;
+ *  tier 3 staff extras lift those limits (domain/counter.ts BASIC_STAFF). `basic` is true below tier 3. */
 async function staffAccess(context: OwnerContext, ownerOnly: boolean): Promise<{ denied: Response } | { basic: boolean }> {
   const access = await branchAccess(context, "cashierRing");
   if ("denied" in access) return access;
@@ -145,7 +145,7 @@ router.delete(owner + "/counter-phones/:lockId", async (context) => {
   return context.body(null, 204);
 });
 
-/** Choosing what to keep after a move below tier 4 is the owner's, on any tier (it only removes), like turning a phone off. */
+/** Choosing what to keep after a move below tier 3 is the owner's, on any tier (it only removes), like turning a phone off. */
 async function keepAccess(context: OwnerContext): Promise<{ denied: Response } | { basic: boolean }> {
   const access = await branchAccess(context);
   if ("denied" in access) return access;

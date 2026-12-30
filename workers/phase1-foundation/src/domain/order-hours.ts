@@ -6,7 +6,7 @@
 import type { D1Database } from "@cloudflare/workers-types";
 import { DomainError } from "./errors";
 import { dayIn } from "./order-book";
-import { featureMinimumTier, tierHasFeature } from "./entitlements";
+import { proFeatureNeed } from "./entitlements";
 
 /** Most days the owner app can ask for at once. */
 export const ORDER_HOURS_MAX_DAYS = 90;
@@ -51,16 +51,17 @@ export function busiestHours(days: OrderDayRow[]): OrderHoursSummary {
 /**
  * The page's busiest order hours over the last `lastDays` local days (today included, though today has no row until the
  * night), plus the newest day that has a row on its own. `yesterday` is the café's yesterday, so the app can say
- * "yesterday" instead of a date. Below the analytics pack (tier 3) it answers not_in_plan, like the tap report.
+ * "yesterday" instead of a date. Without Pro it answers not_in_plan, like the tap report.
  */
 export async function pageOrderHours(db: D1Database, input: { businessId: string; pageId: string; lastDays: number; now?: Date }) {
   if (!Number.isInteger(input.lastDays) || input.lastDays < 1 || input.lastDays > ORDER_HOURS_MAX_DAYS) throw new DomainError("invalid_analytics_range", 400);
-  const page = await db.prepare(`SELECT p.timezone AS timeZone, b.plan_tier AS planTier FROM business_pages p JOIN businesses b ON b.id = p.business_id
-    WHERE p.id = ? AND p.business_id = ?`).bind(input.pageId, input.businessId).first<{ timeZone: string | null; planTier: string | null }>();
+  const page = await db.prepare(`SELECT p.timezone AS timeZone, b.plan_tier AS planTier, b.plan_pro AS pro FROM business_pages p JOIN businesses b ON b.id = p.business_id
+    WHERE p.id = ? AND p.business_id = ?`).bind(input.pageId, input.businessId).first<{ timeZone: string | null; planTier: string | null; pro: number }>();
   if (!page) return null;
   const timeZone = page.timeZone || "Africa/Cairo";
-  if (!tierHasFeature(page.planTier, "analyticsPack")) {
-    return { pageId: input.pageId, timeZone, status: "not_in_plan" as const, requiredTier: featureMinimumTier("analyticsPack") };
+  const need = proFeatureNeed(page.planTier, page.pro, "analyticsPack");
+  if (need) {
+    return { pageId: input.pageId, timeZone, status: "not_in_plan" as const, ...need };
   }
   const now = (input.now ?? new Date()).getTime();
   const today = dayIn(now, timeZone);

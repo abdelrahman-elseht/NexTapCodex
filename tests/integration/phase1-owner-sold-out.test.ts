@@ -96,7 +96,7 @@ describe("owner Sold out today switch", () => {
       body: JSON.stringify({ expectedRevision, products: products.map(([id, ar]) => ({ id, productCode: id, title: { en: id, ar }, options: [], priceMinor: 100, visible: true, priceVisible: true })) }) }, env)).status;
     expect(await save(1, [["latte", "لاتيه"]])).toBe(200);
     expect((await app.request("/admin/businesses/nb/pages/np/catalog/publish", { method: "POST", headers: staff, body: JSON.stringify({ expectedRevision: 2 }) }, env)).status).toBe(200);
-    await env.DB.prepare("UPDATE businesses SET plan_tier='T4' WHERE id='nb'").run();
+    await env.DB.prepare("UPDATE businesses SET plan_tier='T3',plan_pro=1 WHERE id='nb'").run();
     const post = (path: string, body: unknown, cookie = "") => app.request(base + path, { method: "POST",
       headers: { ...owner, ...(cookie ? { cookie: `nextap_counter=${cookie}` } : {}) }, body: JSON.stringify(body) }, env);
     const mona = (await (await post("/loyalty/cashiers", { name: "Mona", role: "cashier", pin: "1234" })).json() as { id: string }).id;
@@ -183,7 +183,7 @@ describe("owner Sold out today switch", () => {
     expect(JSON.parse(html.match(/id="nextap-site-data">([\s\S]*?)<\/script>/)?.[1] ?? "{}").catalog.products[0].soldOutUntilUtc).toBeTruthy();
 
     const tier = await app.request("/admin/businesses/nb/plan-tier", { method: "PUT", headers: staff,
-      body: JSON.stringify({ tier: 3, reason: "Upgrade", expectedRevision: 1 }) }, env);
+      body: JSON.stringify({ tier: 2, reason: "Upgrade", expectedRevision: 1 }) }, env);
     expect(tier.status).toBe(200);
     expect(await live()).not.toContain("Unfinished Draft Name");
 

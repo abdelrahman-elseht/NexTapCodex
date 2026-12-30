@@ -168,7 +168,7 @@ test("J8 an edited price is on the guest page only after the menu is republished
   record(SPEC, "price-edit", { before: "65.00", after: "70.00" });
 });
 
-test("J8 after a downgrade from tier 4 to 3 the owner is asked what to keep and nothing is deleted before they choose", async ({ page, request }) => {
+test("J8 after a downgrade from tier 3 to 2 the owner is asked what to keep and nothing is deleted before they choose", async ({ page, request }) => {
   test.slow();
   const { cafe, sink } = await createLiveCafe(request, { name: `Keep Cafe ${uid()}`, menu: 4 });
   try {
@@ -176,7 +176,7 @@ test("J8 after a downgrade from tier 4 to 3 the owner is asked what to keep and 
     const staff = await createStaff(request, cafe);
     const extra = await ownerApi(request, cafe).post("/loyalty/cashiers", { name: "Extra Nada", role: "cashier", pin: "5555" });
     expect(extra.status, extra.text).toBe(201);
-    expect((await setTier(request, cafe, 3, "E2E downgrade keep-within-plan")).status).toBeLessThan(300);
+    expect((await setTier(request, cafe, 2, "E2E downgrade keep-within-plan")).status).toBeLessThan(300);
     const over = await ownerApi(request, cafe).get("/loyalty/keep-staff");
     expect(over.status, over.text).toBe(200);
     expect(over.text, "the extra cashier is listed as over the plan").toContain("Extra Nada");
@@ -193,9 +193,9 @@ test("J8 after a downgrade from tier 4 to 3 the owner is asked what to keep and 
   }
 });
 
-test("J8 analytics: tier 3 reports its 30 days, tier 2 is told which tier brings it", async ({ page, request }) => {
+test("J8 analytics: with Pro the 30 days are reported, without it the owner is told what brings them", async ({ page, request }) => {
   test.slow();
-  const three = await createCafe(request, { tier: 3, menu: 4, name: `Analytics 3 ${uid()}` });
+  const three = await createCafe(request, { tier: 2, pro: true, menu: 4, name: `Analytics 3 ${uid()}` });
   const report = await ownerApi(request, three).get<{ status: string }>("/tracking/report?lastDays=30");
   expect(report.status, report.text).toBe(200);
   expect(report.json.status).toBe("available");
@@ -209,7 +209,7 @@ test("J8 analytics: tier 3 reports its 30 days, tier 2 is told which tier brings
   const locked = await ownerApi(request, two).get<{ status: string; requiredTier?: number }>("/tracking/report?lastDays=30");
   record(SPEC, "analytics", { tier3: report.json.status, tier2: locked.json.status, requiredTier: locked.json.requiredTier });
   expect(locked.json.status).toBe("not_in_plan");
-  expect(locked.json.requiredTier).toBe(3);
+  expect(locked.json.requiredTier).toBe(1);
 });
 
 test.fixme("J8 analytics shows visits and orders after guests tap", async () => {

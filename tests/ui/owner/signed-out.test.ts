@@ -128,6 +128,7 @@ describe("what signing out says of the orders on this phone", () => {
     ["every order listed", [order("here")], { orders: [{ id: "here" }], more: null }, 0, true],
     ["a day that could not be read", [order("lost")], { orders: [], more: null, failed: ["2026-12-24"] }, 1, false],
     ["older days left out of the answer", [order("old")], { orders: [], more: "2026-12-01" }, 1, false],
+    ["the days a plan without Pro leaves out", [order("old")], { orders: [], more: null, keptDays: 7, locked: { pro: true } }, 1, false],
     ["an order without an id, and a page the account no longer has", [order(undefined), order("x", "gone")], { orders: [], more: null }, 2, true],
   ])("%s", async (_name, kept, answer, missing, sure) => {
     const found = await compared(kept, async () => answer);

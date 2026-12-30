@@ -24,7 +24,7 @@ describe("tables as people say them", () => {
 });
 
 describe("which phone rings", () => {
-  it("names the one phone below tier 4", () => {
+  it("names the one phone below tier 3", () => {
     expect(note([phone("Front", null, { quiet: true }), phone("Cashier", "1-4")], true)).toContain("Only one phone rings on your plan: Cashier.");
     expect(note([phone("Front", null)], true)).toContain("Front rings for every order.");
   });

@@ -78,7 +78,7 @@ describe("Confirm gives the stamp", () => {
       PAGER_DEDUPE_LIMITER: { limit: async () => ({ success: true }) }, PAGER_PHONE_LIMITER: { limit: async () => ({ success: true }) },
       PAGER_ORDER_IP_LIMITER: { limit: async () => ({ success: true }) }, PAGER_ORDER_PAGE_LIMITER: { limit: async () => ({ success: true }) } };
     await DB.batch([
-      DB.prepare("INSERT INTO businesses (id,name,plan_tier,created_at,updated_at) VALUES ('loyal-business','Loyal','T4','now','now')"),
+      DB.prepare("INSERT INTO businesses (id,name,plan_tier,plan_pro,created_at,updated_at) VALUES ('loyal-business','Loyal','T3',1,'now','now')"),
       DB.prepare("INSERT INTO business_pages (id,business_id,title,slug,page_kind,created_at,updated_at) VALUES ('loyal-main','loyal-business','Main','loyal-main','main','now','now')"),
       DB.prepare("INSERT INTO business_pages (id,business_id,parent_page_id,title,slug,page_kind,created_at,updated_at) VALUES ('loyal-branch','loyal-business','loyal-main','Zamalek','loyal-branch','branch','now','now')"),
       DB.prepare("INSERT INTO owner_business_grant_state (business_id,revision,updated_at) VALUES ('loyal-business',1,'now')"),
@@ -212,10 +212,10 @@ describe("Confirm gives the stamp", () => {
       await refused(await confirm(id, cookie), id, "cashier_sign_in_required");
     });
 
-    it("on tier 3, which has the cashier phone but no loyalty", async () => {
+    it("on tier 2, which has the cashier phone but no loyalty", async () => {
       const { cookie } = await signedIn();
       const id = await order({ phone });
-      await DB.prepare("UPDATE businesses SET plan_tier='T3' WHERE id='loyal-business'").run();
+      await DB.prepare("UPDATE businesses SET plan_tier='T2' WHERE id='loyal-business'").run();
       await refused(await confirm(id, cookie), id, "feature_not_entitled");
       expect(await events()).toBe(0);
     });

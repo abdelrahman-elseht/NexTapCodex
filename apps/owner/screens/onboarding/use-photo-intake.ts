@@ -1,6 +1,6 @@
 // Owns the setup's photo uploads: four tiles (social screenshots, logo, cover, menu photos), uploading the logo and cover, and the AI
-// reading that starts by itself as photos arrive (tier 3 and up): the screenshots give the page fields and, with the logo's colours, the
-// style suggestions and service cards; the menu photos give the menu's rows. Each photo's status moves as it is read. Below tier 3 the
+// reading that starts by itself as photos arrive (with Pro): the screenshots give the page fields and, with the logo's colours, the
+// style suggestions and service cards; the menu photos give the menu's rows. Each photo's status moves as it is read. Without Pro the
 // logo and cover still save and nothing is read. After a reload the tiles come back from what the Worker kept (`restored`: each photo's name and status, no file),
 // so the owner still sees what was read; those photos are never read again. With `manual` (the new setup) nothing is read until `read()` is called, once per press, and only what was added since:
 // new screenshots for the page details (the style suggestions, judged from the screenshots together, are asked once) and new menu photos (menu-parts.ts). A re-read (a page added) uploads only the new photos: the Worker keeps the earlier ones a few

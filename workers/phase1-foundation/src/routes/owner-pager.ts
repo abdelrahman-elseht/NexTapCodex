@@ -67,7 +67,7 @@ router.post(owner + "/pager/subscriptions", async (context) => {
   const access = await branchAccess(context, "cashierRing");
   if ("denied" in access) return access.denied;
   const body = await input(context, subscriptionInput);
-  // Tier 3 rings one phone; a second phone is a tier 4 staff extra.
+  // Tier 2 rings one phone; a second phone is a tier 3 staff extra.
   const result = await upsertPagerSubscription(context.env.DB, { pageId: context.req.param("pageId") ?? "",
     endpoint: body.endpoint, p256dh: body.keys.p256dh, auth: body.keys.auth, now: new Date().toISOString(), planTier: access.planTier });
   pagerPublicKeyCacheBust(context.req.param("pageId") ?? "");
@@ -105,7 +105,7 @@ router.put(owner + "/pager/counter-settings", async (context) => {
 });
 
 // A phone's name and waiter section; `tables` null means the phone takes every table, left out keeps the saved section
-// (below tier 4 the owner app sends the name alone, so a move down loses no section).
+// (below tier 3 the owner app sends the name alone, so a move down loses no section).
 router.patch(owner + "/pager/subscriptions/:subscriptionId", async (context) => {
   const access = await branchAccess(context, "cashierRing");
   if ("denied" in access) return access.denied;
@@ -113,7 +113,7 @@ router.patch(owner + "/pager/subscriptions/:subscriptionId", async (context) => 
     label: z.string().trim().max(40).regex(/^[^\p{Cc}]*$/u).nullable(),
     tables: z.string().max(600).nullable().optional(),
   }).strict());
-  // A waiter section (tables for one phone) is a tier 4 staff extra; naming the phone is not.
+  // A waiter section (tables for one phone) is a tier 3 staff extra; naming the phone is not.
   if (body.tables !== null && body.tables !== undefined) requireFeature(access.planTier, "staffExtras");
   const pageId = context.req.param("pageId") ?? "";
   let tables: string | null | undefined = body.tables === undefined ? undefined : null;

@@ -1,5 +1,5 @@
 // Covers the owner and staff fixes from the Dec 15 tier test pass: the staff phone setup lock, the pager screen while the
-// plan loads, room under the quick-actions button, the phone Edit button below tier 3, and the staff plan card's message.
+// plan loads, room under the quick-actions button, the phone Edit button below tier 2, and the staff plan card's message.
 // Excludes the server side of the phone rename, which tests/integration/phase1-pager-subscriptions.test.ts covers.
 import { readFileSync } from "node:fs";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -17,10 +17,10 @@ vi.mock("@/apps/owner/plan-features", async (original) => ({
   usePlanFeatures: () => plan.value,
 }));
 
-const tier2: PlanFeatureState = {
-  tier: 2,
-  features: { catalog: true, cart: true, offers: true, groupOrders: true, waiterScan: true, cashierRing: false, analyticsPack: false, loyalty: false, staffExtras: false },
-  featureTiers: { catalog: 2, cart: 2, offers: 2, groupOrders: 2, waiterScan: 2, cashierRing: 3, analyticsPack: 3, loyalty: 4, staffExtras: 4 },
+const tier1: PlanFeatureState = {
+  tier: 1,
+  features: { catalog: false, cart: false, offers: false, groupOrders: false, waiterScan: false, cashierRing: false, analyticsPack: false, loyalty: false, staffExtras: false },
+  featureTiers: { catalog: 2, cart: 2, offers: 2, groupOrders: 2, waiterScan: 2, cashierRing: 2, analyticsPack: 1, loyalty: 3, staffExtras: 3 },
 };
 
 afterEach(() => { plan.value = undefined; });
@@ -62,8 +62,8 @@ describe("pager screen and the plan", () => {
     expect(html).not.toContain("data-feature=");
   });
 
-  it("shows the tier 3 lock in place of the ring controls on tier 2", async () => {
-    plan.value = tier2;
+  it("shows the tier 2 lock in place of the ring controls on tier 1", async () => {
+    plan.value = tier1;
     const html = await render();
     expect(html).toContain('data-feature="cashierRing"');
     expect(html).not.toContain("Connect this phone");

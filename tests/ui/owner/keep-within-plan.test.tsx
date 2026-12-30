@@ -29,12 +29,12 @@ describe("Choose what to keep card", () => {
     // the first (oldest) phone is the one picked
     expect(html.indexOf('checked=""')).toBeLessThan(html.indexOf("Front"));
     expect(html.indexOf("Front")).toBeLessThan(html.indexOf("Bar"));
-    expect(html).toContain("If you move back to tier 4, they do not come back");
+    expect(html).toContain("If you move back to tier 3, they do not come back");
   });
 
   it("has Arabic copy", () => {
     const html = render({ over: true, counterPhones: [], cashiers: [item("c1", "Mona"), item("c2", "Sara")], managers: [], devices: [] }, "ar");
     expect(html).toContain("اختر ما تحتفظ به");
-    expect(html).toContain("لو رجعت إلى الباقة ٤ لن يعود");
+    expect(html).toContain("لو رجعت إلى الباقة ٣ لن يعود");
   });
 });

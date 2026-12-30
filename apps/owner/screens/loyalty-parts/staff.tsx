@@ -20,7 +20,7 @@ type Props = ContextProps & {
   view: LoyaltyView | null; person: string | null; openView: (view: LoyaltyView, person?: string) => void; back: () => void; drop: () => void; tell: (saved: Saved | null) => void;
 };
 
-/** extras: tier 4 staff extras (waiter tables, more staff and phones). */
+/** extras: tier 3 staff extras (waiter tables, more staff and phones). */
 export function Staff({ businessId, pageId, locale, settings, extras, reload, view, person, openView, back, drop, tell }: Props) {
   const ar = locale === "ar";
   const tr = (en: string, arabic: string) => (ar ? arabic : en);
@@ -126,8 +126,8 @@ export function Staff({ businessId, pageId, locale, settings, extras, reload, vi
         </div>
       )}
       <Button type="button" size="touch-lg" className="w-full text-base" data-help="loyalty.add-open" onClick={() => { tell(null); openView("add"); }}><Plus aria-hidden="true" />{tr("Add a cashier", "إضافة كاشير")}</Button>
-      {!extras && <p className="text-sm text-muted-foreground">{tr("Your plan has one cashier, one manager and one cashier phone. More staff, waiter tables and more phones come with tier 4.",
-        "باقتك فيها كاشير واحد ومدير واحد وهاتف كاشير واحد. عدد أكبر من الموظفين وطاولات النُدُل وهواتف أكثر متوفرة في الباقة ٤.")}</p>}
+      {!extras && <p className="text-sm text-muted-foreground">{tr("Your plan has one cashier, one manager and one cashier phone. More staff, waiter tables and more phones come with tier 3.",
+        "باقتك فيها كاشير واحد ومدير واحد وهاتف كاشير واحد. عدد أكبر من الموظفين وطاولات النُدُل وهواتف أكثر متوفرة في الباقة ٣.")}</p>}
       <div data-help={phonesMark.help}>
         <h2 className="border-b pt-2 pb-1 text-sm text-muted-foreground">{tr("Cashier phones", "هواتف الكاشير")}</h2>
         {settings.phones.length > 0 && (
