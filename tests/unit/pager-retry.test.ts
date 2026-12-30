@@ -38,6 +38,19 @@ const send = (rows: Row[], service: ReturnType<typeof pushService>, table: numbe
 describe("pager retry", () => {
   beforeEach(() => pagerPublicKeyCacheBust());
 
+  it("logs one line a push round: each push service's host, status and time, never an endpoint, key or name", async () => {
+    const log = vi.spyOn(console, "log").mockImplementation(() => undefined);
+    await send([row("d1"), row("d2")], pushService({ d1: [201], d2: ["timeout", 410] })).result;
+    const lines = log.mock.calls.map(([line]) => JSON.parse(String(line)) as { event: string; sent: Array<Record<string, unknown>> });
+    log.mockRestore();
+    expect(lines.map((line) => [line.event, line.sent.map((one) => [one.host, one.status]).sort()])).toEqual([
+      ["push_round", [["push.example.test", 0], ["push.example.test", 201]]],
+      ["push_round", [["push.example.test", 410]]],
+    ]);
+    expect(lines.flatMap((line) => line.sent.map((one) => Object.keys(one).sort().join()))).toEqual(["host,ms,status", "host,ms,status", "host,ms,status"]);
+    expect(JSON.stringify(lines)).not.toMatch(/d1|d2|Ahmed|BTBZ|BCVx/);
+  });
+
   it.each([[[503, 201]], [["timeout", 201]], [[500, 201]], [[408, 201]], [[{ status: 429, retryAfter: "0" }, 201]]] as const)(
     "retries a device once after %j and reports it sent", async (answers) => {
       const service = pushService({ d1: [...answers] });

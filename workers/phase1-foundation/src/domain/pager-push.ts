@@ -126,8 +126,19 @@ async function prepare(rows: Subscription[], payload: Uint8Array, credentials: C
 
 /** Sends one round. 404/410 remove the subscription, as before. Returns which devices are worth one more try, and after how long. */
 async function deliver(db: D1Database, pageId: string, entry: { rows: Subscription[] }, attempts: Attempt[], fetcher: typeof fetch): Promise<Round> {
-  const settled = await Promise.allSettled(attempts.map(({ row, body, authorization }) => body === null ? Promise.reject(new Error("unusable_keys")) : fetcher(row.endpoint, { method: "POST", body: body.buffer as ArrayBuffer,
-    signal: AbortSignal.timeout(3000), headers: { TTL: "300", Urgency: "high", "Content-Encoding": "aes128gcm", "Content-Type": "application/octet-stream", Authorization: authorization } })));
+  const sent: Array<{ host: string; status: number; ms: number }> = [];
+  const settled = await Promise.allSettled(attempts.map(async ({ row, body, authorization }) => {
+    if (body === null) throw new Error("unusable_keys");
+    const from = Date.now(), note = (status: number) => { sent.push({ host: new URL(row.endpoint).host, status, ms: Date.now() - from }); };
+    try {
+      const response = await fetcher(row.endpoint, { method: "POST", body: body.buffer as ArrayBuffer, signal: AbortSignal.timeout(3000),
+        headers: { TTL: "300", Urgency: "high", "Content-Encoding": "aes128gcm", "Content-Type": "application/octet-stream", Authorization: authorization } });
+      note(response.status);
+      return response;
+    } catch (error) { note(0); throw error; }
+  }));
+  // How each push service answered and how long it took (status 0: no answer), to trace a late ring. Never an endpoint or a name.
+  if (sent.length) console.log(JSON.stringify({ event: "push_round", sent }));
   let delivered = 0; const retry: Round["retry"] = [];
   for (const [i, result] of settled.entries()) {
     const attempt = attempts[i]!;
