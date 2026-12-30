@@ -9,12 +9,13 @@ import { Input } from "@/apps/shared/components/ui/input";
 import { staffApi } from "./staff-api";
 import { presetNames } from "./presentation";
 import { failed, useRequest } from "./staff-state";
-import { planTierLabel } from "./staff-wording";
+import { monthlyPriceLabel, planTierLabel } from "./staff-wording";
+import { ProSwitch } from "./plan-tier";
 import { StillNeeded } from "./screens/shared";
 import { NoRight, useAllowed } from "./staff-rights";
 
 const newBusinessSetupKey = "nextap.staff.new-business-setup";
-type NewBusinessSetup = { name: string; tier: "T1" | "T2" | "T3" | "T4"; pageTitle: string; slug: string; timezone: string; ownerEmail: string; businessId: string; pageCreated: boolean; invitationCreated: boolean; invitationKey: string; complete: boolean };
+type NewBusinessSetup = { name: string; tier: "T1" | "T2" | "T3"; pro: boolean; pageTitle: string; slug: string; timezone: string; ownerEmail: string; businessId: string; pageCreated: boolean; invitationCreated: boolean; invitationKey: string; complete: boolean };
 function restoreNewBusinessSetup(): Partial<NewBusinessSetup> {
   try {
     const value: unknown = JSON.parse(sessionStorage.getItem(newBusinessSetupKey) ?? "null");
@@ -27,7 +28,9 @@ function CreateBusiness({ onAnother }: { onAnother: () => void }) {
   const canEdit = useAllowed("edit");
   const [restored] = useState(restoreNewBusinessSetup);
   const [name, setName] = useState(restored.name ?? "");
-  const [tier, setTier] = useState<"T1" | "T2" | "T3" | "T4">(restored.tier ?? "T1");
+  // A setup saved by the older screen may hold a tier that is gone.
+  const [tier, setTier] = useState<"T1" | "T2" | "T3">(restored.tier && ["T1", "T2", "T3"].includes(restored.tier) ? restored.tier : "T1");
+  const [pro, setPro] = useState(restored.pro === true);
   const [presetId, setPresetId] = useState("");
   // Picking a business type moves the tier to the type's suggestion until staff pick a tier themselves (owner, Dec 17 2026:
   // a type with no catalog and no cart starts on tier 1).
@@ -53,9 +56,9 @@ function CreateBusiness({ onAnother }: { onAnother: () => void }) {
   const [pending, setPending] = useState(false);
   useEffect(() => {
     if (complete) { sessionStorage.removeItem(newBusinessSetupKey); return; }
-    sessionStorage.setItem(newBusinessSetupKey, JSON.stringify({ name, tier, pageTitle, slug, timezone, ownerEmail,
+    sessionStorage.setItem(newBusinessSetupKey, JSON.stringify({ name, tier, pro, pageTitle, slug, timezone, ownerEmail,
       businessId, pageCreated, invitationCreated, invitationKey, complete } satisfies NewBusinessSetup));
-  }, [businessId, complete, invitationCreated, invitationKey, name, ownerEmail, pageCreated, pageTitle, slug, tier, timezone]);
+  }, [businessId, complete, invitationCreated, invitationKey, name, ownerEmail, pageCreated, pageTitle, pro, slug, tier, timezone]);
   async function submit(event: React.FormEvent) {
     event.preventDefault(); setPending(true); setStatus("");
     const email = ownerEmail.trim();
@@ -71,7 +74,7 @@ function CreateBusiness({ onAnother }: { onAnother: () => void }) {
     try {
       if (!createdBusinessId) {
         createdBusinessId = `biz-${crypto.randomUUID()}`;
-        const result = await staffApi.createBusiness({ businessId: createdBusinessId, name: name.trim(), imagePlanTier: tier });
+        const result = await staffApi.createBusiness({ businessId: createdBusinessId, name: name.trim(), imagePlanTier: tier, pro });
         createdBusinessId = result.data.businessId;
         businessMade = true;
         setBusinessId(createdBusinessId);
@@ -114,7 +117,9 @@ function CreateBusiness({ onAnother }: { onAnother: () => void }) {
   }
   return <form className="grid gap-3" onSubmit={submit}>
     <label className="grid gap-2 text-sm font-medium" htmlFor="new-business-name">{locale === "ar" ? "اسم النشاط التجاري" : "Business name"}<Input id="new-business-name" value={name} onChange={(event) => setName(event.target.value)} required maxLength={200} autoComplete="organization" disabled={Boolean(businessId)} /></label>
-    {!businessId && <fieldset className="grid gap-2"><legend className="mb-2 text-sm font-medium">{ar ? "الخطة" : "Plan"}</legend><div className="grid grid-cols-4 gap-1.5">{(["T1", "T2", "T3", "T4"] as const).map((value) => <label key={value} className={`flex min-h-11 cursor-pointer items-center justify-center rounded-lg text-sm transition-[transform,background-color] duration-150 focus-within:ring-2 focus-within:ring-ring active:scale-95 motion-reduce:transition-none ${tier === value ? "bg-primary font-semibold text-primary-foreground" : "bg-muted"}`}><input type="radio" className="sr-only" name="new-business-tier" value={value} checked={tier === value} onChange={() => { setTier(value); setTierTouched(true); }} />{planTierLabel(value, locale)}</label>)}</div></fieldset>}
+    {!businessId && <fieldset className="grid gap-2"><legend className="mb-2 text-sm font-medium">{ar ? "الخطة" : "Plan"}</legend><div className="grid grid-cols-3 gap-1.5">{(["T1", "T2", "T3"] as const).map((value) => <label key={value} className={`flex min-h-11 cursor-pointer items-center justify-center rounded-lg text-sm transition-[transform,background-color] duration-150 focus-within:ring-2 focus-within:ring-ring active:scale-95 motion-reduce:transition-none ${tier === value ? "bg-primary font-semibold text-primary-foreground" : "bg-muted"}`}><input type="radio" className="sr-only" name="new-business-tier" value={value} checked={tier === value} onChange={() => { setTier(value); setTierTouched(true); }} />{planTierLabel(value, locale)}</label>)}</div>
+      <ProSwitch checked={pro} onChange={setPro} locale={locale} />
+      <p className="text-sm font-medium tabular-nums" data-testid="plan-price">{monthlyPriceLabel(Number(tier.slice(1)), pro, 1, locale)}</p></fieldset>}
     <label className="grid gap-2 text-sm font-medium" htmlFor="new-business-type">{locale === "ar" ? "نوع النشاط" : "Business type"}<select id="new-business-type" value={presetId} onChange={(event) => chooseType(event.target.value)} required={!pageCreated} disabled={pageCreated} className="h-11 rounded-md border bg-background px-3 text-sm font-normal"><option value="">{locale === "ar" ? "اختر النوع" : "Choose a type"}</option>{Object.entries(presetNames).map(([id, name]) => <option key={id} value={id}>{locale === "ar" ? name.ar : name.en}</option>)}</select></label>
     {!businessId && suggestedTier && <p className="text-xs text-muted-foreground" role="status">{suggestedTier === "T1"
         ? (locale === "ar" ? "هذا النوع بلا قائمة منتجات ولا سلة، فيبدأ على الفئة 1." : "This type has no catalog and no cart, so it starts on Tier 1.")

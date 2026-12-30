@@ -33,7 +33,8 @@ export function BusinessSettings({ businessId, locale, overviewState, reloadOver
       <Card><CardHeader><CardTitle>{ar ? "رمز QR للصفحات" : "Profile QR code"}</CardTitle><CardDescription>{ar ? "شكل رمز QR الذي يطبعه أصحاب النشاط لكل فرع، وتنزيل رموز كل الصفحات." : "The look of the QR owners print for each branch, and downloads for every page."}</CardDescription></CardHeader><CardContent><Suspense fallback={<p className="text-sm text-muted-foreground">{ar ? "جارٍ التحميل…" : "Loading…"}</p>}><QrStyleCard businessId={businessId} locale={locale} /></Suspense></CardContent></Card>
       {current && current.business.status !== "archived" && <PlanTierCard businessId={businessId} businessName={current.business.name}
         livePages={current.pages.filter((page) => page.publicationVersion > 0 && page.availabilityState === "available" && !page.archivedAt).length}
-        planTier={current.business.planTier} locale={locale} onChanged={reloadOverview} />}
+        branchPages={current.pages.filter((page) => !page.archivedAt).length}
+        planTier={current.business.planTier} pro={current.business.planPro === 1} locale={locale} onChanged={reloadOverview} />}
       <Region state={overviewState} retry={reloadOverview} empty={null}>{(data) => <BusinessLifecycle business={data.business} businessId={businessId} locale={locale} notice={lifecycleNotice} onNotice={setLifecycleNotice} onSaved={reloadOverview} />}</Region>
   </>;
 }

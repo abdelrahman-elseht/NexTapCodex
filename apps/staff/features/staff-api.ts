@@ -58,7 +58,7 @@ export interface StaffPage {
 }
 
 export interface StaffOverview {
-  business: { businessId: string; name: string; status: string; planTier: string | null; revision: number; updatedAt: string };
+  business: { businessId: string; name: string; status: string; planTier: string | null; planPro?: number; revision: number; updatedAt: string };
   pages: Array<{ pageId: string; parentPageId: string | null; pageKind: string; title: string; slug: string; templateId: string; availabilityState: string; draftRevision: number; revision: number; archivedAt: string | null; publicationVersion: number; updatedAt: string; activeScheduleCount: number; publishedPublicationId: string | null; hasUnpublishedChanges: boolean; timezone?: string }>;
   recentActivity: Array<{ id: string; actorId: string; operation: string; entityType: string; entityId: string; outcome: string; createdAt: string }>;
   cardsByState: Array<{ state: string; count: number }>;
@@ -100,11 +100,12 @@ export interface StaffBusinessTypePreset {
   fulfilmentModes: Array<"dine_in" | "pickup" | "delivery">;
   fieldSuggestions: Array<{ fieldKey: string; label: { en: string; ar: string } }>;
   /** The tier a new business of this type starts on in the create form (tier 1 with no catalog and no cart). */
-  suggestedPlanTier?: "T1" | "T2" | "T3" | "T4";
+  suggestedPlanTier?: "T1" | "T2" | "T3";
 }
 
 export interface StaffPlanTier {
   tier: number | null;
+  pro: boolean;
   revision: number;
   imageUsage: number;
   imageLimit: number | null;
@@ -152,7 +153,7 @@ export interface StaffSchedule {
 }
 
 /** One page's tap report (domain/taps.ts pageTapReport): the plan decides whether there are numbers. */
-export type StaffTapReport = { timeZone: string } & ({ status: "not_in_plan"; requiredTier: number }
+export type StaffTapReport = { timeZone: string } & ({ status: "not_in_plan"; requiredTier: number; requiredPro?: true }
   | { status: "available"; countedThrough: string | null; days: TapDay[] });
 
 /** One owner URL request as the staff list shows it; page fields are null when the page is gone. */
@@ -251,7 +252,7 @@ export const staffApi = {
   planTier(businessId: string, signal?: AbortSignal) {
     return api.get<StaffPlanTier>(`${businessPath(businessId)}/plan-tier`, requestOptions(signal)).then(unwrap);
   },
-  savePlanTier(businessId: string, input: { tier: number; reason: string; expectedRevision: number }) {
+  savePlanTier(businessId: string, input: { tier: number; pro: boolean; reason: string; expectedRevision: number }) {
     return api.request<StaffPlanTier>(`${businessPath(businessId)}/plan-tier`, { method: "PUT", body: JSON.stringify(input) }).then(unwrap);
   },
   saveBranchTimezone(businessId: string, pageId: string, input: { expectedRevision: number; timezone: string }) {
@@ -340,7 +341,7 @@ export const staffApi = {
   publish(businessId: string, pageId: string, expectedDraftRevision: number, operationId: string, idempotencyKey: string) {
     return api.post(`${pagePath(businessId, pageId)}/publish`, { expectedDraftRevision, operationId, idempotencyKey });
   },
-  createBusiness(input: { businessId: string; name: string; imagePlanTier: "T1" | "T2" | "T3" | "T4" }) {
+  createBusiness(input: { businessId: string; name: string; imagePlanTier: "T1" | "T2" | "T3"; pro: boolean }) {
     return api.post<typeof input, { businessId: string }>("/admin/businesses", input).then(unwrap);
   },
   createPage(businessId: string, input: { pageId: string; parentPageId?: string; title: string; slug: string; language: "en" | "ar"; templateId: string; initialProfile: unknown }) {
