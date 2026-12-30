@@ -16,8 +16,8 @@ type Props = {
   src: string;
   title: string;
   onMessage: (message: BridgeMessage) => void;
-  /** Called after every load of the frame, the first one and each reload. */
-  onLoaded?: () => void;
+  /** Called after every load of the frame, the first one and each reload, with the loaded document. */
+  onLoaded?: (doc: Document | null) => void;
   /** A hidden frame stays laid out at full size (so switching to it is instant) but takes no input and is not read out. */
   hidden?: boolean;
   testId?: string;
@@ -80,7 +80,7 @@ export const PreviewFrame = forwardRef<PreviewHandle, Props>(function PreviewFra
       style.textContent = "html{scrollbar-width:none}html::-webkit-scrollbar{display:none}";
       (doc.head || doc.documentElement).appendChild(style);
     }
-    onLoadedRef.current?.();
+    onLoadedRef.current?.(doc ?? null);
     const scroll = pendingScrollRef.current;
     if (scroll === null) return;
     pendingScrollRef.current = null;

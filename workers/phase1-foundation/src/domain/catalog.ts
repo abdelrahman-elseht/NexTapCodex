@@ -295,10 +295,10 @@ export async function getDraftCatalogPreview(db: D1Database, scope: { businessId
 /** A draft preview in the shape publishing gives it: hidden products dropped, and categories left without a visible
  * product dropped with them (catalogSnapshotFromDraft without the editor's keepUnusedCategories / includeHidden). */
 export function publishedShapeOfPreview<T extends PublishedCatalog>(catalog: T): T {
-  const products = catalog.products.filter((product) => product.visible !== false);
-  const used = new Set(products.flatMap((product) => product.categoryIds));
-  return { ...catalog, categories: catalog.categories.filter((category) => used.has(category.id)),
-    products: products.map((product) => ({ ...product, categoryIds: product.categoryIds.filter((id) => used.has(id)) })) };
+  const { menuTimes, ...rest } = catalog, products = catalog.products.filter((product) => product.visible !== false);
+  const used = new Set(products.flatMap((product) => product.categoryIds)), categories = catalog.categories.filter((category) => used.has(category.id));
+  const shape = { ...rest, categories, products: products.map((product) => ({ ...product, categoryIds: product.categoryIds.filter((id) => used.has(id)) })) };
+  return { ...shape, ...publishedMenuTimes({ ...shape, ...(menuTimes ? { menuTimes } : {}) }) } as T;   // as publishing: only the times something follows
 }
 
 export async function activateCatalogPublication(db: D1Database, input: {
