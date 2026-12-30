@@ -5,8 +5,10 @@
  */
 import { ApiRequestError, type ApiError } from "@/apps/shared";
 import { CATALOG_PRODUCT_LIMIT } from "@/workers/phase1-foundation/src/domain/catalog-limits";
+import { getEntitlements } from "@/workers/phase1-foundation/src/domain/entitlements";
 
 type Locale = "en" | "ar";
+const t2 = getEntitlements("T2");
 type Words = readonly [en: string, ar: string];
 /** `summary` and `support` are set only when `message` carries a support reference in brackets. */
 export type StaffFailure = ApiError & { summary?: string; support?: string };
@@ -68,7 +70,7 @@ const words: Record<string, Words> = {
   page_archive_state_missing: ["This page can't be restored automatically. Ask a NexTap developer to check it.", "لا يمكن استعادة هذه الصفحة تلقائيًا. اطلب من مطوّر NexTap فحصها."],
   main_page_archive_requires_business_archive: ["To archive the main page, archive the whole business.", "لأرشفة الصفحة الرئيسية، أرشف النشاط كله."],
   // Plan, design, brand and colours
-  invalid_plan_tier: ["Choose a tier from 1 to 4.", "اختر فئة من 1 إلى 4."],
+  invalid_plan_tier: ["Choose a tier from 1 to 3.", "اختر فئة من 1 إلى 3."],
   ...each("plan_tier_update_failed plan_tier_audit_failed", "The plan couldn't be changed. Refresh and try again.", "تعذر تغيير الخطة. حدّث ثم أعد المحاولة."),
   ...each("feature_not_entitled catalog_not_entitled cart_not_entitled", "The business's plan doesn't include this. Change the plan first.", "خطة النشاط لا تشمل هذا. غيّر الخطة أولاً."),
   entitlement_update_failed: ["Leads access couldn't be changed. Try again.", "تعذر تغيير صلاحية العملاء المحتملين. أعد المحاولة."],
@@ -93,6 +95,9 @@ const words: Record<string, Words> = {
   invalid_qr_style: ["Choose a QR style from the options shown.", "اختر شكل رمز QR من الخيارات الظاهرة."],
   // Catalog and publishing
   catalog_product_limit: [`A catalog can have up to ${CATALOG_PRODUCT_LIMIT} products.`, `يمكن أن يحتوي الكتالوج على ${CATALOG_PRODUCT_LIMIT} منتج كحد أقصى.`],
+  plan_item_limit: [`This business's plan holds up to ${t2.maxItems} menu items. Tier 3 allows more.`, `خطة هذا النشاط تتسع لـ${t2.maxItems} صنفًا على الأكثر. الفئة 3 تسمح بأكثر.`],
+  plan_choice_limit: [`This business's plan allows up to ${t2.maxItemChoices} groups of choices on one item. Tier 3 allows more.`, `خطة هذا النشاط تسمح بـ${t2.maxItemChoices} مجموعات اختيارات على الأكثر للصنف الواحد. الفئة 3 تسمح بأكثر.`],
+  plan_answer_limit: [`This business's plan allows up to ${t2.maxChoiceAnswers} choices in one group. Tier 3 allows more.`, `خطة هذا النشاط تسمح بـ${t2.maxChoiceAnswers} اختيارًا على الأكثر في المجموعة الواحدة. الفئة 3 تسمح بأكثر.`],
   catalog_snapshot_too_large: ["The catalog is too large. Remove some items or shorten their texts.", "الكتالوج أكبر من اللازم. احذف بعض العناصر أو اختصر نصوصها."],
   ...each("catalog_id_taken catalog_option_group_conflict catalog_custom_field_conflict", "That catalog code is already in use. Refresh and try again.", "رمز الكتالوج هذا مستخدم. حدّث ثم أعد المحاولة."),
   ...each("catalog_product_not_found catalog_option_group_not_found catalog_source_missing catalog_source_not_found", "That catalog item is no longer there. Refresh and choose again.", "عنصر الكتالوج لم يعد موجودًا. حدّث ثم اختر مرة أخرى."),
