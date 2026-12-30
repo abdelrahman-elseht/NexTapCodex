@@ -150,6 +150,13 @@ describe("the footer's row", () => {
     expect(css).toContain(".footer-socials { flex: 1; flex-wrap: wrap; justify-content: flex-end; }");
     expect(css).toMatch(/\.footer-action svg \{ flex: none; width: 20px; height: 20px;/);
   });
+
+  it("draws WhatsApp's ring with the built-in glyph, not the page's icon file, which is dark on the dark footer", () => {
+    const socialLinks = [{ label: "WhatsApp", href: "https://wa.me/201550000001", icon: "icon-whatsapp.svg", handle: "+20 155 000 0001" }];
+    const html = renderSitePage({ ...cafe, socialLinks });
+    const ring = /<a [^>]*class="footer-social"[^>]*>([\s\S]*?)<\/a>/.exec(html)![1]!;
+    expect(ring).toMatch(/^<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 21l/);
+  });
 });
 
 describe("the plain top above the photo", () => {

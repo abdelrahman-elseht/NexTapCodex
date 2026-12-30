@@ -37,6 +37,9 @@ html[dir="rtl"] .scroll-thumb { right: auto; left: 2px; }
 html[dir="rtl"] .pay-head, html[dir="rtl"] .wifi-front .pay-title { padding-right: 0; padding-left: 44px; }
 html[dir="rtl"] .gc-way::after { rotate: -135deg; }
 
+/* Arabic action labels are wider: 3px (site.css has 4) beside each action's icon and between the social rings keeps four rings on the actions' row. */
+html[dir="rtl"] .footer-action, html[dir="rtl"] .footer-socials { gap: 3px; }
+
 /* big Arabic letters need more height and are never pulled together: they join */
 html[dir="rtl"] .site-hero-name { line-height: 1.2; letter-spacing: 0; }
 html[dir="rtl"] .band-title { line-height: 1.15; letter-spacing: 0; }
