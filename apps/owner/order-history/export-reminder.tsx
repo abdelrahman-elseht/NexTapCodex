@@ -1,6 +1,8 @@
 // The in-app reminder to download this device's orders: a small bar, at most once a day, while orders wait that were
-// never downloaded. Loaded by workspace.tsx after first paint on pager pages only; nothing is sent anywhere.
+// never downloaded, on a plan with downloads (Pro). Loaded by workspace.tsx after first paint on pager pages only; nothing is sent anywhere.
 import { useEffect, useState } from "react";
+import { useParams } from "react-router-dom";
+import { lockedTier, readPlanFeatures } from "../plan-features";
 import type { KeptOrder } from "./store";
 import { Button } from "@/apps/shared/components/ui/button";
 import { countKeptSince, listKeptOrders } from "./store";
@@ -19,16 +21,19 @@ export default function ExportReminder({ pageId, locale }: { pageId: string; loc
   // The orders are read before the tap: iPhone shares a file only straight from a tap, not after waiting on storage.
   const [waiting, setWaiting] = useState<KeptOrder[]>([]);
   const [saved, setSaved] = useState(false);
+  const { businessId = "" } = useParams();
   useEffect(() => {
     setWaiting([]); setSaved(false);
     if (remindedToday(pageId)) return;
     let live = true;
     const since = lastExportAt(pageId);
-    countKeptSince(pageId, since ?? 0)
+    // the app has read the plan by now; one it could not read shows no reminder
+    readPlanFeatures(businessId)
+      .then((plan) => plan && lockedTier(plan, "fullSales") === null ? countKeptSince(pageId, since ?? 0) : 0)
       .then((count) => (live && reminderDue(count, since, remindedToday(pageId)) ? listKeptOrders(pageId) : []))
       .then((rows) => { if (live) setWaiting(rows.filter((order) => order.receivedAt > (since ?? 0))); }, () => undefined);
     return () => { live = false; };
-  }, [pageId]);
+  }, [businessId, pageId]);
   if (!waiting.length && !saved) return null;
   const t = words[locale];
   const computer = whereOpenSafe()?.device === "computer";
