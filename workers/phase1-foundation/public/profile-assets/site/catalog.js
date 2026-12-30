@@ -236,13 +236,10 @@
   const itemsText = (n) => SiteCopy.t(n === 1 ? '1 item' : n === 2 ? '2 items' : n < 11 ? '{n} items' : '{n} items.', { n }).replace(/\.$/, '');
   const inOrder = (list, sort) => (sort ? [...list].sort((a, b) => (a.price - b.price) * (sort === 1 ? 1 : -1)) : list);
   const listOf = (i) => items.filter((p) => CHIPS[i].category === null || p.section === CHIPS[i].category);
-  // A category takes its turn of four tones, but only All, the first, is cream, and none wears the tone of the next one with
-  // items: so a page never matches the door at its end, nor a door the one beside it, whatever is empty and left out.
-  const tones = ['cream'];
-  for (let i = CHIPS.length - 1, next; i > 0; i--) {
-    tones[i] = [['cream', 'gold', 'wine', 'light'][i % 4], 'gold', 'wine'].find((t) => t !== 'cream' && t !== next);
-    if (listOf(i).length) next = tones[i];
-  }
+  // All is cream; chips with items take gold, wine, light in turn, so no page matches its end door, nor a door its neighbour.
+  // An empty one takes a tone the next with items does not.
+  let turns = 0;
+  const tones = CHIPS.map((_, i) => (i ? ['gold', 'wine', 'light'][(listOf(i).length ? turns++ : turns + 1) % 3] : 'cream'));
 
   // All opens on what is on offer today: one item from up to six categories, the discounted ones first. With fewer than
   // three discounts it is simply the menu, starting with each category's first item.
