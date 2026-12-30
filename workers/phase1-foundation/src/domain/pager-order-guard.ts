@@ -74,6 +74,12 @@ export async function pageOfSlug(db: D1Database, slug: string): Promise<string |
   return (await db.prepare("SELECT page_id AS pageId FROM slug_registry WHERE slug=?").bind(slug).first<{ pageId: string }>())?.pageId ?? null;
 }
 
+/** The same page with its business's tier, in the same one D1 read: the friend's connection is part of group orders. */
+export async function pagePlanOfSlug(db: D1Database, slug: string): Promise<{ pageId: string; planTier: string | null } | null> {
+  return await db.prepare(`SELECT s.page_id AS pageId,b.plan_tier AS planTier FROM slug_registry s
+    JOIN business_pages p ON p.id=s.page_id JOIN businesses b ON b.id=p.business_id WHERE s.slug=?`).bind(slug).first<{ pageId: string; planTier: string | null }>() ?? null;
+}
+
 /** Hourly cron: removes D1 rows of the release before the order-check Durable Object (domain/order-book.ts) past retention
  * until caught up, 2,000 a round and at most 20 rounds a run
  * (domain/prune-oldest.ts). Returns the rows deleted. */

@@ -96,24 +96,31 @@ describe("photos against the tier image limit", () => {
       db.prepare(`INSERT INTO catalog_products(id,page_id,product_code,title_json,options_json,price_minor,visible,price_visible,position)
         VALUES ('tea','limit-page','tea',?,'[]',100,1,1,0)`).bind(JSON.stringify({ en: "Tea", ar: "شاي" })),
     ]);
+    // Offers start at tier 2 (120 photos): 34 gallery photos and 85 more make 119.
+    await db.prepare("UPDATE businesses SET plan_tier='T2' WHERE id='limit-biz'").run();
+    const insert = db.prepare(`INSERT INTO media_assets
+      (id,business_id,page_id,privacy,media_role,object_key,content_type,byte_length,sha256,created_at)
+      VALUES (?,'limit-biz','limit-page','private','original',?,'image/avif',1,?,'now')`);
+    await db.batch(Array.from({ length: 85 }, (_, i) => insert.bind(`more-${i}`, `private/limit-biz/limit-page/more-${i}`, "d".repeat(64))));
     for (let i = 0; i < 34; i += 1) await addPageMediaReference(env(), scope, `photo-${i}`, `section:profile:${i}`);
+    for (let i = 0; i < 85; i += 1) await addPageMediaReference(env(), scope, `more-${i}`, `section:extra:more-${i}`);
     const offer = (id: string, draft: Record<string, unknown>, expectedRevision = 0, expectedGeneration = 0) => saveScheduleDraft(db, {
       businessId: "limit-biz", pageId: "limit-page", actorId: "owner-1", id, kind: "offer", expectedRevision, expectedGeneration,
       timezone: "Africa/Cairo", allDay: false, startsAtUtc: "2030-01-01T08:00:00.000Z", endsAtUtc: "2030-01-02T08:00:00.000Z",
       draft: { productIds: ["tea"], discount: { type: "percent", value: 10 }, ...draft }, updatedAt: new Date().toISOString(),
       idempotencyKey: `${id}-${expectedRevision}-${JSON.stringify(draft)}` });
-    // The photo is the 35th page photo; the sticker (owner 2026-12-15: stickers don't count) adds nothing.
+    // The photo is the 120th page photo; the sticker (owner 2026-12-15: stickers don't count) adds nothing.
     const saved = await offer("breakfast", { imageAssetId: "photo-34", stickerAssetId: "photo-35" });
-    expect(await countDistinctPageImages(db, "limit-page")).toBe(35);
+    expect(await countDistinctPageImages(db, "limit-page")).toBe(120);
     // Saving again with the same photo is not counted twice, and a different sticker still adds nothing at the limit.
     const again = await offer("breakfast", { imageAssetId: "photo-34", stickerAssetId: "photo-36", description: "Same photo" }, saved.revision, saved.generation);
-    expect(await countDistinctPageImages(db, "limit-page")).toBe(35);
+    expect(await countDistinctPageImages(db, "limit-page")).toBe(120);
     await expect(offer("lunch", { imageAssetId: "photo-36" })).rejects.toMatchObject({ code: "image_count_limit_exceeded" });
     await expect(offer("dinner", { imageAssetId: "someone-else" })).rejects.toMatchObject({ code: "media_reference_invalid" });
 
     await cancelSchedule(db, { businessId: "limit-biz", pageId: "limit-page", actorId: "owner-1", id: "breakfast",
       expectedRevision: again.revision, expectedGeneration: again.generation, cancelledAt: new Date().toISOString(), idempotencyKey: "cancel-breakfast" });
-    expect(await countDistinctPageImages(db, "limit-page")).toBe(34);
+    expect(await countDistinctPageImages(db, "limit-page")).toBe(119);
   });
 
   it("lets a page over its limit after a move to a lower tier save its text and swap photos, but never add one (job 7 item 3)", async () => {

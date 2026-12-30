@@ -1,7 +1,7 @@
 // Owns draft section persistence and media-reference updates; excludes route authorization and profile-view field semantics.
 import type { D1Database, D1PreparedStatement } from "@cloudflare/workers-types";
 import { DomainError } from "./errors";
-import { COUNTED_IMAGE_SQL, UNCOUNTED_IMAGE_KEYS, assertImageLimit, getEntitlements } from "./entitlements";
+import { COUNTED_IMAGE_SQL, UNCOUNTED_IMAGE_KEYS, assertImageLimit, getEntitlements, requireBusinessFeature } from "./entitlements";
 import { validateProfileQuickActions, type QuickActionsPerRow } from "./profile-quick-actions";
 import { validateVodafoneCashNumber } from "./profile-vodafone-cash";
 import { validateProfileContacts, withStoredPayments } from "./profile-contacts";
@@ -70,6 +70,7 @@ async function writeSection(db: D1Database, input: SectionUpdate): Promise<numbe
     input = { ...input, expectedRevision: page.draft_revision };
   }
   if (input.ownerOnlyFieldsLocked && input.sectionKind === "profile-view") input = { ...input, content: withStoredOwnerFields(input.content, section.content_json) };
+  if (input.sectionKind === "profile-view") await refuseAddedDeals(db, input.businessId, input.content, section.content_json);
 
   const now = new Date().toISOString();
   const references = collectMediaReferences(input.content);
@@ -98,6 +99,17 @@ async function writeSection(db: D1Database, input: SectionUpdate): Promise<numbe
   return input.expectedRevision + 1;
 }
 
+
+/** Checkout offers (`orderDeals`) are offers: a save that holds more of them than the stored page needs the plan to have
+ * offers. A page that already has some can still save its other edits, and remove them. The plan is read only then. */
+async function refuseAddedDeals(db: D1Database, businessId: string, content: unknown, storedJson: string | undefined): Promise<void> {
+  const count = (value: unknown) => {
+    const deals = (value as { orderDeals?: unknown } | null | undefined)?.orderDeals;
+    return Array.isArray(deals) ? deals.length : 0;
+  };
+  const added = count(content);
+  if (added && added > count(storedJson ? JSON.parse(storedJson) : undefined)) await requireBusinessFeature(db, businessId, "offers");
+}
 
 /** The fields only the business's owner may change (where guests send money, and the fees added to an order). */
 const OWNER_ONLY_PROFILE_FIELDS = ["vodafoneCash", "orderCharges"] as const;
@@ -159,6 +171,7 @@ export async function createSection(
       validateOrderDealsBestOnly((input.content as { orderDealsBestOnly?: unknown }).orderDealsBestOnly);
     }
   }
+  if (input.sectionKind === "profile-view") await refuseAddedDeals(db, input.businessId, input.content, undefined);
   const now = new Date().toISOString();
   const references = collectMediaReferences(input.content);
   const referenceStatements = await sectionReferenceStatements(db, input, references, undefined);

@@ -5,6 +5,7 @@ import type { BotEvent } from "./updates";
 import type { TelegramClient } from "./telegram-api";
 import { closeLink, consumeLinkCode, findBotPerson, type BotPerson } from "./links";
 import { botText } from "./texts";
+import { planHasProFeature } from "../domain/entitlements";
 
 export interface BotDeps {
   db: D1Database;
@@ -33,6 +34,9 @@ export async function handleBotEvent(deps: BotDeps, event: BotEvent): Promise<vo
     await deps.telegram.sendMessage(event.chatId, botText.revoked);
     return;
   }
+  // The bot is Tier 3 with Pro. A linked café without it keeps its link (/revoke above and the app's Disconnect still work).
+  const plan = await deps.db.prepare("SELECT plan_tier,plan_pro FROM businesses WHERE id=?").bind(person.businessId).first<{ plan_tier: string | null; plan_pro: number }>();
+  if (!planHasProFeature(plan?.plan_tier, plan?.plan_pro ?? 0, "telegramBot")) return void await deps.telegram.sendMessage(event.chatId, botText.botNotInPlan);
   if (deps.handleCommand) return deps.handleCommand(person, event);
   await deps.telegram.sendMessage(event.chatId, botText.notReady);
 }
