@@ -32,7 +32,7 @@ function page(stored: unknown, states: Record<string, string>, ahead = true, rea
       },
       getElementById: (name: string) => (name === "cart-orders" ? { append: () => undefined } : null),
     },
-    addEventListener: () => undefined,
+    addEventListener: () => undefined, navigator: {},
     __nextapSiteData: { publicPageSlug: "cafe", ...(reach ? { settings: { whatsapp: "https://wa.me/201000000000" } } : {}) },
     SiteEscape: { html: (value: string) => value },
     // the page's order code: drawn ahead only through a page that says it knows 'ready' (.ahead), never opened by it

@@ -533,6 +533,14 @@ describe("the stamps card under the empty cart", () => {
     expect(shown(card(3, { rewardEn: "<img onerror=x>" })).host.innerHTML).toContain("&lt;img onerror=x&gt;");
   });
 
+  // no layout runs here: the two rules are read from site.css (the card was looked at in a browser at 320 and 390 px, EN and AR)
+  it("keeps the count on one line beside a long reward, which wraps instead", () => {
+    const css = read("site.css");
+    expect(css).toContain("#cart-stamps .cart-line .cart-desc { flex: none; white-space: nowrap; }");
+    expect(css).toContain("#cart-stamps .cart-line .cart-card-title { overflow-wrap: anywhere; }");
+    expect(shown(card(3)).host.innerHTML).toMatch(/<div class="cart-line"><p class="cart-card-title">[^<]+<\/p><p class="cart-desc" dir="auto">3 of 5<\/p><\/div>/);
+  });
+
   it("shows nothing with loyalty off, no count yet, a pending card, or items in the cart", () => {
     const off = page({ kept: keptCard(card(3)), loyalty: false });
     off.stamps();

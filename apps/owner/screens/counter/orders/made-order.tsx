@@ -88,7 +88,7 @@ function SentOrder({ entry, again, tab, place, now, onAnswered }: Props) {
   const readyAt = entry.marks.readyAt, gotAt = entry.marks.gotAt, booked = entry.booked;
   const told = kept?.ready && !("error" in kept.ready) ? kept.ready : null;
   const reached = Boolean(told && (told.open || told.told));
-  const chat = tab === "ready" && !gotAt && !reached && order.phone ? whatsappLink(order.phone, readyMessage(ar, order)) : null;
+  const chat = tab === "ready" && !gotAt && !reached && order.phone ? whatsappLink(order.phone, readyMessage(ar, order, place.guestPage)) : null;
   // on this page "confirmed" goes without saying; only another phone's name or a cancel is worth a line
   const status = card.cancelled || card.already ? card.status : "";
   // the Worker counts a booked order's day from when it was due
@@ -110,7 +110,7 @@ function SentOrder({ entry, again, tab, place, now, onAnswered }: Props) {
         <StartNow entry={entry} ar={ar} onStarted={onAnswered} />
       </> : tab === "making" ? <>
         <StampRetry card={card} cashier />
-        {requests && order.id && within && <ReadyStep key={order.id} ar={ar} order={order} ready={requests.made.ready} cashier />}
+        {requests && order.id && within && <ReadyStep key={order.id} ar={ar} order={order} ready={requests.made.ready} guestPage={place.guestPage} cashier />}
       </> : <>
         <div className="grid gap-0.5">
           <p role="status" className="text-base font-medium">

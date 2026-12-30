@@ -32,6 +32,16 @@ describe("Ready on the staff's order card", () => {
     expect(at(order, 1)).not.toContain("wa.me");
     expect(at({ ...order, phone: "01012345678" }, 1, true)).toContain(encodeURIComponent("أهلًا Sara، طلبك جاهز."));
     expect(readyMessage(false, { name: "", mode: "delivery" })).toBe("Hi, your order is ready and going out for delivery.");
+    expect(readyMessage(false, { name: "", mode: "delivery" }, null)).not.toContain("\n");
+  });
+
+  it("ends the WhatsApp words with the branch's public address on its own line", () => {
+    expect(readyMessage(false, { name: "Sara", mode: "pickup" }, "https://cafe.example/b/nile")).toBe("Hi Sara, your order is ready.\nhttps://cafe.example/b/nile");
+    expect(readyMessage(true, { name: "Sara", mode: "delivery" }, "https://cafe.example/b/nile").split("\n")[1]).toBe("https://cafe.example/b/nile");
+    // a local address is made whole against this app's origin
+    expect(readyMessage(false, { name: "", mode: "pickup" }, "/local/live/b/nile").split("\n")[1]).toBe(`${globalThis.location?.origin ?? ""}/local/live/b/nile`);
+    const step = renderToStaticMarkup(<ReadyStep ar={false} order={{ ...order, phone: "01012345678" }} ready={none} readyAt={1} guestPage="https://cafe.example/b/nile" />);
+    expect(step).toContain(`?text=Hi%20Sara%2C%20your%20order%20is%20ready.%0A${encodeURIComponent("https://cafe.example/b/nile")}`);
   });
 
   it("says ready and not collected yet, then received, and offers no WhatsApp once the guest has it", () => {

@@ -37,7 +37,8 @@
   const logo = to => { const src = doc.querySelector('img.site-hero-logo')?.src; return src ? picture(src, to, 'pg-l') : el('b', 'pg-l', to, name.slice(0, 1)); };
   /** Puts a photo in a place once the phone has it whole, drawn and ready; until then, and if it never comes, what is there stays (the café's logo at first). */
   const photo = (src, to) => { if (!to.firstChild) logo(to); const i = new Image(); i.className = 'pg-p'; i.alt = ''; i.decoding = 'sync'; i.src = src; return (i.decode ? i.decode() : new Promise((ok, no) => { i.onload = ok; i.onerror = no; })).then(() => { to.firstChild.replaceWith(i); return true; }, () => false); };
-  const photoOf = i => { const id = data.catalog?.products?.find(p => p.id === i.id)?.imageAssetId; return id && (data.media?.[id] ?? `/media/${encodeURIComponent(id)}.avif`); }, photos = o => [...new Set((o?.body?.items || []).map(photoOf).filter(Boolean))].slice(0, 6);
+  // an offer's id (__bundle_offer_n) is no catalog item: its photo is the menu's (catalog.js PRODUCTS), by id and name, as n is a place in the list
+  const photoOf = i => { const id = data.catalog?.products?.find(p => p.id === i.id)?.imageAssetId; return id ? data.media?.[id] ?? `/media/${encodeURIComponent(id)}.avif` : typeof PRODUCTS === 'undefined' ? '' : PRODUCTS.find(p => p.id === i.id && p.name.startsWith(i.name))?.photo; }, photos = o => [...new Set((o?.body?.items || []).map(photoOf).filter(Boolean))].slice(0, 6);
   const SWIFT = 'cubic-bezier(.16,1,.3,1)', TURN = 'cubic-bezier(.33,0,.2,1)';   // the page's own: its numbers and sheets, its flip cards
 
   // ---- the ring, two kinds -------------------------------------------------------------------------------------------------------------
@@ -283,7 +284,7 @@
     dress(r); talk(r); if (r.hot === 1) { r.ring.box.classList.add('is-held'); if (!r.film) { fade(r.say, 380); fade(host.querySelector('.so-actions'), 380); } }
     if (asked) (got ? take : back)(r);
     else if (o.ready && !way(o) && !r.opened && !r.ready && !got) {
-      r.ready = 1; const brief = Date.now() - o.ready > 15e3 || still.matches; r.ring.kind || r.ring.set(...state(r, 1));
+      r.ready = 1; const brief = o.shown && Date.now() - o.ready > 15e3 || still.matches; r.ring.kind || r.ring.set(...state(r, 1));
       if (r.hot !== 2) { settle(r); seen(r, () => open(r, brief)); }   // while it is still printing, it opens after that
     } else if (r.hot === 1 && !r.film) {
       // it waits a moment for the minutes (order-ready.js draws its card twice) and for the guest to be there; a stamp's film goes first

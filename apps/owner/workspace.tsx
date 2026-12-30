@@ -295,7 +295,7 @@ function OwnerWorkspace({
     );
   };
   // The orders being made: inside Home, and above Order history.
-  const made = activePage && idle && runsPager ? <MadeOrders ar={locale === "ar"} pageId={pageId} base={ownerPath(businessId, pageId, "")} calls={orderCalls} /> : null;
+  const made = activePage && idle && runsPager ? <MadeOrders ar={locale === "ar"} pageId={pageId} base={ownerPath(businessId, pageId, "")} calls={orderCalls} guestPage={activePage.url} /> : null;
   // One order covers the screen; what is under it stays as it was, and out of reach until the order is closed.
   const orderOpen = Boolean(activePage && readPagerOrder(location.hash));
   return (<>
@@ -506,7 +506,7 @@ function OwnerWorkspace({
     {accessOff.off && <ErrorBoundary fallback={null}><Suspense fallback={null}><AccessOffCover key={`${businessId}/${pageId}`} locale={locale} businessId={businessId} pageId={pageId}
       name={accessOff.name} refused={accessOff.refused} screen={`${location.pathname}${location.search}`} onOthers={accessOff.others ? () => navigate("/owner/") : undefined} /></Suspense></ErrorBoundary>}
     {/* A pager order opened from its notification; shown only once sign-in and access to this page are confirmed. */}
-    {activePage && <ScreenBoundary ordersWaiting><OrderPage locale={locale} onMark={(orderId, action, stamp) => ownerRequest<ConfirmReply | undefined>(ownerPath(businessId, pageId, `/pager/orders/${encodeURIComponent(orderId)}`),
+    {activePage && <ScreenBoundary ordersWaiting><OrderPage locale={locale} guestPage={activePage.url} onMark={(orderId, action, stamp) => ownerRequest<ConfirmReply | undefined>(ownerPath(businessId, pageId, `/pager/orders/${encodeURIComponent(orderId)}`),
         // This phone's pager id lets other phones see who confirmed it (pager-devices.ts keeps it under this key).
         { method: "POST", body: JSON.stringify({ action, deviceId: localStorage.getItem(`nextap.pager.deviceId.${pageId}`) ?? undefined, stamp }) })
         .then((reply) => readConfirm(reply, locale === "ar", activePage.title), () => false as const)}
