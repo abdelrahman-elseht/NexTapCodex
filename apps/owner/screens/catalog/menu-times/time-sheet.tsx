@@ -1,6 +1,6 @@
 // Owns the New time window: the ready-made times first, then the form filled in; the same form changes a time's name,
 // hours, days and dates. It only makes the time: the screen that opens it saves it.
-import { useEffect, useState } from "react";
+import { useEffect, useState, type RefObject } from "react";
 import { ChevronLeft, ChevronRight, Plus } from "lucide-react";
 import { Button } from "@/apps/shared/components/ui/button";
 import { Input } from "@/apps/shared/components/ui/input";
@@ -12,6 +12,8 @@ import { DayChips, RangeFields, TickChips } from "./time-fields";
 import { datesWords, rangeWords, say, timeName } from "./words";
 
 type Form = { en: string; ar: string; hours: Array<[number | null, number | null]>; days: number[]; from: string; to: string; stops: string[] };
+/** A window closed with something typed and not saved; `id` null is a new time. */
+export type TypedTime = { id: string | null; form: Form; start: string };
 const ALL_DAYS = [0, 1, 2, 3, 4, 5, 6];
 
 const formOf = (time: MenuTime): Form => ({ en: time.name.en ?? "", ar: time.name.ar ?? "", hours: time.hours.map(([from, to]) => [from, to]),
@@ -50,12 +52,14 @@ type Props = {
   /** Null: a new one, picked from the ready-made list first. */
   time: MenuTime | null;
   onSave: (time: MenuTime) => void; onClose: () => void; onDirty?: ((dirty: boolean) => void) | undefined;
+  typed?: RefObject<TypedTime | null> | undefined;
 };
 
-export function TimeSheet({ locale, pageLanguage, today, times, time, onSave, onClose, onDirty }: Props) {
-  const [form, setForm] = useState<Form | null>(() => time ? formOf(time) : null);
-  const [start, setStart] = useState(() => JSON.stringify(form));
-  const [datesOpen, setDatesOpen] = useState(() => Boolean(time?.from || time?.to));
+export function TimeSheet({ locale, pageLanguage, today, times, time, onSave, onClose, onDirty, typed }: Props) {
+  const [left] = useState(() => typed?.current && typed.current.id === (time?.id ?? null) ? typed.current : null);
+  const [form, setForm] = useState<Form | null>(() => left ? left.form : time ? formOf(time) : null);
+  const [start, setStart] = useState(() => left ? left.start : JSON.stringify(form));
+  const [datesOpen, setDatesOpen] = useState(() => Boolean(form?.from || form?.to));
   const [problem, setProblem] = useState<{ box: "name" | "hours" | "dates"; words: string } | null>(null);
   const [asked, setAsked] = useState(0);
   const [leaving, setLeaving] = useState(false);
@@ -63,9 +67,12 @@ export function TimeSheet({ locale, pageLanguage, today, times, time, onSave, on
   const dirty = form !== null && JSON.stringify(form) !== start;
   useEffect(() => { onDirty?.(dirty); }, [dirty]);
   useEffect(() => () => onDirty?.(false), []);
+  useEffect(() => { if (typed) typed.current = dirty ? { id: time?.id ?? null, form, start } : null; }, [form, start]);
+  // Saved, or thrown away: nothing is kept. Back alone leaves it for next time.
+  const done = () => { if (typed) typed.current = null; onClose(); };
 
   const others = times.filter((one) => one.id !== time?.id);
-  const close = () => { if (dirty) setLeaving(true); else onClose(); };
+  const close = () => { if (dirty) setLeaving(true); else done(); };
   const title = time ? timeName(time, locale) : say(locale, "New time", "وقت جديد");
   const Next = locale === "ar" ? ChevronLeft : ChevronRight;
 
@@ -79,7 +86,7 @@ export function TimeSheet({ locale, pageLanguage, today, times, time, onSave, on
     const found = formProblem(form, pageLanguage, locale);
     if (found) { setProblem(found); if (found.box === "dates") setDatesOpen(true); setAsked((count) => count + 1); return; }
     onSave(timeOfForm(form, time?.id ?? newTimeId(), others));
-    onClose();
+    done();
   }
 
   const language = pageLanguage ?? locale;
@@ -135,6 +142,6 @@ export function TimeSheet({ locale, pageLanguage, today, times, time, onSave, on
         </QuietLine>
       </div>}
     </SheetFrame>
-    <DiscardQuestion locale={locale} open={leaving} onKeep={() => setLeaving(false)} onDiscard={onClose} />
+    <DiscardQuestion locale={locale} open={leaving} onKeep={() => setLeaving(false)} onDiscard={done} />
   </BottomSheet>;
 }

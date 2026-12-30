@@ -115,6 +115,8 @@ export function useProductSaves() {
   return {
     states,
     run,
+    /** This button's save is running: `run` would do nothing. */
+    busy: (id: string) => running.current.has(id),
     /** The owner changed this product: its button goes back to "Save changes" (after the request, if one is running). */
     edited(id: string) {
       // Read from the current state: a photo upload can report its change from an older render.

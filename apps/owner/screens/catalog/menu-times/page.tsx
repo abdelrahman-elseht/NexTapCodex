@@ -1,7 +1,7 @@
 // Owns the Menu times page of Products: the day as a bar, the warnings that never block, a row for each time, and the
 // New time window and delete question. It changes the menu draft through `apply`, which saves it at once
 // (../use-menu-times-save.ts). Lazy loaded (lazy.tsx).
-import { useEffect, useState } from "react";
+import { useEffect, useState, type RefObject } from "react";
 import { TriangleAlert } from "lucide-react";
 import { cn } from "@/apps/shared/utils";
 import { FeatureLock, lockedByPro, lockedTier, ProLock, type PlanFeatureState } from "@/apps/owner/plan-features";
@@ -12,7 +12,7 @@ import { DayBar } from "./day-bar";
 import { DeleteTime } from "./delete-time";
 import { cafeDate, onlyAt, removeTime, toggleSection, withTime } from "./model";
 import { TimeRow } from "./time-row";
-import { TimeSheet } from "./time-sheet";
+import { TimeSheet, type TypedTime } from "./time-sheet";
 import { andWords, clockWords, datesWords, dayName, hoursWords, listWords, rangeWords, say, timeName, WEEK } from "./words";
 
 type Props = {
@@ -23,8 +23,10 @@ type Props = {
   hours: HoursContent;
   /** The café's clock: "today" is its day. */
   timeZone: string;
-  /** "+ New time" was pressed. */
-  adding: boolean; onAdded: () => void;
+  /** The window open: "new", or the id of the time being changed. It is in the address, so Back closes it. */
+  open: string | null; onOpen: (id: string) => void; onClose: () => void;
+  /** Keeps what the window holds when Back closes it, as the new-product window does. */
+  typed: RefObject<TypedTime | null>;
   /** Changes the menu and saves it; `said` stands beside Undo. */
   apply: (change: (draft: CatalogDraft) => CatalogDraft, said: Record<Locale, string>) => void;
   onDirty?: ((dirty: boolean) => void) | undefined;
@@ -32,14 +34,13 @@ type Props = {
 
 const saved = (time: MenuTime) => ({ en: `${timeName(time, "en")} saved`, ar: `تم حفظ ${timeName(time, "ar")}` });
 
-export default function MenuTimesPage({ locale, pageLanguage, draft, plan, hours, timeZone, adding, onAdded, apply, onDirty }: Props) {
+export default function MenuTimesPage({ locale, pageLanguage, draft, plan, hours, timeZone, open, onOpen, onClose, typed, apply, onDirty }: Props) {
   const [openId, setOpenId] = useState<string | null>(null);
-  const [editing, setEditing] = useState<string | null>(null);
   const [deleting, setDeleting] = useState<string | null>(null);
   const [chosen, setChosen] = useState<string | null>(null);
   const times = draft.menuTimes ?? [];
   const full = times.length >= MAX_MENU_TIMES;
-  useEffect(() => { if (adding && full) onAdded(); }, [adding, full]);
+  useEffect(() => { if (open === "new" && full) onClose(); }, [open, full]);
 
   const heading = <h1 className="text-xl font-semibold tracking-tight">{say(locale, "Menu times", "أوقات القائمة")}</h1>;
   const tier = lockedTier(plan, "menuTimes");
@@ -75,7 +76,7 @@ export default function MenuTimesPage({ locale, pageLanguage, draft, plan, hours
   const served = (time: MenuTime) => draft.products.filter((product) => product.times?.includes(time.id)).length;
   const rows = view.key === "normal" ? times : [...times].sort((a, b) => Number(!(a.to || a.from) || !runsIn(a, view, today)) - Number(!(b.to || b.from) || !runsIn(b, view, today)));
   const allDay = draft.categories.filter((category) => !category.times?.length);
-  const editingTime = times.find((time) => time.id === editing) ?? null;
+  const editingTime = times.find((time) => time.id === open) ?? null;
   const deletingTime = times.find((time) => time.id === deleting) ?? null;
 
   function tick(time: MenuTime, categoryId: string) {
@@ -123,14 +124,14 @@ export default function MenuTimesPage({ locale, pageLanguage, draft, plan, hours
         warning={warnings.has(time.id) ? outsideWords[warnings.get(time.id)!.kind] : ""}
         open={openId === time.id} onToggle={() => setOpenId(openId === time.id ? null : time.id)}
         onChange={(next) => apply((current) => withTime(current, next), saved(next))}
-        onSection={(categoryId) => tick(time, categoryId)} onEdit={() => setEditing(time.id)} onDelete={() => setDeleting(time.id)} />)}
+        onSection={(categoryId) => tick(time, categoryId)} onEdit={() => onOpen(time.id)} onDelete={() => setDeleting(time.id)} />)}
     </div>}
     {readOnly && times.length > 0 && allDay.length > 0 && <p data-testid="all-day" className="break-words text-sm text-muted-foreground">
       {say(locale, "All day", "طوال اليوم")}: {listWords(allDay.map((category) => sectionName(category)), locale)}</p>}
     {full && !readOnly && <p className="text-sm text-muted-foreground">{say(locale, `A menu holds up to ${MAX_MENU_TIMES} times.`, `تتسع القائمة لعدد ${MAX_MENU_TIMES} وقتًا على الأكثر.`)}</p>}
-    {!readOnly && adding && !full && <TimeSheet locale={locale} pageLanguage={pageLanguage} today={today} times={times} time={null} onDirty={onDirty} onClose={onAdded}
+    {!readOnly && open === "new" && !full && <TimeSheet locale={locale} pageLanguage={pageLanguage} today={today} times={times} time={null} typed={typed} onDirty={onDirty} onClose={onClose}
       onSave={(time) => { setOpenId(null); apply((current) => withTime(current, time), saved(time)); }} />}
-    {!readOnly && editingTime && <TimeSheet locale={locale} pageLanguage={pageLanguage} today={today} times={times} time={editingTime} onDirty={onDirty} onClose={() => setEditing(null)}
+    {!readOnly && editingTime && <TimeSheet key={editingTime.id} locale={locale} pageLanguage={pageLanguage} today={today} times={times} time={editingTime} typed={typed} onDirty={onDirty} onClose={onClose}
       onSave={(time) => apply((current) => withTime(current, time), saved(time))} />}
     {!readOnly && deletingTime && <DeleteTime locale={locale} time={deletingTime} others={times.filter((time) => time.id !== deletingTime.id)} {...onlyAt(draft, deletingTime.id)}
       onClose={() => setDeleting(null)}

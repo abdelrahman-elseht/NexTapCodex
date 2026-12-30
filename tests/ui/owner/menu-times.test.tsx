@@ -29,17 +29,25 @@ vi.mock("react", async (original) => ({
 const api = vi.hoisted(() => ({ ownerGet: vi.fn(), ownerPut: vi.fn(), ownerPost: vi.fn(), ownerBusinessRequest: vi.fn() }));
 vi.mock("@/apps/owner/api", async (original) => ({ ...await original<typeof import("@/apps/owner/api")>(), ...api }));
 
-const shown = vi.hoisted(() => ({ times: false }));
-vi.mock("@/apps/owner/screens/catalog/use-view", () => ({ useView: () => ({
-  product: null, adding: false, times: shown.times,
-  openProduct: () => {}, openAdd: () => {}, openTimes: () => { shown.times = true; }, close: () => { shown.times = false; },
-}) }));
+// The address and its history, so use-view.ts itself runs and Back can be pressed.
+const nav = vi.hoisted(() => ({ entries: [{ search: "", state: null as unknown }], at: 0, back() { this.at -= 1; } }));
+vi.mock("react-router-dom", async (original) => ({
+  ...await original<typeof import("react-router-dom")>(),
+  useLocation: () => ({ state: nav.entries[nav.at]!.state }),
+  useNavigate: () => (delta: number) => { nav.at += delta; },
+  useSearchParams: () => [new URLSearchParams(nav.entries[nav.at]!.search), (next: Record<string, string>, options?: { replace?: boolean; state?: unknown }) => {
+    const entry = { search: new URLSearchParams(next).toString(), state: options?.state ?? null };
+    if (options?.replace) nav.entries[nav.at] = entry;
+    else { nav.entries.splice(nav.at + 1, Infinity, entry); nav.at += 1; }
+  }],
+}));
 
 const plans = vi.hoisted(() => ({ now: undefined as unknown }));
 vi.mock("@/apps/owner/plan-features", async (original) => ({ ...await original<typeof import("@/apps/owner/plan-features")>(), usePlanFeatures: () => plans.now }));
 // The page is loaded at once here; the app loads it when it is opened.
 vi.mock("@/apps/owner/screens/catalog/menu-times/lazy", async () => ({ MenuTimesPage: (await import("@/apps/owner/screens/catalog/menu-times/page")).default }));
 
+import { OwnerConflictError } from "@/apps/owner/api";
 import Catalog from "@/apps/owner/screens/catalog/index";
 import type { CatalogCategory, CatalogProduct, Locale } from "@/apps/owner/screens/catalog/catalog-model";
 import { axisOf, emptyHours, openWeek, outsideHours } from "@/apps/owner/screens/catalog/menu-times/day";
@@ -107,6 +115,9 @@ const byId = (id: string) => all((props) => props["data-testid"] === id)[0];
 const click = (element: Element) => (element.props.onClick as () => void)();
 const pressId = (id: string) => click(byId(id)!);
 const wait = (ms = 500) => vi.advanceTimersByTimeAsync(ms);
+/** Lets every save run: a waiting one starts when the screen is next drawn. */
+const settle = async () => { for (let turn = 0; turn < 4; turn++) { await wait(); draw(); } };
+const tick = (id: string) => click(all((props) => props["data-item"] === id)[0]!);
 const page = () => { draw(); return said; };
 /** Where each stretch is drawn on its row: [from the start side, width], in percent. */
 const stretches = () => all((props) => props["data-stretch"] !== undefined).map((element) => {
@@ -127,13 +138,13 @@ async function open(value: Partial<Stored>, language: Locale = "en") {
 }
 async function openTimes(value: Partial<Stored>, language: Locale = "en") {
   await open(value, language);
-  shown.times = true;
+  click(line()!);
   draw();
 }
 
 beforeEach(() => {
   vi.useFakeTimers({ now: new Date("2026-12-30T10:00:00Z") });
-  react.slots.clear(); effects = new Map(); shown.times = false; sent = []; plans.now = TIER_3;
+  react.slots.clear(); effects = new Map(); nav.entries = [{ search: "", state: null }]; nav.at = 0; sent = []; plans.now = TIER_3;
   Object.values(api).forEach((mock) => mock.mockReset());
   api.ownerGet.mockImplementation((_business: string, _page: string, path: string) => Promise.resolve(
     path === "/catalog" ? stored : path === "/catalog/definitions" ? { customFields: [], optionGroups: [] }
@@ -157,7 +168,7 @@ describe("the line above the first section", () => {
     await open({ menuTimes: [BREAKFAST, LUNCH] });
     expect(words(line())).toBe("Menu timesBreakfast, Lunch");
     click(line()!);
-    expect(shown.times).toBe(true);
+    expect(page()).toContain("Menu times");
   });
 
   it("is the app's locked note below tier 3", async () => {
@@ -251,6 +262,137 @@ describe("adding, ticking, Undo and a failed save", () => {
     await wait();
     expect(sent).toEqual([]);
     expect(page()).toContain("From and To are the same time. Change one of them.");
+  });
+});
+
+describe("a second change while a save runs", () => {
+  const sections = () => stored.categories.map((one) => one.times);
+  /** The next PUT waits until it is answered, then behaves as the others do. */
+  function held() {
+    const usual = api.ownerPut.getMockImplementation()!;
+    let answer!: (ok: boolean) => void;
+    api.ownerPut.mockImplementationOnce((...args: unknown[]) => new Promise((resolve, reject) => {
+      answer = (ok) => ok ? resolve((usual as (...values: unknown[]) => unknown)(...args)) : reject(new Error("Couldn't reach NexTap."));
+    }));
+    return (ok = true) => answer(ok);
+  }
+  async function ready() {
+    await openTimes({ menuTimes: [BREAKFAST] });
+    pressId("time-head");
+  }
+
+  it("is sent when made just after the first was answered", async () => {
+    await ready();
+    tick("eggs");
+    await wait(50); draw();
+    tick("drinks");
+    await settle();
+    expect(api.ownerPut).toHaveBeenCalledTimes(2);
+    expect(sections()).toEqual([["b"], ["b"]]);
+  });
+
+  it("is sent after the first on a slow connection", async () => {
+    await ready();
+    const answer = held();
+    tick("eggs"); draw();
+    tick("drinks");
+    await settle();
+    expect(api.ownerPut).toHaveBeenCalledTimes(1);
+    answer();
+    await settle();
+    expect(api.ownerPut).toHaveBeenCalledTimes(2);
+    expect(sections()).toEqual([["b"], ["b"]]);
+  });
+
+  it("is sent, with the first, when the first fails", async () => {
+    await ready();
+    const answer = held();
+    tick("eggs"); draw();
+    tick("drinks");
+    answer(false);
+    await settle();
+    expect(sections()).toEqual([["b"], ["b"]]);
+    expect(undo()).toBeUndefined();
+  });
+
+  it("is sent after a save started by the Save changes button", async () => {
+    await ready();
+    api.ownerPut.mockRejectedValueOnce(new Error("Couldn't reach NexTap."));
+    tick("eggs");
+    await settle();
+    const answer = held();
+    click(all((props) => props["data-help"] === "catalog.product.save")[0]!); draw();
+    tick("drinks");
+    await settle();
+    answer();
+    await settle();
+    expect(sections()).toEqual([["b"], ["b"]]);
+  });
+});
+
+describe("changed somewhere else while the times were changed here", () => {
+  /** The next PUT is refused, and the menu then reads as `theirs`. */
+  function changedElsewhere(theirs: (now: Stored) => Partial<Stored>) {
+    const now = structuredClone(stored);
+    stored = { ...now, ...theirs(now), revision: now.revision + 1 };
+    api.ownerPut.mockRejectedValueOnce(new OwnerConflictError("revision_conflict"));
+  }
+  const again = async () => { click(all((props) => props["data-help"] === "catalog.product.save")[0]!); await settle(); };
+  const change = (value: number, to: number) => {
+    const [field] = all((props) => props.onChange !== undefined && props.value === value);
+    (field!.props.onChange as (event: unknown) => void)({ target: { value: String(to) } });
+  };
+
+  it("keeps the owner's time on screen and stores it with the other person's prices, sections and times", async () => {
+    await openTimes({ menuTimes: [BREAKFAST, LUNCH] });
+    pressId("time-head");
+    changedElsewhere((now) => ({ menuTimes: [BREAKFAST, { ...LUNCH, hours: [[780, 1020]] }, DINNER], categories: [category("eggs"), category("drinks", ["d"])],
+      products: now.products.map((one) => ({ ...one, priceMinor: 900 })) }));
+    change(720, 690);
+    await settle();
+    expect(page()).toContain("8:00 AM to 11:30 AM");
+    expect(page()).toContain("1:00 PM to 5:00 PM");
+    await again();
+    expect(stored.menuTimes).toEqual([{ ...BREAKFAST, hours: [[480, 690]] }, { ...LUNCH, hours: [[780, 1020]] }, DINNER]);
+    expect(stored.categories.map((one) => one.times)).toEqual([undefined, ["d"]]);
+    expect(stored.products.map((one) => one.priceMinor)).toEqual([900, 900]);
+    expect(undo()).toBeUndefined();
+  });
+
+  it("keeps a ticked section, and drops a time deleted elsewhere from every section and item", async () => {
+    await openTimes({ menuTimes: [BREAKFAST, LUNCH], categories: [category("eggs", ["l"]), category("drinks")],
+      products: [product("omelette", { times: ["l"] }), product("tea", { categoryIds: ["drinks"] })] });
+    pressId("time-head");
+    changedElsewhere(() => ({ menuTimes: [BREAKFAST], categories: [category("eggs"), category("drinks")], products: [product("omelette", { times: [] }), product("tea", { categoryIds: ["drinks"] })] }));
+    tick("eggs");
+    await settle();
+    expect(all((props) => props["data-item"] === "eggs")[0]!.props["aria-pressed"]).toBe(true);
+    await again();
+    expect(stored.categories.map((one) => one.times)).toEqual([["b"], undefined]);
+    expect(stored.products[0]!.times).toEqual([]);
+  });
+});
+
+describe("Back with the time window open", () => {
+  it("closes only the window, and keeps what was typed for next time", async () => {
+    await openTimes({});
+    pressId("new-time");
+    click(all((props) => props["data-preset"] === "lunch")[0]!);
+    const name = () => all((props) => props["data-name"] === "en")[0]!;
+    (name().props.onChange as (event: unknown) => void)({ target: { value: "Late lunch" } });
+    draw();
+    nav.back();
+    expect(byId("menu-times")).toBeDefined();
+    expect(byId("time-save")).toBeUndefined();
+    pressId("new-time");
+    draw();
+    expect(name().props.value).toBe("Late lunch");
+    pressId("time-save");
+    await settle();
+    expect(byId("time-save")).toBeUndefined();
+    expect(byId("menu-times")).toBeDefined();
+    nav.back();
+    expect(byId("menu-times")).toBeUndefined();
   });
 });
 
