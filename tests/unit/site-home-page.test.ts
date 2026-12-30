@@ -130,3 +130,24 @@ describe("the page's own language", () => {
     expect(renderSitePage(cafe)).toMatch(/qa-label">WhatsApp<[\s\S]*qa-label">Wi-Fi</);
   });
 });
+
+describe("the footer's row", () => {
+  const css = readFileSync(new URL("../../workers/phase1-foundation/public/profile-assets/site/site.css", import.meta.url), "utf8");
+
+  it("sets each action's label on two lines, in English and Arabic", () => {
+    for (const [model, share, save] of [[cafe, "Share profile", "Save contact"], [northsideDemoProfileAr, "مشاركة الملف", "حفظ\u00a0جهة الاتصال"]] as const) {
+      const labels = [...renderSitePage(model).matchAll(/class="footer-action"[^>]*>[\s\S]*?<span>([^<]*)<\/span>/g)].map((match) => match[1]!);
+      expect(labels).toHaveLength(3);
+      expect(labels.slice(0, 2)).toEqual([share, save]);
+      // the line breaks only at a plain space, and each label has one (a joined pair keeps its non-breaking one)
+      for (const label of labels) expect(label.split(" ")).toHaveLength(2);
+    }
+    expect(css).toContain(".footer-action span { width: min-content; }");
+  });
+
+  it("gives the social icons what is left of the actions' row, where they wrap among themselves", () => {
+    expect(css).toContain(".footer-top { flex-wrap: wrap; }");
+    expect(css).toContain(".footer-socials { flex: 1; flex-wrap: wrap; justify-content: flex-end; }");
+    expect(css).toMatch(/\.footer-action svg \{ flex: none; width: 20px; height: 20px;/);
+  });
+});
