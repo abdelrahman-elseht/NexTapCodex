@@ -4,7 +4,7 @@
    the next change. catalog.js calls start() once, before it draws; this file then wraps catalog.js's own functions and reads its
    lists. A time that ends with the page open greys in place; the new order comes when the guest opens another section.
    Excludes the rule itself (menu-times.js), the item window and the cart.
-   For other scripts, window.SiteMenuView: state(id, ms?) → { on, ends, starts, id, day, min } of an item or meal deal (ends and
+   For other scripts, window.SiteMenuView: redraw(all?) (the owner's preview at an hour), state(id, ms?) → { on, ends, starts, id, day, min } of an item or meal deal (ends and
    starts in minutes from the start of the café's day `day`), on(id, ms?), off(product), label(id, ms?) → '' when on, else
    "From 1:00 PM" and such. Tested in tests/unit/site-menu-times-view.test.ts. */
 (() => {
@@ -334,5 +334,14 @@
     wait();
   }
 
-  globalThis.SiteMenuView = { start, state, on, off: (product) => !on(product.id), label, section, line, nextLine, later, chipOrder };
+  // For the owner's preview at an hour (editor/menu-times-preview.js): the menu as just opened; true when it took a new order.
+  function redraw(all) {
+    look();
+    const turned = stale || all;
+    if (turned) { sortItems(); reorder(); }
+    tick();
+    return turned;
+  }
+
+  globalThis.SiteMenuView = { start, redraw, state, on, off: (product) => !on(product.id), label, section, line, nextLine, later, chipOrder };
 })();

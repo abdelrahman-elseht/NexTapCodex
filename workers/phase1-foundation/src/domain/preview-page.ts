@@ -21,6 +21,8 @@ export type PreviewContext = {
   pageId: string;
   templateId: string;
   language: string;
+  /** The page's own clock. */
+  timeZone?: string | null;
   planTier: string | null;
   planPro: boolean;
   presetId: string | null;
@@ -74,6 +76,8 @@ export function previewPageHtml(content: Partial<BusinessProfileViewModel> & { o
   model.analyticsEnabled = planHasProFeature(context.planTier, context.planPro, "analyticsPack");
   model.waiterScan = tierHasFeature(context.planTier, "waiterScan");
   model.loyalty = context.loyalty;
+  // menu times run on the café's clock: the owner's pick of a zone, else the page's, as publishing decides it
+  if (context.catalog?.menuTimes) model.pageTimeZone = model.cafeTimeZone || context.timeZone || "Africa/Cairo";
   if (context.catalog) {
     if (context.liveOffers) model.liveOffers = context.liveOffers;
     if (context.catalogMedia) model.catalogMedia = context.catalogMedia;
@@ -88,7 +92,9 @@ export function previewPageHtml(content: Partial<BusinessProfileViewModel> & { o
   const shown = showSecond ? translatedProfile(guest, second) : options.customer ? withoutBlankServices(withoutTranslations(guest)) : withoutTranslations(guest);
   if (second) shown.languageSwitchHref = (options.languageSwitchHref ?? defaultSwitchHref)(second, showSecond);
   const styled = siteTemplates.find((entry) => entry.id === options.template)?.id;
-  return template.renderProfile(shown, { editor: !options.customer, asGuests: options.asGuests ?? false, catalog: context.catalog, siteTemplateId: styled ?? presentation.siteTemplate ?? null });
+  const html = template.renderProfile(shown, { editor: !options.customer, asGuests: options.asGuests ?? false, catalog: context.catalog, siteTemplateId: styled ?? presentation.siteTemplate ?? null });
+  // "See my page" at an hour. Only this preview of a draft with menu times takes a moment from outside; no published page loads the script.
+  return options.customer && context.catalog?.menuTimes ? html.replace("</body>\n</html>", '<script src="/profile-assets/editor/menu-times-preview.js" defer></script>\n</body>\n</html>') : html;
 }
 
 /** Whether the plan includes the catalog (the preview hides it otherwise). */

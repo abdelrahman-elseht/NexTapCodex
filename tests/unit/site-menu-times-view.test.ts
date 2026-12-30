@@ -1,7 +1,8 @@
 // Menu times on the guest menu (public site menu-times-view.js, over the rule in menu-times.js): the order of sections, items and
 // offers, the words in English and Arabic on the café's clock, the grey card, and a time that ends with the page open. The scripts run
 // as the page loads them, over a small stand-in for catalog.js's lists and functions and for the DOM. Excludes the rule itself
-// (menu-times.test.ts), which files a page loads (site-lazy-loader.test.ts) and how it looks, which needs a browser.
+// (menu-times.test.ts), which files a page loads (site-lazy-loader.test.ts) and how it looks, which needs a browser. At the end: the
+// owner's preview at an hour (editor/menu-times-preview.js) over the same scripts.
 import { readFileSync } from "node:fs";
 import { createContext, runInContext } from "node:vm";
 import { afterEach, describe, expect, it } from "vitest";
@@ -34,6 +35,8 @@ class El {
   after(node: El) { node.remove(); node.parent = this.parent; this.parent?.children.splice(this.parent.children.indexOf(this) + 1, 0, node); }
   before() {}
   replaceChildren(...nodes: El[]) { [...this.children].forEach((node) => node.remove()); this.append(...nodes); }
+  replaceWith(node: El) { this.after(node); this.remove(); }
+  get isConnected() { return Boolean(this.parent); }
   remove() { if (this.parent) this.parent.children.splice(this.parent.children.indexOf(this), 1); this.parent = null; }
   get firstChild() { return this.children[0]; }
   get lastChild() { return this.children.at(-1); }
@@ -281,5 +284,100 @@ describe("menu times on the guest menu: a time that ends with the page open", ()
     page.wake("2027-01-13T13:00");
     expect(lineOf(lunch)).toBe("Until 5:00 PM");
     expect(lunch.classList.contains("mt-off")).toBe(false);
+  });
+});
+
+describe("menu times in the owner's preview at an hour", () => {
+  const origin = "https://app.test";
+  const script = readFileSync(new URL("../../workers/phase1-foundation/public/profile-assets/editor/menu-times-preview.js", import.meta.url), "utf8");
+
+  /** The draft preview at 8:00 PM on a Wednesday, framed by the owner app (or, `framed` false, a page of its own). */
+  async function preview({ language = "en", framed = true, chip = "All" } = {}) {
+    const page = boot({ at: "2027-01-13T20:00", language });
+    page.start();
+    const sections = new El("sections");
+    const chipIndex = page.CHIPS.findIndex((one) => one.category === null ? chip === "All" : one.category === chip);
+    const shown = page.page(chipIndex);
+    sections.append(shown);
+    const heard: Array<(event: object) => void> = [], clicked: string[] = [], loaded: string[] = [];
+    const parent = {};
+    Object.assign(page.globals, {
+      chipIndex, shownPage: shown, pageEl: { scrollTop: 420 }, fill: () => {}, paintCounts: () => {},
+      location: { origin }, parent: framed ? parent : null, window: framed ? {} : null,
+      addEventListener: (type: string, fn: (event: object) => void) => { if (type === "message") heard.push(fn); },
+      SiteLazyLoader: { ensure: async (group: string) => { loaded.push(group); } },
+    });
+    (page.globals.document as { querySelector: unknown }).querySelector = (selector: string) => ({ click: () => clicked.push(selector) });
+    // a page of its own is its own parent
+    if (!framed) runInContext("globalThis.window = globalThis.parent = globalThis;", page.globals as never);
+    runInContext(script, page.globals as never);
+    const send = async (at: object | null, from: object = { origin, source: parent }) => {
+      heard.forEach((hear) => hear({ ...from, data: { type: "nextap-editor:menu-at", at } }));
+      await new Promise((done) => setImmediate(done));
+    };
+    return { ...page, heard, clicked, loaded, parent, sections, send, shown: () => page.globals.shownPage as El };
+  }
+  const at = (date: string, hour: number, minute = 0) => ({ date, minute: hour * 60 + minute });
+  const WED = "2027-01-13", FRI = "2027-01-15";
+
+  it("shows the menu as guests would see it then: the sections on first, the others grey with their time", async () => {
+    const page = await preview();
+    const make = page.globals.productCard as (p: object, offer: boolean) => El;
+    page.homeOffers.append(...[0, 1, 2].map((n) => make({ id: `__bundle_offer_${n}`, photo: `offer-${n}` }, true)));
+    expect(page.view.on("toast")).toBe(false);
+    await page.send(at(WED, 10));
+    expect(page.strip()).toEqual(["All", "Breakfast", "Coffee", "Lunch (1:00 PM)", "Dinner (6:00 PM)", "Friday feast (Fridays)"]);
+    expect(page.items.map((item) => item.id).slice(0, 3)).toEqual(["toast", "flat", "blend"]);
+    expect(page.homeOffers.children.map((card) => card.dataset.mt)).toEqual(["__bundle_offer_1", "__bundle_offer_2", "__bundle_offer_0"]);
+    await page.send(at(WED, 12, 30));
+    expect(page.strip()).toEqual(["All", "Coffee", "Lunch (1:00 PM)", "Dinner (6:00 PM)", "Breakfast (Tomorrow)", "Friday feast (Fridays)"]);
+    await page.send(at(FRI, 14));
+    expect(page.strip()).toEqual(["All", "Coffee", "Lunch", "Friday feast", "Dinner (6:00 PM)", "Breakfast (Tomorrow)"]);
+    expect(page.loaded).toEqual(["catalog", "catalog", "catalog"]);
+    expect(page.clicked[0]).toBe('.tab[data-index="1"]:not([aria-current="page"])');
+  });
+
+  it("rebuilds the open section where it stands, at the same scroll, and leaves no 'Ended at' behind", async () => {
+    const page = await preview({ chip: "bf" });
+    await page.send(at(WED, 10));
+    expect(lineOf(page.shown())).toBe("Until 12:00 PM");
+    const before = page.shown();
+    await page.send(at(WED, 10, 15));
+    expect(page.shown()).toBe(before);   // the same things are on: nothing is built again
+    await page.send(at(WED, 12, 30));
+    expect(page.shown()).not.toBe(before);
+    expect(page.sections.children).toEqual([page.shown()]);
+    expect(lineOf(page.shown())).toBe("Tomorrow 8:00 AM");
+    expect(page.shown().classList.contains("mt-off")).toBe(true);
+    expect((page.globals.pageEl as { scrollTop: number }).scrollTop).toBe(420);
+    expect(page.CHIPS[page.globals.chipIndex as number]!.category).toBe("bf");
+  });
+
+  it("reads a minute past 1440 as the next day, and goes back to the real clock on null", async () => {
+    const page = await preview();
+    await page.send(at(WED, 24, 30));
+    expect(page.view.line(page.view.section("dinner")!)).toBe("Until 1:00 AM");
+    await page.send(at(WED, 10));
+    expect(page.view.on("toast")).toBe(true);
+    await page.send(null);
+    expect(page.view.on("toast")).toBe(false);
+    expect(page.strip().slice(0, 3)).toEqual(["All", "Coffee", "Dinner"]);
+    expect(page.clicked).toHaveLength(2);   // "Now" opens nothing
+  });
+
+  it("says it in Arabic", async () => {
+    const page = await preview({ language: "ar" });
+    await page.send(at(WED, 10));
+    expect(page.view.label("soup")).toBe("من 1:00 م");
+    expect(page.strip().slice(3)).toEqual(["Lunch (1:00 م)", "Dinner (6:00 م)", "Friday feast (الجمعة)"]);
+  });
+
+  it("hears only the window that frames it, and nothing on a page of its own", async () => {
+    const page = await preview();
+    await page.send(at(WED, 10), { origin: "https://evil.test", source: page.parent });
+    await page.send(at(WED, 10), { origin, source: {} });
+    expect(page.view.on("toast")).toBe(false);
+    const own = await preview({ framed: false });
+    expect(own.heard).toHaveLength(0);
   });
 });
