@@ -62,7 +62,7 @@ describe("a line sold out after it is in the cart", () => {
     expect(cart).toContain("gone = ITEMS.some(it => it.out)");
     expect(cart).toContain("button.setAttribute('aria-disabled', gone);");
     const click = cart.slice(cart.indexOf("summaryEl.addEventListener('click'"));
-    const guard = click.indexOf("const gone = ITEMS.find(it => it.out); if (gone) return say(SiteCopy.t('Sold out') + ': ' + gone.name);");
+    const guard = click.indexOf("const gone = ITEMS.find(it => it.out); if (gone) return window.SiteCartTimes?.fix() || say(SiteCopy.t('Sold out') + ': ' + gone.name);");
     expect(guard).toBeGreaterThan(0);
     expect(guard).toBeLessThan(click.indexOf("await fetch(endpoint"));
     expect(guard).toBeLessThan(click.indexOf("showConfirmReceipt("));

@@ -10,7 +10,7 @@ Important files: `gift-pricing.test.ts` (what a loyalty gift takes off, and the 
 
 `site-sound-wake.test.ts` covers the guest page's one sound output (`order-ready.js`, `paper-sound.js`, `stamp-sound.js` on a stand-in `AudioContext`): woken by the first tap after the load and after each return, never under a playing sound.
 
-`site-menu-times-view.test.ts` covers menu times on the guest menu (`site/menu-times-view.js`): the order of sections, items and offers, the words in English and Arabic on the café's clock, the grey card, and a time that ends with the page open; `menu-times.test.ts` covers the rule itself.
+`site-menu-times-view.test.ts` covers menu times on the guest menu (`site/menu-times-view.js`): the order of sections, items and offers, the words in English and Arabic on the café's clock, the grey card, and a time that ends with the page open; `menu-times.test.ts` covers the rule itself. `site-menu-times-cart.test.ts` covers menu times in the cart (`site/menu-times-cart.js`): the grey line at the server's own moments, the button that takes it out, the next time that fits, what the server's 429 greys, and the words in English and Arabic.
 
 `site-cart-time.test.ts` covers the guest's time window (`site/cart-time.js`): the hours in words, days, slots, nights and the nearest open times. `order-later.test.ts` covers the server's side of the same time and when staff must start; `owner-later.test.ts` the staff app's list, its reminders and words. `site-order-card.test.ts` covers the words and buttons of each state of a sent and a confirmed order (`site/order-card.js`), and `site-gift-line.test.ts` the loyalty gift's line on the bill (`site/gift-line.js`).
 

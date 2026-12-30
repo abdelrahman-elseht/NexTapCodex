@@ -33,7 +33,7 @@ export function siteAssetContentType(path: string): string {
  *  the films stamp-card.js and last-stamp.js, and for their sounds, stamp-sound.js), and menu-refresh.js with order-times.js, which catalog-data.js loads
  *  on the first tap of an item or the cart tab (menu-refresh.js keeps the open page's menu current; order-times.js, only on
  *  a page with order times, says when an order cannot be sent), group-after.js, which group-cart.js loads once a friend's code was read or shown, and quick-add.js, which catalog.js loads once the menu is on screen (what the + does). The page lists their hashed names in #nextap-asset-map.
- *  menu-times.js and menu-times-view.js join the catalog group only on a page with menu times.
+ *  menu-times.js and menu-times-view.js join the catalog group only on a page with menu times; cart.js adds menu-times-cart.js on such a page.
  *  tests/unit/publication-site-assets.test.ts keeps this list equal to the loader's. */
 export const LAZY_SITE_ASSET_PATHS = [
   "/profile-assets/site/site-overlay.css",
@@ -49,7 +49,7 @@ export const LAZY_SITE_ASSET_PATHS = [
   "/profile-assets/site/stamp-sound.js", "/profile-assets/site/paper.js", "/profile-assets/site/pager-show.js",
   "/profile-assets/site/menu-refresh.js", "/profile-assets/site/order-times.js",
   "/profile-assets/site/group-after.js", "/profile-assets/site/quick-add.js",
-  "/profile-assets/site/menu-times.js", "/profile-assets/site/menu-times-view.js",
+  "/profile-assets/site/menu-times.js", "/profile-assets/site/menu-times-view.js", "/profile-assets/site/menu-times-cart.js",
 ] as const;
 
 export interface SiteAssetFile {

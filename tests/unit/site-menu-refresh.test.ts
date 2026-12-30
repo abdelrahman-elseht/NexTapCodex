@@ -215,7 +215,7 @@ describe("menu-refresh.js on an open page", () => {
     const out = () => page.read<boolean[]>("ITEMS.map((it) => Boolean(it.out))");
     expect(out()).toEqual([true]);
     // the line says so where its options stood, with Remove in place of its count (cart.js itemHTML)
-    expect(cartJs).toContain("${it.out ? `<b>${SiteCopy.t('Sold out')}</b>`");
+    expect(cartJs).toContain("${it.out ? `<b>${esc(it.off || SiteCopy.t('Sold out'))}</b>`");
     // the guest adds a tea: cart.js pushes the line and rebuilds the list from ITEMS 
     page.read("ITEMS.push({ key: 'tea', productId: 'tea', name: 'Tea', qty: 1, options: [], price: 0.5, priceMinor: 50 })");
     save();

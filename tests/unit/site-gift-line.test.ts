@@ -17,7 +17,7 @@ const kept = (gift: unknown = FREE_LATTE, card: object = {}, code = CODE) => ({ 
 type Sums = { totalMinor: number; deals: Array<{ kind: string; name: string; minor: number }> };
 type GiftLine = ((reason?: string) => void) & { amounts: (lines: Line[], charges: object, mode: string, now: Date) => Sums; body: () => { gift: string } | undefined };
 
-function page(input: { stamps?: unknown; lines?: Line[]; mode?: string; lang?: string; store?: Record<string, unknown>; remote?: object; options?: unknown[]; withGift?: boolean } = {}) {
+function page(input: { stamps?: unknown; lines?: Line[]; mode?: string; lang?: string; store?: Record<string, unknown>; remote?: object; options?: unknown[]; withGift?: boolean; off?: string[] } = {}) {
   const store = new Map(Object.entries({ "nextap:stamps:cafe": input.stamps ?? kept(), ...input.store }).map(([k, v]) => [k, JSON.stringify(v)]));
   let lines = input.lines ?? [latte, cake];
   const calls = { read: 0, menu: 0, synced: 0 }, hidden: boolean[] = [];
@@ -35,6 +35,7 @@ function page(input: { stamps?: unknown; lines?: Line[]; mode?: string; lang?: s
     SiteStamps: () => { calls.read += 1; },
     Cart: { roll: (el: { innerHTML: string }, html: string) => { el.innerHTML = html; }, rolled: (v: string) => v, sync: () => { calls.synced += 1; const saved = store.get("nextap:cart:p1"); if (saved) lines = (JSON.parse(saved) as { lines: Array<{ productId: string; quantity: number; priceMinor: number }> }).lines.map((line) => ({ productId: line.productId, qty: line.quantity, priceMinor: line.priceMinor })); price(); } },
   };
+  if (input.off) context.SiteCartTimes = { off: (id: string) => input.off!.includes(id) };
   context.window = context;
   createContext(context);
   runInContext(escapeLine, context);
@@ -139,6 +140,15 @@ describe("a gift that is in an order, or gone", () => {
     p.put("nextap:stamps:cafe", kept());
     p.line();
     expect(p.words()).toContain("|Use it now|");
+  });
+});
+
+describe("a gift item outside its menu time", () => {
+  it("is not offered with Add it: the menu is, until it is on again", () => {
+    const chosen = { "nextap:use:cafe": CODE };
+    expect(page({ lines: [cake], store: chosen }).words()).toContain("|Add it|");
+    const off = page({ lines: [cake], store: chosen, off: ["latte"] });
+    expect([off.words().includes("Add it"), off.words()]).toEqual([false, "|Add Latte to use your gift|A free latte|Open the menu|"]);
   });
 });
 

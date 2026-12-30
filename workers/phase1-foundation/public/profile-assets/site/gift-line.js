@@ -44,7 +44,7 @@
     const list = ids || (deal.kind === 'buy_get' ? deal.freeIds || deal.productIds : []), has = id => now.lines.some(line => line.productId === id);
     return !ids && list.some(has) ? [] : list.filter(id => !has(id)).map(id => PRODUCTS.find(p => p.id === id)).filter(p => p && !p.soldOut);
   };
-  const simple = g => { const list = missing(g); return list.length && (g.ids || list.length === 1 && !g.deal.buy) && list.every(p => !p.options?.length) ? list : undefined; };
+  const simple = g => { const list = missing(g); return list.length && (g.ids || list.length === 1 && !g.deal.buy) && list.every(p => !p.options?.length && !window.SiteCartTimes?.off(p.id)) ? list : undefined; };
   // what the line says, and its one button
   const said = g => {
     if (why) return [why];
