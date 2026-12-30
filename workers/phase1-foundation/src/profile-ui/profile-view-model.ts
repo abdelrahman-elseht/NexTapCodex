@@ -126,9 +126,9 @@ export interface BusinessProfileViewModel {
   analyticsPageId?: string;
   /** The page's IANA time zone (business_pages.timezone); checkout offers run on this clock. Set at publish. */
   pageTimeZone?: string;
-  /** Action keys marked for the tap counter: every button on a T3/T4 page (analytics pack), none otherwise. */
+  /** Action keys marked for the tap counter: every button on the page of a business with Pro (analytics pack), none otherwise. */
   analyticsActions?: string[];
-  /** True on a T3/T4 page (analytics pack): the tap counter loads and counts buttons and menu items. */
+  /** True on the page of a business with Pro (analytics pack): the tap counter loads and counts buttons and menu items. */
   analyticsEnabled?: boolean;
   /** Tier 2 and up (plan feature waiterScan): a table order gives the guest an order code for the waiter scan page (`/b/<slug>/waiter`). */
   waiterScan?: boolean;

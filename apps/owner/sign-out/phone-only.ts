@@ -5,7 +5,7 @@ import { loadHistory } from "../order-history/server";
 import { listAllKeptOrders, type KeptOrder } from "../order-history/store";
 
 /** `missing`: orders the account's answer does not list. `sure`: it listed everything, so those are only on this phone;
- * false when a day could not be read, older days were not in the answer, or the account could not be asked. */
+ * false when a day could not be read, older days were not in the answer (also without Pro), or the account could not be asked. */
 export type PhoneOrders = { orders: KeptOrder[]; missing: number; sure: boolean };
 type Businesses = { businesses: Array<{ businessId: string; pages: Array<{ pageId: string }> }> };
 
@@ -24,8 +24,8 @@ async function compare(kept: KeptOrder[]): Promise<PhoneOrders> {
       const listed = new Set(answer.orders.map((order) => order.id));
       const unlisted = mine.filter((order) => !order.id || !listed.has(order.id)).length;
       missing += unlisted;
-      // an order not listed may still be on a day the answer left out
-      if (unlisted && (answer.more !== null || answer.failed?.length)) sure = false;
+      // an order not listed may still be on a day the answer left out, also the days a plan without Pro does not show
+      if (unlisted && (answer.more !== null || answer.failed?.length || answer.locked)) sure = false;
     } catch { missing += mine.length; sure = false; }
   }
   return { orders: kept, missing, sure };

@@ -7,7 +7,8 @@ import { describe, expect, it } from "vitest";
 import { NewBusinessScreen } from "@/apps/staff/features/new-business";
 import { planChange } from "@/apps/staff/features/plan-change";
 import { LockedPlanCard, PlanTierForm } from "@/apps/staff/features/plan-tier";
-import type { StaffPlanTier } from "@/apps/staff/features/staff-api";
+import type { StaffMe, StaffPlanTier } from "@/apps/staff/features/staff-api";
+import { StaffRightsProvider } from "@/apps/staff/features/staff-rights";
 import { staffErrorWords } from "@/apps/staff/features/staff-error-words";
 import { monthlyPriceEgp, monthlyPriceLabel, overviewFacts, planLabel } from "@/apps/staff/features/staff-wording";
 
@@ -59,13 +60,24 @@ describe("staff plans: three tiers and Pro", () => {
     expect(html).toContain("EGP 350 a month");
   });
 
+  it("greys the tiers and Pro on New business, at tier 1, for a role that may not change plans, and says who to ask", () => {
+    const me = { role: "editor", capabilities: ["read", "edit", "media"], addressRequests: false } as unknown as StaffMe;
+    const html = renderToStaticMarkup(<StaffRightsProvider me={me}><MemoryRouter><NewBusinessScreen /></MemoryRouter></StaffRightsProvider>);
+    expect(html).toMatch(/<input(?=[^>]*role="switch")(?=[^>]*disabled="")[^>]*>/);
+    const tiers = html.match(/<input[^>]*name="new-business-tier"[^>]*>/g) ?? [];
+    expect(tiers).toHaveLength(3);
+    for (const input of tiers) expect(input).toContain('disabled=""');
+    expect(tiers.filter((input) => input.includes('checked=""')).map((input) => input.includes('value="T1"'))).toEqual([true]);
+    expect(html).toContain("t choose the tier or Pro. Ask an administrator.");
+  });
+
   it("names the plan with Pro on the overview, and words the menu limits", () => {
     const business = { businessId: "b", name: "Nile", status: "active", planTier: "T2", planPro: 1, revision: 1, updatedAt: "" };
     expect(overviewFacts({ business, pages: [] }, "en")).toContainEqual(["Plan", "Tier 2 Pro"]);
     expect(planLabel(null, 1, "en")).toBe("Not set");
     for (const code of ["plan_item_limit", "plan_choice_limit", "plan_answer_limit"]) {
       expect(staffErrorWords(code, "en"), code).toContain("Tier 3");
-      expect(staffErrorWords(code, "ar"), code).toContain("الفئة 3");
+      expect(staffErrorWords(code, "ar"), code).toContain("الباقة 3");
     }
   });
 

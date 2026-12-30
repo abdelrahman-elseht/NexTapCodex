@@ -280,9 +280,13 @@ app.post("/admin/businesses", authenticateStaff, async (context) => {
   const denied = requireCapability(context, "edit");
   if (denied) return denied;
   try {
-    const body = await context.req.json<{ businessId: string; name: string; imagePlanTier: "T1" | "T2" | "T3"; pro?: unknown }>();
+    const body = await context.req.json<{ businessId: string; name: string; imagePlanTier?: "T1" | "T2" | "T3"; pro?: unknown }>();
+    // Only a role that may change plans picks one here (owner, 2026-12-30): the rest start a business on T1 without Pro.
+    const imagePlanTier = body.imagePlanTier ?? "T1";
+    const planDenied = imagePlanTier !== "T1" || body.pro === true ? requireCapability(context, "entitlement:manage") : null;
+    if (planDenied) return planDenied;
     await createBusiness(context.env.DB, {
-      businessId: body.businessId, name: body.name, imagePlanTier: body.imagePlanTier, pro: body.pro === true,
+      businessId: body.businessId, name: body.name, imagePlanTier, pro: body.pro === true,
       actorId: context.get("actor").subject,
     });
     if (isLocalBrowserTestIdentity(context)) await provisionLocalBrowserOwner(context.env.DB, body.businessId);

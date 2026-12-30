@@ -31,7 +31,7 @@ export const SCREEN_NAMES: Record<HelpScreen, { en: string; ar: string; short?: 
 export const WIFI_SIGNUPS = { en: "Wi-Fi sign-ups", ar: "تسجيلات الواي فاي", picture: "leads_leads-list" };
 
 /** Where each screen's picture is taken (scripts/help-shots.mjs): the route, a tab to press first, and the marker it starts
- *  at when the top of the screen says too little. `cashier-phone` is the Loyalty screen as tier 3 has it; the pictures'
+ *  at when the top of the screen says too little. `cashier-phone` is the Loyalty screen as tier 2 has it; the pictures'
  *  café has the tabs, so its Staff tab, which shows the same part, is opened. */
 export const SCREEN_PICTURES: Record<HelpScreen | "cashier-phone", { route: string; open?: Anchor; from?: Anchor }> = {
   catalog: { route: "catalog" },
@@ -47,5 +47,5 @@ export const SCREEN_PICTURES: Record<HelpScreen | "cashier-phone", { route: stri
   requests: { route: "requests" },
 };
 
-/** Tier 3 has the cashier phone on the Loyalty screen, without stamps (screens/loyalty.tsx). */
+/** Tier 2 has the cashier phone on the Loyalty screen, without stamps (screens/loyalty.tsx). */
 export const CASHIER_PHONE = { en: "Cashier phone", ar: "هاتف الكاشير" };

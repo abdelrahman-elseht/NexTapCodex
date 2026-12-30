@@ -258,3 +258,13 @@ Owner decision 2026-12-28, on a trial branch: a guest may use a full card's gift
 - No expiry column: a ready gift stays until it is used.
 
 Deploy order: the migration, then the staff Worker (it owns the order book), then the owner Worker with the owner app, then the pages. The order book's `gift` column is its schema version 9 and is added by itself. A Worker rolled back ignores all of it, with two effects: an order that carries `gift` is refused as `invalid_request` (its field is strict), so a page that sends one must be rolled back too, and a stamp adds no id, so a card counts its oldest gifts as words.
+
+## Migration 0062: three plans plus Pro (`businesses.plan_pro`)
+
+Owner decision 2026-12-30: three tiers, and Pro as its own switch beside them, never six tiers.
+
+- One column, `plan_pro` (0 or 1, default 0), and one `UPDATE` with a single `CASE`, so no business moves twice: T1 stays, the old T2 and T3 become T2, the old T4 becomes T3. Every business there on the day gets Pro, so none loses what it has; a new one starts without it.
+- The old `CHECK (plan_tier IN ('T1','T2','T3','T4'))` stays: changing it means rebuilding `businesses`, which many tables cascade from. The code neither reads nor writes `T4`.
+- The move loses which T2 businesses were T3 before, so the exact way back is a copy of the tiers taken before the deploy.
+
+Deploy order: the migration, then the Workers, then Refresh pages once (live pages are saved copies). Between the two, the old Workers read the new tiers with the old meaning: a business that was T3 takes no live orders and one that was T4 has no loyalty. A Worker rolled back needs the tiers put back too.

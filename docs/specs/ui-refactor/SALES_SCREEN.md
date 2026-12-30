@@ -40,6 +40,13 @@ Times are written with AM and PM, ص and م (`apps/shared/clock.ts`). Both langu
 - An item is followed by its menu id, so a rename keeps one row under the newest name. A meal offer is followed by its name.
 - Regular customers is separate code (`sales-regulars.tsx`, `readRegulars` and its route) and can be removed alone.
 
+## By plan (owner, 2026-12-30)
+
+- Tier 1: the tier 2 lock, with Page presses under it.
+- Without Pro (tiers 2 and 3): the last 7 days' money and confirmed orders, money by day and the 3 items that sold most. Every other part is a locked row with "Pro" and no number. The Worker sends a smaller answer (`domain/plan-sales-view.ts`), so no hidden number reaches the phone, and `?all=1` gives no more.
+- With Pro: everything here. What to do now needs Pro; its two lists of past guests need tier 3 too.
+- Regular customers: tier 3. Without Pro always the last 45 days, with no choice of days; with Pro 45 days until the owner picks a range or a week day.
+
 ## What to do: chosen by the owner (2026-12-24, built, not deployed)
 
 The owner found figures that lead to nothing (such as average order with and without a stamp card) worthless. Keep a part only when it answers "what will I do differently tomorrow, and what is it worth?". Pictures: `design/history/charts-4-what-to-do-{ar,en}.png` (`draw-useful.mjs`), made-up numbers. Each part is one amount, one sentence and one button, largest amount first.

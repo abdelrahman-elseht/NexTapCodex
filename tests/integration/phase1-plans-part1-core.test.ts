@@ -151,11 +151,66 @@ describe("staff change the tier and Pro", () => {
     } as unknown as Env;
   });
 
-  it("starts a new business without Pro, whatever the request asks", async () => {
+  it("starts a new business with Pro only when an administrator asks for it", async () => {
     await create("new-cafe", "T3");
+    await create("says-no", "T3", { pro: false });
     await create("asks-pro", "T2", { pro: true });
     expect(await plan("new-cafe")).toMatchObject({ tier: 3, planTier: "T3", pro: false });
-    expect(await plan("asks-pro")).toMatchObject({ tier: 2, planTier: "T2", pro: false });
+    expect(await plan("says-no")).toMatchObject({ tier: 3, planTier: "T3", pro: false });
+    expect(await plan("asks-pro")).toMatchObject({ tier: 2, planTier: "T2", pro: true });
+  });
+
+  it("starts a new business on tier 1 without Pro when no tier is sent", async () => {
+    expect((await request("/admin/businesses", "POST", { businessId: "no-tier", name: "No tier" })).status).toBe(201);
+    expect(await plan("no-tier")).toMatchObject({ tier: 1, planTier: "T1", pro: false });
+  });
+
+  it("lets a role that may not change plans start a business only on tier 1 without Pro, and creates nothing otherwise", async () => {
+    for (const role of ["editor", "publisher"]) {
+      await DB.prepare("INSERT INTO staff_identities (subject, role, active, created_at, updated_at) VALUES (?, ?, 1, ?, ?)").bind(`test-${role}`, role, now, now).run();
+      const post = (businessId: string, extra: Record<string, unknown>) => app.request("/admin/businesses", { method: "POST",
+        headers: { ...headers, "x-local-test-staff": `test-${role}` },
+        body: JSON.stringify({ businessId, name: businessId, ...extra }) }, env);
+      for (const asked of [{ imagePlanTier: "T2" }, { imagePlanTier: "T3" }, { imagePlanTier: "T1", pro: true }, { pro: true }]) {
+        const refused = await post(`${role}-asks`, asked);
+        expect(refused.status, `${role} ${JSON.stringify(asked)}`).toBe(403);
+        expect(await refused.json()).toEqual({ error: "forbidden" });
+        expect(await DB.prepare("SELECT id FROM businesses WHERE id = ?").bind(`${role}-asks`).first()).toBeNull();
+      }
+      for (const [id, asked] of [[`${role}-no-tier`, {}], [`${role}-tier-1`, { imagePlanTier: "T1", pro: false }]] as const) {
+        expect((await post(id, asked)).status, id).toBe(201);
+        expect(await plan(id)).toMatchObject({ tier: 1, planTier: "T1", pro: false });
+      }
+    }
+  });
+
+  it("lets every active administrator open and change the plan of a business an editor starts, and nobody else", async () => {
+    const add = (subject: string, role: string, active: number) => DB.prepare(
+      "INSERT INTO staff_identities (subject, role, active, created_at, updated_at) VALUES (?, ?, ?, ?, ?)").bind(subject, role, active, now, now).run();
+    await add("test-editor", "editor", 1); await add("other-editor", "editor", 1); await add("other-admin", "administrator", 1); await add("off-admin", "administrator", 0);
+    const as = (subject: string, path: string, method = "GET", body?: unknown) => app.request(path, {
+      method, headers: { ...headers, "x-local-test-staff": subject }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) }, env);
+    expect((await as("test-editor", "/admin/businesses", "POST", { businessId: "editor-cafe", name: "Editor cafe" })).status).toBe(201);
+    const grants = async (id: string) => (await DB.prepare("SELECT subject FROM staff_business_grants WHERE business_id = ? ORDER BY subject").bind(id)
+      .all<{ subject: string }>()).results.map(({ subject }) => subject);
+    expect(await grants("editor-cafe")).toEqual(["other-admin", "test-admin", "test-editor"]);
+
+    const overview = "/admin/businesses/editor-cafe/overview";
+    for (const subject of ["test-editor", "test-admin", "other-admin"]) expect((await as(subject, overview)).status, subject).toBe(200);
+    const { revision } = await plan("editor-cafe");
+    const changed = await as("other-admin", planPath("editor-cafe"), "PUT", { tier: 2, pro: true, reason: "Plan sold", expectedRevision: revision });
+    expect(changed.status, await changed.clone().text()).toBe(200);
+    expect(await plan("editor-cafe")).toMatchObject({ tier: 2, pro: true });
+
+    expect((await as("other-editor", overview)).status).toBe(403);
+    expect((await as("test-editor", planPath("editor-cafe"), "PUT", { tier: 3, reason: "Not allowed", expectedRevision: revision + 1 })).status).toBe(403);
+    expect([401, 403]).toContain((await as("off-admin", overview)).status);
+    // An administrator added after the business is not given it: access is written once, when it is created.
+    await add("late-admin", "administrator", 1);
+    expect((await as("late-admin", overview)).status).toBe(403);
+    // One an administrator starts goes to the other active administrators too, and the creator is written once.
+    await create("admin-cafe", "T2");
+    expect(await grants("admin-cafe")).toEqual(["late-admin", "other-admin", "test-admin"]);
   });
 
   it("answers all six plans as the owner's table has them", async () => {

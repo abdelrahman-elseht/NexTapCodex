@@ -51,3 +51,6 @@ It excludes Worker route/domain acceptance, shared runtime tests, and cross-role
 - `loyalty-notice.test.tsx`: what the Loyalty screen answers to a press (Saved with Undo, delete), what a saved rule says (page waits for Publish, or works now), and the question before turning off the only manager.
 - `staff-place-list.test.tsx`: the staff phone list's search and type buttons, in both languages.
 - `setup-photo-reads.test.tsx`: in a browser with made-up answers, the new setup's screenshot reading: the limit is said and nothing is left unread, a failed style read is said and tried again alone, and the number of reads per press.
+- `plans-part1-locks.test.tsx`: what the owner app says about the plan on all six plans (plan page, Loyalty, Pager devices, presses), and that no word still names a tier 4.
+- `plans-part1-sales.test.tsx`: Sales, Order history, advice and regular customers by plan, in the browser, in English and Arabic.
+- `plans-part1-menu-words.test.ts`: the page editor says a menu limit of the plan in words, not as "changed in another tab".

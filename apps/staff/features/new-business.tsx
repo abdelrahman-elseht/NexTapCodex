@@ -25,12 +25,15 @@ function restoreNewBusinessSetup(): Partial<NewBusinessSetup> {
 
 function CreateBusiness({ onAnother }: { onAnother: () => void }) {
   const locale = useLocale(); const ar = locale === "ar";
-  const canEdit = useAllowed("edit");
+  const canEdit = useAllowed("edit"); const canPlan = useAllowed("entitlement:manage");
   const [restored] = useState(restoreNewBusinessSetup);
   const [name, setName] = useState(restored.name ?? "");
   // A setup saved by the older screen may hold a tier that is gone.
-  const [tier, setTier] = useState<"T1" | "T2" | "T3">(restored.tier && ["T1", "T2", "T3"].includes(restored.tier) ? restored.tier : "T1");
-  const [pro, setPro] = useState(restored.pro === true);
+  const [tierPicked, setTier] = useState<"T1" | "T2" | "T3">(restored.tier && ["T1", "T2", "T3"].includes(restored.tier) ? restored.tier : "T1");
+  const [proPicked, setPro] = useState(restored.pro === true);
+  // Only a role that may change plans picks one, also when a setup kept in this tab or the business type says otherwise:
+  // the Worker refuses the rest anything but T1 without Pro.
+  const tier = canPlan ? tierPicked : "T1"; const pro = canPlan && proPicked;
   const [presetId, setPresetId] = useState("");
   // Picking a business type moves the tier to the type's suggestion until staff pick a tier themselves (owner, Dec 17 2026:
   // a type with no catalog and no cart starts on tier 1).
@@ -117,14 +120,15 @@ function CreateBusiness({ onAnother }: { onAnother: () => void }) {
   }
   return <form className="grid gap-3" onSubmit={submit}>
     <label className="grid gap-2 text-sm font-medium" htmlFor="new-business-name">{locale === "ar" ? "اسم النشاط التجاري" : "Business name"}<Input id="new-business-name" value={name} onChange={(event) => setName(event.target.value)} required maxLength={200} autoComplete="organization" disabled={Boolean(businessId)} /></label>
-    {!businessId && <fieldset className="grid gap-2"><legend className="mb-2 text-sm font-medium">{ar ? "الخطة" : "Plan"}</legend><div className="grid grid-cols-3 gap-1.5">{(["T1", "T2", "T3"] as const).map((value) => <label key={value} className={`flex min-h-11 cursor-pointer items-center justify-center rounded-lg text-sm transition-[transform,background-color] duration-150 focus-within:ring-2 focus-within:ring-ring active:scale-95 motion-reduce:transition-none ${tier === value ? "bg-primary font-semibold text-primary-foreground" : "bg-muted"}`}><input type="radio" className="sr-only" name="new-business-tier" value={value} checked={tier === value} onChange={() => { setTier(value); setTierTouched(true); }} />{planTierLabel(value, locale)}</label>)}</div>
-      <ProSwitch checked={pro} onChange={setPro} locale={locale} />
+    {!businessId && <fieldset className="grid gap-2"><legend className="mb-2 text-sm font-medium">{ar ? "الخطة" : "Plan"}</legend><div className="grid grid-cols-3 gap-1.5">{(["T1", "T2", "T3"] as const).map((value) => <label key={value} className={`flex min-h-11 cursor-pointer items-center justify-center rounded-lg text-sm transition-[transform,background-color] duration-150 focus-within:ring-2 focus-within:ring-ring active:scale-95 has-[:disabled]:cursor-default has-[:disabled]:opacity-50 has-[:disabled]:active:scale-100 motion-reduce:transition-none ${tier === value ? "bg-primary font-semibold text-primary-foreground" : "bg-muted"}`}><input type="radio" className="sr-only" name="new-business-tier" value={value} checked={tier === value} disabled={!canPlan} onChange={() => { setTier(value); setTierTouched(true); }} />{planTierLabel(value, locale)}</label>)}</div>
+      <ProSwitch checked={pro} disabled={!canPlan} onChange={setPro} locale={locale} />
+      {canEdit && <NoRight right="entitlement:manage" does={["choose the tier or Pro", "باختيار الباقة أو Pro"]} locale={locale} />}
       <p className="text-sm font-medium tabular-nums" data-testid="plan-price">{monthlyPriceLabel(Number(tier.slice(1)), pro, 1, locale)}</p></fieldset>}
     <label className="grid gap-2 text-sm font-medium" htmlFor="new-business-type">{locale === "ar" ? "نوع النشاط" : "Business type"}<select id="new-business-type" value={presetId} onChange={(event) => chooseType(event.target.value)} required={!pageCreated} disabled={pageCreated} className="h-11 rounded-md border bg-background px-3 text-sm font-normal"><option value="">{locale === "ar" ? "اختر النوع" : "Choose a type"}</option>{Object.entries(presetNames).map(([id, name]) => <option key={id} value={id}>{locale === "ar" ? name.ar : name.en}</option>)}</select></label>
     {!businessId && suggestedTier && <p className="text-xs text-muted-foreground" role="status">{suggestedTier === "T1"
-        ? (locale === "ar" ? "هذا النوع بلا قائمة منتجات ولا سلة، فيبدأ على الفئة 1." : "This type has no catalog and no cart, so it starts on Tier 1.")
+        ? (locale === "ar" ? "هذا النوع بلا قائمة منتجات ولا سلة، فيبدأ على الباقة 1." : "This type has no catalog and no cart, so it starts on Tier 1.")
         : (locale === "ar" ? `قائمة المنتجات والسلة تبدآن من ${planTierLabel(suggestedTier, locale)}.` : `Its catalog and cart start at ${planTierLabel(suggestedTier, locale)}.`)}
-        {tier !== suggestedTier && (locale === "ar" ? ` الفئة المختارة: ${planTierLabel(tier, locale)}.` : ` Chosen: ${planTierLabel(tier, locale)}.`)}</p>}
+        {tier !== suggestedTier && (locale === "ar" ? ` الباقة المختارة: ${planTierLabel(tier, locale)}.` : ` Chosen: ${planTierLabel(tier, locale)}.`)}</p>}
     <label className="grid gap-2 text-sm font-medium" htmlFor="new-main-page-title">{locale === "ar" ? "اسم الصفحة" : "Page name"}<Input id="new-main-page-title" value={pageTitle} onChange={(event) => setPageTitle(event.target.value)} required maxLength={200} disabled={pageCreated} /></label>
     <label className="grid gap-2 text-sm font-medium" htmlFor="new-main-page-slug">{locale === "ar" ? "عنوان الصفحة" : "Page address"}<Input id="new-main-page-slug" value={slug} onChange={(event) => setSlug(event.target.value)} required maxLength={80} pattern="[a-z0-9]+(?:-[a-z0-9]+)*" autoCapitalize="none" disabled={pageCreated} /><span className="text-xs text-muted-foreground">{locale === "ar" ? "أحرف لاتينية صغيرة وأرقام وواصلات فقط." : "Lowercase letters, numbers and hyphens."}</span></label>
     <details className="border-b pb-2">

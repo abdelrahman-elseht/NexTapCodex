@@ -60,7 +60,7 @@ export async function setPagerTableCount(db: D1Database, pageId: string, tableCo
 }
 
 /** Names a phone and sets its section; returns false when the phone is not on this page. */
-/** A phone's name and waiter section; `tables` undefined keeps its section as saved (the name alone, below tier 4). */
+/** A phone's name and waiter section; `tables` undefined keeps its section as saved (the name alone, below tier 3). */
 export async function updatePagerSubscription(db: D1Database, pageId: string, id: string, input: { label: string | null; tables?: string | null | undefined; now: string }): Promise<boolean> {
   const result = await (input.tables === undefined
     ? db.prepare("UPDATE pager_push_subscriptions SET label=?, updated_at=? WHERE page_id=? AND id=?").bind(input.label, input.now, pageId, id)
@@ -88,7 +88,7 @@ export const MAX_PAGE_SUBSCRIPTIONS = 100;
 
 export async function upsertPagerSubscription(db: D1Database, input: {
   pageId: string; endpoint: string; p256dh: string; auth: string; now: string;
-  /** The business's tier, when the owner app connects the phone: below tier 4 a page rings one phone only (staff extras). */
+  /** The business's tier, when the owner app connects the phone: below tier 3 a page rings one phone only (staff extras). */
   planTier?: string | null;
 }): Promise<{ id: string; created: boolean }> {
   if (!pushEndpointAllowed(input.endpoint)) throw new DomainError("push_endpoint_not_allowed", 422);
