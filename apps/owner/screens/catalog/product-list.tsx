@@ -56,7 +56,7 @@ type Props = {
   query: string; onQuery: (query: string) => void; tab: string; onTab: (tab: string) => void;
   /** `putIn`: the categories offered to a product that is in none. `alsoIn`: this is a short row, and the full one is under that category. */
   row: (product: CatalogProduct, first: boolean, putIn?: { id: string; name: string }[], alsoIn?: string) => ReactNode;
-  /** What stands above the first category: "Sold out today". */
+  /** What stands above the first category: "Sold out today" and "Menu times". */
   above?: ReactNode;
 };
 
@@ -105,7 +105,7 @@ export function ProductList({ locale, products, categories, untitled, query, onQ
 
   if (!products.length) return <div data-help="catalog.categories">
     <div data-help="catalog.empty"><EmptyState title={text(locale, "No products in this catalog", "لا توجد منتجات في هذا الكتالوج")} description={text(locale, "Press Add to add the first product.", "اضغط «إضافة» لإضافة أول منتج.")} /></div>
-    {headings}{newCategory}
+    {above}{headings}{newCategory}
   </div>;
 
   return <div data-help="catalog.list">
