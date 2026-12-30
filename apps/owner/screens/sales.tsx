@@ -9,7 +9,7 @@ import { useLocation, useNavigate } from "react-router-dom";
 import { Button } from "@/apps/shared/components/ui/button";
 import { EmptyState, LoadingState } from "@/apps/shared/data-state";
 import type { ContextProps } from "../types";
-import { arabicNames, bestWeekday, busiestSquare, cell, activeSteps, daysIn, isShort, itemMoneyBefore, loadSales, lostCompared, moneyBars, moneySum, salesFrom, SALES_RANGES, soldIn, summarise, summaryBefore,
+import { arabicNames, bestWeekday, busiestSquare, cell, activeSteps, daysIn, isShort, itemMoneyBefore, loadSales, lostCompared, moneyBars, moneySum, SALES_RANGES, soldIn, summarise, summaryBefore,
   SLOT_HOURS, WEEK, type SalesAnswer, type SalesData, type SalesRange, type ServerSalesDay, type Summary } from "../order-history/sales";
 import { amounts, dayNames, hour, longDate, monthName, salesCopy, type Locale, type SalesCopy } from "../order-history/sales-copy";
 import { money } from "../order-history/sales-money";
@@ -35,6 +35,8 @@ export default function Sales({ businessId, pageId, locale, cache, presses }: Co
   const t = salesCopy[locale];
   const [range, setRange] = useState<SalesRange>("30");
   const [weekday, setWeekday] = useState<number | null>(null);
+  /** The owner chose the days. Until then Regular customers covers all the days it can, as it does without Pro. */
+  const [picked, setPicked] = useState(false);
   const all = range === "all";
   const key = `${pageId}${all ? "|all" : ""}`;
   const [loaded, setLoaded] = useState<{ key: string; data: SalesAnswer } | null>(() => cache.current.has(key) ? { key, data: cache.current.get(key)!.data } : null);
@@ -117,7 +119,7 @@ export default function Sales({ businessId, pageId, locale, cache, presses }: Co
           <span aria-hidden="true">‹</span> {t.sales}
         </button>
         <h2 className="mb-3 text-2xl font-semibold tracking-tight">{part === "todo" ? adviceCopy[locale].title : partNames[part] ?? (part === "item" ? t.items : t.sales)}</h2>
-        {part === "regulars" && short ? <RegularsPart businessId={businessId} pageId={pageId} from="" weekday={null} currency="EGP" locale={locale} /> : lock}
+        {part === "regulars" && short ? <RegularsPart businessId={businessId} pageId={pageId} range="all" today={short.today} weekday={null} currency="EGP" locale={locale} /> : lock}
       </section>
     );
     return short ? <>{error}<ShortSalesPage sales={short} locale={locale}>{regularsRow}{pressesLine}</ShortSalesPage></> : <>{lock}{alone}</>;
@@ -161,7 +163,7 @@ export default function Sales({ businessId, pageId, locale, cache, presses }: Co
         {part === "offers" && <OffersPart sum={sum} currency={currency} locale={locale} />}
         {part === "lost" && <LostPart sum={sum} currency={currency} locale={locale} compared={lostCompared(data, range, weekday)} />}
         {part === "how" && <HowPart sum={sum} currency={currency} locale={locale} />}
-        {part === "regulars" && <RegularsPart businessId={businessId} pageId={pageId} from={salesFrom(range, data.today)} weekday={weekday} currency={currency} locale={locale} />}
+        {part === "regulars" && <RegularsPart businessId={businessId} pageId={pageId} range={picked ? range : "all"} today={data.today} weekday={weekday} currency={currency} locale={locale} />}
       </section>
     );
   }
@@ -185,13 +187,13 @@ export default function Sales({ businessId, pageId, locale, cache, presses }: Co
       <ul className="mb-3"><Line name={adviceCopy[locale].title} under={adviceCopy[locale].rowUnder} onPress={() => open("todo")} /></ul>
       <div className="grid grid-cols-4 gap-2" role="group" aria-label={t.rangeLabel}>
         {SALES_RANGES.map((each) => (
-          <Button key={each} type="button" className="h-11 px-1" variant={range === each ? "default" : "secondary"} aria-pressed={range === each} onClick={() => setRange(each)}>{t.ranges[each]}</Button>
+          <Button key={each} type="button" className="h-11 px-1" variant={range === each ? "default" : "secondary"} aria-pressed={range === each} onClick={() => { setRange(each); setPicked(true); }}>{t.ranges[each]}</Button>
         ))}
       </div>
       {/* Arabic day names are whole words, so they take two rows of four; the English short ones fit in one. */}
       <div className={`mt-2 grid ${locale === "ar" ? "grid-cols-4 gap-2" : "grid-cols-[1.3fr_repeat(7,minmax(0,1fr))] gap-1"}`} role="group" aria-label={t.weekLabel}>
         {[null, ...WEEK].map((day) => (
-          <Button key={day ?? "all"} type="button" className={`h-11 min-w-0 px-0 ${locale === "ar" ? "" : "text-xs"}`} variant={weekday === day ? "default" : "secondary"} aria-pressed={weekday === day} onClick={() => setWeekday(day)}>
+          <Button key={day ?? "all"} type="button" className={`h-11 min-w-0 px-0 ${locale === "ar" ? "" : "text-xs"}`} variant={weekday === day ? "default" : "secondary"} aria-pressed={weekday === day} onClick={() => { setWeekday(day); setPicked(true); }}>
             {day === null ? t.all : dayNames[locale].button[day]}
           </Button>
         ))}

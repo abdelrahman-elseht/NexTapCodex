@@ -81,7 +81,7 @@ const harness = `
 `;
 
 describe("Sales and Order history by plan", () => {
-  let browser: Browser, page: Page, script = "", now: Plan, reads: string[] = [], offline = false;
+  let browser: Browser, page: Page, script = "", now: Plan, reads: string[] = [], asked: string[] = [], offline = false;
 
   beforeAll(async () => {
     const bundle = await build({
@@ -96,7 +96,7 @@ describe("Sales and Order history by plan", () => {
   beforeEach(async () => {
     await page?.context().close();
     page = await (await browser.newContext({ viewport: { width: 390, height: 844 } })).newPage();
-    reads = []; offline = false;
+    reads = []; asked = []; offline = false;
     await page.route("http://owner.test/**", (route) => {
       const url = new URL(route.request().url());
       if (!url.pathname.startsWith("/owner/")) return route.fulfill({ contentType: "text/html", body: `<!doctype html><div id="root"></div><script>${script.replaceAll("</script", "<\\/script")}</script>` });
@@ -104,6 +104,7 @@ describe("Sales and Order history by plan", () => {
       // no batch route here, so each read goes alone and can be seen
       const reply = url.pathname === "/owner/batch" ? null : answer(now, url);
       if (reply) reads.push(url.pathname.split("/p/")[1] ?? url.pathname.split("/b/")[1]!);
+      if (url.pathname.endsWith("/regulars")) asked.push(url.search);
       return route.fulfill({ status: reply?.status ?? 404, contentType: "application/json", body: JSON.stringify(reply?.body ?? { error: "not_found" }) });
     });
     // the phone's day is the café's; timers still run
@@ -199,9 +200,9 @@ describe("Sales and Order history by plan", () => {
         return expectBrowser(root()).not.toContainText("Rana");
       }
       await expectBrowser(root()).toContainText("Rana Regular");
-      const kept = expectBrowser(root()), words = ar ? "بنفس رقم الهاتف في آخر 45 يومًا" : "in the last 45 days";
-      if (one.pro) await kept.not.toContainText(words);
-      else await kept.toContainText(words);
+      // the same 45 days with and without Pro, until the owner chooses others
+      await expectBrowser(root()).toContainText(ar ? "بنفس رقم الهاتف في آخر 45 يومًا" : "in the last 45 days");
+      expect(asked).toEqual([""]);
     });
 
     it.each(["en", "ar"] as const)("shows Order history in %s, this phone's own orders cut the same", async (locale) => {
@@ -273,6 +274,26 @@ describe("Sales and Order history by plan", () => {
     await expectBrowser(page.getByRole("button", { name: "45 days", exact: true })).toBeVisible({ timeout: 20_000 });
     await press("45 days");
     await expectBrowser(root()).toContainText("Old Guest");
+  });
+
+  it.each(["en", "ar"] as const)("regular customers follow the days the owner chooses with Pro, and say them, in %s", async (locale) => {
+    const ar = locale === "ar";
+    now = plan("T3 Pro");
+    await show("#sales", locale);
+    const row = page.getByRole("button", { name: ar ? /العملاء الدائمون/ : /Regular customers/ }), back = page.getByRole("button", { name: ar ? "المبيعات" : "Sales", exact: true });
+    await row.click();
+    await expectBrowser(root()).toContainText(ar ? "في آخر 45 يومًا." : "in the last 45 days.");
+    await back.click();
+    await press(ar ? "7 أيام" : "7 days");
+    await row.click();
+    await expectBrowser(root()).toContainText(ar ? "في آخر 7 أيام." : "in the last 7 days.");
+    await back.click();
+    await press(ar ? "الثلاثاء" : "Tue");
+    await row.click();
+    await expectBrowser(root()).toContainText(ar ? "في آخر 7 أيام، أيام الثلاثاء فقط." : "in the last 7 days, Tuesdays only.");
+    await expectBrowser(root()).toContainText("Rana Regular");
+    // one read each time it is opened, as before
+    expect(asked).toEqual(["", `?from=${dayAt(6)}`, `?from=${dayAt(6)}&weekday=2`]);
   });
 
   it("draws no chart and no money for a week with no confirmed order", async () => {

@@ -3,7 +3,7 @@
 import { hourName } from "@/apps/shared/clock";
 import { arCount, enCount } from "@/apps/shared/plural";
 import { money, moneySumParts } from "./sales-money";
-import type { Money } from "./sales";
+import type { Money, SalesRange } from "./sales";
 
 export type Locale = "en" | "ar";
 
@@ -69,7 +69,6 @@ const en = {
   cancelled: "Cancelled", waiting: "Not answered", fake: (n: number) => `Fake orders your staff ignored: ${n}. Not counted here.`,
   tables: "Tables", delivery: "Delivery", pickup: "Pickup", busiest: (list: string) => `Busiest: ${list}`, table: (t: string) => `table ${t}`,
   confirmTime: "Time to confirm", usually: "Usually", minutes: (seconds: number) => seconds < 60 ? "under 1 min" : `${Math.round(seconds / 60)} min`,
-  regularsNote: (n: number) => `${n} or more orders with the same phone number. An order with no number is not counted. At most the last 45 days.`,
   daysMissing: (days: string) => `Couldn't load the orders of ${days}. This list may be missing some.`,
   noRegulars: "No one has ordered 3 times in these days.", noName: "No name", chat: "Chat", call: "Call",
   empty: "No sales yet", emptyBody: "Sales appear here after your first order.", emptyRange: "No orders in these days.",
@@ -79,7 +78,7 @@ const en = {
   lastDays: "Last 7 days, today included", noneConfirmed: "No confirmed orders in the last 7 days.",
   withPro: "More with Pro", olderDays: "30 days, all time and each week day", compare: "Compared with the days before",
   tier: (n: number) => `Tier ${n}`, ask: "Ask NexTap to change your plan.",
-  regularsKept: (n: number) => `${n} or more orders with the same phone number in the last 45 days. An order with no number is not counted.`,
+  regularsNote: (n: number, range: SalesRange, weekday: number | null) => `${n} or more orders with the same phone number ${range === "today" ? "today" : `in the last ${range === "all" ? 45 : range} days`}${weekday === null ? "" : `, ${DAYS.en.long[weekday]}s only`}. An order with no number is not counted.`,
 };
 
 export type SalesCopy = typeof en;
@@ -144,7 +143,6 @@ const ar: SalesCopy = {
   cancelled: "ملغاة", waiting: "بلا رد", fake: (n) => `طلبات وهمية تجاهلها الموظفون: ${n}. غير محسوبة هنا.`,
   tables: "الطاولات", delivery: "التوصيل", pickup: "الاستلام", busiest: (list) => `الأكثر طلبًا: ${list}`, table: (t) => `طاولة ${t}`,
   confirmTime: "وقت التأكيد", usually: "في المعتاد", minutes: (seconds) => seconds < 60 ? "أقل من دقيقة" : `${Math.round(seconds / 60)} د`,
-  regularsNote: (n) => `${n} طلبات أو أكثر بنفس رقم الهاتف. الطلب بلا رقم لا يُحتسب. آخر 45 يومًا على الأكثر.`,
   daysMissing: (days) => `تعذّر تحميل طلبات ${days}. قد ينقص هذه القائمة بعض العملاء.`,
   noRegulars: "لم يطلب أحد 3 مرات في هذه الأيام.", noName: "بدون اسم", chat: "محادثة", call: "اتصال",
   empty: "لا توجد مبيعات بعد", emptyBody: "تظهر المبيعات هنا بعد أول طلب.", emptyRange: "لا توجد طلبات في هذه الأيام.",
@@ -153,7 +151,7 @@ const ar: SalesCopy = {
   lastDays: "آخر 7 أيام، ومنها اليوم", noneConfirmed: "لا توجد طلبات مؤكدة في آخر 7 أيام.",
   withPro: "المزيد مع Pro", olderDays: "30 يومًا، وكل المدة، وكل يوم من الأسبوع", compare: "المقارنة مع الأيام السابقة",
   tier: (n) => `الباقة ${n}`, ask: "اطلب من NexTap تغيير باقتك.",
-  regularsKept: (n) => `${n} طلبات أو أكثر بنفس رقم الهاتف في آخر 45 يومًا. الطلب بلا رقم لا يُحتسب.`,
+  regularsNote: (n, range, weekday) => `${n} طلبات أو أكثر بنفس رقم الهاتف ${range === "today" ? "اليوم" : `في آخر ${range === "7" ? "7 أيام" : `${range === "all" ? 45 : range} يومًا`}`}${weekday === null ? "" : `، أيام ${DAYS.ar.long[weekday]} فقط`}. الطلب بلا رقم لا يُحتسب.`,
 };
 
 export const salesCopy: Record<Locale, SalesCopy> = { en, ar };

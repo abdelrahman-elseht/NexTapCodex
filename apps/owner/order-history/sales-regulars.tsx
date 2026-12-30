@@ -8,17 +8,19 @@ import { callLink, whatsappLink } from "../screens/guest-card-share";
 import { Answer, Line } from "./sales-charts";
 import { amounts, longDate, salesCopy, type Locale } from "./sales-copy";
 import { defaultFeatureTiers, FeatureLock } from "../plan-features";
-import { loadRegulars, type Regulars } from "./sales";
+import { loadRegulars, salesFrom, type Regulars, type SalesRange } from "./sales";
 import { planRefused } from "./server";
 
 /** The same number as the Worker's REGULAR_ORDERS. */
 const AT_LEAST = 3;
 
-/** `from` and `weekday` count with Pro only: without it the answer is over all 45 days, and says so (`locked`). */
-export default function RegularsPart({ businessId, pageId, from, weekday, currency, locale }: {
-  businessId: string; pageId: string; from: string; weekday: number | null; currency: string; locale: Locale;
+/** `range` "all" is the 45 days that full orders are kept. The range and week day count with Pro only: without it the answer is
+ * over all 45 days, and says so (`locked`). */
+export default function RegularsPart({ businessId, pageId, range, today, weekday, currency, locale }: {
+  businessId: string; pageId: string; range: SalesRange; today: string; weekday: number | null; currency: string; locale: Locale;
 }) {
   const t = salesCopy[locale];
+  const from = salesFrom(range, today);
   const [answer, setAnswer] = useState<Regulars | null>(null);
   const [failed, setFailed] = useState<"" | "read" | "plan">("");
   const [open, setOpen] = useState<string | null>(null);
@@ -34,7 +36,7 @@ export default function RegularsPart({ businessId, pageId, from, weekday, curren
   return (
     <>
       {answer && answer.count > 0 && <Answer>{t.comeBack(answer.count)}</Answer>}
-      <p className="mb-3 text-sm text-muted-foreground">{answer?.locked ? t.regularsKept(AT_LEAST) : t.regularsNote(AT_LEAST)}</p>
+      <p className="mb-3 text-sm text-muted-foreground">{answer?.locked ? t.regularsNote(AT_LEAST, "all", null) : t.regularsNote(AT_LEAST, range, weekday)}</p>
       {answer?.failed && <p role="alert" className="mb-3 text-sm text-destructive">{t.daysMissing(answer.failed.map((day) => longDate(day, locale)).join(locale === "ar" ? "، " : ", "))}</p>}
       {failed ? (
         <div role="alert" className="grid justify-items-start gap-2">
