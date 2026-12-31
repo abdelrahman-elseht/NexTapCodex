@@ -68,11 +68,10 @@
   const total = c => c.rewardsReady * c.stampsNeeded + c.stamps;   // as stamps.js counts
   const post = (path, body) => fetch(`/api/pager/${encodeURIComponent(slug)}${path}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body), keepalive: true });
 
+  // the kept count takes `more` with no film, and is painted again; a phone that keeps none takes only a whole card
+  const retake = more => { const kept = read(STAMPS); if (kept || more.card) write(STAMPS, { ...kept, ...more, news: undefined }); window.SiteStamps?.(); };
   // the count and code after a gift came back: kept as they are, with no film for a gift won before
-  const returned = ({ card, code }) => { if (card) { write(STAMPS, { ...read(STAMPS), card, code, news: undefined }); window.SiteStamps?.(); } };
-  // a gift came back and the answer has no count: without its time it is read again, now or when the cart opens (stamps.js), and
-  // `back` says the gift it finds is not a new one
-  const recount = () => { const kept = read(STAMPS); if (kept) write(STAMPS, { ...kept, at: 0, news: undefined, back: 1 }); window.SiteStamps?.(); };
+  const returned = ({ card, code }) => { if (card) retake({ card, code }); };
 
   // a cashier's request for a gift, or the gift staff put on: pin-ask.js, fetched for the first one and then told every answer
   let asking;
@@ -366,7 +365,9 @@
         if (reply.card) returned(reply);
         // a gift staff put on is not in the order as sent, and comes back with no count in the answer: it is read again
         if (!reply.held && (reply.card || (!o.body.gift && reply.gift !== 'used') || reply.gift === 'lost')) {
-          if (!reply.card) reply.gift === 'back' ? recount() : unstamp();
+          // gift back with no count in the answer: without its time the count is read again, now or when the cart opens
+          // (stamps.js), and `back` says the gift it finds is not a new one
+          if (!reply.card) reply.gift === 'back' ? retake({ at: 0, back: 1 }) : unstamp();
           unwatch(id);
         }
         if (o.off) return;
@@ -428,7 +429,7 @@
   const back = event => {
     stale = 1; mark = window.SiteAudio?.currentTime;
     awake();
-    if (frozenNow()) for (const line of lines.values()) stop(line);
+    if (frozenNow()) lines.forEach(stop);
     if (!visible()) return flush(1);   // the last moment a phone may give the page
     if (Date.now() - shown < 500) return;
     shown = Date.now();

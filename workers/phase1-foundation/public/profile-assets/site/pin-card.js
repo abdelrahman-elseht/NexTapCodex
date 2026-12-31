@@ -30,7 +30,6 @@
     const kept = () => { try { return JSON.parse(get(KEY)); } catch { return null; } };
     // what this phone can prove: its own order's card token (not one only for looking), and its own free-item code
     const own = () => { const token = get(CARD), code = kept()?.code; return { ...(token && token !== get(VIEW) ? { token } : {}), ...(code ? { code } : {}) }; };
-    K.style('#cart-stamps .pin-offer{align-self:flex-start;min-height:54px}#gift-help .pin-unlock{display:flex;flex-direction:column;gap:var(--space-3)}');
 
     let d, box;
     const show = (html, run) => {
