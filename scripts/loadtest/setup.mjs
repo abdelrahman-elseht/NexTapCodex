@@ -1,13 +1,15 @@
 // Makes the load test's copy and seeds it: the wrangler configs (built from the repository's own rate limits and order book
 // binding), D1 in eastern Europe with the real migrations, the sink, and the staff and owner Workers placed next to it, or
 // the same code under `wrangler dev` on this machine. Every resource is nextap-loadtest*.
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { openSync } from "node:fs";
-import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { appendFile, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join, relative } from "node:path";
 import { pagerKeyPair } from "../local-pager-keys.mjs";
 import { account, api, hide, jsonOut, log, wrangler, wranglerBin } from "./cloudflare.mjs";
+import { buildDemoPublic } from "../build-demo-public.mjs";
+import { APP_ASSET_HEADERS, WORKER_FIRST, copyNoClash } from "../build-demo-hosted.mjs";
 import { guardName, NAMES, outDir, root, stateFile } from "./config.mjs";
 import { batches, buildWorld } from "./world.mjs";
 
@@ -36,8 +38,23 @@ async function writeConfig(dir, config) {
 }
 const rel = (dir, path) => relative(dir, join(root, path)).split("\\").join("/");
 
-async function appConfig(app, { dir, name, dbId, local }) {
+/** The built owner app and the public files in the Worker's asset folder, as scripts/build-staging-hosted.mjs does it, so the
+ * real cashier page, its service worker and its live connection are on the same origin as the cashier routes. */
+async function appAssets(dir) {
+  log("building the owner app");
+  const build = spawnSync(process.execPath, [join(root, "node_modules/vite/bin/vite.js"), "build", "--config", "apps/owner/vite.config.ts"], { cwd: root, encoding: "utf8" });
+  if (build.status !== 0) throw new Error(`loadtest: the owner app did not build:\n${build.stderr?.slice(-2000)}`);
+  const out = join(dir, "public");
+  await rm(out, { recursive: true, force: true });
+  await buildDemoPublic({ outputRoot: out });
+  await copyNoClash(join(root, "dist/apps/owner"), out);
+  await appendFile(join(out, "_headers"), APP_ASSET_HEADERS);
+  return { assets: { directory: "./public", binding: "ASSETS", not_found_handling: "single-page-application", run_worker_first: WORKER_FIRST } };
+}
+
+async function appConfig(app, { dir, name, dbId, local, assets }) {
   return {
+    ...(assets ? await appAssets(dir) : {}),
     name, main: rel(dir, "scripts/loadtest/lab-entry.ts"), compatibility_date: await compatibilityDate(),
     compatibility_flags: ["global_fetch_strictly_public"], workers_dev: true, preview_urls: false, observability: { enabled: false },
     ...(local ? {} : { placement: { region: EEUR_PLACEMENT } }),
@@ -66,11 +83,11 @@ async function saveState(state) {
 export async function setupLocal(s) {
   await rm(outDir, { recursive: true, force: true });
   await mkdir(outDir, { recursive: true });
-  const app = 8790, sink = 8791, keys = await secrets(), sinkKey = secret();
+  const app = s.appPort, sink = s.sinkPort, keys = await secrets(), sinkKey = secret();
   const sinkOrigin = `http://127.0.0.1:${sink}`, appOrigin = `http://127.0.0.1:${app}`;
-  const world = buildWorld(s.cafes, `${sinkOrigin}/push/${sinkKey}`);
+  const world = buildWorld(s.cafes, `${sinkOrigin}/push/${sinkKey}`, { pages: s.pages, lateMinutes: s.pageLateMin });
   const appDir = join(outDir, "app"), sinkDir = join(outDir, "sink"), store = join(outDir, "store");
-  const appCfg = await writeConfig(appDir, await appConfig("owner", { dir: appDir, name: NAMES.owner, dbId: "local-loadtest", local: true }));
+  const appCfg = await writeConfig(appDir, await appConfig("owner", { dir: appDir, name: NAMES.owner, dbId: "local-loadtest", local: true, assets: s.pages > 0 }));
   const sinkCfg = await writeConfig(sinkDir, await sinkConfig(sinkDir));
   const vars = (entries) => Object.entries(entries).map(([k, v]) => `${k}=${v}`).join("\n") + "\n";
   await writeFile(join(appDir, ".dev.vars"), vars(keys), { mode: 0o600 });
@@ -126,7 +143,7 @@ export async function setupHosted(s) {
   hide(sub); hide(account());
   const origin = (name) => `https://${guardName(name)}.${sub}.workers.dev`;
   const keys = await secrets(), sinkKey = secret();
-  const world = buildWorld(s.cafes, `${origin(NAMES.sink)}/push/${sinkKey}`);
+  const world = buildWorld(s.cafes, `${origin(NAMES.sink)}/push/${sinkKey}`, { pages: s.pages, lateMinutes: s.pageLateMin });
   wrangler(["d1", "create", guardName(NAMES.db), "--location", "eeur"]);
   const db = jsonOut(wrangler(["d1", "list", "--json"])).find((one) => one.name === NAMES.db);
   const dbId = db?.uuid ?? db?.id;
@@ -134,7 +151,7 @@ export async function setupHosted(s) {
   const dirs = { sink: join(outDir, "sink"), staff: join(outDir, "staff"), owner: join(outDir, "owner") };
   const configs = { sink: await writeConfig(dirs.sink, await sinkConfig(dirs.sink)),
     staff: await writeConfig(dirs.staff, await appConfig("staff", { dir: dirs.staff, name: NAMES.staff, dbId })),
-    owner: await writeConfig(dirs.owner, await appConfig("owner", { dir: dirs.owner, name: NAMES.owner, dbId })) };
+    owner: await writeConfig(dirs.owner, await appConfig("owner", { dir: dirs.owner, name: NAMES.owner, dbId, assets: s.pages > 0 })) };
   wrangler(["d1", "migrations", "apply", NAMES.db, "--config", configs.staff, "--remote"]);
   let written = 0;
   for (const batch of batches(world.statements, 90_000)) {

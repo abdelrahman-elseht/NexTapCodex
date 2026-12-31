@@ -5,6 +5,7 @@ import { readFile } from "node:fs/promises";
 import { setupHosted } from "./setup.mjs";
 import { cleanup } from "./cleanup.mjs";
 import { drive } from "./driver.mjs";
+import { guard } from "./guard.mjs";
 import { cost, meters } from "./meters.mjs";
 import { writeReport } from "./report.mjs";
 import { api, account, log, scrub } from "./cloudflare.mjs";
@@ -12,6 +13,8 @@ import { PREFIX, settings, stateFile } from "./config.mjs";
 
 const s = settings();
 log(`profile ${s.profile}: ${s.cafes} cafes`);
+// before anything is made or any order sent
+await guard(s);
 await cleanup();
 const from = new Date();
 try {

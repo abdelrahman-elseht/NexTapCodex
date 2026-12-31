@@ -24,6 +24,9 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: 22, cache: npm }
       - run: npm ci --no-audit --no-fund
+      # the real cashier pages run in this browser (scripts/loadtest/screens.mjs)
+      - run: npx playwright install --with-deps chromium
+        timeout-minutes: 8
       - run: node --max-old-space-size=6144 scripts/loadtest/run.mjs
         # shorter than the job's limit, so the steps below still run after a hang
         timeout-minutes: 75

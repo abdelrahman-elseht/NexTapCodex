@@ -29,15 +29,17 @@ const steps = (text) => text.split(",").filter(Boolean).map((part) => {
 });
 
 export const PROFILES = {
-  full: {},
+  full: { LT_PAGES: "3" },
   // proves the hosted path first
-  small: { LT_CAFES: "3", LT_STEPS: "1:120", LT_RECOVER: "", LT_JUMP: "", LT_HOT: "", LT_METER_WAIT_S: "180" },
+  small: { LT_CAFES: "3", LT_STEPS: "1:120", LT_RECOVER: "", LT_JUMP: "", LT_HOT: "", LT_METER_WAIT_S: "180", LT_PAGES: "3" },
   // the local proof: about 60 orders with short waits
   local: { LT_CAFES: "3", LT_STEPS: "2:30", LT_RECOVER: "", LT_JUMP: "", LT_HOT: "", LT_CONFIRM_MS: "1000-4000", LT_READY_MS: "2000-5000",
+    LT_PAGE_BURST: "12",
     // screens older than 60 s are told to sign in again (4001) by their next order, so the wait exercises that path too
     LT_SETTLE_MS: "200", LT_CANCEL_SHARE: "0.08", LT_DRAIN_S: "45", LT_WARMUP_S: "65" },
   smoke: { LT_CAFES: "3", LT_STEPS: "1:8", LT_RECOVER: "", LT_JUMP: "", LT_HOT: "", LT_CONFIRM_MS: "1000-2000", LT_READY_MS: "1000-2000",
-    LT_SETTLE_MS: "100", LT_CANCEL_SHARE: "0.2", LT_DRAIN_S: "35", LT_WARMUP_S: "0" },
+    LT_SETTLE_MS: "100", LT_CANCEL_SHARE: "0.2", LT_DRAIN_S: "35", LT_WARMUP_S: "0",
+    LT_PAGE_BURST: "6" },
 };
 
 export function settings(profile = process.env.LT_PROFILE || "full", base = process.env) {
@@ -75,5 +77,23 @@ export function settings(profile = process.env.LT_PROFILE || "full", base = proc
     // debug only: the driver throws away every push and socket message of the Nth accepted order, to prove the checker sees a loss
     dropNth: num(env, "LT_DROP_NTH", 0),
     meterWaitS: num(env, "LT_METER_WAIT_S", 240),
+    // real cashier pages (screens.mjs): how many of the biggest cafes; 0 is none
+    pages: num(env, "LT_PAGES", 0),
+    pageLateMin: num(env, "LT_PAGE_LATE_MIN", 1),
+    pageLateOrders: num(env, "LT_PAGE_LATE_ORDERS", 3),
+    pageOfflineS: num(env, "LT_PAGE_OFFLINE_S", 90),
+    pageBurst: num(env, "LT_PAGE_BURST", 40),
+    // the first this many pages are desktop size; on those, a background-tab check
+    pageDesktop: num(env, "LT_PAGE_DESKTOP", 1),
+    pageHiddenS: num(env, "LT_PAGE_HIDDEN_S", 60),
+    pageHiddenOrders: num(env, "LT_PAGE_HIDDEN_ORDERS", 3),
+    // debug only: the page never gets the Nth order sent to a page cafe, to prove a card that never appears is reported
+    pageDropNth: num(env, "LT_PAGE_DROP_NTH", 0),
+    // the hosted run's cost guard (guard.mjs)
+    maxExtraUsd: num(env, "LT_MAX_EXTRA_USD", 1),
+    allowUnknownUsage: env.LT_ALLOW_UNKNOWN_USAGE === "1",
+    // this machine's ports for a local run
+    appPort: num(env, "LT_PORT_APP", 8790),
+    sinkPort: num(env, "LT_PORT_SINK", 8791),
   };
 }
