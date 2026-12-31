@@ -24,7 +24,7 @@ export type Entry = {
   answeredAt?: number | undefined;
   /** In the list of orders that rang in this open app. */ ringing: boolean;
   /** In the phone's order history. */ kept: boolean;
-  /** Rang no phone, so it may be hours old when this phone first sees it. */ unrung?: boolean;
+  /** Rang no phone, or came while this phone was away, so it may be hours old when it first sees it. */ unrung?: boolean;
   /** An order for a later time. `listed`: the Worker's list has it (`waiting`: not confirmed), or that list is not read yet. */
   booked?: { due: number; start: number; listed: boolean; waiting?: true };
   /** Opened from its notification: it stays on screen until answered or closed, whatever its state. */ linked: boolean;
@@ -32,7 +32,8 @@ export type Entry = {
   hold: "held" | "sending" | "failed" | null; holdAction?: HoldAction; problem?: SendProblem;
 };
 
-/** The server holds an order that rang no phone this long; unanswered, it stays in New as long. */
+/** The server holds an order that rang no phone this long, and gives one this phone missed for as long; unanswered, it
+ * stays in New as long. */
 const UNRUNG_MS = 24 * 3_600_000;
 /** A list read this soon after an order came or was answered may not know it yet. */
 const SETTLED_MS = 30_000;

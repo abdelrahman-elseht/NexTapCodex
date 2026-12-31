@@ -1,14 +1,15 @@
 // Owns the order book object's side of an order on the staff's screens (docs/specs/ui-refactor/UNRUNG_ORDERS.md): ringing the
-// open ones as it comes (domain/staff-ring.ts), the held content of one that rang no phone (domain/order-held.ts) and the
-// staff's live connections. They are tagged apart from guests' (tagged by order id), so neither
+// open ones as it comes (domain/staff-ring.ts), catching up one that connects later (domain/order-catch-up.ts), the held
+// content of one that rang no phone (domain/order-held.ts) and the staff's live connections. They are tagged apart from guests' (tagged by order id), so neither
 // is counted or told as the other. routes/order-live-staff.ts checked who is connecting. Hibernation API: a waiting connection
 // costs nothing, and the app's "ping" is answered by the runtime (order-book-object.ts).
 import { anyHeld, closeHeld, dropContent, expireHeld, holdOrder, isHeld, nextExpiry, openHeld, type HeldOrder } from "./domain/order-held";
 import type { StaffGift } from "./domain/order-book-ask";
 import type { BookedList, BookedStep } from "./domain/order-book-later";
 import type { OrderSql } from "./domain/order-book-schema";
+import { orderContents, settledAmong, waitingOrders, type CaughtUp } from "./domain/order-catch-up";
 import { formatPagerPayload } from "./domain/pager-push";
-import { anyRing, closeRing, expireRings, keepRing, recentRings, ringsScreen, type ScreenPhone, type StaffRing } from "./domain/staff-ring";
+import { RING_KEPT_MS, ringsScreen, type ScreenPhone, type StaffRing } from "./domain/staff-ring";
 import type { StaffSignIn } from "./order-book-staff-calls";
 
 export type StaffRole = "cashier" | "owner";
@@ -21,8 +22,16 @@ export const STAFF_MAX = 10;
  * passes the sign-in and page checks again (a phone signed out since then gets nothing). */
 export const STAFF_FRESH_MS = 60_000;
 export const REAUTHORIZE = 4001;
-/** A screen told to sign in again is back within this; an order that comes meanwhile is kept for it. */
-const BACK_WITHIN_MS = 30_000;
+/** Waiting orders one connection is named, the newest ones. */
+export const NAMED_MAX = 200;
+/** Recent orders rung as a screen that catches up connects; it asks for any others, as for every order it does not hold. */
+const RUNG_AT_ONCE = 10;
+/** Orders one "want" asks for, so a long list reaches a phone in small parts; and ids one "check" asks about. */
+const WANT_MAX = 10;
+const CHECK_MAX = 100;
+const ID = "[0-9a-f-]{36}";
+const SAVED = new RegExp(`^saved (${ID})$`);
+const ASKED = new RegExp(`^(want|check)((?: ${ID}){1,${CHECK_MAX}})$`);
 const NO_PHONE: ScreenPhone = { ids: [], tables: null };
 
 export const isStaffSocket = (attachment: unknown): attachment is StaffSocket => typeof attachment === "object" && attachment !== null && "staff" in attachment;
@@ -30,58 +39,73 @@ const close = (socket: WebSocket, code: number) => { try { socket.close(code); }
 const send = (socket: WebSocket, message: unknown) => { try { socket.send(JSON.stringify(message)); } catch { /* it just closed: the app connects again */ } };
 const ageOf = (held: { at: number }, now: number) => Math.max(0, now - Number(held.at));
 const orderMessage = (held: HeldOrder, now: number) => ({ type: "order", id: held.id, age: ageOf(held, now), order: JSON.parse(held.content!) as unknown });
-const ringMessage = (id: string, content: string) => ({ type: "ring", id, order: JSON.parse(content) as unknown });
+const ringMessage = (id: string, order: unknown) => ({ type: "ring", id, order });
 
 export class UnrungOrders {
   /** Whether any order is held, read once; a normal order then costs no statement here. Null: read it again. */
   private any: boolean | null = null;
-  /** The same for the orders kept for a ring. */
-  private rang: boolean | null = null;
-  private expected = 0;
   constructor(private readonly ctx: DurableObjectState, private readonly sql: OrderSql) {}
 
   private sockets(): WebSocket[] { return this.ctx.getWebSockets(STAFF_TAG); }
 
-  async has(orderId: string): Promise<boolean> {
-    return (this.any ??= await anyHeld(this.sql)) && isHeld(this.sql, orderId);
+  /** `??=` after the await: an order held while this was being read stays counted. */
+  private async anyWaiting(): Promise<boolean> {
+    if (this.any !== null) return this.any;
+    const found = await anyHeld(this.sql);
+    return this.any ??= found;
   }
 
-  /** A new order: each open screen whose phone the push rings gets it now. A connection too old to be sent content signs in
-   * again (REAUTHORIZE) and gets it then. With no staff screen open nothing is read or written. Never fails the order. */
+  async has(orderId: string): Promise<boolean> {
+    return await this.anyWaiting() && isHeld(this.sql, orderId);
+  }
+
+  /** A new order, its row already written: each open screen whose phone the push rings gets it now. A connection too old to be
+   * sent content signs in again (REAUTHORIZE) and is caught up then. Nothing is awaited, so a screen that connects meanwhile is
+   * either listed here or reads the row. Never fails the order. */
   async ring(ring: StaffRing, order: { orderId: string; flagged?: boolean; repeat?: boolean }, now = Date.now()): Promise<void> {
     try {
       const sockets = this.sockets();
-      if (!sockets.length && now >= this.expected) return;
+      if (!sockets.length) return;
       const { message, ...rule } = ring;
-      const content = new TextDecoder().decode(formatPagerPayload({ ...message, orderId: order.orderId,
-        ...(order.flagged ? { flagged: true } : {}), ...(order.repeat ? { repeat: true } : {}) }));
-      await keepRing(this.sql, { id: order.orderId, rule, content }, now);
-      this.rang = true;
+      const content = JSON.parse(new TextDecoder().decode(formatPagerPayload({ ...message, orderId: order.orderId,
+        ...(order.flagged ? { flagged: true } : {}), ...(order.repeat ? { repeat: true } : {}) }))) as unknown;
       for (const socket of sockets) {
         const screen = socket.deserializeAttachment() as StaffSocket;
         if (!ringsScreen(rule, screen.phone ?? NO_PHONE)) continue;
         if (now - screen.at <= STAFF_FRESH_MS) send(socket, ringMessage(order.orderId, content));
-        else { this.expected = now + BACK_WITHIN_MS; close(socket, REAUTHORIZE); }
+        else close(socket, REAUTHORIZE);
       }
     } catch (error) { console.warn("staff_ring_failed", error instanceof Error ? error.name : "unknown"); }
   }
 
   /** A staff app's connection: it is told which unrung orders are unanswered, then sent those whose content is still here, and
-   * the orders that just rang. */
+   * the orders that just rang. `catchUp`: an app that asks for what it lacks (`want`) is also named every order still waiting
+   * for this screen and not sent here; an older app is sent every order of the last 5 minutes, as before. */
   async connect(role: StaffRole, cashierPhone: boolean, calls: { pageId: string; signIn: StaffSignIn } | null = null, booked: BookedList | null = null,
-    phone: ScreenPhone = NO_PHONE, now = Date.now()): Promise<Response> {
+    phone: ScreenPhone = NO_PHONE, catchUp = false, now = Date.now()): Promise<Response> {
     const open = this.sockets();
     for (const old of open.slice(0, Math.max(0, open.length - STAFF_MAX + 1))) close(old, 4000);
     const pair = new WebSocketPair();
     this.ctx.acceptWebSocket(pair[1], [STAFF_TAG]);
     pair[1].serializeAttachment({ staff: role, at: now, phone, ...calls } satisfies StaffSocket);
     const held = await openHeld(this.sql, now);
-    send(pair[1], { type: "hello", cashierPhone, ...(booked ? { later: true } : {}), ...(calls ? { calls: true } : {}), open: held.map((order) => ({ id: order.id, age: ageOf(order, now) })) });
+    const waiting = await waitingOrders(this.sql, now);
+    const recent = waiting.filter((one) => now - one.at < RING_KEPT_MS && ringsScreen(one.rule, phone));
+    const rung = catchUp ? recent.slice(-RUNG_AT_ONCE) : recent;
+    let named: Array<{ id: string; age: number }> | null = null;
+    if (catchUp) {
+      // a held order goes to every screen; one whose content is still here is sent below
+      const saved = new Set(held.filter((one) => one.content === null).map((one) => one.id));
+      const sent = new Set([...rung.map((one) => one.id), ...held.filter((one) => one.content !== null).map((one) => one.id)]);
+      named = waiting.filter((one) => !sent.has(one.id) && (saved.has(one.id) || ringsScreen(one.rule, phone))).slice(-NAMED_MAX)
+        .map((one) => ({ id: one.id, age: ageOf(one, now) }));
+    }
+    send(pair[1], { type: "hello", cashierPhone, ...(booked ? { later: true } : {}), ...(calls ? { calls: true } : {}), open: held.map((order) => ({ id: order.id, age: ageOf(order, now) })),
+      ...(named ? { waiting: named } : {}) });
     // the booked orders to start on within a day: this connection was just checked, so it may have them, and the app asks nothing
     if (booked) send(pair[1], { type: "booked", ...booked });
     for (const order of held) if (order.content !== null) send(pair[1], orderMessage(order, now));
-    this.rang ??= await anyRing(this.sql);
-    if (this.rang) for (const kept of await recentRings(this.sql, now)) if (ringsScreen(kept.rule, phone)) send(pair[1], ringMessage(kept.id, kept.content));
+    if (rung.length) for (const one of await orderContents(this.sql, rung.map((order) => order.id), now)) send(pair[1], ringMessage(one.id, one.order));
     return new Response(null, { status: 101, webSocket: pair[0] });
   }
 
@@ -95,27 +119,34 @@ export class UnrungOrders {
     return true;
   }
 
-  /** The order was confirmed, ignored, stamped or cancelled: its content goes and the staff's screens drop it.
+  /** The order was confirmed, ignored, stamped or cancelled: held content goes, and every open screen drops it, however long
+   * after it came. The id only, so a connection of any age hears it.
    * `cancelled`: the customer cancelled it, which a cashier phone that has it shows as their cancel notification would. */
   async answered(orderId: string, cancelled = false): Promise<void> {
-    const held = (this.any ??= await anyHeld(this.sql)) && await closeHeld(this.sql, orderId);
-    const rang = (this.rang ??= await anyRing(this.sql)) && await closeRing(this.sql, orderId);
-    if (held) this.any = null;
-    if (rang) this.rang = null;
-    if (held || rang) this.gone(orderId, cancelled);
+    if (await this.anyWaiting() && await closeHeld(this.sql, orderId)) this.any = null;
+    this.gone(orderId, cancelled);
   }
 
   private gone(id: string, cancelled = false): void {
     for (const socket of this.sockets()) send(socket, { type: "answered", id, ...(cancelled ? { cancelled: true } : {}) });
   }
 
-  /** The one thing a staff app says: a cashier phone "saved <id>". The owner opening an order changes nothing here, so a
-   * cashier phone that connects later still gets it. */
-  async said(socket: WebSocket, message: string | ArrayBuffer): Promise<void> {
-    const { staff } = socket.deserializeAttachment() as StaffSocket;
-    const said = typeof message === "string" && staff === "cashier" ? /^saved ([0-9a-f-]{36})$/.exec(message) : null;
-    if (!said) return close(socket, 1008);
-    await dropContent(this.sql, said[1]!);
+  /** What a staff app says: a cashier phone "saved <id>" (the owner opening an order changes nothing here, so a cashier phone
+   * that connects later still gets it); "want <id> …", orders this connection was named that the phone does not hold; and
+   * "check <id> …", orders it still shows as new. Content goes only on a connection that just passed the sign-in checks. */
+  async said(socket: WebSocket, message: string | ArrayBuffer, now = Date.now()): Promise<void> {
+    const { staff, at, phone = NO_PHONE } = socket.deserializeAttachment() as StaffSocket;
+    const text = typeof message === "string" ? message : "";
+    const saved = staff === "cashier" ? SAVED.exec(text) : null;
+    if (saved) return dropContent(this.sql, saved[1]!);
+    const asked = ASKED.exec(text), ids = asked ? asked[2]!.trim().split(" ") : [];
+    if (asked?.[1] === "check") return send(socket, { type: "settled", ...await settledAmong(this.sql, ids) });
+    if (!asked || ids.length > WANT_MAX) return close(socket, 1008);
+    if (now - at > STAFF_FRESH_MS) return close(socket, REAUTHORIZE);
+    const held = new Set((await openHeld(this.sql, now)).map((one) => one.id));
+    const orders: CaughtUp[] = (await orderContents(this.sql, ids, now)).filter((one) => held.has(one.id) || ringsScreen(one.rule, phone));
+    // also when none still waits: the app asks for its next ones once this comes
+    send(socket, { type: "missed", orders: orders.map((one) => ({ id: one.id, age: ageOf(one, now), order: one.order })) });
   }
 
   /** A booked order came or changed (domain/order-book-later.ts), or it is time to start on it (`remind`): where it stands, no content. */
@@ -129,10 +160,8 @@ export class UnrungOrders {
   get staffOpen(): boolean { return this.sockets().length > 0; }
 
   async expire(now: number): Promise<void> {
-    await expireRings(this.sql, now);
     for (const id of await expireHeld(this.sql, now)) this.gone(id);
     this.any = null;
-    this.rang = null;
   }
   nextExpiry(): Promise<number | null> { return nextExpiry(this.sql); }
 }

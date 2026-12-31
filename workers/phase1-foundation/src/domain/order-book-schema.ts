@@ -62,6 +62,9 @@ const MIGRATIONS: readonly (readonly string[])[] = [
   ["CREATE TABLE IF NOT EXISTS order_ring (id TEXT PRIMARY KEY, at INTEGER NOT NULL, rule TEXT NOT NULL, content TEXT NOT NULL) WITHOUT ROWID"],
   // 12: a cashier's request for the customer to approve a gift on this order, and how it ended, as JSON (domain/order-book-ask.ts).
   ["ALTER TABLE order_book ADD COLUMN gift_ask TEXT"],
+  // 13: what a waiting order's row keeps beside its record so a staff screen that connects later gets it (domain/order-catch-up.ts), written
+  // with the order's insert. It takes the place of order_ring (11): its content goes, and the table stays for a Worker rolled back.
+  ["ALTER TABLE order_book ADD COLUMN ring TEXT", "DELETE FROM order_ring"],
 ];
 export const ORDER_BOOK_SCHEMA_VERSION = MIGRATIONS.length;
 

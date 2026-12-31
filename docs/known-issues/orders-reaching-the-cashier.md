@@ -1,21 +1,22 @@
 # Orders reaching the cashier: open problems
 
-Collected 2026-12-31 for one later fixing job. Nothing here is fixed yet. Paths are under `workers/phase1-foundation/src/` unless said.
-Proof for 1 to 4: `npx vitest run tests/integration/phase1-order-vanish.test.ts`. A test named "today: ..." records the fault and passes while it exists; the fix turns it round.
+Collected 2026-12-31. Paths are under `workers/phase1-foundation/src/` unless said.
+Problems 1 to 7, 11 and 12 were fixed the same day in code, not yet deployed or tried on real phones ([how](../specs/ui-refactor/UNRUNG_ORDERS.md#catching-up-a-screen-that-connects-2026-12-31)). The "When", "Cause" and line numbers below describe the code before that fix. 8 to 10 are open.
+Proof for 1 to 4 and 6: `npx vitest run tests/integration/phase1-order-vanish.test.ts`.
 
 | # | Problem | When | Cause | Status |
 |---|---|---|---|---|
-| 1 | Order lost to the cashier | Push accepted, phone unreachable over 5 min, no staff screen open | One push success means nothing is held (`routes/pager.ts:323`); push TTL 300 s (`domain/pager-push.ts:135`); nothing kept with no screen (`order-book-unrung.ts:54`) | Tested |
-| 2 | Orders lost to the cashier | Connection dies silently, phone back after more than 5 min | Kept 5 min only (`domain/staff-ring.ts:11,46`); a send to a dead socket is never acknowledged (`order-book-unrung.ts:63-64`) | Tested |
-| 3 | Second phone still lists a confirmed order | Confirmed over 5 min after it rang, with a newer order in between | Screens are told only while a held or ring row exists (`order-book-unrung.ts:101-105`) | Tested; that the open app keeps showing it is from reading `apps/owner/screens/counter/orders/use-orders.ts:70-72` |
-| 4 | Second phone never gets the order's lines | Order rang no phone, two cashier phones | The first "saved" deletes the content for all (`order-book-unrung.ts:118`, `domain/order-held.ts:22`) | Tested |
-| 5 | A phone whose own push failed gets nothing held for it | Another phone's push was accepted | `domain/pager-push.ts:97` returns on any delivery | Read only |
-| 6 | A PC (or phone) without notifications never shows orders that came while its tab was hidden, even back within a minute | Page hidden or minimised, no other staff screen open, another phone's push accepted | The app closes its connection when hidden (`apps/owner/unrung/live.ts:116-121`); with no screen connected the order is not kept for one that comes back (`order-book-unrung.ts:54`) | Seen on a real page in Chromium with a faked hidden state; confirm on a real PC |
-| 7 | "Late" on the ringing (red) screen counts from the order's arrival, not from when the guest sent it | The order reached the page late | `apps/owner/counter-ring/store.ts:251` sets `at: now`, read by `cashier-ring.tsx:189`; the New tab counts correctly | Seen on a real page: sent 75 s earlier, New said Late at 75 s, the ringing screen at 135 s (1 minute setting) |
+| 1 | Order lost to the cashier | Push accepted, phone unreachable over 5 min, no staff screen open | One push success means nothing is held (`routes/pager.ts:323`); push TTL 300 s (`domain/pager-push.ts:135`); nothing kept with no screen (`order-book-unrung.ts:54`) | Fixed: named on the next connect (tested: 6 and 60 min). Before: tested |
+| 2 | Orders lost to the cashier | Connection dies silently, phone back after more than 5 min | Kept 5 min only (`domain/staff-ring.ts:11,46`); a send to a dead socket is never acknowledged (`order-book-unrung.ts:63-64`) | Fixed: same (tested). Before: tested |
+| 3 | Second phone still lists a confirmed order | Confirmed over 5 min after it rang, with a newer order in between | Screens are told only while a held or ring row exists (`order-book-unrung.ts:101-105`) | Fixed: every open screen is told; a phone that was away asks on connect (tested). Before: tested; that the open app keeps showing it is from reading `apps/owner/screens/counter/orders/use-orders.ts:70-72` |
+| 4 | Second phone never gets the order's lines | Order rang no phone, two cashier phones | The first "saved" deletes the content for all (`order-book-unrung.ts:118`, `domain/order-held.ts:22`) | Fixed: the second phone is named the order and asks for it (tested). Before: tested |
+| 5 | A phone whose own push failed gets nothing held for it | Another phone's push was accepted | `domain/pager-push.ts:97` returns on any delivery | Fixed: same way as 1, on its next connect (no separate test). Before: read only |
+| 6 | A PC (or phone) without notifications never shows orders that came while its tab was hidden, even back within a minute | Page hidden or minimised, no other staff screen open, another phone's push accepted | The app closes its connection when hidden (`apps/owner/unrung/live.ts:116-121`); with no screen connected the order is not kept for one that comes back (`order-book-unrung.ts:54`) | Fixed: caught up when shown again (tested with a faked hidden state; confirm on a real PC). Before: seen on a real page in Chromium with a faked hidden state; confirm on a real PC |
+| 7 | "Late" on the ringing (red) screen counts from the order's arrival, not from when the guest sent it | The order reached the page late | `apps/owner/counter-ring/store.ts:251` sets `at: now`, read by `cashier-ring.tsx:189`; the New tab counts correctly | Fixed: Late counts from the sent time (unit test). Before: seen on a real page: sent 75 s earlier, New said Late at 75 s, the ringing screen at 135 s (1 minute setting) |
 
 Effects of 1 and 2: the guest keeps seeing "Waiting for the restaurant to confirm"; only the owner's History has the order; no Late badge, as the phone never had it; scanning the guest's code answers "already" and brings nothing (`routes/owner-counter.ts:274`).
 
-Proposed (not approved) fix for 1, 2, 4 and 5: on connecting, the server names the orders still waiting and the phone asks for those it lacks; the content is already on each order's row, so no extra row per order should be needed. For 3: tell every open screen when any order is answered.
+Fix for 1, 2, 4, 5 and 6: on connecting, the server names the orders still waiting and the phone asks for those it lacks, built from each order's own row (no extra row per order). For 3: every open screen is told when any order is answered.
 
 Not covered: real phones and push services, delivery, pickup and booked orders.
 
@@ -74,4 +75,7 @@ So the first errors come at about 40 orders a second and orders are refused by 4
 |---|---|---|---|
 | 12 | Without any overload, 3 of 2,250 accepted orders at 25 a second never reached a connected screen; their pushes were accepted | Cafes 75, 270 and 313, on more than one test machine, no network failure. All in the first step; none at 30, 35 or 40, and none of 9,591 at 12 and 25 in the run before | Not proven. Read in the code, not reproduced: in `order-book-unrung.ts` `connect()`, `this.rang ??= await anyRing(...)` can overwrite a `true` set by a `ring()` running at the same time, and that `ring()` sends only to the sockets it listed earlier, so a screen that signs in again at that moment gets the order from neither. Write a failing test first |
 
-A fix for 1 and 2 (the server names the waiting orders when a screen connects, and the screen asks for the missing ones) would also cover 11 and 12, and 6 if it runs when a hidden page is shown again.
+Fix status:
+
+- **11:** fixed with 1 and 2: a screen that connects again, however late, is named what it missed. Not re-run under load.
+- **12:** the race was reproduced in a unit test (`tests/unit/staff-ring.test.ts`, with a stand-in that delays the order book's reads) and is gone: `ring()` now writes and awaits nothing, and the connect reads the order's row. In the real order book object nothing is likely to run between those two reads, so it is **not proven** that the race lost those 3 orders. Whatever did, a screen that connects again is now named them; a screen that stays connected and is never sent an order would not be. Watch for it in the next load run.

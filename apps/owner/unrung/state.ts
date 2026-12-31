@@ -9,9 +9,16 @@ export type Waiting = { id: string; since: number; order: PagerOrder | null; pen
 export type Unrung = { /** Whether the page has a cashier phone set up (the owner waits for it first). */ cashierPhone: boolean; waiting: Waiting[] };
 export const NOTHING: Unrung = { cashierPhone: true, waiting: [] };
 
+/** An order that was waiting when this phone asked for it, `age` ms after it came. */
+export type Missed = { id: string; age: number; order: Record<string, unknown> };
+
 export type StaffMessage =
-  /** `later`: the list of booked orders comes next. */
-  | { type: "hello"; cashierPhone: boolean; later?: boolean; open: Array<{ id: string; age: number }> }
+  /** `later`: the list of booked orders comes next. `waiting`: the orders still waiting that are not sent on this connection
+   * (absent from an older Worker), for catch-up.ts. */
+  | { type: "hello"; cashierPhone: boolean; later?: boolean; open: Array<{ id: string; age: number }>; waiting?: Array<{ id: string; age: number }> }
+  /** Answering "want" and "check". */
+  | { type: "missed"; orders: Missed[] }
+  | { type: "settled"; answered: string[]; cancelled: string[] }
   | { type: "order"; id: string; age: number; order: Record<string, unknown> }
   /** A new order as it comes, ahead of its push: it rings here; it is not one that rang no phone. */
   | { type: "ring"; id: string; order: Record<string, unknown> }
@@ -26,6 +33,8 @@ export type StaffMessage =
 const ORDER_ID = /^[0-9a-f-]{36}$/;
 const isId = (value: unknown): value is string => typeof value === "string" && ORDER_ID.test(value);
 const ageOf = (value: unknown) => (typeof value === "number" && value >= 0 ? value : 0);
+const named = (list: unknown[]) => (list as Array<{ id?: unknown; age?: unknown }>).flatMap((entry) => (isId(entry?.id) ? [{ id: entry.id, age: ageOf(entry.age) }] : []));
+const ids = (list: unknown) => (Array.isArray(list) ? list.filter(isId) : []);
 
 /** A message of the live connection, or null for anything else (the "pong", a newer Worker's message). */
 export function readStaffMessage(data: unknown): StaffMessage | null {
@@ -34,8 +43,13 @@ export function readStaffMessage(data: unknown): StaffMessage | null {
   try { raw = JSON.parse(data) as Record<string, unknown>; } catch { return null; }
   if (raw.type === "hello" && Array.isArray(raw.open)) {
     return { type: "hello", cashierPhone: raw.cashierPhone !== false, ...(raw.later === true ? { later: true } : {}),
-      open: (raw.open as Array<{ id?: unknown; age?: unknown }>).flatMap((entry) => (isId(entry?.id) ? [{ id: entry.id, age: ageOf(entry.age) }] : [])) };
+      open: named(raw.open), ...(Array.isArray(raw.waiting) ? { waiting: named(raw.waiting) } : {}) };
   }
+  if (raw.type === "missed" && Array.isArray(raw.orders)) {
+    return { type: "missed", orders: (raw.orders as Array<{ id?: unknown; age?: unknown; order?: unknown }>).flatMap((one) => (isId(one?.id) && one.order && typeof one.order === "object"
+      ? [{ id: one.id, age: ageOf(one.age), order: one.order as Record<string, unknown> }] : [])) };
+  }
+  if (raw.type === "settled") return { type: "settled", answered: ids(raw.answered), cancelled: ids(raw.cancelled) };
   if (raw.type === "booked") return { type: "booked", list: raw };
   if (!isId(raw.id)) return null;
   if (raw.type === "later" && typeof raw.now === "number") return { type: "later", step: raw as unknown as BookedStep, remind: raw.remind === true };

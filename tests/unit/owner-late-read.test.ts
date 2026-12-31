@@ -68,3 +68,16 @@ describe("the late-minutes read", () => {
     expect(phone.kept).toEqual([{ cancelled: ["x"] }]);
   });
 });
+
+describe("Late on the ringing screen", () => {
+  it("counts from when the guest sent the order, not from when it rang here", async () => {
+    vi.resetModules();
+    const { isLate } = await import("../../apps/owner/counter-ring/late");
+    const { pagerOrderHash } = await import("../../apps/owner/screens/pager-order");
+    const sent = Date.now() - 90_000, rang = Date.now() - 15_000;
+    const url = `/owner/businesses/b/pages/p/pager-devices${pagerOrderHash({ table: "4", name: "", items: [{ n: "Latte", q: 1 }], note: "", truncated: 0, receivedAt: sent })}`;
+    // a minute's wait: late by when it was sent, not by when it rang; an order without its details goes by when it came
+    expect(isLate({ at: rang, url }, 1)).toBe(true);
+    expect(isLate({ at: rang, url: "/owner/businesses/b/pages/p/pager-devices" }, 1)).toBe(false);
+  });
+});

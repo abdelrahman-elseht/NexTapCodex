@@ -1,16 +1,19 @@
 // A cashier phone for the "can an order vanish?" tests, made of the app's own code where the phone decides: the service
-// worker (apps/owner/public/pager-sw.js) keeps each order, the live connection (apps/owner/unrung/live.ts) reconnects, and
-// the New list is the cashier's (screens/counter/orders/tabs.ts). Stand-ins: IndexedDB, the browser's WebSocket, and the
-// push service, which keeps each accepted push for its TTL. The message handling in `heard` mirrors unrung/use-unrung.ts.
+// worker (apps/owner/public/pager-sw.js) keeps each order, the live connection (apps/owner/unrung/live.ts) reconnects, the
+// orders missed meanwhile are fetched (unrung/catch-up.ts), and the New list is the cashier's (screens/counter/orders/tabs.ts).
+// Stand-ins: IndexedDB, the browser's WebSocket, and the push service, which keeps each accepted push for its TTL. The message
+// handling in `heard` mirrors unrung/use-unrung.ts; an answered or cancelled order's mark stands in for the cashier screen's
+// check of it (unrung/cashier.tsx). `oldApp` is the app from before the catch-up.
 import { createDecipheriv, createECDH, hkdfSync, randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { runInNewContext } from "node:vm";
 import { vi } from "vitest";
-import { listAllKeptOrders } from "@/apps/owner/order-history/store";
+import { keptSync, listAllKeptOrders, markKeptElsewhere, markKeptFromWorker } from "@/apps/owner/order-history/store";
 import { buildTabs, collect } from "@/apps/owner/screens/counter/orders/tabs";
+import { createCatchUp } from "@/apps/owner/unrung/catch-up";
 import { connectLive, type Live } from "@/apps/owner/unrung/live";
 import { readStaffMessage } from "@/apps/owner/unrung/state";
-import { HOST, PAGES, type Cafe, type PushRequest } from "./cafe-worker";
+import { HOST, PAGE, PAGES, type Cafe, type PushRequest } from "./cafe-worker";
 
 const swSource = readFileSync(new URL("../../apps/owner/public/pager-sw.js", import.meta.url), "utf8");
 type Row = Record<string, unknown>;
@@ -66,9 +69,9 @@ function serviceWorker(indexedDB: unknown) {
   return {
     push: (payload: unknown) => run("push", { data: { json: () => payload } }),
     keep: async (type: "nextap-live-order" | "nextap-held-order", payload: unknown) => {
-      let reply: { kept?: boolean } | undefined;
-      await run("message", { data: { type, payload }, ports: [{ postMessage: (answer: { kept?: boolean }) => { reply = answer; } }] });
-      return reply?.kept === true;
+      let reply: { kept?: boolean; ring?: { url?: string } } | undefined;
+      await run("message", { data: { type, payload }, ports: [{ postMessage: (answer: { kept?: boolean; ring?: { url?: string } }) => { reply = answer; } }] });
+      return reply?.kept === true ? reply : null;
     },
   };
 }
@@ -117,7 +120,7 @@ class PhoneSocket {
   constructor(url: string) {
     const phone = PhoneSocket.phones.get(url)!;
     phone.sockets.push(this);
-    void phone.cafe.miniflare.dispatchFetch(`${HOST}${PAGES}/counter/live`, { headers: { Upgrade: "websocket", ...phone.headers } }).then((answer) => {
+    void phone.cafe.miniflare.dispatchFetch(`${HOST}${PAGES}/counter/live${phone.oldApp ? "" : "?c=1"}`, { headers: { Upgrade: "websocket", ...phone.headers } }).then((answer) => {
       const real = this.real = answer.webSocket as unknown as CafeSocket;
       real.addEventListener("message", (event) => { if (this.dead) return; if (event.data === "pong") phone.pongs += 1; this.onmessage?.({ data: event.data }); });
       real.addEventListener("close", (event) => { this.readyState = 3; if (this.dead) return; phone.closes.push(event.code); this.onclose?.({ code: event.code }); });
@@ -133,9 +136,14 @@ class PhoneSocket {
 /** The page globals apps/owner/unrung/live.ts uses, for an app that stays on screen. Undo with vi.unstubAllGlobals(). */
 export function onScreen() {
   const listen = { addEventListener: () => undefined, removeEventListener: () => undefined };
+  const shown = new Set<() => void>();
+  const document = { visibilityState: "visible", addEventListener: (_: string, run: () => void) => shown.add(run), removeEventListener: (_: string, run: () => void) => shown.delete(run) };
   vi.stubGlobal("window", { setTimeout, clearTimeout, setInterval, clearInterval, ...listen });
-  vi.stubGlobal("document", { visibilityState: "visible", ...listen });
+  vi.stubGlobal("document", document);
+  vi.stubGlobal("IDBKeyRange", { lowerBound: (lower: number) => ({ lower }) });
   vi.stubGlobal("WebSocket", PhoneSocket);
+  /** The tab is hidden or shown again: the app's own connection code closes and opens. */
+  return (visible: boolean) => { document.visibilityState = visible ? "visible" : "hidden"; for (const run of [...shown]) run(); };
 }
 
 export type Said = { type: string; id?: string };
@@ -153,10 +161,24 @@ export class CashierPhone {
   pongs = 0;
   /** Every message the app read off its connection. */
   said: Said[] = [];
+  /** The orders the app was given to ring and list, in that order. */
+  rung: string[] = [];
+  /** What the app sent besides pings. */
+  sent: string[] = [];
   private live: Live | null = null;
   private work: Promise<unknown> = Promise.resolve();
 
-  constructor(readonly cafe: Cafe, private readonly name: string, readonly headers: Record<string, string>, readonly endpoint: string) {}
+  private readonly catchUp = createCatchUp({
+    send: (message) => this.send(message),
+    look: (waiting) => { vi.stubGlobal("indexedDB", this.idb); return keptSync(PAGE, waiting); },
+    keep: (order) => this.sw.keep("nextap-live-order", order),
+    show: (rings) => { for (const ring of rings) this.ring(ring); },
+  });
+
+  constructor(readonly cafe: Cafe, private readonly name: string, readonly headers: Record<string, string>, readonly endpoint: string, readonly oldApp = false) {}
+
+  private send(message: string): void { this.sent.push(message); this.live?.send(message); }
+  private ring(ring: unknown): void { const id = /[0-9a-f-]{36}$/.exec((ring as { tag: string }).tag)![0]; if (!this.rung.includes(id)) this.rung.push(id); }
 
   /** The app comes on screen: one live connection, as the cashier's app opens it. Resolves once the Worker greeted it. */
   async open(): Promise<void> {
@@ -171,24 +193,42 @@ export class CashierPhone {
   /** The line dies with no word to the phone or the Worker. */
   lineDies(): void { for (const socket of this.sockets) socket.dead = true; this.close(); }
 
+  private then(work: () => unknown): void { this.work = this.work.then(work); }
   private heard(data: unknown): void {
     const message = readStaffMessage(data);
     if (!message) return;
     this.said.push(message as Said);
-    if (message.type === "ring") this.work = this.work.then(() => this.sw.keep("nextap-live-order", message.order));
-    if (message.type === "order") this.work = this.work.then(async () => { if (await this.sw.keep("nextap-held-order", message.order)) this.live?.send(`saved ${message.id}`); });
+    if (message.type === "hello" && message.waiting) { const ids = message.waiting.map((one) => one.id); this.then(() => this.catchUp.hello(ids)); }
+    if (message.type === "missed") this.then(() => this.catchUp.missed(message.orders));
+    if (message.type === "answered") this.settled(message.cancelled ? [] : [message.id], message.cancelled ? [message.id] : []);
+    if (message.type === "settled") this.settled(message.answered, message.cancelled);
+    if (message.type === "ring") this.then(async () => { const kept = await this.sw.keep("nextap-live-order", message.order); if (kept?.ring) this.ring(kept.ring); });
+    if (message.type === "order") this.then(async () => { if (await this.sw.keep("nextap-held-order", message.order)) this.send(`saved ${message.id}`); });
+  }
+  private settled(answered: string[], cancelled: string[]): void {
+    this.catchUp.answered([...answered, ...cancelled]);
+    this.then(async () => {
+      for (const id of answered) { vi.stubGlobal("indexedDB", this.idb); await markKeptElsewhere(id, Date.now(), true); }
+      vi.stubGlobal("indexedDB", this.idb);
+      if (cancelled.length) await markKeptFromWorker({ cancelled });
+    });
   }
 
   async until(ready: () => boolean, ms = 10_000): Promise<void> {
     for (const end = Date.now() + ms; !ready(); await new Promise((done) => setTimeout(done, 5))) if (Date.now() > end) throw new Error(`${this.name}: waited ${ms} ms`);
   }
-  /** Everything the Worker sent before now has arrived and is kept: its "pong" comes after it. */
+  /** Everything the Worker sent before now has arrived and is kept, and so has what the app then asked for: a "pong" comes
+   * after all that was sent before its ping. */
   async sync(): Promise<void> {
-    await this.until(() => this.sockets.at(-1)?.readyState === 1);
-    const before = this.pongs;
-    this.sockets.at(-1)!.send("ping");
-    await this.until(() => this.pongs > before);
-    await this.work;
+    for (;;) {
+      const seen = [this.said.length, this.sent.length];
+      await this.until(() => this.sockets.at(-1)?.readyState === 1);
+      const before = this.pongs;
+      this.sockets.at(-1)!.send("ping");
+      await this.until(() => this.pongs > before);
+      await this.work;
+      if (seen[0] === this.said.length && seen[1] === this.sent.length) return;
+    }
   }
 
   /** The phone can be reached again: the push service hands over what it still has. Returns how many. */
