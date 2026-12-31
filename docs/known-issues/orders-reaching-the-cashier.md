@@ -24,3 +24,5 @@ Not covered: real phones and push services, delivery, pickup and booked orders.
 Proof for 6 and 7: `node scripts/loadtest/local.mjs --smoke --pages`.
 
 To watch, not a fault yet: a new order on a staff connection older than 60 s makes the screen sign in again first (close code 4001). Small hosted run, 1 order a second: tap to screen 0.43 s usual without it, 1.1 s with it, 1.7 s worst, none lost.
+
+To watch, not explained yet: some orders reached the ringing screen about 5.3 s after the guest's tap, though their card was in New within 0.1 s (local run, 3 pages, both runs).
