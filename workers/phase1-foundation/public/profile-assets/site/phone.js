@@ -16,8 +16,8 @@
   const esc = globalThis.SiteEscape?.html;
   const ar = document.documentElement.lang === 'ar';
   const words = ar
-    ? { label: 'واتساب', error: 'أدخل رقم واتساب', count: (n, of) => `معك ${n} من ${of} أختام`, ready: r => `هديتك جاهزة: ${r}، قل رقمك للكاشير`, add: 'ختم هذا الطلب يضيفه الكاشير' }
-    : { label: 'WhatsApp', error: 'Enter your WhatsApp number', count: (n, of) => `You have ${n} of ${of} stamps`, ready: r => `Your ${r} is ready, tell the cashier your number`, add: "Staff add this order's stamp" };
+    ? { label: 'واتساب', error: 'أدخل رقم واتساب', count: (n, of) => `معك ${n} من ${of} أختام`, ready: r => `هديتك جاهزة: ${r}`, add: 'ختم هذا الطلب يضيفه الكاشير' }
+    : { label: 'WhatsApp', error: 'Enter your WhatsApp number', count: (n, of) => `You have ${n} of ${of} stamps`, ready: r => `Your ${r} is ready`, add: "Staff add this order's stamp" };
   // Arabic-Indic digits are taken as the same number; spaces, brackets and dashes are allowed as typed
   const digits = v => String(v).replace(/[٠-٩۰-۹]/g, d => String(d.charCodeAt(0) & 15)).trim();
   const valid = v => /^\+?[\d ()-]{7,20}$/.test(digits(v));

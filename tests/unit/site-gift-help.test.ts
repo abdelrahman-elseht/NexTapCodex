@@ -20,10 +20,9 @@ const node = (): Node => {
 
 function page(kept: unknown, lang: "en" | "ar" = "en") {
   let stored = JSON.stringify(kept), button: Node | null = null;
-  const classes = new Set<string>(), styles: string[] = [], dialogs: Node[] = [];
-  const section = { classList: { toggle: (name: string, on: boolean) => { if (on) classes.add(name); else classes.delete(name); } },
-    // the button goes before the stamps' own heading, the line that follows the ready gift
-    querySelector: (selector: string) => selector === ".gift-help" ? button : selector === "p ~ .cart-line" ? { before: (made: Node) => { button = Object.assign(made, { remove: () => { button = null; } }); } } : null };
+  const styles: string[] = [], dialogs: Node[] = [];
+  // the button goes before the stamps' own heading, the line that follows the ready gift
+  const section = { querySelector: (selector: string) => selector === ".gift-help" ? button : selector === "p ~ .cart-line" ? { before: (made: Node) => { button = Object.assign(made, { remove: () => { button = null; } }); } } : null };
   const document = { documentElement: { lang }, querySelector: (selector: string) => selector === "#cart-stamps section" ? section : { append: (made: Node) => { dialogs.push(made); } },
     createElement: () => node(), head: { append: (style: { textContent: string }) => { styles.push(style.textContent); } } };
   const context = createContext({ document, localStorage: { getItem: () => stored },
@@ -31,40 +30,38 @@ function page(kept: unknown, lang: "en" | "ar" = "en") {
   runInContext("globalThis.window = globalThis", context);
   runInContext(escapeLine, context);
   runInContext(read("gift-help.js"), context);
-  return { classes, styles, dialogs, button: () => button,
+  return { styles, dialogs, button: () => button,
     /** The card is painted again with what this phone now keeps. */
     repaint: async (next: unknown) => { stored = JSON.stringify(next); (context.SiteGiftHelp as () => void)(); await settle(); } };
 }
 
 describe("a ready free item on a browser without its code", () => {
-  it("gets a button that opens the help, in place of the claim line, in the page's language", async () => {
+  it("gets a button that opens the help, in the page's language", async () => {
     for (const [lang, words] of [["en", "Use my free item"], ["ar", "استخدم هديتي"]] as const) {
       const p = page({ card }, lang);
       await settle();
       expect(p.button()?.textContent).toBe(words);
       expect(p.button()?.attributes).toMatchObject({ "data-md-trigger": "", "aria-controls": "gift-help", "aria-haspopup": "dialog" });
-      expect([...p.classes]).toEqual(["is-away"]);
-      expect(p.styles.join()).toContain(".is-away>.cart-desc{display:none}");
     }
   });
 
   it("leaves a browser that has the code as it was, also when the code arrives later", async () => {
     const p = page({ card, code: "Q" });
     await settle();
-    expect([p.button(), [...p.classes]]).toEqual([null, []]);
+    expect(p.button()).toBeNull();
     await p.repaint({ card });
     expect(p.button()?.textContent).toBe("Use my free item");
     await p.repaint({ card, code: "Q" });
-    expect([p.button(), [...p.classes]]).toEqual([null, []]);
+    expect(p.button()).toBeNull();
   });
 
-  it("has no button and no claim line while an order holds the gift, and none before one is ready", async () => {
+  it("has no button while an order holds the gift, and none before one is ready", async () => {
     const p = page({ card });
     await settle();
     await p.repaint({ card: { ...card, held: true } });
-    expect([p.button(), [...p.classes]]).toEqual([null, ["is-away"]]);
+    expect(p.button()).toBeNull();
     await p.repaint({ card: { ...card, rewardsReady: 0 } });
-    expect([p.button(), [...p.classes]]).toEqual([null, []]);
+    expect(p.button()).toBeNull();
   });
 
   it("opens one window that keeps the cashier's way in words that hold, with no button but Close", async () => {

@@ -139,11 +139,11 @@ describe("phone.js helpers", () => {
 
   it("words the count, the ready reward, and nothing for a card with no stamp yet", () => {
     expect(helpers.countText({ state: "card", stamps: 3, stampsNeeded: 8, rewardsReady: 0 })).toBe("You have 3 of 8 stamps. Staff add this order's stamp");
-    expect(helpers.countText({ state: "card", stamps: 0, stampsNeeded: 8, rewardsReady: 1, rewardEn: "free latte", rewardAr: "لاتيه" })).toBe("You have 0 of 8 stamps · Your free latte is ready, tell the cashier your number. Staff add this order's stamp");
+    expect(helpers.countText({ state: "card", stamps: 0, stampsNeeded: 8, rewardsReady: 1, rewardEn: "free latte", rewardAr: "لاتيه" })).toBe("You have 0 of 8 stamps · Your free latte is ready. Staff add this order's stamp");
     expect(helpers.countText({ state: "pending" })).toBe("");
     expect(helpers.countText(null)).toBe("");
     const arabic = harness({ rules: false, lang: "ar" }).helpers;
-    expect(arabic.countText({ state: "card", stamps: 3, stampsNeeded: 8, rewardsReady: 1, rewardAr: "مشروب مجاني" })).toBe("معك 3 من 8 أختام · هديتك جاهزة: مشروب مجاني، قل رقمك للكاشير. ختم هذا الطلب يضيفه الكاشير");
+    expect(arabic.countText({ state: "card", stamps: 3, stampsNeeded: 8, rewardsReady: 1, rewardAr: "مشروب مجاني" })).toBe("معك 3 من 8 أختام · هديتك جاهزة: مشروب مجاني. ختم هذا الطلب يضيفه الكاشير");
   });
 
   it("escapes what the guest typed in the field", () => {

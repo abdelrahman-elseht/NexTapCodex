@@ -1,6 +1,6 @@
 /* A ready free item on a browser that does not keep its one-time code (owner, Dec 30). The code goes only to the browser whose order
    filled the card (and to none when staff add the last stamp by number), so here the stamps card gets "Use my free item" where "Show my
-   code" stands, in place of the claim line. Its window says the cashier's way; pin-card.js puts the phone-number-and-PIN form above it.
+   code" stands (stamps.js hides the claim line there). Its window says the cashier's way; pin-card.js puts the phone-number-and-PIN form above it.
    None while an order holds the gift. Loaded by cart.js (Cart.gift), only for such a count. Asks the server nothing. Excludes the card
    (stamps.js) and the gift on the bill (gift-line.js, which needs the code); the window opens and closes as every window does
    (morph-dialog.js). Exposes window.SiteGiftHelp: looks at the card again, after the paint that asked for it. */
@@ -10,7 +10,7 @@
     ? { use: 'استخدم هديتي', title: 'احصل على هديتك', tell: 'أو قل رقمك للكاشير', find: '. ستكتب الرقم السري على الهاتف الذي طلبت منه، أو يعطيك المدير الهدية.' }
     : { use: 'Use my free item', title: 'Get your free item', tell: 'Or tell the cashier your number', find: '. You type your PIN on the phone you ordered from, or a manager gives you the item.' };
 
-  document.head.append(Object.assign(document.createElement('style'), { textContent: `#cart-stamps .is-away>.cart-desc{display:none}#cart-stamps .gift-help{margin-top:4px}
+  document.head.append(Object.assign(document.createElement('style'), { textContent: `#cart-stamps .gift-help{margin-top:4px}
 #gift-help .gift-say{color:var(--primary);font:400 var(--fs-body)/1.5 'Open Sans',Tajawal,sans-serif}` }));
 
   let made;
@@ -30,7 +30,6 @@
     let kept;
     try { kept = JSON.parse(localStorage.getItem(`nextap:stamps:${slug}`)); } catch { return; }
     const away = !!kept?.card?.rewardsReady && !kept.code;
-    section.classList.toggle('is-away', away);
     const button = section.querySelector('.gift-help');
     if (!away || kept.card.held) return button?.remove();
     if (button) return;
