@@ -1,13 +1,18 @@
 // The staff app's one live connection for orders that rang no phone: open only while the app is on screen, opened again with
 // growing waits when it drops, and never polled. A waiting connection costs nothing (the Worker's object sleeps and answers
-// "ping" by itself). A refused one (signed out, no right to this page's orders) is not tried again until the app is next
+// "ping" by itself). A phone's connection can die without saying so, so on screen it is pinged often, and replaced when nothing
+// comes back or when it does not open. A refused one (signed out, no right to this page's orders) is not tried again until the app is next
 // shown or the network returns. Tested in tests/unit/owner-unrung.test.ts.
 
 import type { Line } from "./line";
 
 /** The Worker closes an older connection with this so the app signs in to it again: reconnect at once. */
 export const REAUTHORIZE = 4001;
-const PING_MS = 75_000;
+/** A ping this often and something back this soon: a dead line is noticed within half a minute. */
+const PING_MS = 20_000;
+const PONG_MS = 8_000;
+/** A connection that has neither opened nor failed by then is given up. */
+const OPEN_MS = 10_000;
 const FIRST_WAIT_MS = 1_000;
 const MAX_WAIT_MS = 60_000;
 /** Failing over and over: try rarely. */
@@ -48,7 +53,8 @@ export function connectLive({ url, onMessage, mayConnect, line }: {
   let attempt = 0;
   let waiting = 0;
   let pinging = 0;
-  let answered = true;
+  /** Runs out when the connection is not heard from in time; any message stops it. */
+  let overdue = 0;
   let asked = false;
   let refused = false;
   let closed = false;
@@ -57,6 +63,7 @@ export function connectLive({ url, onMessage, mayConnect, line }: {
   const stop = () => {
     window.clearTimeout(waiting);
     window.clearInterval(pinging);
+    window.clearTimeout(overdue);
     const old = socket;
     socket = null;
     if (!old) return;
@@ -65,6 +72,11 @@ export function connectLive({ url, onMessage, mayConnect, line }: {
     line?.down();
   };
   const retry = (wait: number) => { stop(); if (!closed && onScreen()) waiting = window.setTimeout(open, wait); };
+  const ping = () => {
+    window.clearTimeout(overdue);
+    overdue = window.setTimeout(() => retry(0), PONG_MS);
+    if (socket?.readyState === 1) socket.send("ping");
+  };
   const ask = () => {
     if (!mayConnect || asked) return;
     asked = true;
@@ -80,18 +92,14 @@ export function connectLive({ url, onMessage, mayConnect, line }: {
     try { one = new WebSocket(url()); } catch { retry(waitFor(attempt++)); return; }
     let opened = false;
     socket = one;
+    overdue = window.setTimeout(() => retry(waitFor(attempt++)), OPEN_MS);
     one.onopen = () => {
       opened = true;
-      answered = true;
-      // a phone's connection can die without saying so: an unanswered ping opens a new one
-      pinging = window.setInterval(() => {
-        if (!answered) { retry(0); return; }
-        answered = false;
-        one.send("ping");
-      }, PING_MS);
+      window.clearTimeout(overdue);
+      pinging = window.setInterval(ping, PING_MS);
     };
     one.onmessage = (event: MessageEvent) => {
-      answered = true;
+      window.clearTimeout(overdue);
       // a message, not just an open socket, shows the Worker took this connection
       attempt = 0;
       asked = false;
@@ -108,7 +116,8 @@ export function connectLive({ url, onMessage, mayConnect, line }: {
   // the app is shown again, or the network is back: one fresh try, whatever the last answer was
   const again = () => { attempt = 0; asked = false; refused = false; open(); };
   const shown = () => {
-    if (onScreen()) { if (!line?.busy()) again(); return; }
+    // back on screen: a new connection; one with a tap in flight is kept only if it answers, else the tap goes as a request
+    if (onScreen()) { if (line?.busy()) ping(); else again(); return; }
     line?.hidden();
     if (!line?.busy()) stop();
   };

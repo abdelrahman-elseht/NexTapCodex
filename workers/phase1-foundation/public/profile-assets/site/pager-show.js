@@ -113,6 +113,7 @@
   const kit = { el, move, fade, photo, logo, covered: () => hidden(), photos, photoOf, label, arc, circle, flip, T, ar, off, still, name, doc, SWIFT, TURN, min, max, round };
   const look = window.PagerLook(kit), own = p => { p = gauge(p); p.box.classList.add('pg'); return p; }, make = o => { const p = own(look.make()); p.fill(o); return p; };
 
+  // The line and the buttons under the paper scroll with it and never cover it (owner, Dec 30); their z-index keeps them over it as it prints.
   const CSS = `.pg,.pg *{box-sizing:border-box}.pg{position:relative;flex:none;direction:ltr}.pg svg{display:block}
 .pg-arc{position:absolute;inset:0;width:100%;height:100%;overflow:visible;fill:none}.pg-arc path{stroke-width:var(--w,7);stroke-linecap:round}.pg-arc .t{stroke:currentColor;opacity:.13}.pg-arc :is(.a,.y){stroke:var(--pg-own)}.pg-arc .y{stroke-linecap:butt;opacity:0}.pg-arc .h{fill:var(--white);stroke-width:3}.pg-arc.is-rest .h{opacity:0}.is-rest .y{stroke-linecap:round}
 .pg-n{display:grid;align-content:center;justify-items:center;opacity:0;transition:opacity .35s;font:600 60px/1 Poppins,Tajawal,sans-serif}.is-num[data-k=count] .pg-n{opacity:1}.pg-r{display:flex;direction:ltr}.pg-r i{position:relative;width:.62em;height:1em;overflow:hidden;font-style:normal}.pg-r .is-sign{width:auto}.pg-r b{display:block;height:1em;line-height:1;font-weight:inherit;text-align:center}.pg-r b+b{position:absolute;inset:0 0 auto}.pg-n small{font:600 .28em/1.3 'Open Sans',Tajawal,sans-serif;white-space:nowrap}
@@ -120,8 +121,8 @@
 .pg-flip{position:absolute;inset:0}.pg-flip>*{position:absolute;inset:0}.pg-flip>:last-child,.pg-flip.is-back>:first-child{opacity:0}.pg-flip.is-back>:last-child{opacity:1}
 .pg-still :is(.pg,.pg *){transition:none!important}
 .pg-card.cart-card{position:relative;text-align:center}.pg-card>.pg-hush{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
-.pg-card>.rp-say{position:sticky;bottom:68px;z-index:7;display:flex;align-items:center;justify-content:center;height:34px;margin:8px 12px 0;color:var(--primary);font:600 16px/1.2 Poppins,Tajawal,sans-serif;text-wrap:balance}.rp-say.is-long{font-size:12.5px}.rp-say.is-ready{font-size:23px}
-.pg-card>.so-actions{position:sticky;bottom:12px;z-index:6;margin:6px 0 0}.pg-card>.so-actions::before{content:"";position:absolute;z-index:-1;inset:-56px 0 -12px;background:linear-gradient(#0000,var(--secondary) 26px)}
+.pg-card>.rp-say{position:relative;z-index:7;display:flex;align-items:center;justify-content:center;height:34px;margin:8px 12px 0;color:var(--primary);font:600 16px/1.2 Poppins,Tajawal,sans-serif;text-wrap:balance}.rp-say.is-long{font-size:12.5px}.rp-say.is-ready{font-size:23px}
+.pg-card>.so-actions{position:relative;z-index:6;margin:6px 0 0}
 .pg-bar{--control-lg:50px;height:50px;font-size:16px}.pg-card.is-got>:is(.rp-say,.so-actions){visibility:hidden}
 .pg-wings{position:absolute;left:0;top:0;width:366px;visibility:hidden;pointer-events:none}
 .pg-over{position:absolute;inset:0;z-index:8;pointer-events:none;overflow:hidden}
@@ -243,14 +244,15 @@
   // its film is not wanted any more: the paper is simply there
   const settle = r => { r.hot = 0; r.ring.held = 0; r.ring.box.classList.remove('is-held'); r.ring.set(...state(r, 1)); };
   const take = r => {
-    const { host, ring: p } = r, at = spot(host.querySelector('.so-actions')), layer = r.layer = el('div', 'pg-over', app), bar = el('div', 'pg-bar', layer); bar.style.cssText = `left:${at.left}px;top:${at.top}px;width:${at.w}px`; r.due = null; if (r.hot === 1) settle(r);
+    const { host, ring: p } = r, at = spot(host.querySelector('.so-actions')), low = app.clientHeight - 66; at.top = max(8, min(at.top, low - 58));   // the Undo bar stays on the screen wherever the page is scrolled
+    const layer = r.layer = el('div', 'pg-over', app), bar = el('div', 'pg-bar', layer); bar.style.cssText = `left:${at.left}px;top:${at.top}px;width:${at.w}px`; r.due = null; if (r.hot === 1) settle(r);
     const done = el('span', '', bar, T.got()), undo = el('button', 'text-link', bar, T.undo), b = el('b', '', bar); done.setAttribute('role', 'status'); undo.type = 'button'; undo.onclick = () => host.querySelector('[data-got="0"]')?.click();
     if (r.held) undo.focus({ preventScroll: true });
     el('span', '', b, GOT); b.insertAdjacentHTML('beforeend', '<svg viewBox="0 0 24 24"><path d="M5 12.5l4.6 4.5L19 7.5"/></svg>'); bar.insertAdjacentHTML('beforeend', '<svg viewBox="0 0 58 58"><circle cx="29" cy="29" r="24"/></svg>');
     move(b, [{ clipPath: 'inset(0px calc(0% + 0px) round 99px)' }, { clipPath: 'inset(3px calc(50% - 22px) round 99px)' }], 320, 0, TURN); move(b.firstChild, [{ opacity: 1 }, { opacity: 0 }], 130); move(b.lastChild, [{ strokeDashoffset: 24 }, { strokeDashoffset: 0 }], 240, 200, 'ease-out');
     move(bar.lastChild, [{ strokeDashoffset: 0, opacity: 0 }, { opacity: 1, offset: 0.06 }, { strokeDashoffset: 151, opacity: 1 }], 4500, 400, 'linear'); fade(done, 260); fade(undo, 260);
     if (!still.matches) window.SiteStage = max(window.SiteStage || 0, performance.now() + 4200);   // the stage is taken until the bin, or the broom, has left
-    host.classList.add('is-got'); const away = () => { const go = sections(); host.style.display = 'none'; go(); }; const low = app.clientHeight - 66; p.crumple(layer, { ...spot(p.paper() || p.box), floor: at.top > 330 ? min(low, at.top - 8) : low }, away);
+    host.classList.add('is-got'); const away = () => { const go = sections(); host.style.display = 'none'; go(); }; const ball = spot(p.paper() || p.box); ball.y = max(150, ball.y); p.crumple(layer, { ...ball, floor: at.top > 330 ? min(low, at.top - 8) : low }, away);   // a paper scrolled away above is gathered where the eye is
   };
   const back = r => {
     const { host, layer } = r; r.layer = null; layer?.querySelector('.pg-bar')?.remove(); 

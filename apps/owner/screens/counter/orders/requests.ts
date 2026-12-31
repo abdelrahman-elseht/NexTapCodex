@@ -58,7 +58,7 @@ export function orderRequests({ base, ar, pageTitle, loyalty, onSignedOut }: Pla
     ready: async (orderId) => {
       const answer = await calls.ready(orderId);
       if ("error" in answer) { if (answer.error === "cashier_sign_in_required") onSignedOut(); return answer; }
-      record(entry.key, entry.order!, { ready: answer, marks: answer.received ? { gotAt: Date.now() } : { readyAt: Date.now() } });
+      record(entry.key, entry.order!, { ready: answer, marks: answer.received ? { gotAt: Date.now() - (answer.receivedAge ?? 0) } : { readyAt: Date.now() } });
       if (!answer.received) notify({ key: entry.key, order: entry.order!, kind: "ready", answer });
       return answer;
     },
@@ -90,13 +90,13 @@ export function followCheck(entry: Entry, answer: OrderNow, now = Date.now()): v
   } else if (entry.marks.state) {
     // made or collected somewhere else: it moves to Ready
     if (answer.ready && !entry.marks.readyAt) record(key, order, { marks: { readyAt: now } });
-    if (answer.received && !entry.marks.gotAt) record(key, order, { marks: { gotAt: now } });
+    if (answer.received && !entry.marks.gotAt) record(key, order, { marks: { gotAt: now - (answer.receivedAge ?? 0) } });
   } else {
     // confirmed on another phone: nothing was done here, so the row moves (or leaves, when it is long done)
     const closed = now - entry.at >= LIST_MS && !entry.linked;
     void markKeptElsewhere(id, entry.at, closed).catch(() => undefined);
     record(key, order, { marks: { state: "done", doneAt: entry.at, ...(closed ? { closedAt: now } : {}),
-      ...(answer.ready ? { readyAt: now } : {}), ...(answer.received ? { gotAt: now } : {}) } });
+      ...(answer.ready ? { readyAt: now } : {}), ...(answer.received ? { gotAt: now - (answer.receivedAge ?? 0) } : {}) } });
     notify({ key, order, kind: "already", by: answer.by ?? "" });
   }
 }

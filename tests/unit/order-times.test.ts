@@ -23,7 +23,7 @@ function cafe(week: Week | null, extra: Partial<BusinessProfileViewModel> = {}):
 }
 
 function compiled(profile: BusinessProfileViewModel, now = cairo("08:00")) {
-  const { plan, emptied } = compileOrderPlan(profile, { now: new Date(now), on: true });
+  const { plan, emptied } = compileOrderPlan(profile, { now: new Date(now) });
   // Pickup is judged by its pickup time, so it is asked for the same moment.
   return { plan, emptied, at: (mode: OrderType, time: string, date = "2026-12-14") => siteOrderRule(plan, null, mode, cairo(time, date), `${date}T${time}`) };
 }
@@ -164,14 +164,14 @@ describe("compiling the ordering times", () => {
     expect(opened.at("delivery", "03:00").ok).toBe(false);
   });
 
-  it("blocks nothing on a page the owner has not turned it on for", () => {
-    const { plan, emptied } = compileOrderPlan(live("closed", "2026-12-14T14:00:00.000Z", hoursAndOwn), { now: new Date(cairo("08:00")), on: false });
-    expect(plan).toEqual({ on: 1, tz: "Africa/Cairo", at: cairo("08:00"), m: {} });
+  it("leaves a cafe with no hours set open always", () => {
+    const { plan, emptied } = compileOrderPlan(cafe(null), { now: new Date(cairo("08:00")) });
+    expect(plan.m).toEqual({});
     expect(emptied).toEqual({});
   });
 
   it("uses the page's time zone for own times when no hours gave one", () => {
-    const { plan } = compileOrderPlan(cafe(null, { pageTimeZone: "Asia/Riyadh", orderTimes: own }), { now: new Date(cairo("08:00")), on: true });
+    const { plan } = compileOrderPlan(cafe(null, { pageTimeZone: "Asia/Riyadh", orderTimes: own }), { now: new Date(cairo("08:00")) });
     expect(plan.tz).toBe("Asia/Riyadh");
   });
 });

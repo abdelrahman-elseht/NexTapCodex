@@ -1,7 +1,7 @@
 /* The owner app's one service worker: pager notifications, plus keeping the app's hashed files on the phone. */
 /* global self, URL, TextEncoder, btoa, caches, fetch, Request, Response, MessageChannel, setTimeout, clearTimeout, IDBKeyRange */
 /* Map: PRECACHE (filled at build) · install/activate/message (app files, update) · fetch (cache-first for listed files; offline misses return an old cached file or 504;
-   an owner page opened with no connection gets this version's saved app page) · push (asks an open app in counter mode to ring first; keeps the order in this phone's history; a guest's cancel marks it there) · held order (one that rang no phone, handed over by the open app, kept the same way) · notificationclick. Pushes reach the registration, not a worker version, so an update keeps the pager. */
+   an owner page opened with no connection gets this version's saved app page) · push (asks an open app in counter mode to ring first; keeps the order in this phone's history; a guest's cancel marks it there) · held order (one that rang no phone, handed over by the open app, kept the same way) · live order (a new one the open app got before its push, kept the same way and given back to ring) · notificationclick. Pushes reach the registration, not a worker version, so an update keeps the pager. */
 
 // The build (apps/owner/precache-plugin.ts) replaces this line with the app's hashed JS/CSS files. In `vite dev` it stays
 // empty, so nothing is cached and every request goes to the network as before.
@@ -54,7 +54,9 @@ self.addEventListener("message", (event) => {
   if (event.data && event.data.type === "nextap-owner-app-update") self.skipWaiting();
   // An order that rang no phone, handed over by the open app (unrung/keep.ts): kept in this phone's history the same way as
   // a pushed one. No notification: the app is on screen and shows it.
-  if (event.data && event.data.type === "nextap-held-order" && event.ports?.[0]) event.waitUntil(keepHeld(event.data.payload ?? {}).then((reply) => event.ports[0].postMessage(reply)));
+  // "nextap-live-order": a new order the open app got over its connection, before its push.
+  const keep = event.data?.type === "nextap-held-order" ? keepHeld : event.data?.type === "nextap-live-order" ? keepLive : null;
+  if (keep && event.ports?.[0]) event.waitUntil(keep(event.data.payload ?? {}).then((reply) => event.ports[0].postMessage(reply)));
 });
 
 self.addEventListener("fetch", (event) => {
@@ -166,29 +168,75 @@ async function keepHeld(payload) {
   // `unrung`: it may be hours old, so the cashier's New keeps it longer than a pushed one (orders/tabs.ts)
   const record = { ...historyRecord(order, orderId, payload), unrung: true };
   const cancelled = await keepOrder(record);
-  return cancelled === undefined || cancelled === null ? { kept: false } : { kept: true, cancelled: cancelled || calledOff.has(orderId), order, b: record.b, p: record.p };
+  return cancelled === undefined || cancelled === null ? { kept: false } : { kept: true, cancelled: cancelled === true || calledOff.has(orderId), order, b: record.b, p: record.p };
+}
+
+/** A new order from the app's connection: kept like a pushed one. `ring` is what the app rings and lists; none when it was
+ * cancelled or answered here before, or the page's counter mode rings for table orders only. */
+async function keepLive(payload) {
+  const { order, orderId, title, body, tag, data, quiet, words } = noticeOf(payload);
+  if (!orderId || !order) return { kept: false };
+  const said = await keepOrder(historyRecord(order, orderId, payload));
+  if (said === undefined || said === null) return { kept: false };
+  if (said !== false || quiet || calledOff.has(orderId)) return { kept: true };
+  return { kept: true, ring: { type: "nextap-pager-order", tag, title, body: body || words.order, url: data.open, test: false } };
 }
 
 // Orders whose cancel push this worker got: the order's own push may still be on its way, or about to show.
 const calledOff = new Set();
 
-self.addEventListener("push", (event) => {
-  let payload = {};
-  try { payload = event.data ? event.data.json() : {}; } catch { payload = {}; }
-  const isTest = payload.kind === "test";
-  // Words follow the phone's language: Arabic phones get Arabic, every other phone English.
+// Words follow the phone's language: Arabic phones get Arabic, every other phone English.
+function wordsOfPhone() {
   const ar = String(self.navigator?.language ?? "").toLowerCase().startsWith("ar");
   const words = ar ? { test: "اختبار الرنين", table: "طاولة", order: "طلب جديد", flag: "تحقق: قد يكون طلبًا مزعجًا", repeat: "قد يكون طلبًا مكررًا", delivery: "توصيل", pickup: "استلام", note: "ملاحظة",
     more: (n) => `المزيد من الأصناف: ${n}`, total: "الإجمالي", gone: "لم يعد في القائمة", not_on_menu: "ليس في القائمة", sold_out: "نفد", off_time: "خارج وقت تقديمه", option: "اختيار ناقص أو ليس في القائمة", unchecked: "لم يتم التحقق من السعر والاختيارات" }
     : { test: "Test ring", table: "Table", order: "New order", flag: "Check: possible spam", repeat: "Possible repeat", delivery: "Delivery", pickup: "Pickup", note: "Note",
       more: (n) => `+${n} more ${n === 1 ? "item" : "items"}`, total: "Total", gone: "No longer on the menu", not_on_menu: "Not on the menu", sold_out: "Sold out", off_time: "Outside its menu time", option: "Choice missing or not on the menu", unchecked: "Price and choices not checked" };
+  return { ar, words };
+}
+
+// A tap opens an order on the page that sent it. Ids are checked so the address stays inside the owner app.
+const pagePathOf = (payload) => safeId(payload.b) && safeId(payload.p)
+  ? `/owner/businesses/${payload.b}/pages/${payload.p}/pager-devices` : "/owner/";
+
+/** An order's notification and the order as this phone keeps it: from a push, or from the same content the open app got over
+ * its connection (the held-order and live-order messages above). */
+function noticeOf(payload) {
+  const { order, orderId, mode, flagged, repeat, note, offers, prices, table, name } = readOrder(payload);
+  const isTest = payload.kind === "test";
+  const { ar, words } = wordsOfPhone();
   // One item per line, so the notification reads as a list on the lock screen. A priced order's line the page no longer
   // offers (`x`) says why; it is left out of the total.
   // Names (up to the server's 80 letters) show whole; an option list, address or building too long for a lock screen is cut at a word with "…".
   const summary = (Array.isArray(payload.items) ? payload.items : []).map((item) => `${item.q ?? 1} × ${item.n ?? ""}${Array.isArray(item.o) && item.o.length ? ` (${clipWords(item.o.join(", "), 120)})` : ""}${["gone", "sold_out", "off_time", "option", "not_on_menu", "unchecked"].includes(item.x) ? ` ⚠ ${words[item.x]}` : ""}`).concat(Number(payload.truncated) > 0 ? [words.more(Number(payload.truncated))] : []).join("\n");
-  // A tap opens this order on the page that sent it. Ids are checked so the address stays inside the owner app.
-  const pagePath = safeId(payload.b) && safeId(payload.p)
-    ? `/owner/businesses/${payload.b}/pages/${payload.p}/pager-devices` : "/owner/";
+  // `q`: the owner set counter mode to ring for table orders only, and this is a delivery or pickup order. It still comes
+  // as a normal notification and is kept in order history; an open app in counter mode does not ring or list it.
+  const quiet = !isTest && payload.q === 1;
+  // A delivery's address (street and area, then building / floor / apartment) or a pickup's time, so the lock screen shows where it goes.
+  const place = mode ? [payload.ad, mode === "delivery" ? payload.bu : ""].filter((part) => typeof part === "string" && part).join(" · ") : "";
+  const total = prices ? `${words.total}: ${(prices.total / 100).toFixed(2)} ${prices.currency}` : "";
+  const body = isTest ? words.test : [flagged ? words.flag : "", repeat ? words.repeat : "", mode ? dueText(payload.lt, ar) : "", clipWords(place, 300), total, summary, ...offers, note ? `${words.note}: ${note}` : ""].filter(Boolean).join("\n");
+  const where = mode ? words[mode] : `${words.table} ${table}`;
+  const title = isTest ? words.test : `${flagged ? "⚠ " : ""}${where}${name ? ` · ${name}` : ""}`;
+  // One notification per order: two orders from the same table, or ten that arrive in the same millisecond, must not
+  // replace each other (the counter list and catch-up also tell orders apart by this tag).
+  const tag = `pager-${mode || table || "test"}-${Date.now()}-${orderId || Math.random().toString(36).slice(2, 10)}`;
+  const data = { url: pagePathOf(payload), order };
+  // For counter mode: an app that was hidden when this arrived rings for it once it is back on screen (it reads the
+  // notification list), so it needs the order's address and when it came.
+  try { data.open = orderUrl(data); } catch { data.open = ""; }
+  data.at = Date.now();
+  data.test = isTest;
+  if (quiet) data.quiet = true;
+  return { order, orderId, where, title, body, tag, data, quiet, words };
+}
+
+self.addEventListener("push", (event) => {
+  let payload = {};
+  try { payload = event.data ? event.data.json() : {}; } catch { payload = {}; }
+  const isTest = payload.kind === "test";
+  const { ar, words } = wordsOfPhone();
+  const pagePath = pagePathOf(payload);
   // The guest cancelled a waiting order (routes/pager.ts /cancel): close that order's notification and say so. A tap opens the
   // order as cancelled. The tag does not start with "pager-", so counter mode neither rings for it nor lists it.
   const sayCancelled = (id, where, order) => self.registration.showNotification(ar ? `${where}: ألغى العميل الطلب` : `${where}: guest cancelled`, {
@@ -223,37 +271,22 @@ self.addEventListener("push", (event) => {
     })]));
     return;
   }
-  const { order, orderId, mode, flagged, repeat, note, offers, prices, table, name } = readOrder(payload);
-  // `q`: the owner set counter mode to ring for table orders only, and this is a delivery or pickup order. It still comes
-  // as a normal notification and is kept in order history; an open app in counter mode does not ring or list it.
-  const quiet = !isTest && payload.q === 1;
-  // A delivery's address (street and area, then building / floor / apartment) or a pickup's time, so the lock screen shows where it goes.
-  const place = mode ? [payload.ad, mode === "delivery" ? payload.bu : ""].filter((part) => typeof part === "string" && part).join(" · ") : "";
-  const total = prices ? `${words.total}: ${(prices.total / 100).toFixed(2)} ${prices.currency}` : "";
-  const body = isTest ? words.test : [flagged ? words.flag : "", repeat ? words.repeat : "", mode ? dueText(payload.lt, ar) : "", clipWords(place, 300), total, summary, ...offers, note ? `${words.note}: ${note}` : ""].filter(Boolean).join("\n");
-  const where = mode ? words[mode] : `${words.table} ${table}`;
-  const title = isTest ? words.test : `${flagged ? "⚠ " : ""}${where}${name ? ` · ${name}` : ""}`;
-  // One notification per order: two orders from the same table, or ten that arrive in the same millisecond, must not
-  // replace each other (the counter list and catch-up also tell orders apart by this tag).
-  const tag = `pager-${mode || table || "test"}-${Date.now()}-${orderId || Math.random().toString(36).slice(2, 10)}`;
-  const data = { url: pagePath, order };
-  // For counter mode: an app that was hidden when this arrived rings for it once it is back on screen (it reads the
-  // notification list), so it needs the order's address and when it came.
-  try { data.open = orderUrl(data); } catch { data.open = ""; }
-  data.at = Date.now();
-  data.test = isTest;
-  if (quiet) data.quiet = true;
+  const { order, orderId, where, title, body, tag, data, quiet } = noticeOf(payload);
   // Order history (apps/owner/order-history/): this phone keeps the order for itself; nothing goes to a server.
   const kept = order ? keepOrder(historyRecord(order, orderId, payload)) : null;
   event.waitUntil((async () => {
     // The guest's cancel got here first (pushes can arrive out of order): say so, and never ring or offer Confirm for it.
     // A store that does not answer soon never holds the order back.
-    const cancelledBefore = kept ? await Promise.race([kept, new Promise((done) => setTimeout(() => done(false), 1000))]) : false;
-    if (orderId && (calledOff.has(orderId) || cancelledBefore)) { await sayCancelled(orderId, where, order); await kept; return; }
+    const before = kept ? await Promise.race([kept, new Promise((done) => setTimeout(() => done(false), 1000))]) : false;
+    if (orderId && (calledOff.has(orderId) || before === true)) { await sayCancelled(orderId, where, order); await kept; return; }
+    // Answered on this phone before the push came (it arrived over the app's connection first): shown without a sound, as
+    // iPhone needs a notification for every push, and never rung or listed again.
+    const answered = before === "answered";
+    if (answered) data.answered = true;
     // An owner app open on screen with counter mode on rings on a loop itself; then this notification is silent so the
     // phone never plays two sounds. It is still shown: iPhone needs a notification for every push.
     let ringing = false;
-    try { ringing = quiet ? false : await askOpenAppToRing({ type: "nextap-pager-order", tag, title, body: body || words.order, url: data.open, test: isTest }); }
+    try { ringing = answered || quiet ? answered : await askOpenAppToRing({ type: "nextap-pager-order", tag, title, body: body || words.order, url: data.open, test: isTest }); }
     catch { ringing = false; }
     // Nothing rings for it, so an open cashier screen is told the order is kept and lists it at once (orders/use-orders.ts)
     // instead of at its next read.
@@ -304,7 +337,8 @@ function inOrders(work) {
   });
 }
 
-/** Resolves true when the guest had cancelled this order before it got here. */
+/** Resolves true when the guest had cancelled this order before it got here, "answered" when this phone had it and answered it,
+ * null when a signed-out phone keeps nothing. */
 function keepOrder(record) {
   return inOrders((store, cancelled) => {
     let row;
@@ -316,6 +350,9 @@ function keepOrder(record) {
         cancelled();
         if (row.stub) store.put({ ...record, state: "cancelled", byGuest: true });
       }
+      else if (row?.state) cancelled("answered");
+      // it rang no phone: a copy that came over the connection stays in New as long (orders/tabs.ts)
+      else if (record.unrung && row) store.put({ ...row, unrung: true });
       // A repeated push of the same order keeps the first copy and its Done/Stamped mark.
       else store.add(record).onerror = (event) => { event.preventDefault(); event.stopPropagation(); };
       const old = store.index("at");

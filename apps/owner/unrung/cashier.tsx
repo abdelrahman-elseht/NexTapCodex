@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import type { LaterMessage } from "../later/use-later";
 import { KEPT_CHANGED } from "../order-history/changed";
 import { markKeptFromWorker } from "../order-history/store";
+import { forgetCheck } from "../screens/counter/orders/requests";
 import { recheck, type Orders } from "../screens/counter/orders/use-orders";
 import type { Alerts } from "../screens/counter/use-alerts";
 import { useUnrung } from "./use-unrung";
@@ -11,9 +12,10 @@ import { UnrungLine, UnrungWindow, useUnrungWindow } from "./window";
 import { unrungWords } from "./words";
 
 /** Answered or cancelled away from this phone: its kept copy is marked, so it leaves New. */
-function gone(ids: string[], cancelled: boolean) {
+function gone(base: string, ids: string[], cancelled: boolean) {
   if (cancelled) { void markKeptFromWorker({ cancelled: ids }).catch(() => undefined); return; }
-  ids.forEach(recheck);
+  // a check already on its way was asked before the answer, so it is not the one that is shared
+  ids.forEach((id) => { forgetCheck(base, id); recheck(id); });
   window.dispatchEvent(new Event(KEPT_CHANGED));
 }
 
@@ -22,7 +24,7 @@ export function useCashierUnrung({ ar, base, orders, alerts, turnOn, onAllow, on
   /** How to allow or set up alerts. */ onAllow: () => void; /** Shows the New tab. */ onSee: () => void;
   /** Help, or a new order's red screen, is up. */ hold: boolean; /** ../later/use-later.ts */ onLater: (message: LaterMessage) => void;
 }): { line: ReactNode; window: ReactNode } {
-  const { unrung } = useUnrung({ path: () => `${base}/live`, role: "cashier", active: true, onGone: gone, onLater });
+  const { unrung } = useUnrung({ path: () => `${base}/live`, role: "cashier", active: true, onGone: (ids, cancelled) => gone(base, ids, cancelled), onLater });
   // waiting here means still in New: a confirm or ignore on this phone takes it out at once
   const inNew = new Map(orders.tabs.new.map((entry) => [entry.id, entry]));
   const waiting = unrung.waiting.filter((one) => one.failed || inNew.has(one.id));

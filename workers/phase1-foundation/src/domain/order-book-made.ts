@@ -12,7 +12,11 @@ export const readyMinutesOrNull = (value: number | null | undefined): number | n
 /** Ready: `push` is the guest's subscription to notify, `table` the order's table key; `already` when it was ready before, or
  * `received`, the guest has it (nothing is written, nobody is told again). Not ok: not confirmed, cancelled or unknown. `open` is the object's word on the guest's
  * page (order-book-object.ts): it answered in the last minute; absent on D1, which has no live connections. */
-export type ReadyResult = { ok: true; push: string | null; table: string; already?: true; received?: true; open?: boolean } | { ok: false };
+export type ReadyResult = { ok: true; push: string | null; table: string; already?: true; received?: true; receivedAge?: number; open?: boolean } | { ok: false };
+
+/** How long ago, in ms, the guest said "I got it". An age, not a time, is what a staff phone is told: it counts back on its own
+ * clock, so a wrong one never shows more than the five minutes such an order stays, nor drops it early. */
+const gotAge = (got: number | null, now: number) => Math.max(0, now - Number(got));
 
 export async function ready(sql: OrderSql, pageId: string, orderId: string, now: number): Promise<ReadyResult> {
   const row = (await sql.all<{ push: string | null; table_key: string }>(`UPDATE order_book SET ready_at=? WHERE id=? AND page_id=? AND state='done'
@@ -20,7 +24,7 @@ export async function ready(sql: OrderSql, pageId: string, orderId: string, now:
   if (row) return { ok: true, push: row.push, table: row.table_key };
   const before = (await sql.all<{ table_key: string; got: number | null }>(`SELECT table_key,guest_got_at AS got FROM order_book WHERE id=? AND page_id=?
     AND state='done' AND staff_cancelled_at IS NULL AND (ready_at IS NOT NULL OR guest_got_at IS NOT NULL)`, orderId, pageId))[0];
-  return before ? { ok: true, push: null, table: before.table_key, already: true, ...(before.got ? { received: true as const } : {}) } : { ok: false };
+  return before ? { ok: true, push: null, table: before.table_key, already: true, ...(before.got ? { received: true as const, receivedAge: gotAge(before.got, now) } : {}) } : { ok: false };
 }
 
 /** The answer to "I got it". `got` names the order; alone, the phone is done with it: recorded now or before, or there is no such
@@ -31,10 +35,10 @@ export type ReceivedAnswer = { got: string; later?: true; state?: "cancelled"; b
 /** The guest's "I got it", on a confirmed order whether staff marked it ready or not. The first one wins: a second send
  * writes nothing. Taken from the phone that sent the order (its device key); an order a waiter scanned in (`scanned`, its key the
  * staff phone's) from whoever holds its id, a random one only the guest's page and the café have. Before Ready it also closes the
- * order: a later Ready answers `already`. A cancelled order is never marked. */
-export async function received(sql: OrderSql, pageId: string, orderId: string, device: string, now: number): Promise<ReceivedAnswer> {
+ * order: a later Ready answers `already`. A cancelled order is never marked. `stored` runs when this send is the one recorded. */
+export async function received(sql: OrderSql, pageId: string, orderId: string, device: string, now: number, stored?: () => void): Promise<ReceivedAnswer> {
   if (await sql.run(`UPDATE order_book SET guest_got_at=? WHERE id=? AND page_id=? AND (device_key=? OR scanned=1) AND state='done'
-    AND guest_cancelled=0 AND staff_cancelled_at IS NULL AND guest_got_at IS NULL`, now, orderId, pageId, device) > 0) return { got: orderId };
+    AND guest_cancelled=0 AND staff_cancelled_at IS NULL AND guest_got_at IS NULL`, now, orderId, pageId, device) > 0) { stored?.(); return { got: orderId }; }
   const row = (await sql.all<{ mine: number | null; got: number | null; off: number; staff: number | null; stamped: string | null }>(
     `SELECT (device_key=? OR scanned=1) AS mine,guest_got_at AS got,guest_cancelled AS off,staff_cancelled_at AS staff,claim_stamped_at AS stamped
     FROM order_book WHERE id=? AND page_id=? AND state<>'blocked'`, device, orderId, pageId))[0];
@@ -45,17 +49,20 @@ export async function received(sql: OrderSql, pageId: string, orderId: string, d
   return row.got ? { got: orderId } : { got: orderId, later: true };
 }
 
-export type OrderMarks = { ready: string[]; received: string[]; cancelled: string[] };
+/** `receivedAges`: by id, how long ago each of `received` said so (gotAge); left out when there is none. */
+export type OrderMarks = { ready: string[]; received: string[]; receivedAges?: Record<string, number>; cancelled: string[] };
 
 /** For a staff phone that opens the screen its list is on: one call for the whole list, inside the late-minutes read. Reads the rows since `sinceMs` by their
  * time-ordered key, so its cost is the number of orders in that window. */
-export async function marks(sql: OrderSql, pageId: string, sinceMs: number): Promise<OrderMarks> {
+export async function marks(sql: OrderSql, pageId: string, sinceMs: number, now: number): Promise<OrderMarks> {
   const marked = "page_id=? AND (ready_at IS NOT NULL OR guest_got_at IS NOT NULL OR guest_cancelled=1) AND staff_cancelled_at IS NULL";
   // a booked order may have come days ago: found by its due time (the order_book_due index)
   const rows = await sql.all<{ id: string; got: number | null; off: number }>(`SELECT id,guest_got_at AS got,guest_cancelled AS off FROM order_book WHERE k>=? AND ${marked}
     UNION SELECT id,guest_got_at,guest_cancelled FROM order_book WHERE due_at IS NOT NULL AND due_at>=? AND k<? AND ${marked}`, sinceMs * 1000, pageId, sinceMs, sinceMs * 1000, pageId);
   const made = rows.filter((row) => Number(row.off) !== 1);
-  return { ready: made.filter((row) => !row.got).map((row) => row.id), received: made.filter((row) => row.got).map((row) => row.id),
+  const got = made.filter((row) => row.got);
+  return { ready: made.filter((row) => !row.got).map((row) => row.id), received: got.map((row) => row.id),
+    ...(got.length ? { receivedAges: Object.fromEntries(got.map((row) => [row.id, gotAge(row.got, now)])) } : {}),
     cancelled: rows.filter((row) => Number(row.off) === 1).map((row) => row.id) };
 }
 
@@ -64,9 +71,9 @@ export async function marks(sql: OrderSql, pageId: string, sinceMs: number): Pro
 /** Who cancelled a booked order its guest took back after staff confirmed it (routes/pager.ts). */
 export const BY_GUEST = "guest";
 export type StaffView = { state: "waiting" | "confirmed" | "ignored" | "cancelled"; by?: string; cancelledBy?: "guest" | "staff";
-  stamped?: true; ready?: true; received?: true };
+  stamped?: true; ready?: true; received?: true; receivedAge?: number };
 
-export async function staffView(sql: OrderSql, pageId: string, orderId: string): Promise<StaffView | null> {
+export async function staffView(sql: OrderSql, pageId: string, orderId: string, now: number): Promise<StaffView | null> {
   const row = (await sql.all<{ state: string; off: number; staff: number | null; staffBy: string | null; by: string | null; ready: number | null; got: number | null; stamped: string | null }>(
     `SELECT state,guest_cancelled AS off,staff_cancelled_at AS staff,staff_cancelled_by AS "staffBy",closed_by AS "by",ready_at AS ready,guest_got_at AS got,claim_stamped_at AS stamped
     FROM order_book WHERE id=? AND page_id=? AND state<>'blocked'`, orderId, pageId))[0];
@@ -76,7 +83,7 @@ export async function staffView(sql: OrderSql, pageId: string, orderId: string):
   if (Number(row.off) === 1) return { state: "cancelled", cancelledBy: "guest" };
   if (row.staff) return { state: "cancelled", cancelledBy: row.staffBy === BY_GUEST ? "guest" : "staff" };
   return { state: "confirmed", by: row.by ?? "", ...(row.stamped ? { stamped: true as const } : {}), ...(row.ready ? { ready: true as const } : {}),
-    ...(row.got ? { received: true as const } : {}) };
+    ...(row.got ? { received: true as const, receivedAge: gotAge(row.got, now) } : {}) };
 }
 
 /** Keeps the guest's subscription on its order until it is ready. From the phone that sent the order (its device key); an order a

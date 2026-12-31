@@ -162,6 +162,20 @@ describe("a confirmed order", () => {
     expect(html).not.toContain('data-oc="pay"');
     expect(html).toMatch(/class="so-btn" type="button" data-got="1"/);
   });
+  it("draws I got it as a button under Pay, and keeps it while the ways to pay are open", () => {
+    const p = page({ tiles: tiles(), store: { "nextap:made:cafe": [made()] } }), outlined = /class="so-btn so-alt" type="button" data-got="1"/;
+    const html = p.card.made(made());
+    expect(html).toMatch(/class="so-btn" type="button" data-oc="pay"/);
+    expect(html).toMatch(outlined);
+    expect(html).not.toMatch(/text-link" type="button" data-got/);
+    p.tap("pay");
+    const open = p.card.made(made());
+    expect(open).toContain("oc-pay");
+    expect(open.match(/data-got="1"/g)).toHaveLength(1);
+    expect(open).toMatch(outlined);
+    // a booked one has its Cancel there instead
+    expect(p.card.made(made({ booked: true, in: 0, due: NOW + 5 * 60 * MIN, start: NOW + 4 * 60 * MIN }))).not.toContain('data-got="1"');
+  });
   it("puts I got it first once it is ready, with Pay after it", () => {
     const said = words(page({ tiles: tiles() }).card.made(made({ ready: NOW })));
     expect(said).toContain("|I got it|Pay 319.20 EGP|");
@@ -227,5 +241,27 @@ describe("after I got it", () => {
     const plain = page();
     plain.card.thank(order());
     expect(plain.added).toEqual([]);
+  });
+});
+
+describe("the cart page's header and press feedback", () => {
+  const css = read("site.css"), shell = read("shell.js");
+
+  it("shows a copy of the menu header's logo, name and opening line in its brand bar", () => {
+    const lines = /\/\/ The cart's bar says[^]*?replaceWith\(who\.cloneNode\(true\)\);/.exec(shell)?.[0] ?? "";
+    const copy = { logoNameAndLine: true }, name = { replaceWith(node: unknown) { name.now = node; }, now: undefined as unknown }, asked: string[] = [];
+    const document = { querySelector: (selector: string) => { asked.push(selector); return selector === ".cat-who" ? { cloneNode: (deep: boolean) => deep && copy } : name; } };
+    runInContext(lines, createContext({ document }));
+    expect([name.now, asked]).toEqual([copy, [".cat-who", "[data-brandbar] .brand-name"]]);
+    // cloned on the phone, so the logo's inline bytes are written into the page once; styled in the sheet that is there first
+    for (const selector of [".cat-who {", ".cat-logo {", ".cat-name {", ".cat-open {"]) expect(css).toContain(selector);
+    expect(read("open-status.js")).toContain("querySelectorAll('[data-open-line]')");
+  });
+
+  it("answers a press on the cart and the receipt: link buttons press, the ones that read as words dim", () => {
+    expect(css).toContain(":where(.cart-page, .cf-overlay) a.so-btn:active {");
+    expect(css).toContain(":where(.cart-page, .cf-overlay) :is(.text-link, .cart-act, .cart-seg):not(:disabled):active { opacity: .55; }");
+    // iOS Safari shows :active only on a page that listens for touches
+    expect(read("lazy-loader.js")).toMatch(/'touchstart'[^\n]*addEventListener\(type, onIntent, \{ capture: true, passive: true \}\)/);
   });
 });

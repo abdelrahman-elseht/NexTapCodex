@@ -11,7 +11,7 @@ const zone = "Africa/Cairo";
 const cairo = (wall: string) => Date.parse(`${wall}:00+02:00`);
 const week = (startMinute: number, endMinute: number) => [0, 1, 2, 3, 4, 5, 6].map((weekday) => ({ weekday, startMinute, endMinute, allDay: false }));
 const plan = (hours: ReturnType<typeof week>) => JSON.stringify(compileOrderPlan({ openingHours: [], pageTimeZone: zone, openingWeek: { timezone: zone, intervals: hours } } as unknown as BusinessProfileViewModel,
-  { now: new Date(cairo("2027-01-01T12:00")), on: true }).plan);
+  { now: new Date(cairo("2027-01-01T12:00")) }).plan);
 /** 6 PM to 1 AM. */
 const evenings = plan(week(18 * 60, 60));
 const ask = (wall: string, more: Partial<Parameters<typeof laterOrder>[0]> = {}) => laterOrder({ wall, mode: "delivery", remote: ORDER_REMOTE_DEFAULT, planJson: evenings, stopsJson: null, timeZone: zone,

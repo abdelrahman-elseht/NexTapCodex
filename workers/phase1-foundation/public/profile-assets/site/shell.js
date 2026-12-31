@@ -110,6 +110,10 @@
     };
     fill('[data-footer]', 'footer-tpl');
     fill('[data-brandbar]', 'brandbar-tpl');
+    // The cart's bar says what the menu's header says, logo, name and opening line (owner, Dec 30): a copy of that block, so
+    // the logo's bytes are written once. open-status.js writes every [data-open-line], the copy's too.
+    const who = document.querySelector('.cat-who');
+    if (who) document.querySelector('[data-brandbar] .brand-name')?.replaceWith(who.cloneNode(true));
     // the footer reveal: one observer for every copy. It replays each time a footer scrolls into view; reduced motion shows it at once.
     if ('IntersectionObserver' in window && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
       const footerIo = new IntersectionObserver(es => es.forEach(e => afterSlide(e.target, () => e.target.toggleAttribute('data-in', e.isIntersecting))), { threshold: 0 });

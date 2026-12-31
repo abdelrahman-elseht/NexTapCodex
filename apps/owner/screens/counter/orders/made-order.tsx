@@ -1,8 +1,9 @@
 // The open order in Making, in Ready and in Later (when it is wanted, when to start and "Start making it now"): what Confirm's stamp did (with Undo, the WhatsApp message, the retry), then Ready,
-// or once ready what reached the customer and "Picked up", with "Details" and "Cancel order" as text. The stamp steps are the
+// or once ready what reached the customer and "Picked up" (once the customer says they have it: when it leaves, "Remove now" and
+// "Not picked up"), with "Details" and "Cancel order" as text. The stamp steps are the
 // order card's (order-card-state.ts, order-card-parts.tsx), Ready and Cancel are order-made.tsx. While its Confirm is still
 // held or on its way, it only says so.
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Button, buttonVariants } from "@/apps/shared/components/ui/button";
 import { cn } from "@/apps/shared/utils";
 import { whatsappLink } from "../../guest-card-share";
@@ -13,13 +14,24 @@ import { CancelStep, ReadyStep, readyMessage, readyText } from "../../order-made
 import { MADE_FOR_MS } from "../../pager-order";
 import { customerWords } from "../../order-words";
 import { startBooked } from "../../../later/store";
+import { markKeptNotGot } from "../../../order-history/store";
 import { dueLine, laterWords, startsText } from "../../../later/words";
 import { closeEntry } from "./new-order";
-import { Details, DetailsToggle, headingId, Items, OrderHead, textButton } from "./open-parts";
+import { Details, DetailsToggle, headingId, Items, OrderHead, PickedUp, textButton } from "./open-parts";
 import { followCheck, orderRequests, type Place } from "./requests";
 import { record, sessionState, type OrderRecord } from "./session";
 import { madeFrom, overdue, type Entry, type Tab } from "./tabs";
-import { dueText, readySince, sinceText, type Locale } from "./words";
+import { dueText, leavesText, readySince, sinceText, type Locale } from "./words";
+
+/** After the buttons change under staff's eyes, a press meant for the old one is let go. */
+const SWAP_MS = 1000;
+
+/** "Not picked up": back among the orders still waiting. A mark on this phone only (other staff phones keep their own list, and
+ * the customer is told nothing), kept over later reads that still say the customer has it. */
+function notPickedUp(entry: Entry): void {
+  if (entry.order) record(entry.key, entry.order, { marks: { notGotAt: Date.now() } });
+  if (entry.id) void markKeptNotGot(entry.id).catch(() => undefined);
+}
 
 /** The stamp steps as they were left on this order, or as Confirm's answer starts them. */
 function restored(kept: OrderRecord | undefined, id: string, ar: boolean, pageTitle: string): Partial<StampFields> | undefined {
@@ -58,6 +70,18 @@ function SentOrder({ entry, again, tab, place, now, onAnswered }: Props) {
     made: requests?.made, lateUrl: base, restore: order?.id ? restored(kept, order.id, ar, pageTitle) : undefined });
   useEffect(() => { if (order) record(entry.key, order, { fields: card.fields, reply: undefined }); }, [JSON.stringify(card.fields)]);
   useEffect(() => { if (card.now && card.now.state !== "waiting") followCheck(entry, card.now); }, [card.now]);
+  const got = Boolean(entry.marks.gotAt), swapped = useRef({ got, at: 0 });
+  if (swapped.current.got !== got) swapped.current = { got, at: Date.now() };
+  const settled = () => Date.now() - swapped.current.at >= SWAP_MS;
+  // "Not picked up" goes with its button, so the heading takes the focus, where the order now is
+  const putBack = useRef(false);
+  useEffect(() => {
+    if (got || !putBack.current) return;
+    putBack.current = false;
+    const heading = document.getElementById(at);
+    heading?.focus({ preventScroll: true });
+    heading?.scrollIntoView?.({ block: "nearest" });
+  }, [got]);
   if (!order) return null;
 
   const past = overdue(entry, now);
@@ -72,7 +96,7 @@ function SentOrder({ entry, again, tab, place, now, onAnswered }: Props) {
   return (
     <article aria-labelledby={at} data-testid="open-order" data-order-key={entry.key} className="nx-open grid gap-3 py-2">
       <OrderHead order={order} title={entry.title} locale={locale} at={at}>
-        {tab === "later" ? null : tab === "ready" ? <span>{gotAt ? (ar ? "تم الاستلام" : "Received") : readySince(readyAt ?? entry.at, now, ar)}</span>
+        {tab === "later" ? null : tab === "ready" ? !gotAt && <span>{readySince(readyAt ?? entry.at, now, ar)}</span>
           : past !== null ? <span className={past > 0 ? "font-semibold text-destructive" : ""}>{dueText(past, ar)}</span>
             : <span>{sinceText(madeFrom(entry) ?? entry.at, now, ar)}</span>}
       </OrderHead>
@@ -88,13 +112,20 @@ function SentOrder({ entry, again, tab, place, now, onAnswered }: Props) {
         <StampRetry card={card} cashier />
         {requests && order.id && within && <ReadyStep key={order.id} ar={ar} order={order} ready={requests.made.ready} cashier />}
       </> : <>
-        <p role="status" className="text-base font-medium">
-          {gotAt ? (ar ? "استلم العميل الطلب." : "The customer has it.") : told ? customerWords(readyText(told, ar, order))
-            : ar ? "لم يُستلم بعد." : "Not picked up yet."}
-        </p>
+        <div className="grid gap-0.5">
+          <p role="status" className="text-base font-medium">
+            {gotAt ? <PickedUp locale={locale} /> : told ? customerWords(readyText(told, ar, order)) : ar ? "لم يُستلم بعد." : "Not picked up yet."}
+          </p>
+          {/* outside the status, so a screen reader is not told each minute */}
+          {gotAt && <p className="text-sm text-muted-foreground">{leavesText(gotAt, now, ar)}</p>}
+        </div>
         {chat && <a className={cn(buttonVariants({ size: "touch-lg", variant: "outline", className: "w-full text-base" }))} href={chat} target="_blank" rel="noreferrer">
           {ar ? "إرسال \"طلبك جاهز\" على واتساب" : "Send \"your order is ready\" on WhatsApp"}</a>}
-        <Button type="button" size="touch-lg" className="w-full text-base" data-testid="picked-up" onClick={() => { closeEntry(entry); onAnswered(); }}>{ar ? "تم الاستلام" : "Picked up"}</Button>
+        {/* one button in one place: a press meant for "Picked up" does the same as "Remove now" */}
+        <Button type="button" size="touch-lg" variant={gotAt ? "ghost" : "default"} className={cn("w-full text-base", gotAt && "text-muted-foreground")} data-testid={gotAt ? "remove-now" : "picked-up"}
+          onClick={() => { if (!gotAt && !settled()) return; closeEntry(entry); onAnswered(); }}>{gotAt ? (ar ? "إزالة الآن" : "Remove now") : ar ? "تم الاستلام" : "Picked up"}</Button>
+        {gotAt && <Button type="button" size="touch-lg" variant="outline" className="w-full text-base" data-testid="not-picked-up"
+          onClick={() => { if (!settled()) return; putBack.current = true; notPickedUp(entry); }}>{ar ? "لم يستلمه" : "Not picked up"}</Button>}
       </>}
       {tab === "ready" && <StampRetry card={card} cashier />}
       <GroupStamps card={card} cashier />

@@ -31,7 +31,9 @@ export default function OwnerUnrung({ businessId, pageId, locale }: { businessId
   const later = useLater(laterCalls, { rings: false });
   const { unrung } = useUnrung({
     onLater: later.heard,
-    path: () => `${ownerPath(businessId, pageId, "/pager/live")}?${new URLSearchParams(Object.entries(FENCES).map(([short, name]) => [short, currentRevision(name, businessId, pageId)]))}`,
+    // `d`: this phone's alerts (pager-devices.ts), so it rings here for the tables its push rings for
+    path: () => `${ownerPath(businessId, pageId, "/pager/live")}?${new URLSearchParams([...Object.entries(FENCES).map(([short, name]) => [short!, currentRevision(name, businessId, pageId)]),
+      ["d", localStorage.getItem(`nextap.pager.deviceId.${pageId}`) ?? ""]])}`,
     role: "owner", active: plan !== undefined && lockedTier(plan, "cashierRing") === null,
     // a changed grant or service is read again, so the next try carries the current fences
     onStale: () => void ownerRequest("/owner/discovery").catch(() => undefined),

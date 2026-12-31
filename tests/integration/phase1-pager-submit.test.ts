@@ -191,7 +191,7 @@ describe("guest pager submission", () => {
     const response = await submit();
     expect(response.status).toBe(429); expect(response.headers.get("Retry-After")).toBe("60");
     // (without the ORDER_BOOK binding the order book is D1, and its tables are made on first use)
-    expect(queries.filter((query) => !/order_book|order_held/.test(query))).toEqual(["SELECT page_id AS pageId FROM slug_registry WHERE slug=?"]);
+    expect(queries.filter((query) => !/order_book|order_held|order_ring/.test(query))).toEqual(["SELECT page_id AS pageId FROM slug_registry WHERE slug=?"]);
     expect(queries.some((query) => /FROM order_book WHERE id=/.test(query))).toBe(true);
   });
 

@@ -510,8 +510,10 @@
     restore();
     // gift: stamps.js read this phone's card; one with a gift that works in the cart asks for its line (gift-line.js on gift.js's prices)
     window.Cart = { roll, rolled, add: addItem, edit: updateItem, sync: () => { restore(); paintOrder(); }, gift: () => {
-      if (/"gift":/.test(localStorage.getItem(`nextap:stamps:${SITE_RAW.publicPageSlug}`))) { lateFile('gift'); lateFile('gift-line'); }
-      window.SiteGiftLine?.();
+      const kept = localStorage.getItem(`nextap:stamps:${SITE_RAW.publicPageSlug}`);
+      if (/"gift":/.test(kept)) { lateFile('gift'); lateFile('gift-line'); }
+      if (/"rewardsReady":[1-9]/.test(kept) && !/"code":/.test(kept)) lateFile('gift-help');   // its code is in another browser
+      window.SiteGiftLine?.(); window.SiteGiftHelp?.();
     } };
     // a friend's code opened this page (#gc=), this phone is collecting a group order, or an order it could not send was
     // shown as a waiter's code: group-cart.js takes over from here

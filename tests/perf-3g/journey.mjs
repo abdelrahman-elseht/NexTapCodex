@@ -124,13 +124,15 @@ export async function catalogJourney(page, a) {
   }
   await a.closeAll();
   await a.tap("Item card '+' button", C, page.locator("#sections .product-add").nth(2), { maxMs: 10_000 });
-  await page.locator(".card-turn[open] .ct-close").click().catch(() => {});
+  // the + turns the card; Add puts the item in (one with a required choice stays turned, and closeAll shuts it)
+  await page.locator(".card-turn[open] .ct-add").click({ timeout: 5000 }).catch(() => {});
   await a.closeAll();
   await page.evaluate(() => scrollTo(0, 0));
   const offers = page.locator("#offers");
   if (await offers.count()) {
     await a.swipe("Offers row: swipe", C, offers, -220);
     await a.tap("Offer card: tap its button", C, page.locator("#offers .product-add").first(), { maxMs: 10_000 });
+    await page.locator(".card-turn[open] .ct-add").click({ timeout: 5000 }).catch(() => {});
     await a.closeAll();
   }
 }

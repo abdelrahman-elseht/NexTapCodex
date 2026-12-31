@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { busyNow, TAP_QUIET_MS } from "@/apps/owner/unrung/busy";
 import { keepHeldOrder } from "@/apps/owner/unrung/keep";
 import { askAccess, connectLive, REAUTHORIZE, waitFor } from "@/apps/owner/unrung/live";
+import { createLine, overLine } from "@/apps/owner/unrung/line";
 import { keepOpened, OPENED_KEPT, openedOrders } from "@/apps/owner/unrung/opened";
 import { hello, NOTHING, ownerDueAt, OWNER_WAITS_MS, put, readStaffMessage, remove } from "@/apps/owner/unrung/state";
 import { unrungWords } from "@/apps/owner/unrung/words";
@@ -20,7 +21,12 @@ describe("the list of orders that rang no phone", () => {
       .toEqual({ type: "hello", cashierPhone: false, open: [{ id: id(1), age: 5 }] });
     expect(readStaffMessage(JSON.stringify({ type: "order", id: id(1), age: 0, order: { table: "4" } }))).toEqual({ type: "order", id: id(1), age: 0, order: { table: "4" } });
     expect(readStaffMessage(JSON.stringify({ type: "answered", id: id(1), cancelled: true }))).toEqual({ type: "answered", id: id(1), cancelled: true });
-    for (const bad of ["pong", "{", JSON.stringify({ type: "answered", id: "1" }), JSON.stringify({ type: "new", id: id(1) }), 3]) expect(readStaffMessage(bad)).toBeNull();
+    expect(readStaffMessage(JSON.stringify({ type: "ring", id: id(1), order: { table: "4" } }))).toEqual({ type: "ring", id: id(1), order: { table: "4" } });
+    expect(readStaffMessage(JSON.stringify({ type: "picked", id: id(1), age: 2000, name: "Mona" }))).toEqual({ type: "picked", id: id(1), age: 2000 });
+    expect(readStaffMessage(JSON.stringify({ type: "picked", id: id(1), age: -5 }))).toEqual({ type: "picked", id: id(1), age: 0 });
+    // the line that carries staff taps must leave it for this reader
+    expect(createLine("/owner/businesses/b/pages/p/", () => true).read(JSON.stringify({ type: "picked", id: id(1), age: 0 }))).toBe(false);
+    for (const bad of [JSON.stringify({ type: "picked", id: "1", age: 0 }), JSON.stringify({ type: "ring", id: id(1) }), "pong", "{", JSON.stringify({ type: "answered", id: "1" }), JSON.stringify({ type: "new", id: id(1) }), 3]) expect(readStaffMessage(bad)).toBeNull();
   });
 
   it("keeps the waiting orders oldest first, and names those answered while the app was away", () => {
@@ -162,11 +168,50 @@ describe("the live connection", () => {
     socket.onmessage!({ data: "{}" });
     live.send("saved 1");
     expect([heard, socket.sent]).toEqual([["{}"], ["saved 1"]]);
-    vi.advanceTimersByTime(75_000);
+    vi.advanceTimersByTime(20_000);
     expect(socket.sent).toEqual(["saved 1", "ping"]);
-    // the second ping finds the first unanswered and opens a new one
-    vi.advanceTimersByTime(75_001);
-    expect([socket.closed, screen.sockets.length]).toEqual([true, 2]);
+    socket.onmessage!({ data: "pong" });
+    vi.advanceTimersByTime(19_999);
+    expect([socket.closed, screen.sockets.length]).toEqual([false, 1]);
+    // the next ping gets nothing back: replaced 8 s after it, 28 s at most after the line died
+    vi.advanceTimersByTime(8_002);
+    expect([socket.sent.length, socket.closed, screen.sockets.length]).toEqual([3, true, 2]);
+    live.close();
+  });
+
+  it("gives up a connection that neither opens nor fails, and tries again", () => {
+    const screen = fakeScreen();
+    const live = connectLive({ url: () => "wss://x/live", onMessage: () => undefined });
+    vi.advanceTimersByTime(9_999);
+    expect(screen.sockets[0]!.closed).toBe(false);
+    vi.advanceTimersByTime(1_001);
+    expect([screen.sockets[0]!.closed, screen.sockets.length]).toEqual([true, 2]);
+    live.close();
+  });
+
+  it.each([["answers", true], ["is dead", false]] as const)("on return with a tap in flight, keeps a connection that %s only if it does, and sends the tap once", async (_, alive) => {
+    const screen = fakeScreen();
+    const base = "/owner/businesses/b/pages/p/", path = `${base}counter/orders/${id(1)}`;
+    const line = createLine(base, (message) => live.send(message));
+    const live: ReturnType<typeof connectLive> = connectLive({ url: () => "wss://x/live", onMessage: () => undefined, line });
+    const socket = screen.sockets[0]!;
+    socket.onopen!();
+    socket.onmessage!({ data: JSON.stringify({ type: "hello", cashierPhone: true, open: [], calls: true }) });
+    const request = vi.fn(async () => new Response("{}"));
+    const tap = overLine(path, { method: "POST", body: "{}" }, request);
+    const n = Number(/"n":(\d+)/.exec(socket.sent.at(-1)!)![1]);
+    socket.onmessage!({ data: JSON.stringify({ type: "got", n }) });
+    screen.document.visibilityState = "hidden";
+    screen.fire("visibilitychange");
+    screen.document.visibilityState = "visible";
+    screen.fire("visibilitychange");
+    expect([socket.closed, socket.sent.at(-1)]).toEqual([false, "ping"]);
+    if (alive) socket.onmessage!({ data: "pong" });
+    await vi.advanceTimersByTimeAsync(8_002);
+    expect([socket.closed, screen.sockets.length, request.mock.calls.length]).toEqual(alive ? [false, 1, 0] : [true, 2, 1]);
+    if (alive) socket.onmessage!({ data: JSON.stringify({ type: "answer", n, status: 200, headers: {}, body: "{}" }) });
+    expect((await tap).status).toBe(200);
+    expect(request).toHaveBeenCalledTimes(alive ? 0 : 1);
     live.close();
   });
 });

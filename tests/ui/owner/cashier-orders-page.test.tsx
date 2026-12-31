@@ -98,6 +98,28 @@ describe("the cashier's Orders page", () => {
     expect(page(orders([kept(order(1), { state: "done", doneAt: NOW, readyAt: NOW })]), { tab: "ready", open: {} })).toContain("Picked up");
   });
 
+  it("puts what the customer has under its own heading, leaves it out of the count, and offers Remove now and Not picked up", () => {
+    const made = { state: "done" as const, doneAt: NOW, readyAt: NOW };
+    const value = [kept(order(1), { ...made, gotAt: NOW }), kept(order(2), made)];
+    const html = page(orders(value), { tab: "ready", open: {} });
+    expect(html).toContain('Ready <span class="tabular-nums">1</span>');
+    expect(html.indexOf("Table 2 · Guest 2")).toBeLessThan(html.indexOf("Picked up by customer</h2>"));
+    expect(html.indexOf("Picked up by customer</h2>")).toBeLessThan(html.indexOf("Table 1 · Guest 1"));
+    expect(html).toContain("Leaves by itself in 5 min");
+    // the order still waiting is the one open, with its own button
+    expect([count(html, 'data-testid="picked-up"'), count(html, 'data-testid="not-picked-up"')]).toEqual([1, 0]);
+    const open = page(orders(value), { tab: "ready", open: { ready: id(1) } });
+    for (const part of ['data-testid="remove-now"', "Remove now", 'data-testid="not-picked-up"', "Not picked up"]) expect(open).toContain(part);
+    expect(open).not.toContain('data-testid="picked-up"');
+    // only picked-up orders: the tab still shows them, with a count of nothing to do
+    const only = page(orders([value[0]!]), { tab: "ready", open: {} });
+    expect(only).toContain('Ready <span class="tabular-nums">0</span>');
+    expect(only).toContain('data-testid="remove-now"');
+    expect(only).not.toContain("Ready orders appear here");
+    const arabic = page(orders(value), { tab: "ready", open: { ready: id(1) } }, true);
+    for (const part of ["استلمها العميل</h2>", "استلمه العميل", "يختفي تلقائيًا بعد 5 دقائق", "إزالة الآن", "لم يستلمه"]) expect(arabic).toContain(part);
+  });
+
   it("keeps a held Confirm in Making and returns a failed one to New with why and Try again", () => {
     const value = order(1);
     const held = orders([kept(value)], { ...none, held: { id: value.id!, action: "done", payload: payload(value) } });
