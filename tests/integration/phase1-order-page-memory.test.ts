@@ -166,22 +166,36 @@ describe("order checks", () => {
 
 describe("the memory's bounds", () => {
   const values = (pricing: string): SnapshotValues => ({ pricing, menuTimes: null, orderPlan: null, orderRemote: null, shownLanguage: null, presetId: null, deals: null });
+  const slugs = (count: number) => Array.from({ length: count }, (_, n) => `s${n}`);
+  const held = (count: number) => slugs(count).filter((slug) => heldSnapshot(slug)).length;
   beforeEach(() => forgetOrderPages());
-  it("holds a number of pages, oldest used out first, and no page that is too large", () => {
-    for (let n = 0; n < HELD_PAGES_MAX; n += 1) holdSnapshot(`s${n}`, "p", values("[]"));
-    heldSnapshot("s0");
-    holdSnapshot("one-more", "p", values("[]"));
-    expect([heldSnapshot("s0")?.publicationId, heldSnapshot("s1"), heldSnapshot("one-more")?.publicationId]).toEqual(["p", undefined, "p"]);
-    holdSnapshot("s0", "q", values("x".repeat(HELD_PAGE_CHARS_MAX)));
-    expect(heldSnapshot("s0")).toBeUndefined();   // its earlier publication is let go too
+  it("holds a number of pages, the newest among them, and no page that is too large", () => {
+    for (const slug of slugs(HELD_PAGES_MAX + 10)) holdSnapshot(slug, "p", values("[]"));
+    expect(held(HELD_PAGES_MAX + 10)).toBe(HELD_PAGES_MAX);
+    const newest = `s${HELD_PAGES_MAX + 9}`;
+    expect(heldSnapshot(newest)?.publicationId).toBe("p");
+    holdSnapshot(newest, "q", values("x".repeat(HELD_PAGE_CHARS_MAX)));
+    expect(heldSnapshot(newest)).toBeUndefined();   // its earlier publication is let go too
   });
   it("holds a total size", () => {
     const each = HELD_PAGE_CHARS_MAX - 100, fit = Math.floor(HELD_CHARS_MAX / each);
-    for (let n = 0; n <= fit; n += 1) holdSnapshot(`big${n}`, "p", values("x".repeat(each)));
-    expect([heldSnapshot("big0"), heldSnapshot("big1")?.publicationId]).toEqual([undefined, "p"]);
+    for (const slug of slugs(fit + 5)) holdSnapshot(slug, "p", values("x".repeat(each)));
+    expect(held(fit + 5)).toBe(fit);
+  });
+  it("still serves a fair share from memory when more pages than fit order in turn", () => {
+    const pricing = "x".repeat(HELD_CHARS_MAX / 100), pages = slugs(125);   // about 100 fit
+    let served = 0;
+    for (let round = 0; round < 3; round += 1) {
+      for (const slug of pages) {
+        if (heldSnapshot(slug)) served += 1;
+        else holdSnapshot(slug, "p", values(pricing));
+      }
+    }
+    // the first round finds nothing; dropping the oldest instead would find nothing in the other two either
+    expect(served).toBeGreaterThan(pages.length * 2 * 0.3);
   });
   it("remembers a number of slugs", () => {
-    for (let n = 0; n <= REMEMBERED_SLUGS_MAX; n += 1) rememberPage(`s${n}`, "page");
-    expect([rememberedPage("s0"), rememberedPage("s1")]).toEqual([undefined, "page"]);
+    for (const slug of slugs(REMEMBERED_SLUGS_MAX + 10)) rememberPage(slug, "page");
+    expect(slugs(REMEMBERED_SLUGS_MAX + 10).filter((slug) => rememberedPage(slug)).length).toBe(REMEMBERED_SLUGS_MAX);
   });
 });

@@ -5,15 +5,19 @@
 //    touches rows that are not live, putting the same bytes back. The read still asks D1 on every order which
 //    publication is live, and uses held values only for that one, so nothing here can be stale.
 // 2. the page a slug names: slug_registry rows are never deleted or moved to another page.
-// Nothing personal is held, only published menu text. Bounded, oldest used out first. No timers, no Cache API.
+// Nothing personal is held, only published menu text. Bounded; when full a random entry goes. Not the oldest used: pages
+// that order in turn, a few more than fit, would then each be dropped just before its next order and none would ever be
+// served from memory. No timers, no Cache API.
 
 /** The values order-page-read.ts takes from snapshot_json, as D1 returns them (strings: each order parses its own copy). */
 export type SnapshotValues = { pricing: string | null; menuTimes: number | null; orderPlan: string | null; orderRemote: string | null;
   shownLanguage: string | null; presetId: string | null; deals: string | null };
 type Held = { publicationId: string; values: SnapshotValues; chars: number };
 
-/** Pages held, and their characters together (a JavaScript string takes up to 2 bytes each, so at most about 8 MB). */
-export const HELD_PAGES_MAX = 500, HELD_CHARS_MAX = 4_000_000;
+/** Pages held, and their characters together. Sized for the load test's 500 cafes with twice its menu (12,388 characters of
+ * pricing a page, so about 12.4 million). Worst case: 16 million characters of 2 bytes each (any Arabic makes a string 2 byte)
+ * is 32 MB, plus under 2 MB for 2,000 entries' keys, objects and string headers: about 34 MB of an isolate's 128 MB. */
+export const HELD_PAGES_MAX = 2_000, HELD_CHARS_MAX = 16_000_000;
 /** A page with more than this is not held: it is read from D1 on every order. */
 export const HELD_PAGE_CHARS_MAX = 400_000;
 export const REMEMBERED_SLUGS_MAX = 5_000;
@@ -21,11 +25,11 @@ export const REMEMBERED_SLUGS_MAX = 5_000;
 const pages = new Map<string, Held>(), slugs = new Map<string, string>();
 let chars = 0;
 
-/** A Map keeps the order of insertion: putting a used entry back makes the first one the oldest used. */
-function used<T>(map: Map<string, T>, key: string): T | undefined {
-  const value = map.get(key);
-  if (value !== undefined) { map.delete(key); map.set(key, value); }
-  return value;
+/** Any one key of a Map that is not empty. Walking to it costs microseconds at these sizes, and only when full. */
+function randomKey(map: Map<string, unknown>): string {
+  const keys = map.keys();
+  for (let skip = Math.floor(Math.random() * map.size); skip > 0; skip -= 1) keys.next();
+  return keys.next().value!;
 }
 
 function drop(slug: string): void {
@@ -34,7 +38,7 @@ function drop(slug: string): void {
 }
 
 /** What is held for this slug's page, and of which publication. The values hold only while that publication is live. */
-export const heldSnapshot = (slug: string): { publicationId: string; values: SnapshotValues } | undefined => used(pages, slug);
+export const heldSnapshot = (slug: string): { publicationId: string; values: SnapshotValues } | undefined => pages.get(slug);
 
 /** Keeps a whole set of one publication's values (every one asked from D1, whatever the order needed) in place of the slug's last. */
 export function holdSnapshot(slug: string, publicationId: string, row: SnapshotValues): void {
@@ -42,22 +46,18 @@ export function holdSnapshot(slug: string, publicationId: string, row: SnapshotV
   const { pricing, menuTimes, orderPlan, orderRemote, shownLanguage, presetId, deals } = row;
   const size = [pricing, orderPlan, orderRemote, shownLanguage, presetId, deals].reduce((sum, value) => sum + String(value ?? "").length, slug.length + publicationId.length);
   if (size > HELD_PAGE_CHARS_MAX) return;
+  while (pages.size >= HELD_PAGES_MAX || chars + size > HELD_CHARS_MAX) drop(randomKey(pages));
   // copied field by field: the row also has the live values, which are never held
   pages.set(slug, { publicationId, values: { pricing, menuTimes, orderPlan, orderRemote, shownLanguage, presetId, deals }, chars: size });
   chars += size;
-  for (const oldest of pages.keys()) {
-    if (pages.size <= HELD_PAGES_MAX && chars <= HELD_CHARS_MAX) break;
-    drop(oldest);
-  }
 }
 
-export const rememberedPage = (slug: string): string | undefined => used(slugs, slug);
+export const rememberedPage = (slug: string): string | undefined => slugs.get(slug);
 
 /** Found pages only: a slug that names no page today may name one tomorrow. */
 export function rememberPage(slug: string, pageId: string): void {
-  slugs.delete(slug);
+  if (!slugs.has(slug) && slugs.size >= REMEMBERED_SLUGS_MAX) slugs.delete(randomKey(slugs));
   slugs.set(slug, pageId);
-  if (slugs.size > REMEMBERED_SLUGS_MAX) slugs.delete(slugs.keys().next().value!);
 }
 
 /** For tests, which write a live snapshot in place or open another database under the same slugs. */
