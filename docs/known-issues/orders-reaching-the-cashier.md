@@ -34,4 +34,4 @@ What that run does support:
 - 736 accepted orders never reached a simulated screen whose connection had dropped and could not come back in time. Their notifications were all accepted, so this is problems 1 and 2 at scale: a screen that reconnects is not told what it missed.
 - Problem 6 again, on the deployed copy: 3 of 3 orders never shown on the desktop page without notifications, 3 of 3 shown with them.
 - 25 or more open cards on a page (up to 160 on the desktop one): Confirm to painted 28 ms at most.
-- Card times on the real pages (up to 22 s) are not trusted yet: the test may count a card as late while the cashier is on another tab.
+- Card times on the real pages (up to 22 s) were the test's own fault: it counted a card as late while New was not the open tab. Corrected; a small run on Cloudflare then showed 116 of 116 orders on 3 real pages within 1.4 s.
