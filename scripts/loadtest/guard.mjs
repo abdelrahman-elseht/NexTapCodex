@@ -13,7 +13,7 @@ export function plannedLoad(s) {
   if (s.jump) { const { from, to, ramp, hold } = s.jump; orders += (from + to) / 2 * ramp + to * hold; seconds += ramp + hold; }
   if (s.hot) { orders += (s.hot.base + s.hot.perMinute / 60) * s.hot.seconds; seconds += s.hot.seconds; }
   orders = Math.min(orders, s.maxOrders) + s.pages * (s.pageBurst + 1 + s.pageLateOrders) + s.pageDesktop * s.pageHiddenOrders * 2;
-  seconds += s.warmupS + s.drainS + (s.pages ? 900 : 0);
+  seconds += (s.drivers > 1 ? s.startInS : s.warmupS) + s.drainS + (s.pages ? 900 : 0);
   return { orders: Math.ceil(orders), seconds };
 }
 
@@ -22,7 +22,7 @@ export function plannedLoad(s) {
 export function estimate(s) {
   const { orders, seconds } = plannedLoad(s);
   return { workers: { requests: orders * 10 + 5_000, cpuTimeUs: (orders * 40 + 120_000) * 1000 }, doRequests: { requests: orders * 15 + 5_000 },
-    doDuration: { activeTime: (s.cafes + SHARDS) * seconds * 1e6, rowsWritten: orders * 15 + s.cafes * 20, rowsRead: orders * 50 },
+    doDuration: { activeTime: (s.cafes + Math.max(SHARDS, s.drivers)) * seconds * 1e6, rowsWritten: orders * 15 + s.cafes * 20, rowsRead: orders * 50 },
     d1: { rowsWritten: orders * 15 + s.cafes * 100, rowsRead: orders * 200 } };
 }
 

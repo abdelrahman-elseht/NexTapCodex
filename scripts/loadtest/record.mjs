@@ -22,10 +22,14 @@ export function percentiles(values) {
   return { n: sorted.length, p50: at(0.5), p95: at(0.95), p99: at(0.99), max: Math.round(sorted.at(-1)) };
 }
 
-export const isFailure = (r) => r.status !== undefined && r.status !== 202 && r.status !== 429;
+/** An error or a silence from the system. An order that never got a connection (`net`) is counted apart. */
+export const isFailure = (r) => r.status !== undefined && r.status !== 202 && r.status !== 429 && !r.net;
 /** A cancel that was answered before the order reached the screen is not a loss there. */
 const excused = (r, at) => r.cancelled && (at === undefined);
 export const missingScreen = (r, now, after) => r.accepted && !r.screen.length && !excused(r, r.screen[0]) && now - r.tSend > after;
+/** Missing at a screen that had a connection, and at one the test machine's network kept offline. */
+export const missingConnected = (r, now, after) => missingScreen(r, now, after) && !r.screenOffline;
+export const missingOffline = (r, now, after) => missingScreen(r, now, after) && Boolean(r.screenOffline);
 export const missingPush = (r, now, after) => r.accepted && !r.push.length && !r.cancelled && now - r.tSend > after;
 export const duplicateScreen = (r) => r.screenDuplicates > 0;
 export const duplicatePush = (r) => r.push.length > 1;
@@ -45,6 +49,7 @@ export function summarise(records, now, missingAfter) {
     attempts: done.length, accepted: accepted.length,
     limited429: count(done.filter((r) => r.status === 429).map((r) => r.reason)),
     failures: count(done.filter(isFailure).map((r) => `${r.status}:${r.reason}`)),
+    noConnection: count(done.filter((r) => r.net).map((r) => r.reason)),
     problems: count(accepted.flatMap((r) => r.problems)),
     server202Ms: from(accepted, (r) => r.tAccept - r.tSend),
     screenMs: { ...screenOf(seen), withoutReconnect: screenOf(fresh), after4001Reconnect: screenOf(again) },
@@ -56,7 +61,8 @@ export function summarise(records, now, missingAfter) {
     cancelToPushMs: from(accepted.filter((r) => r.cancelled), (r) => r.tCancelPush - r.tCancel),
     cancels: { sent: accepted.filter((r) => r.tCancel).length, cancelled: accepted.filter((r) => r.cancelled).length,
       screenNotTold: accepted.filter((r) => r.cancelled && r.screen.length && !r.tCancelScreen).length },
-    missingScreen: accepted.filter((r) => missingScreen(r, now, missingAfter)).length,
+    missingScreen: accepted.filter((r) => missingConnected(r, now, missingAfter)).length,
+    missingScreenOffline: accepted.filter((r) => missingOffline(r, now, missingAfter)).length,
     missingPush: accepted.filter((r) => missingPush(r, now, missingAfter)).length,
     duplicateScreen: accepted.filter(duplicateScreen).length, duplicatePush: accepted.filter(duplicatePush).length,
     wrong: accepted.filter((r) => r.wrong.size).length,
@@ -74,8 +80,8 @@ export function summarise(records, now, missingAfter) {
 export function outcome(r, now, missingAfter) {
   if (r.status === undefined) return "no_answer_yet";
   if (r.status === 429) return `limited:${r.reason}`;
-  if (!r.accepted) return `failed:${r.status}:${r.reason}`;
-  if (missingScreen(r, now, missingAfter)) return "missing_screen";
+  if (!r.accepted) return `${r.net ? "no_connection" : "failed"}:${r.status}:${r.reason}`;
+  if (missingScreen(r, now, missingAfter)) return r.screenOffline ? "missing_screen_offline" : "missing_screen";
   if (missingPush(r, now, missingAfter)) return "missing_push";
   if (r.cancelled) return "cancelled";
   if (!r.confirmOk) return "not_confirmed";

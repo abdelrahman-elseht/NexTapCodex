@@ -4,33 +4,59 @@
 //   node scripts/loadtest/local.mjs --drop       the same, with one order's pushes and socket messages thrown away by the
 //                                                driver: passes only when the report names that order as missing
 //   node scripts/loadtest/local.mjs --smoke      a few orders, to see that the code runs
+//   ... --drivers 2                              the load split over 2 driver processes, their results merged
 //   ... --pages                                  also 3 real cashier pages in Chromium (screens.mjs), with their Late check
 //   ... --pages-drop                             the pages never get one order: passes only when its card is reported missing
+//   ... --fake-connect                           every 10th order goes to a closed port: passes only when the step says
+//                                                INCONCLUSIVE: TEST MACHINE NETWORK and no limit is named
+//   ... --fake-503                               every 10th order is answered 503: passes only when the step says limit
+import { spawn } from "node:child_process";
 import { setupLocal } from "./setup.mjs";
 import { drive } from "./driver.mjs";
+import { merge, NETWORK, readParts } from "./merge.mjs";
 import { writeReport } from "./report.mjs";
 import { reportDir, settings } from "./config.mjs";
 
-const drop = process.argv.includes("--drop");
-const pagesDrop = process.argv.includes("--pages-drop"), pages = pagesDrop || process.argv.includes("--pages");
-const s = settings(process.argv.includes("--smoke") ? "smoke" : "local",
-  { ...(pages ? { LT_PAGES: "3" } : {}), ...process.env, ...(drop ? { LT_DROP_NTH: "5" } : {}), ...(pagesDrop ? { LT_PAGE_DROP_NTH: "3" } : {}) });
-const { state, stop } = await setupLocal(s);
+const has = (flag) => process.argv.includes(flag);
+const after = (flag) => has(flag) ? process.argv[process.argv.indexOf(flag) + 1] : undefined;
+const drop = has("--drop"), pagesDrop = has("--pages-drop"), pages = pagesDrop || has("--pages");
+const fake = has("--fake-connect") ? "connect:10" : has("--fake-503") ? "503:10" : null;
+const env = { ...(pages ? { LT_PAGES: "3" } : {}), ...process.env, ...(drop ? { LT_DROP_NTH: "5" } : {}), ...(pagesDrop ? { LT_PAGE_DROP_NTH: "3" } : {}),
+  ...(after("--drivers") ? { LT_DRIVERS: after("--drivers") } : {}), ...(fake ? { LT_FAKE: fake } : {}) };
+const s = settings(has("--smoke") ? "smoke" : "local", env);
+const { state, stop, secret } = await setupLocal(s);
 let report;
-try { report = await drive(state, s); } finally { stop(); }
+try {
+  if (s.drivers === 1) await drive(state, s);
+  else {
+    // one process for each driver, as the hosted run has one machine for each; they rebuild the world from the run's secret
+    const startAt = Date.now() + (s.warmupS + (pages ? 40 : 20)) * 1000;
+    const codes = await Promise.all(Array.from({ length: s.drivers }, (_, d) => new Promise((done) => {
+      const child = spawn(process.execPath, [new URL("./local-driver.mjs", import.meta.url).pathname], { stdio: "inherit",
+        env: { ...env, LT_PROFILE: s.profile, LT_DRIVER: String(d), LT_RUN_SECRET: secret, LT_START_AT: String(startAt) } });
+      child.on("exit", done);
+    })));
+    if (codes.some(Boolean)) console.log(`a driver process failed: exit codes ${codes.join(" ")}`);
+  }
+  report = await merge(await readParts(), s);
+} finally { stop(); }
 console.log(await writeReport(report));
 const t = report.total;
-const clean = !report.aborted && !Object.keys(t.failures).length && !t.missingScreen && !t.missingPush && !t.duplicateScreen && !t.duplicatePush && !t.wrong
-  && !t.notConfirmed && !t.guestNotTold && t.accepted > 0;
+const clean = !report.invalid.length && !report.inconclusive.length && !Object.keys(t.failures).length && !Object.keys(t.noConnection).length
+  && !t.missingScreen && !t.missingScreenOffline && !t.missingPush && !t.duplicateScreen && !t.duplicatePush && !t.wrong && !t.notConfirmed && !t.guestNotTold && t.accepted > 0;
 const caught = report.dropped.length === 1 && report.bad.length === 1 && report.bad[0].id === report.dropped[0]
   && report.bad[0].kinds.includes("missing_screen") && report.bad[0].kinds.includes("missing_push");
 const p = report.pages;
-const lost = p ? ["missing", "duplicates", "cameBack", "wrong"].reduce((sum, key) => sum + p[key].length, 0) : 0;
+const lost = p ? ["missing", "noCardWithNewOpen", "duplicates", "cameBack", "wrong"].reduce((sum, key) => sum + p[key].length, 0) : 0;
 const pageCaught = p?.droppedOnPurpose?.length === 1 && p.missing.length === 1 && p.missing[0] === p.droppedOnPurpose[0];
-const pass = pagesDrop ? pageCaught : drop ? caught : clean && !lost && (!pages || p?.orders > 0);
+const step = report.phases.find((one) => one.kind === "step");
+const judged = !report.invalid.length && (fake?.startsWith("connect") ? step?.verdict === NETWORK && !report.limit.step : step?.verdict === "limit" && report.limit.step === step.name);
+const pass = fake ? judged : pagesDrop ? pageCaught : drop ? caught : clean && !lost && (!pages || p?.orders > 0);
 console.log(`Report: ${reportDir}`);
+if (report.invalid.length) console.log(`NOT A VALID RESULT: ${report.invalid.join("; ")}`);
 if (p) console.log(`Pages: ${p.orders} orders, ${p.missing.length} missing, ${p.duplicates.length} doubled, ${p.cameBack.length} came back, ${p.wrong.length} wrong, ${p.ringNotTriggered.length} did not ring, ${p.noNotification.length} without a notification, most open cards ${p.mostOpenCards.join("/")}`);
-if (pagesDrop) console.log(`${pass ? "PASS" : "FAIL"}: the card of order ${p?.droppedOnPurpose?.[0] ?? "(none)"} ${pass ? "is" : "is NOT"} the one the report names as never shown`);
+if (fake) console.log(`${pass ? "PASS" : "FAIL"}: with ${fake} faked, ${step?.name} says "${step?.verdict}: ${step?.why ?? ""}" and the limit is ${report.limit.step ?? "none"}`);
+else if (pagesDrop) console.log(`${pass ? "PASS" : "FAIL"}: the card of order ${p?.droppedOnPurpose?.[0] ?? "(none)"} ${pass ? "is" : "is NOT"} the one the report names as never shown`);
 else console.log(drop ? `${pass ? "PASS" : "FAIL"}: dropped order ${report.dropped[0] ?? "(none)"} ${pass ? "is" : "is NOT"} the one the report names as missing`
-  : `${pass ? "PASS" : "FAIL"}: ${t.accepted} accepted, ${t.missingScreen + t.missingPush} missing, ${t.duplicateScreen + t.duplicatePush} duplicated, ${t.wrong} wrong, ${Object.keys(t.failures).length} kinds of failure, ${t.notConfirmed} not confirmed, ${t.guestNotTold} guests not told`);
+  : `${pass ? "PASS" : "FAIL"}: ${t.accepted} accepted, ${t.missingScreen + t.missingScreenOffline + t.missingPush} missing, ${t.duplicateScreen + t.duplicatePush} duplicated, ${t.wrong} wrong, ${Object.keys(t.failures).length} kinds of failure, ${Object.keys(t.noConnection).length} kinds of connect failure, ${t.notConfirmed} not confirmed, ${t.guestNotTold} guests not told`);
 process.exit(pass ? 0 : 1);

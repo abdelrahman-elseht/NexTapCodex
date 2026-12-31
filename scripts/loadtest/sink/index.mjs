@@ -2,7 +2,6 @@
 // the driver over a WebSocket kept by one of a few Durable Objects. It never decrypts anything.
 /* global WebSocketPair */
 import { DurableObject } from "cloudflare:workers";
-import { SHARDS } from "../shards.mjs";
 
 const KEPT_MAX = 2000;
 
@@ -35,9 +34,9 @@ export class Inbox extends DurableObject {
 
 export default {
   fetch(request, env) {
+    // /push/<key>/<shard>/<cafe>, /listen|up|stats/<key>/<shard>: the setup chooses a cafe's shard so that it reaches its driver
     const [, kind, key, id] = new URL(request.url).pathname.split("/");
     if (!env.SINK_KEY || key !== env.SINK_KEY || !/^\d+$/.test(id ?? "")) return new Response(null, { status: kind === "up" ? 200 : 404 });
-    const shard = kind === "push" ? Number(id) % SHARDS : Number(id);
-    return env.INBOX.get(env.INBOX.idFromName(`shard-${shard}`)).fetch(request);
+    return env.INBOX.get(env.INBOX.idFromName(`shard-${Number(id)}`)).fetch(request);
   },
 };

@@ -3,6 +3,7 @@
 // a signed-in cashier, the owner session it runs on and a push subscription. Returns them with the SQL that seeds D1.
 // Names, numbers and addresses are invented; the tokens are random for this run and are never printed.
 import { createHash, randomBytes } from "node:crypto";
+import { assign, derive, shardOf } from "./spread.mjs";
 import { newSubscription } from "./push.mjs";
 import { pageCafes } from "./cafes.mjs";
 
@@ -25,20 +26,23 @@ export function menu() {
 const SIZES = [{ name: "big", share: 0.1, perDay: 1800, tables: 120 }, { name: "medium", share: 0.6, perDay: 600, tables: 60 }, { name: "small", share: 0.3, perDay: 210, tables: 30 }];
 const q = (value) => value === null ? "NULL" : typeof value === "number" ? String(value) : `'${String(value).replaceAll("'", "''")}'`;
 const sha = (value) => createHash("sha256").update(value).digest("hex");
-const token = () => randomBytes(32).toString("base64url");
 
-/** `pushBase`: where a cafe's pushes go; the cafe's number is added. */
-export function buildWorld(count, pushBase, { pages = 0, lateMinutes = 1 } = {}) {
+/** `pushBase`: where a cafe's pushes go; its driver's inbox and the cafe's number are added. The tokens and push keys
+ * come from `secret`, so every driver builds the same world without being sent it. */
+export function buildWorld(count, pushBase, { pages = 0, lateMinutes = 1, drivers = 1, secret = randomBytes(32).toString("base64url") } = {}) {
+  const token = (label) => derive(secret, label).toString("base64url");
   const now = new Date().toISOString(), later = new Date(Date.now() + 25 * 86_400_000).toISOString();
   const catalog = menu();
   const snapshot = JSON.stringify({ catalog, profile: { currency: "EGP", language: "en" } });
   const cafes = [], tables = new Map();
   const add = (table, row) => { if (!tables.has(table)) tables.set(table, []); tables.get(table).push(row); };
+  const sizeOf = (i) => count < 10 ? SIZES[i % 3] : i < count * 0.1 ? SIZES[0] : i < count * 0.7 ? SIZES[1] : SIZES[2];
+  const owner = assign(Array.from({ length: count }, (_, i) => ({ i, weight: sizeOf(i).perDay })), drivers, pages);
   for (let i = 0; i < count; i++) {
-    const kind = count < 10 ? SIZES[i % 3] : i < count * 0.1 ? SIZES[0] : i < count * 0.7 ? SIZES[1] : SIZES[2];
+    const kind = sizeOf(i);
     const id = String(i).padStart(4, "0");
     const cafe = { i, size: kind.name, weight: kind.perDay, tables: kind.tables, businessId: `lt-biz-${id}`, pageId: `lt-page-${id}`, slug: `lt-cafe-${id}`,
-      session: token(), counter: token(), push: newSubscription() };
+      session: token(`session:${i}`), counter: token(`counter:${i}`), push: newSubscription(derive(secret, `push:${i}`), derive(secret, `auth:${i}`)) };
     cafes.push(cafe);
     const email = `lt-${id}@loadtest.invalid`, identity = `lt-id-${id}`, issuer = "nextap:owner-email-code";
     add("businesses", { id: cafe.businessId, name: `Load Cafe ${id}`, status: "active", plan_tier: "T3", created_at: now, updated_at: now });
@@ -56,7 +60,7 @@ export function buildWorld(count, pushBase, { pages = 0, lateMinutes = 1 } = {})
     add("counter_locks", { token_hash: sha(cafe.counter), id: `lt-lock-${id}`, business_id: cafe.businessId, page_id: cafe.pageId, identity_id: identity,
       label: "Counter", cashier_id: `lt-cash-${id}`, cashier_since: now, created_at: now });
     add("owner_sessions", { token_digest: sha(cafe.session), issuer, subject: email, verified_email: email, email_key: email, created_at: now, expires_at: later });
-    add("pager_push_subscriptions", { id: `lt-sub-${id}`, page_id: cafe.pageId, endpoint: `${pushBase}/${i}`, p256dh: cafe.push.p256dh, auth: cafe.push.auth,
+    add("pager_push_subscriptions", { id: `lt-sub-${id}`, page_id: cafe.pageId, endpoint: `${pushBase}/${shardOf(i, owner, drivers)}/${i}`, p256dh: cafe.push.p256dh, auth: cafe.push.auth,
       created_at: now, updated_at: now, counter_lock_id: `lt-lock-${id}` });
   }
   // the cafes that get a real cashier page: the shortest wait before an order is Late

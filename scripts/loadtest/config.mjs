@@ -7,6 +7,7 @@ export const root = resolve(fileURLToPath(import.meta.url), "../../..");
 export const outDir = resolve(root, ".wrangler/loadtest");
 export const stateFile = resolve(outDir, "state.json");
 export const reportDir = resolve(outDir, "report");
+export const partsDir = resolve(outDir, "parts");   // one result file from each driver (merge.mjs)
 export const PREFIX = "nextap-loadtest";
 export const NAMES = { db: PREFIX, staff: `${PREFIX}-staff`, owner: `${PREFIX}-owner`, sink: `${PREFIX}-sink` };
 
@@ -29,9 +30,10 @@ const steps = (text) => text.split(",").filter(Boolean).map((part) => {
 });
 
 export const PROFILES = {
-  full: { LT_PAGES: "3" },
+  full: { LT_PAGES: "3", LT_DRIVERS: "16" },
   // proves the hosted path first
-  small: { LT_CAFES: "3", LT_STEPS: "1:120", LT_RECOVER: "", LT_JUMP: "", LT_HOT: "", LT_METER_WAIT_S: "180", LT_PAGES: "3" },
+  small: { LT_CAFES: "6", LT_STEPS: "2:60", LT_RECOVER: "", LT_JUMP: "", LT_HOT: "", LT_METER_WAIT_S: "180", LT_PAGES: "3", LT_DRIVERS: "2",
+    LT_PAGE_BURST: "6", LT_PAGE_LATE_ORDERS: "0", LT_PAGE_HIDDEN_ORDERS: "0" },
   // the local proof: about 60 orders with short waits
   local: { LT_CAFES: "3", LT_STEPS: "2:30", LT_RECOVER: "", LT_JUMP: "", LT_HOT: "", LT_CONFIRM_MS: "1000-4000", LT_READY_MS: "2000-5000",
     LT_PAGE_BURST: "12",
@@ -51,8 +53,22 @@ export function settings(profile = process.env.LT_PROFILE || "full", base = proc
   return {
     profile,
     cafes: num(env, "LT_CAFES", 500),
+    // how many test machines share the load, and which one this process is (spread.mjs)
+    drivers: num(env, "LT_DRIVERS", 1),
+    driver: num(env, "LT_DRIVER", 0),
+    // hosted: how long after the setup every driver starts its first step
+    startInS: num(env, "LT_START_IN_S", 420),
+    // the agreed start of the first step (epoch ms), from the setup; 0: after this driver's own warmup
+    startAt: num(env, "LT_START_AT", 0),
+    // one driver's bounds on connections: keep-alive sockets per address for the requests, and open guest sockets
+    pool: num(env, "LT_POOL", 40),
+    guestSockets: num(env, "LT_GUEST_SOCKETS", 200),
+    // over this share of requests or socket openings that never got a connection, a step proves nothing about the system
+    netShare: num(env, "LT_NET_SHARE", 0.005),
+    // debug only: "connect:10" sends every 10th order to a closed port, "503:10" answers it with a 503
+    fake: env.LT_FAKE || "",
     seed: num(env, "LT_SEED", Math.floor(Math.random() * 1e9)),
-    steps: steps(text("LT_STEPS", "12:900,25:300,50:300,100:300,200:300")),
+    steps: steps(text("LT_STEPS", "12:300,25:240,50:240,100:240,200:180")),
     recover: steps(text("LT_RECOVER", "3:60")),
     // from>to : seconds to climb : seconds to hold
     jump: jump ? (([from, rest]) => { const [to, ramp, hold] = rest.split(":").map(Number); return { from: Number(from), to, ramp, hold }; })(jump.split(">")) : null,

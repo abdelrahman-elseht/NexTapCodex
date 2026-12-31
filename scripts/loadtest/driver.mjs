@@ -1,21 +1,29 @@
-// The load test's driver: opens every cafe's cashier screen and the push sink, sends guests in Poisson arrivals through
-// the planned phases, lets the cashiers answer, judges each step against the limit, and reconciles every accepted order.
-// One process and one clock for both ends. Also records whether the driver itself was the bottleneck.
+// The load test's driver, one test machine's share of the run: opens its cafes' cashier screens and their part of the push
+// sink, sends its share of every phase's guests in Poisson arrivals from the agreed start time, lets the cashiers answer
+// and writes down every order (merge.mjs judges all drivers together). One process and one clock for both ends of an
+// order. Also records its own connections and whether it was itself the bottleneck.
 import { cpus } from "node:os";
 import { monitorEventLoopDelay } from "node:perf_hooks";
 import { Cashier } from "./cashier.mjs";
 import { between, check, makeOrder, sendOrder } from "./guest.mjs";
 import { receiver } from "./push.mjs";
-import { contentProblems, duplicateScreen, isFailure, missingPush, missingScreen, outcome, percentiles, summarise, timeline } from "./record.mjs";
+import { contentProblems, isFailure, percentiles } from "./record.mjs";
 import { pageCafes } from "./cafes.mjs";
-import { writeOrders } from "./report.mjs";
-import { SHARDS } from "./shards.mjs";
+import { writePart } from "./report.mjs";
+import { assign, hotCafeOf, planPhases, shardsOf } from "./spread.mjs";
+import { openConnections, openSocket, request, startCounting, window_ } from "./net.mjs";
 import { log } from "./cloudflare.mjs";
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 export async function drive(state, s) {
   const records = new Map(), tables = new Map();
+  const owner = assign(state.cafes, s.drivers, s.pages);
+  const mine = state.cafes.filter((cafe) => owner[cafe.i] === s.driver);
+  const weight = (cafes) => cafes.reduce((sum, cafe) => sum + cafe.weight, 0);
+  const share = weight(mine) / weight(state.cafes);
+  startCounting(s.pool);
+  log(`driver ${s.driver + 1} of ${s.drivers}: ${mine.length} cafes, ${round(share * 100)}% of the load`);
   const stats = { reauthorized: 0, openTimeouts: 0, deadLines: 0, lineFallbacks: 0, closes: {}, checksLimited: 0, guestSocketErrors: 0,
     pushUnreadable: 0, unknownOrders: 0, sinkDrops: 0 };
   const run = { s, stats, menu: state.menu, labKey: state.labKey, staffOrigin: state.staffOrigin, ownerOrigin: state.ownerOrigin,
@@ -111,11 +119,10 @@ export async function drive(state, s) {
 
   // ---- the two ends ----
   const read = state.cafes.map((cafe) => receiver(cafe.push));
-  const sinks = [];
-  for (let shard = 0; shard < SHARDS; shard++) sinks.push(listen(`${state.sinkOrigin.replace(/^http/, "ws")}/listen/${state.sinkKey}/${shard}`, onPush));
+  const sinks = shardsOf(s.driver, s.drivers).map((shard) => listen(`${state.sinkOrigin.replace(/^http/, "ws")}/listen/${state.sinkKey}/${shard}`, onPush));
   await Promise.all(sinks.map((sink) => sink.opened));
   // the biggest cafes may have a real cashier page instead of a simulated screen
-  const real = s.pages ? pageCafes(state.cafes, s.pages) : [];
+  const real = s.pages ? pageCafes(state.cafes, s.pages).filter((cafe) => owner[cafe.i] === s.driver) : [];
   if (real.length) {
     const names = new Set(real.map((cafe) => cafe.i));
     let guest = 0;
@@ -123,27 +130,38 @@ export async function drive(state, s) {
     // loaded only here: a run without pages needs no browser
     screens = await (await import("./screens.mjs")).openScreens(state, run, real);
   }
-  const cashiers = state.cafes.map((cafe) => screens?.has(cafe) ? screens.shim(cafe) : new Cashier(cafe, run));
-  for (const [i, cashier] of cashiers.entries()) { cashier.open(); if (i % 10 === 9) await sleep(200); }
-  for (let i = 0; i < 150 && cashiers.some((c) => !c.conn); i++) await sleep(200);
-  const connected = cashiers.filter((c) => c.conn).length;
-  log(`cashier screens connected: ${connected}/${cashiers.length}`);
-  if (connected < cashiers.length * 0.95) { cashiers.forEach((c) => c.stop()); sinks.forEach((x) => x.close()); throw new Error(`only ${connected}/${cashiers.length} cashier screens connected`); }
-  await sleep(s.warmupS * 1000);
+  const cashiers = [];
+  for (const [n, cafe] of mine.entries()) {
+    cashiers[cafe.i] = screens?.has(cafe) ? screens.shim(cafe) : new Cashier(cafe, run);
+    cashiers[cafe.i].open();
+    if (n % 10 === 9) await sleep(200);
+  }
+  const all_ = () => mine.map((cafe) => cashiers[cafe.i]);
+  for (let i = 0; i < 150 && all_().some((c) => !c.conn); i++) await sleep(200);
+  const connected = all_().filter((c) => c.conn).length;
+  log(`cashier screens connected: ${connected}/${mine.length}`);
+  if (connected < mine.length * 0.95) { all_().forEach((c) => c.stop()); sinks.forEach((x) => x.close()); throw new Error(`only ${connected}/${mine.length} cashier screens connected`); }
+
+  // every driver starts each phase at the same wall-clock time
+  const clockOffsetMs = state.mode === "hosted" ? await clockOffset(state.sinkOrigin) : 0;
+  const t0 = s.startAt ? s.startAt - clockOffsetMs : Date.now() + s.warmupS * 1000;
+  const lateStartS = round(Math.max(0, Date.now() - t0) / 1000);
+  log(`clock offset ${clockOffsetMs} ms; first step in ${round((t0 - Date.now()) / 1000)} s`);
+  await sleep(Math.max(0, t0 - Date.now()));
 
   // ---- guests ----
   const cumulative = [];
-  state.cafes.reduce((sum, cafe, i) => (cumulative[i] = sum + cafe.weight), 0);
+  mine.reduce((sum, cafe, i) => (cumulative[i] = sum + cafe.weight), 0);
   const pickCafe = (skip) => {
     for (let tries = 0; ; tries++) {
       const x = Math.random() * cumulative.at(-1);
       let low = 0, high = cumulative.length - 1;
       while (low < high) { const mid = (low + high) >> 1; if (cumulative[mid] > x) high = mid; else low = mid + 1; }
-      if (low !== skip || tries > 5) return state.cafes[low];
+      if (mine[low].i !== skip || tries > 5) return mine[low];
     }
   };
   let total = 0, aborted = null;
-  const started = Date.now(), deadline = started + s.maxMinutes * 60_000;
+  const started = Date.now(), deadline = started + s.maxMinutes * 60_000, maxOrders = Math.ceil(s.maxOrders * Math.min(1, share * 1.2)) + 500;
   const phases = [];
   const send = (phase, cafe, change) => {
     const order = makeOrder(run, cafe);
@@ -156,79 +174,75 @@ export async function drive(state, s) {
     return record;
   };
   /** Poisson arrivals at rate(seconds since the start) for `seconds`. */
-  const arrivals = async (phase, rate, seconds, choose, lag) => {
-    const from = Date.now(), end = from + seconds * 1000;
-    let next = from;
+  const arrivals = async (phase, rate, from, seconds, choose, lag) => {
+    const end = from + seconds * 1000;
+    let next = Math.max(from, Date.now());
     while (!aborted && !phase.cut) {
       next += -Math.log(1 - Math.random()) * 1000 / rate((next - from) / 1000);
       if (next >= end) break;
       const wait = next - Date.now();
       if (wait > 1) await sleep(wait); else lag.push(-wait);
-      if (total >= s.maxOrders) { aborted = `cap of ${s.maxOrders} orders`; break; }
+      if (total >= maxOrders) { aborted = `cap of ${maxOrders} orders`; break; }
       if (Date.now() > deadline) { aborted = `cap of ${s.maxMinutes} minutes`; break; }
       choose(phase);
     }
     if (!aborted && !phase.cut) await sleep(Math.max(0, end - Date.now()));
   };
-  const runPhase = async (name, planned, seconds, streams) => {
+  const runPhase = async ({ name, planned, seconds, at }, streams) => {
     const phase = { name, planned, seconds, records: [], lag: [] };
+    await sleep(Math.max(0, t0 + at * 1000 - Date.now()));
     phases.push(phase);
     const loop = monitorEventLoopDelay({ resolution: 10 });
     loop.enable();
-    const cpu = process.cpuUsage(), from = Date.now(), machine = machineTimes();
+    const cpu = process.cpuUsage(), from = Date.now(), machine = machineTimes(), since = window_();
     const judge = setInterval(() => judgeNow(phase), 5000);
-    await Promise.all(streams.map((stream) => arrivals(phase, stream.rate, seconds, stream.choose, phase.lag)));
+    await Promise.all(streams.map((stream) => arrivals(phase, stream.rate, t0 + at * 1000, seconds, stream.choose, phase.lag)));
     clearInterval(judge);
     loop.disable();
-    const wall = Date.now() - from, used = process.cpuUsage(cpu);
-    phase.driver = { sendRate: round(phase.records.length / (wall / 1000)), loopLagP99Ms: round(loop.percentile(99) / 1e6), loopLagMaxMs: round(loop.max / 1e6),
+    const wall = Math.max(1, Date.now() - from), used = process.cpuUsage(cpu);
+    phase.conn = since();
+    phase.driver = { sendRate: round(phase.records.length / seconds), loopLagP99Ms: round(loop.percentile(99) / 1e6), loopLagMaxMs: round(loop.max / 1e6),
       cpuPercent: round((used.user + used.system) / 10 / wall), machineCpuPercent: machineBusy(machine), lateSendP99Ms: percentiles(phase.lag).p99 ?? 0, seconds: round(wall / 1000) };
+    phase.driverLimited = phase.driver.loopLagP99Ms > 100 || phase.driver.cpuPercent > 85 || (real.length > 0 && phase.driver.machineCpuPercent > 90) || phase.driver.lateSendP99Ms > 500;
     log(`${name}: sent ${phase.records.length} (${phase.driver.sendRate}/s), accepted ${phase.records.filter((r) => r.accepted).length}, on screen ${phase.records.filter((r) => r.screen.length).length}, cpu ${phase.driver.cpuPercent}%, loop p99 ${phase.driver.loopLagP99Ms} ms`);
+    log(`${name}: most open connections ${phase.conn.maxOpen} (now ${openConnections()}), never connected: ${phase.conn.requestsNet}/${phase.conn.requests} requests, ${phase.conn.socketNet}/${phase.conn.socketOpens} sockets ${JSON.stringify(phase.conn.connectFailures)}, reconnects ${phase.conn.reconnects}, guests over the socket cap ${phase.conn.guestOverCap}`);
+    await save(false);
   };
-  /** The limit: over failShare failed, over slowShare slower than slowMs to the cashier, or an order not at the cashier in missingMs. */
-  const verdict = (phase, final) => {
-    // an order still unanswered after slowMs counts as slow too, so a stalled system does not look healthy
-    const now = Date.now(), list = phase.records.filter((r) => r.status !== 429 && (r.status !== undefined || now - r.started > s.slowMs));
-    if (!list.length) return null;
-    const lost = phase.records.filter((r) => missingScreen(r, now, s.missingMs) || missingPush(r, now, s.missingMs)).length;
-    if (lost) return `${lost} order(s) not at the cashier within ${s.missingMs / 1000} s`;
-    const failed = list.filter(isFailure).length / list.length;
-    const slow = list.filter((r) => !isFailure(r) && !r.cancelled && (r.screen.length ? r.screen[0].t : now) - (r.tSend ?? r.started) > s.slowMs).length / list.length;
-    if ((final || list.length >= 100) && failed > s.failShare) return `${round(failed * 100)}% failed`;
-    if ((final || list.length >= 100) && slow > s.slowShare) return `${round(slow * 100)}% slower than ${s.slowMs / 1000} s to the cashier`;
-    return null;
-  };
+  // the storm stop: this driver's own, so its thresholds are its share of the whole run's
   function judgeNow(phase) {
     const recent = phase.records.filter((r) => r.tAccept && Date.now() - r.tAccept < 15_000);
-    if (recent.length >= 50 && recent.filter(isFailure).length / recent.length > 0.5) aborted = "error storm: over half of the last 15 s failed";
+    const failed = (r) => isFailure(r) || r.net;
+    if (recent.length >= Math.max(10, 50 * share) && recent.filter(failed).length / recent.length > 0.5) aborted = "error storm: over half of the last 15 s failed";
     const list = phase.records.filter((r) => r.status !== undefined && r.status !== 429);
-    if (phase.name.startsWith("step") && list.length >= 200 && list.filter(isFailure).length / list.length > 0.2) phase.cut = true;
+    if (phase.name.startsWith("step") && list.length >= Math.max(20, 200 * share) && list.filter(isFailure).length / list.length > 0.2) phase.cut = true;
   }
 
-  let limit = null, passed = null;
+  /** What this driver knows now; written after every phase too, so a driver that dies leaves what it had. */
+  async function save(done, extra = {}) {
+    const now = Date.now();
+    await writePart({ driver: s.driver, drivers: s.drivers, done, aborted, lateStartS, clockOffsetMs, startedAt: started, endedAt: now, cafes: mine.length, share,
+      hot: run.hot, dropped: [...dropped], stats, ...extra,
+      phases: phases.map(({ name, planned, seconds, driver, conn, driverLimited, cut }) => ({ name, planned, seconds, driver, conn, driverLimited, cut: cut === true })),
+      records: [...records.values()].map((r) => kept(r, cashiers[r.cafe.i], screens, s)) });
+  }
+
+  const hotCafe = s.hot ? hotCafeOf(state.cafes, s.pages) : null;
+  if (hotCafe) run.hot = hotCafe.i;
   const base = (phase) => send(phase, pickCafe(-1));
-  const flat = (rate) => [{ rate: () => rate, choose: base }];
-  for (const step of s.steps) {
+  const flat = (rate) => [{ rate: () => rate * share, choose: base }];
+  for (const planned of planPhases(s)) {
     if (aborted) break;
-    await runPhase(`step ${step.rate}/s`, step.rate, step.seconds, flat(step.rate));
-    // an earlier step's order may only now be known to be missing
-    for (const phase of phases) {
-      const why = verdict(phase, true);
-      if (why) { limit = { step: phase.name, why }; break; }
+    if (planned.kind === "step" || planned.kind === "recover") await runPhase(planned, flat(planned.planned));
+    else if (planned.kind === "jump") {
+      const { from, to, ramp } = s.jump;
+      await runPhase(planned, [{ rate: (t) => share * (t >= ramp ? to : from + (to - from) * t / ramp), choose: base }]);
+    } else {
+      // the others keep their share of the base rate without the hot cafe; its own driver adds its orders
+      const others = share - (owner[hotCafe.i] === s.driver ? hotCafe.weight / weight(state.cafes) : 0);
+      const rest = others / (1 - hotCafe.weight / weight(state.cafes));
+      await runPhase(planned, [{ rate: () => s.hot.base * rest, choose: (phase) => send(phase, pickCafe(hotCafe.i)) },
+        ...(owner[hotCafe.i] === s.driver ? [{ rate: () => s.hot.perMinute / 60, choose: (phase) => send(phase, hotCafe) }] : [])]);
     }
-    if (limit) { log(`limit reached at ${limit.step}: ${limit.why}`); break; }
-    passed = step.rate;
-  }
-  for (const step of s.recover) if (!aborted) await runPhase(`recover ${step.rate}/s`, step.rate, step.seconds, flat(step.rate));
-  if (s.jump && !aborted) {
-    const { from, to, ramp, hold } = s.jump;
-    await runPhase(`jump ${from}->${to}/s`, to, ramp + hold, [{ rate: (t) => t >= ramp ? to : from + (to - from) * t / ramp, choose: base }]);
-  }
-  if (s.hot && !aborted) {
-    const hotCafe = state.cafes.reduce((best, cafe) => cafe.weight > best.weight ? cafe : best);
-    run.hot = hotCafe.i;
-    await runPhase(`hot cafe ${s.hot.perMinute}/min`, s.hot.base, s.hot.seconds, [
-      { rate: () => s.hot.base, choose: (phase) => send(phase, pickCafe(hotCafe.i)) }, { rate: () => s.hot.perMinute / 60, choose: (phase) => send(phase, hotCafe) }]);
   }
 
   // ---- the real pages' own checks, after the load so they do not count against the limit ----
@@ -246,44 +260,39 @@ export async function drive(state, s) {
   if (screens) await screens.settle(90);
   const pages = screens ? (await screens.close(), screens.report(Date.now())) : null;
   run.stopping = true;
-  cashiers.forEach((c) => c.stop());
+  all_().forEach((c) => c.stop());
   for (const record of records.values()) record.endLive?.();
-  for (let shard = 0; shard < SHARDS; shard++) {
-    const counts = await fetch(`${state.sinkOrigin}/stats/${state.sinkKey}/${shard}`).then((r) => r.json()).catch(() => null);
-    if (counts) stats.sinkDrops += counts.dropped;
+  for (const shard of shardsOf(s.driver, s.drivers)) {
+    const answer = await request(`${state.sinkOrigin}/stats/${state.sinkKey}/${shard}`);
+    try { stats.sinkDrops += JSON.parse(answer.text).dropped; } catch { /* not read */ }
   }
   sinks.forEach((x) => x.close());
+  await save(true, pages ? { pages } : {});
+}
 
-  const now = Date.now(), all = [...records.values()].filter((r) => !r.extra);
-  for (const phase of phases) {
-    const why = verdict(phase, true);
-    if (why && !limit && phase.name.startsWith("step")) limit = { step: phase.name, why };
+/** The fields of a record that leave this machine: ids, times and results. Never the guest's cookie, name or number. */
+const FIELDS = ["id", "phase", "started", "tSend", "tAccept", "status", "reason", "net", "accepted", "unrung", "push", "problems", "screenDuplicates", "reconnected",
+  "cancelled", "tCancel", "tCancelScreen", "tCancelPush", "tConfirm", "confirmOk", "tGuestConfirmed", "guestConfirmed", "tReady", "tGuestReady", "tLiveOpen",
+  "stampAsked", "stampOk", "extra", "dropped"];
+function kept(r, cashier, screens, s) {
+  const out = Object.fromEntries(FIELDS.map((key) => [key, r[key]]));
+  const late = r.accepted && r.tSend !== undefined && (!r.screen.length || r.screen[0].t - r.tSend > s.slowMs);
+  return { ...out, screen: r.screen.map(({ t, type }) => ({ t, type })), wrong: [...r.wrong], cafe: r.cafe.i, slug: r.cafe.slug, mode: r.order.mode,
+    screenOffline: late ? Boolean(cashier?.offline?.(r.tSend, r.screen[0]?.t ?? Date.now())) : false,
+    device: screens?.device(r.cafe) ?? "simulated", ...(screens?.has(r.cafe) ? { card: screens.cardAt(r.id) ?? null, sign: screens.signAt(r.id) ?? null } : {}) };
+}
+
+/** Server time minus this machine's, from the Date header's change of second (about one round trip exact). */
+async function clockOffset(origin) {
+  let last = null;
+  for (let i = 0; i < 80; i++) {
+    const from = Date.now(), answer = await request(`${origin}/up/clock/0`), to = Date.now();
+    const second = Date.parse(answer.headers?.date ?? "");
+    if (last !== null && second > last) return Math.round(second - (from + to) / 2);
+    if (Number.isFinite(second)) last = second;
+    await sleep(25);
   }
-  // one line for every order, so each can be checked on its own: ids and times only, no names or numbers
-  await writeOrders([...records.values()].map((r) => {
-    const device = screens?.device(r.cafe) ?? "simulated", card = screens?.cardAt(r.id);
-    return { id: r.id, cafe: r.cafe.slug, step: r.phase, device, mode: r.order.mode, status: r.status ?? null, tap: r.tSend ?? r.started, accepted: r.accepted ? r.tAccept : null,
-      screen: r.screen[0]?.t ?? null, ...(screens?.has(r.cafe) ? { card: card ?? null } : {}), screenTimes: r.screen.length, push: r.push[0] ?? null, pushTimes: r.push.length,
-      confirm: r.tConfirm ?? null, guestConfirmed: r.tGuestConfirmed ?? null, ready: r.tReady ?? null, guestReady: r.tGuestReady ?? null,
-      confirmed: r.confirmOk === true, cancelled: r.cancelled === true, screenDuplicates: r.screenDuplicates, cancel: r.tCancel ?? null, cancelOnScreen: r.tCancelScreen ?? null, cancelPush: r.tCancelPush ?? null, outcome: outcome(r, now, s.missingMs), wrong: [...r.wrong], problems: r.problems };
-  }), s.profile === "full");
-
-  const bad = all.filter((r) => missingScreen(r, now, s.missingMs) || missingPush(r, now, s.missingMs) || duplicateScreen(r) || r.push.length > 1 || r.wrong.size);
-  const kinds = (r) => [...(missingScreen(r, now, s.missingMs) ? ["missing_screen"] : []), ...(missingPush(r, now, s.missingMs) ? ["missing_push"] : []),
-    ...(duplicateScreen(r) ? ["duplicate_screen"] : []), ...(r.push.length > 1 ? ["duplicate_push"] : []), ...(r.wrong.size ? ["wrong"] : [])];
-  const hot = phases.find((p) => p.name.startsWith("hot"));
-  return {
-    profile: s.profile, cafes: state.cafes.length, started: new Date(started).toISOString(), minutes: round((now - started) / 60_000), orders: all.length, aborted,
-    limit: limit ? { ...limit, lastPassedRate: passed } : { step: null, lastPassedRate: passed, why: "no planned step reached the limit" },
-    dropped: [...dropped],
-    phases: phases.map((p) => ({ name: p.name, plannedRate: p.planned, achievedRate: p.driver.sendRate, acceptedRate: round(p.records.filter((r) => r.accepted).length / p.driver.seconds),
-      driver: p.driver, driverLimited: p.driver.loopLagP99Ms > 100 || p.driver.cpuPercent > 85 || (real.length > 0 && p.driver.machineCpuPercent > 90) || p.driver.lateSendP99Ms > 500, ...summarise(p.records, now, s.missingMs) })),
-    total: summarise(all, now, s.missingMs),
-    ...(hot ? { hot: { hotCafe: summarise(hot.records.filter((r) => r.cafe.i === run.hot), now, s.missingMs), otherCafes: summarise(hot.records.filter((r) => r.cafe.i !== run.hot), now, s.missingMs) } } : {}),
-    bad: bad.slice(0, 50).map((r) => ({ kinds: kinds(r), ...timeline(r) })), badCount: bad.length,
-    stats,
-    ...(pages ? { pages } : {}),
-  };
+  return 0;
 }
 const machineTimes = () => cpus().reduce((sum, cpu) => { const t = cpu.times; return [sum[0] + t.idle, sum[1] + t.user + t.nice + t.sys + t.idle + t.irq]; }, [0, 0]);
 const machineBusy = ([idle, total]) => { const [i, t] = machineTimes(); return t > total ? Math.round(100 - 100 * (i - idle) / (t - total)) : 0; };
@@ -294,8 +303,8 @@ function listen(url, onPush) {
   let socket, ping, closed = false, ready;
   const opened = new Promise((resolve, reject) => { ready = resolve; setTimeout(() => reject(new Error("the push sink did not answer")), 30_000).unref(); });
   const open = () => {
-    socket = new WebSocket(url);
-    socket.onopen = () => { ready(); ping = setInterval(() => socket.send("ping"), 30_000); };
+    socket = openSocket("sink", url, [], {});
+    socket.onopen = () => { ready(); ping = setInterval(() => socket.readyState === 1 && socket.send("ping"), 30_000); };
     socket.onmessage = (event) => {
       if (event.data === "pong") return;
       const { c, b } = JSON.parse(event.data);

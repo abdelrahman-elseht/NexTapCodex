@@ -2,6 +2,8 @@
 // (ping every 20 s and replaced when nothing comes back in 8 s, given up after 10 s without opening, close code 4001 means
 // open again at once, else growing waits), answering "saved" for a held order as state.ts does, and sending its taps over
 // the same connection as line.ts does, with the plain request when the line says nothing in time.
+import { counters, openSocket, request } from "./net.mjs";
+
 const PING_MS = 20_000, PONG_MS = 8_000, OPEN_MS = 10_000, GOT_MS = 1_500, ANSWER_MS = 10_000, REAUTHORIZE = 4001;
 const waitFor = (attempt) => attempt > 8 ? 300_000 : Math.min(60_000, 1_000 * 2 ** attempt);
 
@@ -17,6 +19,8 @@ export class Cashier {
     this.conn = null;
     this.opens = 0;
     this.closed4001 = [];
+    // when it was without a connection, and whether the test machine's network kept it from getting one back
+    this.gaps = [];
     this.waiting = new Map();
     this.n = 0;
   }
@@ -26,13 +30,16 @@ export class Cashier {
     if (this.stopped) return;
     let socket;
     try {
-      socket = new WebSocket(`${this.run.ownerOrigin.replace(/^http/, "ws")}${this.base}live`, { headers: { origin: this.run.ownerOrigin, cookie: this.cookie } });
+      socket = openSocket("cashier", `${this.run.ownerOrigin.replace(/^http/, "ws")}${this.base}live`, [], { origin: this.run.ownerOrigin, cookie: this.cookie });
     } catch { this.retry(waitFor(this.attempt++)); return; }
     this.socket = socket;
     this.calls = false;
     this.overdue = setTimeout(() => { this.run.stats.openTimeouts++; this.retry(waitFor(this.attempt++)); }, OPEN_MS);
     socket.onopen = () => {
       clearTimeout(this.overdue);
+      if (this.opens) counters.reconnects++;
+      const gap = this.gaps.at(-1);
+      if (gap && gap.to === undefined) gap.to = Date.now();
       this.conn = { n: ++this.opens, openedAt: Date.now(), ids: new Set() };
       this.pinging = setInterval(() => {
         clearTimeout(this.overdue);
@@ -59,12 +66,19 @@ export class Cashier {
     clearTimeout(this.overdue);
     const old = this.socket;
     this.socket = null;
+    if (!this.stopped && (!this.gaps.length || this.gaps.at(-1).to !== undefined)) this.gaps.push({ from: Date.now() });
     this.conn = null;
     if (!old) return;
+    // the failure may be known already, or only after close() for a socket given up while connecting
+    this.noted(old);
+    old.on("close", () => this.noted(old));
     old.onopen = old.onmessage = old.onclose = null;
     try { old.close(1000); } catch { /* already closing */ }
     for (const n of [...this.waiting.keys()]) this.fallback(n);
   }
+  noted(socket) { const gap = this.gaps.at(-1); if (socket.netFailure && gap && gap.to === undefined) gap.net = true; }
+  /** Whether, at some time between the two, it was off and the test machine's network kept it off. */
+  offline(from, to) { return this.gaps.some((gap) => gap.net && gap.from <= to && (gap.to ?? Infinity) >= from); }
   retry(wait) { this.drop(); if (!this.stopped) this.again = setTimeout(() => this.open(), wait); }
   stop() { this.stopped = true; this.drop(); }
   send(message) { if (this.socket?.readyState !== 1) return false; this.socket.send(message); return true; }
@@ -109,11 +123,10 @@ export class Cashier {
     void one.request();
   }
   async request(path, body) {
-    try {
-      const response = await fetch(this.run.ownerOrigin + path, { method: "POST", body: JSON.stringify(body), signal: AbortSignal.timeout(15_000),
-        headers: { "content-type": "application/json", origin: this.run.ownerOrigin, "sec-fetch-site": "same-origin", cookie: this.cookie, "x-nextap-cashier": "1" } });
-      return { status: response.status, body: parse(await response.text()), by: "request" };
-    } catch (error) { return { status: 0, body: { error: error.name }, by: "request" }; }
+    const response = await request(this.run.ownerOrigin + path, { method: "POST", body: JSON.stringify(body),
+      headers: { "content-type": "application/json", origin: this.run.ownerOrigin, "sec-fetch-site": "same-origin", cookie: this.cookie, "x-nextap-cashier": "1" } });
+    if (!response.status) return { status: 0, net: response.net, body: { error: response.error }, by: "request" };
+    return { status: response.status, body: parse(response.text), by: "request" };
   }
 }
 const parse = (text) => { try { return text ? JSON.parse(text) : null; } catch { return null; } };

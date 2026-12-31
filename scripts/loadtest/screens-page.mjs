@@ -41,13 +41,17 @@ export function watchPage() {
   const ringName = () => { const box = document.querySelector('[data-testid="ring-order"]'); return box ? text(box.querySelector('p[dir="auto"]')) : ""; };
 
   const shown = { new: new Set(), making: new Set() };
-  let ring = new Set(), ringOpen = false, leaving = null, switching = null;
+  let ring = new Set(), ringOpen = false, leaving = null, switching = null, selected, newCount = 0;
   const marked = new Set(), once = (key, e) => { if (!marked.has(key)) { marked.add(key); push(e); } };
 
   function scan() {
     const tabs = [...document.querySelectorAll('[role="tab"][data-tab]')];
     for (const tab of tabs) { const name = tab.dataset.tab; if (name in lt.counts) lt.counts[name] = Number(/\d+/.exec(tab.textContent)?.[0] ?? 0); }
     const tab = tabs.find((one) => one.getAttribute("aria-selected") === "true")?.dataset.tab;
+    if (tab && tab !== selected) { selected = tab; push({ e: "selected", tab }); }
+    // New's count rises before any card when another tab is open
+    if (lt.counts.new > newCount) push({ e: "count", by: lt.counts.new - newCount });
+    newCount = lt.counts.new;
     if (switching && tab === switching.tab) { painted({ e: "tab", tab, from: switching.t, open: lt.counts.new + lt.counts.making }); switching = null; }
     if (tab === "new" || tab === "making") {
       const now = new Map(), wide = innerWidth >= 900;

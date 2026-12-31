@@ -7,10 +7,11 @@ import { openSync } from "node:fs";
 import { appendFile, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join, relative } from "node:path";
 import { pagerKeyPair } from "../local-pager-keys.mjs";
-import { account, api, hide, jsonOut, log, wrangler, wranglerBin } from "./cloudflare.mjs";
+import { account, api, hide, jsonOut, log, redact, wrangler, wranglerBin } from "./cloudflare.mjs";
 import { buildDemoPublic } from "../build-demo-public.mjs";
 import { APP_ASSET_HEADERS, WORKER_FIRST, copyNoClash } from "../build-demo-hosted.mjs";
 import { guardName, NAMES, outDir, root, stateFile } from "./config.mjs";
+import { derive, runSecret } from "./spread.mjs";
 import { batches, buildWorld } from "./world.mjs";
 
 const EEUR_PLACEMENT = "aws:eu-central-1";   // as scripts/build-demo-hosted.mjs places the Workers next to an EEUR database
@@ -69,10 +70,17 @@ const sinkConfig = async (dir) => ({ name: NAMES.sink, main: rel(dir, "scripts/l
   workers_dev: true, preview_urls: false, observability: { enabled: false },
   durable_objects: { bindings: [{ name: "INBOX", class_name: "Inbox" }] }, migrations: [{ tag: "v1", new_sqlite_classes: ["Inbox"] }] });
 
+/** What a driver must know besides the addresses: the same on every machine of a run. */
+function shared(s, sinkOrigin, secretOfRun) {
+  const sinkKey = derive(secretOfRun, "sink").toString("base64url"), labKey = derive(secretOfRun, "lab").toString("base64url");
+  const world = buildWorld(s.cafes, `${sinkOrigin}/push/${sinkKey}`, { pages: s.pages, lateMinutes: s.pageLateMin, drivers: s.drivers, secret: secretOfRun });
+  return { sinkKey, labKey, world };
+}
+
 async function secrets() {
   const vapid = await pagerKeyPair();
   return { VAPID_PUBLIC_KEY: vapid.publicKey, VAPID_PRIVATE_KEY: vapid.privateKey, VAPID_SUBJECT: "mailto:loadtest@example.invalid",
-    LOYALTY_PHONE_KEY: secret() + secret(), LOADTEST_KEY: secret() };
+    LOYALTY_PHONE_KEY: secret() + secret() };
 }
 
 async function saveState(state) {
@@ -83,9 +91,10 @@ async function saveState(state) {
 export async function setupLocal(s) {
   await rm(outDir, { recursive: true, force: true });
   await mkdir(outDir, { recursive: true });
-  const app = s.appPort, sink = s.sinkPort, keys = await secrets(), sinkKey = secret();
+  const app = s.appPort, sink = s.sinkPort, secretOfRun = runSecret();
   const sinkOrigin = `http://127.0.0.1:${sink}`, appOrigin = `http://127.0.0.1:${app}`;
-  const world = buildWorld(s.cafes, `${sinkOrigin}/push/${sinkKey}`, { pages: s.pages, lateMinutes: s.pageLateMin });
+  const { sinkKey, labKey, world } = shared(s, sinkOrigin, secretOfRun);
+  const keys = { ...await secrets(), LOADTEST_KEY: labKey };
   const appDir = join(outDir, "app"), sinkDir = join(outDir, "sink"), store = join(outDir, "store");
   const appCfg = await writeConfig(appDir, await appConfig("owner", { dir: appDir, name: NAMES.owner, dbId: "local-loadtest", local: true, assets: s.pages > 0 }));
   const sinkCfg = await writeConfig(sinkDir, await sinkConfig(sinkDir));
@@ -114,7 +123,7 @@ export async function setupLocal(s) {
       seed: { cafes: s.cafes, rows: world.rows } };
     await ready(state, 60);
     await saveState(state);
-    return { state, stop };
+    return { state, stop, secret: secretOfRun };
   } catch (error) { stop(); throw error; }
 }
 
@@ -134,16 +143,41 @@ async function ready(state, tries) {
   }
 }
 
+// ---- a driver process of its own ----
+/** The run that local.mjs has up, as one of its drivers sees it. */
+export async function localState(s) {
+  const app = `http://127.0.0.1:${s.appPort}`, sinkOrigin = `http://127.0.0.1:${s.sinkPort}`;
+  const { sinkKey, labKey, world } = shared(s, sinkOrigin, runSecret());
+  return { mode: "local", staffOrigin: app, ownerOrigin: app, sinkOrigin, sinkKey, labKey, cafes: world.cafes, menu: world.menu };
+}
+
 // ---- on Cloudflare ----
-export async function setupHosted(s) {
-  if (!account() || !process.env.CLOUDFLARE_API_TOKEN) throw new Error("CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN are needed");
-  await mkdir(outDir, { recursive: true });
+async function addresses() {
   const sub = (await api(`/accounts/${account()}/workers/subdomain`)).body?.result?.subdomain;
   if (!sub) throw new Error("no workers.dev subdomain on the account");
   hide(sub); hide(account());
-  const origin = (name) => `https://${guardName(name)}.${sub}.workers.dev`;
-  const keys = await secrets(), sinkKey = secret();
-  const world = buildWorld(s.cafes, `${origin(NAMES.sink)}/push/${sinkKey}`, { pages: s.pages, lateMinutes: s.pageLateMin });
+  return { sub, origin: (name) => `https://${guardName(name)}.${sub}.workers.dev` };
+}
+
+/** The copy the setup made, as a driver on another machine finds it: nothing was sent to it. */
+export async function hostedState(s) {
+  if (!account() || !process.env.CLOUDFLARE_API_TOKEN) throw new Error("CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN are needed");
+  await mkdir(outDir, { recursive: true });
+  const { sub, origin } = await addresses();
+  const { sinkKey, labKey, world } = shared(s, origin(NAMES.sink), runSecret());
+  redact(sinkKey); redact(labKey);
+  const state = { mode: "hosted", staffOrigin: origin(NAMES.staff), ownerOrigin: origin(NAMES.owner), sinkOrigin: origin(NAMES.sink), sinkKey, labKey, cafes: world.cafes, menu: world.menu, sub };
+  await ready(state, 30);
+  return state;
+}
+
+
+export async function setupHosted(s) {
+  if (!account() || !process.env.CLOUDFLARE_API_TOKEN) throw new Error("CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN are needed");
+  await mkdir(outDir, { recursive: true });
+  const { sub, origin } = await addresses();
+  const { sinkKey, labKey, world } = shared(s, origin(NAMES.sink), runSecret());
+  const keys = { ...await secrets(), LOADTEST_KEY: labKey };
   wrangler(["d1", "create", guardName(NAMES.db), "--location", "eeur"]);
   const db = jsonOut(wrangler(["d1", "list", "--json"])).find((one) => one.name === NAMES.db);
   const dbId = db?.uuid ?? db?.id;
