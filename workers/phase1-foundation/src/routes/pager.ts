@@ -245,10 +245,9 @@ router.post("/api/pager/:slug", async (c) => {
   // id in an HttpOnly cookie only the guest's own routes read (this, status, ready, a gift's PIN); a phone without one gets one.
   let phoneId = getCookie(c, deviceCookie) ?? "";
   const newDevice = !/^[0-9a-f-]{36}$/.test(phoneId);
-  if (newDevice) {
-    phoneId = crypto.randomUUID();
-    setCookie(c, deviceCookie, phoneId, { path: "/api", httpOnly: true, secure: true, sameSite: "Strict", maxAge: 30 * 86_400 });
-  }
+  if (newDevice) phoneId = crypto.randomUUID();
+  const keepPhone = () => setCookie(c, deviceCookie, phoneId, { path: "/api", httpOnly: true, secure: true, sameSite: "Strict", maxAge: 30 * 86_400 });
+  if (newDevice) keepPhone();   // an old phone's is set again once its order is accepted (its path was /api/pager, which `use` never saw)
   const guardTable = remote ? await remoteKey(order.mode as "delivery" | "pickup", page.pageId, phone!) : order.tableNumber!;
   // A group order's guests who added a number, when the owner chose "members": their claims ride on the order's own row.
   const members = order.members?.length && page.loyaltyOn === 1 && page.groupStamps === "members"
@@ -305,11 +304,12 @@ router.post("/api/pager/:slug", async (c) => {
   // orderId lets the guest's page ask whether staff confirmed it (POST /api/pager/:slug/status) and cancel it. A priced
   // order also returns the server's lines and totals, which the guest's receipt shows.
   const accepted = { accepted: true, orderId: guard.orderId, ...(later ? { due: later.due } : {}), ...(cardToken ? { cardToken } : {}), ...(priced && totals ? { lines: priced.lines, totals } : {}) };
-  if (result.delivered) return c.json(accepted, 202);
+  const answer = (body: object) => { if (!newDevice) keepPhone(); return c.json(body, 202); };
+  if (result.delivered) return answer(accepted);
   // No phone was rung: the order stays waiting and its content is held for the staff's screens (domain/order-held.ts).
   const held = await holdUnrung(c.env, page.pageId, guard.orderId, new TextDecoder().decode(formatPagerPayload(message)))
     .catch(() => { console.error("order_hold_failed"); return false; });
-  if (held) return c.json({ ...accepted, unrung: true }, 202);
+  if (held) return answer({ ...accepted, unrung: true });
   await orders.release(guard.orderId);
   await settleRefused(c.env.DB, orderId, gift);
   return c.json({ error: "staff_unavailable" }, 503);

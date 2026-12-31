@@ -147,6 +147,14 @@ describe("guest pager submission", () => {
     expect((await submit({ ...goodBody, idempotencyKey: "22222222-2222-4222-8222-222222222222" })).status).toBe(202);
   });
 
+  it("sets a returning phone's cookie again on an accepted order, the same value on the path the gift PIN's calls are under", async () => {
+    await addSubscription("s1");
+    const { cookie } = newPhone();
+    const response = await app.request(submitUrl, { method: "POST", headers: { "content-type": "application/json", cookie }, body: JSON.stringify(goodBody) }, env);
+    expect(response.status).toBe(202);
+    expect(response.headers.get("set-cookie")).toContain(`${cookie}; Max-Age=2592000; Path=/api; HttpOnly; Secure; SameSite=Strict`);
+  });
+
   it("answers the guest once one phone has it and retries the failed phone once after the response", async () => {
     await addSubscription("s1"); await addSubscription("s2");
     let s2Calls = 0;
@@ -775,8 +783,9 @@ describe("guest pager submission", () => {
       expect(cookie).toMatch(/Path=\/api;/); expect(cookie).toMatch(/HttpOnly/); expect(cookie).toMatch(/Secure/); expect(cookie).toMatch(/SameSite=Strict/);
       const id = /^nx_pager=([0-9a-f-]{36})/.exec(cookie)![1]!;
       expect((await order("6", id)).status).toBe(429);
-      // A phone that already has the cookie is not given a new one; another first-time guest on the same Wi-Fi is not held.
-      expect((await order("6", phoneA)).headers.get("set-cookie")).toBeNull();
+      // A phone that already has the cookie is not given a new one (its own is set again, same value, once its order is
+      // accepted); another first-time guest on the same Wi-Fi is not held.
+      expect((await order("6", phoneA)).headers.get("set-cookie")).toContain(`nx_pager=${phoneA};`);
       expect((await order("6", undefined)).status).toBe(202);
     });
 
