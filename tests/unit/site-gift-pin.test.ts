@@ -18,14 +18,14 @@ const WORDS = {
     sent: "If that email is saved for this card, a code is on its way. It works for 10 minutes.", badCode: "That code is wrong or too old", line: "Gift: Free coffee · New total 80.00 EGP",
     set: "Set a PIN for your gifts", change: "Change PIN or email", weak: "Too easy to guess, like 1111 or 1234. Choose another.", mismatch: "The two PINs are not the same", short: "Type 4 digits",
     manager: "Ask the manager to allow it, then save your PIN within 15 minutes.", exists: "This card already has a PIN. Change it here.", saved: "Saved. The café will ask for it before your gift is used.",
-    changed: "Saved.", fail: "That did not work. Try again.", nothing: "Type a new PIN or an email", pair: "Wrong number or PIN. No PIN yet? Ask the manager.", got: "Done. Close this, then tap \"Show my code\".", fallback: "Or tell the cashier your number" },
+    changed: "Saved.", fail: "That did not work. Try again.", nothing: "Type a new PIN or an email", pair: "Wrong number or PIN. No PIN yet? Ask the manager.", got: "Done. Close this, then tap \"Show my code\".", fallback: "Or tell the cashier your number", cleared: "PIN cleared by the manager? Set a new one" },
   ar: { title: "المقهى يطلب استخدام هديتك", gift: "قهوة مجانية", use: "استخدم هديتي", no: "ليس الآن", done: "تم. الإجمالي الجديد 80.00\u00a0ج.م.",
     wrong: "الرقم السري غير صحيح. ليس لديك رقم سري؟ اسأل المدير.", ended: "سحب المقهى الطلب. لم تُستخدم هديتك.", expired: "انتهى وقت الطلب. هديتك ما زالت معك.",
     cancelled: "تم إلغاء الطلب. لم تُستخدم هديتك.", held: "هديتك محجوزة على طلب آخر.", locked: /^محاولات كثيرة\. حاول مرة أخرى الساعة /, forgot: "نسيت الرقم السري",
     sent: "إذا كان هذا البريد مسجلًا على البطاقة، فالكود في الطريق. صالح 10 دقائق.", badCode: "الكود غير صحيح أو انتهى", line: "الهدية: قهوة مجانية · الإجمالي الجديد 80.00\u00a0ج.م",
     set: "أنشئ رقمًا سريًا لهداياك", change: "غيّر الرقم السري أو البريد", weak: "سهل التخمين، مثل 1111 أو 1234. اختر غيره.", mismatch: "الرقمان غير متطابقين", short: "اكتب 4 أرقام",
     manager: "اطلب من المدير السماح لك، ثم احفظ الرقم السري خلال 15 دقيقة.", exists: "لهذه البطاقة رقم سري بالفعل. غيّره من هنا.", saved: "تم الحفظ. سيطلبه المقهى قبل استخدام هديتك.",
-    changed: "تم الحفظ.", fail: "لم ينجح ذلك. حاول مرة أخرى.", nothing: "اكتب رقمًا سريًا جديدًا أو بريدًا إلكترونيًا", pair: "رقم الهاتف أو الرقم السري غير صحيح. ليس لديك رقم سري؟ اسأل المدير.", got: "تم. أغلق النافذة واضغط «اعرض الكود».", fallback: "أو قل رقمك للكاشير" },
+    changed: "تم الحفظ.", fail: "لم ينجح ذلك. حاول مرة أخرى.", nothing: "اكتب رقمًا سريًا جديدًا أو بريدًا إلكترونيًا", pair: "رقم الهاتف أو الرقم السري غير صحيح. ليس لديك رقم سري؟ اسأل المدير.", got: "تم. أغلق النافذة واضغط «اعرض الكود».", fallback: "أو قل رقمك للكاشير", cleared: "مسح المدير رقمك السري؟ أنشئ رقمًا جديدًا" },
 } as const;
 const currency = { en: "EGP", ar: "ج.م" } as const;
 const PIN = "/api/loyalty/pin/cafe/";
@@ -382,6 +382,19 @@ describe.each(["en", "ar"] as const)("gift PIN screens (%s)", (lang) => {
     await inCard(p, { old: "1357", pin: "2580", again: "2580" });
     await expect.poll(() => said(p, "#pin-card").textContent()).toBe(w.changed);
     expect(p.calls.at(-1)).toEqual({ path: `${PIN}change`, body: { token: token("a"), pin: "1357", newPin: "2580" } });
+  });
+
+  it("lets a phone that had a PIN set a new one, after a manager cleared it", async () => {
+    // the phone still remembers it has a PIN, so the window opens on "Change", which the server refuses without the old one
+    const p = await stamps({ "nextap:card:cafe": token("a"), "nextap:pin:cafe": 1 });
+    await p.page.locator(".pin-offer").click();
+    const again = p.page.locator('#pin-card [data-pin="new"]');
+    expect(await again.textContent()).toBe(w.cleared);
+    await again.click();
+    p.api(() => [200, { saved: true }]);
+    await inCard(p, { pin: "3692", again: "3692" });
+    await expect.poll(() => said(p, "#pin-card").textContent()).toBe(w.saved);
+    expect(p.calls.at(-1)).toEqual({ path: `${PIN}set`, body: { token: token("a"), pin: "3692" } });
   });
 
   const away = { "nextap:stamps:cafe": { card: count } };

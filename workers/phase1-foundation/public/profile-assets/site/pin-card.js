@@ -18,12 +18,12 @@
         emailWhy: 'إذا نسيت الرقم السري، نرسل إليك كودًا على بريدك.', have: 'لدي رقم سري بالفعل', exists: 'لهذه البطاقة رقم سري بالفعل. غيّره من هنا.', saved: 'تم الحفظ. سيطلبه المقهى قبل استخدام هديتك.',
         changed: 'تم الحفظ.', manager: 'اطلب من المدير السماح لك، ثم احفظ الرقم السري خلال 15 دقيقة.', keep: 'رقم جديد (اتركه فارغًا إذا لم تغيّره)', nothing: 'اكتب رقمًا سريًا جديدًا أو بريدًا إلكترونيًا',
         getSay: 'لديك رقم سري؟ احصل على هديتك في هذا المتصفح.', phone: 'رقم هاتفك', get: 'انقل هديتي هنا', got: 'تم. أغلق النافذة واضغط «اعرض الكود».',
-        save: 'احفظ', held: 'هديتك على طلب ما زال قيد الانتظار.', none: 'لا توجد هدية جاهزة في بطاقتك الآن.', pair: 'رقم الهاتف أو الرقم السري غير صحيح' }
+        save: 'احفظ', cleared: 'مسح المدير رقمك السري؟ أنشئ رقمًا جديدًا', held: 'هديتك على طلب ما زال قيد الانتظار.', none: 'لا توجد هدية جاهزة في بطاقتك الآن.', pair: 'رقم الهاتف أو الرقم السري غير صحيح' }
       : { set: 'Set a PIN for your gifts', change: 'Change PIN or email', setTitle: 'Set a PIN', why: 'The café asks for it before your gift is used, so nobody else can use it.',
         emailWhy: 'If you forget your PIN, we send a code there.', have: 'I already have a PIN', exists: 'This card already has a PIN. Change it here.', saved: 'Saved. The café will ask for it before your gift is used.',
         changed: 'Saved.', manager: 'Ask the manager to allow it, then save your PIN within 15 minutes.', keep: 'New PIN (empty keeps the old one)', nothing: 'Type a new PIN or an email',
         getSay: 'Have a PIN? Get your gift in this browser.', phone: 'Your phone number', get: 'Get my gift here', got: 'Done. Close this, then tap "Show my code".',
-        save: 'Save', held: 'Your gift is on an order that is still waiting.', none: 'No gift is ready on this card now.', pair: 'Wrong number or PIN' };
+        save: 'Save', cleared: 'PIN cleared by the manager? Set a new one', held: 'Your gift is on an order that is still waiting.', none: 'No gift is ready on this card now.', pair: 'Wrong number or PIN' };
     const KEY = `nextap:stamps:${slug}`, CARD = `nextap:card:${slug}`, VIEW = `nextap:view:${slug}`, PIN = `nextap:pin:${slug}`;
     const get = key => { try { return localStorage.getItem(key) || ''; } catch { return ''; } };
     const put = (key, value) => { try { localStorage.setItem(key, value); } catch { /* storage is optional */ } };
@@ -55,7 +55,7 @@
       form.querySelector('[data-pin="change"]').addEventListener('click', () => changeView());
     };
     const changeView = said => {
-      const form = show(title(d.id, w.change) + close() + `<form>${said ? `<p class="pin-say" role="status">${esc(said)}</p>` : ''}${field('pin', 'old', K.w.pin)}${field('new', 'pin', w.keep)}${field('new', 'again', K.w.again)}` + email() + `${errorLine()}${button(w.save)}${link('forgot', K.w.forgot)}</form>`, async (form, v) => {
+      const form = show(title(d.id, w.change) + close() + `<form>${said ? `<p class="pin-say" role="status">${esc(said)}</p>` : ''}${field('pin', 'old', K.w.pin)}${field('new', 'pin', w.keep)}${field('new', 'again', K.w.again)}` + email() + `${errorLine()}${button(w.save)}${link('forgot', K.w.forgot)}${link('new', w.cleared)}</form>`, async (form, v) => {
         if (v.old.length < 4) return K.say(form, K.w.short, 'old');
         if ((v.pin || v.again) && !K.twice(form, v)) return;
         if (!v.pin && !v.email) return K.say(form, w.nothing, 'pin');
@@ -64,6 +64,8 @@
         K.say(form, a.error === 'wrong_pin' ? `${K.w.wrong}. ${K.w.noPin}` : K.why(a), a.error === 'invalid_email' ? 'email' : a.error === 'weak_pin' ? 'pin' : 'old');
       });
       form.querySelector('[data-pin="forgot"]').addEventListener('click', () => K.forgot(d, { token: get(CARD) }, () => changeView(), () => saved(w.changed)));
+      // this phone keeps that it has a PIN, and only the server knows a manager cleared it: the way back to setting one stays open
+      form.querySelector('[data-pin="new"]').addEventListener('click', () => setView());
     };
 
     // gift-help.js's window: the number and PIN bring this browser the code
