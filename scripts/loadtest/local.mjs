@@ -9,6 +9,8 @@
 //   ... --pages-drop                             the pages never get one order: passes only when its card is reported missing
 //   ... --fake-connect                           every 10th order goes to a closed port: passes only when the step says
 //                                                INCONCLUSIVE: TEST MACHINE NETWORK and no limit is named
+//   ... --fake-throw                             one order's order book call and one tap's D1 read in the object throw:
+//                                                passes only when the report gives both with their text
 //   ... --fake-503                               every 10th order is answered 503: passes only when the step says limit
 import { spawn } from "node:child_process";
 import { setupLocal } from "./setup.mjs";
@@ -21,7 +23,8 @@ const has = (flag) => process.argv.includes(flag);
 const after = (flag) => has(flag) ? process.argv[process.argv.indexOf(flag) + 1] : undefined;
 const drop = has("--drop"), pagesDrop = has("--pages-drop"), pages = pagesDrop || has("--pages");
 const fake = has("--fake-connect") ? "connect:10" : has("--fake-503") ? "503:10" : null;
-const env = { ...(pages ? { LT_PAGES: "3" } : {}), ...process.env, ...(drop ? { LT_DROP_NTH: "5" } : {}), ...(pagesDrop ? { LT_PAGE_DROP_NTH: "3" } : {}),
+const thrown = has("--fake-throw");
+const env = { ...(thrown ? { LT_FAKE_THROW: "ORDER_BOOK.guard:3,object:DB.first:2" } : {}), ...(pages ? { LT_PAGES: "3" } : {}), ...process.env, ...(drop ? { LT_DROP_NTH: "5" } : {}), ...(pagesDrop ? { LT_PAGE_DROP_NTH: "3" } : {}),
   ...(after("--drivers") ? { LT_DRIVERS: after("--drivers") } : {}), ...(fake ? { LT_FAKE: fake } : {}) };
 const s = settings(has("--smoke") ? "smoke" : "local", env);
 const { state, stop, secret } = await setupLocal(s);
@@ -51,11 +54,14 @@ const lost = p ? ["missing", "noCardWithNewOpen", "duplicates", "cameBack", "wro
 const pageCaught = p?.droppedOnPurpose?.length === 1 && p.missing.length === 1 && p.missing[0] === p.droppedOnPurpose[0];
 const step = report.phases.find((one) => one.kind === "step");
 const judged = !report.invalid.length && (fake?.startsWith("connect") ? step?.verdict === NETWORK && !report.limit.step : step?.verdict === "limit" && report.limit.step === step.name);
-const pass = fake ? judged : pagesDrop ? pageCaught : drop ? caught : clean && !lost && (!pages || p?.orders > 0);
+const said = (test) => report.why.errors.find((one) => one.text.includes("faked binding throw") && test(one));
+const byOrder = said((one) => one.op === "order" && one.text.startsWith("ORDER_BOOK.guard")), byTap = said((one) => one.text.startsWith("object: DB.first"));
+const pass = thrown ? Boolean(byOrder && byTap && !report.invalid.length) : fake ? judged : pagesDrop ? pageCaught : drop ? caught : clean && !lost && (!pages || p?.orders > 0);
 console.log(`Report: ${reportDir}`);
 if (report.invalid.length) console.log(`NOT A VALID RESULT: ${report.invalid.join("; ")}`);
 if (p) console.log(`Pages: ${p.orders} orders, ${p.missing.length} missing, ${p.duplicates.length} doubled, ${p.cameBack.length} came back, ${p.wrong.length} wrong, ${p.ringNotTriggered.length} did not ring, ${p.noNotification.length} without a notification, most open cards ${p.mostOpenCards.join("/")}`);
-if (fake) console.log(`${pass ? "PASS" : "FAIL"}: with ${fake} faked, ${step?.name} says "${step?.verdict}: ${step?.why ?? ""}" and the limit is ${report.limit.step ?? "none"}`);
+if (thrown) console.log(`${pass ? "PASS" : "FAIL"}: faked throws in the report: order: "${byOrder?.text ?? "(missing)"}"; ${byTap?.op ?? "tap"}: "${byTap?.text ?? "(missing)"}"`);
+else if (fake) console.log(`${pass ? "PASS" : "FAIL"}: with ${fake} faked, ${step?.name} says "${step?.verdict}: ${step?.why ?? ""}" and the limit is ${report.limit.step ?? "none"}`);
 else if (pagesDrop) console.log(`${pass ? "PASS" : "FAIL"}: the card of order ${p?.droppedOnPurpose?.[0] ?? "(none)"} ${pass ? "is" : "is NOT"} the one the report names as never shown`);
 else console.log(drop ? `${pass ? "PASS" : "FAIL"}: dropped order ${report.dropped[0] ?? "(none)"} ${pass ? "is" : "is NOT"} the one the report names as missing`
   : `${pass ? "PASS" : "FAIL"}: ${t.accepted} accepted, ${t.missingScreen + t.missingScreenOffline + t.missingPush} missing, ${t.duplicateScreen + t.duplicatePush} duplicated, ${t.wrong} wrong, ${Object.keys(t.failures).length} kinds of failure, ${Object.keys(t.noConnection).length} kinds of connect failure, ${t.notConfirmed} not confirmed, ${t.guestNotTold} guests not told`);

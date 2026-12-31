@@ -31,6 +31,8 @@ const steps = (text) => text.split(",").filter(Boolean).map((part) => {
 
 export const PROFILES = {
   full: { LT_PAGES: "3", LT_DRIVERS: "16" },
+  // why the app answers 500 under load, and from which rate: close steps, nothing else
+  why: { LT_STEPS: "25:90,30:90,35:90,40:90,45:90,50:120", LT_RECOVER: "", LT_JUMP: "", LT_HOT: "", LT_PAGES: "0", LT_DRIVERS: "16" },
   // proves the hosted path first
   small: { LT_CAFES: "6", LT_STEPS: "2:60", LT_RECOVER: "", LT_JUMP: "", LT_HOT: "", LT_METER_WAIT_S: "180", LT_PAGES: "3", LT_DRIVERS: "2",
     LT_PAGE_BURST: "6", LT_PAGE_LATE_ORDERS: "0", LT_PAGE_HIDDEN_ORDERS: "0" },
@@ -67,6 +69,8 @@ export function settings(profile = process.env.LT_PROFILE || "full", base = proc
     netShare: num(env, "LT_NET_SHARE", 0.005),
     // debug only: "connect:10" sends every 10th order to a closed port, "503:10" answers it with a 503
     fake: env.LT_FAKE || "",
+    // debug only, local copy only: makes a binding throw (lab-why.ts), to prove the report says why
+    fakeThrow: env.LT_FAKE_THROW || "",
     seed: num(env, "LT_SEED", Math.floor(Math.random() * 1e9)),
     steps: steps(text("LT_STEPS", "12:300,25:240,50:240,100:240,200:180")),
     recover: steps(text("LT_RECOVER", "3:60")),

@@ -3,6 +3,7 @@
 import { randomInt, randomUUID } from "node:crypto";
 import { basket } from "./world.mjs";
 import { counters, open, openSocket, request } from "./net.mjs";
+import { seen } from "./why.mjs";
 
 const between = ([low, high]) => low + Math.random() * (high - low);
 const FIRST = ["Ali", "Mona", "Omar", "Sara", "Nour", "Youssef", "Laila", "Hany"];
@@ -34,6 +35,7 @@ async function post(run, order, path, body, cookie, url = `${run.staffOrigin}${p
   const response = await request(url, { method: "POST", body: JSON.stringify(body),
     headers: { "content-type": "application/json", "x-lt-ip": order.ip, "x-lt-key": run.labKey, ...(cookie ? { cookie } : {}) } });
   if (!response.status) return { status: 0, net: response.net, body: { error: response.error }, sent, at: Date.now() };
+  seen(path.endsWith("/status") ? "status" : path.endsWith("/cancel") ? "cancel" : "order", response.status, response.headers["x-lt-error"]);
   let answer = null;
   try { answer = JSON.parse(response.text); } catch { /* not JSON */ }
   return { status: response.status, body: answer, sent, at: Date.now(), cookie: response.headers["set-cookie"]?.[0]?.split(";")[0] };

@@ -10,6 +10,7 @@ import { receiver } from "./push.mjs";
 import { contentProblems, isFailure, percentiles } from "./record.mjs";
 import { pageCafes } from "./cafes.mjs";
 import { writePart } from "./report.mjs";
+import { seenSince } from "./why.mjs";
 import { assign, hotCafeOf, planPhases, shardsOf } from "./spread.mjs";
 import { openConnections, openSocket, request, startCounting, window_ } from "./net.mjs";
 import { log } from "./cloudflare.mjs";
@@ -221,7 +222,7 @@ export async function drive(state, s) {
   async function save(done, extra = {}) {
     const now = Date.now();
     await writePart({ driver: s.driver, drivers: s.drivers, done, aborted, lateStartS, clockOffsetMs, startedAt: started, endedAt: now, cafes: mine.length, share,
-      hot: run.hot, dropped: [...dropped], stats, ...extra,
+      hot: run.hot, dropped: [...dropped], stats, t0, errors: seenSince(t0), ...extra,
       phases: phases.map(({ name, planned, seconds, driver, conn, driverLimited, cut }) => ({ name, planned, seconds, driver, conn, driverLimited, cut: cut === true })),
       records: [...records.values()].map((r) => kept(r, cashiers[r.cafe.i], screens, s)) });
   }
