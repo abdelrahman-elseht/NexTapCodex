@@ -220,7 +220,7 @@ router.post(counter + "/orders/scan", async (context) => {
   if (timeProblem) return context.json({ error: timeProblem === "ahead" ? "order_code_ahead" : "order_code_too_old" }, 422);
   const lock = context.get("counterLock")!;
   const env = context.env;
-  // the published page's prices come in the same read (PRICING_PATHS, as routes/pager.ts reads them)
+  // the published page's prices come in the same read (PRICING_PATHS, as domain/order-page-read.ts reads them)
   const page = await env.DB.prepare(`SELECT ps.table_count AS tableCount,lp.enabled AS loyaltyOn,p.timezone AS timezone,p.language AS language,bcs.ready_buffer_minutes AS readyBuffer,bcs.default_ready_minutes AS defaultReady,
       (SELECT json_extract(pp.snapshot_json,${PRICING_PATHS.map((path) => `'${path}'`).join(",")}) FROM page_publications pp WHERE pp.id=p.published_publication_id) AS pricing
     FROM business_pages p LEFT JOIN page_pager_settings ps ON ps.page_id=p.id LEFT JOIN loyalty_programs lp ON lp.business_id=p.business_id
