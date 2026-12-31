@@ -89,19 +89,19 @@ describe("guest card sharing", () => {
     // No reward name or place (any kind of business): plain words.
     expect(countMessage({ ar: false, stamps: 1, stampsNeeded: 5, rewardsReady: 0 })).toBe("Hi, thank you!\nThis is your stamp 1 of 5. 4 more to get your reward.");
     expect(countMessage({ ar: false, firstName: "Ali", stamps: 0, stampsNeeded: 8, rewardsReady: 1, reward: "free latte" }))
-      .toBe("Hi Ali, thank you!\nYour free latte is ready. Show this message on your next visit.");
+      .toBe("Hi Ali, thank you!\nYour free latte is ready for your next visit.");
     expect(countMessage({ ar: true, firstName: "سارة", stamps: 3, stampsNeeded: 8, rewardsReady: 0, place: "كافيه النيل", reward: "مشروب مجاني" }))
       .toBe("أهلًا سارة، شكرًا لك من كافيه النيل!\nهذا ختمك رقم 3 من 8. باقي 5 أختام للحصول على مشروب مجاني.");
     expect(countMessage({ ar: true, stamps: 7, stampsNeeded: 8, rewardsReady: 0 })).toBe("أهلًا، شكرًا لك!\nهذا ختمك رقم 7 من 8. باقي ختم واحد للحصول على هديتك.");
     expect(countMessage({ ar: true, stamps: 1, stampsNeeded: 3, rewardsReady: 0 })).toContain("باقي ختمان");
     expect(countMessage({ ar: true, stamps: 1, stampsNeeded: 13, rewardsReady: 0 })).toContain("باقي 12 ختمًا");
     expect(countMessage({ ar: true, stamps: 8, stampsNeeded: 8, rewardsReady: 1, reward: "مشروب مجاني" }))
-      .toBe("أهلًا، شكرًا لك!\nهديتك جاهزة: مشروب مجاني. اعرض هذه الرسالة في زيارتك القادمة.");
+      .toBe("أهلًا، شكرًا لك!\nهديتك جاهزة: مشروب مجاني. تنتظرك في زيارتك القادمة.");
   });
   it("reads the free item inside the sentence, whatever the owner named it", () => {
     const message = (reward: string, rewardsReady: number) => countMessage({ ar: false, stamps: 1, stampsNeeded: 8, rewardsReady, reward });
     expect(message("A free Espresso", 0)).toContain("7 more to get: a free Espresso.");
-    expect(message("A free Espresso", 1)).toContain("Your free Espresso is ready.");
+    expect(message("A free Espresso", 1)).toContain("Your free Espresso is ready for your next visit.");
   });
   it("reads a number typed with Arabic digits", () => {
     expect(latinDigits("٠١٠ ١٢٣ ٤٥٦٧٨")).toBe("010 123 45678");

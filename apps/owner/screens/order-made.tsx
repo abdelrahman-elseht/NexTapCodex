@@ -7,6 +7,7 @@ import { Button, buttonVariants } from "@/apps/shared/components/ui/button";
 import { absoluteProfileUrl } from "@/apps/shared/qr/profile-qr-files";
 import { cn } from "@/apps/shared/utils";
 import { whatsappLink } from "./guest-card-share";
+import { giftMark, setOrderGift } from "../order-gift/store";
 import type { PagerOrder } from "./pager-order";
 import { customerWords } from "./order-words";
 
@@ -38,8 +39,13 @@ export function madeCalls(base: string, post: (path: string, body: object) => Pr
   const at = (orderId: string) => `${base}/${encodeURIComponent(orderId)}`;
   return {
     check: async (orderId) => {
+      const since = giftMark(orderId);
       const answer = await post(at(orderId), { action: "check" });
-      return "error" in answer ? null : orderNow((answer.data as { order?: unknown } | undefined)?.order);
+      if ("error" in answer) return null;
+      const order = (answer.data as { order?: unknown } | undefined)?.order, read = orderNow(order);
+      // an ignored or cancelled order's answer carries no gift, so what was heard stays
+      if (read?.state === "waiting" || read?.state === "confirmed") setOrderGift(orderId, order, since);
+      return read;
     },
     ready: async (orderId) => {
       const answer = await post(at(orderId), { action: "ready" });

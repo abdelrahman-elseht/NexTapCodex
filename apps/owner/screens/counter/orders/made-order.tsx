@@ -15,7 +15,9 @@ import { MADE_FOR_MS } from "../../pager-order";
 import { customerWords } from "../../order-words";
 import { startBooked } from "../../../later/store";
 import { markKeptNotGot } from "../../../order-history/store";
+import { useGiftedOrder } from "../../../order-gift/store";
 import { dueLine, laterWords, startsText } from "../../../later/words";
+import { GiftPanel } from "./gift-panel";
 import { closeEntry } from "./new-order";
 import { Details, DetailsToggle, headingId, Items, OrderHead, PickedUp, textButton } from "./open-parts";
 import { followCheck, orderRequests, type Place } from "./requests";
@@ -82,7 +84,9 @@ function SentOrder({ entry, again, tab, place, now, onAnswered }: Props) {
     heading?.focus({ preventScroll: true });
     heading?.scrollIntoView?.({ block: "nearest" });
   }, [got]);
-  if (!order) return null;
+  const cancelled = card.cancelled || entry.marks.state === "cancelled";
+  const shown = useGiftedOrder(order, cancelled);
+  if (!order || !shown) return null;
 
   const past = overdue(entry, now);
   const readyAt = entry.marks.readyAt, gotAt = entry.marks.gotAt, booked = entry.booked;
@@ -102,8 +106,10 @@ function SentOrder({ entry, again, tab, place, now, onAnswered }: Props) {
       </OrderHead>
       {booked && !gotAt && <p className="-mt-1 grid gap-0.5"><span className="text-base font-semibold">{dueLine(booked.due, now, locale)}</span>
         {tab === "later" && <span className="text-sm text-muted-foreground">{startsText(booked.start, now, locale)}</span>}</p>}
-      <Items order={order} locale={locale} money={details} base={base} />
+      <Items order={shown} locale={locale} money={details} base={base} />
       <OrderWarnings order={order} ar={ar} gift={card.gift} />
+      {place.loyalty && order.id && order.gift !== "used" && <GiftPanel key={order.id} ar={ar} base={base} order={{ ...order, id: order.id }} manager={Boolean(place.manager)}
+        closed={cancelled || Boolean(gotAt) || !within} cancelled={cancelled} onSignedOut={place.onSignedOut} />}
       {status && <p role="status" className="rounded-md bg-muted p-2 text-sm font-medium">{customerWords(status)}</p>}
       {tab === "later" ? <>
         <StampRetry card={card} cashier />

@@ -6,6 +6,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { dropAnswered, readOrderMessage, receiveOrder } from "../counter-ring/store";
 import type { LaterMessage } from "../later/use-later";
+import { giftsReconnected, setOrderGift } from "../order-gift/store";
 import { KEPT_CHANGED } from "../order-history/changed";
 import { cleanPagerOrder } from "../screens/pager-order";
 import { keepHeldOrder, keepLiveOrder } from "./keep";
@@ -30,7 +31,7 @@ export function useUnrung({ path, role, active, onStale, onGone, onLater }: {
 
   useEffect(() => {
     if (!active) return;
-    let stopped = false;
+    let stopped = false, greeted = false;
     const onMessage = (data: unknown) => {
       const message = readStaffMessage(data);
       if (!message) return;
@@ -39,6 +40,9 @@ export function useUnrung({ path, role, active, onStale, onGone, onLater }: {
       if (message.type === "booked") { calls.current.onLater?.({ booked: message.list }); return; }
       if (message.type === "hello") {
         if (!message.later) calls.current.onLater?.({ booked: null });
+        // a connection after the first: what changed in the break was not heard
+        if (greeted) giftsReconnected();
+        greeted = true;
         const next = hello(current.current, message, now);
         change(() => next.state);
         if (next.gone.length) calls.current.onGone?.(next.gone, false);
@@ -46,6 +50,8 @@ export function useUnrung({ path, role, active, onStale, onGone, onLater }: {
         change((state) => remove(state, message.id));
         if (!message.cancelled) dropAnswered([message.id]);
         calls.current.onGone?.([message.id], message.cancelled);
+      } else if (message.type === "gift") {
+        setOrderGift(message.id, message);
       } else if (message.type === "picked") {
         void import("../order-history/store").then((history) => history.markKeptFromWorker({ received: [message.id], receivedAges: { [message.id]: message.age } })).catch(() => undefined);
       } else if (message.type === "ring") {

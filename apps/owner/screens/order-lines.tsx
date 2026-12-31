@@ -18,11 +18,11 @@ const words = {
   en: { table: (t: string) => `Table ${t}`, delivery: "Delivery", pickup: "Pickup", address: "Delivery address", building: "Building / floor / apartment", pickupTime: "Pickup", instructions: "Delivery instructions",
     note: "Note", offers: "Offers", onOffer: "Offer price", taken: (n: number) => `Free items taken: ${n}`, stamps: (n: number, of: number) => `Stamps ${n} of ${of}`, ready: (n: number) => `${enCount(n, "free item")} ready`, newCard: "New to stamps", none: "No items in this order.", more: (n: number) => `${enCount(n, "more item")} did not fit in the notification.`,
     gone: "No longer on the menu, not in the total", not_on_menu: "Not on the menu, not in the total", sold_out: "Sold out, not in the total", option: "A choice is missing or not on the menu, not in the total. Ask the customer.", unchecked: "Price and choices not checked. Ask the customer.",
-    subtotal: "Subtotal", service: "Service", tax: "Tax", deliveryFee: "Delivery fee", total: "Total" },
+    giftLine: (name: string) => `Gift: ${name}`, subtotal: "Subtotal", service: "Service", tax: "Tax", deliveryFee: "Delivery fee", total: "Total" },
   ar: { table: (t: string) => `طاولة ${t}`, delivery: "توصيل", pickup: "استلام", address: "عنوان التوصيل", building: "المبنى / الطابق / الشقة", pickupTime: "الاستلام", instructions: "تعليمات التوصيل",
     note: "ملاحظة", offers: "العروض", onOffer: "سعر العرض", taken: (n: number) => `هدايا أخذها: ${n}`, stamps: (n: number, of: number) => `الأختام ${n} من ${of}`, ready: (n: number) => `هدايا جاهزة: ${n}`, newCard: "جديد على الأختام", none: "لا توجد أصناف في هذا الطلب.", more: (n: number) => `لم تتسع الرسالة لعرض ${arCount(n, ["صنف آخر", "صنفين آخرين", "أصناف أخرى", "صنفًا آخر"])}.`,
     gone: "لم يعد في القائمة، ليس في الإجمالي", not_on_menu: "ليس في القائمة، ليس في الإجمالي", sold_out: "نفد، ليس في الإجمالي", option: "اختيار ناقص أو ليس في القائمة، ليس في الإجمالي. راجع العميل.", unchecked: "لم يتم التحقق من السعر والاختيارات. راجع العميل.",
-    subtotal: "المجموع الفرعي", service: "الخدمة", tax: "الضريبة", deliveryFee: "رسوم التوصيل", total: "الإجمالي" },
+    giftLine: (name: string) => `الهدية: ${name}`, subtotal: "المجموع الفرعي", service: "الخدمة", tax: "الضريبة", deliveryFee: "رسوم التوصيل", total: "الإجمالي" },
 };
 
 /** The order's offers on one line, each with its amount on a priced order ("Discount 10% −EGP 12.00 · Free delivery −EGP 25.00"). */
@@ -173,12 +173,12 @@ export function OrderLines({ order, locale, large = false, max, onRed = false, r
           {order.note && <Fact label={t.note} value={order.note} />}
         </div>
       )}
-      {prices && priced && <Totals prices={prices} locale={locale} large={large} />}
+      {prices && priced && <Totals prices={prices} gifted={order.gifted} locale={locale} large={large} />}
     </div>
   );
 }
 
-function Totals({ prices, locale, large = false }: { prices: NonNullable<PagerOrder["prices"]>; locale: "en" | "ar"; large?: boolean }) {
+function Totals({ prices, gifted, locale, large = false }: { prices: NonNullable<PagerOrder["prices"]>; gifted?: PagerOrder["gifted"]; locale: "en" | "ar"; large?: boolean }) {
   const t = words[locale];
   const money = (minor: number) => orderMoney(minor, prices.currency, locale);
   return (
@@ -187,6 +187,7 @@ function Totals({ prices, locale, large = false }: { prices: NonNullable<PagerOr
       {prices.service ? <><dt>{t.service}</dt><dd>{money(prices.service)}</dd></> : null}
       {prices.tax ? <><dt>{t.tax}</dt><dd>{money(prices.tax)}</dd></> : null}
       {prices.delivery ? <><dt>{t.deliveryFee}</dt><dd>{money(prices.delivery)}</dd></> : null}
+      {gifted ? <><dt className="min-w-0 font-semibold break-words">{t.giftLine((locale === "ar" ? gifted.ar : gifted.en) || gifted.en)}</dt><dd className="font-semibold">−{money(gifted.off)}</dd></> : null}
       <dt className={`font-bold ${large ? "text-xl" : "text-sm"}`}>{t.total}</dt><dd className={`font-bold ${large ? "text-xl" : "text-sm"}`}>{money(prices.total)}</dd>
     </dl>
   );
@@ -204,7 +205,7 @@ export function OrderBill({ order, locale }: { order: PagerOrder; locale: "en" |
             <span className="shrink-0 tabular-nums">{orderMoney(item.p, prices.currency, locale)}</span></li>
         ))}
       </ul>
-      <Totals prices={prices} locale={locale} />
+      <Totals prices={prices} gifted={order.gifted} locale={locale} />
     </div>
   );
 }

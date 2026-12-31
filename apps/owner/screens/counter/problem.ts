@@ -28,6 +28,8 @@ export function problem(answer: Answer<unknown>, ar: boolean, rewardName: string
     gift_held: ["This gift is in an order that is waiting. Confirm or ignore that order first.", "هذه الهدية في طلب ينتظر الرد. أكّد الطلب أو تجاهله أولًا."],
     not_enough_stamps: ["Not enough stamps for a free item yet.", "الأختام لا تكفي لهدية بعد."],
     card_code_invalid: ["This code is not for this place, or it no longer works.", "هذا الكود ليس لهذا المكان، أو لم يعد صالحًا."],
+    customer_needed: ["Scan the code on the customer's phone, or ask a manager.", "امسح الكود على هاتف العميل، أو اطلب من المدير."],
+    manager_required: ["A manager is needed for this.", "هذا يحتاج إلى المدير."],
     card_not_found: ["No card found for this customer.", "لا توجد بطاقة لهذا العميل."],
     // "offline" is a request that never got an answer; an ended sign-in is the Worker saying so (O-19)
     offline: ["No connection. Check the internet, then try again.", "لا يوجد اتصال. تأكد من الإنترنت، ثم حاول مرة أخرى."],

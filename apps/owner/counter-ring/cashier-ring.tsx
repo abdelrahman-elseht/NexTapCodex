@@ -11,6 +11,7 @@ import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, typ
 import { useLocation, useNavigate } from "react-router-dom";
 import { OrderWarnings } from "../screens/order-card-parts";
 import { orderMoney } from "../screens/order-lines";
+import { useGiftedOrder } from "../order-gift/store";
 import { answerOrder, answers } from "../screens/counter/orders/answers";
 import { friendsText } from "../screens/order-stamp";
 import { noticeText } from "../screens/counter/orders/notice-text";
@@ -102,7 +103,9 @@ export default function CashierRing({ locale }: { locale: "en" | "ar" }) {
   const lines = open ? linesOf(open) : null;
   const page = open?.url ? /^\/owner\/businesses\/[^/]+\/pages\/[^/#]+\//.exec(open.url)?.[0] : undefined;
   // an order too big for its notification is read in full while it is open (signed-in cashiers; others see what arrived)
-  const whole = useWholeOrder(lines, staff && page ? cashierLines(`${page}counter`) : undefined);
+  const full = useWholeOrder(lines, staff && page ? cashierLines(`${page}counter`) : undefined);
+  // another phone may put the customer's gift on it before it is confirmed
+  const whole = useGiftedOrder(full);
   if (!state.wanted) return null;
   if (!open) return shield ? <div className="fixed inset-0 z-[100]" data-testid="ring-shield" />
     : state.armed ? null : <TapGate locale={locale} waiting={queue.length} />;
@@ -158,7 +161,7 @@ export default function CashierRing({ locale }: { locale: "en" | "ar" }) {
     setPicked(null);
   };
 
-  const total = lines?.prices ? orderMoney(lines.prices.total, lines.prices.currency, locale) : "";
+  const total = whole?.prices ? orderMoney(whole.prices.total, whole.prices.currency, locale) : "";
   const confirmLabel = !lines ? "" : lines.mode === "delivery" ? tr("Confirm delivery", "تأكيد طلب التوصيل")
     : lines.mode === "pickup" ? tr("Confirm pickup", "تأكيد طلب الاستلام") : tr(`Confirm ${placeOf(lines, locale)}`, `تأكيد ${placeOf(lines, locale)}`);
   const held = holding.held;
