@@ -72,7 +72,8 @@ const keptCard = (value: Card, over: Card = {}) => ({ at: NOW - MIN, t: TOKEN.sl
 
 describe("who downloads this file", () => {
   it("is a phone that keeps a count or a card token, asked once by cart.js, and nobody else", () => {
-    const line = read("cart.js").split("\n").find((text) => text.includes("window.SiteStamps?.()"))!;
+    const lines = read("cart.js").split("\n");
+    const line = ["const keepsCard = ", "window.SiteStamps?.()"].map((part) => lines.find((text) => text.includes(part))!).join("\n");
     for (const [keys, asked] of [[[], 0], [["nextap:stamps:cafe"], 1], [["nextap:card:cafe"], 1], [["nextap:stamps:cafe", "nextap:card:cafe"], 1], [["nextap:card:other"], 0]] as const) {
       let loads = 0;
       const context: Record<string, unknown> = { SITE_RAW: { publicPageSlug: "cafe" }, localStorage: { getItem: (key: string) => (keys as readonly string[]).includes(key) ? "kept" : null }, SiteStamps: () => { loads += 1; } };
@@ -299,7 +300,7 @@ describe("the one-time code", () => {
   it("stays behind Show my code while the free item is ready, and opens the last picture", async () => {
     const p = page({ kept: keptCard(won, { code: CODE }) });
     p.stamps();
-    expect(p.text()).toBe("|Your free item is ready|Tell the cashier your number to get it|A free coffee|Show my code|Your stamps|0 of 5|");
+    expect(p.text()).toBe("|Your free item is ready|Show your code to the cashier to get it|A free coffee|Show my code|Your stamps|0 of 5|");
     p.tap();
     await settle();
     // the English page's own font: its body has none for the film to take (the Arabic one does)
@@ -307,7 +308,7 @@ describe("the one-time code", () => {
     const other = page({ kept: keptCard(won), lang: "ar" });
     other.stamps();
     expect(other.text()).toContain("هديتك جاهزة");
-    expect(other.text()).not.toContain("اعرض الكود");
+    expect(other.host.innerHTML).not.toContain("cart-code");
   });
 
   it("asks the server first on a tap, and opens the code when it still works", async () => {
@@ -322,7 +323,7 @@ describe("the one-time code", () => {
   });
 
   for (const [why, left, text] of [["staff undid the stamp", card(4), "|1 more stamp for a free coffee|4 of 5|"], ["it was used", card(0), "|5 more stamps for a free coffee|0 of 5|"],
-    ["it was used and another free item is ready", won, "|Your free item is ready|Tell the cashier your number to get it|A free coffee|Your stamps|0 of 5|"]] as const) {
+    ["it was used and another free item is ready", won, "|Your free item is ready|Show your code to the cashier to get it|A free coffee|Your stamps|0 of 5|"]] as const) {
     it(`opens nothing when ${why}, and the page shows the count as it is now`, async () => {
       const p = page({ kept: keptCard(won, { code: CODE }), answers: [{ status: 200, body: { ...left, code: false } }] });
       p.stamps();
@@ -519,10 +520,20 @@ describe("the stamps card under the empty cart", () => {
   });
 
   it("says a ready reward and how to claim it instead, and keeps the count toward the next one when there is one", () => {
-    expect(shown(won).text()).toBe("|Your free item is ready|Tell the cashier your number to get it|A free coffee|Your stamps|0 of 5|");
+    expect(shown(won).text()).toBe("|Your free item is ready|Show your code to the cashier to get it|A free coffee|Your stamps|0 of 5|");
     expect(shown(won).places()).toBe("n---c");
     expect(shown(card(2, { rewardsReady: 1 })).text()).toContain("|2 of 5|");
-    expect(shown(won, "ar").text()).toBe("|هديتك جاهزة|قل رقمك للكاشير لتحصل عليها|قهوة مجانية|أختامك|0 من 5|");
+    expect(shown(won, "ar").text()).toBe("|هديتك جاهزة|اعرض الكود للكاشير لتحصل عليها|قهوة مجانية|أختامك|0 من 5|");
+  });
+
+  it("says to show the code only where this browser has one: without it the claim line is hidden from the first paint", () => {
+    for (const [lang, words] of [["en", "Show your code to the cashier to get it"], ["ar", "اعرض الكود للكاشير لتحصل عليها"]] as const) {
+      const mine = page({ kept: keptCard(won, { code: CODE }), lang });
+      mine.stamps();
+      expect(mine.host.innerHTML).toContain(`<p class="cart-desc">${words}</p>`);
+      // stamps.js alone does it: gift-help.js may not have loaded yet
+      expect(shown(won, lang).host.innerHTML).toContain(`<p class="cart-desc" hidden>${words}</p>`);
+    }
   });
 
   it("uses the other language's reward name, or a plain word, when one is missing", () => {
@@ -531,6 +542,14 @@ describe("the stamps card under the empty cart", () => {
     expect(shown(card(3, { rewardEn: "", rewardAr: "" }), "ar").text()).toContain("للحصول على هديتك");
     expect(shown(card(3, { rewardEn: "BLT sandwich" })).text()).toContain("for BLT sandwich");
     expect(shown(card(3, { rewardEn: "<img onerror=x>" })).host.innerHTML).toContain("&lt;img onerror=x&gt;");
+  });
+
+  // no layout runs here: the two rules are read from site.css (the card was looked at in a browser at 320 and 390 px, EN and AR)
+  it("keeps the count on one line beside a long reward, which wraps instead", () => {
+    const css = read("site.css");
+    expect(css).toContain("#cart-stamps .cart-line .cart-desc { flex: none; white-space: nowrap; }");
+    expect(css).toContain("#cart-stamps .cart-line .cart-card-title { overflow-wrap: anywhere; }");
+    expect(shown(card(3)).host.innerHTML).toMatch(/<div class="cart-line"><p class="cart-card-title">[^<]+<\/p><p class="cart-desc" dir="auto">3 of 5<\/p><\/div>/);
   });
 
   it("shows nothing with loyalty off, no count yet, a pending card, or items in the cart", () => {

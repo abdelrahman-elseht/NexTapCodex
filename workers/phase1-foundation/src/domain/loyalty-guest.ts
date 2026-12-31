@@ -15,7 +15,7 @@ import { cardTarget } from "./loyalty-target";
 import { stampRefusal, stampSingleOrder } from "./loyalty-order-stamp";
 import { giftOfRow, giftOnMenu, type GiftDbRow, type GiftMenu, type MenuGift, type SavedGift } from "./loyalty-gift";
 import { HOLD_SELECT, heldBy, type HoldColumns } from "./loyalty-gift-hold";
-import { linkCode, shareCode, stampNote, usedMark, winCodeParts, winCodeSigned } from "./loyalty-win";
+import { shareCode, stampNote, usedMark, winCodeParts, winCodeSigned } from "./loyalty-win";
 import { FRIEND_CODE } from "./order-book-friends";
 import type { OrderBookApi, OrderClaim, TakeClaimResult } from "./order-book";
 import type { ProfileImage } from "../profile-ui/profile-view-model";
@@ -27,10 +27,10 @@ export const ORDER_STAMP_HOURS = 24;
 /** A token as the guest's phone sends it back: base64url, the length of a signed card token or an older random one. */
 export const isCardToken = (value: unknown): value is string => typeof value === "string" && /^[A-Za-z0-9_-]{40,64}$/.test(value);
 
-/** The view-only card token for an order's phone: anyone can type any number, so it shows the count and never redeems the
- * free item; the redeeming token reaches the guest only through staff's WhatsApp message. The order route gives it only
+/** The card token for an order's phone: anyone can type any number, so it shows the count and never redeems the free item. It
+ * differs from the one in staff's link because only it may set the card's first PIN. The order route gives it only
  * when the business has loyalty on, and the order's claim rides on the order's own row (domain/order-book.ts guard). */
-export const orderCardToken = (secret: string, businessId: string, key: string) => cardToken(secret, businessId, key, "view");
+export const orderCardToken = (secret: string, businessId: string, key: string) => cardToken(secret, businessId, key, "order");
 
 /**
  * A table order carries no number: staff type the guest's WhatsApp number on its card to stamp it. The claim is made
@@ -123,8 +123,7 @@ export async function stampOrder(db: D1Database, orders: OrderBookApi, secret: s
   // tap stops there. The same write that marks the order done drops them.
   await orders.finishStamp(orderId, actor.cashierName, now.getTime(), result.cardId ? await stampNote(secret, actor.businessId,
     { card: result.card, cardId: result.cardId, eventId: result.eventId, readyBefore: result.readyBefore ?? 0, giftCard: taken.giftCard, program: result.program }) : null);
-  // a repeated tap has the stamp but not the card's id, so only that one reads it
-  const shareToken = result.cardId ? await shareCode(secret, actor.businessId, claim.key, result.cardId, result.card) : await createCardLink(db, secret, actor.businessId, claim.key);
+  const shareToken = await shareCode(secret, actor.businessId, claim.key);
   return { card: result.card, eventId: result.eventId, last3: claim.last3, shareToken,
     rewardEn: result.program.rewardEn, rewardAr: result.program.rewardAr, groupStamped };
 }
@@ -176,15 +175,14 @@ export async function stampGroupLater(db: D1Database, orders: OrderBookApi, secr
 
 /** What the WhatsApp message to an existing card's guest links to (loyalty-win.ts shareCode). Reads one row, writes nothing. */
 export async function createCardLink(db: D1Database, secret: string, businessId: string, key: string): Promise<string> {
-  const row = await db.prepare(`SELECT c.id,c.rewards_redeemed AS used,c.stamps/COALESCE(c.stamps_target,p.stamps_needed) AS ready
-    FROM loyalty_cards c LEFT JOIN loyalty_programs p ON p.business_id=c.business_id WHERE c.business_id=? AND c.phone_key=?`).bind(businessId, key).first<{ id: string; used: number; ready: number | null }>();
+  const row = await db.prepare("SELECT 1 AS ok FROM loyalty_cards WHERE business_id=? AND phone_key=?").bind(businessId, key).first();
   if (!row) throw new DomainError("card_not_found", 404);
-  return shareCode(secret, businessId, key, row.id, { rewardsReady: row.ready ?? 0, rewardsRedeemed: row.used });
+  return shareCode(secret, businessId, key);
 }
 
 /** What the guest's page shows. `pending`: no stamp yet on this card (the order's stamp may still come), keep the token. */
 export type GuestCard = { state: "card"; stamps: number; stampsNeeded: number; rewardsReady: number; rewardEn: string; rewardAr: string;
-    /** A waiting order holds the ready gift. */ held?: true; /** The link's own gift was used already, by an order or at the counter. */ used?: true;
+    /** A waiting order holds the ready gift. */ held?: true;
     /** What the ready gift does on this page's menu, when asked. */ gift?: MenuGift }
   | { state: "pending" } | { state: "off" } | { state: "none" };
 
@@ -194,18 +192,10 @@ type CardRow = { id: string | null; rewards_redeemed: number | null; undone: str
  * The card a signed token opens on this public page (its slug), one D1 read. `none` when the token is malformed, was
  * signed for another business or with an older key: the guest's phone then forgets it. `code` is the one-time code the phone keeps
  * (loyalty-win.ts): the answer says whether it still gives a free item. A phone whose number staff typed has only the code, which
- * then opens its card; not once staff undid that stamp, since the number may have been someone else's. A link's code (loyalty-win.ts linkCode)
- * opens only its own gift: once that one is used or an order holds it, the answer has none ready. The ready gift has the name it was earned
+ * then opens its card; not once staff undid that stamp, since the number may have been someone else's. The ready gift has the name it was earned
  * with. `menu`: also says what the gift does on this page, for its cart (one more row read, only while the code works).
  */
 export async function guestCard(db: D1Database, secret: string, slug: string, token: string | undefined, code?: string, now = Date.now(), menu = false): Promise<GuestCard & { code?: boolean }> {
-  const link = linkCode(token);
-  if (link) {
-    const { code: works, ...card } = await guestCard(db, secret, slug, undefined, link, now, menu);
-    // no page sends a link and a code, but a code that came with it is still answered for itself
-    const own = code === undefined ? {} : { code: (await guestCard(db, secret, slug, undefined, code, now)).code === true };
-    return { ...card, ...(card.state !== "card" || (works && !card.held) ? {} : { rewardsReady: 0, ...(works ? {} : { used: true as const }) }), ...own };
-  }
   const key = token ? cardTokenKey(token) : null, won = code ? winCodeParts(code) : null;
   if (!key && !won) return { state: "none" };
   const card = await db.prepare(`SELECT bp.business_id, b.plan_tier, c.id, c.stamps, c.stamps_target, c.rewards_redeemed, p.enabled, p.stamps_needed, p.reward_en, p.reward_ar,
@@ -216,7 +206,7 @@ export async function guestCard(db: D1Database, secret: string, slug: string, to
     LEFT JOIN loyalty_programs p ON p.business_id=bp.business_id LEFT JOIN loyalty_gifts g ON g.id=substr(c.ready_gifts,1,8)
     WHERE s.slug=? LIMIT 1`).bind(...(won ? [won.eventFrom, won.eventTo] : []), key ?? won!.cardId, slug).first<CardRow>();
   const signed = Boolean(card && won && await winCodeSigned(secret, card.business_id, code!));
-  if (!card || !(key ? await cardTokenValid(secret, card.business_id, token!, ["card", "view"]) : signed)) return { state: "none" };
+  if (!card || !(key ? await cardTokenValid(secret, card.business_id, token!, ["card", "view", "order"]) : signed)) return { state: "none" };
   const told = (view: GuestCard, works = false) => won ? { ...view, code: works } : view;
   // Loyalty is tier 3 (domain/entitlements.ts): below it the card reads as off.
   if (card.enabled !== 1 || !card.stamps_needed || !tierHasFeature(card.plan_tier, "loyalty")) return told({ state: "off" });

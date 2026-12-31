@@ -149,6 +149,13 @@ export function tabOf(entry: Entry, now: number): Tab | null {
   return entry.ringing || now - entry.at < (entry.unrung ? UNRUNG_MS : HANDLED_MS) ? "new" : null;
 }
 
+/** "Show" on a line about an order that is on no tab, which only a cancelled one can be (staff cancelled it): it opens as from
+ * its notification, so it can be read and closed. */
+export function shownAsLinked(entries: Entry[], key: string, now: number): { order: PagerOrder; at: number } | null {
+  const entry = entries.find((one) => one.key === key);
+  return entry?.order && entry.marks.state === "cancelled" && !tabOf(entry, now) ? { order: entry.order, at: now } : null;
+}
+
 /** When making it began. */
 export const madeFrom = ({ marks }: Entry) => marks.startedAt ?? marks.doneAt;
 const due = (entry: Entry) => (madeFrom(entry) ?? Number.MAX_SAFE_INTEGER) + (entry.order?.readyInMinutes ?? 0) * 60_000;

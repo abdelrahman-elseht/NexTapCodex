@@ -23,7 +23,7 @@ export const clearedAs = (): Cleared | null => {
   return value === "all" || value === "guests" ? value : null;
 };
 
-const personal = (key: string, how: Cleared): boolean => key === "nextap.owner.counterHandled" || key === "nextap.owner.unrung.opened"
+const personal = (key: string, how: Cleared): boolean => key === "nextap.owner.counterHandled" || key === "nextap.owner.unrung.opened" || key === "nextap.owner.orderGifts"
   || key.startsWith("nextap.sales.") || (key.startsWith("nextap.help.v1.") && key !== "nextap.help.v1.tours-offered")
   || (how === "all" && (key.startsWith("nextap.setup.") || key.startsWith("nextap.unsent.") || key === HELPER_PAGES_KEY));
 

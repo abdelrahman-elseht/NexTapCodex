@@ -20,9 +20,9 @@ describe("free-item link", () => {
   it("adds the link to the message only while a free item is ready, in English and Arabic, and keeps the rest", () => {
     const freeLink = `https://cafe.example/b/nile-cafe/free#t=${token}`;
     expect(countMessage({ ar: false, firstName: "Ali", stamps: 8, stampsNeeded: 8, rewardsReady: 1, reward: "free latte", place: "Nile Cafe", freeLink }))
-      .toBe(`Hi Ali, thank you from Nile Cafe!\nYour free latte is ready. Show this message on your next visit.\nYour free item code for the cashier: ${freeLink}`);
+      .toBe(`Hi Ali, thank you from Nile Cafe!\nYour free latte is ready for your next visit.\nSee your free item: ${freeLink}`);
     expect(countMessage({ ar: true, stamps: 8, stampsNeeded: 8, rewardsReady: 1, reward: "مشروب مجاني", freeLink }))
-      .toBe(`أهلًا، شكرًا لك!\nهديتك جاهزة: مشروب مجاني. اعرض هذه الرسالة في زيارتك القادمة.\nكود هديتك للكاشير: ${freeLink}`);
+      .toBe(`أهلًا، شكرًا لك!\nهديتك جاهزة: مشروب مجاني. تنتظرك في زيارتك القادمة.\nشاهد هديتك: ${freeLink}`);
     expect(countMessage({ ar: false, stamps: 3, stampsNeeded: 8, rewardsReady: 0, freeLink })).not.toContain("/free");
   });
 
@@ -52,30 +52,37 @@ describe("free-item link", () => {
     expect(await html({ primary: "#123456", secondary: "#ABCDEF" })).toContain('data-qr="#123456,#0b2035,#123456"');
   });
 
-  it("offers a gift that works in the cart on the guest's own order: this phone keeps its code and the menu opens", async () => {
+  it("shows and uses only the code this phone keeps; a link alone says to ask a manager (owner, Dec 30)", async () => {
     const { html } = await renderFreeItemPage({ language: "en", businessName: "Nile Cafe" } as never, { slug: "nile", pageUrl: null });
     expect(html).toContain('<a class="use" id="use" href="/b/nile" hidden>Use it in your order</a>');
     const script = /<script>([^]*?)<\/script>/.exec(html)![1]!;
     const open = async (answer: object, kept: Record<string, string> = {}) => {
       const store = new Map(Object.entries(kept)), link = { hidden: true, tap: () => undefined as void, addEventListener: (_: string, fn: () => void) => { link.tap = fn; } };
-      const element = { dataset: { template: "{reward}", fallback: "", label: "" }, hidden: false, textContent: "", append: () => undefined, remove: () => undefined };
+      const elements = new Map<string, { dataset: Record<string, string>; hidden: boolean; textContent: string; append(): void; remove(): void }>();
+      const element = (id: string) => elements.get(id) ?? elements.set(id, { dataset: { template: "{reward}", fallback: "", label: "", ask: "Ask a manager" },
+        hidden: false, textContent: "", append: () => undefined, remove: () => undefined }).get(id)!;
       const asked: unknown[] = [];
       new Function("document", "location", "localStorage", "fetch", "matchMedia", "setTimeout", script)(
-        { body: { dataset: { slug: "nile", api: "/api" } }, readyState: "complete", documentElement: { dir: "ltr" }, querySelectorAll: () => [], getElementById: (id: string) => (id === "use" ? link : element) },
+        { body: { dataset: { slug: "nile", api: "/api" } }, readyState: "complete", documentElement: { dir: "ltr" }, querySelectorAll: () => [], getElementById: (id: string) => (id === "use" ? link : element(id)) },
         { hash: `#t=${token}` }, { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => store.set(k, v), removeItem: (k: string) => store.delete(k) },
         async (_: string, init: { body: string }) => { asked.push(JSON.parse(init.body)); return { ok: true, status: 200, json: async () => answer }; }, () => ({ matches: true }), () => 0);
       for (let i = 0; i < 6; i += 1) await new Promise((resolve) => setImmediate(resolve));
-      return { store, link, asked };
+      return { store, link, asked, element };
     };
-    const ready = { state: "card", rewardsReady: 1, rewardEn: "A free latte", gift: { deal: { kind: "buy_get" } } };
-    const { store, link, asked } = await open(ready, { "nextap:card:nile": '"mine"' });
-    expect([asked, link.hidden]).toEqual([[{ token, gift: 1 }], false]);
+    const own = "Q-_9".repeat(11);
+    const ready = { state: "card", rewardsReady: 1, rewardEn: "A free latte", gift: { deal: { kind: "buy_get" } }, code: true };
+    const mine = { "nextap:stamps:nile": JSON.stringify({ code: own }) };
+    const { store, link, asked } = await open(ready, mine);
+    expect([asked, link.hidden]).toEqual([[{ token, gift: 1, code: own }], false]);
     link.tap();
-    expect(JSON.parse(store.get("nextap:stamps:nile")!)).toEqual({ at: 0, t: "", d: 0, card: ready, code: token.slice(0, 44) });
-    expect(store.get("nextap:use:nile")).toBe(JSON.stringify(token.slice(0, 44)));
-    expect(store.has("nextap:card:nile")).toBe(false);
-    // only words, or a phone with a gift of its own: the code for the cashier stays the one way
-    expect((await open({ ...ready, gift: undefined })).link.hidden).toBe(true);
-    expect((await open(ready, { "nextap:stamps:nile": JSON.stringify({ code: "own" }) })).link.hidden).toBe(true);
+    expect(store.get("nextap:use:nile")).toBe(JSON.stringify(own));
+    // only words: the code for the cashier stays the one way
+    expect((await open({ ...ready, gift: undefined }, mine)).link.hidden).toBe(true);
+    // a link opened elsewhere, or a code that no longer works: no code, no QR, and nothing kept from the link
+    for (const [answer, kept] of [[ready, {}], [{ ...ready, code: false }, mine]] as const) {
+      const other = await open({ ...answer, ...(Object.keys(kept).length ? {} : { code: undefined }) }, kept);
+      expect([other.link.hidden, other.element("qr").hidden, other.element("show").textContent]).toEqual([true, true, "Ask a manager"]);
+      expect(other.store.has("nextap:use:nile")).toBe(false);
+    }
   });
 });

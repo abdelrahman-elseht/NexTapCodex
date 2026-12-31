@@ -34,14 +34,14 @@ describe("order book schema and keys", () => {
   it("keeps the schema version and runs each migration once", async () => {
     const sql = memorySql();
     expect(await migrateOrderBook(sql)).toBe(0);
-    expect(await migrateOrderBook(sql)).toBe(11);
-    expect(sql.file.prepare("SELECT value FROM order_book_meta WHERE name='schema_version'").get()).toEqual({ value: "11" });
+    expect(await migrateOrderBook(sql)).toBe(12);
+    expect(sql.file.prepare("SELECT value FROM order_book_meta WHERE name='schema_version'").get()).toEqual({ value: "12" });
   });
 
   it("survives two first migrations at once (D1 has no object to queue them)", async () => {
     const sql = memorySql();
     await expect(Promise.all([migrateOrderBook(sql), migrateOrderBook(sql)])).resolves.toHaveLength(2);
-    expect(sql.file.prepare("SELECT value FROM order_book_meta WHERE name='schema_version'").get()).toEqual({ value: "11" });
+    expect(sql.file.prepare("SELECT value FROM order_book_meta WHERE name='schema_version'").get()).toEqual({ value: "12" });
   });
 
   it("reads only the last day's rows for a new order, and still counts one from just inside it", async () => {

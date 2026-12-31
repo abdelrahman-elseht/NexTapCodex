@@ -16,7 +16,7 @@ const QUESTIONS = ["order-waiting"];
 
 describe("help on the cashier phone", () => {
   it("lists the cashier's jobs, the order ones first", () => {
-    expect(ids(everything)).toEqual([...ORDER_TOPICS, "stamp", "counter-stamp", "free-code", "undo-stamp", "new-guest", "counter-name", ...PHONE_TOPICS, ...SETUP_TOPICS, ...QUESTIONS]);
+    expect(ids(everything)).toEqual([...ORDER_TOPICS, "stamp", "counter-stamp", "free-code", "order-gift", "undo-stamp", "new-guest", "counter-name", ...PHONE_TOPICS, ...SETUP_TOPICS, ...QUESTIONS]);
   });
 
   it("keeps stamps off a phone that gives none, the camera off one that cannot scan, and leaving to a manager", () => {

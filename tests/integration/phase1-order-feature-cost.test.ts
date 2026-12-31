@@ -9,8 +9,8 @@ import { convertV4MiniflareOptions, Miniflare } from "miniflare";
 import app from "../../workers/phase1-foundation/src/index";
 import type { Env } from "../../workers/phase1-foundation/src/env";
 import { pruneLoyaltyEvents } from "../../workers/phase1-foundation/src/domain/loyalty";
-import { loyaltyCardSecret } from "../../workers/phase1-foundation/src/domain/loyalty-keys";
-import { winCode } from "../../workers/phase1-foundation/src/domain/loyalty-win";
+import { loyaltyCardSecret, loyaltyPhoneSecret, normalizePhone, phoneKey } from "../../workers/phase1-foundation/src/domain/loyalty-keys";
+import { cardCode, winCode } from "../../workers/phase1-foundation/src/domain/loyalty-win";
 import { pagerPublicKeyCacheBust } from "../../workers/phase1-foundation/src/domain/pager-push";
 import { fakeOrderBook, type FakeOrderBook } from "../fixtures/order-book-object-fake";
 
@@ -398,20 +398,24 @@ describe("D1 cost of group stamps, the waiter's scan and the guest's cancel", ()
       raw.prepare("INSERT INTO loyalty_gifts (id,business_id,name_en,name_ar,gift_json,created_at) VALUES ('gift0001','cost-business','A free latte','A free latte',?,'now')").bind(JSON.stringify(gift)),
       raw.prepare("UPDATE loyalty_programs SET gift_id='gift0001'")]);
     const stampsOf = async (phone: string) => { for (let n = 0; n < 5; n += 1) expect((await staff(counter + "/stamp", { phone, idempotencyKey: `gift-${phone}-${n}` })).status).toBe(201); };
-    const linkOf = async (phone: string) => (await (await staff(counter + "/card-link", { phone })).json() as { token: string }).token;
+    // the code the guest's own phone holds after its PIN
+    const codeOf = async (phone: string) => {
+      const card = (await raw.prepare("SELECT id FROM loyalty_cards WHERE phone_key=?").bind(await phoneKey(loyaltyPhoneSecret(env), "cost-business", normalizePhone(phone)!)).first<{ id: string }>())!;
+      return cardCode(loyaltyCardSecret(env), "cost-business", card.id, 0);
+    };
     await stampsOf("01077777777"); await stampsOf("01088888888");
     const lines = [{ id: "p1", name: "Latte", quantity: 1 }, { id: "p2", name: "Cake", quantity: 1 }];
     const plain = await measure(() => order({ tableNumber: "14", items: lines, expectTotalMinor: 13000 }));
     const plainConfirm = await measure(async () => staff(`${counter}/orders/${await lastOrder()}`, { action: "done" }));
-    const link = await linkOf("01077777777");
-    const sent = await measure(() => order({ tableNumber: "15", items: lines, gift: link.slice(0, 44), expectTotalMinor: 8000 }));
+    const shown = await codeOf("01077777777");
+    const sent = await measure(() => order({ tableNumber: "15", items: lines, gift: shown, expectTotalMinor: 8000 }));
     expect([plain.value.status, sent.value.status]).toEqual([202, 202]);
     const used = await measure(async () => staff(`${counter}/orders/${await lastOrder()}`, { action: "done" }));
     expect(await used.value.json()).toMatchObject({ gift: { state: "used" } });
-    const given = await measure(async () => staff(counter + "/redeem-token", { token: await linkOf("01088888888"), expectedRewardsRedeemed: 0, idempotencyKey: "gift-given-0001" }));
+    const given = await measure(async () => staff(counter + "/redeem-token", { token: await codeOf("01088888888"), expectedRewardsRedeemed: 0, idempotencyKey: "gift-given-0001" }));
     expect(given.value.status).toBeLessThan(300);
     await stampsOf("01099999999");
-    const held = (await linkOf("01099999999")).slice(0, 44), phone = { "content-type": "application/json", "cf-connecting-ip": "192.0.2.253", cookie: `nx_pager=${crypto.randomUUID()}` }, orderId = crypto.randomUUID();
+    const held = await codeOf("01099999999"), phone = { "content-type": "application/json", "cf-connecting-ip": "192.0.2.253", cookie: `nx_pager=${crypto.randomUUID()}` }, orderId = crypto.randomUUID();
     const post = (path: string, body: unknown) => app.request(`/api/pager/cost-branch${path}`, { method: "POST", body: JSON.stringify(body), headers: phone }, env);
     expect((await post("", { idempotencyKey: orderId, customerName: "Sara", tableNumber: "16", items: lines, gift: held, expectTotalMinor: 8000 })).status).toBe(202);
     const cancel = await measure(() => post("/cancel", { orderId }));

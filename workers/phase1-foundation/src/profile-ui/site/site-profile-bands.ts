@@ -88,12 +88,16 @@ function servicesBand(model: Model, look: Look): string {
   return band("services", look, title, `<div class="carousel" data-carousel data-autoplay="4500" data-dots="services-dots" aria-label="${title}">${cards}${addCard(look.ed, "")}</div>${dots("services-dots")}`);
 }
 
-// Top picks is the menu's own offers, on the same cards: catalog.js fills the row, and hides the band when no offer is live.
-// A page without a catalog has no Top picks band.
+// Top picks is the menu's own offers, on the same cards: catalog.js fills the row. A page without a catalog has no Top picks
+// band. With no live offer the band is written hidden, so the page is in its final shape from the first frame: hidden late by
+// catalog.js, it moved the Menu button and what stands under the tab bar after the page was shown. data-until is the last
+// offer's end, for a page opened after it (site-page-refresh.ts). The owner's preview keeps the band.
 function topPicksBand(model: Model, look: Look): string {
   if (!model.liveOffers || !hasCatalog(model)) return "";
+  const until = Math.max(0, ...model.liveOffers.offers.map((offer) => Date.parse(offer.endsAtUtc) || 0));
+  const hide = look.ed.on ? "" : until > Date.now() ? ` data-until="${until}"` : " hidden";
   return band("top-picks", look, pageCopy(model)("Top picks"), `<div class="carousel" id="home-offers" data-carousel data-filled-later data-autoplay data-dots="home-offers-dots"></div>${dots("home-offers-dots")}`,
-    { room: 232, beside: menuButton(model), attrs: ' id="home-picks"' });
+    { room: 232, beside: menuButton(model), attrs: ` id="home-picks"${hide}` });
 }
 
 // Review cards take three colours in turn (site.css). The circle holds the first letter of the name.

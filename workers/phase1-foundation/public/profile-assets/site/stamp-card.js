@@ -184,9 +184,9 @@ function makeStage(mk, o) {
 const some = (n, one, two, few, many) => (n === 1 ? one : n === 2 ? two : n < 11 ? few : many);
 const WORDS = {
   en: { title: "Your stamp card", fresh: "New stamp!", last: "Your last stamp!", line: "{n} of {of} stamps", skip: "Skip", done: "Done",
-    more: (n, r) => `${n} more ${n === 1 ? "stamp" : "stamps"} for ${r.replace(/^[A-Z](?=[a-z]*(\s|$))/, (c) => c.toLowerCase())}`, ready: (r) => `${r} is ready`, how: "Show this code to the cashier", noCode: "Tell the cashier your number", code: "QR code for the cashier" },
+    more: (n, r) => `${n} more ${n === 1 ? "stamp" : "stamps"} for ${r.replace(/^[A-Z](?=[a-z]*(\s|$))/, (c) => c.toLowerCase())}`, ready: (r) => `${r} is ready`, how: "Show this code to the cashier", noCode: "Open your cart to get it", code: "QR code for the cashier" },
   ar: { title: "بطاقة أختامك", fresh: "ختم جديد!", last: "آخر ختم!", line: "الأختام: {n} من {of}", skip: "تخطي", done: "تم",
-    more: (n, r) => `باقي لك ${some(n, "ختم واحد", "ختمان", `${n} أختام`, `${n} ختمًا`)} للحصول على ${r}`, ready: (r) => `هديتك جاهزة: ${r}`, how: "اعرض هذا الكود على الكاشير", noCode: "أخبر الكاشير برقمك", code: "كود للكاشير" },
+    more: (n, r) => `باقي لك ${some(n, "ختم واحد", "ختمان", `${n} أختام`, `${n} ختمًا`)} للحصول على ${r}`, ready: (r) => `هديتك جاهزة: ${r}`, how: "اعرض هذا الكود على الكاشير", noCode: "افتح السلة لتحصل عليها", code: "كود للكاشير" },
 };
 // Set on the overlay by build() and layout(): --s: pixels per unit; --f: the page's font; --c: text; --b: background; --g: gold;
 // --t: where the card's top edge is; --e: where the words under the picture start.

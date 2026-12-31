@@ -123,7 +123,8 @@ describe("what staff read about a gift on an order", () => {
     const card = { last3: "678", firstName: "Sara", stamps: 5, stampsNeeded: 5, rewardsReady: 1, rewardsRedeemed: 0, lastStampAt: null };
     const panel = (change: object) => {
       const stamps = { tr: (en: string) => en, reward: "A free latte", card: { ...card, ...change }, minimumMinor: 0, meetsMin: true, busy: false, needsMin: false, minPart: "", waitUntil: null, confirming: false, editingName: false, firstName: "", done: null, run: async () => undefined, orderName: "", sameCustomer: false } as unknown as Stamps;
-      return renderToStaticMarkup(<CardPanel ar={false} state={{ program } as unknown as CounterState} stamps={stamps} found={{ phone: "01012345678", last3: "678" } as never} />);
+      // a manager: a cashier gets no Give by the number alone (cashier-gift.test.tsx)
+      return renderToStaticMarkup(<CardPanel ar={false} state={{ program, cashiers: [{ id: "m", name: "M", role: "manager" }], signedIn: { id: "m", name: "M" } } as unknown as CounterState} stamps={stamps} found={{ phone: "01012345678", last3: "678" } as never} />);
     };
     expect(panel({})).toMatch(/Give/);
     const held = panel({ held: { t: "7", n: "Sara", a: Date.now() } });

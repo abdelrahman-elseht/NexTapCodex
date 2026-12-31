@@ -6,6 +6,7 @@ import { Input } from "@/apps/shared/components/ui/input";
 import { tap } from "../../haptic";
 import { stampsTowardNext } from "../guest-card-share";
 import { amountText } from "../loyalty-minimum";
+import { ClearPin, GiftNeedsCustomer } from "./card-manager";
 import type { CardView, CounterState } from "./counter-api";
 import { clock } from "./problem";
 import { ShareCard } from "./share-card";
@@ -37,6 +38,9 @@ export function CardPanel({ ar, state, stamps, found }: { ar: boolean; state: Co
   const { tr, reward, card, busy, needsMin, minPart, waitUntil, confirming, setConfirming, editingName, setEditingName, firstName, setFirstName,
     done, setDone, run, setFound, stampKey, redeemKey, orderName, sameCustomer } = stamps;
   const byCode = Boolean(found.token);
+  // by the number alone, only a manager gives the gift (the Worker answers a cashier customer_needed); with the
+  // customer's scanned code, anyone does
+  const manager = state.cashiers.some((one) => one.id === state.signedIn?.id && one.role === "manager");
   // a gift that a waiting order holds is not given here too
   const held = card && card.rewardsReady > 0 ? card.held : undefined;
   const ready = card && card.rewardsReady > 0 && !held;
@@ -90,11 +94,11 @@ export function CardPanel({ ar, state, stamps, found }: { ar: boolean; state: Co
             (data) => { tap(); stamps.setMeetsMin(false); setFound({ ...found, card: data.card }); setDone(tr("Stamp added.", "تمت إضافة الختم.")); }, stampKey)}>
             {waitUntil ? tr(`Next stamp from ${clock(waitUntil, false)}`, `الختم التالي من ${clock(waitUntil, true)}`) : card ? tr("Add stamp", "أضف ختمًا") : tr("Add first stamp", "أضف أول ختم")}
           </Button>
-          {ready && (
+          {ready && (manager || byCode ? (
             <Button type="button" variant="secondary" size="touch-lg" className="text-base" disabled={busy} onClick={() => { setDone(""); setConfirming(true); }}>
               {tr(`Give ${reward}`, `سلّم ${reward}`)}
             </Button>
-          )}
+          ) : <GiftNeedsCustomer stamps={stamps} reward={reward} />)}
           {card?.lastStampEventId && (
             <Button type="button" variant="ghost" size="touch" disabled={busy} onClick={() => void run<{ card: CardView }>("/undo", { phone: found.phone, eventId: card.lastStampEventId },
               (data) => { setFound({ ...found, card: data.card }); setDone(tr("Last stamp undone.", "تم إلغاء آخر ختم.")); })}>
@@ -115,6 +119,7 @@ export function CardPanel({ ar, state, stamps, found }: { ar: boolean; state: Co
           {card.firstName ? tr("Change name", "تغيير الاسم") : tr("Add name", "إضافة اسم")}
         </Button>
       ))}
+      {card && !byCode && <ClearPin key={found.phone} stamps={stamps} phone={found.phone} manager={manager} />}
       {done && <p role="status" className="text-base font-medium text-[var(--text-success,inherit)]">{done}</p>}
       {card && !confirming && !byCode && <ShareCard ar={ar} phone={found.phone} card={card} reward={reward} place={state.pageTitle} freeLink={stamps.freeLink} />}
       <Button type="button" variant="outline" size="touch-lg" onClick={stamps.reset}>{tr("Next customer", "العميل التالي")}</Button>

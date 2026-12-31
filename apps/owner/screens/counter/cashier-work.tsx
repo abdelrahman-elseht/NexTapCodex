@@ -19,7 +19,7 @@ import { answers } from "./orders/answers";
 import { OrdersPage, type OrdersView } from "./orders/orders-page";
 import { setStaff } from "./orders/session";
 import { onAskToShow } from "./orders/show";
-import { keyOf } from "./orders/tabs";
+import { keyOf, shownAsLinked } from "./orders/tabs";
 import { useOrders } from "./orders/use-orders";
 import { SoldOutToast } from "./sold-out-page";
 import { StampsPage } from "./stamps-page";
@@ -69,7 +69,13 @@ export function CashierWork({ ar, setLocale, lock, state, help, onSignedOut, onL
     setPage(next);
     setSection(unfold);
   };
-  const showOrder = (key: string) => { go("orders"); if (key) setShow(key); };
+  const showOrder = (key: string) => {
+    go("orders");
+    if (!key) return;
+    const opened = shownAsLinked(orders.entries, key, Date.now());
+    if (opened) setLinked(opened);
+    setShow(key);
+  };
 
   // a held answer leaves while this screen still counts as the cashier's
   useEffect(() => { setStaff({ loyalty }); showingCashier(true); return () => { setStaff(null); void answers.flush(); showingCashier(false); }; }, [loyalty]);
@@ -97,7 +103,8 @@ export function CashierWork({ ar, setLocale, lock, state, help, onSignedOut, onL
     onSignedOut(true);
   };
   const tables = state.signedIn?.tables;
-  const place = { base, ar, pageTitle: state.pageTitle, loyalty, onSignedOut };
+  const manager = state.cashiers.some((one) => one.id === signedInId && one.role === "manager");
+  const place = { base, ar, manager, pageTitle: state.pageTitle, guestPage: state.pageUrl, loyalty, onSignedOut };
   const helping = help !== null;
   // orders that rang no phone (docs/specs/ui-refactor/UNRUNG_ORDERS.md)
   const unrung = useCashierUnrung({ ar, base, orders, alerts, turnOn, onLater: later.heard, hold: helping || ring.calledOff.length > 0 || (ring.ringing && queueOf(ring.orders).length > 0),
@@ -112,7 +119,7 @@ export function CashierWork({ ar, setLocale, lock, state, help, onSignedOut, onL
         {helping ? (
           <Suspense fallback={<p className="text-sm text-muted-foreground">{ar ? "جارٍ التحميل…" : "Loading…"}</p>}>
             <CashierHelp locale={locale} topicId={help}
-              can={{ stamps: loyalty && state.program.enabled, manager: state.cashiers.some((one) => one.id === signedInId && one.role === "manager"), camera: canScanFreeCodes() }}
+              can={{ stamps: loyalty && state.program.enabled, manager, camera: canScanFreeCodes() }}
               onShow={(lesson) => { navigate("/owner/"); setPage(lesson.startsWith("counter-ring") || !loyalty ? "orders" : "stamps"); startLesson(lesson); }} />
           </Suspense>
         ) : page === "orders" ? (

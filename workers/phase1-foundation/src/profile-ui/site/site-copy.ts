@@ -248,6 +248,7 @@ export const SITE_COPY_AR: Readonly<Record<string, string>> = {
   "SUNDAY": "الأحد",
   "Name": "الاسم",
   "Phone number": "رقم الهاتف",
+  "Have a gift? Get it with your number and PIN": "لديك هدية؟ احصل عليها برقمك والرقم السري",
   "Instagram link (optional)": "رابط إنستغرام (اختياري)",
 };
 

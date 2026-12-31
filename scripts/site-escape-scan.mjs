@@ -33,7 +33,7 @@ export const HELPER_OUTPUT = new Set([
   "slots.map(s => chip('at', s, clock(t.minute(s)), s === at ? ' on' : '')).join('')", "t.nearest(at).map(s => chip('at', s, t.words(s))).join('')",
   // order-card.js: pieces its own helpers (below) made
   "main", "head", "low", "art", "follow", "links", "drawn", "who", "parts.join('')", "(o.body?.items || []).slice(0, 3).map(photo).join('')",
-  "[!has('sent=\"code\"') && code, !has('oc=\"ring\"') && ring(four), ...reach(o, four).filter(a => a && !(has(w.ask) && a.includes('>' + w.wa + '<'))), s.canDrop && button('cancel', w.cancel, icon(X), four)].filter(Boolean).join('')",
+  "[!has('sent=\"code\"') && code, !has('notify=\"ring\"') && ring(four), ...reach(o, four).filter(a => a && !(has(w.ask) && a.includes('>' + w.wa + '<'))), s.canDrop && button('cancel', w.cancel, icon(X), four)].filter(Boolean).join('')",
 ]);
 
 // Helpers whose templates escape every value they are given, whatever it is: a call of one, whole, is escaped output.

@@ -57,6 +57,8 @@ export type DiscoveryPage = {
   capabilities?: string[];
   title: string;
   slug: string;
+  /** Where the page's public profile opens (a path when local); null or absent: no public address. */
+  url?: string | null;
   /** The page's business type (restaurant, pharmacy, ...), for the staff phone list. */
   businessTypePresetId?: string | null;
 };

@@ -137,6 +137,7 @@ export function ringMessage(cafe: Cafe, push: PushOrder["payload"], receivedAt =
     ...(pr ? { prices: { subtotal: pr.s, service: pr.sv || 0, tax: pr.tx || 0, delivery: pr.df || 0, total: pr.t, currency: (push.pr as { c?: string }).c } } : {}),
     ...(typeof push.ph === "string" ? { phone: push.ph } : {}), ...(!mode && Number.isInteger(push.g) ? { groupStamps: push.g } : {}),
     ...(push.s === 1 ? { stamp: true } : {}), ...(!mode && push.l === 1 ? { stampByPhone: true } : {}),
+    ...(push.gf === 1 || push.gf === 2 ? { gift: push.gf === 1 ? "used" : "missed" } : {}),
     ...(Array.isArray(push.of) ? { offers: push.of, offerMinors: push.om } : {}),
     ...(Array.isArray(push.lc) ? { card: { stamps: push.lc[0], needed: push.lc[1], ready: push.lc[2], taken: push.lc[3] } } : {}) };
   const bytes = Buffer.from(JSON.stringify(order), "utf8").toString("base64url");

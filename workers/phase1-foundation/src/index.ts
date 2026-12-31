@@ -7,6 +7,7 @@ import pagerFriendRoutes from "./routes/pager-friend";
 import ownerSignInRoutes from "./routes/owner-sign-in";
 import telegramWebhookRoutes from "./routes/telegram-webhook";
 import loyaltyFreeRoutes from "./routes/loyalty-free";
+import loyaltyPinRoutes from "./routes/loyalty-pin";
 import waiterPageRoutes from "./routes/waiter-page";
 import { guestMissResponse } from "./profile-ui/site/not-found-page";
 import type { AppVariables, Env } from "./env";
@@ -396,6 +397,8 @@ app.route("/", waiterPageRoutes);
 app.route("/", ownerSignInRoutes);
 app.route("/", telegramWebhookRoutes);
 app.route("/", domainRoutes);
+// after domain.ts, whose /owner gates the manager's PIN reset uses
+app.route("/", loyaltyPinRoutes);
 app.route("/", pagerReadyRoutes);
 app.route("/", pagerFriendRoutes);
 

@@ -7,6 +7,7 @@ import { DomainError } from "./errors";
 import { undoneStampStatements } from "./loyalty";
 import { orderStampKey } from "./loyalty-confirm";
 import { MAX_GROUP_MEMBERS, ORDER_STAMP_HOURS } from "./loyalty-guest";
+import { returnGift } from "./loyalty-gift-hold";
 import { settleCancelled } from "./loyalty-gift-settle";
 import type { OrderBookApi } from "./order-book";
 import type { HeldStamp } from "./order-book-made";
@@ -22,14 +23,22 @@ export async function cancelConfirmedOrder(db: D1Database, orders: OrderBookApi,
     if (result.reason === "order_not_found") throw new DomainError("order_not_found", 404);
     throw new DomainError(result.reason === "order_cancelled" ? "order_cancelled" : "order_not_confirmed", 409);
   }
-  const { removed, kept } = result.stamp ? await takeBack(db, businessId, orderId, result.stamp, now) : { removed: 0, kept: 0 };
-  if (result.stamp && !kept) await orders.stampRemoved(orderId);
-  // the stamps first: they are newer than the gift, so the gift would not stand in their way, and the guest hears one final count
-  const returned = await settleCancelled(db, orders, secret, businessId, orderId, result.gift, now);
+  const giftBack = () => settleCancelled(db, orders, secret, businessId, orderId, result.gift, now);
+  // a gift staff applied may be newer than the order's stamp and would hold it on the card, so it goes back first
+  const early = result.gift?.k ? await giftBack() : null;
+  // a cashier's apply under way may spend the gift after it went back just above, which holds the stamp: it goes back again
+  let late = false;
+  const again = result.gift?.k ? async () => { late = await returnGift(db, businessId, orderId, now); } : undefined;
+  const { removed, kept } = result.stamp ? await takeBack(db, businessId, orderId, result.stamp, now, again) : { removed: 0, kept: 0 };
+  // none removed and none kept: another cancel at the same moment took them back, and tells the order
+  if (removed && !kept) await orders.stampRemoved(orderId);
+  // else the stamps first: they are newer than the gift, so the gift would not stand in their way, and the guest hears one final count
+  const returned = late || (early ?? await giftBack());
   return { stampsRemoved: removed, stampsKept: kept, push: result.push, table: result.table, ...(returned ? { giftReturned: true as const } : {}) };
 }
 
-async function takeBack(db: D1Database, businessId: string, orderId: string, stamp: HeldStamp, now: Date): Promise<{ removed: number; kept: number }> {
+/** `again`: run when a stamp would stay, after which taking back is tried once more. */
+async function takeBack(db: D1Database, businessId: string, orderId: string, stamp: HeldStamp, now: Date, again?: () => Promise<void>): Promise<{ removed: number; kept: number }> {
   // the order's own stamp: by the order's key (Confirm), or by its card and time (a stamp given again by hand after an Undo)
   const groupOf = (key: string) => {
     // the group guests' stamps carry the order's key or the own stamp's, with ":g<n>" (loyalty-guest.ts)
@@ -44,12 +53,21 @@ async function takeBack(db: D1Database, businessId: string, orderId: string, sta
   // the order says it was stamped but no such stamp stands: staff are told to look at the count
   if (!own) return { removed: 0, kept: 1 };
   const group = [...groupRows!.results as Array<{ id: string }>, ...(own.k === orderStampKey(orderId) ? [] : (await groupOf(own.k).all<{ id: string }>()).results ?? [])];
-  const ids = [...new Set([own.id, ...group.map((row) => row.id)])], at = now.toISOString();
-  const done = await db.batch([...ids.flatMap((id) => [
-    db.prepare(`UPDATE loyalty_events SET undone_at=? WHERE id=? AND undone_at IS NULL AND NOT EXISTS (SELECT 1 FROM loyalty_events l
-      WHERE l.card_id=loyalty_events.card_id AND l.id!=loyalty_events.id AND l.created_at>=loyalty_events.created_at AND l.undone_at IS NULL)`).bind(at, id),
-    ...undoneStampStatements(db, id, at),
-  ]), db.prepare(`SELECT COUNT(*) AS n FROM loyalty_events WHERE undone_at=? AND id IN (${ids.map(() => "?").join(",")})`).bind(at, ...ids)]);
-  const removed = Number((done.at(-1)?.results as Array<{ n: number }> | undefined)?.[0]?.n ?? 0);
-  return { removed, kept: ids.length - removed };
+  const ids = [...new Set([own.id, ...group.map((row) => row.id)])];
+  const attempt = async () => {
+    // a time of this attempt alone (digits below the millisecond): of two cancels at once, only the one that marked a stamp takes it off its card
+    const at = now.toISOString().replace("Z", `${String(crypto.getRandomValues(new Uint32Array(1))[0]! % 1_000_000).padStart(6, "0")}Z`);
+    const done = await db.batch([...ids.flatMap((id) => [
+      db.prepare(`UPDATE loyalty_events SET undone_at=? WHERE id=? AND undone_at IS NULL AND NOT EXISTS (SELECT 1 FROM loyalty_events l
+        WHERE l.card_id=loyalty_events.card_id AND l.id!=loyalty_events.id AND l.created_at>=loyalty_events.created_at AND l.undone_at IS NULL)`).bind(at, id),
+      ...undoneStampStatements(db, id, at),
+    ]), db.prepare(`SELECT SUM(undone_at=?) AS removed,SUM(undone_at IS NULL) AS kept FROM loyalty_events WHERE id IN (${ids.map(() => "?").join(",")})`).bind(at, ...ids)]);
+    const counts = (done.at(-1)?.results as Array<{ removed: number | null; kept: number | null }> | undefined)?.[0];
+    return { removed: Number(counts?.removed ?? 0), kept: Number(counts?.kept ?? 0) };
+  };
+  const first = await attempt();
+  if (!first.kept || !again) return first;
+  await again();
+  const second = await attempt();
+  return { removed: first.removed + second.removed, kept: second.kept };
 }

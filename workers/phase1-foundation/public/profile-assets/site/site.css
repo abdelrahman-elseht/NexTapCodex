@@ -1240,11 +1240,18 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
   .last-pile { display: flex; }
   .last-pile img { width: 36px; height: 36px; border-radius: var(--radius-inner); object-fit: cover; box-shadow: 0 0 0 2px var(--paper); }
   .last-pile img + img { margin-inline-start: -14px; }
+  /* "Have a gift?" (cart.js), 44px on the narrowest phone; gone once there is a card, after its window closed */
+  .cart-have { display: flex; justify-content: center; width: 100%; min-height: 54px; text-align: center; }
+  body:has(#cart-stamps > section):not(:has(#gift-help[open])) .cart-have { display: none; }
   /* a ready gift over the stamps toward the next one (stamps.js) */
   #cart-stamps .cart-desc + p { order: -1; font: 600 22px/1.25 'Poppins', sans-serif; }
   #cart-stamps .cart-line:first-child { order: -2; }
   #cart-stamps .cart-code { margin-top: 4px; }
+  #cart-stamps .pin-offer { align-self: flex-start; min-height: 54px; }   /* pin-card.js; 44px on the narrowest phone */
   #cart-stamps .cart-card > div:last-of-type { display: grid; gap: var(--space-2); }
+  /* "3 of 6" stays on one line; a long reward wraps beside it */
+  #cart-stamps .cart-line .cart-desc { flex: none; white-space: nowrap; }
+  #cart-stamps .cart-line .cart-card-title { overflow-wrap: anywhere; }
   #cart-stamps p ~ .cart-line { margin-top: 8px; border-top: 1px dotted rgb(0 0 0 / .33); padding-top: 14px; }
   .cart-again { width: 100%; margin-bottom: var(--space-3); }
   .cart-from { flex-wrap: wrap; row-gap: 0; padding-top: var(--space-3); font: 600 var(--fs-small)/1.4 'Open Sans', sans-serif; }

@@ -5,6 +5,7 @@
 // rules themselves (loyalty.ts, loyalty-order-stamp.ts, loyalty-group-stamps.ts).
 import type { D1Database, D1PreparedStatement } from "@cloudflare/workers-types";
 import { pruneOldest } from "./prune-oldest";
+import { prunePinStatements } from "./loyalty-pin";
 
 /** The stamp log (loyalty_events) is kept this long: the double-stamp check, undo and the daily cap need far less. */
 export const EVENT_RETENTION_DAYS = 14;
@@ -128,11 +129,13 @@ export async function pruneHistory(db: D1Database, now: Date, limit = 1000, maxR
   let deleted = await pruneOldest(db, "loyalty_reward_claims", new Date(now.getTime() - CLAIM_RETENTION_DAYS * 86_400_000).toISOString(), limit, maxRounds);
   if (now.getUTCHours() === 3) {
     const before = new Date(now.getTime() - TOTALS_RETENTION_DAYS * 86_400_000).toISOString().slice(0, 10);
-    const [daily, flags] = await db.batch([
+    const results = await db.batch([
       db.prepare("DELETE FROM loyalty_daily WHERE local_day<?").bind(before),
       db.prepare("DELETE FROM loyalty_flags WHERE local_day<?").bind(before),
+      // the gift PIN's old tries, codes and email day counts (loyalty-pin.ts)
+      ...prunePinStatements(db, now),
     ]);
-    deleted += (daily?.meta.changes ?? 0) + (flags?.meta.changes ?? 0);
+    deleted += results.reduce((sum, result) => sum + (result.meta.changes ?? 0), 0);
   }
   return deleted;
 }

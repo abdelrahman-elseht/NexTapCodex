@@ -1,4 +1,4 @@
-// Owns menu times in the menu's own tables (migration 0063): reading the stored columns, what a menu save writes to them, who may change
+// Owns menu times in the menu's own tables (migration 0064): reading the stored columns, what a menu save writes to them, who may change
 // them, and the sections a business's menus serve only at set times, which staff read before a move below tier 3. Excludes the rule and the
 // shapes (menu-times.ts) and the save itself (catalog.ts).
 import type { D1Database } from "@cloudflare/workers-types";

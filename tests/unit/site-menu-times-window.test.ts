@@ -1,7 +1,7 @@
 // The item window of an item that menu times have off (public site menu-times-window.js): which hours "Choose a time" offers, when there is
 // no button, what an On-site order turns into, and which choices cannot be picked. Runs the real menu-times.js, menu-times-view.js,
 // menu-times-cart.js, cart-time.js and catalog.js's own option code in a vm context; the window and the cart around them are stand-ins.
-// Excludes how it looks, the time window's own drawing and a real order (tests/e2e/journey-j13-menu-times.spec.ts).
+// Excludes how it looks, the time window's own drawing and a real order (tests/e2e/journey-j14-menu-times.spec.ts).
 import { readFileSync } from "node:fs";
 import { createContext, runInContext } from "node:vm";
 import { describe, expect, it } from "vitest";

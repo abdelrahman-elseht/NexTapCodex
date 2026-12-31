@@ -127,7 +127,9 @@ function fingerprintProfileReferences(html, fingerprinted) {
 async function lazyAssetMap(html, fingerprinted, assetsRoot) {
   if (!html.includes('/profile-assets/site/lazy-loader.')) return html;
   const loader = (await Promise.all(["lazy-loader.js", "stamps.js"].map((name) => readFile(join(assetsRoot, "site", name), "utf8")))).join("\n");
-  const [cart, group, times] = await Promise.all(["cart.js", "group-cart.js", "menu-times-view.js"].map((name) => readFile(join(assetsRoot, "site", name), "utf8")));
+  // the gift PIN's files too: order-ready.js names pin-ask.js by its whole path, and it and pin-card.js ask for pin-kit.js by name
+  const [cart, group, times] = await Promise.all([["cart.js", "pin-ask.js", "pin-card.js"], ["group-cart.js", "order-ready.js"], ["menu-times-view.js"]]
+    .map(async (names) => (await Promise.all(names.map((name) => readFile(join(assetsRoot, "site", name), "utf8")))).join("\n")));
   const named = ({ source }) => {
     if (!source.startsWith("site/")) return loader.includes(`/profile-assets/${source}`);
     const file = source.slice("site/".length);

@@ -77,6 +77,10 @@ export const emptyNoAlerts: Record<Locale, string> = { en: "Turn on alerts so ne
 export const newCame = (n: number, ar: boolean) => !ar ? `${enCount(n, "new order")} came`
   : n === 1 ? "وصل طلب جديد" : n === 2 ? "وصل طلبان جديدان" : `${n <= 10 ? "وصلت" : "وصل"} ${arCount(n, ["طلب جديد", "طلبان جديدان", "طلبات جديدة", "طلبًا جديدًا"])}`;
 
+/** On a cancelled order: who cancelled it. Only the customer's cancel is marked. */
+export const cancelledText = (byGuest: true | boolean | undefined, ar: boolean): string => byGuest
+  ? (ar ? "ألغى العميل هذا الطلب." : "The customer cancelled this order.") : (ar ? "ألغى الموظفون هذا الطلب." : "Staff cancelled this order.");
+
 /** Why a held answer is not known to be taken; the order waits in New. */
 export function problemText(problem: SendProblem, ar: boolean): string {
   const texts: Record<SendProblem, [string, string]> = {

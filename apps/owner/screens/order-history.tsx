@@ -22,6 +22,8 @@ import { EmptyState, LoadingState } from "@/apps/shared/data-state";
 import { arCount, enCount } from "@/apps/shared/plural";
 import { PageHeader } from "../ui";
 import type { ContextProps } from "../types";
+import { giftWords } from "../order-gift/words";
+import { useGiftedOrder, useOrderGift } from "../order-gift/store";
 import { clearKeptOrders, KEPT_CHANGED, listKeptOrders, type KeptOrder } from "../order-history/store";
 import { buildOrderCsv, localStamp } from "../order-history/csv";
 import { cafeZone, canShareFiles, keepOnPhone, lastExportAt, markExported, saveCsv } from "../order-history/safety";
@@ -358,6 +360,9 @@ export function OrderRow({ order, locale, open, onToggle, heading = null }: { or
   const time = clockTime(order.receivedAt, locale === "ar" ? "ar" : "en", cafeZone(order.pageId));
   const off = order.state === "cancelled" || order.state === "ignored";
   const word = order.byGuest ? t.state.byGuest : order.state === "cancelled" ? t.state.cancelled : order.state === "ignored" ? t.state.ignored : order.waiting ? t.state.waiting : null;
+  const { gift } = useOrderGift(order.id);
+  const shown = useGiftedOrder(order, off);
+  const gifted = gift && !off && (gift.state === "held" || gift.state === "used") ? giftWords(locale === "ar").gift((locale === "ar" ? gift.ar : gift.en) || gift.en) : "";
   const what = order.items.map((item) => `${item.q} ${item.n}`).join(locale === "ar" ? "، " : ", ");
   return (
     <>
@@ -367,17 +372,19 @@ export function OrderRow({ order, locale, open, onToggle, heading = null }: { or
           <span className="grid min-w-0">
             <span dir="auto" className={`truncate text-start ${off ? "" : "font-semibold"}`}>{orderHeading(order, locale)}</span>
             {!open && <span className="truncate text-sm text-muted-foreground"><bdi>{what}</bdi>{word ? ` · ${word}` : ""}</span>}
+            {!open && gifted && <span className="truncate text-sm font-medium"><bdi>{gifted}</bdi></span>}
             {open && word && <span className="text-sm text-muted-foreground">{word}</span>}
           </span>
           <span className="grid shrink-0 justify-items-end tabular-nums">
-            {order.prices && <span className={off ? "" : "font-semibold"}>{money(order.prices.total, order.prices.currency, locale)}</span>}
+            {shown.prices && <span className={off ? "" : "font-semibold"}>{money(shown.prices.total, shown.prices.currency, locale)}</span>}
             <span className="text-sm text-muted-foreground">{time}</span>
           </span>
         </button>
         {open && (
           <div className="grid gap-3">
             {order.flagged && <p className="text-sm font-semibold">{t.flag}</p>}
-            <OrderLines order={order} locale={locale} roomy />
+            {gifted && !shown.gifted && <p className="text-sm font-medium">{gifted}</p>}
+            <OrderLines order={shown} locale={locale} roomy />
             {order.phone && (
               <p className="text-sm">{t.whatsapp}: <span dir="ltr">{order.phone}</span>
                 {whatsappLink(order.phone) && <> · <a className="underline" href={whatsappLink(order.phone)!} target="_blank" rel="noreferrer">{t.chat}</a></>}

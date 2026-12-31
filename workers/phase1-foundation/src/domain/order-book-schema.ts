@@ -60,6 +60,8 @@ const MIGRATIONS: readonly (readonly string[])[] = [
   // 11: an order that rang the staff's open screens (domain/staff-ring.ts), until it is answered or 5 minutes have passed; written
   // only while a staff screen is connected, one row. Only the Durable Object writes it.
   ["CREATE TABLE IF NOT EXISTS order_ring (id TEXT PRIMARY KEY, at INTEGER NOT NULL, rule TEXT NOT NULL, content TEXT NOT NULL) WITHOUT ROWID"],
+  // 12: a cashier's request for the customer to approve a gift on this order, and how it ended, as JSON (domain/order-book-ask.ts).
+  ["ALTER TABLE order_book ADD COLUMN gift_ask TEXT"],
 ];
 export const ORDER_BOOK_SCHEMA_VERSION = MIGRATIONS.length;
 

@@ -95,6 +95,16 @@ describe("a friend's phone waiting for its stamp", () => {
     expect(page.sockets).toHaveLength(1);
   });
 
+  it("never takes the place of this phone's own token, which can set a gift PIN; a look-only one is replaced", async () => {
+    const own = "o".repeat(64), view = "nextap:view:cafe";
+    for (const [store, card_, mark] of [[new Map([[CARD, own]]), own, undefined], [new Map([[CARD, "v".repeat(56)], [view, "v".repeat(56)]]), TOKEN, TOKEN]] as const) {
+      const page = phone({ store });
+      page.wait(code(1));
+      await page.stamped();
+      expect([page.store.get(CARD), page.store.get(view), page.stamps()!.t]).toEqual([card_, mark, card_.slice(-8)]);
+    }
+  });
+
   it("passes on a full card as it came, and starts from nothing where another number's count was kept", async () => {
     const other = JSON.stringify({ at: 1, t: "otherone", card: { stamps: 4 }, d: 0 }), same = JSON.stringify({ at: 1, t: TOKEN.slice(-8), card: { stamps: 2 }, d: 0 });
     for (const [kept, seen] of [[other, null], [same, same]] as const) {

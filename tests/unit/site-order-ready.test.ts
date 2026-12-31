@@ -35,7 +35,11 @@ function browser() {
  * tab, or a later visit, of one phone. `post`: what the café answers "got" by request with (a status; 0, no network). `mute`: the
  * connection takes "got" and never answers. `refusal`: what "got" is answered with beside the id. */
 function phone(answer: (at: number) => Reply, options: { socket?: boolean; made?: unknown; sent?: unknown; iphone?: boolean; push?: boolean; permission?: string; without?: boolean; stamps?: boolean; pager?: boolean; live?: boolean; cartOpen?: boolean;
-  browser?: ReturnType<typeof browser>; post?: number; mute?: boolean; refusal?: Reply; online?: boolean } = {}) {
+  browser?: ReturnType<typeof browser>; post?: number; mute?: boolean; refusal?: Reply; online?: boolean;
+  /** The push side: what the permission question is answered with, a worker that is never ready, the key the old subscription was made with,
+   * and the statuses /push-key and /notify answer with, one per ask (200 once they run out). */
+  answer?: string; noWorker?: boolean; oldKey?: number; keyStatus?: number[]; notifyStatus?: number[]; lang?: string;
+  /** The loyalty card as the server has it now. */ server?: Reply } = {}) {
   const shared = options.browser ?? browser();
   let now = shared.at, seq = 0;
   const timers = new Map<number, { at: number; every: number; fn: () => void }>();
@@ -52,6 +56,7 @@ function phone(answer: (at: number) => Reply, options: { socket?: boolean; made?
   const listen = (type: string, handler: Handler) => { (listeners[type] ??= []).push(handler); };
   const seen = { said: [] as string[], posts: [] as string[], opens: 0, pings: 0, tunes: 0, vibrations: 0, stamps: [] as unknown[], notify: [] as Reply[], locks: 0, films: [] as string[] };
   let dialog: Host | null = null;
+  const push = { asks: 0, subscribed: 0, unsubscribed: 0, tabs: 0, scrolled: false };
   // the open receipts, by the order id on each one's element (cart.js)
   const receipts = new Map<string, { confirm: () => void; querySelector?: (selector: string) => unknown }>();
   class Socket {
@@ -79,16 +84,21 @@ function phone(answer: (at: number) => Reply, options: { socket?: boolean; made?
   const sockets: Socket[] = [];
   const set = (fn: () => void, ms = 0, every = 0) => { timers.set(++seq, { at: now + ms, every, fn }); return seq; };
   const clear = (id: number) => { timers.delete(id); };
-  const documentStub = { documentElement: { lang: "en", dataset: {} }, title: "Cafe", visibilityState: "visible", head, body, addEventListener: listen,
-    createElement: (tag: string) => new Host(tag), getElementById: (id: string) => id === "cart-orders" ? cart : id === "page-cart" ? { inert: !options.cartOpen } : receipts.get(id) ?? null, querySelector: (selector: string) => selector === "dialog[open]" ? dialog : null };
+  const documentStub = { documentElement: { lang: options.lang ?? "en", dataset: {} as Record<string, string> }, title: "Cafe", visibilityState: "visible", head, body, addEventListener: listen,
+    createElement: (tag: string) => new Host(tag), getElementById: (id: string) => id === "cart-orders" ? cart : id === "page-cart" ? { inert: !options.cartOpen } : receipts.get(id) ?? null,
+    querySelector: (selector: string) => selector.startsWith("dialog[open]") ? dialog : selector === '.tab[data-index="2"]' ? { click: () => { push.tabs += 1; options.cartOpen = true; } } : null };
   class Clock extends Date { constructor(value?: number) { super(value ?? now); } static override now() { return now; } }
-  const sub = { toJSON: () => ({ endpoint: "https://fcm.googleapis.com/x", keys: {} }) };
-  const notification = { permission: options.permission ?? "default", requestPermission: async () => (notification.permission = "granted") };
+  const made = (key: number) => ({ toJSON: () => ({ endpoint: `https://fcm.googleapis.com/${key}`, keys: {} }), options: { applicationServerKey: new Uint8Array(65).fill(key).buffer },
+    unsubscribe: async () => { push.unsubscribed += 1; subscription = null; return true; } });
+  let subscription = options.oldKey === undefined ? null : made(options.oldKey);
+  const registration = { pushManager: { getSubscription: async () => subscription, subscribe: async () => { push.subscribed += 1; return (subscription = made(4)); } } };
+  const swListeners: Handler[] = [];
+  const notification = { permission: options.permission ?? "default", requestPermission: async () => { push.asks += 1; return (notification.permission = options.answer ?? "granted"); } };
   const context = createContext({
     document: documentStub, location: { origin: "https://cafe.test", pathname: "/b/cafe" }, addEventListener: listen, Date: Clock,
     navigator: { userAgent: options.iphone ? "iPhone" : "Android", maxTouchPoints: 5, get onLine() { return options.online !== false; }, vibrate: (pattern: unknown) => { if (Array.isArray(pattern)) seen.vibrations += 1; return true; },
       wakeLock: { request: async () => { seen.locks += 1; return { release: async () => undefined, addEventListener: () => undefined }; } },
-      ...(options.push ? { serviceWorker: { ready: Promise.resolve({ pushManager: { getSubscription: async () => null, subscribe: async () => sub } }) } } : {}) },
+      ...(options.push ? { serviceWorker: { ready: options.noWorker ? new Promise(() => undefined) : Promise.resolve(registration), addEventListener: (_type: string, handler: Handler) => { swListeners.push(handler); } } } : {}) },
     ...(options.push ? { PushManager: class {}, Notification: notification } : {}),
     WebSocket: Socket, MutationObserver: class { observe() { /* the test calls nothing back */ } },
     AudioContext: class { state = "running"; currentTime = 0; destination = {}; async resume() { return undefined; }
@@ -106,8 +116,9 @@ function phone(answer: (at: number) => Reply, options: { socket?: boolean; made?
         if (status === 200) { shared.got.push(id); shared.keepalive.push(init!.keepalive === true); }
         return { ok: status === 200, status, json: async () => ({ got: id, ...options.refusal }) };
       }
-      if (url.endsWith("/push-key")) return { arrayBuffer: async () => new ArrayBuffer(65) };
-      if (url.endsWith("/notify")) { seen.notify.push(JSON.parse(init!.body) as Reply); return { ok: true, status: 200, json: async () => ({ saved: true }) }; }
+      if (url.endsWith("/push-key")) { const status = options.keyStatus?.shift() ?? 200; return { ok: status === 200, status, arrayBuffer: async () => new Uint8Array(65).fill(4).buffer }; }
+      if (url.endsWith("/notify")) { const status = options.notifyStatus?.shift() ?? 200; seen.notify.push(JSON.parse(init!.body) as Reply); return { ok: status === 200, status, json: async () => ({ saved: status === 200 }) }; }
+      if (options.server && url.startsWith("/api/loyalty/card/")) return { ok: true, status: 200, json: async () => options.server };
       return { ok: true, status: 200, json: async () => answer(now - START) };
     },
     SiteStamps: (reply: Reply, at: number) => { seen.stamps.push([reply.card, at]); },
@@ -149,7 +160,13 @@ function phone(answer: (at: number) => Reply, options: { socket?: boolean; made?
   const show = async (visible: boolean) => { documentStub.visibilityState = visible ? "visible" : "hidden"; for (const handler of listeners.visibilitychange ?? []) handler({}); await settle(); };
   const texts = () => [...cart.children, ...body.children, ...(dialog?.children ?? [])].map((host) => host.innerHTML).filter(Boolean);
   const card = (text: string) => [...cart.children, ...body.children, ...(dialog?.children ?? [])].find((host) => host.innerHTML.includes(text));
-  return { pass, show, texts, card, seen, store, head, body, cart, shown, receipts, title: () => documentStub.title, checks: () => seen.posts.filter((path) => path === "status").length,
+  /** A tap on "Notify me" or "Play it again", wherever it is drawn. */
+  const notify = async (act = "ring") => { for (const handler of listeners.click ?? []) handler({ target: { closest: (selector: string) => selector === "[data-notify]" ? { dataset: { notify: act } } : null } }); await settle(); };
+  const event = async (type: string) => { for (const handler of listeners[type] ?? []) handler({}); await settle(); };
+  /** The service worker's word to an open page after a tap on the notification. */
+  const tapped = async () => { for (const handler of swListeners) handler({ data: { type: "nextap-order" } }); await settle(); };
+  const tip = () => cart.children.find((host) => host.className.includes("or-tip"))?.innerHTML ?? "";
+  return { pass, show, texts, card, seen, store, head, body, cart, shown, receipts, push, notify, event, tapped, tip, options, page: documentStub, notification, title: () => documentStub.title, checks: () => seen.posts.filter((path) => path === "status").length,
     /** The network drops the connection without a word. */ drop: () => { for (const socket of sockets) socket.dead = true; },
     /** No network at all, then back. */ offline: () => { options.socket = false; options.online = false; options.post = 0; for (const socket of sockets) socket.close(); },
     online: async () => { options.socket = true; options.online = true; options.post = 200; for (const handler of listeners.online ?? []) handler({}); await pass(200); },
@@ -475,6 +492,24 @@ describe("the guest's page from the confirm to ready", () => {
       expect(back).toMatchObject({ card: had, code: "N".repeat(44) });
       expect(p.seen.films).toEqual([]);
     });
+    it.each([["stamped", true], ["not stamped", false]])("on a cancel of a gift the cashier gave (order %s), reads the count again once the gift is back", async (_name, held) => {
+      // the gift is not in the order as sent, and the cancel's answers carry no count (order-book-gift.ts settleGift writes no note)
+      let now: Reply = { state: "waiting" };
+      const options = { stamps: true, cartOpen: true, server: used as Reply }, p = phone(() => now, options);
+      p.store.set("nextap:card:cafe", "the-card-token");
+      // the phone read its count after the gift went on the order: none ready
+      p.store.set(COUNT, JSON.stringify({ at: START, t: "rd-token", card: used, d: 0 }));
+      const step = async (reply: Reply) => { now = reply; await p.tell(); await p.pass(1000); return JSON.parse(p.store.get(COUNT)!) as Reply; };
+      await p.pass(10_000);
+      expect(await step({ state: "confirmed", made: 1000, ...(held ? { card: used } : {}) })).toMatchObject({ card: used });
+      await step({ state: "cancelled", by: "staff", gift: "used", ...(held ? { held: true } : {}) });
+      options.server = had;
+      const back = await step({ state: "cancelled", by: "staff", gift: "back" });
+      expect(back).toMatchObject({ card: had });
+      // the gift was won before: it is not celebrated again
+      await p.pass(5000);
+      expect([back.news, p.seen.films]).toEqual([undefined, []]);
+    });
     it("lost by the confirm: the order's total becomes what staff charge", async () => {
       const { p, step } = await open();
       await step({ state: "confirmed", made: 1000, gift: "lost", total: 14300 });
@@ -492,23 +527,6 @@ describe("the guest's page from the confirm to ready", () => {
     const card = p.card("Your order is ready")!;
     await p.closeDialog();
     expect(card.parentNode).toBe(p.body);
-  });
-
-  it("asks for notifications only on a tap, once for the order, and with nothing to tap where they were allowed before", async () => {
-    const p = phone(usual, { push: true });
-    await p.pass(10_000);
-    expect(p.seen.notify).toEqual([]);
-    p.card("Ring me")!.click("button");
-    await p.pass(100);
-    expect(p.seen.notify).toEqual([{ orderId: ID, sub: { endpoint: "https://fcm.googleapis.com/x", keys: {} }, path: "/b/cafe", lang: "en" }]);
-    expect(p.card("You'll get a notification")).toBeTruthy();
-    // the tap is heard, so the guest knows the sound is on
-    expect(Math.round(p.seen.tunes)).toBe(1);
-    await p.pass(5 * MIN);
-    expect(p.seen.notify).toHaveLength(1);
-    const allowed = phone(usual, { push: true, permission: "granted" });
-    await allowed.pass(10_000);
-    expect(allowed.seen.notify).toHaveLength(1);
   });
 
   it("costs fewer requests than the checks it replaces, however the guest behaves (docs/REBUILD_EXECUTION_PLAN.md, Cost)", async () => {
@@ -778,5 +796,219 @@ describe("a ready card nobody tapped yet", () => {
     p.card("Your order is ready")!.click("data-got");
     await p.pass(MIN);
     expect([p.seen.opens, p.seen.said]).toEqual([1, ["request"]]);
+  });
+});
+
+const SAVED = "You'll get a notification, even with this page closed. This is the ring if it's open.";
+const KEEP_OPEN = "Keep this page open and it rings when your order is ready.";
+const BLOCKED = "Notifications are blocked for this site. Allow them in the browser's site settings, or keep this page open and it rings.";
+const PUSHED = "nextap:pushed:cafe";
+const asks = (p: ReturnType<typeof phone>, path: string) => p.seen.posts.filter((one) => one === path).length;
+const waiting = (): Reply => ({ state: "waiting" });
+
+describe("Notify me when it's ready", () => {
+  it("asks only on a tap, rings once when the question is answered, and says so only once the server saved it", async () => {
+    const p = phone(waiting, { push: true });
+    await p.pass(10_000);
+    expect([p.push.asks, p.seen.notify, p.seen.posts.includes("push-key")]).toEqual([0, [], false]);
+    expect(p.tip()).toContain(">Notify me when it's ready<");
+    expect(p.tip()).not.toContain("Play it again");
+    await p.notify();
+    await p.pass(100);
+    expect(p.seen.notify).toEqual([{ orderId: ID, sub: { endpoint: "https://fcm.googleapis.com/4", keys: {} }, path: "/b/cafe", lang: "en" }]);
+    expect([p.push.asks, Math.round(p.seen.tunes), p.seen.vibrations]).toEqual([1, 1, 1]);
+    expect(p.tip()).toContain(SAVED);
+    expect(p.tip()).not.toContain('data-notify="ring"');
+    await p.notify("again");
+    expect([p.push.asks, Math.round(p.seen.tunes)]).toEqual([1, 2]);
+    await p.pass(5 * MIN);
+    expect(p.seen.notify).toHaveLength(1);
+  });
+
+  it("subscribes with nothing to tap where they were allowed before, and not again on the next visit", async () => {
+    const shared = browser(), sent = [{ id: ID, at: START, body: { tableNumber: "4", items: [] } }];
+    const p = phone(waiting, { push: true, permission: "granted", browser: shared, sent });
+    await p.pass(10_000);
+    expect([p.push.asks, p.seen.notify.length, p.seen.tunes]).toEqual([0, 1, 0]);
+    expect(p.tip()).toContain(SAVED);
+    p.kill();
+    const later = phone(waiting, { push: true, permission: "granted", browser: shared });
+    await later.pass(10_000);
+    expect([later.seen.notify, asks(later, "push-key")]).toEqual([[], 0]);
+    expect(later.tip()).toContain(SAVED);
+  });
+
+  it("speaks of one order at a time: saved for one is not saved for the next", async () => {
+    const two = [ID, "00000000-0000-4000-8000-000000000002"].map((id) => ({ id, at: START, body: { tableNumber: "4", items: [] } }));
+    const p = phone(waiting, { push: true, permission: "granted", sent: two, notifyStatus: [200, 404, 404, 404, 404] });
+    await p.pass(100);
+    expect(JSON.parse(p.store.get(PUSHED)!)).toEqual([ID]);
+    expect(p.tip()).toContain(KEEP_OPEN);
+    expect(p.tip()).not.toContain("You'll get a notification");
+  });
+
+  it("plays the ring and says they are blocked when the guest refuses, or had refused before", async () => {
+    for (const options of [{ answer: "denied" }, { permission: "denied" }]) {
+      const p = phone(waiting, { push: true, ...options });
+      await p.pass(10_000);
+      expect(p.tip()).toContain(KEEP_OPEN);
+      await p.notify();
+      await p.pass(100);
+      expect(p.tip()).toContain(BLOCKED);
+      expect(p.tip()).not.toContain('data-notify="ring"');
+      expect([Math.round(p.seen.tunes), p.seen.notify, asks(p, "push-key")]).toEqual([1, [], 0]);
+      expect(p.push.asks).toBe(options.permission ? 0 : 1);
+    }
+  });
+
+  it("keeps the button when the question was closed without an answer, and says only that the page rings", async () => {
+    const p = phone(waiting, { push: true, answer: "default" });
+    await p.pass(10_000);
+    await p.notify();
+    expect(p.tip()).toContain(KEEP_OPEN);
+    expect(p.tip()).toContain('data-notify="ring"');
+    expect([Math.round(p.seen.tunes), p.seen.notify]).toEqual([1, []]);
+  });
+
+  it("keeps today's ring words where the phone has no notifications, and never speaks of them", async () => {
+    const p = phone(waiting, { iphone: true });
+    await p.pass(10_000);
+    expect(p.tip()).toContain(">Ring me when it's ready<");
+    await p.notify();
+    expect(Math.round(p.seen.tunes)).toBe(1);
+    expect(p.tip()).toContain(KEEP_OPEN);
+    expect(p.tip().replace(/<[^>]*>/g, "|")).not.toMatch(/notif/i);
+    expect(p.tip()).not.toContain('data-notify="ring"');
+  });
+
+  it("speaks Arabic on an Arabic page", async () => {
+    const p = phone(waiting, { push: true, lang: "ar" });
+    await p.pass(10_000);
+    expect(p.tip()).toContain("أشعرني عندما يجهز طلبي");
+    await p.notify();
+    await p.pass(100);
+    expect(p.tip()).toContain("سيصلك إشعار حتى لو أغلقت الصفحة. وهذه الرنة إذا كانت الصفحة مفتوحة.");
+    expect(p.tip()).toContain("اسمعها مرة أخرى");
+    expect(p.seen.notify[0]).toMatchObject({ lang: "ar" });
+  });
+
+  it("tries again by itself after a failed key, a refused save or a worker that is not ready, then when the guest comes back", async () => {
+    // the key is refused once, then the save once: each is tried again after a moment
+    const p = phone(waiting, { push: true, permission: "granted", keyStatus: [503], notifyStatus: [429] });
+    await p.pass(100);
+    expect([p.seen.notify, p.tip().includes(KEEP_OPEN)]).toEqual([[], true]);
+    await p.pass(20_000);
+    expect([asks(p, "push-key"), p.seen.notify.length]).toEqual([3, 2]);
+    expect(p.tip()).toContain(SAVED);
+    // no worker: given up after four tries, never a loop, and tried again when the guest is back
+    const q = phone(waiting, { push: true, permission: "granted", noWorker: true });
+    await q.pass(5 * MIN);
+    expect(q.tip()).toContain(KEEP_OPEN);
+    q.options.noWorker = false;
+    await q.pass(MIN);
+    expect(q.seen.notify).toEqual([]);
+    const r = phone(waiting, { push: true, permission: "granted", notifyStatus: [503, 503, 503, 503] });
+    await r.pass(5 * MIN);
+    expect(r.seen.notify).toHaveLength(4);
+    await r.show(false); await r.show(true);
+    await r.pass(100);
+    expect(r.seen.notify).toHaveLength(5);
+    expect(r.tip()).toContain(SAVED);
+  });
+
+  it("makes again a subscription made with another key, and keeps one made with the server's", async () => {
+    const old = phone(waiting, { push: true, permission: "granted", oldKey: 9 });
+    await old.pass(100);
+    expect([old.push.unsubscribed, old.push.subscribed]).toEqual([1, 1]);
+    expect(old.seen.notify[0]).toMatchObject({ sub: { endpoint: "https://fcm.googleapis.com/4" } });
+    const same = phone(waiting, { push: true, permission: "granted", oldKey: 4 });
+    await same.pass(100);
+    expect([same.push.unsubscribed, same.push.subscribed, same.seen.notify.length]).toEqual([0, 0, 1]);
+  });
+
+  it("forgets what it saved once the permission is taken back", async () => {
+    const p = phone(waiting, { push: true, permission: "granted" });
+    await p.pass(100);
+    p.notification.permission = "denied";
+    await p.event("pageshow");
+    expect(p.store.get(PUSHED)).toBe("[]");
+    // no longer said; a tap tells why
+    expect(p.tip()).toContain('data-notify="ring"');
+    await p.notify();
+    expect(p.tip()).toContain(BLOCKED);
+  });
+});
+
+describe("a ready order nobody has seen", () => {
+  const ready = (at: number): Reply => ({ state: "confirmed", made: 60_000, in: 15, ready: at + 1000 });
+  const kept = [{ id: ID, at: START, made: START, ready: START, in: 15, body: { mode: "dine_in", tableNumber: "4", items: [] } }];
+
+  it("takes the page to the cart once, after a moment, and is left there on later visits", async () => {
+    const shared = browser();
+    const p = phone(ready, { made: kept, sent: [], pager: true, browser: shared });
+    expect(p.push.tabs).toBe(0);
+    await p.pass(1000);
+    expect(p.push.tabs).toBe(1);
+    expect(JSON.parse(p.store.get(MADE)!)).toMatchObject([{ shown: 1 }]);
+    p.kill();
+    const later = phone(ready, { sent: [], pager: true, browser: shared });
+    await later.pass(2 * MIN);
+    expect(later.push.tabs).toBe(0);
+  });
+
+  it("goes when the café taps Ready while the guest is elsewhere on the page", async () => {
+    const p = phone(usual, { pager: true });
+    await p.pass(90_000); await p.tell(); await p.pass(14.5 * MIN);
+    expect(p.push.tabs).toBe(0);
+    await p.tell();
+    await p.pass(1000);
+    expect(p.push.tabs).toBe(1);
+  });
+
+  it("waits for an open window, the intro and the paper, and stays put when the guest taps first", async () => {
+    const p = phone(ready, { made: kept, sent: [], pager: true });
+    p.openDialog();
+    await p.pass(5000);
+    // taps inside the window, the closing one too, are not the guest going elsewhere
+    await p.event("pointerdown");
+    expect(p.push.tabs).toBe(0);
+    await p.closeDialog();
+    await p.pass(1000);
+    expect(p.push.tabs).toBe(1);
+    const intro = phone(ready, { made: kept, sent: [], pager: true });
+    intro.page.documentElement.dataset.intro = "run";
+    await intro.pass(6000);
+    expect(intro.push.tabs).toBe(0);
+    intro.page.documentElement.dataset.intro = "off";
+    await intro.pass(1000);
+    expect(intro.push.tabs).toBe(1);
+    // pager-show.js never came: gone anyway, after 10 s
+    const bare = phone(ready, { made: kept, sent: [] });
+    await bare.pass(9000);
+    expect(bare.push.tabs).toBe(0);
+    await bare.pass(3000);
+    expect(bare.push.tabs).toBe(1);
+    const busy = phone(ready, { made: kept, sent: [], pager: true });
+    await busy.pass(100);
+    await busy.event("pointerdown");
+    await busy.pass(2 * MIN);
+    expect(busy.push.tabs).toBe(0);
+  });
+
+  it("goes again for a tapped notification, but not when the guest is on the cart or said I got it", async () => {
+    const p = phone(ready, { push: true, made: kept, sent: [], pager: true });
+    await p.pass(1000);
+    p.options.cartOpen = false;
+    await p.tapped();
+    await p.pass(1000);
+    expect(p.push.tabs).toBe(2);
+    await p.tapped();
+    await p.pass(1000);
+    expect(p.push.tabs).toBe(2);
+    p.options.cartOpen = false;
+    p.card("Your order is ready")!.click("data-got");
+    await p.tapped();
+    await p.pass(1000);
+    expect(p.push.tabs).toBe(2);
   });
 });

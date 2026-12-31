@@ -99,11 +99,12 @@ export async function verifyPin(pin: string, salt: string, expectedHash: string)
 }
 
 /**
- * What a card token may do. "card": the token staff send to the guest's own WhatsApp (card link, stamp message); it shows
- * the card and the cashier can scan it to give the free item. "view": the token an order answers with, for whatever number
- * was typed (there is no SMS check), so it only shows the count on the guest page and never redeems.
+ * Which card token this is. None gives a free item: that takes a one-time code (domain/loyalty-win.ts). "view": the token in
+ * staff's card link and a group friend's phone; it only shows the count. "order": the token an order answers to the phone that
+ * sent it, for whatever number was typed (there is no SMS check); it shows the count and may set the card's first PIN
+ * (routes/loyalty-pin.ts). "card": the lasting token of older staff links; it only shows the count now.
  */
-export type CardTokenPurpose = "card" | "view";
+export type CardTokenPurpose = "card" | "view" | "order";
 
 /** HMAC-SHA256 of a text, for other signed codes (domain/loyalty-win.ts). */
 export const signBytes = async (secret: string, text: string) => new Uint8Array(await crypto.subtle.sign("HMAC", await hmacKey(secret), encoder.encode(text)));
