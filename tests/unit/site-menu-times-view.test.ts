@@ -87,7 +87,7 @@ function boot({ at = "2027-01-13T10:00", language = "en", times = menuTimes as o
   const timers: { fn: () => void; ms: number }[] = [];
   const heard = new Map<string, () => void>();
   const head = new El();
-  const chosen: number[] = [];
+  const chosen: number[] = [], added: string[] = [];
   const listed = categories.filter((category) => times || !category.times);
   const CHIPS = [{ category: null, label: "All" }, ...listed.map((category) => ({ category: category.id, label: category.title.en }))];
   const chipButtons: El[] = [];
@@ -107,7 +107,10 @@ function boot({ at = "2027-01-13T10:00", language = "en", times = menuTimes as o
     pageOf: (i: number) => Object.assign(new El("section", new El("big-word")), { list: [], i }),
     forAll: () => ({ list: items }), addCards: () => {}, showResults: () => {}, setChip: () => {},
     chooseChip: (i: number) => { chosen.push(i); }, endTurn: () => {},
+    // the item window's own: the item it shows, its drawing, and catalog.js's loader of a script by name
+    current: null as { id: string; options: object[] } | null, syncOptionGroups: () => {}, late: (name: string) => added.push(name),
   };
+  globals.window = globals;
   const vm = createContext(globals);
   runInContext("Date.now = () => clock.now;", vm);
   for (const file of ["open-status.js", "menu-times.js", "menu-times-view.js"]) runInContext(site(file), vm);
@@ -118,7 +121,7 @@ function boot({ at = "2027-01-13T10:00", language = "en", times = menuTimes as o
     chipButtons.push(...CHIPS.map((chip) => new El("chip", new El("chip-in", Object.assign(new El("chip-text"), { textContent: chip.label })))));
   };
   return {
-    view, start, globals, head, timers, chosen, clock, CHIPS, chipButtons, items, OFFERS, homeOffers,
+    view, start, globals, head, timers, chosen, added, clock, CHIPS, chipButtons, items, OFFERS, homeOffers,
     /** The sections along the strip, an off one with the small words under its name. */
     strip: () => CHIPS.map((chip, k) => {
       const small = chipButtons[k]!.querySelector(".mt-time")?.textContent;
@@ -284,6 +287,28 @@ describe("menu times on the guest menu: a time that ends with the page open", ()
     page.wake("2027-01-13T13:00");
     expect(lineOf(lunch)).toBe("Until 5:00 PM");
     expect(lunch.classList.contains("mt-off")).toBe(false);
+  });
+  it("draws an open item window or turned card again", () => {
+    const page = boot({ at: "2027-01-13T12:59" });
+    let drawn = 0;
+    Object.assign(page.globals, { current: { id: "flat", options: [] }, syncOptionGroups: () => { drawn += 1; } });
+    page.start();
+    page.wake("2027-01-13T13:00");
+    expect(drawn).toBe(1);
+  });
+});
+
+describe("menu times in the item window", () => {
+  it.each([
+    { what: "an item that is off", id: "soup", options: [], files: ["menu-times-window"] },
+    { what: "an item with choices", id: "flat", options: [{}], files: ["menu-times-window"] },
+    { what: "nothing for an item that is on with none", id: "flat", options: [], files: [] },
+  ])("adds its file for $what", ({ id, options, files }) => {
+    const page = boot({ at: "2027-01-13T10:00" });
+    page.start();
+    page.globals.current = { id, options };
+    (page.globals.syncOptionGroups as () => void)();
+    expect(page.added).toEqual(files);
   });
 });
 

@@ -8,7 +8,8 @@
    page has it. The server judges the time again (domain/order-later.ts). Exposes window.SiteCartTime; its pure part (days, slots, nearest)
    is SiteCartTime.of, tested in tests/unit/site-cart-time.test.ts.
    SiteCartTime.allowed(mode, days, zone?) is that part over the page's own hours, also for menu-times-cart.js's next time that fits
-   (zone: the café's clock on a page whose hours name none). */
+   (zone: the café's clock on a page whose hours name none; fit(ms) narrows the times further).
+   For an off item's window (menu-times-window.js) `when` may also carry zone, fit and paint(dialog, times, day, at), run after each drawing. */
 (() => {
   if (globalThis.SiteCartTime) return;
   const DAY = 1440, NIGHT = 360, MIN = 6e4;   // an evening's times go on past midnight, up to 6 in the morning

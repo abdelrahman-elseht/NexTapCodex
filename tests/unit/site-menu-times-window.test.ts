@@ -57,6 +57,7 @@ function el(found: Record<string, unknown> = {}) {
     before: (next: unknown) => { node.before_.push(next); },
     after: (next: unknown) => { node.after_ = next; },
     remove: () => undefined as void,
+    click: () => undefined as void,
   };
   return node;
 }

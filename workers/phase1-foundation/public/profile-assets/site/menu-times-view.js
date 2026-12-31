@@ -3,7 +3,8 @@
    section that is on, items on now first (All, search, Filters, the home offers, and the sections), and the one timer that waits for
    the next change. catalog.js calls start() once, before it draws; this file then wraps catalog.js's own functions and reads its
    lists. A time that ends with the page open greys in place; the new order comes when the guest opens another section.
-   Excludes the rule itself (menu-times.js), the item window and the cart.
+   Excludes the rule itself (menu-times.js), the cart, and the item window of an off item: at the first item window or turned card that
+   is off or has choices this file adds menu-times-window.js, which then follows every syncOptionGroups (also run at each change of time).
    For other scripts, window.SiteMenuView: redraw(all?) (the owner's preview at an hour), state(id, ms?) → { on, ends, starts, id, day, min } of an item or meal deal (ends and
    starts in minutes from the start of the café's day `day`), on(id, ms?), off(product), label(id, ms?) → '' when on, else
    "From 1:00 PM" and such. Tested in tests/unit/site-menu-times-view.test.ts. */
