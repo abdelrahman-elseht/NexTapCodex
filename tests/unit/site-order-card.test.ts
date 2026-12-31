@@ -29,7 +29,7 @@ const tile = (name: string, kind: "wallet" | "link" | "account") => {
 function page(input: { lang?: "en" | "ar"; store?: Record<string, unknown>; tiles?: ReturnType<typeof tile>[]; tel?: boolean; whatsapp?: boolean; google?: boolean; socials?: string[]; notify?: { ring?: string[] | false; line?: string; again?: string }; fetchOk?: boolean } = {}) {
   const store = new Map(Object.entries(input.store ?? {}).map(([k, v]) => [k, JSON.stringify(v)]));
   const listeners: Array<(event: unknown) => void> = [], added: Array<{ className: string; innerHTML: string; removed?: boolean }> = [], posts: string[] = [], copied: string[] = [], timers: Array<() => void> = [];
-  const calls = { painted: 0, ended: [] as string[], asked: [] as string[], synced: 0 };
+  const calls = { painted: 0, ended: [] as string[], asked: [] as string[], told: [] as unknown[], synced: 0 };
   const node = (tag: string) => { const made = { tag, className: "", innerHTML: "", textContent: "", removed: false, remove() { made.removed = true; }, showModal() { /* shown */ }, close() { /* closed */ }, onclick: null as unknown, oncancel: null as unknown,
     classList: { contains: (name: string) => made.className.split(" ").includes(name) } }; return made; };
   let sheet: ReturnType<typeof node> | undefined;
@@ -52,7 +52,8 @@ function page(input: { lang?: "en" | "ar"; store?: Record<string, unknown>; tile
     __nextapSiteData: { publicPageSlug: "cafe", settings: { whatsapp: input.whatsapp === false ? "" : "https://wa.me/201000000000", business: { name: "Cafe <Nile>", area: "26 July St" } }, media: { m1: "/media/m1.avif" },
       catalog: { pageId: "p1", products: [{ id: "latte", imageAssetId: "m1" }] } },
     Cart: { sync: () => { calls.synced += 1; } },
-    SiteOrderReady: { paint: () => { calls.painted += 1; }, end: (id: string) => calls.ended.push(id), ask: (id: string) => calls.asked.push(id) },
+    SiteOrderReady: { paint: () => { calls.painted += 1; }, end: (id: string) => calls.ended.push(id), ask: (id: string) => calls.asked.push(id),
+      news: (id: string, reply: { state: string }) => calls.told.push([id, reply.state, calls.ended.length]) },
     SiteOrderNotify: { of: () => input.notify ?? { ring: ["Ring me when it's ready", "Ring me"], line: "" } },
     SiteStamps: Object.assign(() => undefined, { places: (n: number, of: number) => `[${n}/${of}]` }),
   };
@@ -213,6 +214,7 @@ describe("a confirmed order", () => {
     await p.answer("yes");
     expect(p.posts).toEqual([`/api/pager/cafe/cancel {"orderId":"${ID}"}`]);
     expect(p.calls.ended).toEqual([ID]);
+    expect(p.calls.told).toEqual([[ID, "cancelled", 0]]);   // before the card goes, so a gift on it comes off
     expect(words(p.added[0]!.innerHTML)).toContain("|Order cancelled|");
     // staff started on it meanwhile: the server keeps it, and the card asks what became of it
     const kept_ = page({ store: { "nextap:made:cafe": [later] }, fetchOk: false });

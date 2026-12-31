@@ -864,11 +864,11 @@ describe("Notify me when it's ready", () => {
   it("speaks Arabic on an Arabic page", async () => {
     const p = phone(waiting, { push: true, lang: "ar" });
     await p.pass(10_000);
-    expect(p.tip()).toContain("ابعتلي إشعار لما طلبي يجهز");
+    expect(p.tip()).toContain("أشعرني عندما يجهز طلبي");
     await p.notify();
     await p.pass(100);
-    expect(p.tip()).toContain("هيوصلك إشعار حتى لو قفلت الصفحة. ودي الرنة لو الصفحة مفتوحة.");
-    expect(p.tip()).toContain("اسمعها تاني");
+    expect(p.tip()).toContain("سيصلك إشعار حتى لو أغلقت الصفحة. وهذه الرنة إذا كانت الصفحة مفتوحة.");
+    expect(p.tip()).toContain("اسمعها مرة أخرى");
     expect(p.seen.notify[0]).toMatchObject({ lang: "ar" });
   });
 

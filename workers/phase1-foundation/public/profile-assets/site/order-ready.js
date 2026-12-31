@@ -74,12 +74,16 @@
   // a cashier's request for a gift, or the gift staff put on: pin-ask.js, fetched for the first one and then told every answer
   let asking;
   const news = (id, reply) => {
-    if (!(asking || reply?.giftAsk || reply?.applied)) return;
+    // a kept gift comes off only on an answer that says so (lost, back, or the order is over), never because `applied` is missing: an
+    // error or an older answer lacks it too. The order is read now: this answer may take its card off the phone
+    const had = !reply?.applied && (/^(lost|back)$/.test(reply?.gift) || /^(cancelled|ignored)$/.test(reply?.state))
+      && [...orders, ...[].concat(read(`nextap:sent:${slug}`, []))].find(o => o.id === id && o.gifted !== undefined);
+    if (!(asking || reply?.giftAsk || reply?.applied || had)) return;
     asking ||= new Promise((resolve, reject) => {
       const path = '/profile-assets/site/pin-ask.js';
       document.body.append(Object.assign(document.createElement('script'), { src: JSON.parse(document.getElementById('nextap-asset-map')?.textContent || '{}')[path] || path, onload: resolve, onerror: () => reject((asking = 0)) }));
     });
-    asking.then(() => window.SitePinAsk(id, reply), () => {});
+    asking.then(() => window.SitePinAsk(id, reply, had), () => {});
   };
 
   // --- the live connections, one per order waiting for something; hear(reply) gets each status, hear(null) when there is none ---
@@ -156,6 +160,7 @@
     put(order.id);
     orders.push({ ...order, got: 0, ready: 0, off: 1, made: Date.now() });
     save();
+    news(order.id, reply);
     card(order.id).tell(reply);
   };
   const heard = reply => {
@@ -409,9 +414,11 @@
   addEventListener('storage', e => { if (e.key === GOT) drop(); });
   // the page closes or reloads: a tap still in its Undo time counts, and everything unanswered goes with it
   addEventListener('pagehide', () => { cards.forEach(c => c.get().got && c.over(1)); flush(1); });
+  // a ready order has no connection, or it may be over: with a free item on this phone, ask once, or a cashier's request is never heard
+  const unheard = () => { if (/"rewardsReady":[1-9]/.test(JSON.stringify(read(STAMPS)))) for (const [id, c] of cards) { const o = c.get(); if (o.ready && !o.got && !o.off && !live(id)) c.check(); } };
   // back on the page (another app, the lock screen): a connection that heard nothing for a while is opened again
   let shown = Date.now();
-  const back = () => {
+  const back = event => {
     stale = 1; mark = window.SiteAudio?.currentTime;
     awake();
     if (frozenNow()) for (const line of lines.values()) stop(line);
@@ -422,8 +429,7 @@
     setTimeout(flush, 3e3);   // after the connections below, to go over one
     for (const line of [...lines.values()]) { line.opens = 0; if (!line.ws || (!line.spare && Date.now() - line.seen > 3e4)) { stop(line); connect(line); if (far(line.id)) cards.get(line.id)?.check(); } }
     for (const { paint } of [...cards.values()]) paint();
-    // a ready order's connection may be over: with a free item on this phone, ask once, or a cashier's request is never heard
-    if (/"rewardsReady":[1-9]/.test(JSON.stringify(read(STAMPS)))) for (const [id, c] of cards) { const o = c.get(); if (o.ready && !o.got && !o.off && !live(id)) c.check(); }
+    if (!(event?.type === 'pageshow' && !event.persisted)) unheard();   // the load's own pageshow: asked below
     if (orders.some(o => o.ready) && !ringing) ring(RING_AGAIN);
   };
   document.addEventListener('visibilitychange', back);
@@ -435,6 +441,7 @@
   globalThis.SiteOrderReady = { news, find: id => orders.find(o => o.id === id), save, take, watch, paint: () => cards.forEach(c => c.paint()), end: id => cards.get(id)?.end(), ask: id => cards.get(id)?.check(), returned, pending: making, play };
   save();
   for (const o of [...orders]) card(o.id);
+  if (visible()) unheard();
   awake();
   setTimeout(flush, SETTLE + 2e3);   // the last visit's taps: by then a connection this visit opens can carry them
 })();

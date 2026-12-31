@@ -69,7 +69,7 @@
         <p class="pay-note">${o.body.items.map(i => `<bdi>${esc(i.quantity)} × ${esc(i.name)}</bdi>`).join(ar ? '، ' : ', ')}</p>
         ${state === 'ok' || ignored ? '' : `${canDrop ? '' : `<p class="pay-note">${esc(stuck ? w.noDrop : w.tooLate)}</p>`}<div class="so-actions">${dineIn(o) ? `<button class="so-btn" type="button" data-sent="code">${esc(w.code)}</button>` : ''}
           <button class="so-btn so-alt" type="button" data-sent="${canDrop ? 'drop' : 'hide'}">${esc(canDrop ? armed === 'drop' ? w.dropSure : w.drop : armed === 'hide' ? w.hideSure : w.hide)}</button></div>`}`;
-      const gift = o.giftLine ? `<p class="pay-note">${esc(o.giftLine)}</p>` : '';   // staff put the gift on (pin-ask.js)
+      const gift = o.giftLine && !ignored ? `<p class="pay-note">${esc(o.giftLine)}</p>` : '';   // staff put the gift on (pin-ask.js)
       host.dataset.order = o.id;
       if (html + gift !== was) { const focus = host.contains(document.activeElement) && document.activeElement.dataset.sent; host.innerHTML = was = html + gift; if (focus) host.querySelector(`[data-sent="${focus}"]`)?.focus({ preventScroll: true }); }   // unchanged: no photo is drawn again
       // the order code is drawn ahead (in idle time, group-cart.js), so its first opening only plays the animation
@@ -112,7 +112,7 @@
     const drop = () => {
       if (busy || done) return;
       busy = true;
-      post('/cancel', { orderId: c.id }).then(r => r.json().catch(() => ({})).then(reply => (reply.state === 'waiting' ? (stuck = true, armed = '', paint('wait')) : reply.state ? answer(r.status, reply) : r.status === 404 ? close() : paint('wait', w.dropFail))), () => paint('wait', w.dropFail))
+      post('/cancel', { orderId: c.id }).then(r => r.json().catch(() => ({})).then(reply => (reply.state === 'cancelled' && window.SiteOrderReady?.news?.(c.id, reply), reply.state === 'waiting' ? (stuck = true, armed = '', paint('wait')) : reply.state ? answer(r.status, reply) : r.status === 404 ? close() : paint('wait', w.dropFail))), () => paint('wait', w.dropFail))
         .finally(() => { busy = false; schedule(); });
     };
     host.className = 'cart-card so-card';
@@ -150,9 +150,9 @@
   // of(id) what to offer and say; the buttons carry data-notify. "Notified" is said only of an order the server answered saved for.
   if (!slug || !esc) return;
   const N = ar
-    ? { notify: ['ابعتلي إشعار لما طلبي يجهز', 'ابعتلي إشعار'], ring: ['رن لي عندما يجهز', 'رن لي'], again: 'اسمعها تاني',
-      saved: 'هيوصلك إشعار حتى لو قفلت الصفحة. ودي الرنة لو الصفحة مفتوحة.', keep: 'سيب الصفحة مفتوحة وهترن لما طلبك يجهز.',
-      blocked: 'الإشعارات مقفولة للموقع ده. اسمح بيها من إعدادات الموقع في المتصفح، أو سيب الصفحة مفتوحة وهترن.' }
+    ? { notify: ['أشعرني عندما يجهز طلبي', 'أشعرني'], ring: ['رن لي عندما يجهز', 'رن لي'], again: 'اسمعها مرة أخرى',
+      saved: 'سيصلك إشعار حتى لو أغلقت الصفحة. وهذه الرنة إذا كانت الصفحة مفتوحة.', keep: 'اترك هذه الصفحة مفتوحة، وسترن عندما يجهز طلبك.',
+      blocked: 'الإشعارات محظورة لهذا الموقع. اسمح بها من إعدادات الموقع في المتصفح، أو اترك الصفحة مفتوحة وسترن.' }
     : { notify: ["Notify me when it's ready", 'Notify me'], ring: ["Ring me when it's ready", 'Ring me'], again: 'Play it again',
       saved: "You'll get a notification, even with this page closed. This is the ring if it's open.", keep: 'Keep this page open and it rings when your order is ready.',
       blocked: "Notifications are blocked for this site. Allow them in the browser's site settings, or keep this page open and it rings." };

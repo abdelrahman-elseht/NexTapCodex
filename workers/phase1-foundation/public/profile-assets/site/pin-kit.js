@@ -5,15 +5,15 @@
    Excludes what each window is for (pin-ask.js, pin-card.js). Exposes window.SitePin. */
 (() => {
   if (globalThis.SitePin) return;
-  const slug = globalThis.__nextapSiteData.publicPageSlug, esc = SiteEscape.html, ar = document.documentElement.lang === 'ar';
+  const site = globalThis.__nextapSiteData, slug = site.publicPageSlug, esc = SiteEscape.html, ar = document.documentElement.lang === 'ar';
   const w = ar
-    ? { pin: 'الرقم السري', newPin: 'رقم سري جديد (4 أرقام)', again: 'اكتبه تاني', email: 'الإيميل (اختياري)', yourEmail: 'إيميلك', code: 'الكود اللي في الإيميل',
-      short: 'اكتب 4 أرقام', mismatch: 'الرقمين مش زي بعض', wrong: 'الرقم السري غلط', noPin: 'معندكش رقم سري؟ اسأل المدير.',
-      weak: 'سهل يتخمن، زي 1111 أو 1234. اختار رقم تاني.', badEmail: 'راجع الإيميل', badPhone: 'راجع رقم موبايلك', locked: 'محاولات كتير. جرّب تاني {t}.',
-      rate: 'محاولات كتير. استنى دقيقة.', net: 'مفيش اتصال. جرّب تاني.', fail: 'ما نجحتش. جرّب تاني.', forgot: 'نسيت الرقم السري', fresh: 'رقم سري جديد',
-      send: 'ابعتلي الكود', sent: 'لو الإيميل ده متسجل على الكارت، الكود في الطريق. يشتغل لمدة 10 دقايق.', save: 'احفظ الرقم الجديد',
-      noEmail: 'معندكش إيميل على الكارت؟ اسأل المدير.', emailOff: 'الإيميل مش متاح دلوقتي. اسأل المدير.', emailLimit: 'مفيش أكواد تانية دلوقتي. جرّب بعدين أو اسأل المدير.',
-      badCode: 'الكود غلط أو انتهى', done: 'تم. استخدم الرقم السري الجديد.', back: 'رجوع' }
+    ? { pin: 'الرقم السري', newPin: 'رقم سري جديد (4 أرقام)', again: 'أعد كتابته', email: 'البريد الإلكتروني (اختياري)', yourEmail: 'بريدك الإلكتروني', code: 'الكود المرسل إلى بريدك',
+      short: 'اكتب 4 أرقام', mismatch: 'الرقمان غير متطابقين', wrong: 'الرقم السري غير صحيح', noPin: 'ليس لديك رقم سري؟ اسأل المدير.',
+      weak: 'سهل التخمين، مثل 1111 أو 1234. اختر غيره.', badEmail: 'راجع البريد الإلكتروني', badPhone: 'راجع رقم هاتفك', locked: 'محاولات كثيرة. حاول مرة أخرى {t}.',
+      rate: 'محاولات كثيرة. انتظر دقيقة.', net: 'لا يوجد اتصال. حاول مرة أخرى.', fail: 'لم ينجح ذلك. حاول مرة أخرى.', forgot: 'نسيت الرقم السري', fresh: 'رقم سري جديد',
+      send: 'أرسل لي الكود', sent: 'إذا كان هذا البريد مسجلًا على البطاقة، فالكود في الطريق. صالح 10 دقائق.', save: 'احفظ الرقم الجديد',
+      noEmail: 'لا يوجد بريد على بطاقتك؟ اسأل المدير.', emailOff: 'البريد غير متاح الآن. اسأل المدير.', emailLimit: 'لا أكواد أخرى الآن. حاول لاحقًا أو اسأل المدير.',
+      badCode: 'الكود غير صحيح أو انتهى', done: 'تم. استخدم الرقم السري الجديد.', back: 'رجوع' }
     : { pin: 'Your PIN', newPin: 'New PIN (4 digits)', again: 'Type it again', email: 'Email (optional)', yourEmail: 'Your email', code: 'Code from the email',
       short: 'Type 4 digits', mismatch: 'The two PINs are not the same', wrong: 'Wrong PIN', noPin: 'No PIN yet? Ask the manager.',
       weak: 'Too easy to guess, like 1111 or 1234. Choose another.', badEmail: 'Check the email address', badPhone: 'Check your phone number', locked: 'Too many tries. Try again {t}.',
@@ -24,7 +24,8 @@
 
   // Arabic and Persian digits count; anything else typed into a number field is dropped
   const digits = v => String(v).replace(/[٠-٩۰-۹]/g, d => d.charCodeAt(0) & 15).replace(/\D/g, '');
-  const money = (minor, currency) => `${(minor / 100).toFixed(2)}${ar ? '\u00a0' : ' '}${currency}`;
+  // the server names the currency by its ISO code; the page shows its own label for it ("ج.م" on an Arabic page)
+  const money = (minor, currency) => `${(minor / 100).toFixed(2)}${ar ? '\u00a0' : ' '}${currency === site.currencyCode && site.currency || currency}`;
   const call = (way, body) => fetch(`/api/loyalty/pin/${encodeURIComponent(slug)}/${way}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
     .then(async r => ({ ...await r.json().catch(() => ({})), status: r.status }), () => ({ status: 0 }));
   // when a lock ends: the time, with the day too when it is hours away

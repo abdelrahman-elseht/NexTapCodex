@@ -14,11 +14,11 @@
   const make = () => {
     const K = globalThis.SitePin, { esc, ar, slug, title, close, field, button, link, errorLine } = K;
     const w = ar
-      ? { set: 'اعمل رقم سري لهديتك', change: 'غيّر الرقم السري أو الإيميل', setTitle: 'اعمل رقم سري', why: 'الكافيه هيطلبه قبل ما هديتك تتستخدم، عشان محدش غيرك يستخدمها.',
-        emailWhy: 'لو نسيت الرقم السري، نبعتلك عليه كود.', have: 'عندي رقم سري بالفعل', exists: 'الكارت ده عليه رقم سري بالفعل. غيّره من هنا.', saved: 'تم الحفظ. الكافيه هيطلبه قبل ما هديتك تتستخدم.',
-        changed: 'تم الحفظ.', manager: 'اطلب من المدير يسمحلك، وبعدها احفظ الرقم السري خلال 15 دقيقة.', keep: 'رقم جديد (سيبه فاضي لو مش هتغيّره)', nothing: 'اكتب رقم سري جديد أو إيميل',
-        getSay: 'عندك رقم سري؟ هات هديتك في المتصفح ده.', phone: 'رقم موبايلك', get: 'هات هديتي هنا', got: 'تمام. اقفل ودوس «اعرض الكود».',
-        save: 'احفظ', held: 'هديتك على طلب لسه مستني.', none: 'مفيش هدية جاهزة على الكارت دلوقتي.', pair: 'الرقم أو الرقم السري غلط' }
+      ? { set: 'أنشئ رقمًا سريًا لهداياك', change: 'غيّر الرقم السري أو البريد', setTitle: 'أنشئ رقمًا سريًا', why: 'يطلبه المقهى قبل استخدام هديتك، فلا يستخدمها غيرك.',
+        emailWhy: 'إذا نسيت الرقم السري، نرسل إليك كودًا على بريدك.', have: 'لدي رقم سري بالفعل', exists: 'لهذه البطاقة رقم سري بالفعل. غيّره من هنا.', saved: 'تم الحفظ. سيطلبه المقهى قبل استخدام هديتك.',
+        changed: 'تم الحفظ.', manager: 'اطلب من المدير السماح لك، ثم احفظ الرقم السري خلال 15 دقيقة.', keep: 'رقم جديد (اتركه فارغًا إذا لم تغيّره)', nothing: 'اكتب رقمًا سريًا جديدًا أو بريدًا إلكترونيًا',
+        getSay: 'لديك رقم سري؟ احصل على هديتك في هذا المتصفح.', phone: 'رقم هاتفك', get: 'انقل هديتي هنا', got: 'تم. أغلق النافذة واضغط «اعرض الكود».',
+        save: 'احفظ', held: 'هديتك على طلب ما زال قيد الانتظار.', none: 'لا توجد هدية جاهزة في بطاقتك الآن.', pair: 'رقم الهاتف أو الرقم السري غير صحيح' }
       : { set: 'Set a PIN for your gifts', change: 'Change PIN or email', setTitle: 'Set a PIN', why: 'The café asks for it before your gift is used, so nobody else can use it.',
         emailWhy: 'If you forget your PIN, we send a code there.', have: 'I already have a PIN', exists: 'This card already has a PIN. Change it here.', saved: 'Saved. The café will ask for it before your gift is used.',
         changed: 'Saved.', manager: 'Ask the manager to allow it, then save your PIN within 15 minutes.', keep: 'New PIN (empty keeps the old one)', nothing: 'Type a new PIN or an email',
@@ -55,7 +55,7 @@
       form.querySelector('[data-pin="change"]').addEventListener('click', () => changeView());
     };
     const changeView = said => {
-      const form = show(title(d.id, w.change) + close() + `<form>${field('pin', 'old', K.w.pin)}${field('new', 'pin', w.keep)}${field('new', 'again', K.w.again)}` + email() + `${errorLine()}${button(w.save)}${link('forgot', K.w.forgot)}</form>`, async (form, v) => {
+      const form = show(title(d.id, w.change) + close() + `<form>${said ? `<p class="pin-say" role="status">${esc(said)}</p>` : ''}${field('pin', 'old', K.w.pin)}${field('new', 'pin', w.keep)}${field('new', 'again', K.w.again)}` + email() + `${errorLine()}${button(w.save)}${link('forgot', K.w.forgot)}</form>`, async (form, v) => {
         if (v.old.length < 4) return K.say(form, K.w.short, 'old');
         if ((v.pin || v.again) && !K.twice(form, v)) return;
         if (!v.pin && !v.email) return K.say(form, w.nothing, 'pin');
@@ -63,7 +63,6 @@
         if (a.saved) { K.empty(form); return saved(w.changed); }
         K.say(form, a.error === 'wrong_pin' ? `${K.w.wrong}. ${K.w.noPin}` : K.why(a), a.error === 'invalid_email' ? 'email' : a.error === 'weak_pin' ? 'pin' : 'old');
       });
-      if (said) K.say(form, said);
       form.querySelector('[data-pin="forgot"]').addEventListener('click', () => K.forgot(d, { token: get(CARD) }, () => changeView(), () => saved(w.changed)));
     };
 

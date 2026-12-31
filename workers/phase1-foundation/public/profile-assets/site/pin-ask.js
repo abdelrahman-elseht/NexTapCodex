@@ -1,8 +1,9 @@
 /* A cashier asks to use the customer's gift (owner, Dec 30), and the gift once staff put it on. order-ready.js hands each answer
-   about this phone's order to window.SitePinAsk(id, reply): `giftAsk` opens a window by itself, after any open one has closed, with
-   the gift, the old and the new total, the PIN field, "Use my gift" and "Not now"; it says what happened and closes by itself when
-   the request ends elsewhere. `applied` changes the order's total wherever this phone keeps or shows it, and names the gift on a
-   line of its own; the kept order carries both, so they survive a refresh. Loads pin-kit.js. Excludes the sockets and checks
+   about this phone's order to window.SitePinAsk(id, reply, had): `giftAsk` opens a window by itself, after any open one has closed,
+   with the gift, the old and the new total, the PIN field, "Use my gift" and "Not now"; it says what happened and closes by itself
+   when the request ends elsewhere. `applied` changes the order's total wherever this phone keeps or shows it, and names the gift on
+   a line of its own; the kept order carries both, so they survive a refresh. `had`, the kept order whose gift the answer says is
+   gone (order-ready.js decides which answers say so), puts the old total back. Loads pin-kit.js. Excludes the sockets and checks
    (order-ready.js, sent-order.js) and the request's rules (domain/loyalty-gift-ask.ts). Exposes window.SitePinAsk. */
 (() => {
   if (globalThis.SitePinAsk) return;
@@ -14,16 +15,16 @@
   const make = () => {
     const K = globalThis.SitePin, { esc, ar, money, field, button, link, errorLine } = K, data = globalThis.__nextapSiteData;
     const w = ar
-      ? { title: 'الكافيه عايز يستخدم هديتك', now: 'الإجمالي دلوقتي', after: 'بعد الهدية', use: 'استخدم هديتي', no: 'مش دلوقتي', gift: 'الهدية', total: 'الإجمالي الجديد',
-        done: 'تمام. الإجمالي الجديد {t}.', expired: 'وقت الطلب خلص. هديتك لسه معاك.', ended: 'الكافيه سحب الطلب. هديتك ما اتستخدمتش.', cancelled: 'الطلب ده اتلغى. هديتك ما اتستخدمتش.',
-        held: 'هديتك محجوزة على طلب تاني.', none: 'مفيش هدية جاهزة على الكارت.', has: 'الطلب ده عليه هدية بالفعل.', changed: 'العرض أو الأسعار اتغيرت. اسأل الكاشير.',
-        other: 'الهدية ما نفعتش على الطلب ده. اسأل الكاشير.', phone: 'الموبايل ده مش هيقدر يرد. اسأل المدير.' }
+      ? { title: 'المقهى يطلب استخدام هديتك', now: 'الإجمالي الآن', after: 'بعد الهدية', use: 'استخدم هديتي', no: 'ليس الآن', gift: 'الهدية', total: 'الإجمالي الجديد',
+        done: 'تم. الإجمالي الجديد {t}.', expired: 'انتهى وقت الطلب. هديتك ما زالت معك.', ended: 'سحب المقهى الطلب. لم تُستخدم هديتك.', cancelled: 'تم إلغاء الطلب. لم تُستخدم هديتك.',
+        held: 'هديتك محجوزة على طلب آخر.', none: 'لا توجد هدية جاهزة في بطاقتك.', has: 'هذا الطلب عليه هدية بالفعل.', changed: 'تغيّر العرض أو الأسعار. اسأل الكاشير.',
+        other: 'تعذّر استخدام الهدية في هذا الطلب. اسأل الكاشير.', phone: 'لا يمكن الرد من هذا الهاتف. اسأل المدير.' }
       : { title: 'The café asks to use your gift', now: 'Total now', after: 'With your gift', use: 'Use my gift', no: 'Not now', gift: 'Gift', total: 'New total',
         done: 'Done. Your new total is {t}.', expired: 'The request timed out. You still have your gift.', ended: 'The café took the request back. Your gift was not used.', cancelled: 'This order was cancelled. Your gift was not used.',
         held: 'Your gift is waiting on another order.', none: 'No gift is ready on your card.', has: 'This order already has a gift.', changed: 'The offer or prices changed. Ask the cashier.',
         other: 'The gift could not go on this order. Ask the cashier.', phone: 'This phone cannot answer. Ask the manager.' };
     const REFUSED = { no_ask: w.ended, order_cancelled: w.cancelled, held: w.held, no_gift: w.none, has_gift: w.has, rules_changed: w.changed, prices_changed: w.changed, not_found: w.phone };
-    const STAYS = ['wrong_pin', 'pin_locked', 'rate_limited', 'invalid_pin'];
+    const STAYS = ['wrong_pin', 'pin_locked', 'rate_limited', 'invalid_pin', 'internal_error'];   // the request still waits
     const MARK = `nextap:ask:${K.slug}`, SENT = `nextap:sent:${K.slug}`, LAST = `nextap:last:${data.catalog?.pageId}`;
     const read = key => { try { return JSON.parse(localStorage.getItem(key)); } catch { return null; } };
     const write = (key, value) => { try { value == null ? localStorage.removeItem(key) : localStorage.setItem(key, JSON.stringify(value)); } catch { /* storage is optional */ } };
@@ -31,35 +32,63 @@
     K.style(`#pin-ask [data-part="surface"]{transform-origin:50% 50%}.pin-sums{display:flex;flex-direction:column;gap:4px;font:400 var(--fs-body)/1.5 'Open Sans',Tajawal,sans-serif;color:var(--small-txt)}
 .pin-sums p{display:flex;justify-content:space-between;gap:var(--space-3)}.pin-sums .pin-new{color:var(--primary);font-weight:600;font-size:var(--fs-body-lg)}`);
 
-    // the gift on the order: its total, a row of the receipt and a line on its card, on every record this phone keeps of it
-    const patch = (id, a) => {
-      const gift = (ar ? a.ar || a.en : a.en || a.ar) || '', label = `${w.gift}: ${gift}`, number = /[\d.,]*\d/, shown = money(a.total, a.currency);
-      let changed;
-      const fix = order => {
-        if (!order || order.gifted === a.total) return false;
-        const bill = order.bill || {}, was = order.was ?? bill.total ?? '', before = Math.round(Number(number.exec(was)?.[0].replace(/,/g, '')) * 100);
-        const total = was ? was.replace(number, (a.total / 100).toFixed(2)) : shown;
-        const row = [label, before > a.total ? `−${money(before - a.total, a.currency)}` : ''];
-        Object.assign(order, { gifted: a.total, was, giftLine: `${label} · ${w.total} ${shown}`, bill: { ...bill, total, sums: [...(bill.sums || []).filter(r => r[0] !== label), row] } });
-        return (changed = { was, total, row });
-      };
-      const made = globalThis.SiteOrderReady?.find(id);
-      if (fix(made)) globalThis.SiteOrderReady.save();
-      const sent = [].concat(read(SENT) || []), kept = sent.find(x => x.id === id);
-      if (fix(kept)) write(SENT, sent);
-      if (!changed) return;
+    // --- the gift on the order, and off it again: its total, a row of the receipt and a line on its card ---
+    const number = /[\d.,]*\d/;
+    const priced = (text, minor) => text.replace(number, (minor / 100).toFixed(2));
+    // `change` on every record this phone keeps of the order; what it answers for the screen, or nothing when none changed
+    const records = (id, change) => {
+      const made = globalThis.SiteOrderReady?.find(id), mine = made && change(made);
+      if (mine) globalThis.SiteOrderReady.save();
+      const sent = [].concat(read(SENT) || []), kept = sent.find(x => x.id === id), theirs = kept && change(kept);
+      if (theirs) write(SENT, sent);
+      return mine || theirs;
+    };
+    // c: the total before and now, the receipt's row, and whether the gift is on
+    const show = (id, c) => {
       const last = read(LAST);
-      if (last && changed.was && last.total === changed.was) write(LAST, { ...last, total: changed.total });
+      if (last && c.from && last.total === c.from) write(LAST, { ...last, total: c.total });
       globalThis.SiteOrderReady?.paint();
       globalThis.SiteSentOrder?.paint?.();
       // a receipt already drawn: its paper on the card, or the one still open
       for (const root of [document.querySelector(`[data-order="${CSS.escape(id)}"]`), document.getElementById(id)]) {
         const sums = root?.querySelector('.cf-sums'), sum = root?.querySelector('.cf-total strong');
-        if (sum) sum.textContent = changed.total;
-        if (!sums || sums.querySelector('.pin-gift')) continue;
-        const line = sums.appendChild(Object.assign(document.createElement('div'), { className: 'pin-gift' }));
-        line.append(Object.assign(document.createElement('dt'), { textContent: changed.row[0] }), Object.assign(document.createElement('dd'), { textContent: changed.row[1], dir: 'auto' }));
+        if (sum) sum.textContent = c.total;
+        if (!sums) continue;
+        const line = [...sums.children].find(l => l.querySelector('dt')?.textContent === c.row[0]);
+        if (!c.on) line?.remove();
+        else if (!line) {
+          const added = sums.appendChild(document.createElement('div'));
+          added.append(Object.assign(document.createElement('dt'), { textContent: c.row[0] }), Object.assign(document.createElement('dd'), { textContent: c.row[1], dir: 'auto' }));
+        }
       }
+    };
+    const patch = (id, a) => {
+      const gift = (ar ? a.ar || a.en : a.en || a.ar) || '', label = `${w.gift}: ${gift}`, shown = money(a.total, a.currency);
+      const c = records(id, order => {
+        // an older answer may still carry a gift that has gone since
+        if (order.off || order.lost || order.giftGone || order.gifted === a.total) return;
+        const bill = order.bill || {}, was = order.was ?? bill.total ?? '', before = Math.round(Number(number.exec(was)?.[0].replace(/,/g, '')) * 100);
+        const total = was ? priced(was, a.total) : shown;
+        const row = [label, before > a.total ? `−${money(before - a.total, a.currency)}` : ''];
+        Object.assign(order, { gifted: a.total, was, giftRow: label, giftLine: `${label} · ${w.total} ${shown}`, bill: { ...bill, total, sums: [...(bill.sums || []).filter(r => r[0] !== label), row] } });
+        return { from: was, total, row, on: true };
+      });
+      if (c) show(id, c);
+    };
+    // lost, back, or the order is over. `charge`: what staff charge for a lost one
+    const unpatch = (id, charge, had) => {
+      const off = order => {
+        if (order.gifted === undefined) return;
+        const bill = order.bill || {}, was = order.was || '', total = charge === undefined ? was : priced(was, charge), row = [order.giftRow];
+        const from = was ? priced(was, order.gifted) : '';
+        order.bill = { ...bill, total, sums: (bill.sums || []).filter(r => r[0] !== order.giftRow) };
+        order.giftGone = 1;   // an order has one gift ever
+        for (const key of ['gifted', 'was', 'giftRow', 'giftLine']) delete order[key];
+        return { from, total, row };
+      };
+      // the order may have left this phone by now (not accepted, cancelled): its copy still corrects "Order again"
+      const c = records(id, off) || off(had);
+      if (c) show(id, c);
     };
 
     // --- the window: it rises and fades as the page's windows opened from no button do (group-cart.js) ---
@@ -135,7 +164,7 @@
           return window.SiteStamps?.({});
         }
         if (a.status === 0 || STAYS.includes(a.error)) return K.say(form, a.error === 'wrong_pin' ? `${K.w.wrong}. ${K.w.noPin}` : K.why(a), 'pin');
-        result(REFUSED[a.error] || w.other);
+        result(a.error === 'no_ask' && over(cur.ask) ? w.expired : REFUSED[a.error] || w.other);
       });
     };
 
@@ -155,10 +184,13 @@
       motion(true);
       expire();
     }
+    // `until`: the server's clock, in ms
+    const over = ask => Date.now() >= ask.until;
     function expire() {
       clearTimeout(timer);
-      const { ask } = cur, left = Date.parse(ask.until) - Date.now();   // a phone's clock may be off: only a sensible wait is timed, the server ends it anyway
-      if (left > 0 && left <= 6e5) timer = setTimeout(() => cur && !cur.over && !cur.busy && result(w.expired), left);
+      const left = cur.ask.until - Date.now();
+      // a phone's clock may be off: never timed past a request's own ten minutes
+      if (left > 0) timer = setTimeout(() => cur && !cur.over && !cur.busy && result(w.expired), Math.min(left, 6e5));
     }
     // Escape is "Not now"; a tap beside the window does nothing, so a gift is never answered by a slip
     window.addEventListener('cancel', e => { if (e.target === d) { e.preventDefault(); e.stopPropagation(); no(); } }, true);
@@ -166,9 +198,10 @@
     d.addEventListener('close', () => { if (cur && !cur.closing) { clearTimeout(timer); asks.delete(cur.id); cur = null; next(); } });
     d.addEventListener('click', e => { if (e.target === d || e.target.classList?.contains('md-overlay')) e.stopPropagation(); });
 
-    return (id, reply) => {
+    return (id, reply, had) => {
       if (reply.applied) patch(id, reply.applied);
-      if (reply.applied && cur?.id === id) cur.applied = reply.applied;
+      else if (had) unpatch(id, reply.total, had);
+      if ((reply.applied || had) && cur?.id === id) cur.applied = reply.applied;
       if (reply.giftAsk) {
         if (read(MARK) === `${id}:${reply.giftAsk.until}`) return;
         asks.set(id, reply.giftAsk);
@@ -176,19 +209,20 @@
         if (cur?.id === id && !cur.closing && !cur.busy && cur.ask.until !== reply.giftAsk.until) { cur = { id, ask: reply.giftAsk }; draw(); return expire(); }
         return next();
       }
+      if (!reply.state) return;   // an error says nothing about the request
       const ask = asks.get(id);
       asks.delete(id);
       if (cur?.id !== id || cur.over || cur.busy) return;
       // answered in another tab: nothing to say here
       if (read(MARK) === `${id}:${ask?.until ?? cur.ask.until}`) return hide();
       if (reply.applied) return success(reply.applied.total, reply.applied.currency);
-      result(reply.state === 'cancelled' || reply.state === 'ignored' ? w.cancelled : Date.now() >= Date.parse(cur.ask.until) ? w.expired : w.ended);
+      result(reply.state === 'cancelled' || reply.state === 'ignored' ? w.cancelled : over(cur.ask) ? w.expired : w.ended);
     };
   };
 
   let ready;
-  globalThis.SitePinAsk = (id, reply) => {
+  globalThis.SitePinAsk = (id, reply, had) => {
     ready ||= (globalThis.SitePin ? Promise.resolve() : load('pin-kit')).then(make);
-    return ready.then(hear => hear(id, reply), () => { ready = 0; });
+    return ready.then(hear => hear(id, reply, had), () => { ready = 0; });
   };
 })();

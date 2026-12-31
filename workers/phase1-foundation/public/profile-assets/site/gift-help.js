@@ -7,7 +7,7 @@
 (() => {
   const slug = globalThis.__nextapSiteData.publicPageSlug, esc = SiteEscape.html, ar = document.documentElement.lang === 'ar';
   const w = ar
-    ? { use: 'استخدم هديتي', title: 'احصل على هديتك', tell: 'أو قل رقمك للكاشير', find: '. هتكتب الرقم السري على الموبايل اللي طلبت منه، أو المدير يديك الهدية.' }
+    ? { use: 'استخدم هديتي', title: 'احصل على هديتك', tell: 'أو قل رقمك للكاشير', find: '. ستكتب الرقم السري على الهاتف الذي طلبت منه، أو يعطيك المدير الهدية.' }
     : { use: 'Use my free item', title: 'Get your free item', tell: 'Or tell the cashier your number', find: '. You type your PIN on the phone you ordered from, or a manager gives you the item.' };
 
   document.head.append(Object.assign(document.createElement('style'), { textContent: `#cart-stamps .is-away>.cart-desc{display:none}#cart-stamps .gift-help{margin-top:4px}

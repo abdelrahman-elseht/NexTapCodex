@@ -70,7 +70,7 @@ describe("a ready free item on a browser without its code", () => {
   it("opens one window that keeps the cashier's way in words that hold, with no button but Close", async () => {
     for (const [lang, words] of [
       ["en", "<b>Or tell the cashier your number</b>. You type your PIN on the phone you ordered from, or a manager gives you the item."],
-      ["ar", "<b>أو قل رقمك للكاشير</b>. هتكتب الرقم السري على الموبايل اللي طلبت منه، أو المدير يديك الهدية."],
+      ["ar", "<b>أو قل رقمك للكاشير</b>. ستكتب الرقم السري على الهاتف الذي طلبت منه، أو يعطيك المدير الهدية."],
     ] as const) {
       const p = page({ card }, lang);
       await settle();
