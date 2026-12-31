@@ -19,7 +19,7 @@ import { answers } from "./orders/answers";
 import { OrdersPage, type OrdersView } from "./orders/orders-page";
 import { setStaff } from "./orders/session";
 import { onAskToShow } from "./orders/show";
-import { keyOf } from "./orders/tabs";
+import { keyOf, shownAsLinked } from "./orders/tabs";
 import { useOrders } from "./orders/use-orders";
 import { SoldOutToast } from "./sold-out-page";
 import { StampsPage } from "./stamps-page";
@@ -69,7 +69,13 @@ export function CashierWork({ ar, setLocale, lock, state, help, onSignedOut, onL
     setPage(next);
     setSection(unfold);
   };
-  const showOrder = (key: string) => { go("orders"); if (key) setShow(key); };
+  const showOrder = (key: string) => {
+    go("orders");
+    if (!key) return;
+    const opened = shownAsLinked(orders.entries, key, Date.now());
+    if (opened) setLinked(opened);
+    setShow(key);
+  };
 
   // a held answer leaves while this screen still counts as the cashier's
   useEffect(() => { setStaff({ loyalty }); showingCashier(true); return () => { setStaff(null); void answers.flush(); showingCashier(false); }; }, [loyalty]);

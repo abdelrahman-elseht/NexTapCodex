@@ -537,6 +537,41 @@ test("J6b an order the customer cancelled is never shown as confirmed, with no l
   }
 });
 
+test("J6b Show on the notice of an order staff cancelled opens it, to be read and closed", async ({ browser, request }) => {
+  test.slow();
+  pushed = 0;
+  const { cafe, sink, context, page, token } = await counter(browser, request, { live: false });
+  try {
+    const orderId = await order(page, cafe, sink, "3", "Cara");
+    await seeOrders(page);
+    await expect(open(page)).toContainText("Table 3 · Cara");
+    // another phone confirms it and cancels it; this one hears of it from its own Confirm
+    const other = counterApi(request, cafe, token);
+    for (const [path, body] of [[`/orders/${orderId}`, { action: "done" }], [`/orders/${orderId}/cancel`, {}]] as const) {
+      const answer = await other.post(path, body);
+      expect(answer.status, answer.text).toBeLessThan(300);
+    }
+    await press(page, "confirm-order");
+    await tabNamed(page, "Making 1").click();
+    const notice = page.getByTestId("cashier-notice");
+    await expect(notice).toContainText("Staff cancelled this order.", { timeout: 10_000 });
+    await expect(tabNamed(page, "Making 0")).toBeVisible();
+    await expect(tabNamed(page, "New 0")).toBeVisible();
+    await notice.getByRole("button", { name: "Show", exact: true }).click();
+    await expect(open(page)).toContainText("Table 3 · Cara");
+    await expect(open(page)).toContainText("Staff cancelled this order");
+    await expect(open(page)).not.toContainText("The customer cancelled");
+    await expect(page.getByTestId("confirm-order")).toHaveCount(0);
+    await shot(page, SPEC, "05-staff-cancelled-shown");
+    await press(page, "close-order");
+    await expect(tabNamed(page, "New 0")).toBeVisible();
+    await expect(open(page)).toHaveCount(0);
+  } finally {
+    await context.close().catch(() => {});
+    await sink.close();
+  }
+});
+
 test("J6b on the red screen a customer's cancel takes the place of Confirm by itself", async ({ browser, request }) => {
   test.slow();
   pushed = 0;

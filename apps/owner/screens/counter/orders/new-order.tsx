@@ -20,7 +20,7 @@ import { dueLine, startsText } from "../../../later/words";
 import { followCheck, orderRequests, type Place } from "./requests";
 import { record, sessionState } from "./session";
 import type { Entry } from "./tabs";
-import { masked, problemText, sinceText, type Locale } from "./words";
+import { cancelledText, masked, problemText, sinceText, type Locale } from "./words";
 
 /** A second tap of a double tap would land on the next order's button. */
 const SETTLE_MS = 300;
@@ -57,7 +57,7 @@ export function NewOrder({ entry, moved, again, place, now, lateMinutes, onAnswe
   };
   const cancelled = card.cancelled || entry.marks.state === "cancelled";
   const answerable = Boolean(order?.id) && !entry.test && !cancelled && Boolean(card.main);
-  const status = entry.marks.state === "cancelled" && !card.status ? (ar ? "ألغى العميل هذا الطلب." : "The customer cancelled this order.") : card.status;
+  const status = entry.marks.state === "cancelled" && !card.status ? cancelledText(entry.marks.byGuest, ar) : card.status;
   const stampTo = card.canStamp && (order?.stamp || card.typed) && !card.stampedBefore ? order?.phone ?? card.typed : "";
   const shown = useGiftedOrder(order, cancelled);
   const total = shown?.prices ? orderMoney(shown.prices.total, shown.prices.currency, locale) : "";
