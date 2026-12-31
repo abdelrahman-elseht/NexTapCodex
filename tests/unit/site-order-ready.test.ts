@@ -38,7 +38,8 @@ function phone(answer: (at: number) => Reply, options: { socket?: boolean; made?
   browser?: ReturnType<typeof browser>; post?: number; mute?: boolean; refusal?: Reply; online?: boolean;
   /** The push side: what the permission question is answered with, a worker that is never ready, the key the old subscription was made with,
    * and the statuses /push-key and /notify answer with, one per ask (200 once they run out). */
-  answer?: string; noWorker?: boolean; oldKey?: number; keyStatus?: number[]; notifyStatus?: number[]; lang?: string } = {}) {
+  answer?: string; noWorker?: boolean; oldKey?: number; keyStatus?: number[]; notifyStatus?: number[]; lang?: string;
+  /** The loyalty card as the server has it now. */ server?: Reply } = {}) {
   const shared = options.browser ?? browser();
   let now = shared.at, seq = 0;
   const timers = new Map<number, { at: number; every: number; fn: () => void }>();
@@ -117,6 +118,7 @@ function phone(answer: (at: number) => Reply, options: { socket?: boolean; made?
       }
       if (url.endsWith("/push-key")) { const status = options.keyStatus?.shift() ?? 200; return { ok: status === 200, status, arrayBuffer: async () => new Uint8Array(65).fill(4).buffer }; }
       if (url.endsWith("/notify")) { const status = options.notifyStatus?.shift() ?? 200; seen.notify.push(JSON.parse(init!.body) as Reply); return { ok: status === 200, status, json: async () => ({ saved: status === 200 }) }; }
+      if (options.server && url.startsWith("/api/loyalty/card/")) return { ok: true, status: 200, json: async () => options.server };
       return { ok: true, status: 200, json: async () => answer(now - START) };
     },
     SiteStamps: (reply: Reply, at: number) => { seen.stamps.push([reply.card, at]); },
@@ -489,6 +491,24 @@ describe("the guest's page from the confirm to ready", () => {
       const back = await step({ state: "cancelled", by: "staff", gift: "back", card: had, code: "N".repeat(44) });
       expect(back).toMatchObject({ card: had, code: "N".repeat(44) });
       expect(p.seen.films).toEqual([]);
+    });
+    it.each([["stamped", true], ["not stamped", false]])("on a cancel of a gift the cashier gave (order %s), reads the count again once the gift is back", async (_name, held) => {
+      // the gift is not in the order as sent, and the cancel's answers carry no count (order-book-gift.ts settleGift writes no note)
+      let now: Reply = { state: "waiting" };
+      const options = { stamps: true, cartOpen: true, server: used as Reply }, p = phone(() => now, options);
+      p.store.set("nextap:card:cafe", "the-card-token");
+      // the phone read its count after the gift went on the order: none ready
+      p.store.set(COUNT, JSON.stringify({ at: START, t: "rd-token", card: used, d: 0 }));
+      const step = async (reply: Reply) => { now = reply; await p.tell(); await p.pass(1000); return JSON.parse(p.store.get(COUNT)!) as Reply; };
+      await p.pass(10_000);
+      expect(await step({ state: "confirmed", made: 1000, ...(held ? { card: used } : {}) })).toMatchObject({ card: used });
+      await step({ state: "cancelled", by: "staff", gift: "used", ...(held ? { held: true } : {}) });
+      options.server = had;
+      const back = await step({ state: "cancelled", by: "staff", gift: "back" });
+      expect(back).toMatchObject({ card: had });
+      // the gift was won before: it is not celebrated again
+      await p.pass(5000);
+      expect([back.news, p.seen.films]).toEqual([undefined, []]);
     });
     it("lost by the confirm: the order's total becomes what staff charge", async () => {
       const { p, step } = await open();

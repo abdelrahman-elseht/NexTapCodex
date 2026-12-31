@@ -70,6 +70,9 @@
 
   // the count and code after a gift came back: kept as they are, with no film for a gift won before
   const returned = ({ card, code }) => { if (card) { write(STAMPS, { ...read(STAMPS), card, code, news: undefined }); window.SiteStamps?.(); } };
+  // a gift came back and the answer has no count: without its time it is read again, now or when the cart opens (stamps.js), and
+  // `back` says the gift it finds is not a new one
+  const recount = () => { const kept = read(STAMPS); if (kept) write(STAMPS, { ...kept, at: 0, news: undefined, back: 1 }); window.SiteStamps?.(); };
 
   // a cashier's request for a gift, or the gift staff put on: pin-ask.js, fetched for the first one and then told every answer
   let asking;
@@ -361,7 +364,11 @@
         // its stamp goes back a moment later (held until then)
         // a gift it used comes back a moment later still, with the count and a new code (until then the order says "used")
         if (reply.card) returned(reply);
-        if (!reply.held && (reply.card || !o.body.gift || reply.gift === 'lost')) { if (!reply.card) unstamp(); unwatch(id); }
+        // a gift staff put on is not in the order as sent, and comes back with no count in the answer: it is read again
+        if (!reply.held && (reply.card || (!o.body.gift && reply.gift !== 'used') || reply.gift === 'lost')) {
+          if (!reply.card) reply.gift === 'back' ? recount() : unstamp();
+          unwatch(id);
+        }
         if (o.off) return;
         // a receipt still open (the order code window was over it at the confirm) goes now, so it never says "Confirmed"
         document.getElementById(id)?.querySelector('button.cf-done')?.click();

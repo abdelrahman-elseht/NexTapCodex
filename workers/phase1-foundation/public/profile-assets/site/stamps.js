@@ -164,7 +164,7 @@
           // read again: an order's own answer, with a newer code, may have come in meanwhile
           const { code: works, ...card } = reply, was = read(), same = JSON.stringify(was?.card) === JSON.stringify(card);
           // after an order, a count that has not moved yet leaves one read fewer; one that moved is up to date for the day
-          write({ at: Date.now(), t: current.slice(-8), card, d: same && was.d > 0 ? was.d - 1 : 0, news: newsOf(was, card), code: works || was?.code !== code ? was?.code : undefined });
+          write({ at: Date.now(), t: current.slice(-8), card, d: same && was.d > 0 ? was.d - 1 : 0, news: was?.back ? undefined : newsOf(was, card), code: works || was?.code !== code ? was?.code : undefined });
         }
       })
       .catch(() => {}).then(() => { reading = 0; paint(); });
