@@ -1,7 +1,7 @@
 // Owns what staff's answer to an order does to the gift it holds: Confirm uses it (before the order's own stamp), a refusal or a guest's
 // cancel frees it, and a cancel after the confirm puts it back. Every confirm path ends here (routes/owner-pager.ts, owner-counter.ts, and
 // loyalty-confirm.ts for one with a stamp). The order is always answered first: a gift that could not be written is said in the answer and
-// tried again by the next Confirm, which uses the same event. A gift staff applied, on an order cancelled while it was being spent, goes back. The card's own rules are loyalty-gift-hold.ts.
+// tried again by the next Confirm, which uses the same event. A gift on an order cancelled while it was being spent goes back. The card's own rules are loyalty-gift-hold.ts.
 import type { D1Database } from "@cloudflare/workers-types";
 import type { StampActor } from "./loyalty";
 import { freeGift, giftNote, returnGift, useGift } from "./loyalty-gift-hold";

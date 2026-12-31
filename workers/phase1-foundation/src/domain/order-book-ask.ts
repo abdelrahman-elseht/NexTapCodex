@@ -24,16 +24,17 @@ export function guestAsk(askText: string | null | undefined, giftText: string | 
   return ask && !ask.s && !giftText && now < ask.at + ASK_MS ? { giftAsk: named(ask) } : {};
 }
 
-/** `gift`: one staff applied to this order, with the total the guest pays now (a lost or returned one: without it). `giftAsk`: the
+/** `gift`: one staff applied to this order, or, on a cancelled or ignored order, one from the guest's cart too, with the total the order
+ * now reads (a lost or returned one: without it, with its service charge and tax). `giftAsk`: the
  * latest request and how it stands; `reason`: why the gift could not go on, about the gift only, never about the customer's PIN. */
 export type StaffGift = {
-  gift?: { en: string; ar: string; totalMinor: number; currency: string; state: "held" | GiftEnd };
+  gift?: { en: string; ar: string; totalMinor: number; currency: string; state: "held" | GiftEnd; service?: number; tax?: number };
   giftAsk?: ReturnType<typeof named> & { by: string; state: "waiting" | "declined" | "expired" | "done" | "refused"; reason?: string };
 };
 export function staffGift(giftText: string | null | undefined, askText: string | null | undefined, now: number, off = false): StaffGift {
   const gift = giftFrom(giftText), ask = askFrom(askText), gone = goneFrom(gift, off);
-  const on = gift?.k ? { en: gift.n[0], ar: gift.n[1], currency: gift.x.prices?.currency ?? "", state: gone ?? gift.s ?? "held" as const,
-    totalMinor: gone ? gift.x.prices?.total ?? gift.k.t : gift.k.t } : undefined;
+  const on = gift && (gift.k || (off && gone && gift.x.prices)) ? { en: gift.n[0], ar: gift.n[1], currency: gift.x.prices?.currency ?? "", state: gone ?? gift.s ?? "held" as const,
+    totalMinor: gone ? gift.x.prices?.total ?? gift.k!.t : gift.k!.t, ...(gone && gift.x.prices ? { service: gift.x.prices.service, tax: gift.x.prices.tax } : {}) } : undefined;
   const state = !ask ? undefined : gift?.k || ask.s === "done" ? "done" as const : ask.s === "declined" || ask.s === "refused" ? ask.s
     : now < ask.at + ASK_MS ? "waiting" as const : "expired" as const;
   return { ...(on ? { gift: on } : {}), ...(ask && state ? { giftAsk: { ...named(ask), by: ask.n, state, ...(state === "refused" && ask.r ? { reason: ask.r } : {}) } } : {}) };

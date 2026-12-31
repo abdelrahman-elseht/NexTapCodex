@@ -30,7 +30,8 @@ export function readGift(value: unknown): StaffGift {
   const state = gift && (["held", "used", "lost", "back"] as const).find((one) => one === gift.state);
   const asked = ask && (["waiting", "declined", "expired", "done", "refused"] as const).find((one) => one === ask.state);
   return {
-    ...(gift && state && amount(gift.totalMinor) ? { gift: { en: text(gift.en), ar: text(gift.ar), totalMinor: gift.totalMinor, currency: text(gift.currency), state } } : {}),
+    ...(gift && state && amount(gift.totalMinor) ? { gift: { en: text(gift.en), ar: text(gift.ar), totalMinor: gift.totalMinor, currency: text(gift.currency), state,
+      ...(amount(gift.service) ? { service: gift.service } : {}), ...(amount(gift.tax) ? { tax: gift.tax } : {}) } } : {}),
     ...(ask && asked && amount(ask.totalMinor) && amount(ask.withGiftMinor) && amount(ask.until) ? { giftAsk: { en: text(ask.en), ar: text(ask.ar), totalMinor: ask.totalMinor,
       withGiftMinor: ask.withGiftMinor, currency: text(ask.currency), until: ask.until, by: text(ask.by), state: asked, ...(typeof ask.reason === "string" ? { reason: text(ask.reason) } : {}) } } : {}),
   };
@@ -96,8 +97,10 @@ export function giftedOrder<T extends PagerOrder>(order: T, gift: GiftOnOrder | 
     return !off && difference > 0 ? { ...order, prices: { ...prices, total: gift.totalMinor }, gifted: { en: gift.en, ar: gift.ar, off: difference } } : order;
   }
   if (difference >= 0) return order;
-  const keep = (order.offers ?? []).map((line) => line !== gift.en && line !== gift.ar);
-  return { ...order, prices: { ...prices, subtotal: prices.subtotal - difference, total: gift.totalMinor },
+  // the gift is a line of its own among the offers (order-pricing.ts), so the subtotal stands; the charges were on what was left
+  const own = new Set([gift.en, gift.ar].flatMap((name) => [`Gift: ${name}`, `هدية: ${name}`]));
+  const keep = (order.offers ?? []).map((line) => !own.has(line));
+  return { ...order, prices: { ...prices, service: gift.service ?? prices.service, tax: gift.tax ?? prices.tax, total: gift.totalMinor },
     ...(order.offers ? { offers: order.offers.filter((_, at) => keep[at]) } : {}), ...(order.offerMinors ? { offerMinors: order.offerMinors.filter((_, at) => keep[at]) } : {}) };
 }
 

@@ -29,11 +29,23 @@ describe("an order read with its gift", () => {
     const own = order(20000);
     expect(giftedOrder(own, gift("held", 17000), true)).toBe(own);
     expect(giftedOrder(own, gift("back", 20000))).toBe(own);
-    const had = order(17000, { offers: ["Free coffee", "Lunch"], offerMinors: [3000, 500] });
+    const had = order(17000, { offers: ["Gift: Free coffee", "Lunch"], offerMinors: [3000, 500], prices: { subtotal: 20500, service: 0, tax: 0, delivery: 0, total: 17000, currency: "EGP" } });
     for (const state of ["back", "lost"] as const) {
       const shown = giftedOrder(had, gift(state, 20000));
-      expect([shown.prices!.total, shown.prices!.subtotal, shown.offers, shown.offerMinors]).toEqual([20000, 20000, ["Lunch"], [500]]);
+      expect([shown.prices!.total, shown.prices!.subtotal, shown.offers, shown.offerMinors]).toEqual([20000, 20500, ["Lunch"], [500]]);
     }
+  });
+
+  it("puts a copy that had the gift back as the order was: its lines, charges and total", () => {
+    // as the app has it from a push or the history: the subtotal is before offers, the gift is a labelled offer line, tax is on what is left
+    const had = order(8800, { offers: ["Gift: Free coffee", "Lunch"], offerMinors: [5000, 500], prices: { subtotal: 13500, service: 0, tax: 800, delivery: 0, total: 8800, currency: "EGP" } });
+    const shown = giftedOrder(had, { ...gift("back", 14300), service: 0, tax: 1300 }, true);
+    expect([shown.prices, shown.offers, shown.offerMinors]).toEqual([{ subtotal: 13500, service: 0, tax: 1300, delivery: 0, total: 14300, currency: "EGP" }, ["Lunch"], [500]]);
+    const arabic = giftedOrder({ ...had, offers: ["هدية: قهوة مجانية", "Lunch"] }, gift("back", 14300), true);
+    expect(arabic.offers).toEqual(["Lunch"]);
+    // an older Worker names no charges: the copy's own stay
+    expect(arabic.prices!.tax).toBe(800);
+    expect(readGift({ gift: { ...gift("back", 14300), service: 0, tax: 1300 } }).gift).toMatchObject({ service: 0, tax: 1300 });
   });
 
   it("takes nothing off a cancelled order the server already gives at its full total", () => {
@@ -43,7 +55,7 @@ describe("an order read with its gift", () => {
       expect(giftedOrder(full, heard, true)).toBe(full);
     }
     // a copy that had the gift is put back once: reading the result again changes nothing
-    const once = giftedOrder(order(17000, { offers: ["Free coffee"], offerMinors: [3000] }), gift("back", 20000), true);
+    const once = giftedOrder(order(17000, { offers: ["Gift: Free coffee"], offerMinors: [3000] }), gift("back", 20000), true);
     expect([once.prices!.total, once.offers]).toEqual([20000, []]);
     expect(giftedOrder(once, gift("back", 20000), true)).toBe(once);
   });

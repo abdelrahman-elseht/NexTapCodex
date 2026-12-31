@@ -31,10 +31,10 @@ export function appliedGift(text: string | null | undefined): { applied?: Applie
   return gift?.k && gift.s !== "lost" && gift.s !== "back" ? { applied: { total: gift.k.t, currency: gift.x.prices?.currency ?? "", en: gift.n[0], ar: gift.n[1] } } : {};
 }
 
-/** A gift staff applied that no longer counts on its order: lost or back as written, or, on an order called off (`off`: cancelled or
- * ignored), one never spent, whose hold went with it. Null while it counts (held or used) and for a gift from the guest's own cart. */
+/** A gift, staff's or from the guest's cart, that no longer counts on its order: lost or back as written, or, on an order called off
+ * (`off`: cancelled or ignored), one never spent, whose hold went with it. Null while it counts (held or used). */
 export function goneFrom(gift: OrderGift | undefined, off: boolean): "lost" | "back" | null {
-  if (!gift?.k) return null;
+  if (!gift) return null;
   return gift.s === "lost" || gift.s === "back" ? gift.s : off && !gift.s ? "back" : null;
 }
 
@@ -51,14 +51,15 @@ export async function orderGift(sql: OrderSql, pageId: string, orderId: string):
 }
 
 /** Writes what became of the gift, with the guest's new count for their page (`note`), in one write. A lost gift also leaves the order's
- * record, so the day's money is what staff charge. False, with nothing written: a gift staff applied was to be written as used or lost,
- * but the order was cancelled meanwhile, so the gift goes back instead (loyalty-gift-settle.ts). */
+ * record, so the day's money is what staff charge. False, with nothing written: the gift was to be written as used or lost, but the
+ * order was cancelled meanwhile, so the gift goes back instead (loyalty-gift-settle.ts). */
 export async function settleGift(sql: OrderSql, pageId: string, orderId: string, end: GiftEnd, note: StampNote | null): Promise<boolean> {
   const row = (await sql.all<{ gift: string | null; record: string | null; off: number }>(
     "SELECT gift,record,(guest_cancelled=1 OR staff_cancelled_at IS NOT NULL) AS off FROM order_book WHERE id=? AND page_id=?", orderId, pageId))[0];
   const gift = giftFrom(row?.gift);
-  if (gift?.k && end !== "back" && Number(row!.off) === 1) return false;
-  if (!gift || gift.s === end) return true;
+  if (!gift) return true;
+  if (end !== "back" && Number(row!.off) === 1) return false;
+  if (gift.s === end) return true;
   // a gift staff applied writes no note where the order has none: the phone would read it as this order's stamp
   const kept = gift.k ? "CASE WHEN stamp_note IS NULL THEN NULL ELSE COALESCE(?,stamp_note) END" : "COALESCE(?,stamp_note)";
   await sql.run(`UPDATE order_book SET gift=?,record=?,stamp_note=${kept} WHERE id=? AND page_id=?`, giftText({ ...gift, s: end }),
