@@ -1,11 +1,13 @@
 // Owns why the load test copy answered 5xx. For a request of the run (lab-entry.ts) the bindings the app uses are wrapped:
 // a throw is noted with the binding, the operation and the error's name and message, and thrown on unchanged. No SQL
 // values or ids are noted: a statement is named by its verb and first table, and the message is scrubbed and cut to 200.
+// The same wrappers count what each statement cost (lab-cost.ts).
 import { AsyncLocalStorage } from "node:async_hooks";
+import { batchCost, execCost, statementCost, type Spent } from "./lab-cost";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- the bindings' own types are not needed to pass calls through
 type Any = any;
-type Seen = { prefix: string; notes: { error: unknown; text: string }[]; cause?: string };
+type Seen = { prefix: string; notes: { error: unknown; text: string }[]; spent: Spent; cause?: string };
 export const seeing = new AsyncLocalStorage<Seen>();
 
 const clean = (text: string) => text.replace(/[^\x20-\x7e]/g, "?").replace(/[0-9a-f]{8}-[0-9a-f-]{27}|[A-Za-z0-9_-]{32,}|\d{7,}/gi, "*");
@@ -50,25 +52,37 @@ export const causeOf = (seen: Seen, status: number): string =>
   (seen.prefix + (seen.cause ?? (seen.notes.slice(-2).map((note) => note.text).join(" | ") || `app: no binding threw, status ${status}`))).slice(0, 400);
 
 // a batch needs D1's own statements back
-const originals = new WeakMap<object, Any>(), labels = new WeakMap<object, string>();
+const originals = new WeakMap<object, Any>(), labels = new WeakMap<object, string>(), texts = new WeakMap<object, string>();
 const labelOf = (sql: string) => {
   const table = /\b(?:FROM|INTO|UPDATE)\s+(\w+)/i.exec(sql)?.[1];
   return `(${/^\s*(\w+)/.exec(sql)?.[1]?.toUpperCase() ?? "?"}${table ? ` ${table}` : ""})`;
 };
-function statement(env: Any, real: Any, label: string): Any {
-  const wrapper: Any = { bind: (...values: unknown[]) => statement(env, watched(env, "DB.bind", label, () => real.bind(...values)), label) };
-  for (const op of ["first", "all", "run", "raw"]) wrapper[op] = (...args: unknown[]) => watched(env, `DB.${op}`, label, () => real[op](...args));
+function statement(env: Any, real: Any, label: string, sql: string, bound: unknown[] = []): Any {
+  const wrapper: Any = { bind: (...values: unknown[]) => statement(env, watched(env, "DB.bind", label, () => real.bind(...values)), label, sql, values) };
+  for (const op of ["first", "all", "run", "raw"]) {
+    wrapper[op] = (...args: unknown[]) => watched(env, `DB.${op}`, label, () => {
+      const seen = seeing.getStore();
+      return seen ? statementCost(seen.spent, sql, bound, real, op, args) : real[op](...args);
+    });
+  }
   originals.set(wrapper, real);
   labels.set(wrapper, label);
+  texts.set(wrapper, sql);
   return wrapper;
 }
 /** D1 itself, or a session of it. */
 function database(env: Any, real: Any): Any {
   return {
-    prepare: (sql: string) => statement(env, watched(env, "DB.prepare", labelOf(sql), () => real.prepare(sql)), labelOf(sql)),
+    prepare: (sql: string) => statement(env, watched(env, "DB.prepare", labelOf(sql), () => real.prepare(sql)), labelOf(sql), sql),
     batch: (list: object[]) => watched(env, "DB.batch", `(${list.length}, first ${labels.get(list[0]!)?.slice(1, -1) ?? "?"})`,
-      () => real.batch(list.map((one) => originals.get(one) ?? one))),
-    exec: (sql: string) => watched(env, "DB.exec", labelOf(sql), () => real.exec(sql)),
+      () => {
+        const seen = seeing.getStore(), call = () => real.batch(list.map((one) => originals.get(one) ?? one));
+        return seen ? batchCost(seen.spent, list.map((one) => texts.get(one) ?? ""), call) : call();
+      }),
+    exec: (sql: string) => watched(env, "DB.exec", labelOf(sql), () => {
+      const seen = seeing.getStore();
+      return seen ? execCost(seen.spent, sql, () => real.exec(sql)) : real.exec(sql);
+    }),
     dump: () => watched(env, "DB.dump", "", () => real.dump()),
     withSession: (...args: unknown[]) => database(env, watched(env, "DB.withSession", "", () => real.withSession(...args))),
     getBookmark: () => real.getBookmark(),

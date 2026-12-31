@@ -40,6 +40,13 @@ const whySection = (r) => [
   table(["phase", "from s", "orders sent", "accepted", "order 5xx", "other 5xx", "usual ms", "p95 ms"],
     r.why.timeline.map((x) => [x.phase, x.from, x.sent, x.accepted, x.order5xx, x.other5xx, x.p50 ?? "-", x.p95 ?? "-"]))];
 
+const costSection = (r) => [
+  "## D1 cost by statement (top 20 by D1's own time)", "Of the run's own requests and taps, as their answers said it (lab-cost.ts). Not counted: work after the answer (waitUntil), the order book object outside taps, and real cashier pages. Share is of all D1 time in the group.",
+  ...(r.d1 ?? []).flatMap((g) => [
+    `### ${g.group}: ${g.d1Ms} ms in D1, ${g.statements} statements. Order reads that skipped the menu: ${g.warmReads} of ${g.orderReads}${g.orderReads ? ` (${Math.round(g.warmReads / g.orderReads * 1000) / 10}%)` : ""}`,
+    table(["on", "statement", "D1 ms", "share %", "count", "mean D1 ms", "mean Worker ms", "rows read", "rows written"],
+      g.top.map((x) => [x.op, cell(x.label), x.d1Ms, x.share, x.count, x.meanD1Ms, x.meanWorkerMs, x.read, x.written]))])];
+
 const verdictOf = (x) => `${x.verdict}${x.why ? `: ${x.why}` : ""}${x.note ? ` (${x.note})` : ""}`;
 const machinesSection = (r) => ["## Test machines: connections", "Per driver and phase. \"Never connected\" is the test machine's network; an error or a silence after connecting is the system's and is under failures.",
   table(["phase", "driver", "sent/s", "most open", "requests never connected", "sockets never connected", "codes", "sockets refused", "reconnects", "guests over the socket cap", "stale retries", "cpu %", "machine cpu %", "loop p99 ms"],
@@ -71,7 +78,7 @@ export function markdown(r) {
   if (r.hot) out.push("## Hot cafe against the others", table(["who", "attempts", "accepted", "429", "failures", "tap → screen", "missing screen"],
     Object.entries(r.hot).map(([name, x]) => [name, x.attempts, x.accepted, counts(x.limited429), counts(x.failures), p(x.screenMs.fromTap), x.missingScreen])));
   if (r.badCount) out.push(`## Missing, duplicated or wrong: ${r.badCount} (first ${r.bad.length}; times in ms after sending)`, ["```", ...r.bad.map((b) => JSON.stringify(b)), "```"].join("\n"));
-  out.push(...whySection(r), ...machinesSection(r), "## Connections", `\`\`\`\n${JSON.stringify(r.stats)}\n\`\`\``);
+  out.push(...costSection(r), ...whySection(r), ...machinesSection(r), "## Connections", `\`\`\`\n${JSON.stringify(r.stats)}\n\`\`\``);
   if (r.usage) out.push("## Cloudflare usage (their meters)", table(["meter", "used", "included a month", "USD if the allowance were already used"],
     r.usage.cost.lines.map((l) => [l.meter, l.used, l.included ?? "-", l.overageUsd ?? "-"])), `Total beyond the plan's $5 if every allowance were already used: $${r.usage.cost.overageIfAllowanceUsedUsd}.`,
     r.usage.cost.lines.filter((l) => l.why).map((l) => `- ${l.meter} not read: ${l.why}`).join("\n"));

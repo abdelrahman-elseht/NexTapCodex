@@ -66,6 +66,15 @@ The 5xx carries it in `x-lt-error`; a staff tap over the live connection runs in
 The report has the top 15 texts by phase and a line for every 10 s of each phase. Real cashier pages send no secret, so
 their 5xx are not explained.
 
+## What D1 spent
+
+For a request with the run's secret, every D1 statement is timed and counted (`lab-cost.ts`): its name (verb, first table,
+`+` tables joined, four characters of the text's hash), the operation (order, status, confirm, ready, sockets, stamp),
+D1's own time, the Worker's time and rows read and written. `first()` answers no meta, so the lab runs it as `all()` and
+returns what `first()` would. It comes back in `x-lt-cost`, or in a socket tap's `ltc` field. The report has the top 20 by
+D1 time for each group of phases and how many order reads skipped the menu. Work after the answer (`waitUntil`) and the
+order book object's own work outside taps are not counted.
+
 ## The full plan
 
 500 cafes (10% big, 60% medium, 30% small, about 600 orders a day on average), a 60-item menu, tier 3 with loyalty.
@@ -123,8 +132,9 @@ load test), with a line that says where it differs from `report.json`.
 `config.mjs` names, guard, settings · `world.mjs` cafes, menu, seed · `spread.mjs` the split over drivers and the phase
 times · `net.mjs` pooled requests, counted sockets · `setup.mjs` local and hosted copy · `lab-entry.ts` Worker entry ·
 `lab-why.ts` why a 5xx happened ·
+`lab-cost.ts`, `cost.mjs` what each D1 statement cost, and the report's table of the dearest ·
 `why.mjs` the drivers' 5xx and the 10 s lines · `sink/` push receiver · `push.mjs` push decryption · `cashier.mjs`, `guest.mjs` the two ends · `driver.mjs` one driver's
 run · `merge.mjs` all drivers together, the verdicts · `screens.mjs`, `screens-page.mjs` the real cashier pages ·
-`cafes.mjs` which cafes get one · `guard.mjs` cost guard · `recount.mjs` second count from the raw orders · `record.mjs`
+`screens-report.mjs` the pages' judgement · `cafes.mjs` which cafes get one · `guard.mjs` cost guard · `recount.mjs` second count from the raw orders · `record.mjs`
 reconciliation · `report.mjs` JSON and markdown · `meters.mjs` usage and cost · `run.mjs` hosted entry · `local.mjs`,
 `local-driver.mjs` local entry · `cleanup.mjs` · `cloudflare.mjs` wrangler and API calls

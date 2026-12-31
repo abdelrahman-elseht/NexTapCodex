@@ -10,6 +10,7 @@ import { duplicateScreen, isFailure, missingConnected, missingOffline, missingPu
 import { planPhases } from "./spread.mjs";
 import { writeOrders, writeReport } from "./report.mjs";
 import { why } from "./why.mjs";
+import { costReport } from "./cost.mjs";
 
 export const NETWORK = "INCONCLUSIVE: TEST MACHINE NETWORK";
 const round = (value) => Math.round(value * 10) / 10;
@@ -100,7 +101,7 @@ export async function merge(parts, s) {
   return {
     profile: s.profile, cafes: parts.reduce((sum, part) => sum + part.cafes, 0), drivers: s.drivers, started: new Date(started).toISOString(),
     minutes: round((now - started) / 60_000), orders: load.length, invalid, inconclusive,
-    cutShort: Object.entries(cut).map(([phase, by]) => ({ phase, by })), why: why(parts, planPhases(s)),
+    cutShort: Object.entries(cut).map(([phase, by]) => ({ phase, by })), why: why(parts, planPhases(s)), d1: costReport(parts, planPhases(s)),
     limit: limit ? { ...limit, lastPassedRate: passed } : { step: null, lastPassedRate: passed, why: "no judged step reached the limit" },
     dropped: parts.flatMap((part) => part.dropped), phases, machines,
     clocks: parts.map((part) => ({ driver: part.driver + 1, offsetMs: part.clockOffsetMs, lateStartS: part.lateStartS })),
