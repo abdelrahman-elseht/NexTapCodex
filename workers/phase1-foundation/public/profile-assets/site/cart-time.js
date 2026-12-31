@@ -74,6 +74,7 @@
       <label class="ct-o"><span>${esc(w.other)}</span><input id="ct-i" type="time" value="${other && at ? iso(at).slice(11) : ''}"></label>
       ${bad ? `<p class="ct-n" role="alert"><b>${esc(soon ? w.past : w.at(clock(t.minute(at))))}</b>${esc(w.near)}</p><div class="ct-s two">${t.nearest(at).map(s => chip('at', s, t.words(s))).join('')}</div>` : ''}` : ''}
       <button class="ct-ok" type="button" data-ok${on && (!at || bad) ? ' disabled' : ''}>${esc(w.done)}${on && at && !bad ? `<bdi>${esc(': ' + t.words(at))}</bdi>` : ''}</button>`;
+    ctx.paint?.(dialog, t, k, at);
     if (focus) document.getElementById(focus)?.focus();
     const days = dialog.querySelector('.ct-d .on'), time = dialog.querySelector('.ct-s .on');
     if (days) days.parentNode.scrollLeft = days.offsetLeft - days.parentNode.offsetLeft - 60;
@@ -103,7 +104,7 @@
     document.body.append(dialog);
   };
   // the allowed times of an order type now: the pure part (of) over the page's hours, stops and order times
-  const allowed = (mode, count, cafe) => {
+  const allowed = (mode, count, cafe, fit) => {
     const [line2, headers, read] = globalThis.SiteVersion || [], date = Date.parse(headers?.get('date')), ms = Date.now() + (date ? date - read : 0);
     const plan = (globalThis.SiteNext || data).settings.times;
     let hero, stops;
@@ -113,12 +114,12 @@
     const wall = at => { const c = zone && globalThis.SiteOpenStatus ? SiteOpenStatus.localNow(at, zone) : null, d = new Date(at); return c ? Date.UTC(c.y, c.m - 1, c.d, 0, c.min) : Date.UTC(d.getFullYear(), d.getMonth(), d.getDate(), d.getHours(), d.getMinutes()); };
     const stop = stops?.[mode], now = wall(ms), paused = stop && (stop.until === null ? Infinity : wall(stop.until));
     const rule = globalThis.SiteOrderRule, mine = plan && { ...plan, m: own ? { pickup: own, dine_in: own } : {} };
-    const times = of({ now, hours: globalThis.SiteOpenStatus && own && { w: own.w, x: own.x }, count, can: at => !(paused > at) && (!mine || !rule || rule(mine, null, 'pickup', ms, iso(at)).ok) });
+    const times = of({ now, hours: globalThis.SiteOpenStatus && own && { w: own.w, x: own.x }, count, can: at => !(paused > at) && (!fit || fit(at)) && (!mine || !rule || rule(mine, null, 'pickup', ms, iso(at)).ok) });
     return Object.assign(times, { wall: now, paused, shut: !!(mine && rule && !rule(mine, null, 'dine_in', ms).ok) });
   };
   const open = () => {
     ctx = document.getElementById('cart-details').when;
-    t = allowed(ctx.mode, Math.max(1, ctx.days || 7));
+    t = allowed(ctx.mode, Math.max(1, ctx.days || 7), ctx.zone, ctx.fit);
     ctx.wall = t.wall;
     ctx.shut = !ctx.booking && (t.paused > t.wall || t.shut);
     at = ctx.at ? Date.parse(`${ctx.at}Z`) : 0; on = !!at || ctx.shut; other = false; k = 0;

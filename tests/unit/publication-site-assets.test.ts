@@ -106,7 +106,10 @@ describe("content-hashed site files on a published page", () => {
     // menu-times.js and menu-times-view.js join the catalog group only on a page with menu times.
     const timed = [...(/GROUPS\.catalog\.scripts\.splice\(3, 0, ([^)]*)\)/.exec(loader)?.[1] ?? "").matchAll(/'([a-z-]+)'/g)].map((match) => `/profile-assets/site/${match[1]}.js`);
     expect(timed).toEqual(["/profile-assets/site/menu-times.js", "/profile-assets/site/menu-times-view.js"]);
-    expect([...LAZY_SITE_ASSET_PATHS].sort()).toEqual([...new Set([...own, ...group, "/profile-assets/site/site-overlay.css", "/profile-assets/profile-cart-routing.js", "/profile-assets/site/menu-refresh.js", "/profile-assets/site/order-times.js", "/profile-assets/site/quick-add.js", ...named, ...timed, ...byName, ...films])].sort());
+    // catalog.js adds quick-add.js, and menu-times-view.js menu-times-window.js, by their short names (late).
+    const short = ["catalog.js", "menu-times-view.js"].flatMap((file) => [...readFileSync(new URL(`profile-assets/site/${file}`, `${publicRoot.href}/`), "utf8").matchAll(/\blate\('([a-z-]+)'/g)].map((match) => `/profile-assets/site/${match[1]}.js`));
+    expect(short).toEqual(["/profile-assets/site/quick-add.js", "/profile-assets/site/menu-times-window.js"]);
+    expect([...LAZY_SITE_ASSET_PATHS].sort()).toEqual([...new Set([...own, ...group, "/profile-assets/site/site-overlay.css", "/profile-assets/profile-cart-routing.js", "/profile-assets/site/menu-refresh.js", "/profile-assets/site/order-times.js", ...short, ...named, ...timed, ...byName, ...films])].sort());
     const { html } = await fingerprintSitePage(renderSitePage(northsideDemoProfileAr), fromPublicFolder);
     const map = JSON.parse(/<script type="application\/json" id="nextap-asset-map">([^<]*)<\/script><\/body>/.exec(html)?.[1] ?? "{}") as Record<string, string>;
     expect(Object.keys(map).sort()).toEqual([...LAZY_SITE_ASSET_PATHS].sort());

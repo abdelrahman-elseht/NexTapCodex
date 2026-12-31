@@ -146,7 +146,7 @@
 
   const ended = new Map();   // a section that went off with the page open: "Ended at …" until the menu takes its new order
   const sectionText = (category) => {
-    const s = category === null ? null : section(category);
+    const s = section(category);
     return { off: Boolean(s && !s.on), text: s ? (!s.on && ended.get(category)) || line(s) : '' };
   };
   function paintDoor(door) {
@@ -168,7 +168,7 @@
   }
   function paintChips() {
     chipButtons.forEach((button, k) => {
-      const s = CHIPS[k].category === null ? null : section(CHIPS[k].category), off = Boolean(s && !s.on);
+      const s = section(CHIPS[k].category), off = Boolean(s && !s.on);
       button.classList.toggle('mt-off', off);
       const inner = button.firstChild;
       let time = inner.querySelector('.mt-time');
@@ -183,7 +183,7 @@
   // The sections on now keep the owner's order; the others follow, the next one to come on first.
   function chipOrder(list) {
     const away = (chip) => {
-      const s = chip.category === null ? null : section(chip.category);
+      const s = section(chip.category);
       return !s || s.on ? 0 : s.starts === null ? 1e9 : s.starts - s.min;
     };
     return [...list].sort((a, b) => away(a) - away(b));   // stable
@@ -245,6 +245,7 @@
     PRODUCTS.forEach((product) => product.nodes?.forEach(paintCard));
     new Set([...pages.values(), shownPage]).forEach(paintPage);
     paintChips();
+    current && syncOptionGroups();   // an open item window or turned card changes with the clock
     wait();
   }
 
@@ -319,6 +320,11 @@
       });
     });
 
+    // the item window and the turned card (menu-times-window.js), for an item that is off or has choices
+    wrap('syncOptionGroups', (sync) => () => {
+      sync();
+      window.SiteTimesWindow ? SiteTimesWindow() : current.options[0] || !on(current.id) ? late('menu-times-window') : 0;
+    });
     // search rows are drawn a batch at a time
     const results = document.getElementById('search-suggest');
     if (results) new MutationObserver((changes) => changes.forEach((change) => change.addedNodes.forEach((row) => {
@@ -337,10 +343,10 @@
   // For the owner's preview at an hour (editor/menu-times-preview.js): the menu as just opened; true when it took a new order.
   function redraw(all) {
     look();
-    const turned = stale || all;
-    if (turned) { sortItems(); reorder(); }
+    all ||= stale;
+    if (all) { sortItems(); reorder(); }
     tick();
-    return turned;
+    return all;
   }
 
   globalThis.SiteMenuView = { start, redraw, state, on, off: (product) => !on(product.id), label, section, line, nextLine, later, chipOrder };

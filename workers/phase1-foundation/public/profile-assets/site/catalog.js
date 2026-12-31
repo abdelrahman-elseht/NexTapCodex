@@ -173,10 +173,12 @@
   // quick-add.js: what the + does (the card that turns over, the count's − and +), the cart button that opens to the total,
   // and the list of names. It loads once the menu is on screen and the phone is idle, or at the first touch of a +.
   let quickFile = null;
-  const quick = () => (quickFile ||= new Promise((resolve, reject) => {
-    const path = '/profile-assets/site/quick-add.js', names = JSON.parse(document.getElementById('nextap-asset-map')?.textContent || '{}');
-    document.body.append(Object.assign(document.createElement('script'), { src: names[path] || path, onload: () => resolve(globalThis.SiteQuick), onerror: () => { quickFile = null; reject(); } }));
-  }));
+  // a script of the site by its short name, under its hashed one where the page lists it (quick-add.js; menu-times-view.js uses it too)
+  const late = (name, onload, onerror) => {
+    const path = `/profile-assets/site/${name}.js`, names = JSON.parse(document.getElementById('nextap-asset-map')?.textContent || '{}');
+    document.body.append(Object.assign(document.createElement('script'), { src: names[path] || path, onload, onerror }));
+  };
+  const quick = () => (quickFile ||= new Promise((resolve, reject) => late('quick-add', () => resolve(globalThis.SiteQuick), () => { quickFile = null; reject(); })));
 
   // Forgiving search (owner, Dec 11). Text is folded first: lower case, accents and Arabic marks dropped, so أ إ آ match
   // ا, ة matches ه and ى matches ي. A word typed 3 letters or longer may then be 1 edit off the start of a word in the
