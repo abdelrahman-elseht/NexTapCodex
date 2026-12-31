@@ -3,6 +3,7 @@
 // a day's orders are stored as. A day's totals are order-day-summary.ts. No database here: the order book
 // (order-book-nightly.ts) and the owner's read (order-history.ts) use it through order-history-store.ts.
 import { gunzipText, gzipText } from "./gzip-text";
+import { giftFrom, standingRecord } from "./order-book-gift";
 
 /** How long full orders (items, name, number) are kept, in days, the day they came included. The daily totals, which name
  * nobody, stay. This is the one setting: the read, the nightly write and the cleanup all use it. */
@@ -80,14 +81,15 @@ export function readRecord(id: string, text: string | null | undefined): OrderRe
 
 /** The order book columns a saved order is read from. */
 export type HistoryRow = { id: string; state: string; table_key: string; created_at: number; closed_at: number | null; guest_cancelled: number; staff: number | null;
-  stamped: string | null; record: string | null };
-export const HISTORY_COLUMNS = "id,state,table_key,created_at,closed_at,guest_cancelled,staff_cancelled_at AS staff,claim_stamped_at AS stamped,record";
+  stamped: string | null; record: string | null; gift?: string | null };
+export const HISTORY_COLUMNS = "id,state,table_key,created_at,closed_at,guest_cancelled,staff_cancelled_at AS staff,claim_stamped_at AS stamped,record,gift";
 
-/** One order as it stands on its row. Not for a 'blocked' row, which is no order. */
+/** One order as it stands on its row: a gift staff put on it and since gone from it is off its money (order-book-gift.ts). Not for a
+ * 'blocked' row, which is no order. */
 export function savedOrder(row: HistoryRow): SavedOrder {
   const cancelledBy = row.state !== "done" ? null : Number(row.guest_cancelled) === 1 ? "guest" as const : row.staff ? "staff" as const : null;
   const state: OrderState = row.state === "ignored" ? "ignored" : row.state !== "done" ? "waiting" : cancelledBy ? "cancelled" : "confirmed";
-  const record = readRecord(row.id, row.record);
+  const record = readRecord(row.id, standingRecord(row.record, giftFrom(row.gift), state === "cancelled" || state === "ignored"));
   return { id: row.id, at: Number(row.created_at), state, ...(cancelledBy ? { by: cancelledBy } : {}),
     ...(state === "confirmed" && row.closed_at != null ? { doneAt: Number(row.closed_at) } : {}),
     kind: row.table_key.startsWith("D:") ? "delivery" : row.table_key.startsWith("P:") ? "pickup" : "dine_in",

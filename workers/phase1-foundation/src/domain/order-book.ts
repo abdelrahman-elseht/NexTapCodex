@@ -67,7 +67,7 @@ export interface OrderBookApi {
   booked(now?: number, soon?: boolean): Promise<later.BookedList>;
   start(orderId: string, by: string, now?: number): Promise<later.StartResult>;
   gift(orderId: string): Promise<{ gift: gifts.OrderGift; confirmed: boolean } | null>;
-  settleGift(orderId: string, end: gifts.GiftEnd, note?: StampNote | null): Promise<void>;
+  settleGift(orderId: string, end: gifts.GiftEnd, note?: StampNote | null): Promise<boolean>;
   /** Staff's apply of a gift (loyalty-gift-counter.ts): the order as it stands, and the one conditional write. */
   counterOrder(orderId: string): Promise<gifts.CounterOrder | null>;
   putGift(orderId: string, gift: gifts.OrderGift, next: gifts.GiftRowValues, seen: gifts.CounterOrder, sinceMs: number): Promise<boolean>;

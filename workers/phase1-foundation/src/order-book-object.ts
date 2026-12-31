@@ -280,9 +280,9 @@ export class OrderBookObject extends DurableObject<ObjectEnv> {
   async gift(pageId: string, ...args: Parameters<OrderBookApi["gift"]>) { return (await this.of(pageId)).gift(...args); }
   async settleGift(pageId: string, ...args: Parameters<OrderBookApi["settleGift"]>) {
     const book = await this.of(pageId);
-    await book.settleGift(...args);
-    await this.tell(book, args[0]);
-    await this.giftChanged(book, args[0]);
+    const written = await book.settleGift(...args);
+    if (written) { await this.tell(book, args[0]); await this.giftChanged(book, args[0]); }
+    return written;
   }
   async counterOrder(pageId: string, ...args: Parameters<OrderBookApi["counterOrder"]>) { return (await this.of(pageId)).counterOrder(...args); }
   async putGift(pageId: string, ...args: Parameters<OrderBookApi["putGift"]>) {

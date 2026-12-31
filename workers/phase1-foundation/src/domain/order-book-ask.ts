@@ -1,7 +1,7 @@
 // Owns a cashier's request for a customer's gift on an order, on the order's own row (order_book.gift_ask, schema 12): what it
 // says, what the guest's page and the staff's screens are told of it and of a gift staff applied, and its two statements. Excludes
 // who may ask and answer and what an answer does (domain/loyalty-gift-ask.ts), and the gift itself (order-book-gift.ts).
-import { giftFrom, type GiftEnd } from "./order-book-gift";
+import { giftFrom, goneFrom, type GiftEnd } from "./order-book-gift";
 import type { OrderSql } from "./order-book-schema";
 
 /** How long the customer has to answer. */
@@ -30,10 +30,10 @@ export type StaffGift = {
   gift?: { en: string; ar: string; totalMinor: number; currency: string; state: "held" | GiftEnd };
   giftAsk?: ReturnType<typeof named> & { by: string; state: "waiting" | "declined" | "expired" | "done" | "refused"; reason?: string };
 };
-export function staffGift(giftText: string | null | undefined, askText: string | null | undefined, now: number): StaffGift {
-  const gift = giftFrom(giftText), ask = askFrom(askText);
-  const on = gift?.k ? { en: gift.n[0], ar: gift.n[1], currency: gift.x.prices?.currency ?? "", state: gift.s ?? "held" as const,
-    totalMinor: gift.s === "lost" || gift.s === "back" ? gift.x.prices?.total ?? gift.k.t : gift.k.t } : undefined;
+export function staffGift(giftText: string | null | undefined, askText: string | null | undefined, now: number, off = false): StaffGift {
+  const gift = giftFrom(giftText), ask = askFrom(askText), gone = goneFrom(gift, off);
+  const on = gift?.k ? { en: gift.n[0], ar: gift.n[1], currency: gift.x.prices?.currency ?? "", state: gone ?? gift.s ?? "held" as const,
+    totalMinor: gone ? gift.x.prices?.total ?? gift.k.t : gift.k.t } : undefined;
   const state = !ask ? undefined : gift?.k || ask.s === "done" ? "done" as const : ask.s === "declined" || ask.s === "refused" ? ask.s
     : now < ask.at + ASK_MS ? "waiting" as const : "expired" as const;
   return { ...(on ? { gift: on } : {}), ...(ask && state ? { giftAsk: { ...named(ask), by: ask.n, state, ...(state === "refused" && ask.r ? { reason: ask.r } : {}) } } : {}) };
@@ -60,6 +60,7 @@ export async function swapAsk(sql: OrderSql, pageId: string, orderId: string, to
 }
 
 export async function orderStaffGift(sql: OrderSql, pageId: string, orderId: string, now: number): Promise<StaffGift> {
-  const row = (await sql.all<{ gift: string | null; ask: string | null }>("SELECT gift,gift_ask AS ask FROM order_book WHERE id=? AND page_id=?", orderId, pageId))[0];
-  return staffGift(row?.gift, row?.ask, now);
+  const row = (await sql.all<{ gift: string | null; ask: string | null; off: number }>(`SELECT gift,gift_ask AS ask,
+    (state='ignored' OR guest_cancelled=1 OR staff_cancelled_at IS NOT NULL) AS off FROM order_book WHERE id=? AND page_id=?`, orderId, pageId))[0];
+  return staffGift(row?.gift, row?.ask, now, Number(row?.off) === 1);
 }

@@ -243,6 +243,17 @@ describe("a customer's gift on the staff's screens", () => {
     await expectBrowser(page.locator("main > ul > li").first()).not.toContainText("170.00");
   });
 
+  it("takes nothing off an ignored order in history, whatever was heard of its gift before", async () => {
+    await mount({ screen: "orders", order: order() });
+    await live({ gift: applied() });
+    // the history's copy of an ignored order comes from the server at its full total
+    await mount({ screen: "history", order: order(), marks: { state: "ignored" } });
+    const row = page.locator("main > ul > li").first();
+    await expectBrowser(row).toContainText("200.00");
+    await expectBrowser(row).not.toContainText("170.00");
+    await expectBrowser(row).not.toContainText("Gift:");
+  });
+
   it("gives a cashier no free item by the number alone, and leaves the PIN to a manager", async () => {
     const card = { last3: "678", firstName: "Mona", stamps: 8, stampsNeeded: 8, rewardsReady: 1, rewardsRedeemed: 0, nextStampAt: null, lastStampEventId: null };
     const find = async (manager: boolean, ar = false) => {

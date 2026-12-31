@@ -36,6 +36,18 @@ describe("an order read with its gift", () => {
     }
   });
 
+  it("takes nothing off a cancelled order the server already gives at its full total", () => {
+    // the history's copy of a cancelled order (the gift already gone from it) with the word that the gift went back, or one not heard yet
+    const full = order(20000, { offers: ["Lunch"], offerMinors: [500] });
+    for (const heard of [gift("back", 20000), gift("lost", 20000), gift("held", 17000), gift("used", 17000)]) {
+      expect(giftedOrder(full, heard, true)).toBe(full);
+    }
+    // a copy that had the gift is put back once: reading the result again changes nothing
+    const once = giftedOrder(order(17000, { offers: ["Free coffee"], offerMinors: [3000] }), gift("back", 20000), true);
+    expect([once.prices!.total, once.offers]).toEqual([20000, []]);
+    expect(giftedOrder(once, gift("back", 20000), true)).toBe(once);
+  });
+
   it("leaves an unpriced order, or one in another currency, as it is", () => {
     const bare = order(20000, { prices: undefined } as unknown as Partial<PagerOrder>);
     expect(giftedOrder(bare, gift("held", 1))).toBe(bare);
@@ -55,6 +67,17 @@ describe("what is heard of an order's gift", () => {
     expect(orderGiftNow(id(2)).gift?.state).toBe("held");
     await post({ order: { state: "confirmed" } }).check!(id(2));
     expect(orderGiftNow(id(2))).toEqual({});
+  });
+
+  it("takes the gift a cancelled or ignored order's card check names, and keeps what was heard when it names none", async () => {
+    const back = { en: "a", ar: "b", totalMinor: 2, currency: "EGP", state: "back" };
+    for (const [n, state] of [[5, "cancelled"], [6, "ignored"]] as const) {
+      setOrderGift(id(n), { gift: held });
+      await post({ order: { state } }).check!(id(n));
+      expect(orderGiftNow(id(n)).gift?.state).toBe("held");
+      await post({ order: { state, gift: back } }).check!(id(n));
+      expect(orderGiftNow(id(n)).gift).toEqual(back);
+    }
   });
 
   it("drops an answer asked before a newer word", () => {

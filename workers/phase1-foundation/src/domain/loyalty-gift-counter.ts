@@ -15,7 +15,7 @@ import { ORDER_STAMP_HOURS } from "./loyalty-guest";
 import { cardTarget } from "./loyalty-target";
 import { usedMark, winCodeCard, type StampNote } from "./loyalty-win";
 import type { OrderBookApi } from "./order-book";
-import type { CounterOrder, GiftRowValues, OrderGift } from "./order-book-gift";
+import { standingRecord, type CounterOrder, type GiftRowValues, type OrderGift } from "./order-book-gift";
 import { PRICING_PATHS, priceLines, pricingSource, stampTotalMinor, type PricingSource } from "./order-pricing";
 import { readRecord, recordText, type OrderRecord, type OrderSale, type RecordPrices } from "./order-records";
 
@@ -109,7 +109,8 @@ async function look(place: CounterPlace, orderId: string): Promise<{ preview: Gi
   const { db, actor, now } = place;
   const order = await place.orders.counterOrder(orderId);
   if (!order) return refuse("order_not_found");
-  const record = readRecord(orderId, order.record), prices = record?.sale.prices;
+  // a refusal names what the order costs now: a gift gone from it takes nothing off
+  const record = readRecord(orderId, standingRecord(order.record, order.gift, order.off || order.state === "ignored")), prices = record?.sale.prices;
   const money = prices ? { totalMinor: prices.total, currency: prices.currency } : {};
   if (order.off) return refuse("order_cancelled", money);
   if (order.state === "ignored") return refuse("order_ignored", money);
@@ -170,13 +171,20 @@ async function finish(place: CounterPlace, orderId: string, already: boolean): P
     return changed(place, orderId);
   }
   if (order.state !== "done") {
+    if (!already) return done("held");
     // not free: another order or the counter took it since. Staff's Confirm then says so, as for a guest's gift
-    return !already || await hold(place, orderId, gift, order) ? done("held") : changed(place, orderId);
+    if (!await hold(place, orderId, gift, order)) return changed(place, orderId);
+    // cancelled or ignored while it was being held: it is free again
+    const after = await orders.counterOrder(orderId);
+    if (after && !after.off && after.state !== "ignored") return done("held");
+    await freeGift(db, gift, orderId);
+    return changed(place, orderId);
   }
   if (already) await hold(place, orderId, gift, order);
   const answer = await settleConfirmed(db, orders, place.secret, actor, orderId, { ok: true, gift }, now);
   if (answer?.state === "used") return done("used");
-  return answer?.state === "lost" ? changed(place, orderId) : { ok: false, error: "gift_failed" };
+  // no answer: the order was cancelled meanwhile
+  return !answer || answer.state === "lost" ? changed(place, orderId) : { ok: false, error: "gift_failed" };
 }
 
 async function unapproved(place: CounterPlace, { manager, code, pinCard }: GiftApproval, order: CounterOrder, gift: OrderGift): Promise<"customer_needed" | "card_code_invalid" | null> {

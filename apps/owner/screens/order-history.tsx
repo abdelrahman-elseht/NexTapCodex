@@ -361,7 +361,7 @@ export function OrderRow({ order, locale, open, onToggle, heading = null }: { or
   const off = order.state === "cancelled" || order.state === "ignored";
   const word = order.byGuest ? t.state.byGuest : order.state === "cancelled" ? t.state.cancelled : order.state === "ignored" ? t.state.ignored : order.waiting ? t.state.waiting : null;
   const { gift } = useOrderGift(order.id);
-  const shown = useGiftedOrder(order, order.state === "cancelled");
+  const shown = useGiftedOrder(order, off);
   const gifted = gift && !off && (gift.state === "held" || gift.state === "used") ? giftWords(locale === "ar").gift((locale === "ar" ? gift.ar : gift.en) || gift.en) : "";
   const what = order.items.map((item) => `${item.q} ${item.n}`).join(locale === "ar" ? "، " : ", ");
   return (

@@ -87,7 +87,7 @@ export function useGiftReread(read: (() => void) | undefined): void {
 
 /** The order as staff should read it with `gift` on it. A copy that does not have the gift yet (the push, this phone's history)
  * gets the new total and names the gift (`gifted`); one that has a gift since gone back or lost gets the old total again.
- * `off`: the order is cancelled, so a gift takes nothing off it. */
+ * `off`: the order is cancelled or ignored, so a gift takes nothing off it. */
 export function giftedOrder<T extends PagerOrder>(order: T, gift: GiftOnOrder | undefined, off = false): T {
   const prices = order.prices;
   if (!gift || !prices || (gift.currency && gift.currency !== prices.currency)) return order;

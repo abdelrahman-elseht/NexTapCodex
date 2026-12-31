@@ -79,10 +79,12 @@ export async function staffView(sql: OrderSql, pageId: string, orderId: string, 
     `SELECT state,guest_cancelled AS off,staff_cancelled_at AS staff,staff_cancelled_by AS "staffBy",closed_by AS "by",ready_at AS ready,guest_got_at AS got,claim_stamped_at AS stamped,gift,gift_ask AS ask
     FROM order_book WHERE id=? AND page_id=? AND state<>'blocked'`, orderId, pageId))[0];
   if (!row) return null;
-  if (row.state === "ignored") return { state: "ignored" };
+  // an order called off says what became of its gift, with no request: nothing is left to approve
+  const offGift = () => staffGift(row.gift, null, now, true);
+  if (row.state === "ignored") return { state: "ignored", ...offGift() };
   if (row.state !== "done") return { state: "waiting", ...staffGift(row.gift, row.ask, now) };
-  if (Number(row.off) === 1) return { state: "cancelled", cancelledBy: "guest" };
-  if (row.staff) return { state: "cancelled", cancelledBy: row.staffBy === BY_GUEST ? "guest" : "staff" };
+  if (Number(row.off) === 1) return { state: "cancelled", cancelledBy: "guest", ...offGift() };
+  if (row.staff) return { state: "cancelled", cancelledBy: row.staffBy === BY_GUEST ? "guest" : "staff", ...offGift() };
   return { state: "confirmed", by: row.by ?? "", ...(row.stamped ? { stamped: true as const } : {}), ...(row.ready ? { ready: true as const } : {}),
     ...(row.got ? { received: true as const, receivedAge: gotAge(row.got, now) } : {}), ...staffGift(row.gift, row.ask, now) };
 }
