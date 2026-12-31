@@ -1,5 +1,5 @@
 // Owns the customer's PIN for the gifts on their stamp card (owner, 2026-12-30), so staff cannot use a gift for themselves: the PIN's
-// rules and hash, the wrong-try limits, the first PIN, changing it, the emailed reset code and a manager's clear (migration 0064).
+// rules and hash, the wrong-try limits, the first PIN, changing it, the emailed reset code and a manager's clear (migration 0063).
 // Routes: routes/loyalty-pin.ts; the email itself and its monthly cap: loyalty-pin-email.ts. Excludes giving or using a gift.
 //
 // A PIN has 4 to 6 digits, so someone holding the database and the server secret can try them all: the try limits protect it online

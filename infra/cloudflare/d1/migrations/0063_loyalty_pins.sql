@@ -1,4 +1,4 @@
--- The customer's PIN for the gifts on their stamp card (owner, 2026-12-30). Additive only. 0063 is another branch's.
+-- The customer's PIN for the gifts on their stamp card (owner, 2026-12-30). Additive only.
 -- loyalty_pins: a card's PIN and reset address, or a manager's clear. pin_salt and pin_hash: PBKDF2 of the PIN, keyed first with the
 -- server's phone secret (domain/loyalty-pin.ts). email_key: keyed HMAC of the address, never the address. mail_times: when (ms) the
 -- reset emails of the last 24 hours were sent. cleared_by, cleared_at (ms): who last cleared the card's PIN ("Owner" or the manager's

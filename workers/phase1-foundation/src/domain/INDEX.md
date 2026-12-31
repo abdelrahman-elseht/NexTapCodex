@@ -53,4 +53,4 @@ The loyalty gift used on an order (owner, 2026-12-28, trial): `loyalty-gift.ts` 
 `loyalty-move.ts` moves a card to a customer's new number (owner only): the card keeps its id and history, a new number that has a card is added into after the owner says so, and every write is conditional on what the screen showed. No database change.
 `publication-archive.ts` moves the snapshots of old menu versions from D1 to private R2 and brings one back for a rollback. `gzip-text.ts` packs and unpacks text for D1 and R2.
 
-`loyalty-pin.ts` owns the customer's gift PIN (owner, 2026-12-30, migration 0064): the first PIN, unlocking tries and their locks, change, the emailed reset code and the manager's clear. `loyalty-pin-email.ts` is that email: its words, the whole system's cap of 8,000 in any 31 days and the send through the `EMAIL` binding.
+`loyalty-pin.ts` owns the customer's gift PIN (owner, 2026-12-30, migration 0063): the first PIN, unlocking tries and their locks, change, the emailed reset code and the manager's clear. `loyalty-pin-email.ts` is that email: its words, the whole system's cap of 8,000 in any 31 days and the send through the `EMAIL` binding.

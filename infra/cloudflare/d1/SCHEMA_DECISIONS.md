@@ -269,9 +269,9 @@ Owner decision 2026-12-30: three tiers, and Pro as its own switch beside them, n
 
 Deploy order: the migration, then the Workers, then Refresh pages once (live pages are saved copies). Between the two, the old Workers read the new tiers with the old meaning: a business that was T3 takes no live orders and one that was T4 has no loyalty. A Worker rolled back needs the tiers put back too.
 
-## Migration 0064: the customer's gift PIN (`loyalty_pins`, `loyalty_pin_tries`, `loyalty_email_days`)
+## Migration 0063: the customer's gift PIN (`loyalty_pins`, `loyalty_pin_tries`, `loyalty_email_days`)
 
-Owner decision 2026-12-30: staff must not be able to use a gift for themselves. 0063 belongs to another branch.
+Owner decision 2026-12-30: staff must not be able to use a gift for themselves.
 
 - A table by card rather than columns on `loyalty_cards`: most cards have no PIN, and the row goes with its card (`ON DELETE CASCADE`), so a merge of two cards keeps only the target card's PIN.
 - Tries are keyed by business and keyed phone hash, not by card, so an unknown number and a card with no PIN are counted, locked and answered like a card with one. Each try is one conditional upsert before the PIN is checked, so parallel guesses cannot pass the limit (5 in a row: 15 minutes; 10 in 24 hours: 24 hours). Anyone who knows a number can therefore lock its PIN for a day; the manager's clear removes the lock.
