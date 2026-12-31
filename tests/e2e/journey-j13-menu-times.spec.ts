@@ -144,7 +144,7 @@ test("Choose a time books the order for a time the item is served, on a cart wit
   await expect(times.locator(".ct-ok")).toContainText("Add for");
   await times.locator(".ct-ok").click();
   await expect(times).toHaveCount(0);
-  await expect.poll(() => cartBadge(page)).toBe("2");   // the grey line is not counted
+  await expect.poll(() => cartBadge(page)).toBe("3");   // every line is counted, the grey one too
   await closeItem(page);
   await toCart(page, "01155500123");
   await expect(lines(page)).toHaveCount(3);   // never taken out unasked
@@ -214,6 +214,7 @@ test("inside the 15 minutes after the end the cart's line is still sent, while t
   await closeItem(page);
   await toCart(page);
   await expect(lines(page)).toHaveText([a]);
+  await page.waitForFunction(() => "SiteCartTimes" in window);   // the lines are judged: before this none is grey
   await expect(line(page, a)).not.toHaveClass(/is-out/);
   expect((await accepted(page, seen.orders, 1)).items.map((item) => item.name)).toEqual([a]);
   expect(seen.errors).toEqual([]);
