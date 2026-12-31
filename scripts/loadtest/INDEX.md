@@ -15,6 +15,7 @@ received it too. It runs the real order, staff and owner code with the `ORDER_BO
 | Proof that a card that never appears is reported | `node scripts/loadtest/local.mjs --smoke --pages-drop` | `PASS`; "card never shown" lists exactly the id left out on purpose. |
 | The load split over 2 driver processes, results merged | `node scripts/loadtest/local.mjs --smoke --drivers 2` | `PASS`; the connections table has a row for driver 1 and driver 2, no "NOT A VALID RESULT". |
 | A network failure of the test machine is not a limit | `node scripts/loadtest/local.mjs --smoke --drivers 2 --fake-connect` | `PASS`: the step says `INCONCLUSIVE: TEST MACHINE NETWORK` and no limit is named. |
+| The report says why a 500 happened | `node scripts/loadtest/local.mjs --smoke --drivers 2 --fake-throw` | `PASS`, naming the two faked throws: an order's `ORDER_BOOK.guard` and a tap's `object: DB.first`. |
 | An error from the system is a limit | `node scripts/loadtest/local.mjs --smoke --fake-503` | `PASS`: the step says `limit: N% failed`. |
 | A missing driver is said at the top | after a `--drivers 2` run: `rm .wrangler/loadtest/parts/driver-1.json.gz && node scripts/loadtest/merge.mjs .wrangler/loadtest/parts 2` | The second line of the printout starts `**NOT A VALID RESULT.** driver 2 of 2 gave no result`. |
 
@@ -24,7 +25,8 @@ time.
 
 Hosted runs happen only in `.github/workflows/loadtest.yml`, on a push of branch `claude/beautiful-cannon-uha1a6` whose
 head commit message has `[loadtest-small]` (2 drivers, 6 cafes, 2/s for 60 s, no Late or background-tab checks; do this
-first) or `[loadtest]` (the full plan). The report is the summary of the `report` job and the `loadtest-report` artifact.
+first), `[loadtest]` (the full plan) or `[loadtest-why]` (500 cafes, 16 drivers, 25, 30, 35, 40 and 45/s for 90 s and 50/s
+for 120 s, no recover, jump, hot cafe or pages). The report is the summary of the `report` job and the `loadtest-report` artifact.
 Cleanup is its own job; by hand, with the two Cloudflare variables set: `node scripts/loadtest/cleanup.mjs`.
 
 ## Several test machines
@@ -50,9 +52,19 @@ test machine's network), (b) an error answered, or no answer in time over a conn
 - Over `LT_NET_SHARE` (0.5%) of (a), or of orders missing at a screen that could not reconnect:
   `INCONCLUSIVE: TEST MACHINE NETWORK`, never a limit and never passed; the figures are still shown.
 - Else `limit`: any order not at a connected screen, or not pushed, within 30 s; over 1% (b); or over 5% slower than 2 s.
-- **NOT A VALID RESULT** at the top: a driver gave no result, stopped early, cut a step or started late.
+- **NOT A VALID RESULT** at the top: a driver gave no result, stopped early or started late. A step the drivers cut short
+  is named on its own line and does not make the other steps invalid.
 - Stopping: every driver runs the whole plan, also past the limit; only its own storm stop (over half of its last 15 s
   failed) or caps end it, and a step with over 20% (b) is cut short.
+
+## Why a 5xx happened
+
+For a request with the run's secret, `lab-why.ts` wraps D1, the `ORDER_BOOK` stubs and the rate limiters. A throw is
+noted (binding, operation, statement verb and table, error name and message; no values or ids) and thrown on unchanged.
+The 5xx carries it in `x-lt-error`; a staff tap over the live connection runs inside the object, so its cause starts
+`object:` and comes in the answer's `lt` field. With no binding throw it says `app:` and what the app's error handler got.
+The report has the top 15 texts by phase and a line for every 10 s of each phase. Real cashier pages send no secret, so
+their 5xx are not explained.
 
 ## The full plan
 
@@ -74,7 +86,8 @@ Every figure can be changed with `LT_*` variables (`config.mjs`).
 ## Differences from real use
 
 - `lab-entry.ts` lets a request carrying the run's secret name the guest's address, because many guests come from one
-  runner (30% of table guests share their cafe's Wi-Fi address).
+  runner (30% of table guests share their cafe's Wi-Fi address). It also wraps the bindings for the section above, and
+  the copy has `nodejs_als` for it.
 - Pushes go to `sink/`, not to Google's or Apple's push services, so their delay and loss are not measured.
 - The copy has no R2, KV, Analytics Engine or cron, assets only for the owner app when pages run, and logs are off. No menu offers, charges or waiter tables.
 - `global_fetch_strictly_public` is set so one Worker can reach the sink on the same account.
@@ -109,7 +122,8 @@ load test), with a line that says where it differs from `report.json`.
 
 `config.mjs` names, guard, settings · `world.mjs` cafes, menu, seed · `spread.mjs` the split over drivers and the phase
 times · `net.mjs` pooled requests, counted sockets · `setup.mjs` local and hosted copy · `lab-entry.ts` Worker entry ·
-`sink/` push receiver · `push.mjs` push decryption · `cashier.mjs`, `guest.mjs` the two ends · `driver.mjs` one driver's
+`lab-why.ts` why a 5xx happened ·
+`why.mjs` the drivers' 5xx and the 10 s lines · `sink/` push receiver · `push.mjs` push decryption · `cashier.mjs`, `guest.mjs` the two ends · `driver.mjs` one driver's
 run · `merge.mjs` all drivers together, the verdicts · `screens.mjs`, `screens-page.mjs` the real cashier pages ·
 `cafes.mjs` which cafes get one · `guard.mjs` cost guard · `recount.mjs` second count from the raw orders · `record.mjs`
 reconciliation · `report.mjs` JSON and markdown · `meters.mjs` usage and cost · `run.mjs` hosted entry · `local.mjs`,

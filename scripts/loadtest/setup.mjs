@@ -57,7 +57,7 @@ async function appConfig(app, { dir, name, dbId, local, assets }) {
   return {
     ...(assets ? await appAssets(dir) : {}),
     name, main: rel(dir, "scripts/loadtest/lab-entry.ts"), compatibility_date: await compatibilityDate(),
-    compatibility_flags: ["global_fetch_strictly_public"], workers_dev: true, preview_urls: false, observability: { enabled: false },
+    compatibility_flags: ["global_fetch_strictly_public", "nodejs_als"], workers_dev: true, preview_urls: false, observability: { enabled: false },
     ...(local ? {} : { placement: { region: EEUR_PLACEMENT } }),
     vars: { APP_ENV: "staging", HOSTED_APP: app, LOCAL_TEST_AUTH: "false", SUPABASE_ENABLED: "false", DIAGNOSTICS_ENABLED: "false", CRON_SUBREQUEST_LIMIT: "10000" },
     d1_databases: [{ binding: "DB", database_name: NAMES.db, database_id: dbId, migrations_dir: rel(dir, "infra/cloudflare/d1/migrations") }],
@@ -94,7 +94,8 @@ export async function setupLocal(s) {
   const app = s.appPort, sink = s.sinkPort, secretOfRun = runSecret();
   const sinkOrigin = `http://127.0.0.1:${sink}`, appOrigin = `http://127.0.0.1:${app}`;
   const { sinkKey, labKey, world } = shared(s, sinkOrigin, secretOfRun);
-  const keys = { ...await secrets(), LOADTEST_KEY: labKey };
+  // LOADTEST_THROW only ever on this machine
+  const keys = { ...await secrets(), LOADTEST_KEY: labKey, ...(s.fakeThrow ? { LOADTEST_THROW: s.fakeThrow } : {}) };
   const appDir = join(outDir, "app"), sinkDir = join(outDir, "sink"), store = join(outDir, "store");
   const appCfg = await writeConfig(appDir, await appConfig("owner", { dir: appDir, name: NAMES.owner, dbId: "local-loadtest", local: true, assets: s.pages > 0 }));
   const sinkCfg = await writeConfig(sinkDir, await sinkConfig(sinkDir));

@@ -9,6 +9,7 @@ import { partsDir, settings } from "./config.mjs";
 import { duplicateScreen, isFailure, missingConnected, missingOffline, missingPush, outcome, summarise, timeline } from "./record.mjs";
 import { planPhases } from "./spread.mjs";
 import { writeOrders, writeReport } from "./report.mjs";
+import { why } from "./why.mjs";
 
 export const NETWORK = "INCONCLUSIVE: TEST MACHINE NETWORK";
 const round = (value) => Math.round(value * 10) / 10;
@@ -46,14 +47,15 @@ export function judge(records, conn, now, s) {
 }
 
 export async function merge(parts, s) {
-  const invalid = [];
+  // a step the drivers cut short says nothing against the rest of the run, so it is kept apart
+  const invalid = [], cut = {};
   for (let d = 0; d < s.drivers; d++) {
     const part = parts.find((one) => one.driver === d), who = `driver ${d + 1} of ${s.drivers}`;
     if (!part) { invalid.push(`${who} gave no result (it did not start, or died before its first phase ended)`); continue; }
     if (!part.done) invalid.push(`${who} stopped early, after ${part.phases.at(-1)?.name ?? "no phase"}`);
     if (part.aborted) invalid.push(`${who} stopped sending: ${part.aborted}`);
     if (part.lateStartS > 10) invalid.push(`${who} started ${part.lateStartS} s late`);
-    for (const phase of part.phases.filter((one) => one.cut)) invalid.push(`${who} cut ${phase.name} short (over 20% failed)`);
+    for (const phase of part.phases.filter((one) => one.cut)) (cut[phase.name] ??= []).push(d + 1);
   }
   const records = parts.flatMap((part) => part.records.map((r) => ({ ...r, wrong: new Set(r.wrong), cafe: { i: r.cafe, slug: r.slug }, order: { mode: r.mode } })));
   const now = parts.length ? Math.max(...parts.map((part) => part.endedAt)) : Date.now();
@@ -87,7 +89,7 @@ export async function merge(parts, s) {
     ...(r.card === undefined ? {} : { card: r.card, sign: r.sign }), screenTimes: r.screen.length, push: r.push[0] ?? null, pushTimes: r.push.length,
     confirm: r.tConfirm ?? null, guestConfirmed: r.tGuestConfirmed ?? null, ready: r.tReady ?? null, guestReady: r.tGuestReady ?? null,
     confirmed: r.confirmOk === true, cancelled: r.cancelled === true, screenDuplicates: r.screenDuplicates, cancel: r.tCancel ?? null, cancelOnScreen: r.tCancelScreen ?? null,
-    cancelPush: r.tCancelPush ?? null, outcome: outcome(r, now, s.missingMs), wrong: [...r.wrong], problems: r.problems })), s.profile === "full");
+    cancelPush: r.tCancelPush ?? null, outcome: outcome(r, now, s.missingMs), wrong: [...r.wrong], problems: r.problems })), ["full", "why"].includes(s.profile));
 
   const kinds = (r) => [...(missingConnected(r, now, s.missingMs) ? ["missing_screen"] : []), ...(missingOffline(r, now, s.missingMs) ? ["missing_screen_offline"] : []),
     ...(missingPush(r, now, s.missingMs) ? ["missing_push"] : []), ...(duplicateScreen(r) ? ["duplicate_screen"] : []), ...(r.push.length > 1 ? ["duplicate_push"] : []),
@@ -98,6 +100,7 @@ export async function merge(parts, s) {
   return {
     profile: s.profile, cafes: parts.reduce((sum, part) => sum + part.cafes, 0), drivers: s.drivers, started: new Date(started).toISOString(),
     minutes: round((now - started) / 60_000), orders: load.length, invalid, inconclusive,
+    cutShort: Object.entries(cut).map(([phase, by]) => ({ phase, by })), why: why(parts, planPhases(s)),
     limit: limit ? { ...limit, lastPassedRate: passed } : { step: null, lastPassedRate: passed, why: "no judged step reached the limit" },
     dropped: parts.flatMap((part) => part.dropped), phases, machines,
     clocks: parts.map((part) => ({ driver: part.driver + 1, offsetMs: part.clockOffsetMs, lateStartS: part.lateStartS })),

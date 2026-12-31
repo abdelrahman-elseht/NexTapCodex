@@ -4,6 +4,7 @@
 import http from "node:http";
 import https from "node:https";
 import WebSocket from "ws";
+import { seen } from "./why.mjs";
 
 export const counters = { requests: 0, requestsNet: 0, socketOpens: 0, socketNet: 0, socketRefused: 0, reconnects: 0, staleRetries: 0, guestOverCap: 0, connectFailures: {} };
 export const open = { cashier: 0, guest: 0, sink: 0 };
@@ -82,7 +83,12 @@ export function request(target, { method = "GET", headers = {}, body, timeoutMs 
 
 /** A WebSocket counted while open. A failure to connect is counted by its code and left on `socket.netFailure`. */
 export function openSocket(kind, url, protocols, headers) {
-  const socket = new WebSocket(url, protocols, { headers, handshakeTimeout: 15_000 });
+  // a refused upgrade's headers, read ahead of ws's own handling, which gives only the status
+  const finishRequest = (req) => {
+    if (kind !== "sink") req.prependListener("response", (res) => seen("socket", res.statusCode, res.headers["x-lt-error"]));
+    req.end();
+  };
+  const socket = new WebSocket(url, protocols, { headers, handshakeTimeout: 15_000, finishRequest });
   let opened = false;
   if (kind !== "sink") counters.socketOpens++;
   open[kind]++;

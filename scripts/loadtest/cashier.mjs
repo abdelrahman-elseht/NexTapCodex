@@ -3,12 +3,13 @@
 // open again at once, else growing waits), answering "saved" for a held order as state.ts does, and sending its taps over
 // the same connection as line.ts does, with the plain request when the line says nothing in time.
 import { counters, openSocket, request } from "./net.mjs";
+import { seen } from "./why.mjs";
 
 const PING_MS = 20_000, PONG_MS = 8_000, OPEN_MS = 10_000, GOT_MS = 1_500, ANSWER_MS = 10_000, REAUTHORIZE = 4001;
 const waitFor = (attempt) => attempt > 8 ? 300_000 : Math.min(60_000, 1_000 * 2 ** attempt);
 
 export class Cashier {
-  /** `run`: { ownerOrigin, onOrder(cafe, message, conn), onAnswered(cafe, message), stats } */
+  /** `run`: { labKey, ownerOrigin, onOrder(cafe, message, conn), onAnswered(cafe, message), stats } */
   constructor(cafe, run) {
     this.cafe = cafe;
     this.run = run;
@@ -30,7 +31,7 @@ export class Cashier {
     if (this.stopped) return;
     let socket;
     try {
-      socket = openSocket("cashier", `${this.run.ownerOrigin.replace(/^http/, "ws")}${this.base}live`, [], { origin: this.run.ownerOrigin, cookie: this.cookie });
+      socket = openSocket("cashier", `${this.run.ownerOrigin.replace(/^http/, "ws")}${this.base}live`, [], { origin: this.run.ownerOrigin, cookie: this.cookie, "x-lt-key": this.run.labKey });
     } catch { this.retry(waitFor(this.attempt++)); return; }
     this.socket = socket;
     this.calls = false;
@@ -97,6 +98,8 @@ export class Cashier {
     } else if (message.type === "answer") {
       const one = this.waiting.get(message.n);
       if (!one) return;
+      // the order book object ran it: why is in the answer (lab-entry.ts)
+      seen(one.op, message.status, parse(message.body)?.lt);
       if ([401, 403, 423].includes(message.status) || message.status >= 500) { this.fallback(message.n); return; }
       this.waiting.delete(message.n);
       clearTimeout(one.timer);
@@ -106,12 +109,12 @@ export class Cashier {
 
   /** A tap on an order: { status, body, by: "line" | "request" }. */
   tap(orderId, body) {
-    const path = `${this.base}orders/${orderId}`;
+    const path = `${this.base}orders/${orderId}`, op = body.action === "done" ? "confirm" : body.action;
     return new Promise((done) => {
       const n = ++this.n;
-      const request = () => this.request(path, body).then(done);
+      const request = () => this.request(path, body, op).then(done);
       if (!this.calls || !this.send(`call ${JSON.stringify({ n, path, headers: { "x-nextap-cashier": "1" }, body: JSON.stringify(body) })}`)) { void request(); return; }
-      this.waiting.set(n, { done, request, timer: setTimeout(() => this.fallback(n), GOT_MS) });
+      this.waiting.set(n, { done, request, op, timer: setTimeout(() => this.fallback(n), GOT_MS) });
     });
   }
   fallback(n) {
@@ -122,10 +125,11 @@ export class Cashier {
     this.run.stats.lineFallbacks++;
     void one.request();
   }
-  async request(path, body) {
+  async request(path, body, op) {
     const response = await request(this.run.ownerOrigin + path, { method: "POST", body: JSON.stringify(body),
-      headers: { "content-type": "application/json", origin: this.run.ownerOrigin, "sec-fetch-site": "same-origin", cookie: this.cookie, "x-nextap-cashier": "1" } });
+      headers: { "content-type": "application/json", origin: this.run.ownerOrigin, "sec-fetch-site": "same-origin", cookie: this.cookie, "x-nextap-cashier": "1", "x-lt-key": this.run.labKey } });
     if (!response.status) return { status: 0, net: response.net, body: { error: response.error }, by: "request" };
+    seen(op, response.status, response.headers["x-lt-error"]);
     return { status: response.status, body: parse(response.text), by: "request" };
   }
 }

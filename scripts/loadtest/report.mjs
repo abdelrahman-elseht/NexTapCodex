@@ -30,6 +30,16 @@ function pagesSection(x) {
     x.screenshots.length ? `Screenshots at the busiest moment (in the report folder): ${x.screenshots.join(", ")}.` : ""];
 }
 
+const cell = (text) => String(text).replace(/[|`<>]/g, "/");
+const whySection = (r) => [
+  "## 5xx by text and phase (top 15)", r.why.errors.length
+    ? table(["count", "phase", "on", "text"], r.why.errors.slice(0, 15).map((x) => [x.n, x.phase, x.op, cell(x.text)]))
+      + (r.why.errors.length > 15 ? `\n${r.why.errors.length - 15} more in report.json.` : "")
+    : "No 5xx.",
+  "## Every 10 s", "Times are from the phase's start. Orders are counted where they were sent, other 5xx (confirm, ready, status, cancel, socket) when they happened. Answer time is the order's, any status, in ms.",
+  table(["phase", "from s", "orders sent", "accepted", "order 5xx", "other 5xx", "usual ms", "p95 ms"],
+    r.why.timeline.map((x) => [x.phase, x.from, x.sent, x.accepted, x.order5xx, x.other5xx, x.p50 ?? "-", x.p95 ?? "-"]))];
+
 const verdictOf = (x) => `${x.verdict}${x.why ? `: ${x.why}` : ""}${x.note ? ` (${x.note})` : ""}`;
 const machinesSection = (r) => ["## Test machines: connections", "Per driver and phase. \"Never connected\" is the test machine's network; an error or a silence after connecting is the system's and is under failures.",
   table(["phase", "driver", "sent/s", "most open", "requests never connected", "sockets never connected", "codes", "sockets refused", "reconnects", "guests over the socket cap", "stale retries", "cpu %", "machine cpu %", "loop p99 ms"],
@@ -42,7 +52,8 @@ export function markdown(r) {
   const limited = r.phases.filter((x) => x.driverLimited).map((x) => x.name);
   const list = [["all", r.total], ...r.phases.map((x) => [x.name, x])];
   const out = [`# Load test (${r.profile}): ${r.orders} orders, ${r.cafes} cafes, ${r.drivers} driver(s), ${r.minutes} min`,
-    r.invalid.length ? `**NOT A VALID RESULT.** ${r.invalid.join("; ")}.` : "", limit,
+    r.invalid.length ? `**NOT A VALID RESULT.** ${r.invalid.join("; ")}.` : "",
+    ...r.cutShort.map((x) => `**Not a full result for ${x.phase} only**: cut short (over 20% failed) by driver(s) ${x.by.join(", ")} of ${r.drivers}. This does not make the other phases invalid.`), limit,
     r.inconclusive.length ? `**INCONCLUSIVE: TEST MACHINE NETWORK in: ${r.inconclusive.join(", ")}.** Those phases say nothing about the system, neither passed nor limit; their figures are shown as measured.` : "",
     limited.length ? `**A driver was itself the bottleneck (CPU, event loop or send schedule) in: ${limited.join(", ")}.** Those figures are not the system's limit.` : "Drivers: CPU and event loop kept up in every phase.",
     "## Verdicts", table(["phase", "verdict"], r.phases.map((x) => [x.name, verdictOf(x)])),
@@ -60,7 +71,7 @@ export function markdown(r) {
   if (r.hot) out.push("## Hot cafe against the others", table(["who", "attempts", "accepted", "429", "failures", "tap → screen", "missing screen"],
     Object.entries(r.hot).map(([name, x]) => [name, x.attempts, x.accepted, counts(x.limited429), counts(x.failures), p(x.screenMs.fromTap), x.missingScreen])));
   if (r.badCount) out.push(`## Missing, duplicated or wrong: ${r.badCount} (first ${r.bad.length}; times in ms after sending)`, ["```", ...r.bad.map((b) => JSON.stringify(b)), "```"].join("\n"));
-  out.push(...machinesSection(r), "## Connections", `\`\`\`\n${JSON.stringify(r.stats)}\n\`\`\``);
+  out.push(...whySection(r), ...machinesSection(r), "## Connections", `\`\`\`\n${JSON.stringify(r.stats)}\n\`\`\``);
   if (r.usage) out.push("## Cloudflare usage (their meters)", table(["meter", "used", "included a month", "USD if the allowance were already used"],
     r.usage.cost.lines.map((l) => [l.meter, l.used, l.included ?? "-", l.overageUsd ?? "-"])), `Total beyond the plan's $5 if every allowance were already used: $${r.usage.cost.overageIfAllowanceUsedUsd}.`,
     r.usage.cost.lines.filter((l) => l.why).map((l) => `- ${l.meter} not read: ${l.why}`).join("\n"));
