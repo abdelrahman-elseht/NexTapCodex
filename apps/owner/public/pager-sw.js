@@ -189,9 +189,9 @@ const calledOff = new Set();
 function wordsOfPhone() {
   const ar = String(self.navigator?.language ?? "").toLowerCase().startsWith("ar");
   const words = ar ? { test: "اختبار الرنين", table: "طاولة", order: "طلب جديد", flag: "تحقق: قد يكون طلبًا مزعجًا", repeat: "قد يكون طلبًا مكررًا", delivery: "توصيل", pickup: "استلام", note: "ملاحظة",
-    more: (n) => `المزيد من الأصناف: ${n}`, total: "الإجمالي", gone: "لم يعد في القائمة", not_on_menu: "ليس في القائمة", sold_out: "نفد", option: "اختيار ناقص أو ليس في القائمة", unchecked: "لم يتم التحقق من السعر والاختيارات" }
+    more: (n) => `المزيد من الأصناف: ${n}`, total: "الإجمالي", gone: "لم يعد في القائمة", not_on_menu: "ليس في القائمة", sold_out: "نفد", off_time: "خارج وقت تقديمه", option: "اختيار ناقص أو ليس في القائمة", unchecked: "لم يتم التحقق من السعر والاختيارات" }
     : { test: "Test ring", table: "Table", order: "New order", flag: "Check: possible spam", repeat: "Possible repeat", delivery: "Delivery", pickup: "Pickup", note: "Note",
-      more: (n) => `+${n} more ${n === 1 ? "item" : "items"}`, total: "Total", gone: "No longer on the menu", not_on_menu: "Not on the menu", sold_out: "Sold out", option: "Choice missing or not on the menu", unchecked: "Price and choices not checked" };
+      more: (n) => `+${n} more ${n === 1 ? "item" : "items"}`, total: "Total", gone: "No longer on the menu", not_on_menu: "Not on the menu", sold_out: "Sold out", off_time: "Outside its menu time", option: "Choice missing or not on the menu", unchecked: "Price and choices not checked" };
   return { ar, words };
 }
 
@@ -208,7 +208,7 @@ function noticeOf(payload) {
   // One item per line, so the notification reads as a list on the lock screen. A priced order's line the page no longer
   // offers (`x`) says why; it is left out of the total.
   // Names (up to the server's 80 letters) show whole; an option list, address or building too long for a lock screen is cut at a word with "…".
-  const summary = (Array.isArray(payload.items) ? payload.items : []).map((item) => `${item.q ?? 1} × ${item.n ?? ""}${Array.isArray(item.o) && item.o.length ? ` (${clipWords(item.o.join(", "), 120)})` : ""}${["gone", "sold_out", "option", "not_on_menu", "unchecked"].includes(item.x) ? ` ⚠ ${words[item.x]}` : ""}`).concat(Number(payload.truncated) > 0 ? [words.more(Number(payload.truncated))] : []).join("\n");
+  const summary = (Array.isArray(payload.items) ? payload.items : []).map((item) => `${item.q ?? 1} × ${item.n ?? ""}${Array.isArray(item.o) && item.o.length ? ` (${clipWords(item.o.join(", "), 120)})` : ""}${["gone", "sold_out", "off_time", "option", "not_on_menu", "unchecked"].includes(item.x) ? ` ⚠ ${words[item.x]}` : ""}`).concat(Number(payload.truncated) > 0 ? [words.more(Number(payload.truncated))] : []).join("\n");
   // `q`: the owner set counter mode to ring for table orders only, and this is a delivery or pickup order. It still comes
   // as a normal notification and is kept in order history; an open app in counter mode does not ring or list it.
   const quiet = !isTest && payload.q === 1;

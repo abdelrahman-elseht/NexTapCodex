@@ -8,27 +8,27 @@ export type PlanTier = "T1" | "T2" | "T3";
  * by the server, publication and the owner app. T1 home page only; T2 menu, cart, offers, group orders, the waiter scan page
  * and live orders to the cashier with the ring and the number of tables, on one cashier phone with one cashier PIN and one
  * manager PIN (owner 2026-12-16); T3 adds loyalty, the staff extras (more cashiers and waiters with PINs, waiter table
- * sections, ringing on several phones, late badge, order limits) and regular customers. The palette is not a tier feature
+ * sections, ringing on several phones, late badge, order limits), regular customers and menu times. The palette is not a tier feature
  * (owner decision 2026-12-15): the owner picks it once on any tier, then staff change it (domain/palettes.ts).
  */
 export const planFeatures = ["catalog", "cart", "offers", "groupOrders", "waiterScan", "cashierRing",
-  "loyalty", "staffExtras", "regulars"] as const;
+  "loyalty", "staffExtras", "regulars", "menuTimes"] as const;
 export type PlanFeature = typeof planFeatures[number];
 
 /** What only Pro has: button presses and busy hours, the AI setup assistant, all sales and orders with comparisons, advice
- * that names past guests, and the Telegram bot. A type of its own, so the type check refuses one where Pro is not asked. */
-export const proFeatures = ["analyticsPack", "aiOnboarding", "fullSales", "guestAdvice", "telegramBot"] as const;
+ * that names past guests, the Telegram bot, and changing menu times (domain/menu-times.ts; the times themselves come with tier 3). A type of its own, so the type check refuses one where Pro is not asked. */
+export const proFeatures = ["analyticsPack", "aiOnboarding", "fullSales", "guestAdvice", "telegramBot", "menuTimesEdit"] as const;
 export type ProFeature = typeof proFeatures[number];
 
 /** The lowest tier that includes each feature; every tier above it has it too. */
 const featureFromTier: Record<PlanFeature, 1 | 2 | 3> = {
   catalog: 2, cart: 2, offers: 2, groupOrders: 2, waiterScan: 2, cashierRing: 2,
-  loyalty: 3, staffExtras: 3, regulars: 3,
+  loyalty: 3, staffExtras: 3, regulars: 3, menuTimes: 3,
 };
 
 /** The lowest tier whose Pro includes each Pro feature. */
 const proFeatureFromTier: Record<ProFeature, 1 | 2 | 3> = {
-  analyticsPack: 1, aiOnboarding: 1, fullSales: 2, guestAdvice: 3, telegramBot: 3,
+  analyticsPack: 1, aiOnboarding: 1, fullSales: 2, guestAdvice: 3, telegramBot: 3, menuTimesEdit: 3,
 };
 
 /** The tier's part of a plan; Pro is never in here. A null limit is none of the plan's own: the technical limits still hold. */

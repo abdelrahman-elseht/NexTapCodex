@@ -47,7 +47,7 @@ describe("staff plans: three tiers and Pro", () => {
     });
     expect(planChange({ tier: 2, pro: true }, { tier: 2, pro: false }, 1, false).stops).toContain("button presses");
     expect(planChange({ tier: 3, pro: true }, { tier: 2, pro: true }, 1, false).stops)
-      .toBe("loyalty, staff tools, regular customers, advice that names past guests, Telegram bot");
+      .toBe("loyalty, staff tools, regular customers, menu times, advice that names past guests, Telegram bot, changing menu times");
     expect(planChange(null, { tier: 1, pro: true }, 0, false).starts).toBe("button presses and busy hours, AI setup assistant");
     expect(planChange({ tier: 3, pro: false }, { tier: 2, pro: false }, 1, true).stops).toContain("العملاء الدائمين");
   });

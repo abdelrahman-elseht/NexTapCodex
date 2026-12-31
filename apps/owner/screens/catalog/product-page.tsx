@@ -58,6 +58,8 @@ export function ProductPage(props: ProductPageProps) {
   const { businessId, pageId, locale, currency, product, products, categories, errors, saving, onChange, onEdit, boxes, onBoxes, offer, schedule, offerPays } = props;
   const language = props.pageLanguage ?? locale;
   const [confirmDelete, setConfirmDelete] = useState(false);
+  // The only category the item is in, pressed again: asked first, because customers do not see an item with none.
+  const [takingOut, setTakingOut] = useState<CatalogCategory | null>(null);
   // For the lessons, as the page was when opened: a lesson's own change must not count.
   const [wasHidden] = useState(!product.visible);
   const [nowhere] = useState(() => categories.every((category) => product.categoryIds?.includes(category.id)));
@@ -150,14 +152,17 @@ export function ProductPage(props: ProductPageProps) {
     <div>
       <QuietLine label={text(locale, "Category", "الفئة")} help="catalog.product.category" value={inCategories || text(locale, "No category", "بلا فئة")} open={open === "category"} onToggle={() => toggle("category")}>
         {!categories.length ? <p className="text-sm text-muted-foreground">{text(locale, "There are no categories yet. Add one on Products.", "لا توجد فئات بعد. أضف فئة في «المنتجات».")}</p>
-          : <div role="group" aria-label={text(locale, "Category", "الفئة")} data-help="catalog.product.category.list" className="flex flex-wrap gap-2">
-            {categories.map((category) => {
-              const on = chosen.includes(category.id);
-              // An item already in several categories keeps them; otherwise picking one moves it there.
-              const next = chosen.length > 1 ? (on ? chosen.filter((id) => id !== category.id) : [...chosen, category.id]) : on ? [] : [category.id];
-              return <button key={category.id} type="button" aria-pressed={on} onClick={() => set({ categoryIds: next })}
-                className={cn("min-h-11 rounded-lg border px-4 text-sm font-medium outline-none focus-visible:ring-3 focus-visible:ring-ring/50", on ? "border-foreground bg-foreground text-background" : "hover:bg-muted")}>{categoryName(category)}</button>;
-            })}
+          : <div className="grid gap-2">
+            <div role="group" aria-label={text(locale, "Category", "الفئة")} data-help="catalog.product.category.list" className="flex flex-wrap gap-2">
+              {categories.map((category) => {
+                const on = chosen.includes(category.id);
+                return <button key={category.id} type="button" aria-pressed={on} onClick={() => {
+                  if (on && chosen.length === 1) setTakingOut(category);
+                  else set({ categoryIds: on ? chosen.filter((id) => id !== category.id) : [...chosen, category.id] });
+                }} className={cn("min-h-11 rounded-lg border px-4 text-sm font-medium outline-none focus-visible:ring-3 focus-visible:ring-ring/50", on ? "border-foreground bg-foreground text-background" : "hover:bg-muted")}>{categoryName(category)}</button>;
+              })}
+            </div>
+            <p className="text-sm text-muted-foreground">{text(locale, "Shown in each one you pick.", "يظهر في كل فئة تختارها.")}</p>
           </div>}
       </QuietLine>
       <QuietLine label={text(locale, "Ready in", "جاهز خلال")} help="catalog.product.ready" bad={prepTyped !== null}
@@ -221,6 +226,12 @@ export function ProductPage(props: ProductPageProps) {
         : props.mayPublish === false ? text(locale, "Guests still see it until it is published. You can undo right after.", "سيظل العملاء يرونه حتى يتم النشر. ويمكنك التراجع بعد الحذف مباشرة.")
         : text(locale, "Guests still see it until you publish. You can undo right after.", "سيظل العملاء يرونه حتى تنشر. ويمكنك التراجع بعد الحذف مباشرة.")}{props.offerNote && ` ${props.offerNote}`}{hosts.length > 0 && ` ${text(locale, `It is a choice on ${hosts.map((host) => nameOf(host, locale)).join(", ")}, which will no longer show it.`, `هو اختيار في ${hosts.map((host) => nameOf(host, locale)).join("، ")}، ولن يظهر فيه بعد الآن.`)}`}</AlertDialogDescription></AlertDialogHeader>
         <AlertDialogFooter data-help="catalog.product.delete.confirm"><AlertDialogCancel>{text(locale, "Cancel", "إلغاء")}</AlertDialogCancel><AlertDialogAction variant="destructive" onClick={() => { setConfirmDelete(false); props.onDelete(); }}>{text(locale, "Delete", "حذف")}</AlertDialogAction></AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
+    <AlertDialog open={takingOut !== null} onOpenChange={(next) => { if (!next) setTakingOut(null); }}>
+      <AlertDialogContent dir={locale === "ar" ? "rtl" : "ltr"}><AlertDialogHeader><AlertDialogTitle className="break-words">{takingOut && text(locale, `Take ${title} out of ${categoryName(takingOut)}?`, `إخراج «${title}» من «${categoryName(takingOut)}»؟`)}</AlertDialogTitle>
+        <AlertDialogDescription>{text(locale, "Customers won’t see it without a category.", "لن يراه العملاء بدون فئة.")}</AlertDialogDescription></AlertDialogHeader>
+        <AlertDialogFooter><AlertDialogCancel>{text(locale, "Cancel", "إلغاء")}</AlertDialogCancel><AlertDialogAction variant="destructive" onClick={() => { setTakingOut(null); set({ categoryIds: [] }); }}>{text(locale, "Take out", "أخرجه")}</AlertDialogAction></AlertDialogFooter>
       </AlertDialogContent>
     </AlertDialog>
   </div>;

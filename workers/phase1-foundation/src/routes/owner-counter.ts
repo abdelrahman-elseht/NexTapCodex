@@ -231,7 +231,10 @@ router.post(counter + "/orders/scan", async (context) => {
   if (page.tableCount != null && table === null) return context.json({ error: "table_out_of_range", tableCount: page.tableCount }, 422);
   // priced now, on the café's clock: what the staff charge is today's menu, sold-out items included
   const source = pricingSource(page.pricing);
-  const when = { mode: "dine_in" as const, now: new Date(), timeZone: page.timezone ?? "Africa/Cairo", language: page.language === "ar" ? "ar" as const : "en" as const };
+  const when = { mode: "dine_in" as const, now: new Date(), timeZone: page.timezone ?? "Africa/Cairo", language: page.language === "ar" ? "ar" as const : "en" as const,
+    // a menu time is judged by the minute the guest made the code: a breakfast ordered in time is not flagged because it was scanned after it
+    served: { at: order.orderedAt ?? Date.now(), late: true } };
+  if (source && !tierHasFeature(context.get("counterPlanTier"), "menuTimes")) delete source.menuTimes;
   const orderId = order.orderId.toLowerCase(), orders = orderBook(env, lock.pageId);
   const place = { db: env.DB, books: (pageId: string) => orderBook(env, pageId), secret: () => loyaltyCardSecret(env), businessId: lock.businessId,
     enabled: page.loyaltyOn === 1 && tierHasFeature(context.get("counterPlanTier"), "loyalty") };

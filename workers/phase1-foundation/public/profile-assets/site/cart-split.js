@@ -77,7 +77,7 @@
 
   const num = minor => (minor / 100).toFixed(2);
   const pay = (host, plain, fees, computed) => {
-    for (const p of people) for (const r of p.rows) r.valid = SiteCartOrder.isValidLine(r.it, PRODUCTS);
+    for (const p of people) for (const r of p.rows) r.valid = !r.it.out && SiteCartOrder.isValidLine(r.it, PRODUCTS);
     const parts = people.length ? shares(people, plain, fees, computed.totalMinor) : [], gift = computed.deals[0];
     // with one person's items only there is nothing to split
     const split = parts.filter(p => p.sub).length > 1;

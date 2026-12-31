@@ -19,7 +19,7 @@
     const add = [], out = [];
     for (const line of SiteCartOrder.fromStored(saved, saved?.updatedAt) || []) {
       const item = SiteCartOrder.itemFromLine(line, products), product = products.find(p => p.id === line.productId);
-      const ok = product && !product.soldOut && (product.name === line.name || !/^__bundle/.test(product.id))
+      const ok = product && !product.soldOut && !globalThis.SiteCartTimes?.off(item) && (product.name === line.name || !/^__bundle/.test(product.id))
         && item.options.every(o => SiteCartOrder.isNote(o) || product.options.some(g => g.label === o.name && g.choices.some(c => c.label === o.value && !c.soldOut)))
         && product.options.every(g => !g.required || item.options.some(o => o.name === g.label));
       if (ok) add.push({ ...item, priceMinor: Math.round(product.price * 100) }); else out.push(item);
@@ -40,7 +40,7 @@
 
   // One host after the empty cart's own card; cart.js drops it with the list it rebuilds, and the next paint puts it back.
   const host = document.createElement('div');
-  let shown = '';
+  let shown;
   // PRODUCTS is catalog.js's list, which menu-refresh.js keeps current; cart.js paints again after each such change
   const last = (kept = read(LAST_KEY)) => ({ ...split(kept, PRODUCTS), total: kept?.total });
   const paint = () => {

@@ -3,7 +3,7 @@
 // The hours are the one rule's (order-rule.ts) on the published plan. What the order book does with a booked order is order-book-later.ts.
 // Pure, no server-only imports: the owner app uses the settings too.
 //
-// Map: OrderRemote, parseOrderRemote, orderRemoteOr, orderRemoteOf, laterOrder, laterRefused, cafeInstant.
+// Map: OrderRemote, parseOrderRemote, orderRemoteOr, orderRemoteOf, laterOrder, laterRefused, cafeInstant, cafeTimeWords.
 import { DomainError } from "./errors";
 import { activeStops } from "./order-stops";
 import { siteOrderRule, type OrderPlan } from "./order-rule";
@@ -54,6 +54,10 @@ export function cafeInstant(wall: string, zone: string): number | null {
   const guess = at + at - cafeWall(at, zone);
   return guess + at - cafeWall(guess, zone);
 }
+
+/** An instant as staff read it, in full, so it can never be taken for now: "Wednesday, January 13 at 9:00 AM". */
+export const cafeTimeWords = (ms: number, timeZone: string, language: "en" | "ar"): string => new Intl.DateTimeFormat(language === "ar" ? "ar-EG-u-nu-latn" : "en-US",
+  { timeZone, weekday: "long", month: "long", day: "numeric", hour: "numeric", minute: "2-digit" }).format(ms).replace(/\s/g, " ");
 
 /** due: when the guest wants it. start: when staff must start, the order's preparation (and the way) before it. remind: when they are
  * told, the opening if the café is closed at the start. */

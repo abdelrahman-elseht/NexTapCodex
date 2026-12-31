@@ -2,6 +2,7 @@
 import { validateSizeChart, type SizeChart } from "@/workers/phase1-foundation/src/domain/size-chart";
 import { readHundredths } from "@/apps/owner/number-text";
 import { MORE_PRODUCT_PHOTOS } from "@/workers/phase1-foundation/src/domain/catalog-limits";
+import type { MenuTime } from "@/workers/phase1-foundation/src/domain/menu-times";
 
 /** The server's own size chart check (domain/size-chart.ts), as a yes or no. */
 const sizeChartOk = (chart: unknown): boolean => { try { validateSizeChart(chart); return true; } catch { return false; } };
@@ -9,8 +10,8 @@ export type Locale = "en" | "ar";
 export type Localized = { en: string; ar: string };
 /** The stored type of each extra or choice photo, from the server, so the preview can be drawn. */
 export type PhotoTypes = Record<string, "image/avif" | "image/webp">;
-/** imageAssetId: the guest menu chip's own photo (absent or null: none); imageContentType: its stored type, from the server, for the editor preview. */
-export type CatalogCategory = { id: string; title: Localized; position?: number; imageAssetId?: string | null; imageContentType?: "image/avif" | "image/webp" | null };
+/** times: the menu times it follows (workers/.../domain/menu-times.ts), sent back as read; absent is all day. imageAssetId: the guest menu chip's own photo (absent or null: none); imageContentType: its stored type, from the server, for the editor preview. */
+export type CatalogCategory = { id: string; title: Localized; position?: number; imageAssetId?: string | null; imageContentType?: "image/avif" | "image/webp" | null; times?: string[] | null };
 /** A customer choice group such as Milk with Oat, Dairy, and Almond. A choice with productId is another catalog item (an add-on, or a pick in a combo): the page shows that item's name and photo, and its price unless priceMinorDelta sets one (0 means included). */
 export type OptionChoice = string | Partial<Localized> | { label: string | Partial<Localized>; priceMinorDelta?: number; soldOut?: boolean; productId?: string; imageAssetId?: string };
 export function choiceLabel(choice: OptionChoice, locale: Locale): string {
@@ -46,8 +47,11 @@ export type CatalogProduct = {
   position?: number;
   /** "Sold out today": set by the server while the item is sold out (live state, never sent back in the draft). */
   soldOutUntilUtc?: string | null;
+  /** The menu times it follows, sent back as read, so a copy keeps them: [] is all day, absent is the same as its sections. */
+  times?: string[] | null;
 };
-export type CatalogDraft = { categories: CatalogCategory[]; products: CatalogProduct[]; photoTypes?: PhotoTypes | undefined };
+/** menuTimes: the menu's times (domain/menu-times.ts); absent: none. A save sends them only when the Menu times page changed them. */
+export type CatalogDraft = { categories: CatalogCategory[]; products: CatalogProduct[]; photoTypes?: PhotoTypes | undefined; menuTimes?: MenuTime[] | undefined };
 export type CustomField = { id?: string; fieldKey: string; label: Localized; valueType: "text" | "number" | "boolean" | "select" | "multi_select"; required: boolean; optionGroupId?: string | null };
 export type OptionGroup = { id: string; options: Array<{ value: string; label: Localized }> };
 
@@ -55,10 +59,11 @@ export type OptionGroup = { id: string; options: Array<{ value: string; label: L
 export const parseCatalogPriceMinor = (input: string): number | null | undefined => readHundredths(input);
 
 const blank = (value: unknown) => value === undefined || value === null || value === "" || (typeof value === "object" && !Object.keys(value).length);
-/** Blank values dropped and keys sorted, for comparing what two drafts would store. */
+/** Blank values dropped and keys sorted, for comparing what two drafts would store. An empty `times` is not blank: it is
+ *  an item's own "all day", and no `times` is "the same as its sections". */
 export const tidy = (value: unknown): unknown => Array.isArray(value) ? value.map(tidy)
   : value && typeof value === "object" ? Object.fromEntries(Object.entries(value).map(([key, item]) => [key, tidy(item)] as const)
-    .filter(([, item]) => !blank(item)).sort(([a], [b]) => a.localeCompare(b)))
+    .filter(([key, item]) => !blank(item) || (key === "times" && Array.isArray(item))).sort(([a], [b]) => a.localeCompare(b)))
   : value;
 export function reorder<T>(items: T[], index: number, offset: -1 | 1): T[] {
   const target = index + offset;
@@ -67,6 +72,13 @@ export function reorder<T>(items: T[], index: number, offset: -1 | 1): T[] {
   [result[index], result[target]] = [result[target]!, result[index]!];
   return result;
 }
+
+/** The items ticked under "From your menu" are now also in this category. An item keeps its others, and the one it was put in first stays first. */
+export const putInCategory = (products: CatalogProduct[], ids: ReadonlySet<string>, categoryId: string): CatalogProduct[] => products.map((product) =>
+  !ids.has(product.id) || product.categoryIds?.includes(categoryId) ? product : { ...product, categoryIds: [...(product.categoryIds ?? []), categoryId] });
+/** Undo of the above. */
+export const takeFromCategory = (products: CatalogProduct[], ids: ReadonlySet<string>, categoryId: string): CatalogProduct[] => products.map((product) =>
+  !ids.has(product.id) ? product : { ...product, categoryIds: (product.categoryIds ?? []).filter((id) => id !== categoryId) });
 
 export function duplicateProduct(product: CatalogProduct, ids = new Set<string>()): CatalogProduct {
   const copyCode = `${product.productCode}-copy`;
@@ -152,20 +164,22 @@ function storedOption(option: CatalogOption) {
 
 export function toCatalogPayload(draft: CatalogDraft) {
   return {
-    categories: draft.categories.map(({ id, title, imageAssetId }) => ({ id, title: filledText(title), ...(imageAssetId ? { imageAssetId } : {}) })),
-    products: draft.products.map(({ id, productCode, title, description, options, details, priceMinor, visible, priceVisible, statusLabels, imageAssetId, categoryIds, customFields }) => ({
+    categories: draft.categories.map(({ id, title, imageAssetId, times }) => ({ id, title: filledText(title), ...(imageAssetId ? { imageAssetId } : {}), ...(times === undefined ? {} : { times }) })),
+    products: draft.products.map(({ id, productCode, title, description, options, details, priceMinor, visible, priceVisible, statusLabels, imageAssetId, categoryIds, customFields, times }) => ({
       id, productCode, title: filledText(title), ...(description ? { description: filledText(description) } : {}), options: options.map(storedOption), priceMinor, visible, priceVisible,
       ...(details ? { details: { ...(details.tags ? { tags: details.tags.map(filledText) } : {}), ...(details.facts ? { facts: details.facts.map((fact) => ({ label: filledText(fact.label), value: filledText(fact.value) })).filter((fact) => Object.keys(fact.label).length || Object.keys(fact.value).length) } : {}), ...(details.includes ? { includes: details.includes.map(filledText).filter((line) => Object.keys(line).length) } : {}), ...(details.sizeChart ? { sizeChart: details.sizeChart } : {}), ...(details.photos?.length ? { photos: details.photos.map(({ imageAssetId }) => ({ imageAssetId })) } : {}) } } : {}),
       ...(statusLabels ? { statusLabels } : {}),
       ...(imageAssetId !== undefined ? { imageAssetId } : {}),
       ...(categoryIds ? { categoryIds } : {}),
       ...(customFields ? { customFields } : {}),
+      ...(times === undefined ? {} : { times }),
     })),
   };
 }
 
-export async function saveCatalogDraftRequest<T>(put: (path: string, body: unknown) => Promise<T>, revision: number, draft: CatalogDraft): Promise<T> {
-  return put("/catalog", { expectedRevision: revision, ...toCatalogPayload(draft) });
+/** `menuTimes`: the times, when they changed; left out, the server keeps what it has. */
+export async function saveCatalogDraftRequest<T>(put: (path: string, body: unknown) => Promise<T>, revision: number, draft: CatalogDraft, menuTimes?: MenuTime[]): Promise<T> {
+  return put("/catalog", { expectedRevision: revision, ...toCatalogPayload(draft), ...(menuTimes ? { menuTimes } : {}) });
 }
 
 export async function addSuggestedFieldRequest<T>(put: (path: string, body: unknown) => Promise<T>, suggestion: Pick<CustomField, "fieldKey" | "label" | "valueType">): Promise<CustomField> {

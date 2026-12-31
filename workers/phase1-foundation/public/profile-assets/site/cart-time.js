@@ -6,8 +6,12 @@
    set(at, words, due), from }. Times are the café's clock, "YYYY-MM-DDTHH:MM". No request: the hours are the page's ordering times (settings.times,
    SiteNext once menu-refresh.js read the page again) or, without them, its opening hours; the rule is order-times.js SiteOrderRule where the
    page has it. The server judges the time again (domain/order-later.ts). Exposes window.SiteCartTime; its pure part (days, slots, nearest)
-   is SiteCartTime.of, tested in tests/unit/site-cart-time.test.ts. */
+   is SiteCartTime.of, tested in tests/unit/site-cart-time.test.ts.
+   SiteCartTime.allowed(mode, days, zone?) is that part over the page's own hours, also for menu-times-cart.js's next time that fits
+   (zone: the café's clock on a page whose hours name none; fit(ms) narrows the times further).
+   For an off item's window (menu-times-window.js) `when` may also carry zone, fit and paint(dialog, times, day, at), run after each drawing. */
 (() => {
+  if (globalThis.SiteCartTime) return;
   const DAY = 1440, NIGHT = 360, MIN = 6e4;   // an evening's times go on past midnight, up to 6 in the morning
   const ar = document.documentElement.lang === 'ar', data = globalThis.__nextapSiteData, esc = SiteEscape.html;
   const w = ar
@@ -71,6 +75,7 @@
       <label class="ct-o"><span>${esc(w.other)}</span><input id="ct-i" type="time" value="${other && at ? iso(at).slice(11) : ''}"></label>
       ${bad ? `<p class="ct-n" role="alert"><b>${esc(soon ? w.past : w.at(clock(t.minute(at))))}</b>${esc(w.near)}</p><div class="ct-s two">${t.nearest(at).map(s => chip('at', s, t.words(s))).join('')}</div>` : ''}` : ''}
       <button class="ct-ok" type="button" data-ok${on && (!at || bad) ? ' disabled' : ''}>${esc(w.done)}${on && at && !bad ? `<bdi>${esc(': ' + t.words(at))}</bdi>` : ''}</button>`;
+    ctx.paint?.(dialog, t, k, at);
     if (focus) document.getElementById(focus)?.focus();
     const days = dialog.querySelector('.ct-d .on'), time = dialog.querySelector('.ct-s .on');
     if (days) days.parentNode.scrollLeft = days.offsetLeft - days.parentNode.offsetLeft - 60;
@@ -99,28 +104,35 @@
     });
     document.body.append(dialog);
   };
-  const open = () => {
-    ctx = document.getElementById('cart-details').when;
+  // the allowed times of an order type now: the pure part (of) over the page's hours, stops and order times
+  const allowed = (mode, count, cafe, fit) => {
     const [line2, headers, read] = globalThis.SiteVersion || [], date = Date.parse(headers?.get('date')), ms = Date.now() + (date ? date - read : 0);
     const plan = (globalThis.SiteNext || data).settings.times;
     let hero, stops;
     try { hero = JSON.parse(document.querySelector('[data-hours]').dataset.hours); } catch { /* no hours on this page */ }
     try { stops = JSON.parse(line2); } catch { /* no stop */ }
-    const zone = plan?.tz || hero?.tz, own = plan ? plan.m[ctx.mode] : hero;
+    const zone = plan?.tz || cafe || hero?.tz, own = plan ? plan.m[mode] : hero;
     const wall = at => { const c = zone && globalThis.SiteOpenStatus ? SiteOpenStatus.localNow(at, zone) : null, d = new Date(at); return c ? Date.UTC(c.y, c.m - 1, c.d, 0, c.min) : Date.UTC(d.getFullYear(), d.getMonth(), d.getDate(), d.getHours(), d.getMinutes()); };
-    const stop = stops?.[ctx.mode], now = ctx.wall = wall(ms), paused = stop && (stop.until === null ? Infinity : wall(stop.until));
+    const stop = stops?.[mode], now = wall(ms), paused = stop && (stop.until === null ? Infinity : wall(stop.until));
     const rule = globalThis.SiteOrderRule, mine = plan && { ...plan, m: own ? { pickup: own, dine_in: own } : {} };
-    t = of({ now, hours: globalThis.SiteOpenStatus && own && { w: own.w, x: own.x }, count: Math.max(1, ctx.days || 7), can: at => !(paused > at) && (!mine || !rule || rule(mine, null, 'pickup', ms, iso(at)).ok) });
-    ctx.shut = !ctx.booking && (paused > now || !!(mine && rule && !rule(mine, null, 'dine_in', ms).ok));
+    const times = of({ now, hours: globalThis.SiteOpenStatus && own && { w: own.w, x: own.x }, count, can: at => !(paused > at) && (!fit || fit(at)) && (!mine || !rule || rule(mine, null, 'pickup', ms, iso(at)).ok) });
+    return Object.assign(times, { wall: now, paused, shut: !!(mine && rule && !rule(mine, null, 'dine_in', ms).ok) });
+  };
+  const open = () => {
+    ctx = document.getElementById('cart-details').when;
+    t = allowed(ctx.mode, Math.max(1, ctx.days || 7), ctx.zone, ctx.fit);
+    ctx.wall = t.wall;
+    ctx.shut = !ctx.booking && (t.paused > t.wall || t.shut);
     at = ctx.at ? Date.parse(`${ctx.at}Z`) : 0; on = !!at || ctx.shut; other = false; k = 0;
     for (let i = 0; i < t.count; i++) { const list = t.slots(i); if (at ? list.includes(at) : list.length) { k = i; break; } if (at && i === t.count - 1) other = true; }
-    if (other) k = Math.max(0, Math.floor((at - (now - now % (DAY * MIN))) / (DAY * MIN)) - (t.minute(at) < NIGHT ? 1 : 0));
+    if (other) k = Math.max(0, Math.floor((at - (t.wall - t.wall % (DAY * MIN))) / (DAY * MIN)) - (t.minute(at) < NIGHT ? 1 : 0));
     if (!dialog) make();
     paint();
     dialog.showModal();
     dialog.querySelector('.ct-g .on')?.focus({ preventScroll: true });
     slide();
   };
-  globalThis.SiteCartTime = Object.assign(open, { of });
-  if (document.getElementById('cart-details')?.when) open();
+  globalThis.SiteCartTime = Object.assign(open, { of, allowed });
+  // only after a tap on Change: newer browsers give every element a `when` of their own, and menu-times-cart.js loads this file unasked
+  if (document.getElementById('cart-details')?.when?.set) open();
 })();

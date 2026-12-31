@@ -280,3 +280,13 @@ Owner decision 2026-12-30: staff must not be able to use a gift for themselves.
 - The email cap counts per UTC day and sums 32 calendar days (31 back and today), which holds every span of 31 × 24 hours. A send is reserved in one statement before it goes out. 8,000 is about $1.75 a month (3,000 included in Workers Paid, then $0.35 per 1,000).
 
 Deploy order: the migration, then the Workers. Email needs a `send_email` binding named `EMAIL` and the variable `LOYALTY_EMAIL_FROM`, neither configured yet (the owner is asked first); without them a forgotten PIN is reset by a manager.
+
+## Migration 0064: menu times (`page_catalogs.menu_times_json`, `times_json` on sections and items)
+
+Owner decision 2026-12-30: named times (breakfast, lunch, a Ramadan menu) that sections and items follow, tier 3.
+
+- The times are one JSON list on the menu's own row, not a table: they are read and saved only with the whole menu, under its revision, and a branch's copy keeps their ids. Shape and checks: `domain/menu-times.ts`.
+- `times_json` holds ids. On a section NULL is all day. On an item NULL is the same as its sections and `[]` is all day.
+- They are draft data like prices: guests see them after Publish, from the snapshot, and nothing is written when a time starts or ends. A move below tier 3 deletes nothing; the published page leaves them out.
+
+Deploy order: the migration, then the Workers.

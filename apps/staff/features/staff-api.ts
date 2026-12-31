@@ -110,6 +110,8 @@ export interface StaffPlanTier {
   imageUsage: number;
   imageLimit: number | null;
   entitlements: { catalog: boolean; cart: boolean; maxPageImages: number | null } | null;
+  /** On a tier with menu times: the sections served only at set times, which a move below tier 3 makes all day. */
+  timedSections?: Array<{ page: string; title: { en?: string; ar?: string } }>;
   /** After a change: each live page republished for the new tier, or the error that kept its old version. */
   republished?: Array<{ pageId: string; republished: boolean; error?: string }>;
 }

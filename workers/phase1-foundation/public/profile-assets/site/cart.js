@@ -67,7 +67,7 @@
     // 200.50, not 20 x 10.03. domain/order-pricing.ts lineMinor repeats these exact float steps, so both agree to the minor unit.
     const lineOf = it => r2((it.price + optionDelta(it.options)) * it.qty);
     // charges and the total count the lines the catalog still offers (the old cart's rule)
-    const validItems = () => ITEMS.filter(it => SiteCartOrder.isValidLine(it, PRODUCTS)).map(it => ({
+    const validItems = () => ITEMS.filter(it => !it.out && SiteCartOrder.isValidLine(it, PRODUCTS)).map(it => ({
       ...it,
       priceMinor: lineOf(it) * 100 / it.qty,   // may be a fraction: SiteCartOrder.amounts rounds each line's total back
       options: it.options.map(option => ({ ...option, value: option.priceMinorDelta ? `${option.value} (+${money(option.priceMinorDelta / 100)})` : option.value })),
@@ -124,7 +124,7 @@
         <div class="cart-item-info">
           <div class="cart-line"><p class="cart-name">${esc(it.name)}</p><p class="cart-price">${flowMoney(amt)}</p></div>
           <div class="cart-line">
-            <p class="cart-desc"><span class="is-one-line">${it.out ? `<b>${SiteCopy.t('Sold out')}</b>` : it.was ? `<b>${esc(T.was.replace('{a}', it.was.toFixed(2)).replace('{b}', it.price.toFixed(2)))}</b>` : esc(it.options?.length ? it.options.map(o => (/^(yes|no|نعم|لا)$/i.test(o.value) ? o.name + ': ' + o.value : o.value)).join(SiteCopy.t(', ')) : it.desc)}</span>
+            <p class="cart-desc"><span class="is-one-line">${it.out ? `<b>${esc(it.off || SiteCopy.t('Sold out'))}</b>` : it.was ? `<b>${esc(T.was.replace('{a}', it.was.toFixed(2)).replace('{b}', it.price.toFixed(2)))}</b>` : esc(it.options?.length ? it.options.map(o => (/^(yes|no|نعم|لا)$/i.test(o.value) ? o.name + ': ' + o.value : o.value)).join(SiteCopy.t(', ')) : it.desc)}</span>
               ${it.out ? '' : `<button class="cart-act" type="button" data-edit aria-haspopup="dialog">${SiteCopy.t('Edit')}</button>`}</p>
             ${it.out ? `<button class="cart-act" type="button" data-remove>${SiteCopy.t('Remove')}</button>` : `<div class="cart-qty">
               <button class="cart-qty-btn" type="button" data-step="-1"></button>
@@ -188,6 +188,7 @@
       button.setAttribute('aria-disabled', gone);
       const word = asked ? T.fill : off && table ? SiteCopy.t('Show this to your waiter') : details.at && !BOOKING && !table ? T.book : SiteCopy.t(table || inApp() ? 'Send order' : 'Send on WhatsApp');
       if (button.textContent !== word) button.textContent = word;
+      window.SiteCartTimes?.stub(setTime);
     };
     // delivery and pickup orders the cashier app confirms: sent from here, as a table order is. Otherwise (the owner chose
     // WhatsApp, a booking type, a page with no pager, or phone.js never came) the guest sends the message on WhatsApp.
@@ -302,7 +303,7 @@
       details.at = detailsEl.at = at; details.pickup = text; details.due = due;   // detailsEl.at: for order-times.js and phone.js
       const el = slotEl.querySelector('[data-when]');
       if (el) el.textContent = timeText();
-      syncConfirm();
+      paintOrder();   // another time: other lines may be on
       window.SiteOrderTimes?.();
     };
     // Change opens the fields of its row (or the time window, cart-time.js, asked for on the first tap); a tap beside a field
@@ -364,6 +365,7 @@
     let placeSegPill = () => {};   // set once the segmented pill exists (below)
     let priced = '';
     const paintOrder = () => {
+      window.SiteCartTimes?.mark(ITEMS);   // lines outside their menu time (menu-times-cart.js)
       // a change of the note, or of whose a line is, rebuilds the list too
       ROWS = rowsNow();
       const names = `${ROWS.map(({ it, id }) => it.key + id + it.out + it.was).join('|')}#${capNoteKey}`;
@@ -595,6 +597,7 @@
     };
     window.SiteCartSent = keepSentOrder;
 
+    if (SITE_RAW.catalog.menuTimes) lateFile('menu-times-cart');
     paintOrder();
 
     // Confirm sends on-site pager requests; delivery and pickup retain their WhatsApp handoff.
@@ -740,7 +743,7 @@
       // an order line carries 8 choices at most (pager-request.js, the order route): a 9th is never dropped without a word
       const it = ITEMS.find(it => it.options[8]); if (it) return say(SiteCopy.t('Choose up to {max}', { max: 8 }) + ': ' + it.name);
       // a sold-out line is never left off an order without a word: nothing is sent until the guest removes it
-      const gone = ITEMS.find(it => it.out); if (gone) return say(SiteCopy.t('Sold out') + ': ' + gone.name);
+      const gone = ITEMS.find(it => it.out); if (gone) return window.SiteCartTimes?.fix() || say(SiteCopy.t('Sold out') + ': ' + gone.name);
       // 40 lines at most in one order (the order route's limit): more is refused here with a line, never cut (job 7 item 7)
       if (ITEMS.length > 40) { say(SiteCopy.t('An order can have up to 40 different items. Remove some and send them as a second order.')); return; }
       const missing = missingDetails();
@@ -814,6 +817,8 @@
               // or stopped reads the running stops at once
               if (reply.message && !reply.n) { lost = {}; reply.closed && window.SiteMenuCheck?.(); }
               if (reply.reason === 'later') setTime();   // that time can't be had: back to as soon as possible
+              // items outside their menu time: their lines go grey (also on a page published before the menu had times)
+              if (reply.off && (cartPage.off = reply, lateFile('menu-times-cart'), window.SiteCartTimes?.said())) return;
               say(SiteCopy.t(reply.message || 'Please wait a moment and try again', reply));
               return;
             }

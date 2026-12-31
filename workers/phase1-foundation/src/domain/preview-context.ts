@@ -34,10 +34,10 @@ export async function loadPreviewSource(db: D1Database, scope: { businessId: str
   // The reads below do not depend on each other, so they go to D1 together: each sequential D1 call is one network round trip.
   const catalogRead = settle(getDraftCatalogPreview(db, { businessId, pageId }));
   const [row, brandRead, wifiRead, programRead, offerEffectsRead] = await Promise.all([
-    db.prepare(`SELECT p.id,p.template_id,p.business_id,p.business_type_preset_id,p.language,b.plan_tier,b.plan_pro,s.content_json
+    db.prepare(`SELECT p.id,p.template_id,p.business_id,p.business_type_preset_id,p.language,p.timezone,b.plan_tier,b.plan_pro,s.content_json
     FROM business_pages p JOIN businesses b ON b.id=p.business_id JOIN page_sections s ON s.page_id=p.id AND s.section_kind='profile-view'
     WHERE p.id=? AND p.business_id=? AND p.deleted_at IS NULL AND p.archived_at IS NULL`)
-      .bind(pageId, businessId).first<{ id: string; template_id: string; business_id: string; business_type_preset_id: string | null; language: string; plan_tier: string | null; plan_pro: number; content_json: string }>(),
+      .bind(pageId, businessId).first<{ id: string; template_id: string; business_id: string; business_type_preset_id: string | null; language: string; timezone: string | null; plan_tier: string | null; plan_pro: number; content_json: string }>(),
     settle(getBusinessBrandSettings(db, businessId)),
     settle(db.prepare(`SELECT f.enabled,f.fields_json,a.assigned FROM wifi_forms f
         LEFT JOIN page_feature_assignments a ON a.page_id=f.page_id AND a.feature_id='wifi_leads' WHERE f.page_id=?`)
@@ -66,7 +66,7 @@ export async function loadPreviewSource(db: D1Database, scope: { businessId: str
   return {
     content,
     context: {
-      pageId, templateId: row.template_id, language: row.language, planTier: row.plan_tier, planPro: row.plan_pro === 1, presetId: row.business_type_preset_id,
+      pageId, templateId: row.template_id, language: row.language, timeZone: row.timezone, planTier: row.plan_tier, planPro: row.plan_pro === 1, presetId: row.business_type_preset_id,
       brand: { paletteId: brand.paletteId, logoAssetId: brand.logoAssetId, coverAssetId: brand.coverAssetId, siteTemplateId: brand.siteTemplateId },
       classicPalette, wifiFields, loyalty: pageLoyalty(unwrap(programRead)), catalogEnabled, catalog,
       ...(catalog ? { liveOffers: liveOffersOf(applyOfferEffectsToCatalog(catalog, effects)) } : {}),

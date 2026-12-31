@@ -42,7 +42,10 @@ export function SectionSheet({ ctx, language, menu, onChange, onClose, section, 
   const [into, setInto] = useState<string | null>(null);
   const others = menu.categories.filter((entry) => entry.id !== value.id);
   const count = others.length + 1;
-  const holds = itemsIn(menu.products, value.id).length;
+  const held = itemsIn(menu.products, value.id);
+  const holds = held.length;
+  // An item also in another section stays there when this one is deleted.
+  const onlyHere = held.filter((product) => product.categoryIds!.every((id) => id === value.id)).length;
 
   const typed = Boolean(value.title.en?.trim() || value.title.ar?.trim());
   const worth = section ? at !== from || JSON.stringify(value) !== JSON.stringify(section) : typed;
@@ -63,9 +66,9 @@ export function SectionSheet({ ctx, language, menu, onChange, onClose, section, 
   }
   keep.current = () => { if (worth) write(); };
   useEffect(() => () => { keep.current = null; }, [keep]);
-  function gone(target: string | null) {
+  function gone(target: string | null, merge = false) {
     onGone(section ?? value);
-    onChange((draft) => removeSection(draft, value.id, target));
+    onChange((draft) => removeSection(draft, value.id, target, merge));
     onClose();
   }
 
@@ -91,14 +94,14 @@ export function SectionSheet({ ctx, language, menu, onChange, onClose, section, 
         {section && <div>
           {others.length > 0 && <SetupRow icon={Merge} testId="merge" title={t("Merge into another section", "ادمجه في قسم آخر")} open={going === "merge"} onPress={() => { setInto(null); setGoing(going === "merge" ? null : "merge"); }}>
             <Chips label={t("Merge into", "ادمج في")} chosen={into} onChoose={setInto} list={others.map((entry) => ({ id: entry.id, name: say(entry.title, locale) }))} />
-            <Button type="button" size="touch" disabled={!into} data-merge-yes onClick={() => gone(into)}>{t("Move items and merge", "انقل الأصناف وادمج")}</Button>
+            <Button type="button" size="touch" disabled={!into} data-merge-yes onClick={() => gone(into, true)}>{t("Move items and merge", "انقل الأصناف وادمج")}</Button>
           </SetupRow>}
-          <SetupRow icon={Trash2} testId="delete" title={t("Delete section", "احذف القسم")} sub={holds ? t("We ask where its items go", "نسألك أين تذهب أصنافه") : t("It has no items", "لا أصناف فيه")}
+          <SetupRow icon={Trash2} testId="delete" title={t("Delete section", "احذف القسم")} sub={onlyHere ? t("We ask where its items go", "نسألك أين تذهب أصنافه") : holds ? t("Its items stay in their other sections", "تبقى أصنافه في أقسامها الأخرى") : t("It has no items", "لا أصناف فيه")}
             open={going === "delete"} onPress={() => { setInto(null); setGoing(going === "delete" ? null : "delete"); }}>
-            {!holds ? <Button type="button" variant="destructive" size="touch" data-delete-yes onClick={() => gone(null)}>{t("Delete", "احذف")}</Button>
+            {!onlyHere ? <Button type="button" variant="destructive" size="touch" data-delete-yes onClick={() => gone(null)}>{t("Delete", "احذف")}</Button>
               : !others.length ? <p className="text-sm text-muted-foreground">{t("Add another section first, to move its items there.", "أضف قسمًا آخر أولًا لتنقل أصنافه إليه.")}</p>
               : <>
-                <p className="text-sm font-medium">{t(holds === 1 ? "Where does its 1 item go?" : `Where do its ${items(locale, holds)} go?`, `أين تذهب أصنافه (${items(locale, holds)})؟`)}</p>
+                <p className="text-sm font-medium">{t(onlyHere === 1 ? "Where does its 1 item go?" : `Where do its ${items(locale, onlyHere)} go?`, `أين تذهب أصنافه (${items(locale, onlyHere)})؟`)}</p>
                 <Chips label={t("Move the items to", "انقل الأصناف إلى")} chosen={into} onChoose={setInto} list={others.map((entry) => ({ id: entry.id, name: say(entry.title, locale) }))} />
                 <Button type="button" variant="destructive" size="touch" disabled={!into} data-delete-yes onClick={() => gone(into)}>{t("Move and delete", "انقل واحذف")}</Button>
               </>}

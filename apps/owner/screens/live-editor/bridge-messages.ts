@@ -16,12 +16,15 @@ export type BridgeMessage =
   /** Another tab of the page's bottom bar is open. */
   | { type: "nextap-editor:panel"; panel: PreviewPanel };
 
-/** What the owner app posts to the preview: a tab to open again after a reload, the parts' order and which are hidden, or
- *  "nothing is pressed any more". */
+/** A day and hour on the café's clock; a minute past 1440 is in the next day. */
+export type PreviewMoment = { date: string; minute: number };
+/** What the owner app posts to the preview: a tab to open again after a reload, the parts' order and which are hidden,
+ *  "nothing is pressed any more", or (Customer view) the moment to show the menu at, null for the real clock. */
 export type PreviewCommand =
   | { type: "nextap-editor:panel"; panel: PreviewPanel }
   | { type: "nextap-editor:arrange"; order: string[]; hidden: string[] }
-  | { type: "nextap-editor:unpick" };
+  | { type: "nextap-editor:unpick" }
+  | { type: "nextap-editor:menu-at"; at: PreviewMoment | null };
 
 const SECTION_ACTIONS = ["hide", "show", "move-up", "move-down"] as const;
 const PANELS = ["home", "catalog", "cart"] as const;

@@ -128,6 +128,18 @@ describe("customer lazy loader", () => {
     expect(groupsLoaded(h)).toContain("catalog");
   });
 
+  it("adds the menu times files, before catalog.js, only to a page with menu times", async () => {
+    for (const [data, asked] of [['{"catalog":{"products":[]}}', []], ['{"catalog":{"menuTimes":[{"id":"b"}]}}', ["menu-times.js", "menu-times-view.js"]]] as const) {
+      const { h, catalogTab } = boot();
+      h.document.getElementById = ((id: string) => (id === "nextap-site-data" ? { textContent: data } : null)) as never;
+      await run(h);
+      h.documentListeners.dispatch("pointerover:capture", { target: catalogTab });
+      await settle(h);
+      expect(scriptNames(h).filter((name) => name?.startsWith("menu-times"))).toEqual(asked);
+      expect(scriptNames(h).indexOf("catalog.js")).toBeGreaterThan(scriptNames(h).indexOf(asked.at(-1) ?? "select-pill.js"));
+    }
+  });
+
   it("loads a static export's fingerprinted copies when the page lists them", async () => {
     const { h, catalogTab } = boot();
     const map = { "/profile-assets/site/catalog.js": "/profile-assets/site/catalog.0123456789abcdef.js", "/profile-assets/site/site-overlay.css": "/profile-assets/site/site-overlay.0123456789abcdef.css" };

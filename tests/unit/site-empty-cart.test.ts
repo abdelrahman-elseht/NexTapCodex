@@ -59,7 +59,7 @@ function page(input: { lang?: "en" | "ar"; products?: Product[]; offers?: unknow
   const paint = context.SiteEmptyCart as () => void;
   paint();
   const text = () => host.innerHTML.replace(/<[^>]*>/g, "|").replace(/\s+/g, " ").replace(/\|+/g, "|");
-  return { host, list, store, requests, paint, text, html: () => host.innerHTML, again: () => again.on, setEmpty: (value: boolean) => { empty = value; },
+  return { host, list, store, requests, paint, text, context, html: () => host.innerHTML, again: () => again.on, setEmpty: (value: boolean) => { empty = value; },
     tap: () => host.click({ target: { closest: (s: string) => (s === ".cart-again" ? {} : null) } }),
     review: () => { host.click({ target: { closest: (s: string) => (s === "a" ? {} : null) } }); timers.splice(0).forEach((fn) => fn()); }, counts: () => ({ synced, taps }),
     // the saved cart as cart.js reads it back, each line checked against the menu the way the total and the order do
@@ -86,6 +86,13 @@ describe("the last order on the empty bill", () => {
     expect(JSON.parse(soldOut.cart()).map((it: { id: string }) => it.id)).toEqual(["latte"]);
     expect(page({ last: LAST, products: [latte] }).text()).toContain("Sold out or changed: |1 × Cheese Cake|");
     expect(page({ last: LAST, products: [{ ...latte, options: [size({ soldOut: true })] }, cake] }).text()).toContain("Sold out or changed: |2 × Latte|");
+    // outside its menu time (menu-times-cart.js): left out too, with why after its name
+    const off = page({ last: LAST });
+    off.context.SiteCartTimes = { off: (line: { productId: string; name: string }) => line.productId === "cake" && Boolean((line.name += " (Breakfast ended at 12:00 PM)")) };
+    off.paint();
+    expect(off.text()).toBe("|Your last order| |2 × Latte| |Sold out or changed: |1 × Cheese Cake (Breakfast ended at 12:00 PM)|Order it again| |");
+    off.tap();
+    expect(JSON.parse(off.cart()).map((it: { id: string }) => it.id)).toEqual(["latte"]);
     const noLarge = { ...latte, options: [{ ...size(), values: [size().values[0]!] }] };
     expect(page({ last: LAST, products: [noLarge, cake] }).text()).toContain("Sold out or changed: |2 × Latte|");
   });

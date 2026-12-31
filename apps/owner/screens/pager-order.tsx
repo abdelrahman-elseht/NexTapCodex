@@ -10,7 +10,7 @@ import type { ConfirmOutcome, StampOutcome } from "./order-stamp";
 
 /** A priced order's line (routes/pager.ts): `p` its price for the quantity in minor units, or `x` why the page no longer offers it; `d` sold at an
  * offer price. */
-export type PagerOrderItem = { n: string; q: number; o?: string[]; p?: number; x?: "gone" | "sold_out" | "option" | "not_on_menu" | "unchecked"; d?: 1 };
+export type PagerOrderItem = { n: string; q: number; o?: string[]; p?: number; x?: "gone" | "sold_out" | "off_time" | "option" | "not_on_menu" | "unchecked"; d?: 1 };
 export type CardStanding = { stamps: number; needed: number; ready: number; taken: number };
 /** A priced order's totals in minor units, from the published menu (`pr` in the push): staff charge `total`. */
 export type PagerOrderPrices = { subtotal: number; service: number; tax: number; delivery: number; total: number; currency: string };
@@ -74,7 +74,7 @@ export function cleanPagerOrder(raw: Record<string, unknown>): PagerOrder {
     const entry = item as Record<string, unknown>;
     const options = Array.isArray(entry.o) ? entry.o.slice(0, 8).map((option) => text(option, 60)).filter(Boolean) : [];
     const quantity = Number(entry.q);
-    const problem = entry.x === "gone" || entry.x === "sold_out" || entry.x === "option" || entry.x === "not_on_menu" || entry.x === "unchecked" ? entry.x as NonNullable<PagerOrderItem["x"]> : null;
+    const problem = entry.x === "gone" || entry.x === "sold_out" || entry.x === "off_time" || entry.x === "option" || entry.x === "not_on_menu" || entry.x === "unchecked" ? entry.x as NonNullable<PagerOrderItem["x"]> : null;
     return [{ n: text(entry.n, 120), q: Number.isInteger(quantity) && quantity > 0 && quantity < 100 ? quantity : 1, ...(options.length ? { o: options } : {}),
       ...(problem ? { x: problem } : minor(entry.p) ? { p: entry.p, ...(entry.d === 1 ? { d: 1 as const } : {}) } : {}) }];
   }) : [];

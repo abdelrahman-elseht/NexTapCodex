@@ -1,7 +1,7 @@
 // Owns the owner Pages route: the Edit and Customer view preview iframes, bridge events, the section and card editor
 // dialogs, and saving.
 // Excludes rendering the public page (the Worker renders it) and per-section field markup (editors/ owns it).
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from "react";
 import { EmptyState, ErrorState, LoadingState } from "@/apps/shared/data-state";
 import type { ContextProps } from "@/apps/owner/types";
 import type { BridgeMessage, PreviewRect, SelectContext } from "./bridge-messages";
@@ -26,6 +26,8 @@ import { pageCurrency } from "./editors/currency";
 import type { ProfileModel } from "./profile-model";
 import { SampleNote } from "./sample-note";
 import { TopBar } from "./top-bar";
+import { previewMenu, type PreviewMenu } from "./menu-hour/preview-menu";
+import type { HoursContent } from "@/apps/owner/screens/catalog/menu-times/day";
 import { useProfileDraft } from "./use-profile-draft";
 import { useOrderTimesNotice } from "./order-times-notice";
 import { pick } from "./copy";
@@ -78,6 +80,7 @@ type DialogState = {
   special?: boolean;
 };
 
+const HourSlider = lazy(() => import("./menu-hour/hour-slider"));
 
 /** Parts with a screen of their own instead of a window. */
 const SCREEN_OF: Partial<Record<string, PageView>> = { update: "news", about: "about", wifi: "wifi", "order-modes": "ordering", "order-charges": "checkout-offers" };
@@ -115,6 +118,8 @@ export default function LiveEditor({ businessId, pageId, locale, onToggleLocale,
   const [samples, setSamples] = useState<ReadonlySet<string>>(new Set());
   const [editLoaded, setEditLoaded] = useState(false);
   const [customerLoaded, setCustomerLoaded] = useState(false);
+  /** The menu times of the page Customer view shows, read at each load; null on a page without them. */
+  const [seenTimes, setSeenTimes] = useState<PreviewMenu | null>(null);
   // "Show me the Publish button" (offers): the ring comes on once the window has closed.
   const [ringPublish, setRingPublish] = useState(false);
   const ringAfterClose = useRef(false);
@@ -156,6 +161,8 @@ export default function LiveEditor({ businessId, pageId, locale, onToggleLocale,
   // frame, so it is instant. Customer view loads once Edit has (or at once if the owner opens it first).
   const customerMounted = editLoaded || mode === "customer";
   const visibleLoaded = mode === "customer" ? customerLoaded : editLoaded;
+  /** The hour slider stands over "See my page": the preview keeps a usable height and a short screen scrolls under the slider. */
+  const hourShown = view === "see" && Boolean(seenTimes && model);
 
   useEffect(() => () => { if (backgroundReloadRef.current !== null) window.clearTimeout(backgroundReloadRef.current); }, []);
   // A window or a card opening forgets the last Done's answer.
@@ -449,12 +456,12 @@ export default function LiveEditor({ businessId, pageId, locale, onToggleLocale,
         </>
       )}
       {/* The page stays loaded behind the lists, so it opens at once and can say which parts are examples. */}
-      <div className={onPage ? "flex min-h-0 flex-1 flex-col" : "pointer-events-none invisible absolute inset-0 flex flex-col overflow-hidden"}>
+      <div className={onPage ? `flex min-h-0 flex-1 flex-col${hourShown ? " overflow-y-auto" : ""}` : "pointer-events-none invisible absolute inset-0 flex flex-col overflow-hidden"}>
       {/* Editing on the page has one line and Done; "See my page" has the way back, and the publish bar under the page. */}
       {view === "edit" ? (
         <ArrangeHeader locale={locale} panel={arrange.panel} emptyMenu={samples.has("catalog-products")} onBack={() => setView("back")} onProducts={onProducts} />
       ) : <TopBar locale={locale} onBack={() => setView("home")} />}
-      <div className="relative flex min-h-0 flex-1 justify-center md:pb-4">
+      <div className={`relative flex${hourShown ? "" : " min-h-0"} flex-1 justify-center md:pb-4`}>
         {view === "edit" && slowPublish && (
           <p role="status" className="absolute inset-x-3 top-2 z-10 rounded-lg bg-background/95 px-3 py-2 text-sm shadow ring-1 ring-foreground/10">{slowPublishText(locale)}</p>
         )}
@@ -506,6 +513,11 @@ export default function LiveEditor({ businessId, pageId, locale, onToggleLocale,
           </div>
         ) : (
           <div className="flex min-h-0 w-full flex-1 flex-col md:w-[390px] md:flex-none">
+            {mode === "customer" && seenTimes && model && (
+              <Suspense fallback={null}>
+                <HourSlider locale={locale} menu={seenTimes} hours={model as HoursContent} post={(command) => customerRef.current?.post(command)} />
+              </Suspense>
+            )}
             {mode === "customer" && (
               <SampleNote
                 locale={locale}
@@ -516,7 +528,7 @@ export default function LiveEditor({ businessId, pageId, locale, onToggleLocale,
             <div
               ref={frameBoxRef}
               data-help="pages.preview"
-              className="relative min-h-0 flex-1 overflow-hidden bg-background md:max-h-[844px] md:rounded-[2.5rem] md:border md:shadow-xl"
+              className={`relative ${hourShown ? "min-h-80" : "min-h-0"} flex-1 overflow-hidden bg-background md:max-h-[844px] md:rounded-[2.5rem] md:border md:shadow-xl`}
             >
               <PreviewFrame
                 ref={editRef}
@@ -533,7 +545,7 @@ export default function LiveEditor({ businessId, pageId, locale, onToggleLocale,
                   title={pick(locale, "Your page as customers will see it", "صفحتك كما سيراها العملاء")}
                   hidden={mode !== "customer"}
                   testId="live-editor-customer-preview"
-                  onLoaded={() => setCustomerLoaded(true)}
+                  onLoaded={(doc) => { setCustomerLoaded(true); setSeenTimes(previewMenu(doc)); }}
                   onMessage={() => undefined}
                 />
               )}

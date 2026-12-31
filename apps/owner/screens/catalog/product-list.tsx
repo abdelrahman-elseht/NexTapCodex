@@ -1,12 +1,15 @@
 // Owns the top of the Products page and the list under it: title with help and Add, the search box, the category tabs,
 // the products customers cannot see, then the rest under their category headings, each with "Add here" and Edit, and
-// "New category". The rows are product-row.tsx.
+// "New category". "Add here" asks for a new item or one from the menu (add-from-menu.tsx). An item in several categories
+// shows under each: the full row under the one it was put in first, a short row under the others. The rows are
+// product-row.tsx.
 import { useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
-import { CircleHelp, Plus, Search } from "lucide-react";
+import { ChevronLeft, ChevronRight, CircleHelp, Plus, Search } from "lucide-react";
 import { EmptyState } from "@/apps/shared/data-state";
 import { Button } from "@/apps/shared/components/ui/button";
 import { Input } from "@/apps/shared/components/ui/input";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/apps/shared/components/ui/dropdown-menu";
 import { cn } from "@/apps/shared/utils";
 import { plainDigits } from "@/apps/owner/number-text";
 import { ShowPage, textLink } from "../../ui";
@@ -42,22 +45,22 @@ export const matches = (product: CatalogProduct, query: string): boolean => {
   return !wanted || [product.title.en, product.title.ar, product.productCode].some((value) => plainWords(value ?? "").includes(wanted));
 };
 
-/** The heading a product is listed under: the first of the menu's categories it is in, or none. */
-export const headingOf = (product: CatalogProduct, categories: CatalogCategory[]): string => categories.find((category) => product.categoryIds?.includes(category.id))?.id ?? "";
+/** The category a product has its full row under: the one it was put in first, or none. */
+export const headingOf = (product: CatalogProduct, categories: CatalogCategory[]): string => product.categoryIds?.find((id) => categories.some((category) => category.id === id)) ?? "";
 
 type Props = {
   locale: Locale; products: CatalogProduct[]; categories: CatalogCategory[];
-  onAddHere: (categoryId: string) => void; onEditCategory: (categoryId: string) => void; onNewCategory: () => void;
+  onAddHere: (categoryId: string) => void; onFromMenu: (categoryId: string) => void; onEditCategory: (categoryId: string) => void; onNewCategory: () => void;
   /** Ids of products without the title the page needs. */
   untitled: ReadonlySet<string>;
   query: string; onQuery: (query: string) => void; tab: string; onTab: (tab: string) => void;
-  /** `putIn`: the categories offered to a product that is in none. */
-  row: (product: CatalogProduct, first: boolean, putIn?: { id: string; name: string }[]) => ReactNode;
-  /** What stands above the first category: "Sold out today". */
+  /** `putIn`: the categories offered to a product that is in none. `alsoIn`: this is a short row, and the full one is under that category. */
+  row: (product: CatalogProduct, first: boolean, putIn?: { id: string; name: string }[], alsoIn?: string) => ReactNode;
+  /** What stands above the first category: "Sold out today" and "Menu times". */
   above?: ReactNode;
 };
 
-export function ProductList({ locale, products, categories, untitled, query, onQuery, tab, onTab, onAddHere, onEditCategory, onNewCategory, row, above }: Props) {
+export function ProductList({ locale, products, categories, untitled, query, onQuery, tab, onTab, onAddHere, onFromMenu, onEditCategory, onNewCategory, row, above }: Props) {
   const chosen = categories.some((category) => category.id === tab) ? tab : "all";
   const searching = Boolean(query.trim());
   const found = products.filter((product) => matches(product, query) && (chosen === "all" || product.categoryIds?.includes(chosen)));
@@ -65,25 +68,44 @@ export function ProductList({ locale, products, categories, untitled, query, onQ
   const unseen = chosen === "all" ? found.filter(faulty) : [];
   const rest = chosen === "all" ? found.filter((product) => !faulty(product)) : found;
   const groups = chosen === "all"
-    ? categories.map((category) => ({ category, rows: rest.filter((product) => headingOf(product, categories) === category.id) })).filter((group) => !searching || group.rows.length)
+    ? categories.map((category) => ({ category, rows: rest.filter((product) => product.categoryIds?.includes(category.id)) })).filter((group) => !searching || group.rows.length)
     : categories.filter((category) => category.id === chosen).map((category) => ({ category, rows: rest }));
-  const first = (unseen[0] ?? groups.find((group) => group.rows.length)?.rows[0] ?? rest[0])?.id;
+  // A chosen category shows every one of its items in full; under All each item has one full row.
+  const full = (product: CatalogProduct, category: string) => chosen !== "all" || headingOf(product, categories) === category;
+  const first = (unseen[0] ?? groups.flatMap((group) => group.rows.filter((product) => full(product, group.category.id)))[0] ?? rest[0])?.id;
   const nameOfCategory = (category: CatalogCategory) => category.title[locale] || category.title.en || category.title.ar || category.id;
+  const nameOfId = (id: string) => nameOfCategory(categories.find((category) => category.id === id)!);
+  const Next = locale === "ar" ? ChevronLeft : ChevronRight;
+  const addHere = (category: CatalogCategory) => {
+    const look = { type: "button", variant: "ghost", size: "touch", "data-help": "catalog.category.add-here", className: "font-semibold",
+      "aria-label": text(locale, `Add a product to ${nameOfCategory(category)}`, `أضف منتجًا إلى ${nameOfCategory(category)}`) } as const;
+    const label = <><Plus aria-hidden="true" />{text(locale, "Add here", "أضف هنا")}</>;
+    // With nothing on the menu yet there is nothing to pick from.
+    if (!products.length) return <Button {...look} onClick={() => onAddHere(category.id)}>{label}</Button>;
+    return <DropdownMenu>
+      <DropdownMenuTrigger render={<Button {...look} />}>{label}</DropdownMenuTrigger>
+      <DropdownMenuContent align="end" dir={locale === "ar" ? "rtl" : "ltr"} className="w-52">
+        <DropdownMenuItem className="min-h-11 justify-between text-sm font-medium" onClick={() => onAddHere(category.id)}>{text(locale, "New item", "منتج جديد")}<Next aria-hidden="true" /></DropdownMenuItem>
+        <DropdownMenuItem className="min-h-11 justify-between text-sm font-medium" onClick={() => onFromMenu(category.id)}>{text(locale, "From your menu", "من قائمتك")}<Next aria-hidden="true" /></DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>;
+  };
 
   const headings = groups.map(({ category, rows }) => <section key={category.id} aria-label={nameOfCategory(category)}>
     <div data-help="catalog.category.heading" data-help-item={category.id} className="mt-5 flex flex-wrap items-center gap-x-1">
       <h2 className="min-w-0 flex-1 basis-28 break-words text-base font-semibold">{nameOfCategory(category)} <span className="font-normal text-muted-foreground tabular-nums">· {rows.length}</span></h2>
-      <Button type="button" variant="ghost" size="touch" data-help="catalog.category.add-here" className="font-semibold" aria-label={text(locale, `Add a product to ${nameOfCategory(category)}`, `أضف منتجًا إلى ${nameOfCategory(category)}`)} onClick={() => onAddHere(category.id)}><Plus aria-hidden="true" />{text(locale, "Add here", "أضف هنا")}</Button>
+      {addHere(category)}
       <Button type="button" variant="ghost" size="touch" data-help="catalog.category.edit" className="font-semibold" aria-label={text(locale, `Edit the category ${nameOfCategory(category)}`, `عدّل فئة ${nameOfCategory(category)}`)} onClick={() => onEditCategory(category.id)}>{text(locale, "Edit", "تعديل")}</Button>
     </div>
-    {rows.map((product) => row(product, product.id === first))}
+    {rows.map((product) => full(product, category.id) ? row(product, product.id === first) : row(product, false, undefined, nameOfId(headingOf(product, categories))))}
+    {chosen === "all" && products.length > 0 && !products.some((product) => product.categoryIds?.includes(category.id)) && <p className="py-3 text-sm text-muted-foreground">{text(locale, "No items yet. Press “Add here”.", "لا توجد منتجات بعد. اضغط «أضف هنا».")}</p>}
   </section>);
   const newCategory = !searching && <Button type="button" variant="outline" data-help="catalog.category.add" data-quick-action="add-category" className="mt-4 min-h-11 w-full border-dashed font-semibold" onClick={onNewCategory}>
     <Plus aria-hidden="true" />{text(locale, "New category", "فئة جديدة")}</Button>;
 
   if (!products.length) return <div data-help="catalog.categories">
     <div data-help="catalog.empty"><EmptyState title={text(locale, "No products in this catalog", "لا توجد منتجات في هذا الكتالوج")} description={text(locale, "Press Add to add the first product.", "اضغط «إضافة» لإضافة أول منتج.")} /></div>
-    {headings}{newCategory}
+    {above}{headings}{newCategory}
   </div>;
 
   return <div data-help="catalog.list">

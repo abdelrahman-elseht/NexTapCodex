@@ -1,7 +1,9 @@
 // Owns one product on the Products list: its photo and name (which open the product's page), the price box, and the strip
-// with Offer, Ready in and Sold out today. Emits draft updates; the offer is changed in its sheet (offer-sheet.tsx).
+// with Offer, Ready in, Served and Sold out today. Emits draft updates; the offer is changed in its sheet (offer-sheet.tsx)
+// and when it is served in its window (menu-times/served-sheet.tsx).
+// An item in several categories has those once; under its other categories it is the short row (AlsoRow).
 import { useState } from "react";
-import { ImageIcon } from "lucide-react";
+import { ChevronLeft, ChevronRight, ImageIcon } from "lucide-react";
 import { Input } from "@/apps/shared/components/ui/input";
 import { cn } from "@/apps/shared/utils";
 import { plainBox } from "@/apps/owner/number-text";
@@ -13,6 +15,7 @@ import { hasPrepRoom, prepMinutesOf, prepWordsOf } from "@/workers/phase1-founda
 import { priceBoxProblem, prepBoxProblem, priceText, prepText, typedPrep, typedPrice, type Boxes } from "./boxes";
 import { needsMainPrice, noGuestPrice, type CatalogProduct, type Locale } from "./catalog-model";
 import type { OfferCell } from "./offer-view";
+import type { ServedCell } from "./served-view";
 
 const text = (locale: Locale, en: string, ar: string) => locale === "en" ? en : ar;
 export const nameOf = (product: CatalogProduct, locale: Locale) => product.title[locale] || product.title.en || product.title.ar || product.productCode;
@@ -29,19 +32,34 @@ export function ProductThumb({ businessId, pageId, locale, product, className }:
   </span>;
 }
 
+/** The short row under a category the item was added to later: it opens the same item. */
+export function AlsoRow({ businessId, pageId, locale, product, alsoIn, onOpen }: {
+  businessId: string; pageId: string; locale: Locale; product: CatalogProduct; alsoIn: string; onOpen: () => void;
+}) {
+  const Next = locale === "ar" ? ChevronLeft : ChevronRight;
+  return <button type="button" onClick={onOpen} data-testid={`also-${product.productCode}`} className="flex min-h-14 w-full items-center gap-3 border-b py-2 text-start outline-none focus-visible:ring-3 focus-visible:ring-ring/50">
+    <ProductThumb businessId={businessId} pageId={pageId} locale={locale} product={product} className="size-11" />
+    <span className="grid min-w-0 flex-1">
+      <span className="break-words text-sm font-semibold">{nameOf(product, locale)}</span>
+      <span className="break-words text-xs text-muted-foreground">{locale === "en" ? `Also in ${alsoIn}` : `أيضًا في ${alsoIn}`}{!product.visible && (locale === "en" ? " · Hidden" : " · مخفي")}</span>
+    </span>
+    <Next aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
+  </button>;
+}
+
 const cell = "grid min-h-14 min-w-0 content-center justify-items-start rounded-lg bg-muted px-3 py-1.5 text-start";
 const cellLabel = "w-full break-words text-xs leading-4 text-muted-foreground";
 // A value wraps and is never cut: a price must be read in full.
 const cellValue = "w-full break-words text-sm font-semibold tabular-nums";
-// The three parts share a line while each has room for its value, sized in rem so bigger text on the phone moves
-// "Sold out" (then "Ready in") to the next line instead of squeezing them.
-const offerPart = "flex-[1.15_1_7.5rem]", readyPart = "flex-[1_1_5.5rem]";
 const press = "outline-none transition-transform focus-visible:ring-3 focus-visible:ring-ring/50 active:scale-[0.97] disabled:opacity-60";
 
 type Props = {
   businessId: string; pageId: string; locale: Locale; product: CatalogProduct; boxes: Boxes | undefined; currency: string;
   /** Null when the offers could not be read: the part says so and does nothing. */
   offer: OfferCell | null;
+  /** When it is served. `locked`: the tier that has menu times, on a plan below it. `disabled`: the plan is still loading. */
+  served: ServedCell & { locked?: number; disabled?: boolean };
+  onServed: () => void;
   /** The product's title is missing, so a save is refused until it has one. */
   needsTitle: boolean;
   onBoxes: (patch: Boxes) => void; onChange: (patch: Partial<CatalogProduct>) => void; onOpen: () => void; onOffer: () => void;
@@ -52,7 +70,7 @@ type Props = {
   putIn?: { id: string; name: string }[] | undefined;
 };
 
-export function ProductRow({ businessId, pageId, locale, product, boxes, currency, offer, needsTitle, onBoxes, onChange, onOpen, onOffer, onSoldOut, quickAction, putIn }: Props) {
+export function ProductRow({ businessId, pageId, locale, product, boxes, currency, offer, served, onServed, needsTitle, onBoxes, onChange, onOpen, onOffer, onSoldOut, quickAction, putIn }: Props) {
   const [typingPrep, setTypingPrep] = useState(false);
   const soldOut = useSoldOut({ businessId, pageId, productId: product.id, until: product.soldOutUntilUtc, locale, onChange: onSoldOut });
   const title = nameOf(product, locale);
@@ -88,23 +106,31 @@ export function ProductRow({ businessId, pageId, locale, product, boxes, currenc
       {putIn.map((category) => <button key={category.id} type="button" onClick={() => onChange({ categoryIds: [category.id] })}
         className={cn("min-h-11 rounded-lg border px-3 text-sm font-medium hover:bg-muted", press)}>{category.name}</button>)}
     </div>}
-    <div className="flex flex-wrap gap-2">
-      <button type="button" className={cn(cell, press, offerPart)} data-help="catalog.product.offer" disabled={!offer} onClick={onOffer}>
+    {/* Two to a line on a phone, so each value has room to be read in full. */}
+    <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+      <button type="button" className={cn(cell, press)} data-help="catalog.product.offer" disabled={!offer} onClick={onOffer}>
         <span className={cellLabel}>{offer?.label ?? text(locale, "Offer", "العرض")}</span>
         <span className={cellValue}>{offer?.value ?? text(locale, "Not available", "غير متاح")}</span>
       </button>
-      {typingPrep && room ? <label className={cn(cell, readyPart, "border-2 border-foreground bg-background")}>
+      {typingPrep && room ? <label className={cn(cell, "border-2 border-foreground bg-background")}>
         <span className={cellLabel}>{text(locale, "Ready in (minutes)", "جاهز خلال (دقيقة)")}</span>
         <input data-help="catalog.product.ready.input" autoFocus inputMode="numeric" autoComplete="off" value={prepText(product, boxes)} aria-invalid={Boolean(prepError)}
           onChange={(event) => { const typed = plainBox(event.target); onBoxes({ prep: typed }); const patch = typedPrep(product, typed, locale); if (patch) onChange(patch); }}
           onBlur={() => { setTypingPrep(false); if (!prepError && boxes?.prep !== undefined) onBoxes({ prep: undefined }); }}
           onKeyDown={(event) => { if (event.key === "Enter") event.currentTarget.blur(); }}
           className="w-full min-w-0 bg-transparent text-base font-semibold tabular-nums outline-none" />
-      </label> : <button type="button" className={cn(cell, press, readyPart, prepError && "ring-2 ring-destructive")} data-help="catalog.product.ready" disabled={!room} onClick={() => setTypingPrep(true)}>
+      </label> : <button type="button" className={cn(cell, press, prepError && "ring-2 ring-destructive")} data-help="catalog.product.ready" disabled={!room} onClick={() => setTypingPrep(true)}>
         <span className={cellLabel}>{text(locale, "Ready in", "جاهز خلال")}</span>
         <span className={cellValue}>{room ? prepShown : text(locale, "6 facts, full", "المعلومات ممتلئة")}</span>
       </button>}
-      <div className="flex min-h-14 flex-[1_0_auto] items-center justify-between gap-1 rounded-lg bg-muted ps-3 pe-1" aria-busy={soldOut.busy} data-help="catalog.product.sold-out"
+      <button type="button" className={cn(cell, press)} data-help="catalog.product.served" data-testid={`served-${product.productCode}`}
+        disabled={served.disabled || served.locked !== undefined} onClick={onServed}>
+        <span className={cellLabel}>{served.label}</span>
+        <span className={cellValue}>{served.value}</span>
+        {served.more && <span className={cellLabel}>{served.more}</span>}
+        {served.locked !== undefined && <span className={cellLabel}>{text(locale, `Menu times from tier ${served.locked}`, `أوقات القائمة من الباقة ${served.locked}`)}</span>}
+      </button>
+      <div className="flex min-h-14 items-center justify-between gap-1 rounded-lg bg-muted ps-3 pe-1" aria-busy={soldOut.busy} data-help="catalog.product.sold-out"
         data-help-state={soldOut.soldOut || soldOut.state === "saving" || soldOut.state === "failed" ? soldOut.state : "idle"}
         data-quick-action={quickAction ? "sold-out" : undefined}>
         <span aria-hidden="true" className="w-9 text-xs leading-4 text-muted-foreground">{text(locale, "Sold out", "نفد")}</span>

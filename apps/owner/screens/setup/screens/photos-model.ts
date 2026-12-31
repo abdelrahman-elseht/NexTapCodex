@@ -2,7 +2,7 @@
 // groups real sections and putting them back, and putting one photo on one item. Pure. Excludes uploading and matching
 // (photos-job.ts) and drawing (photos*.tsx).
 import type { CatalogDraft, CatalogProduct, Localized } from "@/apps/owner/screens/catalog/catalog-model";
-import { newSection, sectionOf } from "./menu-model";
+import { movedTo, newSection, sectionOf } from "./menu-model";
 import { BIG_SECTION, partsOf } from "./photos-names";
 
 export type Section = { id: string; title: Partial<Localized> | null; imageAssetId?: string | null | undefined; items: CatalogProduct[] };
@@ -48,7 +48,7 @@ export function makeSections(menu: CatalogDraft, sectionId: string, groups: Read
       categories: [...menu.categories.slice(0, at), { ...menu.categories[at]!, title: groups[0]!.title }, ...sections, ...menu.categories.slice(at + 1)],
       products: menu.products.map((product) => {
         const next = to.get(product.id);
-        return next && sectionOf(product) === sectionId ? { ...product, categoryIds: [next] } : product;
+        return next && sectionOf(product) === sectionId ? { ...product, categoryIds: movedTo(product, next) } : product;
       }),
     },
   };
@@ -61,7 +61,8 @@ export function joinSections(menu: CatalogDraft, sectionId: string, split: Split
     ...menu,
     categories: menu.categories.filter((category) => !split.made.includes(category.id))
       .map((category) => (category.id === sectionId && split.title ? { ...category, title: split.title as Localized } : category)),
-    products: menu.products.map((product) => (split.made.includes(sectionOf(product)) ? { ...product, categoryIds: [sectionId] } : product)),
+    products: menu.products.map((product) => (product.categoryIds?.some((id) => split.made.includes(id))
+      ? { ...product, categoryIds: [...new Set(product.categoryIds.map((id) => (split.made.includes(id) ? sectionId : id)))] } : product)),
   };
 }
 

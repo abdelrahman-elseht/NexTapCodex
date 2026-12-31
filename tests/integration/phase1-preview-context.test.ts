@@ -86,6 +86,28 @@ describe("owner preview drawn from its context", () => {
     expect(drawn[1]).toBe(await (await get(`${base}/preview?view=customer&template=olive`)).text());
   });
 
+  it("adds the preview-at-an-hour script and the menu's times to the customer view of a tier 3 menu with times, and nowhere else", async () => {
+    await env.DB.prepare("UPDATE businesses SET plan_tier='T3' WHERE id='nb'").run();
+    await env.DB.prepare("UPDATE business_pages SET timezone='Asia/Dubai' WHERE id='np'").run();
+    const menu = await (await get(`${base}/catalog`)).json() as { revision: number };
+    const saved = await app.request(`${base}/catalog`, { method: "PUT", headers: { ...signedIn, ...fences }, body: JSON.stringify({ expectedRevision: menu.revision,
+      categories: [{ id: "eggs", title: { en: "Eggs" }, position: 0, times: ["b"] }],
+      products: [{ id: "toast", productCode: "toast", title: { en: "Toast" }, options: [], priceMinor: 5000, visible: true, priceVisible: true, categoryIds: ["eggs"], position: 0 }],
+      menuTimes: [{ id: "b", name: { en: "Breakfast" }, hours: [[480, 720]] }, { id: "n", name: { en: "Nobody" }, hours: [[60, 120]] }] }) }, env);
+    expect(saved.status).toBe(200);
+    const script = '<script src="/profile-assets/editor/menu-times-preview.js" defer></script>';
+    const html = await (await get(`${base}/preview?view=customer`)).text();
+    expect(html).toContain(script);
+    expect(html).toContain('"menuTimeZone":"Asia/Dubai"');
+    expect(html).toContain('"Breakfast"');
+    expect(html).not.toContain('"Nobody"');   // publishing drops a time nothing follows
+    expect(await (await get(`${base}/preview`)).text()).not.toContain("menu-times-preview");
+    await env.DB.prepare("UPDATE businesses SET plan_tier='T2' WHERE id='nb'").run();
+    const tier2 = await (await get(`${base}/preview?view=customer`)).text();
+    expect(tier2).not.toContain("menu-times-preview");
+    expect(tier2).not.toContain("menuTimes");
+  });
+
   it("refuses the context to someone without the page, as the preview itself does", async () => {
     const stranger = await app.request(`${base}/preview/context?view=customer`, { headers: { "x-local-test-owner": "someone-else", "x-local-test-owner-email": "else@example.test" } }, env);
     expect([401, 403]).toContain(stranger.status);

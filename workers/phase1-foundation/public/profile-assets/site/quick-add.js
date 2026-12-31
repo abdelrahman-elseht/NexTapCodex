@@ -290,7 +290,7 @@ globalThis.SiteQuick = (() => {
     sheetBox.classList.toggle('is-sold-out', Boolean(p.soldOut));
     instead.hidden = !p.soldOut;
     if (!p.soldOut) return;
-    const like = items.filter((q) => q.section === (p.section || items[0]?.section) && q !== p && !q.soldOut && q.photo).slice(0, 2);
+    const like = inSection(p.section || items[0]?.section).filter((q) => q.id !== p.id && !q.soldOut && q.photo && !globalThis.SiteMenuView?.off(q)).slice(0, 2);
     const wall = document.createElement('div');
     wall.className = 'near-row';
     wall.append(...like.map((q) => {

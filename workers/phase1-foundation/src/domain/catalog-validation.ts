@@ -4,6 +4,7 @@ import { DomainError } from "./errors";
 import { MEDIA_ASSET_ID_MAX_LENGTH } from "./media-slots";
 import { MORE_PRODUCT_PHOTOS } from "./catalog-limits";
 import { validateSizeChart } from "./size-chart";
+import { validateMenuTimes, type MenuTime } from "./menu-times";
 import type { CatalogCategoryInput, CatalogProductInput } from "./catalog";
 
 /** A catalog holds at most CATALOG_PRODUCT_LIMIT products. Routes call this on the raw body before their schema, so one product over answers
@@ -13,11 +14,13 @@ export function assertCatalogProductCount(count: number): void {
 }
 
 export function validateCatalogInputForLanguage(
-  input: { products: CatalogProductInput[]; categories?: CatalogCategoryInput[] }, language: "en" | "ar",
+  input: { products: CatalogProductInput[]; categories?: CatalogCategoryInput[]; menuTimes?: MenuTime[] }, language: "en" | "ar",
 ): void {
   const products = input.products;
   const categories = input.categories ?? [];
   assertCatalogProductCount(products.length);
+  // which section and item follows which time is checked against the stored times (menu-times.ts savedMenuTimes)
+  if (input.menuTimes !== undefined) validateMenuTimes(input.menuTimes, language);
   const ids = new Set<string>();
   const codes = new Set<string>();
   const categoryIds = new Set<string>();

@@ -1,7 +1,9 @@
 // Owns what happens when the stored catalog was changed elsewhere while this screen held edits: their draft, with what
-// was changed here kept on top, field by field. Pure; sending is save-changes.tsx. Only product fields can differ on this
-// screen: adding, deleting, moving and category changes are sent at once and are repeated by the owner if refused.
+// was changed here kept on top: product fields one by one, menu times one by one, and a section's ticked times. Pure;
+// sending is save-changes.tsx. Adding, deleting, moving and other category changes are sent at once and are repeated by the
+// owner if refused.
 import { tidy, toCatalogPayload, type CatalogDraft, type CatalogProduct, type Locale } from "./catalog-model";
+import { withStopsIn } from "./menu-times/model";
 
 /** A product as a save would store it, so that filled-in defaults and key order do not count. */
 const stored = (product: CatalogProduct) => tidy(toCatalogPayload({ categories: [], products: [product] }).products[0]) as Record<string, unknown>;
@@ -18,6 +20,23 @@ export function changedProducts(base: CatalogProduct[], now: CatalogProduct[]): 
 
 // Fields that only make sense together: a price with whether it shows, a photo with its type.
 const TOGETHER = [["priceMinor", "priceVisible"], ["imageAssetId", "imageContentType"]] as const;
+
+/** A time changed, added or deleted here is as it is here, whatever was done to it elsewhere; every other one is as stored. */
+function mergeTimes(base: CatalogDraft, mine: CatalogDraft, theirs: CatalogDraft) {
+  const was = new Map((base.menuTimes ?? []).map((time) => [time.id, time]));
+  const own = new Map((mine.menuTimes ?? []).map((time) => [time.id, time]));
+  const changed = (id: string) => !same(tidy(was.get(id)), tidy(own.get(id)));
+  const stored = new Set((theirs.menuTimes ?? []).map((time) => time.id));
+  return [...(theirs.menuTimes ?? []).flatMap((time) => !changed(time.id) ? [time] : own.has(time.id) ? [own.get(time.id)!] : []),
+    ...(mine.menuTimes ?? []).filter((time) => !stored.has(time.id) && changed(time.id))];
+}
+
+/** A record's times without the ids of times that are gone; `allDay` is what one with none left holds. */
+function known<R extends { times?: string[] | null }>(record: R, ids: ReadonlySet<string>, allDay: string[] | null): R {
+  if (!record.times?.some((id) => !ids.has(id))) return record;
+  const left = record.times.filter((id) => ids.has(id));
+  return { ...record, times: left.length ? left : allDay };
+}
 
 /** `both`: changed here and elsewhere in the same field (this screen's is kept). `gone`: changed here, deleted elsewhere. */
 export function mergeDraft<T extends CatalogDraft>(base: CatalogDraft, mine: CatalogDraft, theirs: T): { draft: T; both: CatalogProduct[]; gone: CatalogProduct[] } {
@@ -40,7 +59,16 @@ export function mergeDraft<T extends CatalogDraft>(base: CatalogDraft, mine: Cat
     return merged as CatalogProduct;
   });
   const kept = new Set(theirs.products.map((product) => product.id));
-  return { draft: { ...theirs, products }, both, gone: [...changed.values()].filter((product) => !kept.has(product.id)) };
+  const times = mergeTimes(base, mine, theirs);
+  const ids = new Set(times.map((time) => time.id));
+  const list = (section: { times?: string[] | null } | undefined) => section?.times?.length ? section.times : null;
+  const categories = theirs.categories.map((category) => {
+    const was = base.categories.find((one) => one.id === category.id), own = mine.categories.find((one) => one.id === category.id);
+    return known(was && own && !same(list(was), list(own)) ? { ...category, times: list(own) } : category, ids, null);
+  });
+  const draft = { ...theirs, categories, products: products.map((product) => known(product, ids, [])),
+    ...(theirs.menuTimes || times.length ? { menuTimes: times.map((time) => withStopsIn(time, ids)) } : {}) };
+  return { draft, both, gone: [...changed.values()].filter((product) => !kept.has(product.id)) };
 }
 
 export function changedElsewhereText(locale: Locale, both: string[], gone: string[]): string {

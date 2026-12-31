@@ -2,7 +2,7 @@
 // there. Excludes drawing them (sections-add.tsx, sections.tsx) and the reader's own names list (menu-dictionary.ts).
 import type { CatalogCategory, CatalogDraft, CatalogProduct, Localized } from "@/apps/owner/screens/catalog/catalog-model";
 import { wordsOf } from "@/workers/phase1-foundation/src/onboarding/menu-words";
-import { findSection, itemsIn, newSection, sectionOf } from "./menu-model";
+import { findSection, itemsIn, movedTo, newSection, sectionOf } from "./menu-model";
 import { READY_SECTIONS, type ReadySection } from "./menu-ready-sections";
 
 export { READY_SECTIONS, type ReadySection };
@@ -60,7 +60,7 @@ export function takeIdea(draft: CatalogDraft, idea: Pick<Suggestion, "title" | "
   const ids = new Set(idea.items.map((product) => product.id));
   const from: Record<string, string> = {};
   for (const product of draft.products) if (ids.has(product.id)) from[product.id] = sectionOf(product);
-  const products = draft.products.map((product) => (ids.has(product.id) ? { ...product, categoryIds: [section.id] } : product));
+  const products = draft.products.map((product) => (ids.has(product.id) ? { ...product, categoryIds: movedTo(product, section.id) } : product));
   return { draft: { ...draft, categories: [...draft.categories, section], products }, moved: { section: section.id, title: idea.title, from } };
 }
 
@@ -69,11 +69,11 @@ export function dropIdea(draft: CatalogDraft, moved: Moved): CatalogDraft {
   const known = new Set(draft.categories.map((category) => category.id));
   const fallback = draft.categories.find((category) => category.id !== moved.section)?.id;
   const products = draft.products.map((product) => {
-    if (sectionOf(product) !== moved.section) return product;
+    if (!product.categoryIds?.includes(moved.section)) return product;
     const old = moved.from[product.id];
     const back = old && known.has(old) ? old : old ? fallback : undefined;
-    return back ? { ...product, categoryIds: [back] } : product;
+    return back ? { ...product, categoryIds: movedTo(product, back, moved.section) } : product;
   });
-  const kept = products.some((product) => sectionOf(product) === moved.section);
+  const kept = itemsIn(products, moved.section).length > 0;
   return { ...draft, products, categories: kept ? draft.categories : draft.categories.filter((category) => category.id !== moved.section) };
 }

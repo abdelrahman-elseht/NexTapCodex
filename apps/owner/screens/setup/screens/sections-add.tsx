@@ -57,7 +57,8 @@ export function AddMenu({ locale, menu, onChange, onType, onPaste, onReady, onSe
     const held = itemsIn(menu.products, found.id);
     if (held.every((product) => product.priceMinor === null && ready.items.some((title) => sameName(product, title)))) {
       const ids = new Set(held.map((product) => product.id));
-      onChange((draft) => removeSection({ ...draft, products: draft.products.filter((product) => !ids.has(product.id)) }, found.id, null));
+      // An item that is also in another section only leaves this one.
+      onChange((draft) => removeSection({ ...draft, products: draft.products.filter((product) => !ids.has(product.id) || product.categoryIds!.length > 1) }, found.id, null));
     } else onSection(found);
   }
 

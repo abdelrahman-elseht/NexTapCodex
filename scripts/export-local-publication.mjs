@@ -122,12 +122,13 @@ function fingerprintProfileReferences(html, fingerprinted) {
 // lazy-loader.js fetches its groups' files by plain name after first paint. The page gets a JSON list from each of those
 // names to its fingerprinted copy, so they load under long-cached names (and the cart's shared script, whose plain copy is
 // removed below, still loads). A file is on the list when the loader's own source names it, or stamps.js (the films it loads),
-// when cart.js asks for it by name (order-ready.js, receipt.js), or when group-cart.js names its whole path (group-after.js).
+// when cart.js or menu-times-view.js asks for it by name (order-ready.js, receipt.js, menu-times-window.js), or when group-cart.js
+// names its whole path (group-after.js).
 async function lazyAssetMap(html, fingerprinted, assetsRoot) {
   if (!html.includes('/profile-assets/site/lazy-loader.')) return html;
   const loader = (await Promise.all(["lazy-loader.js", "stamps.js"].map((name) => readFile(join(assetsRoot, "site", name), "utf8")))).join("\n");
   // the gift PIN's files too: order-ready.js names pin-ask.js by its whole path, and it and pin-card.js ask for pin-kit.js by name
-  const [cart, group] = await Promise.all([["cart.js", "pin-ask.js", "pin-card.js"], ["group-cart.js", "order-ready.js"]]
+  const [cart, group, times] = await Promise.all([["cart.js", "pin-ask.js", "pin-card.js"], ["group-cart.js", "order-ready.js"], ["menu-times-view.js"]]
     .map(async (names) => (await Promise.all(names.map((name) => readFile(join(assetsRoot, "site", name), "utf8")))).join("\n")));
   const named = ({ source }) => {
     if (!source.startsWith("site/")) return loader.includes(`/profile-assets/${source}`);
@@ -135,7 +136,7 @@ async function lazyAssetMap(html, fingerprinted, assetsRoot) {
     if (file.includes("/")) return false;
     if (file.endsWith(".css")) return loader.includes(file);
     const stem = file.slice(0, -3);   // the minified loader quotes names with " and the source with '
-    return file.endsWith(".js") && (loader.includes(`'${stem}'`) || loader.includes(`"${stem}"`) || new RegExp(`(?<!\\.\\w+)\\(["']${stem}["'][,)]`).test(cart) || group.includes(`/profile-assets/${source}`));
+    return file.endsWith(".js") && (loader.includes(`'${stem}'`) || loader.includes(`"${stem}"`) || new RegExp(`(?<!\\.\\w+)\\(["']${stem}["'][,)]`).test(cart + times) || group.includes(`/profile-assets/${source}`));
   };
   const map = Object.fromEntries(fingerprinted.filter(named)
     .map(({ source, name }) => [`/profile-assets/${source}`, `/profile-assets/${name}`]));

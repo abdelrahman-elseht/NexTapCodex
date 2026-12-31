@@ -139,8 +139,16 @@
         .then(response => response.json().then(reply => {
           // nothing was saved: the receipt closes as Cancel closes it, the guest reads why under Confirm with the cart
           // as it was, and the page reads the running stops at once
-          if (reply.closed) {
+          if (reply.closed || reply.off) {
             host.querySelector('button')?.click();
+            // items outside their menu time (menu-times-cart.js greys their lines)
+            const cart = document.querySelector('.cart-page');
+            if (reply.off && (cart.off = reply, globalThis.SiteCartTimes?.said())) return true;
+            // a page published before the menu had times has not loaded it yet: it reads .cart-page.off as it starts
+            if (reply.off && !globalThis.SiteCartTimes) {
+              const file = '/profile-assets/site/menu-times-cart.js', names = JSON.parse(document.getElementById('nextap-asset-map')?.textContent || '{}');
+              document.body.appendChild(Object.assign(document.createElement('script'), { src: names[file] || file }));
+            }
             const status = summary.querySelector('.cart-status');
             status.textContent = reply.message;
             status.hidden = false;

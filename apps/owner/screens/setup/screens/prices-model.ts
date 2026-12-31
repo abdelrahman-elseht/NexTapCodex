@@ -5,7 +5,7 @@ import { toCatalogPayload, choiceLabel, type CatalogDetails, type CatalogDraft, 
 import { MAX_PRICE_MINOR } from "@/workers/phase1-foundation/src/domain/catalog-limits";
 import { validateCatalogInputForLanguage } from "@/workers/phase1-foundation/src/domain/catalog-validation";
 import { readPrice } from "./menu-fields";
-import { say, sectionOf, type Lang } from "./menu-model";
+import { movedTo, say, sectionOf, type Lang } from "./menu-model";
 
 /** What was typed for one item and is not saved yet, exactly as typed. */
 export type Typed = { price?: string; en?: string; ar?: string; descEn?: string; descAr?: string; code?: string; details?: CatalogDetails };
@@ -79,11 +79,12 @@ export function subLine(product: CatalogProduct, locale: Lang): string {
   return (product.options[0]?.values ?? []).map((choice) => choiceLabel(choice, locale) || choiceLabel(choice, locale === "en" ? "ar" : "en")).filter(Boolean).join(locale === "en" ? ", " : "، ");
 }
 
-export type Bulk = { kind: "move"; to: string } | { kind: "price"; priceMinor: number } | { kind: "visible"; on: boolean } | { kind: "delete" };
+/** `from`: the section the items were picked under. */
+export type Bulk = { kind: "move"; to: string; from?: string } | { kind: "price"; priceMinor: number } | { kind: "visible"; on: boolean } | { kind: "delete" };
 type Change = (draft: CatalogDraft) => CatalogDraft;
 
 function fields(product: CatalogProduct, action: Exclude<Bulk, { kind: "delete" }>): Partial<CatalogProduct> {
-  if (action.kind === "move") return { categoryIds: [action.to] };
+  if (action.kind === "move") return { categoryIds: movedTo(product, action.to, action.from) };
   if (action.kind === "visible") return { visible: action.on };
   return { priceMinor: action.priceMinor, priceVisible: true };
 }
