@@ -4,6 +4,7 @@
 // the same connection as line.ts does, with the plain request when the line says nothing in time.
 import { counters, openSocket, request } from "./net.mjs";
 import { seen } from "./why.mjs";
+import { spent } from "./cost.mjs";
 
 const PING_MS = 20_000, PONG_MS = 8_000, OPEN_MS = 10_000, GOT_MS = 1_500, ANSWER_MS = 10_000, REAUTHORIZE = 4001;
 const waitFor = (attempt) => attempt > 8 ? 300_000 : Math.min(60_000, 1_000 * 2 ** attempt);
@@ -100,6 +101,7 @@ export class Cashier {
       if (!one) return;
       // the order book object ran it: why is in the answer (lab-entry.ts)
       seen(one.op, message.status, parse(message.body)?.lt);
+      spent(parse(message.body)?.ltc);
       if ([401, 403, 423].includes(message.status) || message.status >= 500) { this.fallback(message.n); return; }
       this.waiting.delete(message.n);
       clearTimeout(one.timer);
@@ -113,7 +115,8 @@ export class Cashier {
     return new Promise((done) => {
       const n = ++this.n;
       const request = () => this.request(path, body, op).then(done);
-      if (!this.calls || !this.send(`call ${JSON.stringify({ n, path, headers: { "x-nextap-cashier": "1" }, body: JSON.stringify(body) })}`)) { void request(); return; }
+      // `lt` tells the lab's order book this tap is the run's own (lab-entry.ts); the app reads only the other fields
+      if (!this.calls || !this.send(`call ${JSON.stringify({ n, path, headers: { "x-nextap-cashier": "1" }, body: JSON.stringify(body), lt: this.run.labKey })}`)) { void request(); return; }
       this.waiting.set(n, { done, request, op, timer: setTimeout(() => this.fallback(n), GOT_MS) });
     });
   }
@@ -130,6 +133,7 @@ export class Cashier {
       headers: { "content-type": "application/json", origin: this.run.ownerOrigin, "sec-fetch-site": "same-origin", cookie: this.cookie, "x-nextap-cashier": "1", "x-lt-key": this.run.labKey } });
     if (!response.status) return { status: 0, net: response.net, body: { error: response.error }, by: "request" };
     seen(op, response.status, response.headers["x-lt-error"]);
+    spent(response.headers["x-lt-cost"]);
     return { status: response.status, body: parse(response.text), by: "request" };
   }
 }

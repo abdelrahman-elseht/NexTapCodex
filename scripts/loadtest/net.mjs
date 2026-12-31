@@ -5,6 +5,7 @@ import http from "node:http";
 import https from "node:https";
 import WebSocket from "ws";
 import { seen } from "./why.mjs";
+import { spent } from "./cost.mjs";
 
 export const counters = { requests: 0, requestsNet: 0, socketOpens: 0, socketNet: 0, socketRefused: 0, reconnects: 0, staleRetries: 0, guestOverCap: 0, connectFailures: {} };
 export const open = { cashier: 0, guest: 0, sink: 0 };
@@ -85,7 +86,7 @@ export function request(target, { method = "GET", headers = {}, body, timeoutMs 
 export function openSocket(kind, url, protocols, headers) {
   // a refused upgrade's headers, read ahead of ws's own handling, which gives only the status
   const finishRequest = (req) => {
-    if (kind !== "sink") req.prependListener("response", (res) => seen("socket", res.statusCode, res.headers["x-lt-error"]));
+    if (kind !== "sink") req.prependListener("response", (res) => { seen("socket", res.statusCode, res.headers["x-lt-error"]); spent(res.headers["x-lt-cost"]); });
     req.end();
   };
   const socket = new WebSocket(url, protocols, { headers, handshakeTimeout: 15_000, finishRequest });
@@ -94,6 +95,7 @@ export function openSocket(kind, url, protocols, headers) {
   open[kind]++;
   sample();
   socket.on("open", () => { opened = true; });
+  socket.on("upgrade", (response) => spent(response.headers["x-lt-cost"]));
   socket.on("error", (error) => {
     if (opened || kind === "sink" || socket.netFailure || socket.refused) return;
     const answered = /Unexpected server response: (\d+)/.exec(error.message)?.[1];

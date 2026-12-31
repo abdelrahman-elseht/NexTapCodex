@@ -17,13 +17,13 @@ import { arMinutes } from "../domain/arabic-minutes";
 import { cardStanding } from "../domain/loyalty-standing";
 import { BY_GUEST } from "../domain/order-book-made";
 import { cancelConfirmedOrder } from "../domain/order-staff-cancel";
-import { orderPrepMinutes, priceOrder, type PricedOrder, pricingSource, PRICING_PATHS, stampTotalMinor } from "../domain/order-pricing";
+import { orderPrepMinutes, priceOrder, type PricedOrder, pricingSource, stampTotalMinor } from "../domain/order-pricing";
 import { priceOrderCode } from "../domain/order-code-pricing";
 import { menuMoment, notOrderable, offTimeRefusal, soldOutWords } from "../domain/order-refused";
 import { defaultReadyOrDefault, readyInMinutes } from "../domain/late-order";
-import { operatingPageCondition } from "../domain/operating-pages";
 import { canonicalTableNumber, tableNumberWithin } from "../domain/pager-tables";
 import { addressKey, deviceKey, pageOfSlug, repeatKey } from "../domain/pager-order-guard";
+import { readOrderPage } from "../domain/order-page-read";
 import { orderBook, type OrderClaim } from "../domain/order-book";
 import { FRIEND_CODE } from "../domain/order-book-friends";
 import { cardPhone, loyaltyCardSecret, loyaltyPhoneSecret, normalizePhone, phoneKey } from "../domain/loyalty-keys";
@@ -143,29 +143,8 @@ router.post("/api/pager/:slug", async (c) => {
   // it is ever published, as that preview is its customer page; every other page must be published.
   const demoPage = c.env.APP_ENV === "local" && Boolean(c.env.LOCAL_DEMO_PAGE_SLUG) && c.env.LOCAL_DEMO_PAGE_SLUG === slug;
   const wantsPrice = order.items.every((item) => item.id);
-  // The business's order limits (business_counter_settings) come with the page, so the order path adds no D1 round trip.
-  // So does what prices the order when every line has its item id: the published page's catalog, live offers, charges and
-  // checkout offers in one json_extract (domain/order-pricing.ts PRICING_PATHS), one more row read and no extra round trip.
-  // An unpriced order with offers reads the page's checkout offers instead: the published ones, or the draft's on the demo
-  // page that takes orders before it is published (the demo page reads both, as it may have no published page yet).
-  // A menu with times is read for an order without item ids too, to refuse an item outside its time by its name.
-  // The published ordering plan and the running stops come in the same read (domain/order-closed.ts).
-  const page = await c.env.DB.prepare(`SELECT p.id AS pageId,p.business_id AS businessId,b.plan_tier AS planTier,ps.table_count AS tableCount,cs.ring_remote AS ringRemote,lp.enabled AS loyaltyOn,lp.group_stamps AS groupStamps,lp.stamps_needed AS stampsNeeded,
-      bcs.table_waiting_max AS tableWaitingMax,bcs.phone_gap_minutes AS phoneGapMinutes,bcs.ready_buffer_minutes AS readyBuffer,bcs.default_ready_minutes AS defaultReady,p.timezone AS timezone,p.language AS language,
-      CASE WHEN ?4=1 OR json_type(pp.snapshot_json,'$.catalog.menuTimes')='array' THEN json_extract(pp.snapshot_json,${PRICING_PATHS.map((path) => `'${path}'`).join(",")}) END AS pricing,
-      json_extract(pp.snapshot_json,'$.profile.orderPlan') AS orderPlan,json_extract(pp.snapshot_json,'$.profile.orderRemote') AS orderRemote,json_extract(pp.snapshot_json,'$.profile.language') AS shownLanguage,os.stops_json AS stops,
-      json_extract(pp.snapshot_json,'$.profile.presentation.preset.id') AS presetId,
-      CASE WHEN ?3=1 AND (?4=0 OR ?2=1) THEN CASE WHEN ?2=1
-        THEN (SELECT json_extract(d.content_json,'$.orderDeals') FROM page_sections d WHERE d.page_id=p.id AND d.section_kind='profile-view')
-        ELSE json_extract(pp.snapshot_json,'$.profile.orderDeals') END END AS deals
-    FROM slug_registry s
-    JOIN business_pages p ON p.id=s.page_id JOIN businesses b ON b.id=p.business_id
-    LEFT JOIN page_pager_settings ps ON ps.page_id=p.id LEFT JOIN page_counter_settings cs ON cs.page_id=p.id
-    LEFT JOIN loyalty_programs lp ON lp.business_id=p.business_id LEFT JOIN business_counter_settings bcs ON bcs.business_id=p.business_id
-    LEFT JOIN page_publications pp ON pp.id=p.published_publication_id LEFT JOIN page_order_stops os ON os.page_id=p.id
-    WHERE s.slug=?1 AND ${operatingPageCondition("p")} AND (p.published_publication_id IS NOT NULL OR ?2=1) AND p.deleted_at IS NULL
-      AND p.availability_state='available' AND b.status='active'`).bind(slug, demoPage ? 1 : 0, order.offers?.length ? 1 : 0, wantsPrice ? 1 : 0).first<{ pageId: string; businessId: string; planTier: string | null; tableCount: number | null; ringRemote: number | null; loyaltyOn: number | null; groupStamps: string | null; stampsNeeded: number | null;
-      tableWaitingMax: number | null; phoneGapMinutes: number | null; readyBuffer: number | null; defaultReady: number | null; timezone: string | null; language: string | null; pricing: string | null; deals: string | null; orderPlan: string | null; orderRemote: string | null; shownLanguage: string | null; stops: string | null; presetId: string | null }>();
+  // One D1 round trip for the page, its live settings and what prices the order (domain/order-page-read.ts).
+  const page = await readOrderPage(c.env.DB, slug, { demoPage, offers: Boolean(order.offers?.length), wantsPrice });
   if (!page) return c.json({ error: "not_found" }, 404);
   // Group orders and live orders to the cashier are tier 2; a group one is refused by its own name. The demo takes any tier.
   const refused = demoPage ? undefined : ([...(order.members?.length ? ["groupOrders"] as const : []), "cashierRing"] as const)
@@ -382,8 +361,8 @@ export async function guestCheckLimited(c: Context<App>, slug: string): Promise<
   return Boolean(c.env.PAGER_IP_LIMITER && !(await c.env.PAGER_IP_LIMITER.limit({ key: `order:${ip}:${slug}` })).success);
 }
 
-// The guest's page asks a few times (and when the guest comes back to it) whether staff confirmed the order. One D1 read
-// (the slug's page) and one call to the page's order book.
+// The guest's page asks a few times (and when the guest comes back to it) whether staff confirmed the order. At most one D1 read
+// (the slug's page, remembered once found) and one call to the page's order book.
 router.post("/api/pager/:slug/status", async (c) => {
   c.header("cache-control", "private, no-store");
   const request = await guestOrderRequest(c);

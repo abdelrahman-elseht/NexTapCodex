@@ -8,6 +8,7 @@ import type { Env } from "../../workers/phase1-foundation/src/env";
 import { ORDER_BODY_MAX_BYTES } from "../../workers/phase1-foundation/src/routes/pager";
 import { orderBook, type OrderBook } from "../../workers/phase1-foundation/src/domain/order-book";
 import type * as PagerPush from "../../workers/phase1-foundation/src/domain/pager-push";
+import { forgetOrderPages } from "../../workers/phase1-foundation/src/domain/order-page-memory";
 type PagerPushModule = typeof PagerPush;
 
 // Wraps the real sender so tests can read the message each order sent (what staff phones get), not just that one went out.
@@ -35,6 +36,7 @@ describe("guest pager submission", () => {
   let fetchMock: ReturnType<typeof vi.fn>;
 
   beforeEach(async () => {
+    forgetOrderPages();   // every test opens a new database with the same slugs and publication ids
     deniedLimiter = null;
     miniflare = new Miniflare(convertV4MiniflareOptions({ script: "", modules: true, compatibilityDate: "2026-11-27",
       d1Databases: { DB: "phase1-pager-submit" }, r2Buckets: ["PUBLIC_OUTPUT", "PRIVATE_MEDIA"], kvNamespaces: ["LOOKUP_CACHE"], cache: false }));
@@ -462,6 +464,7 @@ describe("guest pager submission", () => {
       const orderDeals = [{ id: "bogo", kind: "buy_get", on: true, buy: 1, get: 1, productIds: ["p1"] }, { id: "fd", kind: "free_delivery", on: true },
         { id: "old", kind: "free_delivery", on: true, to: "2020-01-01" }, { id: "off", kind: "buy_get", on: false, buy: 2, get: 1, productIds: ["p1"] }];
       await env.DB.prepare("UPDATE page_publications SET snapshot_json=? WHERE id='pager-pub'").bind(JSON.stringify({ profile: { orderDeals } })).run();
+      forgetOrderPages();
       expect((await submit(delivery({ offers: ["bogo", "fd", "old", "off", "made-up"] }))).status).toBe(202);
       expect((await sent()).at(-1)).toMatchObject({ offers: ["Buy 1 get 1 free", "Free delivery"] });
       // free delivery never shows on a table order; an order whose offers are all unknown shows none
@@ -485,6 +488,7 @@ describe("guest pager submission", () => {
       const profile = { orderCharges: { delivery: { taxPercent: 14, deliveryFeeMinor: 2500 } },
         orderDeals: [{ id: "ten", kind: "order_off", on: true, pct: 10, minSubtotalMinor: 10000 }, { id: "old", kind: "free_delivery", on: true, to: "2020-01-01" }] };
       await env.DB.prepare("UPDATE page_publications SET snapshot_json=? WHERE id='pager-pub'").bind(JSON.stringify({ catalog, profile })).run();
+      forgetOrderPages();
       // the guest's page sent old names, an offer that ended and an offer the page never had; one line's item sold out, one
       // choice is not on the menu
       const items = [{ id: "tea", name: "Tea (old name)", quantity: 2 }, { id: "latte", name: "Latte", quantity: 1, options: ["Size: Large"] },
@@ -513,8 +517,8 @@ describe("guest pager submission", () => {
     it("refuses a cart priced from an older menu (409 prices_changed), writing and ringing nothing, and returns the server's prices on 202 (Job 8 items 1, 2)", async () => {
       await addSubscription("s1");
       const at = (days: number) => new Date(Date.now() + days * 86_400_000).toISOString();
-      const publish = (products: unknown[]) => env.DB.prepare("UPDATE page_publications SET snapshot_json=? WHERE id='pager-pub'")
-        .bind(JSON.stringify({ catalog: { categories: [{ id: "c1" }], products } })).run();
+      const publish = (products: unknown[]) => (forgetOrderPages(), env.DB.prepare("UPDATE page_publications SET snapshot_json=? WHERE id='pager-pub'")
+        .bind(JSON.stringify({ catalog: { categories: [{ id: "c1" }], products } })).run());
       const tea = { id: "tea", title: { en: "Mint tea" }, priceMinor: 3000, categoryIds: ["c1"] };
       const croissant = { id: "croissant", title: { en: "Croissant" }, priceMinor: 3200, categoryIds: ["c1"] };
       const items = [{ id: "tea", name: "Mint tea", quantity: 2 }, { id: "croissant", name: "Croissant", quantity: 1 }];
@@ -584,8 +588,8 @@ describe("guest pager submission", () => {
     });
 
     it("checks a published price change before reporting that no staff phone is subscribed", async () => {
-      const publish = (priceMinor: number) => env.DB.prepare("UPDATE page_publications SET snapshot_json=? WHERE id='pager-pub'")
-        .bind(JSON.stringify({ catalog: { categories: [{ id: "c1" }], products: [{ id: "latte", title: { en: "Latte" }, priceMinor, categoryIds: ["c1"] }] } })).run();
+      const publish = (priceMinor: number) => (forgetOrderPages(), env.DB.prepare("UPDATE page_publications SET snapshot_json=? WHERE id='pager-pub'")
+        .bind(JSON.stringify({ catalog: { categories: [{ id: "c1" }], products: [{ id: "latte", title: { en: "Latte" }, priceMinor, categoryIds: ["c1"] }] } })).run());
       await publish(6000);
       await publish(6500);
       const body = { ...goodBody, idempotencyKey: crypto.randomUUID(), items: [{ id: "latte", name: "Latte", quantity: 1 }], expectTotalMinor: 6000 };
@@ -731,6 +735,7 @@ describe("guest pager submission", () => {
       await addSubscription("s1");
       await env.DB.prepare("UPDATE page_publications SET snapshot_json=? WHERE id='pager-pub'")
         .bind(JSON.stringify({ catalog: { categories: [{ id: "c1" }], products: [product("tea"), product("pizza", 25)] } })).run();
+      forgetOrderPages();
     });
 
     it("gives an order with no item time the café's default, to the guest and the staff, without the extra minutes", async () => {

@@ -7,6 +7,7 @@ import type { Env } from "../../workers/phase1-foundation/src/env";
 import { guardRetentionMs } from "../../workers/phase1-foundation/src/domain/pager-order-guard";
 import { orderBook, type OrderBook } from "../../workers/phase1-foundation/src/domain/order-book";
 import { pagerPublicKeyCacheBust, sendPager } from "../../workers/phase1-foundation/src/domain/pager-push";
+import { forgetOrderPages } from "../../workers/phase1-foundation/src/domain/order-page-memory";
 
 vi.mock("../../workers/phase1-foundation/src/domain/pager-push", async (original) => {
   const real: Record<string, unknown> = await original();
@@ -59,6 +60,7 @@ describe("loyalty for guest orders and the guest's own card", () => {
   }
 
   beforeEach(async () => {
+    forgetOrderPages();   // every test opens a new database with the same slugs and publication ids
     miniflare = new Miniflare(convertV4MiniflareOptions({ script: "", modules: true, compatibilityDate: "2026-11-27",
       d1Databases: { DB: "phase1-loyalty-orders" }, r2Buckets: ["PUBLIC_OUTPUT", "PRIVATE_MEDIA"], kvNamespaces: ["LOOKUP_CACHE"], cache: false }));
     DB = await miniflare.getD1Database("DB") as unknown as Env["DB"];
@@ -276,6 +278,7 @@ describe("loyalty for guest orders and the guest's own card", () => {
     profile: { orderCharges: { onsite: { taxPercent: 10 }, delivery: { taxPercent: 10, deliveryFeeMinor: 2_500 } },
       orderDeals: [{ id: "free", kind: "free_delivery", on: true, minSubtotalMinor: 10_000 }] } };
     await DB.prepare("UPDATE page_publications SET snapshot_json=? WHERE id='loyal-pub'").bind(JSON.stringify(snapshot)).run();
+    forgetOrderPages();
     /** Sends one priced item and taps the owner app's stamp on that order. */
     const stamp = async (id: string, body: Record<string, unknown>, key: string, typed: Record<string, string> = {}) => {
       expect((await order({ items: [{ id, name: id, quantity: 1 }], ...body })).status).toBe(202);

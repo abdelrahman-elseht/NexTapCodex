@@ -15,7 +15,7 @@ import { withGift, type GiftLine } from "./gift-pricing";
 import type { MenuGift } from "./loyalty-gift";
 import { servedAt, type MenuMoment, type MenuTime, type OffTime } from "./menu-times";
 
-/** The published page's parts that set prices: one D1 json_extract with these paths, in this order (routes/pager.ts). */
+/** The published page's parts that set prices: one D1 json_extract with these paths, in this order (order-page-read.ts). */
 export const PRICING_PATHS = ["$.catalog.products", "$.catalog.categories", "$.catalog.offers", "$.profile.liveOffers", "$.profile.orderCharges",
   "$.profile.orderDeals", "$.profile.orderDealsBestOnly", "$.profile.currency", "$.catalog.menuTimes"] as const;
 

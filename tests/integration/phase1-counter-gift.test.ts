@@ -3,6 +3,7 @@
 // whatever is tapped at once, and the gift going back with a cancel. Excludes the guest's own use (phase1-loyalty-gift.test.ts) and the screens.
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { FREE_LATTE, GiftShop, json, PHONE, type Json } from "../fixtures/loyalty-gift-shop";
+import { forgetOrderPages } from "../../workers/phase1-foundation/src/domain/order-page-memory";
 
 /** One latte 50.00 and one cake 80.00, tax 10%: 143.00; with the latte free 88.00. */
 const FULL = 14300, WITH_GIFT = 8800;
@@ -34,6 +35,7 @@ describe("the cashier uses a customer's gift on their order", () => {
     const page = JSON.parse(published) as Json;
     change(page);
     await shop.DB.prepare("UPDATE page_publications SET snapshot_json=? WHERE id='pub-a'").bind(JSON.stringify(page)).run();
+    forgetOrderPages();
   }
   const sent = async (body: Json = {}, options?: Parameters<GiftShop["send"]>[1]) => {
     const answer = await shop.send({ phone: PHONE, ...body }, options);

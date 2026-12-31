@@ -13,6 +13,7 @@ import { loyaltyCardSecret, loyaltyPhoneSecret, normalizePhone, phoneKey } from 
 import { cardCode, winCode } from "../../workers/phase1-foundation/src/domain/loyalty-win";
 import { pagerPublicKeyCacheBust } from "../../workers/phase1-foundation/src/domain/pager-push";
 import { fakeOrderBook, type FakeOrderBook } from "../fixtures/order-book-object-fake";
+import { forgetOrderPages } from "../../workers/phase1-foundation/src/domain/order-page-memory";
 
 const migrations = resolve("infra/cloudflare/d1/migrations");
 const headers = { "content-type": "application/json", "x-local-test-owner": "cost-owner", "x-local-test-owner-email": "cost-owner@example.test",
@@ -66,6 +67,7 @@ describe("D1 cost of group stamps, the waiter's scan and the guest's cancel", ()
   /** Rows read and written in D1 by one request (or any work), from D1's meta, and rows written in the order book. */
   async function measure<T>(work: () => T | Promise<T>): Promise<Tally & { book: number; value: Awaited<T> }> {
     tally.read = 0; tally.written = 0; tally.calls = 0;
+    forgetOrderPages();   // budgets are of a Worker that remembers nothing yet: the most a request can cost
     const before = book.written.rowsWritten;
     const value = await work();
     return { ...tally, book: book.written.rowsWritten - before, value: value as Awaited<T> };
@@ -73,6 +75,7 @@ describe("D1 cost of group stamps, the waiter's scan and the guest's cancel", ()
   const members = (count: number) => Array.from({ length: count }, (_, i) => ({ phone: `0102${String(1000000 + i)}`, name: `Guest${i}` }));
 
   beforeEach(async () => {
+    forgetOrderPages();   // every test opens a new database with the same slugs and publication ids
     miniflare = new Miniflare(convertV4MiniflareOptions({ script: "", modules: true, compatibilityDate: "2026-11-27",
       d1Databases: { DB: "phase1-order-feature-cost" }, r2Buckets: ["PUBLIC_OUTPUT", "PRIVATE_MEDIA"], kvNamespaces: ["LOOKUP_CACHE"], cache: false }));
     raw = await miniflare.getD1Database("DB") as unknown as Env["DB"];
@@ -380,6 +383,7 @@ describe("D1 cost of group stamps, the waiter's scan and the guest's cancel", ()
       options: [{ title: { en: "Size" }, values: [{ label: { en: "Large" }, priceMinorDelta: 500 }] }] })) };
     const profile = { orderCharges: { onsite: { taxPercent: 14, servicePercent: 12 } }, orderDeals: [{ id: "ten", kind: "order_off", on: true, pct: 10 }] };
     await env.DB.prepare("UPDATE page_publications SET snapshot_json=? WHERE id='cost-pub'").bind(JSON.stringify({ catalog, profile })).run();
+    forgetOrderPages();
     const lines = (withIds: boolean) => Array.from({ length: 12 }, (_, i) => ({ ...(withIds ? { id: `p${i}` } : {}), name: `Item ${i}`, quantity: 2, options: ["Size: Large"] }));
     const plain = await measure(() => order({ tableNumber: "11", items: lines(false) }));
     const priced = await measure(() => order({ tableNumber: "12", items: lines(true) }));
@@ -397,6 +401,7 @@ describe("D1 cost of group stamps, the waiter's scan and the guest's cancel", ()
     await raw.batch([raw.prepare("UPDATE page_publications SET snapshot_json=? WHERE id='cost-pub'").bind(JSON.stringify(menu)),
       raw.prepare("INSERT INTO loyalty_gifts (id,business_id,name_en,name_ar,gift_json,created_at) VALUES ('gift0001','cost-business','A free latte','A free latte',?,'now')").bind(JSON.stringify(gift)),
       raw.prepare("UPDATE loyalty_programs SET gift_id='gift0001'")]);
+    forgetOrderPages();
     const stampsOf = async (phone: string) => { for (let n = 0; n < 5; n += 1) expect((await staff(counter + "/stamp", { phone, idempotencyKey: `gift-${phone}-${n}` })).status).toBe(201); };
     // the code the guest's own phone holds after its PIN
     const codeOf = async (phone: string) => {

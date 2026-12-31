@@ -6,6 +6,7 @@ import { join, resolve } from "node:path";
 import { convertV4MiniflareOptions, Miniflare } from "miniflare";
 import { vi } from "vitest";
 import app from "../../workers/phase1-foundation/src/index";
+import { forgetOrderPages } from "../../workers/phase1-foundation/src/domain/order-page-memory";
 import { loyaltyCardSecret, loyaltyPhoneSecret, normalizePhone, phoneKey } from "../../workers/phase1-foundation/src/domain/loyalty-keys";
 import { cardCode } from "../../workers/phase1-foundation/src/domain/loyalty-win";
 import type { Env } from "../../workers/phase1-foundation/src/env";
@@ -75,10 +76,12 @@ export class GiftShop {
       ]),
     ]);
     pagerPublicKeyCacheBust();
+    forgetOrderPages();
     vi.stubGlobal("fetch", vi.fn(async () => new Response(null, { status: 201 })));
     return new GiftShop(miniflare, env);
   }
   async reset() {
+    forgetOrderPages();   // tests write the live snapshot in place, which no publish does
     // the order book makes its own table at the first order
     const books = (await this.DB.prepare("SELECT name FROM sqlite_master WHERE name='order_book'").all<{ name: string }>()).results.map((row) => row.name);
     await this.DB.batch(["loyalty_reward_claims", "loyalty_events", "loyalty_daily", "loyalty_cards", "loyalty_programs", "loyalty_gifts", ...books].map((table) => this.DB.prepare(`DELETE FROM ${table}`)));
