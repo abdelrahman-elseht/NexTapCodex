@@ -10,6 +10,8 @@ Proof for 1 to 4: `npx vitest run tests/integration/phase1-order-vanish.test.ts`
 | 3 | Second phone still lists a confirmed order | Confirmed over 5 min after it rang, with a newer order in between | Screens are told only while a held or ring row exists (`order-book-unrung.ts:101-105`) | Tested; that the open app keeps showing it is from reading `apps/owner/screens/counter/orders/use-orders.ts:70-72` |
 | 4 | Second phone never gets the order's lines | Order rang no phone, two cashier phones | The first "saved" deletes the content for all (`order-book-unrung.ts:118`, `domain/order-held.ts:22`) | Tested |
 | 5 | A phone whose own push failed gets nothing held for it | Another phone's push was accepted | `domain/pager-push.ts:97` returns on any delivery | Read only |
+| 6 | A PC (or phone) without notifications never shows orders that came while its tab was hidden, even back within a minute | Page hidden or minimised, no other staff screen open, another phone's push accepted | The app closes its connection when hidden (`apps/owner/unrung/live.ts:116-121`); with no screen connected the order is not kept for one that comes back (`order-book-unrung.ts:54`) | Seen on a real page in Chromium with a faked hidden state; confirm on a real PC |
+| 7 | "Late" on the ringing (red) screen counts from the order's arrival, not from when the guest sent it | The order reached the page late | `apps/owner/counter-ring/store.ts:251` sets `at: now`, read by `cashier-ring.tsx:189`; the New tab counts correctly | Seen on a real page: sent 75 s earlier, New said Late at 75 s, the ringing screen at 135 s (1 minute setting) |
 
 Effects of 1 and 2: the guest keeps seeing "Waiting for the restaurant to confirm"; only the owner's History has the order; no Late badge, as the phone never had it; scanning the guest's code answers "already" and brings nothing (`routes/owner-counter.ts:274`).
 
@@ -19,4 +21,6 @@ Not covered: real phones and push services, delivery, pickup and booked orders.
 
 ## From the load test
 
-None yet.
+Proof for 6 and 7: `node scripts/loadtest/local.mjs --smoke --pages`.
+
+To watch, not a fault yet: a new order on a staff connection older than 60 s makes the screen sign in again first (close code 4001). Small hosted run, 1 order a second: tap to screen 0.43 s usual without it, 1.1 s with it, 1.7 s worst, none lost.
