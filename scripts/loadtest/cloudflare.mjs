@@ -9,12 +9,14 @@ const token = () => process.env.CLOUDFLARE_API_TOKEN ?? "";
 export const wranglerBin = join(root, "node_modules/wrangler/bin/wrangler.js");
 const hidden = new Set();
 export function hide(value) { if (value) { hidden.add(value); if (process.env.GITHUB_ACTIONS) console.log(`::add-mask::${value}`); } }
+/** Taken out of anything printed or written, without printing it to the runner even to mask it. */
+export function redact(value) { if (value) hidden.add(value); }
 export const scrub = (text) => [...hidden].reduce((all, value) => all.replaceAll(value, "<hidden>"), String(text));
 export const log = (...parts) => console.log(new Date().toISOString().slice(11, 19), scrub(parts.join(" ")));
 
 export function wrangler(args, { cwd = outDir, allowFail = false } = {}) {
   const run = spawnSync(process.execPath, [wranglerBin, ...args], { cwd, encoding: "utf8", maxBuffer: 64 * 1024 * 1024,
-    env: { ...process.env, WRANGLER_SEND_METRICS: "false", CI: "true" } });
+    env: { ...process.env, WRANGLER_SEND_METRICS: "false", CLOUDFLARE_CF_FETCH_ENABLED: "false", CI: "true" } });
   if (run.status !== 0 && !allowFail) throw new Error(scrub(`wrangler ${args.slice(0, 3).join(" ")} failed:\n${run.stdout?.slice(-1500)}\n${run.stderr?.slice(-2500)}`));
   return run.stdout ?? "";
 }

@@ -49,6 +49,8 @@ class Screens {
   device(cafe) { return this.pages.get(cafe.i)?.device ?? "simulated"; }
   /** When this order's card was first in New on its page. */
   cardAt(id) { return this.orders.get(id)?.firstNew; }
+  /** When the page first showed this order at all: the red screen, a card in New, or New's count rising for it. */
+  signAt(id) { const o = this.orders.get(id); return o && firstSign(o); }
   /** Stands where the simulated cashier would in the driver: the page does its own tapping. */
   shim(cafe) { return this.pages.get(cafe.i).shim; }
 
@@ -63,7 +65,7 @@ class Screens {
     await context.route("**/counter/pager-device", (route) => route.fulfill({ json: {} }));
     const page = await context.newPage();
     const one = { n, device, cafe, context, page, held: [], offline: false, paused: false, busy: false, conns: 0, max: 0, shotAt: 0, chain: Promise.resolve(),
-      shim: { manual: true, closed4001: [], conn: null, open() {}, stop() {} } };
+      tabs: [], shim: { manual: true, closed4001: [], conn: null, open() {}, stop() {} } };
     this.pages.set(cafe.i, one);
     page.on("pageerror", (error) => this.stray.push({ page: n, error: String(error.message).slice(0, 200) }));
     page.on("websocket", (socket) => this.socket(one, socket));
@@ -169,6 +171,14 @@ class Screens {
     if (e.e === "tab") { this.tabs.push({ ...e, page: one.n }); return; }
     if (e.e === "sound") { one.sounding = e.on; if (e.on) one.soundAt = e.t; return; }
     if (e.e === "ringScreen") { one.ringUp = e.on; return; }
+    if (e.e === "selected") { one.tabs.push(e); return; }
+    if (e.e === "count") {
+      // a count names no order: each rise goes to the oldest one that reached this page and has none yet
+      const waiting = [...this.orders.values()].filter((o) => o.page === one.n && !o.drop && !o.counted && o.record.screen[0]?.t <= e.t && !(o.record.tConfirm < e.t))
+        .sort((a, b) => a.record.screen[0].t - b.record.screen[0].t);
+      for (const o of waiting.slice(0, e.by)) o.counted = e.t;
+      return;
+    }
     const order = e.key ? this.orders.get(e.key) : this.byName.get(e.name);
     if (!order) { if (e.e === "in" || e.e === "ring") this.stray.push({ page: one.n, error: `a card for no known order: ${e.key ?? e.name}` }); return; }
     const expected = order.record.order.expected;
@@ -208,6 +218,16 @@ class Screens {
     }
     return look;
   }
+
+  /** Was New the open tab when this order reached the page, and until its card (or for 2 s)? Only then is a late or
+   * missing card the page's doing: the cashier on another tab sees New's cards when coming back. */
+  newWasOpen(o) {
+    const arrived = o.record.screen[0]?.t, tabs = this.pageOf(o).tabs;
+    if (arrived === undefined || tabs.findLast((e) => e.t <= arrived)?.tab !== "new") return false;
+    const until = o.firstNew ?? arrived + 2000;
+    return !tabs.some((e) => e.t > arrived && e.t < until && e.tab !== "new");
+  }
+  pageOf(o) { return [...this.pages.values()].find((one) => one.n === o.page); }
 
   // ---- the cashier ----
   due(order, now, delay, from) {
@@ -263,8 +283,10 @@ class Screens {
         await press((await openUp(readyDue.id)).getByTestId("cashier-ready"));
         await page.locator(`#orders-panel [data-order-key="${readyDue.id}"]`).first().waitFor({ state: "detached", timeout: 10_000 });
       } catch (error) {
-        // the red screen may have covered the button: that is not a failed try
-        if (!await page.locator('[role="alertdialog"]').count() && (readyDue.readyTries = (readyDue.readyTries ?? 0) + 1) >= 3) readyDue.readyGaveUp = error.message.split("\n")[0];
+        // the red screen may have covered the button: that is not a failed try. An order that is not in Making at all is
+        // one, red screen or not, else it is tried for ever and the confirms wait behind it
+        const gone = await page.locator('#orders-tab-making[aria-selected="true"]').count() && !await page.locator(`#orders-panel [data-order-key="${readyDue.id}"]`).count();
+        if ((gone || !await page.locator('[role="alertdialog"]').count()) && (readyDue.readyTries = (readyDue.readyTries ?? 0) + 1) >= 3) readyDue.readyGaveUp = error.message.split("\n")[0];
       }
       await this.look(one);
       await press(page.locator("#orders-tab-new"));
@@ -430,7 +452,8 @@ class Screens {
     const pages = [...this.pages.values()];
     const devices = [["all", () => true], ...[...new Set(pages.map((one) => one.device))].map((device) => [device, (n) => pages.find((one) => one.n === n)?.device === device])];
     const timings = (list) => ({
-      "guest tap → card in New": from(list.filter((o) => !o.delayed), (o) => o.firstNew - o.record.tSend),
+      "guest tap → first sign on the page": from(list.filter((o) => !o.delayed), (o) => firstSign(o) - o.record.tSend),
+      "guest tap → card in New (New was open)": from(list.filter((o) => !o.delayed && this.newWasOpen(o)), (o) => o.firstNew - o.record.tSend),
       "guest tap → on the red screen": from(list.filter((o) => !o.delayed), (o) => o.ring - o.record.tSend),
       "guest tap → notification": from(list.filter((o) => !o.delayed), (o) => o.note - o.record.tSend),
       "Confirm → gone from New (painted)": from(list, (o) => o.confirmShown?.painted - o.confirmShown?.from),
@@ -450,7 +473,9 @@ class Screens {
     return {
       pages: this.pages.size, devices: pages.map((one) => one.device), lateMinutes: s.pageLateMin, orders: all.length, cancelled: all.length - stayed.length,
       mostOpenCards: pages.map((one) => one.max),
-      missing: ids(all.filter((o) => !o.firstNew && !(o.record.cancelled && o.cancelShown === undefined))),
+      missing: ids(all.filter((o) => firstSign(o) === undefined && !(o.record.cancelled && o.cancelShown === undefined))),
+      noCardWithNewOpen: ids(all.filter((o) => !o.firstNew && !o.record.cancelled && this.newWasOpen(o))),
+      newNotOpen: all.filter((o) => !o.delayed && o.record.screen.length && !this.newWasOpen(o)).length,
       duplicates: all.filter((o) => o.dups.length).map((o) => ({ id: o.id, where: o.dups })),
       cameBack: ids(all.filter((o) => o.back)),
       wrong: all.filter((o) => o.wrong.size).map((o) => ({ id: o.id, what: [...o.wrong] })),
@@ -476,5 +501,9 @@ class Screens {
       screenshots: [...this.pages.values()].filter((one) => one.shotAt).map((one) => `cashier-page-${one.n + 1}.png`),
     };
   }
+}
+function firstSign(o) {
+  const times = [o.ring, o.firstNew, o.counted].filter((t) => t !== undefined);
+  return times.length ? Math.min(...times) : undefined;
 }
 const parse = (text) => { try { return text ? JSON.parse(text) : null; } catch { return null; } };

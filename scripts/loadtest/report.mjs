@@ -2,7 +2,8 @@
 import { mkdir, writeFile, appendFile } from "node:fs/promises";
 import { join } from "node:path";
 import { gzipSync } from "node:zlib";
-import { reportDir } from "./config.mjs";
+import { partsDir, reportDir } from "./config.mjs";
+import { scrub } from "./cloudflare.mjs";
 
 const p = (x) => x?.n ? `${x.p50} / ${x.p95} / ${x.p99} / ${x.max} (${x.n})` : "-";
 const counts = (x) => Object.entries(x ?? {}).map(([k, v]) => `${k} ${v}`).join(", ") || "0";
@@ -10,11 +11,11 @@ const table = (head, rows) => `| ${head.join(" | ")} |\n|${head.map(() => "---")
 
 const q = (x) => x?.n ? `${x.p50} / ${x.p95} / ${x.max} (${x.n})` : "-";
 function pagesSection(x) {
-  const lists = [["never shown in New", x.missing], ["shown twice", x.duplicates], ["came back after Confirm", x.cameBack], ["wrong name, items or total", x.wrong],
+  const lists = [["never any sign on the page", x.missing], ["no card although New was open", x.noCardWithNewOpen], ["shown twice", x.duplicates], ["came back after Confirm", x.cameBack], ["wrong name, items or total", x.wrong],
     ["did not ring", x.ringNotTriggered], ["no notification", x.noNotification], ["cancel not shown", x.cancelNotShown], ["not confirmed by the page", x.notConfirmedByPage],
     ["not seen in Making", x.notSeenInMaking], ["not marked ready", x.notReady]];
   return ["## Real cashier pages",
-    `${x.pages} pages (${x.devices.join(", ")}), ${x.orders} orders (${x.cancelled} cancelled by the guest), Late after ${x.lateMinutes} min, most open cards per page: ${x.mostOpenCards.join(", ")}. Confirm pressed again because the app let the first press go: ${x.confirmPressedAgain}.`,
+    `${x.pages} pages (${x.devices.join(", ")}), ${x.orders} orders (${x.cancelled} cancelled by the guest), Late after ${x.lateMinutes} min, most open cards per page: ${x.mostOpenCards.join(", ")}. Confirm pressed again because the app let the first press go: ${x.confirmPressedAgain}. Orders that arrived while New was not the open tab (their card counts as late or absent only because of that, so card-in-New leaves them out): ${x.newNotOpen}.`,
     table(["on the page, by order", "count", "ids (first 20)"], lists.map(([name, list]) => [name, list.length, list.slice(0, 20).map((v) => typeof v === "string" ? v : JSON.stringify(v)).join(" ") || "-"])),
     "### Timings by device: ms, p50 / p95 / max (count)", table(["what", ...Object.keys(x.timingsMs)],
       Object.keys(x.timingsMs.all).map((name) => [name, ...Object.values(x.timingsMs).map((of) => q(of[name]))])),
@@ -29,15 +30,24 @@ function pagesSection(x) {
     x.screenshots.length ? `Screenshots at the busiest moment (in the report folder): ${x.screenshots.join(", ")}.` : ""];
 }
 
+const verdictOf = (x) => `${x.verdict}${x.why ? `: ${x.why}` : ""}${x.note ? ` (${x.note})` : ""}`;
+const machinesSection = (r) => ["## Test machines: connections", "Per driver and phase. \"Never connected\" is the test machine's network; an error or a silence after connecting is the system's and is under failures.",
+  table(["phase", "driver", "sent/s", "most open", "requests never connected", "sockets never connected", "codes", "sockets refused", "reconnects", "guests over the socket cap", "stale retries", "cpu %", "machine cpu %", "loop p99 ms"],
+    r.machines.map((x) => [x.phase, x.driver, x.sendRate, x.maxOpen, `${x.requestsNet}/${x.requests}`, `${x.socketNet}/${x.socketOpens}`, counts(x.connectFailures), x.socketRefused, x.reconnects, x.guestOverCap, x.staleRetries, x.cpuPercent, x.machineCpuPercent, x.loopLagP99Ms])),
+  `Clocks: ${r.clocks.map((c) => `driver ${c.driver} offset ${c.offsetMs} ms, late ${c.lateStartS} s`).join("; ") || "-"}.`];
+
 export function markdown(r) {
   const limit = r.limit.step ? `**Limit reached at ${r.limit.step}**: ${r.limit.why}. Last step that passed: ${r.limit.lastPassedRate ?? "none"}/s.`
-    : `No planned step reached the limit (last passed: ${r.limit.lastPassedRate ?? "none"}/s).`;
+    : `No judged step reached the limit (last passed: ${r.limit.lastPassedRate ?? "none"}/s).`;
   const limited = r.phases.filter((x) => x.driverLimited).map((x) => x.name);
   const list = [["all", r.total], ...r.phases.map((x) => [x.name, x])];
-  const out = [`# Load test (${r.profile}): ${r.orders} orders, ${r.cafes} cafes, ${r.minutes} min`, limit,
-    r.aborted ? `**Aborted:** ${r.aborted}` : "", limited.length ? `**The driver was itself the bottleneck in: ${limited.join(", ")}.** Those figures are not the system's limit.` : "Driver: not the bottleneck in any phase.",
-    "## Rates", table(["phase", "planned/s", "sent/s", "accepted/s", "attempts", "accepted", "429 by reason", "failures", "driver cpu %", "machine cpu %", "loop p99 ms"],
-      r.phases.map((x) => [x.name, x.plannedRate, x.achievedRate, x.acceptedRate, x.attempts, x.accepted, counts(x.limited429), counts(x.failures), x.driver.cpuPercent, x.driver.machineCpuPercent, x.driver.loopLagP99Ms])),
+  const out = [`# Load test (${r.profile}): ${r.orders} orders, ${r.cafes} cafes, ${r.drivers} driver(s), ${r.minutes} min`,
+    r.invalid.length ? `**NOT A VALID RESULT.** ${r.invalid.join("; ")}.` : "", limit,
+    r.inconclusive.length ? `**INCONCLUSIVE: TEST MACHINE NETWORK in: ${r.inconclusive.join(", ")}.** Those phases say nothing about the system, neither passed nor limit; their figures are shown as measured.` : "",
+    limited.length ? `**A driver was itself the bottleneck (CPU, event loop or send schedule) in: ${limited.join(", ")}.** Those figures are not the system's limit.` : "Drivers: CPU and event loop kept up in every phase.",
+    "## Verdicts", table(["phase", "verdict"], r.phases.map((x) => [x.name, verdictOf(x)])),
+    "## Rates", table(["phase", "planned/s", "sent/s", "accepted/s", "attempts", "accepted", "(a) never got a connection", "(b) errors and timeouts", "(c) 429 by reason", "worst driver cpu %", "worst machine cpu %", "worst loop p99 ms"],
+      r.phases.map((x) => [x.name, x.plannedRate, x.achievedRate, x.acceptedRate, x.attempts, x.accepted, counts(x.noConnection), counts(x.failures), counts(x.limited429), x.driver.cpuPercent, x.driver.machineCpuPercent, x.driver.loopLagP99Ms])),
     "## Cashier: ms, p50 / p95 / p99 / max (count)", table(["phase", "server 202", "tap → screen", "after 202 → screen", "tap → push", "after 202 → push"],
       list.map(([name, x]) => [name, p(x.server202Ms), p(x.screenMs.fromTap), p(x.screenMs.after202), p(x.pushMs.fromTap), p(x.pushMs.after202)])),
     "## Screens that had to reconnect first (4001) against the rest", table(["phase", "screen, no reconnect", "screen, after reconnect", "push, same orders, no reconnect", "push, same orders, reconnect"],
@@ -45,18 +55,24 @@ export function markdown(r) {
     "## Late at the cashier screen", table(["phase", "> 2 s", "> 5 s", "> 10 s", "> 30 s"], list.map(([name, x]) => [name, x.screenLater.over2s, x.screenLater.over5s, x.screenLater.over10s, x.screenLater.over30s])),
     "## Taps back and forth", table(["phase", "confirm → guest", "ready → guest", "guest cancel → screen", "guest cancel → cancel push", "cancelled / not heard on screen"],
       list.map(([name, x]) => [name, p(x.confirmToGuestMs), p(x.readyToGuestMs), p(x.cancelToScreenMs), p(x.cancelToPushMs), `${x.cancels.cancelled} / ${x.cancels.screenNotTold}`])),
-    "## Correctness", table(["phase", "missing screen", "missing push", "duplicate screen", "duplicate push", "wrong", "resent after reconnect", "confirmed", "not confirmed", "guest saw confirmed", "guest not told", "stamps given/asked", "other problems"],
-      list.map(([name, x]) => [name, x.missingScreen, x.missingPush, x.duplicateScreen, x.duplicatePush, x.wrong, x.resentAfterReconnect, x.confirmed, x.notConfirmed, x.guestSawConfirmed, x.guestNotTold, `${x.stamps.given}/${x.stamps.asked}`, counts(x.problems)]))];
+    "## Correctness", table(["phase", "missing, screen connected", "missing, screen could not reconnect", "missing push", "duplicate screen", "duplicate push", "wrong", "resent after reconnect", "confirmed", "not confirmed", "guest saw confirmed", "guest not told", "stamps given/asked", "other problems"],
+      list.map(([name, x]) => [name, x.missingScreen, x.missingScreenOffline, x.missingPush, x.duplicateScreen, x.duplicatePush, x.wrong, x.resentAfterReconnect, x.confirmed, x.notConfirmed, x.guestSawConfirmed, x.guestNotTold, `${x.stamps.given}/${x.stamps.asked}`, counts(x.problems)]))];
   if (r.hot) out.push("## Hot cafe against the others", table(["who", "attempts", "accepted", "429", "failures", "tap → screen", "missing screen"],
     Object.entries(r.hot).map(([name, x]) => [name, x.attempts, x.accepted, counts(x.limited429), counts(x.failures), p(x.screenMs.fromTap), x.missingScreen])));
   if (r.badCount) out.push(`## Missing, duplicated or wrong: ${r.badCount} (first ${r.bad.length}; times in ms after sending)`, ["```", ...r.bad.map((b) => JSON.stringify(b)), "```"].join("\n"));
-  out.push("## Connections", `\`\`\`\n${JSON.stringify(r.stats)}\n\`\`\``);
+  out.push(...machinesSection(r), "## Connections", `\`\`\`\n${JSON.stringify(r.stats)}\n\`\`\``);
   if (r.usage) out.push("## Cloudflare usage (their meters)", table(["meter", "used", "included a month", "USD if the allowance were already used"],
     r.usage.cost.lines.map((l) => [l.meter, l.used, l.included ?? "-", l.overageUsd ?? "-"])), `Total beyond the plan's $5 if every allowance were already used: $${r.usage.cost.overageIfAllowanceUsedUsd}.`,
     r.usage.cost.lines.filter((l) => l.why).map((l) => `- ${l.meter} not read: ${l.why}`).join("\n"));
   if (r.pages) out.push(...pagesSection(r.pages));
   else out.push("", "Not measured by this run: the real cashier pages in a browser (card on screen, ring, Late badge).");
   return `${out.filter((line) => line !== "").join("\n\n")}\n`;
+}
+
+/** One driver's result file, for merge.mjs. It may be an artifact anyone can read: hidden values are taken out. */
+export async function writePart(part) {
+  await mkdir(partsDir, { recursive: true });
+  await writeFile(join(partsDir, `driver-${part.driver}.json.gz`), gzipSync(scrub(JSON.stringify(part))));
 }
 
 /** orders.jsonl next to the report (gzipped for the full run): one raw line per order. */

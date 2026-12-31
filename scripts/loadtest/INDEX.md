@@ -13,15 +13,46 @@ received it too. It runs the real order, staff and owner code with the `ORDER_BO
 | Very short check that the code runs | `node scripts/loadtest/local.mjs --smoke` | `PASS`, about 10 orders. |
 | Short run with 3 real cashier pages, about 7 minutes | `node scripts/loadtest/local.mjs --smoke --pages` | `PASS`; in "Real cashier pages" every id list is `0` and `errors` is empty. |
 | Proof that a card that never appears is reported | `node scripts/loadtest/local.mjs --smoke --pages-drop` | `PASS`; "card never shown" lists exactly the id left out on purpose. |
+| The load split over 2 driver processes, results merged | `node scripts/loadtest/local.mjs --smoke --drivers 2` | `PASS`; the connections table has a row for driver 1 and driver 2, no "NOT A VALID RESULT". |
+| A network failure of the test machine is not a limit | `node scripts/loadtest/local.mjs --smoke --drivers 2 --fake-connect` | `PASS`: the step says `INCONCLUSIVE: TEST MACHINE NETWORK` and no limit is named. |
+| An error from the system is a limit | `node scripts/loadtest/local.mjs --smoke --fake-503` | `PASS`: the step says `limit: N% failed`. |
+| A missing driver is said at the top | after a `--drivers 2` run: `rm .wrangler/loadtest/parts/driver-1.json.gz && node scripts/loadtest/merge.mjs .wrangler/loadtest/parts 2` | The second line of the printout starts `**NOT A VALID RESULT.** driver 2 of 2 gave no result`. |
 
 Local runs need `npm ci` and Node 22, use ports 8790 and 8791, write to `.wrangler/loadtest/` (gitignored; wrangler's
 logs are `app.log` and `sink.log` there, the report is in `report/`) and contact nothing outside the machine. Run one at a
 time.
 
 Hosted runs happen only in `.github/workflows/loadtest.yml`, on a push of branch `claude/beautiful-cannon-uha1a6` whose
-head commit message has `[loadtest-small]` (3 cafes, 1/s, 2 minutes; do this first) or `[loadtest]` (the full plan).
-The report is the job summary and the `loadtest-report` artifact. Cleanup by hand, with the two Cloudflare variables set:
-`node scripts/loadtest/cleanup.mjs`.
+head commit message has `[loadtest-small]` (2 drivers, 6 cafes, 2/s for 60 s, no Late or background-tab checks; do this
+first) or `[loadtest]` (the full plan). The report is the summary of the `report` job and the `loadtest-report` artifact.
+Cleanup is its own job; by hand, with the two Cloudflare variables set: `node scripts/loadtest/cleanup.mjs`.
+
+## Several test machines
+
+One machine cannot hold the connections of the whole run, so a `setup` job makes the copy, 16 `drive` jobs
+(`LT_DRIVERS`; 2 for small) each take a share, and `report` merges them (`merge.mjs`).
+
+- Each driver has its own cafes (their screens, guests, pushes and sink inbox) and sends its share, by weight, of every
+  phase's rate. The 3 real pages are on the first driver and the hot cafe (the biggest without a page) on the second,
+  each with a light share of other cafes (`spread.mjs`).
+- All start each phase at the same wall-clock time, agreed by the setup (`LT_START_IN_S`, 420 s after it); each measures
+  its clock against the sink's `Date` header. A driver over 10 s late makes the run invalid.
+- The repository is public. No job output or artifact carries a secret: keys, tokens and push keys are derived by HMAC
+  from the API token and the run id, the addresses are read by each job itself, and result files hold ids, times and counts.
+- Connections per driver are bounded: requests go over a keep-alive pool of `LT_POOL` (30) per address, open guest
+  sockets are capped at `LT_GUEST_SOCKETS` (200; over it a guest uses the status check, counted in the report).
+
+## Verdicts
+
+Every phase is judged on all drivers together. Counted apart: (a) a request or socket that never got a connection (the
+test machine's network), (b) an error answered, or no answer in time over a connection (the system), (c) 429 refusals.
+
+- Over `LT_NET_SHARE` (0.5%) of (a), or of orders missing at a screen that could not reconnect:
+  `INCONCLUSIVE: TEST MACHINE NETWORK`, never a limit and never passed; the figures are still shown.
+- Else `limit`: any order not at a connected screen, or not pushed, within 30 s; over 1% (b); or over 5% slower than 2 s.
+- **NOT A VALID RESULT** at the top: a driver gave no result, stopped early, cut a step or started late.
+- Stopping: every driver runs the whole plan, also past the limit; only its own storm stop (over half of its last 15 s
+  failed) or caps end it, and a step with over 20% (b) is cut short.
 
 ## The full plan
 
@@ -30,21 +61,19 @@ Guests arrive at random (Poisson), weighted by cafe size: 70% table, 15% pickup,
 
 | Phase | Rate | Length |
 |---|---|---|
-| Steps | 12, 25, 50, 100, 200 orders/s | 15 min, then 5 min each |
+| Steps | 12, 25, 50, 100, 200 orders/s | 5 min, then 4, 4, 4 and 3 min |
 | Recover | 3/s | 1 min |
 | Jump | 3 to 50/s within a minute | 4 min |
 | One hot cafe | 90 orders/min on one cafe, the others at 12/s | 2 min |
 
-The limit is the first step with over 1% failed, over 5% slower than 2 s to the cashier's screen, or any order not at the
-cashier (screen or push) within 30 s. Steps stop rising there and the other phases still run. Caps: 150,000 orders,
-50 minutes of driving, abort on an error storm. 429 answers are counted by reason, apart from failures. A phase is marked
-driver-limited when the runner's CPU, event loop or send schedule could not keep up.
+The limit is the first step with the `limit` verdict. Caps: 150,000 orders, 50 minutes of driving. A phase is marked
+driver-limited when a driver's CPU, event loop or send schedule could not keep up.
 
 Every figure can be changed with `LT_*` variables (`config.mjs`).
 
 ## Differences from real use
 
-- `lab-entry.ts` lets a request carrying the run's secret name the guest's address, because all guests come from one
+- `lab-entry.ts` lets a request carrying the run's secret name the guest's address, because many guests come from one
   runner (30% of table guests share their cafe's Wi-Fi address).
 - Pushes go to `sink/`, not to Google's or Apple's push services, so their delay and loss are not measured.
 - The copy has no R2, KV, Analytics Engine or cron, assets only for the owner app when pages run, and logs are off. No menu offers, charges or waiter tables.
@@ -53,10 +82,11 @@ Every figure can be changed with `LT_*` variables (`config.mjs`).
 
 ## Real cashier pages
 
-On in the `full` and `small` profiles (`LT_PAGES=3`). Three of the biggest cafes get the built owner app in Chromium,
+On in the `full` and `small` profiles (`LT_PAGES=3`; `small` skips the Late and background-tab checks). Three of the biggest cafes get the built owner app in Chromium,
 signed in as cashier (the first at 1366x768 with a mouse, the others phones), and no simulated cashier confirms for them.
 Pushes are decrypted by the sink and handed to each page's service worker (CDP). The report section has, by device:
-tap to card, red screen and notification; Confirm and Ready to painted; cancel; long tasks by open cards; missing,
+tap to the first sign on the page (red screen, card in New, or New's count), to card in New only when New was the open tab
+(otherwise the card waits for the cashier to come back, which is the test's cashier, not the app), red screen and notification; Confirm and Ready to painted; cancel; long tasks by open cards; missing,
 duplicate, returned and wrong cards by id; the Late badge (one order reaches its page about 90 s late); the desktop tab
 hidden for 60 s with and without pushes. `orders.jsonl` (`.gz` for `full`) has one line for every order of the run.
 The pages' own phases (burst, late, background) are left out of the load totals and the limit.
@@ -77,8 +107,10 @@ load test), with a line that says where it differs from `report.json`.
 
 ## Files
 
-`config.mjs` names, guard, settings · `world.mjs` cafes, menu, seed · `setup.mjs` local and hosted copy ·
-`lab-entry.ts` Worker entry · `sink/` push receiver · `push.mjs` push decryption · `cashier.mjs`, `guest.mjs` the two ends ·
-`driver.mjs` phases and the limit · `screens.mjs`, `screens-page.mjs` the real cashier pages · `cafes.mjs` which cafes get one ·
-`guard.mjs` cost guard · `recount.mjs` second count from the raw orders · `record.mjs` reconciliation · `report.mjs` JSON and markdown · `meters.mjs` usage and
-cost · `run.mjs` hosted entry · `local.mjs` local entry · `cleanup.mjs` · `cloudflare.mjs` wrangler and API calls
+`config.mjs` names, guard, settings · `world.mjs` cafes, menu, seed · `spread.mjs` the split over drivers and the phase
+times · `net.mjs` pooled requests, counted sockets · `setup.mjs` local and hosted copy · `lab-entry.ts` Worker entry ·
+`sink/` push receiver · `push.mjs` push decryption · `cashier.mjs`, `guest.mjs` the two ends · `driver.mjs` one driver's
+run · `merge.mjs` all drivers together, the verdicts · `screens.mjs`, `screens-page.mjs` the real cashier pages ·
+`cafes.mjs` which cafes get one · `guard.mjs` cost guard · `recount.mjs` second count from the raw orders · `record.mjs`
+reconciliation · `report.mjs` JSON and markdown · `meters.mjs` usage and cost · `run.mjs` hosted entry · `local.mjs`,
+`local-driver.mjs` local entry · `cleanup.mjs` · `cloudflare.mjs` wrangler and API calls

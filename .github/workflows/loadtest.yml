@@ -1,45 +1,104 @@
 # Load test: how many orders a second the order path takes, counted only when the cashier's side received each one
 # (scripts/loadtest/INDEX.md). It makes its own Workers, database and Durable Objects named nextap-loadtest*, reads
 # Cloudflare's usage meters and deletes everything it made. It never deploys or changes staging, the demo or production.
-# Runs only on a push to this branch whose head commit message has [loadtest-small] (3 cafes, 1 order a second, 2 minutes)
-# or [loadtest] (500 cafes, the full plan). [loadtest-usage] only runs the full plan's cost check and makes nothing.
+# Runs only on a push to this branch whose head commit message has [loadtest-small] (6 cafes, 2 orders a second, 1 minute,
+# 2 drivers) or [loadtest] (500 cafes, the full plan, 16 drivers). [loadtest-usage] only runs the full plan's cost check.
+# The load comes from several machines, so that one machine's network is not what gets measured. This repository is public:
+# the only thing one job hands another is the start time and the drivers' results (ids, times, counts). Every key and
+# address a driver needs it derives or reads itself (scripts/loadtest/spread.mjs).
 name: Load test
 on:
   push:
     branches: [claude/beautiful-cannon-uha1a6]
 concurrency: { group: loadtest, cancel-in-progress: false }
 permissions: { contents: read }
+env:
+  LT_PROFILE: ${{ contains(github.event.head_commit.message, '[loadtest-small]') && 'small' || 'full' }}
+  # the same figure as LT_DRIVERS in the profile (config.mjs); the matrix below must match it
+  LT_DRIVERS: ${{ contains(github.event.head_commit.message, '[loadtest-small]') && '2' || '16' }}
 jobs:
-  load:
+  setup:
     if: contains(github.event.head_commit.message, '[loadtest]') || contains(github.event.head_commit.message, '[loadtest-small]') || contains(github.event.head_commit.message, '[loadtest-usage]')
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 30
     environment: staging
+    outputs:
+      start_at: ${{ steps.setup.outputs.start_at }}
     env:
       CLOUDFLARE_API_TOKEN: ${{ secrets.DEMO_CLOUDFLARE_API_TOKEN }}
       CLOUDFLARE_ACCOUNT_ID: ${{ secrets.DEMO_CLOUDFLARE_ACCOUNT_ID }}
-      LT_PROFILE: ${{ contains(github.event.head_commit.message, '[loadtest-small]') && 'small' || 'full' }}
       LT_ONLY_USAGE: ${{ contains(github.event.head_commit.message, '[loadtest-usage]') && '1' || '' }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with: { node-version: 22, cache: npm }
       - run: npm ci --no-audit --no-fund
-      # the real cashier pages run in this browser (scripts/loadtest/screens.mjs)
+      - id: setup
+        run: node scripts/loadtest/run.mjs setup
+        timeout-minutes: 25
+
+  drive:
+    needs: setup
+    if: needs.setup.outputs.start_at != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 80
+    environment: staging
+    strategy:
+      fail-fast: false
+      matrix:
+        driver: ${{ fromJSON(contains(github.event.head_commit.message, '[loadtest-small]') && '[0,1]' || '[0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15]') }}
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.DEMO_CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.DEMO_CLOUDFLARE_ACCOUNT_ID }}
+      LT_DRIVER: ${{ matrix.driver }}
+      LT_START_AT: ${{ needs.setup.outputs.start_at }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci --no-audit --no-fund
+      # the real cashier pages are all on the first driver (spread.mjs)
       - run: npx playwright install --with-deps chromium
-        if: env.LT_ONLY_USAGE != '1'
-        timeout-minutes: 8
-      - run: node --max-old-space-size=6144 scripts/loadtest/run.mjs
-        # shorter than the job's limit, so the steps below still run after a hang
-        timeout-minutes: 75
+        if: matrix.driver == 0
+        timeout-minutes: 6
+      - run: node --max-old-space-size=6144 scripts/loadtest/run.mjs drive
+        # shorter than the job's limit, so the step below still runs after a hang
+        timeout-minutes: 68
+      - name: Hand over this driver's result
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: loadtest-driver-${{ matrix.driver }}
+          path: |
+            .wrangler/loadtest/parts
+            .wrangler/loadtest/report/*.png
+          include-hidden-files: true
+          if-no-files-found: ignore
+
+  report:
+    needs: [setup, drive]
+    # also after a failed setup or driver: the report then says it is not a valid result
+    if: always() && needs.setup.result != 'skipped' && !contains(github.event.head_commit.message, '[loadtest-usage]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: staging
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.DEMO_CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.DEMO_CLOUDFLARE_ACCOUNT_ID }}
+      LT_START_AT: ${{ needs.setup.outputs.start_at }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci --no-audit --no-fund
+      - uses: actions/download-artifact@v4
+        with: { pattern: loadtest-driver-*, path: .wrangler/loadtest, merge-multiple: true }
+      - run: node --max-old-space-size=6144 scripts/loadtest/run.mjs report
+        timeout-minutes: 15
       - name: Recount from the raw orders file
-        if: always() && env.LT_ONLY_USAGE != '1'
+        if: always()
         run: node scripts/loadtest/recount.mjs
         timeout-minutes: 3
-      - name: Delete every nextap-loadtest resource
-        if: always() && env.LT_ONLY_USAGE != '1'
-        run: node scripts/loadtest/cleanup.mjs
-        timeout-minutes: 8
       - name: Keep the report
         if: always()
         uses: actions/upload-artifact@v4
@@ -48,3 +107,21 @@ jobs:
           path: .wrangler/loadtest/report
           include-hidden-files: true
           if-no-files-found: ignore
+
+  # a job of its own, after the meters were read: it runs also when anything above failed or the run was cancelled
+  cleanup:
+    needs: [setup, drive, report]
+    if: always() && needs.setup.result != 'skipped' && !contains(github.event.head_commit.message, '[loadtest-usage]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: staging
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.DEMO_CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.DEMO_CLOUDFLARE_ACCOUNT_ID }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      # needs no packages: deletes every nextap-loadtest* resource and lists what is left
+      - name: Delete every nextap-loadtest resource
+        run: node scripts/loadtest/cleanup.mjs

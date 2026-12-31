@@ -4,10 +4,11 @@ import { createDecipheriv, createECDH, hkdfSync, randomBytes } from "node:crypto
 
 const b64u = (bytes) => Buffer.from(bytes).toString("base64url");
 
-export function newSubscription() {
+/** From 32 bytes of key and 16 of auth, when every driver must arrive at the same subscription on its own. */
+export function newSubscription(key, auth = randomBytes(16)) {
   const ecdh = createECDH("prime256v1");
-  ecdh.generateKeys();
-  return { p256dh: b64u(ecdh.getPublicKey()), privateKey: b64u(ecdh.getPrivateKey()), auth: b64u(randomBytes(16)) };
+  if (key) ecdh.setPrivateKey(key); else ecdh.generateKeys();
+  return { p256dh: b64u(ecdh.getPublicKey()), privateKey: b64u(key ?? ecdh.getPrivateKey()), auth: b64u(auth.subarray(0, 16)) };
 }
 
 export function receiver(sub) {
