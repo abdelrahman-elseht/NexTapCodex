@@ -1,7 +1,7 @@
 /* The gift PIN on the stamps card (owner, Dec 30). A quiet link under the stamps sets a PIN, or changes it and its email, only on a
    phone the server lets do that: one that keeps the card token of its own order, or its own free-item code. In gift-help.js's
    window ("Use my free item", a browser without the code) the phone number and PIN bring the code to this browser. Loaded by cart.js
-   for a phone that keeps a stamps card; loads pin-kit.js. Never a number's card, PIN or email is told apart: the server's own
+   for a phone that keeps a stamps card, and by the empty cart's "Have a gift?" on one that keeps none; loads pin-kit.js. Never a number's card, PIN or email is told apart: the server's own
    answers are said. Excludes the card (stamps.js) and the cashier's request (pin-ask.js). */
 (() => {
   if (globalThis.SitePinCard) return;
@@ -109,16 +109,17 @@
       });
     };
 
-    const host = document.getElementById('cart-stamps');
+    const page = document.getElementById('page-cart');
     function look() {
-      const section = host?.querySelector('section');
-      if (!section) return;
+      // gift-help.js's window is there before any card when the empty cart's "Have a gift?" asked for it
       const help = document.getElementById('gift-help');
       if (help) unlock(help);
+      const section = page.querySelector('#cart-stamps section');
+      if (!section) return;
       let offer = section.querySelector('.pin-offer');
       if (!own().token && !own().code) return offer?.remove();
       if (!offer) {
-        if (!d) { d = K.win('pin-card'); box = d.querySelector('[data-part="surface"]'); d.addEventListener('close', () => { box.replaceChildren(); host.querySelector('.pin-offer')?.focus({ preventScroll: true }); }); }
+        if (!d) { d = K.win('pin-card'); box = d.querySelector('[data-part="surface"]'); d.addEventListener('close', () => { box.replaceChildren(); page.querySelector('.pin-offer')?.focus({ preventScroll: true }); }); }
         offer = Object.assign(document.createElement('button'), { type: 'button', className: 'cart-act pin-offer' });
         for (const [name, value] of [['data-md-trigger', ''], ['aria-controls', d.id], ['aria-haspopup', 'dialog']]) offer.setAttribute(name, value);
         // drawn before the window opens: this runs ahead of the page's own tap handler (morph-dialog.js)
@@ -128,7 +129,8 @@
       const words = get(PIN) ? w.change : w.set;
       if (offer.textContent !== words) offer.textContent = words;
     }
-    if (host) new MutationObserver(look).observe(host, { childList: true, subtree: true });
+    // the cart page, not the card: a browser that kept no card has none until the number and PIN bring one
+    new MutationObserver(look).observe(page, { childList: true, subtree: true });
     look();
   };
   (globalThis.SitePin ? Promise.resolve() : load('pin-kit')).then(make, () => { globalThis.SitePinCard = false; });

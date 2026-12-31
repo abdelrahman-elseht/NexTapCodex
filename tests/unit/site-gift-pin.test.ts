@@ -397,6 +397,43 @@ describe.each(["en", "ar"] as const)("gift PIN screens (%s)", (lang) => {
     expect(p.calls.at(-1)).toEqual({ path: `${PIN}set`, body: { token: token("a"), pin: "3692" } });
   });
 
+  it('opens the same window from "Have a gift?" on a browser that keeps nothing, and hands the tap back', async () => {
+    const p = await start({ storage: {}, scripts: ["morph-dialog"], width: 320 });
+    // as cart.js does: the link under the empty bill, and its tap fetching the two files
+    await p.page.evaluate(() => {
+      document.querySelector("#page-cart")!.insertAdjacentHTML("afterbegin", '<button class="cart-act cart-have">Have a gift?</button>');
+      document.querySelector(".cart-have")!.addEventListener("click", () => {
+        if (document.querySelector('script[src$="gift-help.js"]')) return;
+        for (const name of ["gift-help", "pin-card"]) document.body.appendChild(Object.assign(document.createElement("script"), { src: `/profile-assets/site/${name}.js`, async: false }));
+      });
+    });
+    const link = p.page.locator(".cart-have"), win = p.page.locator("#gift-help[open]");
+    expect((await link.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    expect(await p.page.locator('script[src$="pin-card.js"]').count()).toBe(0);
+    await link.click();
+    await win.locator(".pin-unlock input[name=phone]").waitFor();
+    // closed with nothing done: back on the link, and the next tap opens the same one window
+    await p.page.keyboard.press("Escape");
+    await expect.poll(() => win.count()).toBe(0);
+    expect(await link.evaluate((element) => element === document.activeElement)).toBe(true);
+    await link.click();
+    await win.locator(".pin-unlock input[name=phone]").waitFor();
+    expect(await p.page.locator("#gift-help").count()).toBe(1);
+    p.api(() => [200, { ...count, token: token("b"), code: "w1.code" }]);
+    await inCard(p, { phone: "01012345678", pin: "1357" }, "#gift-help");
+    await expect.poll(() => said(p, "#gift-help").textContent()).toBe(w.got);
+    expect(await stored(p, "nextap:stamps:cafe")).toMatchObject({ code: "w1.code" });
+    // stamps.js paints the card: the link stays under the open window (it flies back to it), then goes
+    await p.page.evaluate(() => { document.querySelector("#cart-stamps")!.innerHTML = '<section><button class="cart-code">Show my code</button></section>'; });
+    expect(await link.isVisible()).toBe(true);
+    await p.page.locator("#cart-stamps .pin-offer").waitFor();
+    await win.locator(".pay-btn[data-md-close]").click();
+    await expect.poll(() => win.count()).toBe(0);
+    expect(await link.isVisible()).toBe(false);
+    expect(await p.page.locator(".cart-code").evaluate((element) => element === document.activeElement)).toBe(true);
+    expect(p.errors).toEqual([]);
+  });
+
   const away = { "nextap:stamps:cafe": { card: count } };
   const gift = async (storage: Record<string, unknown>) => {
     const p = await stamps(storage, ["morph-dialog", "gift-help", "pin-card"]);

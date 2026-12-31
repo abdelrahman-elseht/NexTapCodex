@@ -2,7 +2,7 @@
 // asks, the customer's window opens by itself, a wrong PIN is refused and the right one puts the gift on; "Not now", "Take back"
 // and a request that ran out spend nothing; a cancelled order gives the gift back and reads its old total on the guest's page,
 // the cashier's phone and the owner's history; and a second browser on the number and PIN gets the code and uses the gift in a
-// cart order. Journeys 5 to 7 are journey-j13b-gift-pin.spec.ts; shared parts are journey-gift.ts. Excludes the rules
+// cart order, also from "Have a gift?" on a browser that keeps nothing (4b). Journeys 5 to 7 are journey-j13b-gift-pin.spec.ts; shared parts are journey-gift.ts. Excludes the rules
 // themselves (tests/integration/phase1-loyalty-gift-approval, -pin, phase1-counter-gift) and what only a real phone shows.
 // The only clock shift: journey 2 moves both pages' clocks past the request's ten minutes; the Worker's clock is not moved.
 import { expect, test, type Locator } from "@playwright/test";
@@ -20,10 +20,10 @@ test.beforeAll(() => { evidenceDir(SPEC); });
 const WORDS = {
   en: { saved: "Saved. The café will ask for it", title: "The café asks to use your gift", wrong: "Wrong PIN", done: "Done. Your new total is", took: "The café took the request back", expired: "The request timed out",
     no: "The customer said no. Nothing was used.", late: "No answer in time. Nothing was used.", cancel: "Cancel order", yes: "Yes, cancel order", cancelled: "Order cancelled", off: "The café cancelled this order",
-    gift: "Half price order", got: "Done. Close this", code: "Show my code", free: "Use my free item", ready: "Your free item is ready", use: "Use it now", on: "Your gift is on the bill", close: "Close", details: "Details" },
+    gift: "Half price order", got: "Done. Close this", code: "Show my code", free: "Use my free item", have: "Have a gift? Get it with your number and PIN", ready: "Your free item is ready", use: "Use it now", on: "Your gift is on the bill", close: "Close", details: "Details" },
   ar: { saved: "تم الحفظ. سيطلبه المقهى", title: "المقهى يطلب استخدام هديتك", wrong: "الرقم السري غير صحيح", done: "تم. الإجمالي الجديد", took: "سحب المقهى الطلب", expired: "انتهى وقت الطلب",
     no: "رفض العميل. لم تُستخدم الهدية.", late: "انتهى الوقت دون رد. لم تُستخدم الهدية.", cancel: "إلغاء الطلب", yes: "نعم، إلغاء الطلب", cancelled: "تم إلغاء الطلب", off: "ألغى المقهى هذا الطلب",
-    gift: "طلب بنصف السعر", got: "تم. أغلق النافذة", code: "اعرض الكود", free: "استخدم هديتي", ready: "هديتك جاهزة", use: "استخدمها الآن", on: "هديتك في الفاتورة", close: "إغلاق", details: "التفاصيل" },
+    gift: "طلب بنصف السعر", got: "تم. أغلق النافذة", code: "اعرض الكود", free: "استخدم هديتي", have: "لديك هدية؟ احصل عليها برقمك والرقم السري", ready: "هديتك جاهزة", use: "استخدمها الآن", on: "هديتك في الفاتورة", close: "إغلاق", details: "التفاصيل" },
 };
 const languages: Lang[] = ["en", "ar"];
 const said = (locator: Locator) => expect.poll(async () => latin((await locator.allTextContents()).join(" ")), { timeout: 20_000 });
@@ -374,5 +374,54 @@ for (const language of languages) {
       await till.context.close().catch(() => {});
       await shop.sink.close();
     }
+  });
+
+  test(`J13.4b a browser that keeps nothing gets the gift from "Have a gift?" under the empty cart, at 390 and 320 (${language})`, async ({ browser, request }) => {
+    test.setTimeout(240_000);
+    const shop = await giftShop(request, language), phone = await readyCustomer(request, shop);
+    for (const size of [MOBILE, NARROW]) {
+      const fresh = await customerPhone(browser, shop, { who: `fresh browser ${size.width}`, width: size.width });
+      const page = fresh.page, fetched: string[] = [];
+      page.on("request", (asked) => { if (/\/(gift-help|pin-card|pin-kit)[.-]/.test(asked.url())) fetched.push(asked.url()); });
+      try {
+        await tab(page, 2).click();
+        const link = page.locator("#cart-items .cart-have");
+        await expect(link).toHaveText(words.have, { timeout: 20_000 });
+        await link.scrollIntoViewIfNeeded();
+        expect((await link.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+        await page.waitForTimeout(800);
+        await fits(page);
+        await shot(page, SPEC, `${language}-4g-link-${size.width}`);
+        expect(fetched, "nothing is downloaded before the tap").toEqual([]);
+        await link.click();
+        const window_ = page.locator("#gift-help[open]");
+        await expect(window_.locator("input[name=phone]")).toBeVisible({ timeout: 15_000 });
+        await page.waitForTimeout(700);
+        await fits(page, "#gift-help");
+        await shot(page, SPEC, `${language}-4h-window-${size.width}`);
+        // closed with nothing done, the tap comes back to the link
+        await window_.locator(".sheet-close").click();
+        await expect(page.locator("#gift-help[open]")).toHaveCount(0);
+        await expect(link).toBeFocused();
+        await link.click();
+        await typePin(page, "#gift-help", { phone, pin: PIN });
+        await said(window_.locator(".pin-say").last()).toContain(words.got);
+        await window_.locator(".pay-btn[data-md-close]").click();
+        await expect(page.locator("#gift-help[open]")).toHaveCount(0);
+        // the stamps card is there with no reload, and the link is gone
+        const code = page.locator("#cart-stamps .cart-code");
+        await expect(code).toHaveText(words.code, { timeout: 15_000 });
+        await expect(code).toBeFocused();
+        await expect(link).toBeHidden();
+        await code.click();
+        await expect(page.locator('[role="dialog"][data-at]')).toHaveAttribute("data-at", "done", { timeout: 30_000 });
+        await shot(page, SPEC, `${language}-4i-code-${size.width}`);
+        await closeFilm(page);
+        shop.watched.check();
+      } finally {
+        await fresh.context.close().catch(() => {});
+      }
+    }
+    await shop.sink.close();
   });
 }

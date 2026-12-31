@@ -135,13 +135,16 @@
           ${capNoteKey === it.key ? `<p class="cart-desc" role="status">${SiteCopy.t('Max 99 per item')}</p>` : ''}
         </div>
       </article>`;
+    // whether this browser keeps a stamps card or a card's token; nothing when storage cannot be read
+    const keepsCard = () => { try { return ['card', 'stamps'].some(kept => localStorage.getItem(`nextap:${kept}:${SITE_RAW.publicPageSlug}`)); } catch { /* storage is optional */ } };
+    // "Have a gift?": only where stamps are on and this browser keeps no card, so it has no other way to the number and PIN window
     const itemsHTML = () => {
       if (!ITEMS.length) return `
       <section class="cart-empty">
         <p class="cart-desc">${SiteCopy.t('Add something from the menu and it shows here on your bill.')}</p>
         ${SITE_RAW.page?.aboutText ? `<p class="cart-desc">${esc(SITE_RAW.page.aboutText)}</p>` : ''}
         <button class="cart-confirm cart-browse" type="button" data-browse>${SiteCopy.t('Browse the menu')}</button>
-      </section>`;
+      </section>${SITE_RAW.loyalty && keepsCard() === false ? `<button class="cart-act cart-have">${SiteCopy.t('Have a gift? Get it with your number and PIN')}</button>` : ''}`;
       return ROWS.map((row, i) => (row.head || '') + itemHTML(row, i) + (row.tail || '')).join('');
     };
 
@@ -337,7 +340,12 @@
     const loadPhone = () => typeof window.SitePhone === 'function' && (SITE_RAW.loyalty || SEGMENTS[mode].id !== 'dine_in') && SitePhone(detailsEl.rules = REQUIRED);
     // a listener, not onclick: an onclick that returns false cancels every link's tap on the cart page (the late order's
     // WhatsApp and call buttons did nothing, Dec 13)
-    cartPage.addEventListener('click', e => { if (e.target.closest('[data-browse]')) document.querySelector('.tab[data-index="1"]').click(); else loadPhone(); });
+    cartPage.addEventListener('click', e => {
+      if (e.target.closest('[data-browse]')) return document.querySelector('.tab[data-index="1"]').click();
+      loadPhone();
+      // the same window a card's "Use my free item" opens, fetched by this tap (gift-help.js opens it once pin-card.js filled it)
+      if (e.target.closest('.cart-have')) lateFile('gift-help'), lateFile('pin-card');
+    });
     let askGrain = () => {};   // draws the bill's paper (set with the receipt's files, below)
     // The same load starts as the guest opens the Cart tab (shell.js lifts inert off the page it shows), so the field is
     // there by their first tap on On-site, not 2 s later on a slow connection. Not during the first page load or intro.
@@ -540,7 +548,7 @@
     const SENT_KEY = `nextap:sent:${SITE_RAW.publicPageSlug}`;
     try { if (localStorage.getItem(SENT_KEY) || localStorage.getItem(`nextap:made:${SITE_RAW.publicPageSlug}`)) sentOrders(); } catch { /* storage is optional */ }
     // the stamp count this phone keeps, or its card token alone, and a new stamp to show (stamps.js)
-    try { if (['stamps', 'card'].some(kept => localStorage.getItem(`nextap:${kept}:${SITE_RAW.publicPageSlug}`))) window.SiteStamps?.(); } catch { /* storage is optional */ }
+    if (keepsCard()) window.SiteStamps?.();
     // An order the server saved (its id and the request body), added as { id, at, body } to this phone's list of orders
     // waiting for staff (an older page kept one object), and the cart empties for a next round. Table orders call it here;
     // delivery and pickup orders from phone.js once their order reaches staff phones. No id: nothing was saved, and the

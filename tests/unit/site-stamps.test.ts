@@ -72,7 +72,8 @@ const keptCard = (value: Card, over: Card = {}) => ({ at: NOW - MIN, t: TOKEN.sl
 
 describe("who downloads this file", () => {
   it("is a phone that keeps a count or a card token, asked once by cart.js, and nobody else", () => {
-    const line = read("cart.js").split("\n").find((text) => text.includes("window.SiteStamps?.()"))!;
+    const lines = read("cart.js").split("\n");
+    const line = ["const keepsCard = ", "window.SiteStamps?.()"].map((part) => lines.find((text) => text.includes(part))!).join("\n");
     for (const [keys, asked] of [[[], 0], [["nextap:stamps:cafe"], 1], [["nextap:card:cafe"], 1], [["nextap:stamps:cafe", "nextap:card:cafe"], 1], [["nextap:card:other"], 0]] as const) {
       let loads = 0;
       const context: Record<string, unknown> = { SITE_RAW: { publicPageSlug: "cafe" }, localStorage: { getItem: (key: string) => (keys as readonly string[]).includes(key) ? "kept" : null }, SiteStamps: () => { loads += 1; } };

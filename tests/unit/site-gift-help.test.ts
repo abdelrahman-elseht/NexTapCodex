@@ -23,10 +23,11 @@ function page(kept: unknown, lang: "en" | "ar" = "en") {
   const styles: string[] = [], dialogs: Node[] = [];
   // the button goes before the stamps' own heading, the line that follows the ready gift
   const section = { querySelector: (selector: string) => selector === ".gift-help" ? button : selector === "p ~ .cart-line" ? { before: (made: Node) => { button = Object.assign(made, { remove: () => { button = null; } }); } } : null };
-  const document = { documentElement: { lang }, querySelector: (selector: string) => selector === "#cart-stamps section" ? section : { append: (made: Node) => { dialogs.push(made); } },
+  const document = { documentElement: { lang }, querySelector: (selector: string) => selector === "#cart-stamps section" ? section : selector === ".cart-have" ? null : { append: (made: Node) => { dialogs.push(made); } },
     createElement: () => node(), head: { append: (style: { textContent: string }) => { styles.push(style.textContent); } } };
   const context = createContext({ document, localStorage: { getItem: () => stored },
-    SiteCopy: { t: (key: string) => siteCopy(lang)(key) }, __nextapSiteData: { publicPageSlug: "cafe" }, queueMicrotask });
+    SiteCopy: { t: (key: string) => siteCopy(lang)(key) }, __nextapSiteData: { publicPageSlug: "cafe" }, queueMicrotask,
+    MutationObserver: class { observe() {} } });
   runInContext("globalThis.window = globalThis", context);
   runInContext(escapeLine, context);
   runInContext(read("gift-help.js"), context);
@@ -90,5 +91,40 @@ describe("who downloads gift-help.js", () => {
       runInContext(gift, createContext({ SITE_RAW: { publicPageSlug: "cafe" }, localStorage: { getItem: () => kept && JSON.stringify(kept) }, lateFile: (name: string) => { asked.push(name); }, window: { SiteGiftHelp: () => { looked += 1; } } }));
       expect([asked, looked], JSON.stringify(kept)).toEqual([files, 1]);
     }
+  });
+});
+
+describe("Have a gift? under the empty cart", () => {
+  const source = () => read("cart.js");
+  const empty = (kept: Record<string, string> | null, { loyalty = true, lang = "en" as "en" | "ar" } = {}) => {
+    const part = /const keepsCard = [\s\S]*?\n {4}const itemsHTML = \(\) => \{[\s\S]*?\n {4}\};/.exec(source())![0];
+    const context = createContext({ ITEMS: [], SITE_RAW: { publicPageSlug: "cafe", loyalty: loyalty ? { line: null } : undefined }, SiteCopy: { t: (key: string) => siteCopy(lang)(key) },
+      localStorage: { getItem: (key: string) => { if (!kept) throw new Error("blocked"); return kept[key] ?? null; } } });
+    return runInContext(`${part}; itemsHTML()`, context) as string;
+  };
+
+  it("is one quiet link, only with stamps on and only on a browser that keeps no card and no token", () => {
+    for (const [lang, words] of [["en", "Have a gift? Get it with your number and PIN"], ["ar", "لديك هدية؟ احصل عليها برقمك والرقم السري"]] as const) {
+      expect(empty({}, { lang })).toContain(`</section><button class="cart-act cart-have">${words}</button>`);
+    }
+    // an emptied key counts as gone, as everywhere
+    expect(empty({ "nextap:stamps:cafe": "" })).toContain("cart-have");
+    for (const html of [empty({ "nextap:stamps:cafe": "{}" }), empty({ "nextap:card:cafe": "t" }), empty({}, { loyalty: false })]) {
+      expect(html).toContain("cart-empty");
+      expect(html).not.toContain("cart-have");
+    }
+  });
+
+  it("asks for the two files only when it is tapped, gift-help.js first", () => {
+    const handler = /cartPage\.addEventListener\('click', e => \{[\s\S]*?\n {4}\}\);/.exec(source())![0];
+    const tap = (selector: string) => {
+      const asked: string[] = [];
+      let click: (e: unknown) => void = () => undefined;
+      runInContext(handler, createContext({ cartPage: { addEventListener: (_: string, fn: typeof click) => { click = fn; } }, loadPhone: () => undefined,
+        lateFile: (name: string) => { asked.push(name); }, document: { querySelector: () => ({ click: () => undefined }) } }));
+      click({ target: { closest: (wanted: string) => (wanted === selector ? {} : null) } });
+      return asked;
+    };
+    expect([tap(".cart-have"), tap(".bill"), tap("[data-browse]")]).toEqual([["gift-help", "pin-card"], [], []]);
   });
 });

@@ -1240,6 +1240,9 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
   .last-pile { display: flex; }
   .last-pile img { width: 36px; height: 36px; border-radius: var(--radius-inner); object-fit: cover; box-shadow: 0 0 0 2px var(--paper); }
   .last-pile img + img { margin-inline-start: -14px; }
+  /* "Have a gift?" (cart.js), 44px on the narrowest phone; gone once there is a card, after its window closed */
+  .cart-have { display: flex; justify-content: center; width: 100%; min-height: 54px; text-align: center; }
+  body:has(#cart-stamps > section):not(:has(#gift-help[open])) .cart-have { display: none; }
   /* a ready gift over the stamps toward the next one (stamps.js) */
   #cart-stamps .cart-desc + p { order: -1; font: 600 22px/1.25 'Poppins', sans-serif; }
   #cart-stamps .cart-line:first-child { order: -2; }

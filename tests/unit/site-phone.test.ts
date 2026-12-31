@@ -525,7 +525,7 @@ describe("the cart without phone.js", () => {
 
   it("loads it only from a tap in the cart while delivery or pickup is shown, or on-site with loyalty on, handing over its rules", () => {
     expect(cart).toContain("const loadPhone = () => typeof window.SitePhone === 'function' && (SITE_RAW.loyalty || SEGMENTS[mode].id !== 'dine_in') && SitePhone(detailsEl.rules = REQUIRED);");
-    expect(cart).toContain("cartPage.addEventListener('click', e => { if (e.target.closest('[data-browse]')) document.querySelector('.tab[data-index=\"1\"]').click(); else loadPhone(); });");
+    expect(cart).toContain("if (e.target.closest('[data-browse]')) return document.querySelector('.tab[data-index=\"1\"]').click();\n      loadPhone();");
     // never as onclick: its false return would cancel every link on the cart page (WhatsApp, call, directions)
     expect(cart).not.toMatch(/\.onclick\s*=/);
     // and the same load starts when the Cart tab opens (the page loses its inert), not only on the first tap inside
