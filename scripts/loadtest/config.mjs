@@ -1,0 +1,79 @@
+// Owns the load test's names (every Cloudflare resource is nextap-loadtest*), the guard that refuses any other name, the
+// run settings read from the environment (LT_*) and where a run keeps its files (.wrangler/loadtest, gitignored).
+import { resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+
+export const root = resolve(fileURLToPath(import.meta.url), "../../..");
+export const outDir = resolve(root, ".wrangler/loadtest");
+export const stateFile = resolve(outDir, "state.json");
+export const reportDir = resolve(outDir, "report");
+export const PREFIX = "nextap-loadtest";
+export const NAMES = { db: PREFIX, staff: `${PREFIX}-staff`, owner: `${PREFIX}-owner`, sink: `${PREFIX}-sink` };
+
+/** Every create and delete passes its name through here. */
+export function guardName(name) {
+  if (typeof name !== "string" || !/^nextap-loadtest(-[a-z0-9-]+)?$/.test(name)) throw new Error(`loadtest: refusing a resource that is not ${PREFIX}*: ${name}`);
+  return name;
+}
+
+const num = (env, name, fallback) => {
+  const value = env[name] === undefined || env[name] === "" ? fallback : Number(env[name]);
+  if (!Number.isFinite(value)) throw new Error(`loadtest: ${name} is not a number`);
+  return value;
+};
+/** "rate:seconds,..." in orders a second. */
+const steps = (text) => text.split(",").filter(Boolean).map((part) => {
+  const [rate, seconds] = part.split(":").map(Number);
+  if (!(rate > 0 && seconds > 0)) throw new Error(`loadtest: bad step ${part}`);
+  return { rate, seconds };
+});
+
+export const PROFILES = {
+  full: {},
+  // proves the hosted path first
+  small: { LT_CAFES: "3", LT_STEPS: "1:120", LT_RECOVER: "", LT_JUMP: "", LT_HOT: "", LT_METER_WAIT_S: "180" },
+  // the local proof: about 60 orders with short waits
+  local: { LT_CAFES: "3", LT_STEPS: "2:30", LT_RECOVER: "", LT_JUMP: "", LT_HOT: "", LT_CONFIRM_MS: "1000-4000", LT_READY_MS: "2000-5000",
+    // screens older than 60 s are told to sign in again (4001) by their next order, so the wait exercises that path too
+    LT_SETTLE_MS: "200", LT_CANCEL_SHARE: "0.08", LT_DRAIN_S: "45", LT_WARMUP_S: "65" },
+  smoke: { LT_CAFES: "3", LT_STEPS: "1:8", LT_RECOVER: "", LT_JUMP: "", LT_HOT: "", LT_CONFIRM_MS: "1000-2000", LT_READY_MS: "1000-2000",
+    LT_SETTLE_MS: "100", LT_CANCEL_SHARE: "0.2", LT_DRAIN_S: "35", LT_WARMUP_S: "0" },
+};
+
+export function settings(profile = process.env.LT_PROFILE || "full", base = process.env) {
+  if (!PROFILES[profile]) throw new Error(`loadtest: unknown profile ${profile}`);
+  const env = { ...PROFILES[profile], ...Object.fromEntries(Object.entries(base).filter(([k]) => k.startsWith("LT_"))) };
+  const range = (name, fallback) => (env[name] || fallback).split("-").map(Number);
+  const text = (name, fallback) => (env[name] === undefined ? fallback : env[name]);
+  const jump = text("LT_JUMP", "3>50:60:180"), hot = text("LT_HOT", "90:120");
+  return {
+    profile,
+    cafes: num(env, "LT_CAFES", 500),
+    seed: num(env, "LT_SEED", Math.floor(Math.random() * 1e9)),
+    steps: steps(text("LT_STEPS", "12:900,25:300,50:300,100:300,200:300")),
+    recover: steps(text("LT_RECOVER", "3:60")),
+    // from>to : seconds to climb : seconds to hold
+    jump: jump ? (([from, rest]) => { const [to, ramp, hold] = rest.split(":").map(Number); return { from: Number(from), to, ramp, hold }; })(jump.split(">")) : null,
+    // orders a minute on one cafe : seconds, while the others run at LT_HOT_BASE a second
+    hot: hot ? (([perMinute, seconds]) => ({ perMinute, seconds, base: num(env, "LT_HOT_BASE", 12) }))(hot.split(":").map(Number)) : null,
+    mix: { table: 0.7, pickup: 0.15, delivery: 0.15 },
+    confirmMs: range("LT_CONFIRM_MS", "3000-15000"),
+    readyMs: range("LT_READY_MS", "10000-40000"),
+    settleMs: num(env, "LT_SETTLE_MS", 8000),
+    liveShare: num(env, "LT_LIVE_SHARE", 0.7),
+    cancelShare: num(env, "LT_CANCEL_SHARE", 0.02),
+    stampShare: num(env, "LT_STAMP_SHARE", 0.3),
+    wifiShare: num(env, "LT_WIFI_SHARE", 0.3),
+    missingMs: num(env, "LT_MISSING_S", 30) * 1000,
+    drainS: num(env, "LT_DRAIN_S", 75),
+    warmupS: num(env, "LT_WARMUP_S", 20),
+    maxOrders: num(env, "LT_MAX_ORDERS", 150_000),
+    maxMinutes: num(env, "LT_MAX_MINUTES", 50),
+    failShare: num(env, "LT_FAIL_SHARE", 0.01),
+    slowShare: num(env, "LT_SLOW_SHARE", 0.05),
+    slowMs: num(env, "LT_SLOW_MS", 2000),
+    // debug only: the driver throws away every push and socket message of the Nth accepted order, to prove the checker sees a loss
+    dropNth: num(env, "LT_DROP_NTH", 0),
+    meterWaitS: num(env, "LT_METER_WAIT_S", 240),
+  };
+}

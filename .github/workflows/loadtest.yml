@@ -1,0 +1,41 @@
+# Load test: how many orders a second the order path takes, counted only when the cashier's side received each one
+# (scripts/loadtest/INDEX.md). It makes its own Workers, database and Durable Objects named nextap-loadtest*, reads
+# Cloudflare's usage meters and deletes everything it made. It never deploys or changes staging, the demo or production.
+# Runs only on a push to this branch whose head commit message has [loadtest-small] (3 cafes, 1 order a second, 2 minutes)
+# or [loadtest] (500 cafes, the full plan).
+name: Load test
+on:
+  push:
+    branches: [claude/beautiful-cannon-uha1a6]
+concurrency: { group: loadtest, cancel-in-progress: false }
+permissions: { contents: read }
+jobs:
+  load:
+    if: contains(github.event.head_commit.message, '[loadtest]') || contains(github.event.head_commit.message, '[loadtest-small]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    environment: staging
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.DEMO_CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.DEMO_CLOUDFLARE_ACCOUNT_ID }}
+      LT_PROFILE: ${{ contains(github.event.head_commit.message, '[loadtest-small]') && 'small' || 'full' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci --no-audit --no-fund
+      - run: node --max-old-space-size=6144 scripts/loadtest/run.mjs
+        # shorter than the job's limit, so the steps below still run after a hang
+        timeout-minutes: 75
+      - name: Delete every nextap-loadtest resource
+        if: always()
+        run: node scripts/loadtest/cleanup.mjs
+        timeout-minutes: 8
+      - name: Keep the report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: loadtest-report
+          path: .wrangler/loadtest/report
+          include-hidden-files: true
+          if-no-files-found: ignore
