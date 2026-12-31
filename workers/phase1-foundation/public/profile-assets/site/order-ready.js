@@ -422,6 +422,8 @@
     setTimeout(flush, 3e3);   // after the connections below, to go over one
     for (const line of [...lines.values()]) { line.opens = 0; if (!line.ws || (!line.spare && Date.now() - line.seen > 3e4)) { stop(line); connect(line); if (far(line.id)) cards.get(line.id)?.check(); } }
     for (const { paint } of [...cards.values()]) paint();
+    // a ready order's connection may be over: with a free item on this phone, ask once, or a cashier's request is never heard
+    if (/"rewardsReady":[1-9]/.test(JSON.stringify(read(STAMPS)))) for (const [id, c] of cards) { const o = c.get(); if (o.ready && !o.got && !o.off && !live(id)) c.check(); }
     if (orders.some(o => o.ready) && !ringing) ring(RING_AGAIN);
   };
   document.addEventListener('visibilitychange', back);

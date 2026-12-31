@@ -79,7 +79,8 @@
       clearTimeout(timer);
       if (!cur) return;
       cur.over = cur.closing = true;
-      motion(false, () => { for (const a of moving || []) a.cancel(); d.close(); asks.delete(cur.id); cur = null; next(); });
+      // a newer request that came while this one was closing stays, and opens next
+      motion(false, () => { for (const a of moving || []) a.cancel(); d.close(); if (asks.get(cur.id)?.until === cur.ask.until) asks.delete(cur.id); cur = null; next(); });
     };
     const result = words => {
       clearTimeout(timer);
@@ -125,9 +126,11 @@
         const a = await answer({ pin: v.pin });
         K.empty(form);
         if (!a) return;
-        if (a.applied) {
-          patch(cur.id, { total: a.totalMinor, currency: a.currency, en: a.gift?.en, ar: a.gift?.ar });
-          success(a.totalMinor, a.currency);
+        // the live connection may have said the gift is on while this answer was lost
+        const on = a.applied ? { total: a.totalMinor, currency: a.currency, en: a.gift?.en, ar: a.gift?.ar } : cur.applied;
+        if (on) {
+          patch(cur.id, on);
+          success(on.total, on.currency);
           try { localStorage.setItem(`nextap:pin:${K.slug}`, '1'); } catch { /* storage is optional */ }
           return window.SiteStamps?.({});
         }
@@ -150,7 +153,11 @@
       K.fit();
       box.focus({ preventScroll: true });
       motion(true);
-      const left = Date.parse(ask.until) - Date.now();   // a phone's clock may be off: only a sensible wait is timed, the server ends it anyway
+      expire();
+    }
+    function expire() {
+      clearTimeout(timer);
+      const { ask } = cur, left = Date.parse(ask.until) - Date.now();   // a phone's clock may be off: only a sensible wait is timed, the server ends it anyway
       if (left > 0 && left <= 6e5) timer = setTimeout(() => cur && !cur.over && !cur.busy && result(w.expired), left);
     }
     // Escape is "Not now"; a tap beside the window does nothing, so a gift is never answered by a slip
@@ -161,9 +168,12 @@
 
     return (id, reply) => {
       if (reply.applied) patch(id, reply.applied);
+      if (reply.applied && cur?.id === id) cur.applied = reply.applied;
       if (reply.giftAsk) {
         if (read(MARK) === `${id}:${reply.giftAsk.until}`) return;
         asks.set(id, reply.giftAsk);
+        // a new request on this order while the window still shows the last one: the window shows the new one
+        if (cur?.id === id && !cur.closing && !cur.busy && cur.ask.until !== reply.giftAsk.until) { cur = { id, ask: reply.giftAsk }; draw(); return expire(); }
         return next();
       }
       const ask = asks.get(id);

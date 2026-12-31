@@ -183,6 +183,31 @@ describe.each(["en", "ar"] as const)("gift PIN screens (%s)", (lang) => {
     await expect.poll(() => line.count()).toBe(1);
   });
 
+  it("shows a new request in place of the last one's result, and says done when the connection told first", async () => {
+    const p = await asked();
+    p.api(() => [409, { error: "held" }]);
+    await typePin(p, "2468");
+    await expect.poll(() => said(p).textContent()).toBe(w.held);
+    await hear(p, { state: "waiting", giftAsk: ask(new Date(Date.now() + 8 * 60_000).toISOString()) });
+    await p.page.locator("#pin-ask input[name=pin]").waitFor();
+    await hear(p, { state: "waiting", applied: { total: 8000, currency: currency[lang], en: "Free coffee", ar: "قهوة مجانية" } });
+    await expect.poll(() => said(p).textContent()).toBe(w.done);
+  });
+
+  it("asks once for a ready order as the guest comes back, only on a phone with a ready gift", async () => {
+    for (const [rewardsReady, calls] of [[1, 1], [0, 0]] as const) {
+      const made = { "nextap:made:cafe": [{ id: "o1", at: Date.now(), made: Date.now(), ready: Date.now(), shown: 1, bill, body: { items: [], mode: "dine_in" } }], "nextap:stamps:cafe": { card: { rewardsReady } } };
+      const p = await start({ storage: made, scripts: ["morph-dialog", "order-ready"] });
+      p.api((path) => path.endsWith("/status") ? [200, { state: "confirmed", made: 1000, ready: 500, held: true, giftAsk: ask() }] : undefined);
+      await p.page.waitForTimeout(700);
+      expect(p.calls).toEqual([]);   // nothing on load
+      await p.page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+      await p.page.waitForTimeout(700);
+      expect(p.calls.filter((call) => call.path.endsWith("/status"))).toHaveLength(calls);
+      expect(await p.page.locator("#pin-ask[open]").count()).toBe(calls);
+    }
+  });
+
   // --- the stamps card ---
   const count = { state: "card", stamps: 2, stampsNeeded: 5, rewardsReady: 1 };
   const stamps = async (storage: Record<string, unknown>, scripts = ["morph-dialog", "pin-card"]) => {
@@ -264,7 +289,10 @@ describe.each(["en", "ar"] as const)("gift PIN screens (%s)", (lang) => {
     p.api(() => [200, { ...count, token: token("b"), code: "w1.code" }]);
     await inCard(p, { phone: "٠١٠١٢٣٤٥٦٧٨", pin: "1357" }, "#gift-help");
     await expect.poll(() => said(p, "#gift-help").textContent()).toBe(w.got);
-    expect(p.calls.at(-1)).toEqual({ path: `${PIN}unlock`, body: { phone: "01012345678", pin: "1357", gift: 1 } });
+    expect(p.calls.at(-1)).toEqual({ path: `${PIN}unlock`, body: { phone: "٠١٠١٢٣٤٥٦٧٨", pin: "1357", gift: 1 } });
+    // the card is painted again: the window keeps what it said
+    await p.page.evaluate(() => document.querySelector("#cart-stamps section")!.insertAdjacentHTML("beforeend", "<i></i>"));
+    expect(await p.page.locator("#gift-help .pin-unlock").count()).toBe(0);
     expect(await stored(p, "nextap:stamps:cafe")).toMatchObject({ t: token("b").slice(-8), card: count, code: "w1.code" });
     // a token for looking only, so it is marked and no PIN is offered by it
     expect(await p.page.evaluate(() => [localStorage.getItem("nextap:card:cafe"), localStorage.getItem("nextap:view:cafe")])).toEqual([token("b"), token("b")]);

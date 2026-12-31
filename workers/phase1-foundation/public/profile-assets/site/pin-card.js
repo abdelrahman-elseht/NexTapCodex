@@ -69,7 +69,8 @@
 
     // gift-help.js's window: the number and PIN bring this browser the code
     const unlock = g => {
-      if (g.querySelector('.pin-unlock')) return;
+      if (g.dataset.pin) return;   // once: a repaint of the card must not put the form into what the window says now
+      g.dataset.pin = '1';
       const surface = g.querySelector('[data-part="surface"]'), part = document.createElement('div');
       g.classList.add('pin-win');
       const heading = surface.querySelector('.pay-title').textContent;
@@ -86,7 +87,7 @@
       K.send(form, async v => {
         if (!v.phone) return K.say(form, K.w.badPhone, 'phone');
         if (v.pin.length < 4) return K.say(form, K.w.short, 'pin');
-        const a = await K.call('unlock', { phone: K.digits(v.phone), pin: v.pin, gift: 1 });
+        const a = await K.call('unlock', { phone: v.phone, pin: v.pin, gift: 1 });
         K.empty(form);
         if (a.state === 'card' && a.token) {
           const { token, code, status, ...card } = a, had = get(CARD);
@@ -102,7 +103,7 @@
         K.say(form, a.error === 'wrong_pin' ? `${w.pair}. ${K.w.noPin}` : K.why(a), a.error === 'invalid_phone' ? 'phone' : 'pin');
       });
       part.querySelector('[data-pin="forgot"]').addEventListener('click', () => {
-        const phone = K.digits(form.elements.phone.value);
+        const phone = form.elements.phone.value.trim();   // the server reads Arabic digits, spaces and a +
         if (!phone) return K.say(form, K.w.badPhone, 'phone');
         K.forgot(g, { phone }, back, () => { back(); K.say(form, K.w.done); });
       });
