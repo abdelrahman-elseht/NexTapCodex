@@ -79,11 +79,15 @@
     }
     return 0;
   }
-  // cart.js, then menu-times-cart.js (which cart.js adds) and cart-time.js (which that one loads when asked for a time)
+  // cart.js, then menu-times-cart.js and cart-time.js. One that has not arrived is asked for by its name (the browser makes one
+  // request of two), since who added it first only waits for it; a failed try is forgotten, so the next one asks again.
+  const loaded = () => Boolean(window.SiteCartTimes && window.SiteCartTime);
+  const need = (global, name) => new Promise((done, fail) => (window[global] ? done() : late(name, done, fail)));
   let loading = null;
   const ready = () => (loading ||= SiteLazyLoader.ensure('cart')
-    .then(() => new Promise((done) => (window.SiteCartTimes ? done() : $('script[src*="/menu-times-cart."]').addEventListener('load', done, { once: true }))))
-    .then(() => SiteCartTimes.next([], 'pickup')));
+    .then(() => (window.Cart ? need('SiteCartTimes', 'menu-times-cart') : Promise.reject(new Error('no cart yet'))))
+    .then(() => need('SiteCartTime', 'cart-time'))
+    .catch((error) => { loading = null; throw error; }));
 
   /* ---------- The window ---------- */
   /** "Served from 1:00 PM", with the day when it is not today; full: its end too, where there is no button to choose a time. */
@@ -104,7 +108,7 @@
   function choices(p, off) {
     const together = off && later, mode = target();
     // an off item's choices wait for the times: nothing a guest picked, or the café preselected, is taken off before
-    if (together && !window.SiteCartTime) return false;
+    if (together && !loaded()) return false;
     let dropped = false;
     p.options.forEach((group, i) => group.choices.forEach((choice, j) => {
       const id = linked(p, group, j);
@@ -145,7 +149,7 @@
   function foot(p, off) {
     let line = itemSheet.querySelector('.mt-served');
     // until the cart's files are in, the button stands; fitting() then says whether there is a time
-    const book = off && later && (!window.SiteCartTime || Boolean(fitting(p, lineOf(p, selectedOptions()), target())));
+    const book = off && later && (!loaded() || Boolean(fitting(p, lineOf(p, selectedOptions()), target())));
     if (off) {
       if (!line) {
         line = clocked('mt-served');
@@ -169,8 +173,8 @@
     const p = current;
     if (!p) return;
     const off = offNow();
-    if (later && !window.SiteCartTime && (off || p.options.some((group) => group.choices.some((_, j) => linked(p, group, j))))) {
-      ready().then(() => { if (current === p) syncOptionGroups(); });
+    if (later && !loaded() && (off || p.options.some((group) => group.choices.some((_, j) => linked(p, group, j))))) {
+      ready().then(() => { if (current === p) syncOptionGroups(); }, () => {});   // not there: the next tap asks again
     }
     if (choices(p, off)) { updatePrice(); syncOptionGroups(); return; }
     foot(p, off);
@@ -223,7 +227,7 @@
     adding = false;
   }
   async function pick(p) {
-    await ready();
+    try { await ready(); } catch { return; }
     if (current !== p || !itemSheet.open) return;
     const mode = target(), from = cartMode(), line = lineOf(p, selectedOptions());
     let at = fitting(p, line, mode);

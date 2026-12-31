@@ -5,7 +5,8 @@
 import { readFileSync } from "node:fs";
 import { createContext, runInContext } from "node:vm";
 import { describe, expect, it } from "vitest";
-import type { MenuTime } from "../../workers/phase1-foundation/src/domain/menu-times";
+import { servedAt, type MenuTime } from "../../workers/phase1-foundation/src/domain/menu-times";
+import { menuMoment } from "../../workers/phase1-foundation/src/domain/order-refused";
 
 const read = (file: string) => readFileSync(new URL(`../../workers/phase1-foundation/public/profile-assets/site/${file}`, import.meta.url), "utf8");
 const catalogSource = read("catalog.js");
@@ -21,18 +22,19 @@ const menuTimes: MenuTime[] = [
   { id: "night", name: t("Night", "السهرة"), hours: [[1320, 120]] },
   { id: "friday", name: t("Friday feast", "لمّة الجمعة"), days: [5], hours: [[780, 1020]] },
   { id: "short", name: t("Short", "قصير"), hours: [[785, 800]] },
+  { id: "lull", name: t("Lull", "هدوء"), hours: [[770, 800]] },
 ];
 const categories = [...menuTimes.map((time) => ({ id: time.id, title: time.name, times: [time.id] })), { id: "drinks", title: t("Drinks", "مشروبات") }];
 const item = (id: string, category: string, options: object[] = []) => ({ id, title: t(id, id), categoryIds: [category], priceMinor: 1000, options, position: 0 });
 const side = [{ id: "side", title: t("Side", "جانب"), selection: "multi", max: 3, values: [
   { label: t("Scones", "سكونز"), productId: "scones" }, { label: t("Eggs", "بيض"), productId: "eggs" }, { label: t("Mint", "نعناع") }] }];
-const products = [item("soup", "lunch", side), item("eggs", "breakfast"), item("scones", "afternoon"), item("shisha", "night"), item("feast", "friday"), item("brief", "short"),
+const products = [item("soup", "lunch", side), item("eggs", "breakfast"), item("scones", "afternoon"), item("shisha", "night"), item("feast", "friday"), item("brief", "short"), item("pause", "lull"),
   item("tea", "drinks", side)];
 
 type Mode = "dine_in" | "delivery" | "pickup";
 type When = { mode: Mode; at: string; booking: boolean; days: number; zone: string; fit: (c: number) => boolean;
   paint: (dialog: unknown, times: Times, k: number, at: number) => void; set: (at: string, words: string, due: number) => void };
-type Times = { count: number; wall: number; slots: (k: number) => number[]; words: (c: number) => string };
+type Times = { count: number; wall: number; slots: (k: number) => number[]; words: (c: number) => string; open: (c: number) => boolean };
 type Row = { attrs: Record<string, string>; className: string; why: () => string };
 
 /** A stand-in element: what the files read and write of one. */
@@ -60,7 +62,9 @@ function el(found: Record<string, unknown> = {}) {
 }
 
 interface Input { at?: string; lang?: "en" | "ar"; item?: string; modes?: Mode[]; mode?: Mode; picked?: string; days?: number; booking?: boolean;
-  hours?: [number, number]; stops?: object; editing?: boolean; soldOut?: boolean }
+  hours?: [number, number]; stops?: object; editing?: boolean; soldOut?: boolean;
+  /** cart-time.js not on the page yet, and how many requests for it are dropped before one arrives. */
+  drops?: number }
 
 async function open(input: Input = {}) {
   const lang = input.lang ?? "en", modes = input.modes ?? ["dine_in", "delivery", "pickup"];
@@ -115,9 +119,17 @@ async function open(input: Input = {}) {
   globals.window = globals;
   const vm = createContext(globals);
   runInContext("Date.now = () => clock.now;", vm);
-  for (const file of ["open-status.js", "menu-times.js", "menu-times-view.js", "cart-order.js", "cart-time.js", "menu-times-cart.js"]) runInContext(read(file), vm);
-  // the time window itself is not drawn here: what it would open with is kept
-  runInContext("{ const real = SiteCartTime; SiteCartTime = Object.assign(() => { opened = document.getElementById('cart-details').when; }, real); }", vm);
+  const script = (file: string) => {
+    runInContext(read(file), vm);
+    // the time window itself is not drawn here: what it would open with is kept
+    if (file === "cart-time.js") runInContext("{ const real = SiteCartTime; SiteCartTime = Object.assign(() => { opened = document.getElementById('cart-details').when; }, real); }", vm);
+  };
+  for (const file of ["open-status.js", "menu-times.js", "menu-times-view.js", "cart-order.js", "menu-times-cart.js"]) script(file);
+  if (input.drops === undefined) script("cart-time.js");
+  let drops = input.drops ?? 0;
+  // catalog.js's loader, and cart.js's own marker on the page
+  globals.late = (name: string, done: () => void, fail: () => void) => { if (drops-- > 0) return fail(); script(`${name}.js`); done(); };
+  globals.Cart = { sync: () => undefined };
   (globals as { SiteCartTimes: { stub(set: (at: string) => void): void } }).SiteCartTimes.stub((at) => { details.at = at; log.push(`time ${at}`); });
   addCartBtn.before = (node: unknown) => { served = Object.assign(node as ReturnType<typeof el>, { remove: () => { served = null; } }); };
   runInContext(optionCode, vm);
@@ -201,6 +213,28 @@ describe("an item that is off, on a café with pickup or delivery", () => {
     const p = await open({ item: "brief" });   // served 1:05 to 1:20 PM
     expect(p.button()).toBe("Choose a time");
     expect((await p.press())!.at).toBe("2027-01-12T13:05");
+  });
+
+  it("opens on 15 minutes before the end when that is all a stop leaves", async () => {
+    // 12:50 to 1:20 PM, pickup stopped until 1:02, today only
+    const p = await open({ item: "pause", at: "2027-01-12T12:00", modes: ["pickup"], days: 1, booking: true, stops: { pickup: { until: cairo("2027-01-12T13:02") } } });
+    expect((await p.press())!.at).toBe("2027-01-12T13:05");
+  });
+
+  it("takes a typed time up to the end, exclusive, as the server does", async () => {
+    const p = await open();
+    const when = (await p.press())!, times = p.api.SiteCartTime.allowed(when.mode, when.days, when.zone, when.fit);
+    const typed = ["16:59", "17:00"].map((time) => `2027-01-12T${time}`);
+    const server = typed.map((at) => servedAt({ menuTimes, categories }, "Africa/Cairo", menuMoment(cairo(at), cairo("2027-01-12T12:30")))(products[0]!) === null);
+    expect(typed.map((at) => times.open(Date.parse(`${at}Z`)))).toEqual(server);
+    expect(server).toEqual([true, false]);
+  });
+
+  it("asks again on the next tap for a file that did not arrive", async () => {
+    const p = await open({ drops: 2 });
+    expect(await p.press()).toBeUndefined();
+    expect(p.button()).toBe("Choose a time");
+    expect((await p.press())!.at).toBe("2027-01-12T13:00");
   });
 
   it("chooses the cart's own time when the item fits it", async () => {
@@ -288,6 +322,6 @@ describe("choices that are other items", () => {
     const sold = await open({ soldOut: true });
     expect([sold.button(), sold.served()]).toEqual(["Sold out", null]);
     const edited = await open({ editing: true });
-    expect([edited.button(), edited.served()]).toEqual(["Add to cart", null]);
+    expect([edited.button(), edited.served()]).toEqual(["Update item", null]);
   });
 });
