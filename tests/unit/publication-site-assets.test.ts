@@ -100,9 +100,14 @@ describe("content-hashed site files on a published page", () => {
     // for a phone with a sent order it also adds the order pager, after the receipt, its sounds and the ball: paper.js and pager-show.js
     // how those cards look and read, order-card.js, comes before order-ready.js; cart-time.js, the window that sets a time, on its first tap; cart-rows.js,
     // how a line leaves, once the cart is open with something in it; gift.js and gift-line.js, only with a loyalty gift that works in the cart, gift-help.js, only with a ready one and no code;
-    // cart-split.js, each person's part of a group order, only once a friend's code was added
-    expect(own).toEqual(["cart-split", "cart-time", "gift", "gift-line", "gift-help", "order-card", "order-ready", "receipt", "paper-sound", "crumple", "paper", "pager-show", "receipt", "cart-rows", "paper-sound", "crumple", "receipt-away"].map((name) => `/profile-assets/site/${name}.js`));
-    expect([...LAZY_SITE_ASSET_PATHS].sort()).toEqual([...new Set([...own, ...group, "/profile-assets/site/site-overlay.css", "/profile-assets/profile-cart-routing.js", "/profile-assets/site/menu-refresh.js", "/profile-assets/site/order-times.js", "/profile-assets/site/quick-add.js", ...named, ...byName, ...films])].sort());
+    // cart-split.js, each person's part of a group order, only once a friend's code was added; pin-card.js, only with a stamps card
+    expect(own).toEqual(["cart-split", "cart-time", "gift", "gift-line", "gift-help", "pin-card", "order-card", "order-ready", "receipt", "paper-sound", "crumple", "paper", "pager-show", "receipt", "cart-rows", "paper-sound", "crumple", "receipt-away"].map((name) => `/profile-assets/site/${name}.js`));
+    // the gift PIN: order-ready.js adds pin-ask.js on a cashier's request (by its whole path), and it and pin-card.js each load pin-kit.js
+    const source = (name: string) => readFileSync(new URL(`profile-assets/site/${name}.js`, `${publicRoot.href}/`), "utf8");
+    const gift = [...source("order-ready").matchAll(/'(\/profile-assets\/site\/pin-[a-z-]+\.js)'/g), ...["pin-ask", "pin-card"].flatMap((name) => [...source(name).matchAll(/ load\('(pin-[a-z-]+)'\)/g)])]
+      .map((match) => match[1]!.startsWith("/") ? match[1]! : `/profile-assets/site/${match[1]}.js`);
+    expect(gift).toEqual(["pin-ask", "pin-kit", "pin-kit"].map((name) => `/profile-assets/site/${name}.js`));
+    expect([...LAZY_SITE_ASSET_PATHS].sort()).toEqual([...new Set([...own, ...group, ...gift, "/profile-assets/site/site-overlay.css", "/profile-assets/profile-cart-routing.js", "/profile-assets/site/menu-refresh.js", "/profile-assets/site/order-times.js", "/profile-assets/site/quick-add.js", ...named, ...byName, ...films])].sort());
     const { html } = await fingerprintSitePage(renderSitePage(northsideDemoProfileAr), fromPublicFolder);
     const map = JSON.parse(/<script type="application\/json" id="nextap-asset-map">([^<]*)<\/script><\/body>/.exec(html)?.[1] ?? "{}") as Record<string, string>;
     expect(Object.keys(map).sort()).toEqual([...LAZY_SITE_ASSET_PATHS].sort());

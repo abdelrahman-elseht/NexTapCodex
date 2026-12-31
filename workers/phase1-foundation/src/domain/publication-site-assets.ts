@@ -29,7 +29,7 @@ export function siteAssetContentType(path: string): string {
 /** Files lazy-loader.js loads by plain name after first paint (its GROUPS, the overlay sheet, and the files cart.js asks
  *  for only when needed: phone.js (window.SitePhone), sent-order.js with order-ready.js and order-card.js (SiteSentOrder), empty-cart.js (SiteEmptyCart),
  *  stamps.js (SiteStamps) and group-cart.js (SiteGroup, SiteWaiterCode); receipt.js, which cart.js adds on the first touch in the cart, with paper-sound.js, crumple.js and receipt-away.js on the
- *  first touch of the order's details or summary; the order pager's paper.js and pager-show.js, which cart.js adds for a phone with a sent order; cart-split.js, once a friend's code was added; cart-rows.js, which it adds once the cart is open with something in it, and cart-time.js, on the first tap of Change beside a time, and gift.js with gift-line.js, only on a phone with a loyalty gift that works in the cart, and gift-help.js, on one with a ready gift whose code another browser keeps; stamps.js asks for
+ *  first touch of the order's details or summary; the order pager's paper.js and pager-show.js, which cart.js adds for a phone with a sent order; cart-split.js, once a friend's code was added; the gift PIN's pin-card.js (with a stamps card), pin-ask.js (order-ready.js, on a cashier's request) and the pin-kit.js both load; cart-rows.js, which it adds once the cart is open with something in it, and cart-time.js, on the first tap of Change beside a time, and gift.js with gift-line.js, only on a phone with a loyalty gift that works in the cart, and gift-help.js, on one with a ready gift whose code another browser keeps; stamps.js asks for
  *  the films stamp-card.js and last-stamp.js, and for their sounds, stamp-sound.js), and menu-refresh.js with order-times.js, which catalog-data.js loads
  *  on the first tap of an item or the cart tab (menu-refresh.js keeps the open page's menu current; order-times.js, only on
  *  a page with order times, says when an order cannot be sent), group-after.js, which group-cart.js loads once a friend's code was read or shown, and quick-add.js, which catalog.js loads once the menu is on screen (what the + does). The page lists their hashed names in #nextap-asset-map.
@@ -43,6 +43,7 @@ export const LAZY_SITE_ASSET_PATHS = [
   "/profile-assets/site/empty-cart.js", "/profile-assets/site/stamps.js", "/profile-assets/site/order-ready.js",
   "/profile-assets/site/order-card.js", "/profile-assets/site/cart-time.js", "/profile-assets/site/cart-rows.js",
   "/profile-assets/site/gift.js", "/profile-assets/site/gift-line.js", "/profile-assets/site/gift-help.js", "/profile-assets/site/cart-split.js",
+  "/profile-assets/site/pin-card.js", "/profile-assets/site/pin-ask.js", "/profile-assets/site/pin-kit.js",
   "/profile-assets/site/stamp-card.js", "/profile-assets/site/last-stamp.js", "/profile-assets/site/receipt.js",
   "/profile-assets/site/paper-sound.js", "/profile-assets/site/crumple.js", "/profile-assets/site/receipt-away.js",
   "/profile-assets/site/stamp-sound.js", "/profile-assets/site/paper.js", "/profile-assets/site/pager-show.js",

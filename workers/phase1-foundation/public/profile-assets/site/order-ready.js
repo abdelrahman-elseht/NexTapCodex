@@ -20,7 +20,7 @@
    down with it, and the free item it made and its code go, with no request. The connection stays while the phone rings, so a cancel or
    an Undo just after Ready is heard too. How it all looks and moves is pager-show.js (window.SitePagerShow), a file of its own; order-card.js, loaded
    just before this file, writes what a card says and offers; the plain card here is what a guest gets without it. Loaded by cart.js. Exposes globalThis.SiteOrderReady { take, watch, paint,
-   end, ask, returned, pending, play }. */
+   end, ask, returned, pending, play, news, find, save }. */
 (() => {
   if (globalThis.SiteOrderReady) return;
   const data = globalThis.__nextapSiteData, slug = data?.publicPageSlug, esc = globalThis.SiteEscape?.html;
@@ -71,6 +71,17 @@
   // the count and code after a gift came back: kept as they are, with no film for a gift won before
   const returned = ({ card, code }) => { if (card) { write(STAMPS, { ...read(STAMPS), card, code, news: undefined }); window.SiteStamps?.(); } };
 
+  // a cashier's request for a gift, or the gift staff put on: pin-ask.js, fetched for the first one and then told every answer
+  let asking;
+  const news = (id, reply) => {
+    if (!(asking || reply?.giftAsk || reply?.applied)) return;
+    asking ||= new Promise((resolve, reject) => {
+      const path = '/profile-assets/site/pin-ask.js';
+      document.body.append(Object.assign(document.createElement('script'), { src: JSON.parse(document.getElementById('nextap-asset-map')?.textContent || '{}')[path] || path, onload: resolve, onerror: () => reject((asking = 0)) }));
+    });
+    asking.then(() => window.SitePinAsk(id, reply), () => {});
+  };
+
   // --- the live connections, one per order waiting for something; hear(reply) gets each status, hear(null) when there is none ---
   const lines = new Map();
   const stop = line => { clearInterval(line.ping); clearTimeout(line.later); line.later = 0; const { ws } = line; line.ws = null; try { ws?.close(); } catch { /* closed */ } };
@@ -96,7 +107,7 @@
       // the answer to "got", also on a connection that only waited for it
       if (reply.got) { if (lines.get(line.id) !== line) stop(line); return heard(reply); }
       if (line.ws !== ws) return;
-      line.heard = true; line.hear(reply); flush();
+      line.heard = true; news(line.id, reply); line.hear(reply); flush();
     };
     ws.onclose = () => {
       if (line.ws !== ws) return;
@@ -305,7 +316,9 @@
         <p class="cart-status or-say" role="${bright ? 'alert' : 'status'}">${esc(o.ready && !o.got ? W.ready : o.off ? W.off : o.got ? W.bye : W.making)}</p>
         <div class="so-actions">
           ${o.got ? got(0, W.undo) : got(1, o.off ? W.ok : W.got, bright)}</div>`;
-      if (html !== was) host.innerHTML = was = html;   // unchanged: nothing is read out again, and nothing in it starts over
+      const gift = o.giftLine ? `<p class="pay-note">${esc(o.giftLine)}</p>` : '';   // staff put the gift on (pin-ask.js)
+      host.dataset.order = id;
+      if (html + gift !== was) host.innerHTML = was = html + gift;   // unchanged: nothing is read out again, and nothing in it starts over
       const place = document.getElementById('cart-orders');
       if (over) front(); else if (host.parentNode !== place) place?.append(host);
       look(host, o);
@@ -325,7 +338,7 @@
       if (stamp-- % n === 0) write(STAMPS, { ...kept, code: undefined });   // it made a free item: that code no longer works
       window.SiteStamps?.({ card: { ...c, rewardsReady: stamp / n | 0, stamps: stamp % n } }, 0);
     };
-    const check = () => post('/status', { orderId: id }).then(async r => (r.status === 404 ? end() : r.ok && tell(await r.json())), () => {});
+    const check = () => post('/status', { orderId: id }).then(async r => { if (r.status === 404) return end(); if (r.ok) { const reply = await r.json(); news(id, reply); tell(reply); } }, () => {});
     const tell = reply => {
       const o = get();
       if (!o) return;
@@ -417,7 +430,7 @@
   addEventListener('online', () => { for (const line of [...lines.values()]) if (visible()) { stop(line); line.opens = 0; connect(line); } setTimeout(flush, 3e3); });
   const list = document.getElementById('cart-orders');
   if (list) new MutationObserver(tidy).observe(list, { childList: true });
-  globalThis.SiteOrderReady = { take, watch, paint: () => cards.forEach(c => c.paint()), end: id => cards.get(id)?.end(), ask: id => cards.get(id)?.check(), returned, pending: making, play };
+  globalThis.SiteOrderReady = { news, find: id => orders.find(o => o.id === id), save, take, watch, paint: () => cards.forEach(c => c.paint()), end: id => cards.get(id)?.end(), ask: id => cards.get(id)?.check(), returned, pending: making, play };
   save();
   for (const o of [...orders]) card(o.id);
   awake();

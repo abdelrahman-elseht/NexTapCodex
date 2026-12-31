@@ -67,17 +67,17 @@ describe("a ready free item on a browser without its code", () => {
     expect([p.button(), [...p.classes]]).toEqual([null, []]);
   });
 
-  it("opens one window that says to tell the cashier your number, with no button but Close", async () => {
-    for (const [lang, main, other] of [
-      ["en", "<b>Tell the cashier your number</b> and they&#39;ll find your free item and give it to you.", "If you have a &quot;Show my code&quot; button in another browser, you can use that too."],
-      ["ar", "<b>قل رقمك للكاشير</b>، وسيجد هديتك ويعطيها لك.", "لو كان عندك زر «اعرض الكود» في متصفح آخر، يمكنك استخدامه أيضًا."],
+  it("opens one window that keeps the cashier's way in words that hold, with no button but Close", async () => {
+    for (const [lang, words] of [
+      ["en", "<b>Or tell the cashier your number</b>. You type your PIN on the phone you ordered from, or a manager gives you the item."],
+      ["ar", "<b>أو قل رقمك للكاشير</b>. هتكتب الرقم السري على الموبايل اللي طلبت منه، أو المدير يديك الهدية."],
     ] as const) {
       const p = page({ card }, lang);
       await settle();
       await p.repaint({ card });
       expect(p.dialogs).toHaveLength(1);
       const html = p.dialogs[0]!.innerHTML as string;
-      expect(html).toContain(`<p class="gift-say">${main}</p><p class="pay-note">${other}</p>`);
+      expect(html).toContain(`<p class="gift-say">${words}</p></div>`);
       expect(html.match(/<button/g)).toHaveLength(1);
       expect(html).toContain("data-md-close");
     }
@@ -85,9 +85,9 @@ describe("a ready free item on a browser without its code", () => {
 });
 
 describe("who downloads gift-help.js", () => {
-  it("is a phone with a ready gift and no code, asked by cart.js after each paint of the card", () => {
+  it("is a phone with a ready gift and no code, asked by cart.js after each paint of the card; pin-card.js, any phone with a card", () => {
     const gift = /gift: \(\) => \{([\s\S]*?)\n {4}\} \};/.exec(read("cart.js"))![1]!;
-    for (const [kept, files] of [[null, []], [{ card: { ...card, rewardsReady: 0 } }, []], [{ card }, ["gift-help"]], [{ card, code: "Q" }, []], [{ card: { ...card, gift: {} }, code: "Q" }, ["gift", "gift-line"]]] as const) {
+    for (const [kept, files] of [[null, []], [{ card: { ...card, rewardsReady: 0 } }, ["pin-card"]], [{ card }, ["gift-help", "pin-card"]], [{ card, code: "Q" }, ["pin-card"]], [{ card: { ...card, gift: {} }, code: "Q" }, ["gift", "gift-line", "pin-card"]]] as const) {
       const asked: string[] = [];
       let looked = 0;
       runInContext(gift, createContext({ SITE_RAW: { publicPageSlug: "cafe" }, localStorage: { getItem: () => kept && JSON.stringify(kept) }, lateFile: (name: string) => { asked.push(name); }, window: { SiteGiftHelp: () => { looked += 1; } } }));

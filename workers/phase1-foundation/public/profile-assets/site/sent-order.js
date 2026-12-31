@@ -69,7 +69,9 @@
         <p class="pay-note">${o.body.items.map(i => `<bdi>${esc(i.quantity)} × ${esc(i.name)}</bdi>`).join(ar ? '، ' : ', ')}</p>
         ${state === 'ok' || ignored ? '' : `${canDrop ? '' : `<p class="pay-note">${esc(stuck ? w.noDrop : w.tooLate)}</p>`}<div class="so-actions">${dineIn(o) ? `<button class="so-btn" type="button" data-sent="code">${esc(w.code)}</button>` : ''}
           <button class="so-btn so-alt" type="button" data-sent="${canDrop ? 'drop' : 'hide'}">${esc(canDrop ? armed === 'drop' ? w.dropSure : w.drop : armed === 'hide' ? w.hideSure : w.hide)}</button></div>`}`;
-      if (html !== was) { const focus = host.contains(document.activeElement) && document.activeElement.dataset.sent; host.innerHTML = was = html; if (focus) host.querySelector(`[data-sent="${focus}"]`)?.focus({ preventScroll: true }); }   // unchanged: no photo is drawn again
+      const gift = o.giftLine ? `<p class="pay-note">${esc(o.giftLine)}</p>` : '';   // staff put the gift on (pin-ask.js)
+      host.dataset.order = o.id;
+      if (html + gift !== was) { const focus = host.contains(document.activeElement) && document.activeElement.dataset.sent; host.innerHTML = was = html + gift; if (focus) host.querySelector(`[data-sent="${focus}"]`)?.focus({ preventScroll: true }); }   // unchanged: no photo is drawn again
       // the order code is drawn ahead (in idle time, group-cart.js), so its first opening only plays the animation
       // (only through a page that knows 'ready': an older one would open the window, owner Dec 13)
       if (state !== 'ok' && !ignored && dineIn(o) && window.SiteWaiterCode?.ahead) window.SiteWaiterCode(codeOf(o), 'ready');
@@ -103,7 +105,7 @@
     c.check = () => {
       if (busy || done || !order()) return;
       busy = true; c.last = Date.now();
-      post('/status', { orderId: c.id }).then(r => r.json().catch(() => ({})).then(reply => answer(r.status, reply)), () => paint('wait')).finally(() => { busy = false; schedule(); });
+      post('/status', { orderId: c.id }).then(r => r.json().catch(() => ({})).then(reply => { window.SiteOrderReady?.news?.(c.id, reply); answer(r.status, reply); }), () => paint('wait')).finally(() => { busy = false; schedule(); });
     };
     // the server cancels only a waiting order in its first 10 minutes; a confirmed one answers 409 with its state, shown
     // as usual, an ignored one shows as not accepted, and one it will not cancel (too old) says to ask a waiter

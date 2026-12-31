@@ -511,6 +511,7 @@
       const kept = localStorage.getItem(`nextap:stamps:${SITE_RAW.publicPageSlug}`);
       if (/"gift":/.test(kept)) { lateFile('gift'); lateFile('gift-line'); }
       if (/"rewardsReady":[1-9]/.test(kept) && !/"code":/.test(kept)) lateFile('gift-help');   // its code is in another browser
+      if (kept) lateFile('pin-card');   // the gift PIN's offer, on the stamps card
       window.SiteGiftLine?.(); window.SiteGiftHelp?.();
     } };
     // a friend's code opened this page (#gc=), this phone is collecting a group order, or an order it could not send was

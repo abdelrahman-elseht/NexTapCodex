@@ -64,3 +64,5 @@ Navigation: Parent [tests index](../INDEX.md).
 
 `owner-clock.test.ts` covers the times the owner and cashier screens print: AM and PM, ص and م in Arabic (`apps/shared/clock.ts`).
 `owner-line.test.ts`: when a staff tap goes over the live connection, and when the request goes out instead.
+
+`site-gift-pin.test.ts` covers the customer's gift PIN screens (`site/pin-kit.js`, `pin-ask.js`, `pin-card.js`) in a real Chromium from the files (`tests/fixtures/pin-page.ts`), in English and Arabic.
