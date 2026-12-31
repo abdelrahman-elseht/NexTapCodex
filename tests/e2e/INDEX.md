@@ -13,6 +13,8 @@ Guest page template specs (S6; read the header of each file before running): `si
 
 `journey-j12-cart-states.spec.ts`: a guest's order in the new cart through the real Worker: a delivery confirmed in the cashier app up to the thanks, a pickup booked for a time whose "Time to start" comes from the page's own alarm, the owner's choice of WhatsApp, and a loyalty gift won on one order and used on the next.
 
+`journey-j13-gift-pin.spec.ts` and `journey-j13b-gift-pin.spec.ts`: the customer's gift and PIN on the guest page and the cashier app, in English and Arabic: the cashier asks and the guest's window opens by itself, a wrong PIN and the right one; Not now, Take back and a request that ran out; staff cancel the order (guest page, cashier app and owner's order history show the old total); a second browser with the number and PIN; a manager gives the gift and clears a PIN; a cashier with only the number; Forgot PIN with no email service; a ready order's dish photos and a reload; "3 of 6" on one line; denied notifications. Shared helpers: `journey-gift.ts`.
+
 GitHub run (j10 branches, owner's choice 2026-12-17): `.github/workflows/e2e-j10.yml` runs every spec file, one at a time, on a push to a `j10-*` branch whose commit message holds `[e2e]` or `[e2e:<pattern>]` (`[vitest:<pattern>]` runs the Vitest files that need a browser); `ci-summary.mjs` turns the per-file JSON reports into the "E2E results" check run.
 
 Navigation: Parent [tests index](../INDEX.md); synthetic browser data is in [Phase 2 fixtures](../fixtures/phase2/INDEX.md).
