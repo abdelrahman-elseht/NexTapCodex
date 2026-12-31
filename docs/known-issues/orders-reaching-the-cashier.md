@@ -52,9 +52,26 @@ Problems it adds (found, not fixed):
 
 | # | What happens | Evidence | Cause |
 |---|---|---|---|
-| 8 | Somewhere above 25 orders a second in total, about 1 order in 8 is refused with a 500 | Above | Not known: the copy kept no error text |
+| 8 | Somewhere above 25 orders a second in total, about 1 order in 8 is refused with a 500 | Above, and the cause-finding run below | One D1 database for every cafe: `D1 DB is overloaded. Too many resources consumed within a 10 second window` |
 | 9 | In the same overload the cashier's Confirm (640) and Ready (179), and the guest's status check (2,806), also answered 500 | Table "Correctness" | Same |
 | 10 | In the same overload 556 stamps failed on confirmed orders | `stamp_stamp_failed` | Same; whether a stamp is given later is not checked |
 | 11 | 112 accepted orders never reached a screen that was connected again; all their pushes were accepted | 61 at 50 a second, 51 in the jump, none at 25 or below | Likely problems 1 and 2: the screen's reconnect was refused with a 500, and it is not told later what it missed |
 
-Problem 6 was seen again (3 of 3). Not explained: one of the 16 machines had 119 socket connections reset, spread over nearly every phase, no other machine did.
+Problem 6 was seen again (3 of 3). Not explained: one of the 16 machines had about 125 connections reset, spread over nearly every phase, no other machine did; it did not happen in the next run.
+
+### Cause-finding run (Actions run 53026796245, 500 cafes, 16 machines, 21,248 orders, no real pages)
+
+| Orders a second, all cafes together | Orders refused | Other 500s (guest checks, Confirm, Ready, sockets, stamps) |
+|---|---|---|
+| 25, 30, 35 (90 s each) | 0 of 8,125 | None |
+| 40 | 0 of 3,534 | First ones: 26 guest status checks, 3 stamps |
+| 45 | 299 of 4,053 (7%) | Many, in every 10 seconds |
+| 50 | 483 of 5,536 (9%) | Many. 4 of 16 machines cut this step short |
+
+So the first errors come at about 40 orders a second and orders are refused by 45. All 15 most common errors are the D1 message above (13 rarer ones were not looked at). The reads it hit, most often first: `slug_registry` (guest status and sockets), `page_sections` and `business_pages` (order), `counter_locks` (Confirm, Ready, sockets), `owner_sessions`. The order book objects kept up; the shared database did not. The whole run read about 40 D1 rows an order, so what to cut is probably the number of D1 queries for each order, tap, status check and connection, not their size (not measured).
+
+| # | What happens | Evidence | Cause |
+|---|---|---|---|
+| 12 | Without any overload, 3 of 2,250 accepted orders at 25 a second never reached a connected screen; their pushes were accepted | Cafes 75, 270 and 313, on more than one test machine, no network failure. All in the first step; none at 30, 35 or 40, and none of 9,591 at 12 and 25 in the run before | Not proven. Read in the code, not reproduced: in `order-book-unrung.ts` `connect()`, `this.rang ??= await anyRing(...)` can overwrite a `true` set by a `ring()` running at the same time, and that `ring()` sends only to the sockets it listed earlier, so a screen that signs in again at that moment gets the order from neither. Write a failing test first |
+
+A fix for 1 and 2 (the server names the waiting orders when a screen connects, and the screen asks for the missing ones) would also cover 11 and 12, and 6 if it runs when a hidden page is shown again.
