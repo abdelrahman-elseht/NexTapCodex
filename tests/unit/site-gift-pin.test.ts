@@ -415,7 +415,7 @@ describe.each(["en", "ar"] as const)("gift PIN screens (%s)", (lang) => {
     // closed with nothing done: back on the link, and the next tap opens the same one window
     await p.page.keyboard.press("Escape");
     await expect.poll(() => win.count()).toBe(0);
-    expect(await link.evaluate((element) => element === document.activeElement)).toBe(true);
+    await expect.poll(() => link.evaluate((element) => element === document.activeElement)).toBe(true);
     await link.click();
     await win.locator(".pin-unlock input[name=phone]").waitFor();
     expect(await p.page.locator("#gift-help").count()).toBe(1);
@@ -430,7 +430,7 @@ describe.each(["en", "ar"] as const)("gift PIN screens (%s)", (lang) => {
     await win.locator(".pay-btn[data-md-close]").click();
     await expect.poll(() => win.count()).toBe(0);
     expect(await link.isVisible()).toBe(false);
-    expect(await p.page.locator(".cart-code").evaluate((element) => element === document.activeElement)).toBe(true);
+    await expect.poll(() => p.page.locator(".cart-code").evaluate((element) => element === document.activeElement)).toBe(true);
     expect(p.errors).toEqual([]);
   });
 
