@@ -265,7 +265,7 @@ export async function drive(state, s) {
     return { id: r.id, cafe: r.cafe.slug, step: r.phase, device, mode: r.order.mode, status: r.status ?? null, tap: r.tSend ?? r.started, accepted: r.accepted ? r.tAccept : null,
       screen: r.screen[0]?.t ?? null, ...(screens?.has(r.cafe) ? { card: card ?? null } : {}), screenTimes: r.screen.length, push: r.push[0] ?? null, pushTimes: r.push.length,
       confirm: r.tConfirm ?? null, guestConfirmed: r.tGuestConfirmed ?? null, ready: r.tReady ?? null, guestReady: r.tGuestReady ?? null,
-      cancel: r.tCancel ?? null, cancelOnScreen: r.tCancelScreen ?? null, cancelPush: r.tCancelPush ?? null, outcome: outcome(r, now, s.missingMs), wrong: [...r.wrong], problems: r.problems };
+      confirmed: r.confirmOk === true, cancelled: r.cancelled === true, screenDuplicates: r.screenDuplicates, cancel: r.tCancel ?? null, cancelOnScreen: r.tCancelScreen ?? null, cancelPush: r.tCancelPush ?? null, outcome: outcome(r, now, s.missingMs), wrong: [...r.wrong], problems: r.problems };
   }), s.profile === "full");
 
   const bad = all.filter((r) => missingScreen(r, now, s.missingMs) || missingPush(r, now, s.missingMs) || duplicateScreen(r) || r.push.length > 1 || r.wrong.size);

@@ -52,7 +52,8 @@ export async function guard(s, read = accountUsage) {
   for (const line of lines) log(`  ${line.meter}: last 31 days ${line.used}, this run about ${line.run}, included ${line.included ?? "-"}, extra $${line.extraUsd?.toFixed(2) ?? "unknown"}`);
   log(`  this run would cost about $${total.toFixed(2)} beyond the included amounts (limit $${s.maxExtraUsd})`);
   const unknown = lines.filter((line) => line.used === "not read").map((line) => line.meter);
-  if (unknown.length) log(`  not read: ${unknown.join(", ")}. ${scrub(notRead.join("; ")).slice(0, 400)}`);
+  if (unknown.length) log(`  not read: ${unknown.join(", ")}`);
+  for (const why of notRead) log(`  why: ${scrub(why)}`);
   if (s.profile === "small") return { total, unknown };
   if (unknown.length && !s.allowUnknownUsage) throw new Error(`loadtest: stopped before sending anything: usage not read for ${unknown.join(", ")} (LT_ALLOW_UNKNOWN_USAGE=1 goes on anyway)`);
   if (total > s.maxExtraUsd) throw new Error(`loadtest: stopped before sending anything: about $${total.toFixed(2)} beyond the included amounts, over LT_MAX_EXTRA_USD=${s.maxExtraUsd}`);

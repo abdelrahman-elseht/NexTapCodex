@@ -52,7 +52,8 @@ export function markdown(r) {
   if (r.badCount) out.push(`## Missing, duplicated or wrong: ${r.badCount} (first ${r.bad.length}; times in ms after sending)`, ["```", ...r.bad.map((b) => JSON.stringify(b)), "```"].join("\n"));
   out.push("## Connections", `\`\`\`\n${JSON.stringify(r.stats)}\n\`\`\``);
   if (r.usage) out.push("## Cloudflare usage (their meters)", table(["meter", "used", "included a month", "USD if the allowance were already used"],
-    r.usage.cost.lines.map((l) => [l.meter, l.used, l.included ?? "-", l.overageUsd ?? "-"])), `Total beyond the plan's $5 if every allowance were already used: $${r.usage.cost.overageIfAllowanceUsedUsd}.`);
+    r.usage.cost.lines.map((l) => [l.meter, l.used, l.included ?? "-", l.overageUsd ?? "-"])), `Total beyond the plan's $5 if every allowance were already used: $${r.usage.cost.overageIfAllowanceUsedUsd}.`,
+    r.usage.cost.lines.filter((l) => l.why).map((l) => `- ${l.meter} not read: ${l.why}`).join("\n"));
   if (r.pages) out.push(...pagesSection(r.pages));
   else out.push("", "Not measured by this run: the real cashier pages in a browser (card on screen, ring, Late badge).");
   return `${out.filter((line) => line !== "").join("\n\n")}\n`;

@@ -69,12 +69,16 @@ launched app, a sleeping phone and a killed browser are not covered. Set `LT_CHR
 
 `guard.mjs`, before a hosted run makes anything: reads the account's use of the last 31 days (`meters.mjs
 accountUsage`), estimates this run's, and stops if it would cost more than `LT_MAX_EXTRA_USD` (1) beyond the $5 plan's
-included amounts, or if a meter cannot be read (`LT_ALLOW_UNKNOWN_USAGE=1` goes on). `small` only prints.
+included amounts, or if a meter cannot be read (`LT_ALLOW_UNKNOWN_USAGE=1` goes on). `small` only prints. A push whose head
+commit message has `[loadtest-usage]` runs only this check for the full plan and makes nothing (`LT_ONLY_USAGE=1`).
+
+`recount.mjs [report folder]` counts the run again from `orders.jsonl` alone and prints it (the workflow runs it after the
+load test), with a line that says where it differs from `report.json`.
 
 ## Files
 
 `config.mjs` names, guard, settings · `world.mjs` cafes, menu, seed · `setup.mjs` local and hosted copy ·
 `lab-entry.ts` Worker entry · `sink/` push receiver · `push.mjs` push decryption · `cashier.mjs`, `guest.mjs` the two ends ·
 `driver.mjs` phases and the limit · `screens.mjs`, `screens-page.mjs` the real cashier pages · `cafes.mjs` which cafes get one ·
-`guard.mjs` cost guard · `record.mjs` reconciliation · `report.mjs` JSON and markdown · `meters.mjs` usage and
+`guard.mjs` cost guard · `recount.mjs` second count from the raw orders · `record.mjs` reconciliation · `report.mjs` JSON and markdown · `meters.mjs` usage and
 cost · `run.mjs` hosted entry · `local.mjs` local entry · `cleanup.mjs` · `cloudflare.mjs` wrangler and API calls
