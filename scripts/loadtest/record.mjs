@@ -70,6 +70,18 @@ export function summarise(records, now, missingAfter) {
   };
 }
 
+/** How one order ended, in one word (or the refusal). */
+export function outcome(r, now, missingAfter) {
+  if (r.status === undefined) return "no_answer_yet";
+  if (r.status === 429) return `limited:${r.reason}`;
+  if (!r.accepted) return `failed:${r.status}:${r.reason}`;
+  if (missingScreen(r, now, missingAfter)) return "missing_screen";
+  if (missingPush(r, now, missingAfter)) return "missing_push";
+  if (r.cancelled) return "cancelled";
+  if (!r.confirmOk) return "not_confirmed";
+  return r.tReady ? "confirmed_ready" : "confirmed";
+}
+
 /** One bad order's history, as ms after it was sent. */
 export function timeline(r) {
   const after = (t) => t === undefined ? undefined : t - r.tSend;

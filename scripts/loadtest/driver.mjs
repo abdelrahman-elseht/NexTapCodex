@@ -1,11 +1,14 @@
 // The load test's driver: opens every cafe's cashier screen and the push sink, sends guests in Poisson arrivals through
 // the planned phases, lets the cashiers answer, judges each step against the limit, and reconciles every accepted order.
 // One process and one clock for both ends. Also records whether the driver itself was the bottleneck.
+import { cpus } from "node:os";
 import { monitorEventLoopDelay } from "node:perf_hooks";
 import { Cashier } from "./cashier.mjs";
 import { between, check, makeOrder, sendOrder } from "./guest.mjs";
 import { receiver } from "./push.mjs";
-import { contentProblems, duplicateScreen, isFailure, missingPush, missingScreen, percentiles, summarise, timeline } from "./record.mjs";
+import { contentProblems, duplicateScreen, isFailure, missingPush, missingScreen, outcome, percentiles, summarise, timeline } from "./record.mjs";
+import { pageCafes } from "./cafes.mjs";
+import { writeOrders } from "./report.mjs";
 import { SHARDS } from "./shards.mjs";
 import { log } from "./cloudflare.mjs";
 
@@ -25,6 +28,7 @@ export async function drive(state, s) {
       busy.set(record.order.tableNumber, Math.max(0, (busy.get(record.order.tableNumber) ?? 1) - 1));
     } };
   const dropped = new Set();
+  let screens = null;
   let acceptedSeen = 0;
   const drops = (record) => {
     if (!s.dropNth) return false;
@@ -47,7 +51,8 @@ export async function drive(state, s) {
       record.reconnected = conn.openedAt > (record.tSend ?? record.started) || screen.closed4001.some((t) => t > (record.tSend ?? record.started) && t <= now);
       for (const what of contentProblems(record.order.expected, message.order)) record.wrong.add(`screen_${what}`);
       if (message.type === "order") record.heldOnScreen = true;
-      setTimeout(() => void confirm(cafe, record, message.order), between(s.confirmMs) + (record.wantsCancel ? 8000 : 0));
+      // a real page's cashier taps for itself (screens.mjs)
+      if (!screen.manual) setTimeout(() => void confirm(cafe, record, message.order), between(s.confirmMs) + (record.wantsCancel ? 8000 : 0));
     }
     record.screen.push({ t: now, conn: conn.n, type: message.type });
   };
@@ -61,6 +66,7 @@ export async function drive(state, s) {
     try { payload = read[cafeIndex](body); } catch { stats.pushUnreadable++; return; }
     const record = records.get(payload.o);
     if (!record) { stats.unknownOrders++; return; }
+    screens?.push(cafeIndex, payload);
     if (payload.kind === "cancel") { record.tCancelPush ??= now; return; }
     if (payload.kind !== "pager" || drops(record)) return;
     for (const what of contentProblems(record.order.expected, payload)) record.wrong.add(`push_${what}`);
@@ -75,31 +81,49 @@ export async function drive(state, s) {
     const answer = await screen.tap(record.id, record.stampAsked ? { action: "done", stamp: {} } : { action: "done" });
     record.confirmMs = Date.now() - record.tConfirm;
     record.confirmBy = answer.by;
-    record.confirmOk = answer.status === 200 || answer.status === 204;
-    if (!record.confirmOk) { record.problems.push(`confirm_${answer.status}`); return; }
-    run.free(record);
-    record.stampOk = answer.body?.stamp?.ok === true;
-    if (record.stampAsked && !record.stampOk) record.problems.push(`stamp_${answer.body?.stamp?.error ?? "none"}`);
-    if (record.cancelled) return;
-    // a page with no live connection learns by asking; one whose connection has not spoken in 10 s is checked too
-    if (!record.live || !record.tLiveOpen) setTimeout(() => void check(run, record, "confirmed"), 1000);
-    else setTimeout(() => { if (!record.guestConfirmed) { record.problems.push("live_confirm_not_heard"); void check(run, record, "confirmed"); } }, 10_000);
+    if (!settleConfirm(record, answer.status, answer.body) || record.cancelled) return;
     setTimeout(async () => {
       if (run.stopping) return;
       record.tReady = Date.now();
-      const ready = await screen.tap(record.id, { action: "ready" });
-      if (ready.status !== 200) { record.problems.push(`ready_${ready.status}`); return; }
-      if (!record.live || !record.tLiveOpen) setTimeout(() => void check(run, record, "ready"), 1000);
-      else setTimeout(() => { if (!record.guestReady) record.problems.push("live_ready_not_heard"); }, 10_000);
+      settleReady(record, (await screen.tap(record.id, { action: "ready" })).status);
     }, between(s.readyMs));
   }
+  /** What a Confirm's answer means, and that the guest hears it. */
+  function settleConfirm(record, status, body) {
+    record.confirmOk = status === 200 || status === 204;
+    if (!record.confirmOk) { record.problems.push(`confirm_${status}`); return false; }
+    run.free(record);
+    record.stampOk = body?.stamp?.ok === true;
+    if (record.stampAsked && !record.stampOk) record.problems.push(`stamp_${body?.stamp?.error ?? "none"}`);
+    if (record.cancelled) return true;
+    // a page with no live connection learns by asking; one whose connection has not spoken in 10 s is checked too
+    if (!record.live || !record.tLiveOpen) setTimeout(() => void check(run, record, "confirmed"), 1000);
+    else setTimeout(() => { if (!record.guestConfirmed) { record.problems.push("live_confirm_not_heard"); void check(run, record, "confirmed"); } }, 10_000);
+    return true;
+  }
+  function settleReady(record, status) {
+    if (status !== 200) { record.problems.push(`ready_${status}`); return; }
+    if (!record.live || !record.tLiveOpen) setTimeout(() => void check(run, record, "ready"), 1000);
+    else setTimeout(() => { if (!record.guestReady) record.problems.push("live_ready_not_heard"); }, 10_000);
+  }
+  run.settleConfirm = settleConfirm;
+  run.settleReady = settleReady;
 
   // ---- the two ends ----
   const read = state.cafes.map((cafe) => receiver(cafe.push));
   const sinks = [];
   for (let shard = 0; shard < SHARDS; shard++) sinks.push(listen(`${state.sinkOrigin.replace(/^http/, "ws")}/listen/${state.sinkKey}/${shard}`, onPush));
   await Promise.all(sinks.map((sink) => sink.opened));
-  const cashiers = state.cafes.map((cafe) => new Cashier(cafe, run));
+  // the biggest cafes may have a real cashier page instead of a simulated screen
+  const real = s.pages ? pageCafes(state.cafes, s.pages) : [];
+  if (real.length) {
+    const names = new Set(real.map((cafe) => cafe.i));
+    let guest = 0;
+    run.guestName = (cafe) => names.has(cafe.i) ? `Guest P${++guest}` : null;
+    // loaded only here: a run without pages needs no browser
+    screens = await (await import("./screens.mjs")).openScreens(state, run, real);
+  }
+  const cashiers = state.cafes.map((cafe) => screens?.has(cafe) ? screens.shim(cafe) : new Cashier(cafe, run));
   for (const [i, cashier] of cashiers.entries()) { cashier.open(); if (i % 10 === 9) await sleep(200); }
   for (let i = 0; i < 150 && cashiers.some((c) => !c.conn); i++) await sleep(200);
   const connected = cashiers.filter((c) => c.conn).length;
@@ -121,14 +145,15 @@ export async function drive(state, s) {
   let total = 0, aborted = null;
   const started = Date.now(), deadline = started + s.maxMinutes * 60_000;
   const phases = [];
-  const send = (phase, cafe) => {
+  const send = (phase, cafe, change) => {
     const order = makeOrder(run, cafe);
     const record = { id: order.id, order, cafe, phase: phase.name, started: Date.now(), screen: [], push: [], wrong: new Set(), problems: [], screenDuplicates: 0,
-      wantsCancel: Math.random() < s.cancelShare };
+      wantsCancel: Math.random() < s.cancelShare, ...change };
     records.set(order.id, record);
     phase.records.push(record);
     total++;
-    void sendOrder(run, record).catch((error) => record.problems.push(`driver_${error.name}`));
+    void Promise.resolve(screens?.has(cafe) ? screens.sending(record) : null).then(() => sendOrder(run, record)).catch((error) => record.problems.push(`driver_${error.name}`));
+    return record;
   };
   /** Poisson arrivals at rate(seconds since the start) for `seconds`. */
   const arrivals = async (phase, rate, seconds, choose, lag) => {
@@ -150,14 +175,14 @@ export async function drive(state, s) {
     phases.push(phase);
     const loop = monitorEventLoopDelay({ resolution: 10 });
     loop.enable();
-    const cpu = process.cpuUsage(), from = Date.now();
+    const cpu = process.cpuUsage(), from = Date.now(), machine = machineTimes();
     const judge = setInterval(() => judgeNow(phase), 5000);
     await Promise.all(streams.map((stream) => arrivals(phase, stream.rate, seconds, stream.choose, phase.lag)));
     clearInterval(judge);
     loop.disable();
     const wall = Date.now() - from, used = process.cpuUsage(cpu);
     phase.driver = { sendRate: round(phase.records.length / (wall / 1000)), loopLagP99Ms: round(loop.percentile(99) / 1e6), loopLagMaxMs: round(loop.max / 1e6),
-      cpuPercent: round((used.user + used.system) / 10 / wall), lateSendP99Ms: percentiles(phase.lag).p99 ?? 0, seconds: round(wall / 1000) };
+      cpuPercent: round((used.user + used.system) / 10 / wall), machineCpuPercent: machineBusy(machine), lateSendP99Ms: percentiles(phase.lag).p99 ?? 0, seconds: round(wall / 1000) };
     log(`${name}: sent ${phase.records.length} (${phase.driver.sendRate}/s), accepted ${phase.records.filter((r) => r.accepted).length}, on screen ${phase.records.filter((r) => r.screen.length).length}, cpu ${phase.driver.cpuPercent}%, loop p99 ${phase.driver.loopLagP99Ms} ms`);
   };
   /** The limit: over failShare failed, over slowShare slower than slowMs to the cashier, or an order not at the cashier in missingMs. */
@@ -206,9 +231,20 @@ export async function drive(state, s) {
       { rate: () => s.hot.base, choose: (phase) => send(phase, pickCafe(hotCafe.i)) }, { rate: () => s.hot.perMinute / 60, choose: (phase) => send(phase, hotCafe) }]);
   }
 
+  // ---- the real pages' own checks, after the load so they do not count against the limit ----
+  if (screens && !aborted) {
+    const extra = (name) => { const phase = { name, records: [] }; return (cafe, change) => send(phase, cafe, { extra: true, ...change }); };
+    await screens.settle(120);
+    await screens.burst(extra("pages burst"));
+    await screens.lateCheck(extra("pages late"));
+    await screens.backgroundCheck(extra("pages background tab"));
+  }
+
   // ---- the end: what is still on its way ----
   log(`draining ${s.drainS} s`);
   await sleep(s.drainS * 1000);
+  if (screens) await screens.settle(90);
+  const pages = screens ? (await screens.close(), screens.report(Date.now())) : null;
   run.stopping = true;
   cashiers.forEach((c) => c.stop());
   for (const record of records.values()) record.endLive?.();
@@ -218,11 +254,20 @@ export async function drive(state, s) {
   }
   sinks.forEach((x) => x.close());
 
-  const now = Date.now(), all = [...records.values()];
+  const now = Date.now(), all = [...records.values()].filter((r) => !r.extra);
   for (const phase of phases) {
     const why = verdict(phase, true);
     if (why && !limit && phase.name.startsWith("step")) limit = { step: phase.name, why };
   }
+  // one line for every order, so each can be checked on its own: ids and times only, no names or numbers
+  await writeOrders([...records.values()].map((r) => {
+    const device = screens?.device(r.cafe) ?? "simulated", card = screens?.cardAt(r.id);
+    return { id: r.id, cafe: r.cafe.slug, step: r.phase, device, mode: r.order.mode, status: r.status ?? null, tap: r.tSend ?? r.started, accepted: r.accepted ? r.tAccept : null,
+      screen: r.screen[0]?.t ?? null, ...(screens?.has(r.cafe) ? { card: card ?? null } : {}), screenTimes: r.screen.length, push: r.push[0] ?? null, pushTimes: r.push.length,
+      confirm: r.tConfirm ?? null, guestConfirmed: r.tGuestConfirmed ?? null, ready: r.tReady ?? null, guestReady: r.tGuestReady ?? null,
+      confirmed: r.confirmOk === true, cancelled: r.cancelled === true, screenDuplicates: r.screenDuplicates, cancel: r.tCancel ?? null, cancelOnScreen: r.tCancelScreen ?? null, cancelPush: r.tCancelPush ?? null, outcome: outcome(r, now, s.missingMs), wrong: [...r.wrong], problems: r.problems };
+  }), s.profile === "full");
+
   const bad = all.filter((r) => missingScreen(r, now, s.missingMs) || missingPush(r, now, s.missingMs) || duplicateScreen(r) || r.push.length > 1 || r.wrong.size);
   const kinds = (r) => [...(missingScreen(r, now, s.missingMs) ? ["missing_screen"] : []), ...(missingPush(r, now, s.missingMs) ? ["missing_push"] : []),
     ...(duplicateScreen(r) ? ["duplicate_screen"] : []), ...(r.push.length > 1 ? ["duplicate_push"] : []), ...(r.wrong.size ? ["wrong"] : [])];
@@ -232,13 +277,16 @@ export async function drive(state, s) {
     limit: limit ? { ...limit, lastPassedRate: passed } : { step: null, lastPassedRate: passed, why: "no planned step reached the limit" },
     dropped: [...dropped],
     phases: phases.map((p) => ({ name: p.name, plannedRate: p.planned, achievedRate: p.driver.sendRate, acceptedRate: round(p.records.filter((r) => r.accepted).length / p.driver.seconds),
-      driver: p.driver, driverLimited: p.driver.loopLagP99Ms > 100 || p.driver.cpuPercent > 85 || p.driver.lateSendP99Ms > 500, ...summarise(p.records, now, s.missingMs) })),
+      driver: p.driver, driverLimited: p.driver.loopLagP99Ms > 100 || p.driver.cpuPercent > 85 || (real.length > 0 && p.driver.machineCpuPercent > 90) || p.driver.lateSendP99Ms > 500, ...summarise(p.records, now, s.missingMs) })),
     total: summarise(all, now, s.missingMs),
     ...(hot ? { hot: { hotCafe: summarise(hot.records.filter((r) => r.cafe.i === run.hot), now, s.missingMs), otherCafes: summarise(hot.records.filter((r) => r.cafe.i !== run.hot), now, s.missingMs) } } : {}),
     bad: bad.slice(0, 50).map((r) => ({ kinds: kinds(r), ...timeline(r) })), badCount: bad.length,
     stats,
+    ...(pages ? { pages } : {}),
   };
 }
+const machineTimes = () => cpus().reduce((sum, cpu) => { const t = cpu.times; return [sum[0] + t.idle, sum[1] + t.user + t.nice + t.sys + t.idle + t.irq]; }, [0, 0]);
+const machineBusy = ([idle, total]) => { const [i, t] = machineTimes(); return t > total ? Math.round(100 - 100 * (i - idle) / (t - total)) : 0; };
 const round = (value) => Math.round(value * 10) / 10;
 
 /** The driver's connection to one shard of the sink; opened again if it drops. */

@@ -4,6 +4,7 @@
 // Names, numbers and addresses are invented; the tokens are random for this run and are never printed.
 import { createHash, randomBytes } from "node:crypto";
 import { newSubscription } from "./push.mjs";
+import { pageCafes } from "./cafes.mjs";
 
 const CATEGORIES = ["Hot drinks", "Cold drinks", "Breakfast", "Sandwiches", "Mains", "Desserts"];
 const WORDS = ["Latte", "Mocha", "Tea", "Juice", "Cooler", "Omelette", "Toast", "Wrap", "Burger", "Club", "Pasta", "Grill", "Cake", "Waffle", "Pudding"];
@@ -27,7 +28,7 @@ const sha = (value) => createHash("sha256").update(value).digest("hex");
 const token = () => randomBytes(32).toString("base64url");
 
 /** `pushBase`: where a cafe's pushes go; the cafe's number is added. */
-export function buildWorld(count, pushBase) {
+export function buildWorld(count, pushBase, { pages = 0, lateMinutes = 1 } = {}) {
   const now = new Date().toISOString(), later = new Date(Date.now() + 25 * 86_400_000).toISOString();
   const catalog = menu();
   const snapshot = JSON.stringify({ catalog, profile: { currency: "EGP", language: "en" } });
@@ -58,6 +59,8 @@ export function buildWorld(count, pushBase) {
     add("pager_push_subscriptions", { id: `lt-sub-${id}`, page_id: cafe.pageId, endpoint: `${pushBase}/${i}`, p256dh: cafe.push.p256dh, auth: cafe.push.auth,
       created_at: now, updated_at: now, counter_lock_id: `lt-lock-${id}` });
   }
+  // the cafes that get a real cashier page: the shortest wait before an order is Late
+  if (pages) for (const cafe of pageCafes(cafes, pages)) add("business_counter_settings", { business_id: cafe.businessId, late_after_minutes: lateMinutes, updated_at: now });
   return { cafes, menu: catalog, ...seedSql(tables) };
 }
 

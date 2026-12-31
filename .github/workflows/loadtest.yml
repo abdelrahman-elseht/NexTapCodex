@@ -2,7 +2,7 @@
 # (scripts/loadtest/INDEX.md). It makes its own Workers, database and Durable Objects named nextap-loadtest*, reads
 # Cloudflare's usage meters and deletes everything it made. It never deploys or changes staging, the demo or production.
 # Runs only on a push to this branch whose head commit message has [loadtest-small] (3 cafes, 1 order a second, 2 minutes)
-# or [loadtest] (500 cafes, the full plan).
+# or [loadtest] (500 cafes, the full plan). [loadtest-usage] only runs the full plan's cost check and makes nothing.
 name: Load test
 on:
   push:
@@ -11,7 +11,7 @@ concurrency: { group: loadtest, cancel-in-progress: false }
 permissions: { contents: read }
 jobs:
   load:
-    if: contains(github.event.head_commit.message, '[loadtest]') || contains(github.event.head_commit.message, '[loadtest-small]')
+    if: contains(github.event.head_commit.message, '[loadtest]') || contains(github.event.head_commit.message, '[loadtest-small]') || contains(github.event.head_commit.message, '[loadtest-usage]')
     runs-on: ubuntu-latest
     timeout-minutes: 90
     environment: staging
@@ -19,16 +19,25 @@ jobs:
       CLOUDFLARE_API_TOKEN: ${{ secrets.DEMO_CLOUDFLARE_API_TOKEN }}
       CLOUDFLARE_ACCOUNT_ID: ${{ secrets.DEMO_CLOUDFLARE_ACCOUNT_ID }}
       LT_PROFILE: ${{ contains(github.event.head_commit.message, '[loadtest-small]') && 'small' || 'full' }}
+      LT_ONLY_USAGE: ${{ contains(github.event.head_commit.message, '[loadtest-usage]') && '1' || '' }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with: { node-version: 22, cache: npm }
       - run: npm ci --no-audit --no-fund
+      # the real cashier pages run in this browser (scripts/loadtest/screens.mjs)
+      - run: npx playwright install --with-deps chromium
+        if: env.LT_ONLY_USAGE != '1'
+        timeout-minutes: 8
       - run: node --max-old-space-size=6144 scripts/loadtest/run.mjs
         # shorter than the job's limit, so the steps below still run after a hang
         timeout-minutes: 75
+      - name: Recount from the raw orders file
+        if: always() && env.LT_ONLY_USAGE != '1'
+        run: node scripts/loadtest/recount.mjs
+        timeout-minutes: 3
       - name: Delete every nextap-loadtest resource
-        if: always()
+        if: always() && env.LT_ONLY_USAGE != '1'
         run: node scripts/loadtest/cleanup.mjs
         timeout-minutes: 8
       - name: Keep the report

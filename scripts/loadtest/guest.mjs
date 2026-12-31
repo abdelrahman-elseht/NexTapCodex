@@ -10,7 +10,8 @@ const digits = () => `010${String(randomInt(0, 100_000_000)).padStart(8, "0")}`;
 export function makeOrder(run, cafe) {
   const roll = Math.random(), mode = roll < run.s.mix.table ? "dine_in" : roll < run.s.mix.table + run.s.mix.pickup ? "pickup" : "delivery";
   const { items, total } = basket(run.menu, Math.random);
-  const id = randomUUID(), name = `${FIRST[randomInt(0, FIRST.length)]} ${randomInt(100, 1000)}`;
+  // a cafe with a real page gets names that tell its orders apart on screen
+  const id = randomUUID(), name = run.guestName?.(cafe) ?? `${FIRST[randomInt(0, FIRST.length)]} ${randomInt(100, 1000)}`;
   let tableNumber;
   if (mode === "dine_in") {
     // a table with fewer than 3 orders waiting, as the book allows
@@ -71,6 +72,8 @@ export async function check(run, record, want) {
   if (answer.status !== 200) { record.problems.push(`status_check_${answer.status}`); return; }
   if (want === "confirmed") record.guestConfirmed = answer.body.state === "confirmed";
   if (want === "ready") record.guestReady = answer.body.ready !== undefined;
+  if (want === "confirmed" && record.guestConfirmed) record.tGuestConfirmed ??= answer.at;
+  if (want === "ready" && record.guestReady) record.tGuestReady ??= answer.at;
 }
 
 function watch(run, record) {

@@ -5,6 +5,7 @@ import { readFile } from "node:fs/promises";
 import { setupHosted } from "./setup.mjs";
 import { cleanup } from "./cleanup.mjs";
 import { drive } from "./driver.mjs";
+import { guard } from "./guard.mjs";
 import { cost, meters } from "./meters.mjs";
 import { writeReport } from "./report.mjs";
 import { api, account, log, scrub } from "./cloudflare.mjs";
@@ -12,6 +13,10 @@ import { PREFIX, settings, stateFile } from "./config.mjs";
 
 const s = settings();
 log(`profile ${s.profile}: ${s.cafes} cafes`);
+// before anything is made or any order sent
+await guard(s);
+// [loadtest-usage]: only that check, to prove the meters can be read; nothing is made
+if (process.env.LT_ONLY_USAGE === "1") { log("usage check only: nothing made, nothing sent"); process.exit(0); }
 await cleanup();
 const from = new Date();
 try {
@@ -26,6 +31,7 @@ try {
     const databases = (await api(`/accounts/${account()}/d1/database?per_page=100&name=${PREFIX}`)).body.result ?? [];
     const used = await meters(new Date(from.getTime() - 60_000), new Date(), [...namespaces.filter((n) => n.script?.startsWith(PREFIX)).map((n) => n.id), ...databases.map((d) => d.uuid)]);
     report.usage = { meters: used, cost: cost(used) };
+    for (const line of report.usage.cost.lines) if (line.why) log(`meter not read: ${line.meter}: ${line.why}`);
   } catch (error) { log("meters not read:", String(error.message).slice(0, 300)); }
   console.log(scrub(await writeReport(report)));
 } catch (error) {

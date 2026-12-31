@@ -11,6 +11,8 @@ received it too. It runs the real order, staff and owner code with the `ORDER_BO
 | Local run: 3 cafes, about 60 orders, about 3 minutes (same for --drop) | `node scripts/loadtest/local.mjs` | Last line `PASS: N accepted, 0 missing, 0 duplicated, 0 wrong, 0 kinds of failure, 0 not confirmed, 0 guests not told` with N about 45 to 75, exit code 0. In the printed report: `cashier screens connected: 3/3`, `reauthorized` above 0 under Connections (the 4001 path ran), and both "no reconnect" and "after reconnect" columns filled. |
 | Proof that a loss is caught | `node scripts/loadtest/local.mjs --drop` | Last line `PASS: dropped order <id> is the one the report names as missing`, exit code 0. The report's "Missing, duplicated or wrong" list has that one id, with `missing_screen` and `missing_push`. |
 | Very short check that the code runs | `node scripts/loadtest/local.mjs --smoke` | `PASS`, about 10 orders. |
+| Short run with 3 real cashier pages, about 7 minutes | `node scripts/loadtest/local.mjs --smoke --pages` | `PASS`; in "Real cashier pages" every id list is `0` and `errors` is empty. |
+| Proof that a card that never appears is reported | `node scripts/loadtest/local.mjs --smoke --pages-drop` | `PASS`; "card never shown" lists exactly the id left out on purpose. |
 
 Local runs need `npm ci` and Node 22, use ports 8790 and 8791, write to `.wrangler/loadtest/` (gitignored; wrangler's
 logs are `app.log` and `sink.log` there, the report is in `report/`) and contact nothing outside the machine. Run one at a
@@ -45,21 +47,38 @@ Every figure can be changed with `LT_*` variables (`config.mjs`).
 - `lab-entry.ts` lets a request carrying the run's secret name the guest's address, because all guests come from one
   runner (30% of table guests share their cafe's Wi-Fi address).
 - Pushes go to `sink/`, not to Google's or Apple's push services, so their delay and loss are not measured.
-- The copy has no R2, KV, Analytics Engine, assets or cron, and logs are off. No menu offers, charges or waiter tables.
+- The copy has no R2, KV, Analytics Engine or cron, assets only for the owner app when pages run, and logs are off. No menu offers, charges or waiter tables.
 - `global_fetch_strictly_public` is set so one Worker can reach the sink on the same account.
 - Cashiers confirm after 3 to 15 s and mark ready 10 to 40 s later: faster than a real kitchen, so fewer orders wait.
 
-## Not done
+## Real cashier pages
 
-Real cashier pages in Chromium (card on screen, ring, push through the service worker, the Late badge). The place to add it:
-`drive()` in `driver.mjs` has each cafe's session and counter cookies and every order's record by id; a `screens.mjs` would
-open the owner app for 3 busy cafes (which needs `npm run build:apps` and assets on the owner Worker), hand each cafe's
-pushes from `onPush` to the page's service worker through CDP `ServiceWorker.deliverPushMessage`, and record the card's
-time on the same record.
+On in the `full` and `small` profiles (`LT_PAGES=3`). Three of the biggest cafes get the built owner app in Chromium,
+signed in as cashier (the first at 1366x768 with a mouse, the others phones), and no simulated cashier confirms for them.
+Pushes are decrypted by the sink and handed to each page's service worker (CDP). The report section has, by device:
+tap to card, red screen and notification; Confirm and Ready to painted; cancel; long tasks by open cards; missing,
+duplicate, returned and wrong cards by id; the Late badge (one order reaches its page about 90 s late); the desktop tab
+hidden for 60 s with and without pushes. `orders.jsonl` (`.gz` for `full`) has one line for every order of the run.
+The pages' own phases (burst, late, background) are left out of the load totals and the limit.
+
+Differences from a real phone or PC: headless Chromium never hides a tab, so `visibilitychange` is faked in the page
+and its service worker; `PushManager.subscribe` is stubbed; sound is recorded as "asked to play", not heard; a freshly
+launched app, a sleeping phone and a killed browser are not covered. Set `LT_CHROMIUM` to use another Chromium.
+
+## Cost guard
+
+`guard.mjs`, before a hosted run makes anything: reads the account's use of the last 31 days (`meters.mjs
+accountUsage`), estimates this run's, and stops if it would cost more than `LT_MAX_EXTRA_USD` (1) beyond the $5 plan's
+included amounts, or if a meter cannot be read (`LT_ALLOW_UNKNOWN_USAGE=1` goes on). `small` only prints. A push whose head
+commit message has `[loadtest-usage]` runs only this check for the full plan and makes nothing (`LT_ONLY_USAGE=1`).
+
+`recount.mjs [report folder]` counts the run again from `orders.jsonl` alone and prints it (the workflow runs it after the
+load test), with a line that says where it differs from `report.json`.
 
 ## Files
 
 `config.mjs` names, guard, settings · `world.mjs` cafes, menu, seed · `setup.mjs` local and hosted copy ·
 `lab-entry.ts` Worker entry · `sink/` push receiver · `push.mjs` push decryption · `cashier.mjs`, `guest.mjs` the two ends ·
-`driver.mjs` phases and the limit · `record.mjs` reconciliation · `report.mjs` JSON and markdown · `meters.mjs` usage and
+`driver.mjs` phases and the limit · `screens.mjs`, `screens-page.mjs` the real cashier pages · `cafes.mjs` which cafes get one ·
+`guard.mjs` cost guard · `recount.mjs` second count from the raw orders · `record.mjs` reconciliation · `report.mjs` JSON and markdown · `meters.mjs` usage and
 cost · `run.mjs` hosted entry · `local.mjs` local entry · `cleanup.mjs` · `cloudflare.mjs` wrangler and API calls
