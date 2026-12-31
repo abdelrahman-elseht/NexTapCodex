@@ -45,7 +45,7 @@ const confirm = async (id: string, headers = asCashier) =>
   expect((await cafe.post(`${PAGES}/counter/orders/${id}`, { action: "done" }, { ...headers, "x-nextap-cashier": "1" })).status).toBe(204);
 
 describe("1 and 2: the push service accepts, the phone is away, no staff screen is connected", () => {
-  it.each([6, 60])("back after %i minutes, the order is in New and rings, once", async (minutes) => {
+  it.each([6, 59])("back after %i minutes, the order is in New and rings, once", async (minutes) => {
     const order = await cafe.order("4");
     expect(order.answer).toMatchObject({ accepted: true });
     expect(order.answer).not.toHaveProperty("unrung");
@@ -64,6 +64,13 @@ describe("1 and 2: the push service accepts, the phone is away, no staff screen 
     await till.sync();
     expect(await till.newTab()).toEqual([]);
     expect(await guestSees(order)).toMatchObject({ state: "confirmed" });
+  });
+
+  it("back after 61 minutes, the order is in New and does not ring", async () => {
+    const order = await cafe.order("4");
+    await later(61 * MINUTE);
+    await till.open();
+    expect([await till.newTab(), till.rung]).toEqual([[latte(order.id)], []]);
   });
 
   it("back after 2 minutes: rung as it connects, and the push service's copy adds nothing", async () => {

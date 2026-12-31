@@ -7,6 +7,9 @@ import type { Missed } from "./state";
 /** Orders one "want" asks for, and ids one "check" asks about (the Worker's limits, order-book-unrung.ts). */
 const WANT_AT_ONCE = 10;
 const CHECK_AT_ONCE = 100;
+/** A missed order sent longer ago than this is listed and does not ring, so a phone opened in the morning, a new one or a
+ * reset one does not ring for yesterday's orders. */
+const RINGS_FOR_MS = 60 * 60_000;
 
 export function createCatchUp({ send, look, keep, show }: {
   send: (message: string) => unknown;
@@ -14,7 +17,7 @@ export function createCatchUp({ send, look, keep, show }: {
   look: (waiting: string[]) => Promise<{ missing: string[]; stale: string[] }>;
   /** Keeps one order on this phone; `ring`: what to ring and list for it, when there is something (keep.ts keepLiveOrder). */
   keep: (order: Record<string, unknown>) => Promise<{ ring?: unknown } | null>;
-  /** One part is kept: these ring, oldest first, and the lists are read again. */
+  /** One part is kept: these ring (none, when all are old), oldest first, and the lists are read again. */
   show: (rings: unknown[]) => void;
 }) {
   /** A later connection's list replaces the one being worked through. */
@@ -38,7 +41,7 @@ export function createCatchUp({ send, look, keep, show }: {
       for (const { id, age, order } of orders) {
         // when it was sent, on this phone's clock; `missed`: New keeps it its 24 hours (public/pager-sw.js)
         const kept = await keep({ ...order, at: now - age, missed: 1 });
-        if (kept?.ring) rings.push({ id, ring: kept.ring });
+        if (kept?.ring && age <= RINGS_FOR_MS) rings.push({ id, ring: kept.ring });
       }
       // one answered while it was being saved is kept, and never rung
       show(rings.filter(({ id }) => !answered.has(id)).map(({ ring }) => ring));
