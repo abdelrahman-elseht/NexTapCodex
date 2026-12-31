@@ -17,10 +17,25 @@ window.PagerLook = ({ el, move, fade, photo, covered, logo, photoOf, photos, lab
   // where each dish stands above the tear: [across, up, turn]; one row, or two for a big order. Six cards at most, the last one says how many more
   const FAN = [[], [[0, 128, -3]], [[-74, 126, -6], [74, 130, 5]], [[-104, 118, -8], [104, 120, 7], [0, 132, 0]], [[-62, 176, -5], [62, 180, 4], [-72, 86, -3], [72, 84, 5]], [[-62, 178, -4], [62, 176, 5], [-108, 82, -7], [108, 84, 6], [0, 90, 1]], [[-106, 172, -7], [106, 174, 6], [0, 182, 1], [-108, 82, -5], [108, 84, 7], [0, 90, -2]]], SIZE = [0, 176, 164, 142, 134, 124, 122];
 
+  // A card with its photo, not seen until the phone has it. A photo that cannot be had takes its card away (gone: lay the others out
+  // again); the last card left shows the café's logo, as an order with no photos does.
+  const dish = (cls, up, src, gone) => {
+    const t = el('span', cls, up); if (!src) logo(t); else {
+      t.style.visibility = 'hidden'; el('i', '', t);
+      photo(src, t).then(ok => {
+        if (!ok) { if (up.children[1]) return t.remove(), gone(); t.prepend(logo(t)); }
+        t.style.visibility = '';
+      });
+    }
+    return t;
+  };
+
   const make = () => {
     const box = el('div', 'rp'), win = el('div', 'rp-win', box);
     let list = [], turn = 0, at = 0, turnable = false, asking, tries = 0, paper, coin, seal, strip, cut = 0, gone, rise = [], items = [];
     const q = s => box.querySelector(s), balls = {};
+    // the lines that have a photo; an order with none at all stands as the café's logo
+    const dishes = () => { const some = items.filter(photoOf); return some[0] ? some : items; };
     let held; const ball = key => balls[key] ||= SiteBall({ logo: () => q('img.cf-logo'), sheet: win, draw: () => p.picture(key === 'torn' && cut), hide: on => { win.classList.toggle('is-gone', on); if (!on && p.open) p.ready(1); } });   // whole again: the dishes rise out of it
     // the photo for the side that can't be seen, made ready long before it is turned up; one that can't be had is passed over
     const ready = side => { if (asking || !list[1]) return; asking = 1; const next = (turn + 1 + tries) % list.length; photo(list[next], side).then(ok => { asking = 0; if (ok) { at = next; tries = 0; turnable = true; } else tries = (tries + 1) % list.length; }); };
@@ -30,7 +45,7 @@ window.PagerLook = ({ el, move, fade, photo, covered, logo, photoOf, photos, lab
       fill: from => {
         const K = kitOf(); if (paper || !from || !K) return; K.dress(); win.innerHTML = K.bill(billOf(from)); paper = q('.cf-paper'); q('.cf-content').removeAttribute('tabindex'); list = photos(from); items = from.body?.items || [];
         const [there, back, len] = circle(95); p.ring = arc(q('.rp-ring'), there, back, len); coin = q('.rp-coin'); seal = q('.rp-seal'); p.dial = q('.pg-n');
-        const [a, b] = coin.children; logo(a); logo(b); if (list[0]) photo(list[0], a).then(() => { list.length < 2 ? turnable = true : ready(b); });
+        const [a, b] = coin.children; logo(a); logo(b); const face = a.firstChild; if (list[0]) { face.style.visibility = 'hidden'; photo(list[0], a).then(() => { face.style.visibility = ''; list.length < 2 ? turnable = true : ready(b); }); }
         p.renew?.(); p.paint();
       },
       // the paper's folds and the stamp's ink, once their pictures are worked out (receipt.js draws them while the page is idle)
@@ -98,7 +113,7 @@ window.PagerLook = ({ el, move, fade, photo, covered, logo, photoOf, photos, lab
       // rings with each tune: a small shake of the paper
       beat: () => { move(win, [0, 1, -1, 0.8, -0.7, 0.5, -0.3, 0].map(v => ({ transform: `rotate(${v}deg)` })), 620, 0, 'ease-in-out'); return 650; },
       /** How much higher the paper's place gets, for the dishes to stand in. */
-      room: () => items.length > 3 ? 116 : items.length ? 62 : 0,
+      room: () => { const n = dishes().length; return n > 3 ? 116 : n ? 62 : 0; },
       /** Torn across the top, then the dishes rise. brief: the guest came back later, or took "I got it" back. The paper is in its lower place already. */
       ready: brief => {
         tears(); if (!strip) return 0; const G = p.room(), first = !p.open, soon = brief || still.matches, set = (list, back) => list.map(([e, frames, ms, delay]) => e.animate(frames, { duration: still.matches ? 0 : ms, delay: still.matches ? 0 : delay, fill: 'both' })); p.open = 1;
@@ -120,8 +135,10 @@ window.PagerLook = ({ el, move, fade, photo, covered, logo, photoOf, photos, lab
       win.style.setProperty('--cut', px(cut)); strip = el('div', 'cf-paper rp-strip', win); strip.style.cssText = `height:${cut + 11}px;clip-path:${poly([[0, -5], [W, -5], ...[...edge].reverse()])};transform-origin:${far}`; const inner = el('div', 'cf-content', strip), g = el('canvas', 'cf-grain', inner), from = q('.cf-grain');
       if (from.width) { g.width = from.width; g.height = Math.round((cut + 11) * 1.5); g.style.height = px(cut + 11); g.getContext('2d').drawImage(from, 0, 0); } inner.append(head.cloneNode(true)); fibre(strip, edge); strip.hidden = true;
       paper.style.transformOrigin = far; fibre(paper, edge);
-      const up = el('div', 'rp-up'); up.style.top = px(cut + TOP); win.prepend(up); const n = Math.min(items.length, 6), size = SIZE[n];
-      rise = items.slice(0, n).map((i, at) => { const t = el('span', 'rp-t', up), src = photoOf(i), more = at === 5 && items.length - 5, [x, y, a] = FAN[n][at]; logo(t); if (src) photo(src, t); if (more > 1 || i.quantity > 1) el('b', '', t, more > 1 ? `+${more}` : `${i.quantity}×`); t.style.cssText = `width:${size}px;height:${size}px;margin-left:${-size / 2}px`; return [t, d => `translate(${x}px,${-y + d}px) rotate(${a}deg)`]; });
+      const up = el('div', 'rp-up'); up.style.top = px(cut + TOP); win.prepend(up);
+      const lay = () => { const n = up.children.length, size = SIZE[n]; rise = [...up.children].map((t, at) => { const [x, y, a] = FAN[n][at]; t.style.width = t.style.height = px(size); t.style.marginLeft = px(-size / 2); return [t, d => `translate(${x}px,${-y + d}px) rotate(${a}deg)`]; }); };
+      dishes().slice(0, 6).forEach((i, at) => { const t = dish('rp-t', up, photoOf(i), () => { lay(); p.open && p.ready(1); }), more = at === 5 && items.length - 5; if (more > 1 || i.quantity > 1) el('b', '', t, more > 1 ? `+${more}` : `${i.quantity}×`); });
+      lay();
     };
     return p;
   };
@@ -129,10 +146,10 @@ window.PagerLook = ({ el, move, fade, photo, covered, logo, photoOf, photos, lab
   /** The small one over the other pages: the same torn paper with the ring on it, and the dishes being made standing behind it. */
   const tiny = o => {
     const box = el('div', 'pg-tiny'), up = el('div', 'tn-up', box), sheet = el('div', 'tn-paper', box), [there, back, len] = circle(89), at = el('div', 'tn-ring', sheet), ring = arc(at, there, back, len); sheet.style.clipPath = poly([...jag(44, 3, 0.4), [44, 44], [0, 44]]);
-    const list = photos(o), cards = (list.length ? list.slice(0, 3) : ['']).map(src => { const t = el('span', 'tn-t', up); logo(t); if (src) photo(src, t); return t; }); up.className = `tn-up n${cards.length}`; const dial = el('div', 'pg-n', at); logo(at); let turn = 0;
+    const list = photos(o), count = () => { up.className = `tn-up n${up.children.length}`; }; (list[0] ? list.slice(0, 3) : ['']).forEach(src => dish('tn-t', up, src, count)); count(); const dial = el('div', 'pg-n', at); logo(at); let turn = 0;
     return { box, ring, dial, lift: 0,
       // one dish steps up a little, and goes back as the next one of the order
-      alive: () => { const at = turn % cards.length, e = cards[at], next = list.length > 3 && list[(turn + 3) % list.length]; turn++; move(e.firstChild.parentNode, [{ translate: '0 0' }, { translate: '0 -6px', offset: 0.3 }, { translate: '0 -6px', offset: 0.6 }, { translate: '0 0' }], 1500, 0, 'ease-in-out'); if (next) setTimeout(() => photo(next, e), 1550); return 1600; },
+      alive: () => { const e = up.children[turn % up.children.length], next = list.length > 3 && list[(turn + 3) % list.length]; turn++; move(e, [{ translate: '0 0' }, { translate: '0 -6px', offset: 0.3 }, { translate: '0 -6px', offset: 0.6 }, { translate: '0 0' }], 1500, 0, 'ease-in-out'); if (next) setTimeout(() => photo(next, e), 1550); return 1600; },
       rest: kind => { box.classList.toggle('is-up', kind === 'ready'); if (kind !== 'ready') ring.rest(kind); } };
   };
 

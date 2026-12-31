@@ -24,9 +24,9 @@
   const KEY = `nextap:stamps:${slug}`, CARD_KEY = `nextap:card:${slug}`;
   // Arabic counts: 1 ختم, 2 ختمان, 3 to 10 أختام, from 11 ختمًا (the owner's target is 2 to 20)
   const w = ar
-    ? { gift: 'هدية', ready: 'هديتك جاهزة', claim: 'قل رقمك للكاشير لتحصل عليها', code: 'اعرض الكود', mine: 'أختامك',
+    ? { gift: 'هدية', ready: 'هديتك جاهزة', claim: 'اعرض الكود للكاشير لتحصل عليها', code: 'اعرض الكود', mine: 'أختامك',
       left: (n, r) => `باقي لك ${n === 1 ? 'ختم واحد' : n === 2 ? 'ختمان' : n < 11 ? `${n} أختام` : `${n} ختمًا`} للحصول على ${r || 'هديتك'}` }
-    : { gift: 'Your free item', ready: 'Your free item is ready', claim: 'Tell the cashier your number to get it', code: 'Show my code', mine: 'Your stamps',
+    : { gift: 'Your free item', ready: 'Your free item is ready', claim: 'Show your code to the cashier to get it', code: 'Show my code', mine: 'Your stamps',
       // "A free coffee" reads "for a free coffee"; a name such as "BLT" stays as written (domain/loyalty-page-line.ts lowerFirst)
       left: (n, r) => `${n} more ${n === 1 ? 'stamp' : 'stamps'} for ${r ? r.replace(/^[A-Z](?=[a-z]*(\s|$))/, c => c.toLowerCase()) : 'your free item'}` };
   // storage is optional: a phone without it reads as one that keeps nothing. An emptied key counts as gone everywhere.
@@ -88,9 +88,10 @@
     const row = `grid-template-columns:repeat(${of < 7 ? of : of < 11 ? 5 : 7},minmax(0,${of < 7 ? 46 : 44}px))`;
     const title = text => '<p class="cart-card-title">' + esc(text) + '</p>';
     // a ready gift first, its code a real button, then the card it does not touch: the stamps toward the next one (owner, Dec 29).
+    // A browser without the code is not told to show one; the hidden line stays, as the reward is styled by following it.
     // gift-line.js hides the code and the claim line (.cart-line + .cart-desc) while the gift is in an order
     return '<section class="cart-card">'
-      + (ready ? '<div class="cart-line">' + title(w.ready) + '</div><p class="cart-desc">' + w.claim + '</p>' + (reward && '<p dir="auto">' + esc(reward) + '</p>')
+      + (ready ? '<div class="cart-line">' + title(w.ready) + '</div><p class="cart-desc"' + (kept.code ? '' : ' hidden') + '>' + w.claim + '</p>' + (reward && '<p dir="auto">' + esc(reward) + '</p>')
         + (kept.code ? '<button class="cart-confirm cart-code" type="button">' + w.code + '</button>' : '') : '')
       + '<div class="cart-line">' + title(ready ? w.mine : w.left(left, reward)) + `<p class="cart-desc" dir="auto">${esc(stamps + (ar ? ' من ' : ' of ') + of)}</p></div>`
       + `<div aria-hidden="true" style="${esc(row)}">` + places(stamps, of) + '</div></section>';
@@ -164,7 +165,7 @@
           // read again: an order's own answer, with a newer code, may have come in meanwhile
           const { code: works, ...card } = reply, was = read(), same = JSON.stringify(was?.card) === JSON.stringify(card);
           // after an order, a count that has not moved yet leaves one read fewer; one that moved is up to date for the day
-          write({ at: Date.now(), t: current.slice(-8), card, d: same && was.d > 0 ? was.d - 1 : 0, news: newsOf(was, card), code: works || was?.code !== code ? was?.code : undefined });
+          write({ at: Date.now(), t: current.slice(-8), card, d: same && was.d > 0 ? was.d - 1 : 0, news: was?.back ? undefined : newsOf(was, card), code: works || was?.code !== code ? was?.code : undefined });
         }
       })
       .catch(() => {}).then(() => { reading = 0; paint(); });

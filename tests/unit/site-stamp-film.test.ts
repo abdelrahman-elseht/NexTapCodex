@@ -153,13 +153,13 @@ describe("the free item's QR after the last stamp", () => {
     expect(readPlate(p.film()!.picture!)).toBe(CODE);
   });
 
-  it("without a code on this phone, tells the guest to give their number, chest or not", async () => {
+  it("without a code on this phone, sends the guest to the cart, where the ways to get the gift are, chest or not", async () => {
     for (const network of ["ok", "blocked"] as const) {
       const p = page([network], four);
       await win(p, {});
       await p.run(9);
       expect(p.film()!.at).toBe("done");
-      expect(p.film()!.words.join(" ")).toContain("Tell the cashier your number");
+      expect(p.film()!.words.join(" ")).toContain("Open your cart to get it");
       expect(p.film()!.words.join(" ")).not.toContain("Show this code");
     }
   });

@@ -66,9 +66,14 @@
     const { cardToken, ...reply } = JSON.parse(data);
     await clear();
     told = false;
-    try { localStorage.setItem(`nextap:card:${slug}`, cardToken); } catch { /* the film alone */ }
+    // this token is for looking only: it never takes the place of one that can set a gift PIN (marked nextap:view when it cannot)
+    let mine = cardToken;
+    try {
+      const at = `nextap:card:${slug}`, view = `nextap:view:${slug}`, has = localStorage.getItem(at);
+      if (has && has !== localStorage.getItem(view)) mine = has; else { localStorage.setItem(at, cardToken); localStorage.setItem(view, cardToken); }
+    } catch { /* the film alone */ }
     // a count kept for another number says nothing of this one
-    if (read(STAMPS)?.t !== cardToken.slice(-8)) write(STAMPS);
+    if (read(STAMPS)?.t !== mine.slice(-8)) write(STAMPS);
     await window.SiteStamps?.(reply, Date.now());
     if (!window.SiteStamps?.due) {
       const line = document.querySelector('.gc[open] .pay-note');

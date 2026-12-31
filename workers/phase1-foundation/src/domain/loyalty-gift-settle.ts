@@ -1,7 +1,7 @@
 // Owns what staff's answer to an order does to the gift it holds: Confirm uses it (before the order's own stamp), a refusal or a guest's
 // cancel frees it, and a cancel after the confirm puts it back. Every confirm path ends here (routes/owner-pager.ts, owner-counter.ts, and
 // loyalty-confirm.ts for one with a stamp). The order is always answered first: a gift that could not be written is said in the answer and
-// tried again by the next Confirm, which uses the same event. The card's own rules are loyalty-gift-hold.ts.
+// tried again by the next Confirm, which uses the same event. A gift on an order cancelled while it was being spent goes back. The card's own rules are loyalty-gift-hold.ts.
 import type { D1Database } from "@cloudflare/workers-types";
 import type { StampActor } from "./loyalty";
 import { freeGift, giftNote, returnGift, useGift } from "./loyalty-gift-hold";
@@ -22,7 +22,11 @@ export async function settleConfirmed(db: D1Database, orders: OrderBookApi, secr
   if (gift.s) return gift.s === "back" ? undefined : answerOf(gift, gift.s);
   try {
     const used = await useGift(db, { ...actor, cashierName: actor.cashierName || "Staff" }, orderId, gift, now);
-    await orders.settleGift(orderId, used ? "used" : "lost", used ? await giftNote(db, secret(), actor.businessId, gift.c) : null);
+    if (!await orders.settleGift(orderId, used ? "used" : "lost", used ? await giftNote(db, secret(), actor.businessId, gift.c, !gift.k) : null)) {
+      // staff cancelled the order meanwhile, perhaps before the card was written: it goes back here
+      await settleCancelled(db, orders, secret, actor.businessId, orderId, gift, now);
+      return undefined;
+    }
     // the card may have a later gift by now: this order holds none of them
     if (!used) await freeGift(db, gift, orderId);
     return answerOf(gift, used ? "used" : "lost");
@@ -48,6 +52,6 @@ export async function settleCancelled(db: D1Database, orders: OrderBookApi, secr
   if (!gift || gift.s === "lost") return false;
   const returned = await returnGift(db, businessId, orderId, now);
   if (!returned) await freeGift(db, gift, orderId);
-  if (gift.s !== "back") await orders.settleGift(orderId, "back", await giftNote(db, secret(), businessId, gift.c));
+  if (gift.s !== "back") await orders.settleGift(orderId, "back", await giftNote(db, secret(), businessId, gift.c, !gift.k));
   return returned;
 }

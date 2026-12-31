@@ -66,7 +66,7 @@ async function stampGiven(db: D1Database, stamp: StampRequest, orderId: string, 
     .bind(...groupKeys(orderStampKey(orderId)), businessId, orderStampKey(orderId)).first<{ id: string; cardId: string; key: string; last3: string; friends: number }>();
   if (!given) return null;
   const { card, program } = await lookupCard(db, businessId, given.key, now);
-  return card && { card, eventId: given.id, last3: given.last3, shareToken: await shareCode(stamp.secret(), businessId, given.key, given.cardId, card), rewardEn: program.rewardEn, rewardAr: program.rewardAr, groupStamped: Number(given.friends) };
+  return card && { card, eventId: given.id, last3: given.last3, shareToken: await shareCode(stamp.secret(), businessId, given.key), rewardEn: program.rewardEn, rewardAr: program.rewardAr, groupStamped: Number(given.friends) };
 }
 
 type UndoRow = { id: string; k: string; undone: string | null; key: string; last3: string; name: string | null };

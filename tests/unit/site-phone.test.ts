@@ -139,11 +139,11 @@ describe("phone.js helpers", () => {
 
   it("words the count, the ready reward, and nothing for a card with no stamp yet", () => {
     expect(helpers.countText({ state: "card", stamps: 3, stampsNeeded: 8, rewardsReady: 0 })).toBe("You have 3 of 8 stamps. Staff add this order's stamp");
-    expect(helpers.countText({ state: "card", stamps: 0, stampsNeeded: 8, rewardsReady: 1, rewardEn: "free latte", rewardAr: "لاتيه" })).toBe("You have 0 of 8 stamps · Your free latte is ready, tell the cashier your number. Staff add this order's stamp");
+    expect(helpers.countText({ state: "card", stamps: 0, stampsNeeded: 8, rewardsReady: 1, rewardEn: "free latte", rewardAr: "لاتيه" })).toBe("You have 0 of 8 stamps · Your free latte is ready. Staff add this order's stamp");
     expect(helpers.countText({ state: "pending" })).toBe("");
     expect(helpers.countText(null)).toBe("");
     const arabic = harness({ rules: false, lang: "ar" }).helpers;
-    expect(arabic.countText({ state: "card", stamps: 3, stampsNeeded: 8, rewardsReady: 1, rewardAr: "مشروب مجاني" })).toBe("معك 3 من 8 أختام · هديتك جاهزة: مشروب مجاني، قل رقمك للكاشير. ختم هذا الطلب يضيفه الكاشير");
+    expect(arabic.countText({ state: "card", stamps: 3, stampsNeeded: 8, rewardsReady: 1, rewardAr: "مشروب مجاني" })).toBe("معك 3 من 8 أختام · هديتك جاهزة: مشروب مجاني. ختم هذا الطلب يضيفه الكاشير");
   });
 
   it("escapes what the guest typed in the field", () => {
@@ -525,7 +525,7 @@ describe("the cart without phone.js", () => {
 
   it("loads it only from a tap in the cart while delivery or pickup is shown, or on-site with loyalty on, handing over its rules", () => {
     expect(cart).toContain("const loadPhone = () => typeof window.SitePhone === 'function' && (SITE_RAW.loyalty || SEGMENTS[mode].id !== 'dine_in') && SitePhone(detailsEl.rules = REQUIRED);");
-    expect(cart).toContain("cartPage.addEventListener('click', e => { if (e.target.closest('[data-browse]')) document.querySelector('.tab[data-index=\"1\"]').click(); else loadPhone(); });");
+    expect(cart).toContain("if (e.target.closest('[data-browse]')) return document.querySelector('.tab[data-index=\"1\"]').click();\n      loadPhone();");
     // never as onclick: its false return would cancel every link on the cart page (WhatsApp, call, directions)
     expect(cart).not.toMatch(/\.onclick\s*=/);
     // and the same load starts when the Cart tab opens (the page loses its inert), not only on the first tap inside

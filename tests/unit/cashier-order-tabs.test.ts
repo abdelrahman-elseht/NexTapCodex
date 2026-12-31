@@ -1,7 +1,7 @@
 // Which tab each order is in on the cashier's Orders page (apps/owner/screens/counter/orders/tabs.ts): one tab at most, from
 // the ring's lists, the phone's order history, what this screen did, the held answers and an order opened from its link.
 import { describe, expect, it } from "vitest";
-import { buildTabs, collect, keyOf, overdue, readyParts, RECEIVED_MS, type Known } from "../../apps/owner/screens/counter/orders/tabs";
+import { buildTabs, collect, keyOf, overdue, readyParts, RECEIVED_MS, shownAsLinked, type Known } from "../../apps/owner/screens/counter/orders/tabs";
 import { leavesText } from "../../apps/owner/screens/counter/orders/words";
 import type { PagerOrder } from "../../apps/owner/screens/pager-order";
 import type { CounterOrder } from "../../apps/owner/counter-ring/store";
@@ -84,6 +84,19 @@ describe("tab placement", () => {
     expect(tabs({ history: [kept(value, { state: "cancelled" })] })).toEqual({ new: [], making: [], ready: [] });
     // a cancel heard by this screen counts before the history's mark catches up
     expect(tabs({ history: [kept(value, { state: "done", doneAt: NOW })], records: [{ key: keyOf(value), order: value, marks: { state: "cancelled" } }] }).making).toEqual([]);
+  });
+
+  it("opens an order staff cancelled when its notice asks to show it, until it is closed", () => {
+    const value = order(1);
+    const history = [kept(value, { state: "cancelled" })];
+    const entries = collect(known({ history }));
+    expect(buildTabs(entries, NOW).new).toEqual([]);
+    const linked = shownAsLinked(entries, keyOf(value), NOW);
+    expect(tabs({ history, linked })).toEqual({ new: [id(1)], making: [], ready: [] });
+    expect(tabs({ history, linked, records: [{ key: keyOf(value), order: value, marks: { closedAt: NOW + 1 } }] }).new).toEqual([]);
+    // an order already on a tab, or not cancelled, is left as it is
+    expect(shownAsLinked(collect(known({ history: [kept(value, { state: "cancelled", byGuest: true })] })), keyOf(value), NOW)).toBeNull();
+    expect(shownAsLinked(collect(known({ history: [kept(value, { state: "ignored" })] })), keyOf(value), NOW)).toBeNull();
   });
 
   it("follows a held answer: confirmed goes to Making, ignored leaves, and a failed one is back in New with its reason", () => {

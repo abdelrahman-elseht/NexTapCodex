@@ -111,11 +111,25 @@ export const counterStampDocs: HelpDoc[] = [
     words: w("scan code qr free item gift reward camera redeem", "امسح كود كيو ار هدية مجاني مكافأة كاميرا استلام"),
     steps: [
       { title: w("Tap Stamps, then Scan free-item code", "اضغط «الأختام»، ثم «امسح كود الهدية»") },
-      { title: w("Point the camera at the customer's code", "وجّه الكاميرا إلى كود العميل"), line: w("If the phone asks for the camera, tap Allow.", "إذا طلب الهاتف الكاميرا، اضغط «سماح».") },
+      { title: w("Point the camera at the customer's code", "وجّه الكاميرا إلى كود العميل"), line: w("It is the code on the customer's own phone. If the phone asks for the camera, tap Allow.", "هو الكود الظاهر على هاتف العميل نفسه. إذا طلب الهاتف الكاميرا، اضغط «سماح».") },
       {
         title: w("Tap Give with the item's name, then Give it", "اضغط «سلّم» مع اسم الهدية، ثم «سلّم»"),
         careful: [w("Do it when you hand the item over. It cannot be taken back.", "افعلها عند تسليم الهدية، ولا يمكن التراجع عنها.")],
       },
+    ],
+  },
+  {
+    id: "order-gift", screen: "orders", need: STAMPS, counter: { stamps: true },
+    title: w("Use a customer's gift on an order", "استخدام هدية العميل في طلب"),
+    words: w("gift free item order total off discount approve ask scan pin manager", "هدية طلب خصم الاجمالي موافقة اطلب امسح الرقم السري المدير مجاني"),
+    steps: [
+      { title: w("Open the order and tap Use customer's gift", "افتح الطلب واضغط «استخدم هدية العميل»"), line: w("You see the gift and both totals. Nothing is used yet.", "تظهر الهدية والإجماليان، ولا يُستخدم شيء بعد.") },
+      {
+        title: w("Tap Ask the customer, or Scan their code", "اضغط «اطلب موافقة العميل» أو «امسح كود العميل»"),
+        line: w("If you ask, they approve on their own phone. You can tap Take back while you wait.", "عند الطلب يوافق العميل من هاتفه، ويمكنك الضغط على «سحب الطلب» أثناء الانتظار."),
+        tips: [w("A signed-in manager taps Use the gift, then Use it.", "المدير المسجّل دخوله يضغط «استخدم الهدية» ثم «استخدمها».")],
+      },
+      { title: w("Charge the new total on the order", "حصّل الإجمالي الجديد الظاهر على الطلب"), careful: [w("Cancelling the order gives the gift back to the customer.", "إلغاء الطلب يعيد الهدية إلى العميل.")] },
     ],
   },
   {

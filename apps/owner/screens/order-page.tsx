@@ -15,6 +15,8 @@ import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { Button, buttonVariants } from "@/apps/shared/components/ui/button";
 import { isLate } from "../counter-ring/late";
+import { useGiftedOrder, useGiftReread, useOrderGift } from "../order-gift/store";
+import { GiftSummary } from "../order-gift/summary";
 import { CafeTimes } from "../order-history/cafe-times";
 import { callLink, whatsappLink } from "./guest-card-share";
 import { dueText, clock, masked, sinceText, tabName } from "./counter/orders/words";
@@ -35,7 +37,8 @@ type Props = { locale: "en" | "ar"; onMark?: MarkPagerOrder; onStamp?: StampPage
   /** Ready and Cancel on a confirmed order, and the check as the page opens. */ made?: MadeCalls | undefined;
   /** All the lines of an order whose notification was cut short (order-history/server.ts wholeItems). */
   whole?: ReadLines | undefined;
-  /** Any address under the order's `/owner/businesses/<id>/pages/<id>`, for that business's late-order minutes; the current one. */ pageUrl?: string };
+  /** Any address under the order's `/owner/businesses/<id>/pages/<id>`, for that business's late-order minutes; the current one. */ pageUrl?: string;
+  /** The branch's public address, for the WhatsApp words. */ guestPage?: string | null | undefined };
 
 export function OrderPage(props: Props) {
   const { hash } = useLocation();
@@ -44,7 +47,7 @@ export function OrderPage(props: Props) {
   return order ? <OpenOrder key={hash} order={order} {...props} /> : null;
 }
 
-function OpenOrder({ order, locale, onMark, onStamp, onStep, made, whole, pageUrl }: Props & { order: PagerOrder }) {
+function OpenOrder({ order, locale, onMark, onStamp, onStep, made, whole, pageUrl, guestPage }: Props & { order: PagerOrder }) {
   const location = useLocation();
   const navigate = useNavigate();
   const ar = locale === "ar";
@@ -53,7 +56,10 @@ function OpenOrder({ order, locale, onMark, onStamp, onStep, made, whole, pageUr
   const [failed, setFailed] = useState(false);
   const ready = useReady(order, made?.ready);
   // what the screen lists: the whole order once it is read, else what the notification carried
-  const lines = useWholeOrder(order, whole);
+  const full = useWholeOrder(order, whole);
+  const { gift } = useOrderGift(order.id);
+  const lines = useGiftedOrder(full, card.cancelled);
+  useGiftReread(order.id && made?.check ? () => void made.check!(order.id!).catch(() => null) : undefined);
   const { status, stampedBefore, stamped, cancelled, main, ignore, canStamp, typed, isConfirmed, cancelledHere, lateOrder, lateMinutes, now, doneAt, readyAt, gotAt } = card;
 
   // "‹ Orders": back to the screen it was opened on. A notification lands on Pager devices, which holds no orders, so from
@@ -112,11 +118,11 @@ function OpenOrder({ order, locale, onMark, onStamp, onStep, made, whole, pageUr
   else if (step === 1 && doneAt) when = <>{ar ? "تم التأكيد " : "Confirmed "}{clock(doneAt, ar)}{left !== null && <> · <span className={left < 0 ? "font-semibold text-destructive" : ""}>{dueText(-left, ar)}</span></>}</>;
   else if (step === 2) when = got ? (ar ? "تم الاستلام" : "Received") : readyAt && readyAt > 1 ? `${ar ? "جاهز منذ الساعة " : "Ready since "}${clock(readyAt, ar)}` : "";
 
-  const total = order.prices ? orderMoney(order.prices.total, order.prices.currency, locale) : "";
+  const total = lines.prices ? orderMoney(lines.prices.total, lines.prices.currency, locale) : "";
   const stampTo = canStamp && (order.stamp || typed) && !stampedBefore ? order.phone ?? typed : "";
   const chat = order.phone ? whatsappLink(order.phone) : null;
   const call = order.phone ? callLink(order.phone) : null;
-  const readyChat = step === 2 && !got && order.phone ? whatsappLink(order.phone, readyMessage(ar, order)) : null;
+  const readyChat = step === 2 && !got && order.phone ? whatsappLink(order.phone, readyMessage(ar, order, guestPage)) : null;
 
   const [open, setOpen] = useState<"loyalty" | "bill" | null>(order.groupStamps ? "loyalty" : null);
   // what the stamp did, or why it did not, opens its line by itself
@@ -157,6 +163,7 @@ function OpenOrder({ order, locale, onMark, onStamp, onStep, made, whole, pageUr
           )}
           <div className="grid gap-2 empty:hidden"><OrderWarnings order={order} ar={ar} gift={card.gift} /></div>
           {(!order.cancelled || lines.items.length > 0) && <OrderLines order={lines} locale={locale} roomy money={false} page />}
+          {gift && <GiftSummary ar={ar} gift={gift} order={lines} off={card.cancelled} />}
           {order.phone && (
             <div className="flex flex-wrap items-center gap-2 text-base">
               <p className="me-auto"><span className="sr-only">{ar ? "رقم العميل: " : "Guest's number: "}</span><span dir="ltr">{order.phone}</span></p>

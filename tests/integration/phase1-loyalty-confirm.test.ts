@@ -129,6 +129,8 @@ describe("Confirm gives the stamp", () => {
     expect((await call(counter + "/sign-in", { body: { cashierId: locked.mona, pin: "1234" }, cookie: locked.cookie })).status).toBe(200);
     return locked;
   };
+  /** Only a manager gives a free item by the number alone. */
+  const asManager = async ({ cookie, omar }: { cookie: string; omar: string }) => { expect((await call(counter + "/sign-in", { body: { cashierId: omar, pin: "9876" }, cookie })).status).toBe(200); };
   /** Confirms orders until the card is one stamp short of a free item (the program asks for 3). */
   const twoStamps = async (cookie: string) => { for (let n = 0; n < 2; n += 1) expect((await json(await confirm(await order({ phone }), cookie))).stamp.ok).toBe(true); };
 
@@ -327,11 +329,13 @@ describe("Confirm gives the stamp", () => {
     });
 
     it("is refused after the free item was given, after the undo minutes, and for another page's or an unknown stamp", async () => {
-      const { cookie } = await signedIn();
+      const phoneOf = await signedIn();
+      const { cookie } = phoneOf;
       await twoStamps(cookie);
       const id = await order({ phone });
       const { stamp } = await json(await confirm(id, cookie));
       expect((await undo(id, crypto.randomUUID(), cookie)).status).toBe(409);
+      await asManager(phoneOf);
       expect((await call(counter + "/redeem", { body: { phone, expectedRewardsRedeemed: 0, idempotencyKey: "redeem-01" }, cookie })).status).toBe(200);
       expect((await undo(id, stamp.eventId, cookie)).status).toBe(409);
       const old2 = await order({ phone: "01066666666" });
@@ -437,7 +441,8 @@ describe("Confirm gives the stamp", () => {
     });
 
     it("stops with Undo, with a cancelled order, and when the friend told their number instead", async () => {
-      const { cookie } = await signedIn({ groupStamps: "members" }), at = counterOf(cookie);
+      const phoneOf = await signedIn({ groupStamps: "members" });
+      const { cookie } = phoneOf, at = counterOf(cookie);
       const undone = await filled(cookie);
       expect(await works(undone.news.code!)).toBe(true);
       expect((await call(`${counter}/orders/${undone.id}/undo-stamp`, { body: { eventId: undone.stamp.eventId }, cookie })).status).toBe(200);
@@ -448,6 +453,7 @@ describe("Confirm gives the stamp", () => {
       expect((await call(`${counter}/orders/${cancelled.id}/cancel`, { body: {}, cookie })).status).toBe(200);
       expect((await at.lookup(cancelled.news.code!)).status).toBe(404);
       const told = await groupStamp(cookie, "01030000005");
+      await asManager(phoneOf);
       expect((await call(counter + "/redeem", { body: { phone: friend, expectedRewardsRedeemed: 0, idempotencyKey: "number-02" }, cookie })).status).toBe(200);
       expect((await at.lookup(told.news.code!)).status).toBe(409);
     });
@@ -506,7 +512,8 @@ describe("Confirm gives the stamp", () => {
     });
 
     it("leaves a stamp that has a newer one or a given free item after it, and says so", async () => {
-      const { cookie } = await signedIn();
+      const phoneOf = await signedIn();
+      const { cookie } = phoneOf;
       const first = await order({ phone });
       await confirm(first, cookie);
       await older(first, 2);
@@ -517,6 +524,7 @@ describe("Confirm gives the stamp", () => {
       expect(await status(first)).toEqual({ state: "cancelled", by: "staff", held: true });
       const third = await order({ phone });
       await confirm(third, cookie);
+      await asManager(phoneOf);
       await call(counter + "/redeem", { body: { phone, expectedRewardsRedeemed: 0, idempotencyKey: "gave-the-item" }, cookie });
       expect(await json(await cancel(third, cookie))).toMatchObject({ stampsRemoved: 0, stampsKept: 1 });
     });
@@ -629,8 +637,10 @@ describe("Confirm gives the stamp", () => {
     });
 
     it("stops working when the guest told their number instead", async () => {
-      const { cookie } = await signedIn();
+      const phoneOf = await signedIn();
+      const { cookie } = phoneOf;
       const code = await wonCode(cookie);
+      await asManager(phoneOf);
       expect((await call(counter + "/redeem", { body: { phone, expectedRewardsRedeemed: 0, idempotencyKey: "number-01" }, cookie })).status).toBe(200);
       expect((await lookup(code, cookie)).status).toBe(409);
     });
@@ -683,13 +693,15 @@ describe("Confirm gives the stamp", () => {
       });
 
       it("stops once the free item was given, by the code or by the number, also when another one is ready", async () => {
-        const { cookie } = await signedIn();
+        const phoneOf = await signedIn();
+        const { cookie } = phoneOf;
         const first = await wonCode(cookie);
         expect((await redeem(first, cookie, 0, "give-0001")).status).toBe(200);
         expect(await json(await ask({ code: first }))).toEqual({ ...ready, rewardsReady: 0, code: false });
         const second = await wonCode(cookie);
         expect(await json(await ask({ code: second }))).toEqual({ ...ready, code: true });
         expect(await json(await ask({ code: first }))).toEqual({ ...ready, code: false });
+        await asManager(phoneOf);
         expect((await call(counter + "/redeem", { body: { phone, expectedRewardsRedeemed: 1, idempotencyKey: "number-01" }, cookie })).status).toBe(200);
         expect(await json(await ask({ code: second }))).toEqual({ ...ready, rewardsReady: 0, code: false });
       });

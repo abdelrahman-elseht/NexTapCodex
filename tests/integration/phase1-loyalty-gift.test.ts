@@ -1,5 +1,5 @@
 // Owns the loyalty gift a guest uses on an order by themselves (domain/loyalty-gift*.ts and the routes that call them) on real D1: one use at
-// most, whichever way it is reached (the order, the WhatsApp link, an old code, a second phone, the counter), and what happens to it when
+// most, whichever way it is reached (the order, the counter's code, an old code, a second phone, the counter), and what happens to it when
 // the order is cancelled, refused or never answered. Excludes the gift's money (tests/unit/gift-pricing.test.ts), the owner's
 // saved gifts (phase1-loyalty-gift-settings.test.ts) and the screens.
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
@@ -57,44 +57,44 @@ describe("a loyalty gift used on an order", () => {
     expect(both.map((answer) => answer.status).sort()).toEqual([202, 409]);
   });
 
-  describe("the cashier's WhatsApp link to the same gift", () => {
-    it("sent before the guest uses it in the cart: refused at the counter while the order waits, and used after it", async () => {
-      const link = await shop.link(), { orderId } = await ordered({ gift: await shop.code(), expectTotalMinor: WITH_GIFT });
-      expect(await shop.card({ token: link })).toMatchObject({ rewardsReady: 0, held: true });
-      expect(await lookup(link)).toMatchObject({ status: 200, card: { held: { t: "4", n: "Sara" } } });
-      expect(await redeem(link)).toMatchObject({ status: 409, error: "gift_held" });
+  describe("the gift's code shown at the counter, while the guest's cart has it too", () => {
+    it("shown before the guest uses it in the cart: refused while the order waits, and used after it", async () => {
+      const shown = await shop.code(), { orderId } = await ordered({ gift: shown, expectTotalMinor: WITH_GIFT });
+      expect(await shop.card({ code: shown })).toMatchObject({ held: true });
+      expect(await lookup(shown)).toMatchObject({ status: 200, card: { held: { t: "4", n: "Sara" } } });
+      expect(await redeem(shown)).toMatchObject({ status: 409, error: "gift_held" });
       await shop.confirm(orderId);
-      expect(await shop.card({ token: link })).toMatchObject({ rewardsReady: 0, used: true });
-      expect(await redeem(link)).toMatchObject({ status: 409, error: "already_redeemed" });
+      expect(await shop.card({ code: shown })).toMatchObject({ rewardsReady: 0, code: false });
+      expect(await redeem(shown)).toMatchObject({ status: 409, error: "already_redeemed" });
       expect(await shop.uses()).toBe(1);
     });
 
-    it("sent while an order holds it opens nothing more, and sent after it was used only shows the count", async () => {
+    it("staff's WhatsApp link shows the count and the hold, and gives nothing", async () => {
       const { orderId } = await ordered({ gift: await shop.code(), expectTotalMinor: WITH_GIFT });
       const during = await shop.link();
-      expect(await redeem(during)).toMatchObject({ status: 409, error: "gift_held" });
+      expect(await shop.card({ token: during })).toMatchObject({ held: true });
+      expect(await redeem(during)).toMatchObject({ status: 404, error: "card_code_invalid" });
       await shop.confirm(orderId);
-      const after = await shop.link();
-      expect(await shop.card({ token: after })).toMatchObject({ rewardsReady: 0 });
-      expect(await redeem(after)).toMatchObject({ status: 404, error: "card_code_invalid" });
+      expect(await shop.card({ token: during })).toMatchObject({ rewardsReady: 0 });
+      expect(await redeem(during)).toMatchObject({ status: 404, error: "card_code_invalid" });
     });
 
     it("used at the counter first: the cart's order is stopped with the full price", async () => {
       const code = await shop.code();
-      expect((await redeem(await shop.link())).status).toBe(200);
+      expect((await redeem(code)).status).toBe(200);
       const refused = await shop.send({ gift: code, expectTotalMinor: WITH_GIFT });
       expect(refused.status).toBe(409);
       expect(await json(refused)).toMatchObject({ gift: "used", totals: { totalMinor: FULL } });
     });
 
     it("passed on to a friend: whoever is first uses it, and it never opens the guest's next gift", async () => {
-      const link = await shop.link();
-      const friend = await ordered({ gift: link.slice(0, 44), expectTotalMinor: WITH_GIFT });
+      const code = await shop.code();
+      const friend = await ordered({ gift: code, expectTotalMinor: WITH_GIFT });
       await shop.confirm(friend.orderId);
       await shop.stamps(3);
-      expect(await shop.card({ token: link })).toMatchObject({ rewardsReady: 0, used: true });
-      expect((await redeem(link, 1)).status).toBe(409);
-      expect((await shop.send({ gift: link.slice(0, 44), expectTotalMinor: WITH_GIFT })).status).toBe(409);
+      expect(await shop.card({ code })).toMatchObject({ rewardsReady: 1, code: false });
+      expect((await redeem(code, 1)).status).toBe(409);
+      expect((await shop.send({ gift: code, expectTotalMinor: WITH_GIFT })).status).toBe(409);
       expect(await shop.uses()).toBe(1);
     });
   });
@@ -132,7 +132,7 @@ describe("a loyalty gift used on an order", () => {
     const code = await shop.code(), device = crypto.randomUUID();
     const late = await ordered({ gift: code, expectTotalMinor: WITH_GIFT }, { device });
     await shop.DB.prepare("UPDATE loyalty_cards SET gift_hold_until=1").run();
-    expect((await redeem(await shop.link())).status).toBe(200);
+    expect((await redeem(await shop.code())).status).toBe(200);
     expect(await json(await shop.confirm(late.orderId))).toMatchObject({ gift: { state: "lost", totalMinor: FULL, currency: "EGP" } });
     expect(await status(late.orderId, device)).toMatchObject({ state: "confirmed", gift: "lost", total: FULL });
     // the day's money is what staff charged
@@ -148,7 +148,7 @@ describe("a loyalty gift used on an order", () => {
     // the Worker stopped between the confirm and the card
     await shop.DB.prepare("UPDATE order_book SET state='done',closed_by='x',closed_at=1 WHERE id=?").bind(orderId).run();
     await shop.DB.prepare("UPDATE loyalty_cards SET gift_hold_until=1").run();
-    expect(await redeem(await shop.link())).toMatchObject({ status: 409, error: "already_redeemed" });
+    expect(await redeem(await shop.code())).toMatchObject({ status: 409, error: "already_redeemed" });
     expect(await shop.uses()).toBe(1);
     expect(await json(await shop.confirm(orderId))).toMatchObject({ gift: { state: "used" } });
     expect(await shop.uses()).toBe(1);

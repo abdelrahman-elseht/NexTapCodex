@@ -4,8 +4,10 @@
 // press send there. The rules are the Worker's (routes/order-made.ts); each screen passes its own requests (madeCalls).
 import { useEffect, useState } from "react";
 import { Button, buttonVariants } from "@/apps/shared/components/ui/button";
+import { absoluteProfileUrl } from "@/apps/shared/qr/profile-qr-files";
 import { cn } from "@/apps/shared/utils";
 import { whatsappLink } from "./guest-card-share";
+import { giftMark, readGift, setOrderGift } from "../order-gift/store";
 import type { PagerOrder } from "./pager-order";
 import { customerWords } from "./order-words";
 
@@ -37,8 +39,13 @@ export function madeCalls(base: string, post: (path: string, body: object) => Pr
   const at = (orderId: string) => `${base}/${encodeURIComponent(orderId)}`;
   return {
     check: async (orderId) => {
+      const since = giftMark(orderId);
       const answer = await post(at(orderId), { action: "check" });
-      return "error" in answer ? null : orderNow((answer.data as { order?: unknown } | undefined)?.order);
+      if ("error" in answer) return null;
+      const order = (answer.data as { order?: unknown } | undefined)?.order, read = orderNow(order);
+      // an ignored or cancelled order names its gift only when staff put one on it; without one, what was heard stays
+      if (read && (read.state === "waiting" || read.state === "confirmed" || readGift(order).gift)) setOrderGift(orderId, order, since);
+      return read;
     },
     ready: async (orderId) => {
       const answer = await post(at(orderId), { action: "ready" });
@@ -55,11 +62,12 @@ export function madeCalls(base: string, post: (path: string, body: object) => Pr
 
 const history = () => import("../order-history/store");
 
-/** The WhatsApp words for a guest whose order is ready. A guest at a table gets the same as one who collects it (owner, Dec 22). */
-export function readyMessage(ar: boolean, order: Pick<PagerOrder, "mode" | "name">): string {
+/** The WhatsApp words for a guest whose order is ready. A guest at a table gets the same as one who collects it (owner, Dec 22).
+ * `guestPage`, the branch's public address, is the last line, so the guest opens their order with a tap (owner, Dec 30). */
+export function readyMessage(ar: boolean, order: Pick<PagerOrder, "mode" | "name">, guestPage?: string | null): string {
   const hello = order.name ? (ar ? `أهلًا ${order.name}، ` : `Hi ${order.name}, `) : ar ? "أهلًا، " : "Hi, ";
-  if (order.mode === "delivery") return hello + (ar ? "طلبك جاهز وسيخرج مع المندوب." : "your order is ready and going out for delivery.");
-  return hello + (ar ? "طلبك جاهز." : "your order is ready.");
+  const words = order.mode === "delivery" ? (ar ? "طلبك جاهز وسيخرج مع المندوب." : "your order is ready and going out for delivery.") : ar ? "طلبك جاهز." : "your order is ready.";
+  return hello + words + (guestPage ? `\n${absoluteProfileUrl(guestPage)}` : "");
 }
 
 /** What reached the guest, in words staff can act on. */
@@ -92,11 +100,12 @@ export const readyProblem = (error: string, ar: boolean): string => error === "o
   ? (ar ? "هذا الطلب غير مؤكد أو ملغي." : "This order is not confirmed, or it was cancelled.") : ar ? "لم يُحفظ. حاول مرة أخرى." : "Not saved. Try again.";
 
 /** The Ready button, then what reached the guest; "Picked up by customer" once the guest has it. */
-export function ReadyStep({ ar, order, ready, readyAt, gotAt, cashier }: { ar: boolean; order: PagerOrder; ready: MadeCalls["ready"]; /** Marked before. */ readyAt?: number | undefined;
+export function ReadyStep({ ar, order, ready, readyAt, gotAt, cashier, guestPage }: { ar: boolean; order: PagerOrder; ready: MadeCalls["ready"]; /** Marked before. */ readyAt?: number | undefined;
+  /** The branch's public address, for the WhatsApp words. */ guestPage?: string | null | undefined;
   /** The guest said they have it. */ gotAt?: number | undefined; /** The cashier's open order: a full-width button that says "customer". */ cashier?: boolean }) {
   const { busy, press, done, error } = useReady(order, ready);
   const got = Boolean(gotAt || done?.received);
-  const chat = !got && (done || readyAt) && order.phone ? whatsappLink(order.phone, readyMessage(ar, order)) : null;
+  const chat = !got && (done || readyAt) && order.phone ? whatsappLink(order.phone, readyMessage(ar, order, guestPage)) : null;
   return (
     <div className="grid gap-2" aria-live="polite">
       {got ? <p className="text-sm font-medium">{ar ? "استلمه العميل." : "Picked up by customer."}</p> : done ? <p className="text-sm font-medium">{readyText(done, ar, order)}</p>

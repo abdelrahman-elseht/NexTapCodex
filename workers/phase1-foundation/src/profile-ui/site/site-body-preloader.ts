@@ -1,5 +1,6 @@
 // Prototype preloader markup (the letter-roll intro), verbatim from the owner prototype, with its CSS inline in front
 // (site-preloader-style.ts). Shared by the bound profile body and the raw comparison page. Excludes the page sections and page CSS/JS.
+import { sitePageRefreshScript } from "./site-page-refresh";
 import { sitePreloaderStyle } from "./site-preloader-style";
 
 const sitePreloaderMarkup = sitePreloaderStyle + String.raw`
@@ -42,6 +43,7 @@ const sitePreloaderMarkup = sitePreloaderStyle + String.raw`
 // (running, start time in data-intro-at) or "off" (gone or never shown), with a nextap:intro event on window at each change.
 // A page stylesheet or picture whose request fails (a dropped connection) is asked for once more, a second later for a picture,
 // so one lost request does not leave the page unstyled or a photo blank until a reload. lazy-loader.js retries its own files.
+// A reload by a guest who has seen it never plays it: site-page-refresh.ts holds, restores and reveals that page.
 // It never plays with reduced motion, and never in the owner's editor preview (the editor renders no #preloader markup, so the gate exits there).
 // The intro is always left-to-right (dir="ltr" on the markup), so the welcome letters and the counter read the same in Arabic.
 // The markup is removed after the hide animation ends (animationend of pl-hide on #preloader), with a timer as a fallback.
@@ -77,10 +79,22 @@ export const sitePreloaderGateScript = String.raw`(() => {
   try { stored = localStorage.getItem(key); } catch (_) { /* storage blocked: the intro plays on each load */ }
   const seen = stored === look || (stored === "1" && look !== "1");
   if (seen && stored !== look) try { localStorage.setItem(key, look); } catch (_) { /* see above */ }
-  if (root.dataset.nextapEditor !== undefined || matchMedia("(prefers-reduced-motion: reduce)").matches) { el.remove(); return; }
+  if (root.dataset.nextapEditor !== undefined) { el.remove(); return; }
   const state = (value) => { root.dataset.intro = value; dispatchEvent(new Event("nextap:intro")); };
   const styled = () => getComputedStyle(root).getPropertyValue("--app-css").trim() !== "";
   const remove = () => { if (el.isConnected) { el.remove(); state("off"); } };
+  const fontsIn = () => {
+    const fonts = document.fonts;
+    if (!fonts || !fonts.forEach) return true;
+    let loaded = false;
+    fonts.forEach((face) => { if (face.status === "loaded") loaded = true; });
+    return fonts.status === "loaded" && loaded;
+  };
+  // Only <img> elements: an inline <svg> (the Call and Wi-Fi tiles, the tab bar) has no .complete, which would read as
+  // "still loading" and hold every repeat visit until REPLAY_AFTER plays the intro.
+  const picturesIn = () => Array.from(document.querySelectorAll("img.site-hero-logo, .site-hero-cover img, img.qa-icon")).every((img) => img.complete);
+  const ready = () => styled() && document.readyState !== "loading" && fontsIn() && picturesIn();
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches) { el.remove(); globalThis.nxRefresh?.(ready, state, false, true); return; }
   const play = () => {
     try { localStorage.setItem(key, look); } catch (_) { /* see above */ }
     el.hidden = false;
@@ -129,22 +143,12 @@ export const sitePreloaderGateScript = String.raw`(() => {
     document.addEventListener("load", sheetIn, true);
     sheetIn();
   };
-  if (!seen) { play(); return; }
+  if (!seen) { play(); globalThis.nxRefresh?.(ready, state, true); return; }
+  if (globalThis.nxRefresh?.(ready, state)) { el.remove(); return; }
   // Repeat visit: the page stays hidden (data-loading; see the first-paint style in render-site-page.ts) until its
   // first view is whole: site.css applied, the markup parsed, no web font still loading (their text is invisible
   // until then) and the top pictures loaded or failed. A page whole within REPLAY_AFTER shows with no intro; one
   // still loading by then gets the intro instead, so a visitor never sees it half drawn.
-  const fontsIn = () => {
-    const fonts = document.fonts;
-    if (!fonts || !fonts.forEach) return true;
-    let loaded = false;
-    fonts.forEach((face) => { if (face.status === "loaded") loaded = true; });
-    return fonts.status === "loaded" && loaded;
-  };
-  // Only <img> elements: an inline <svg> (the Call and Wi-Fi tiles, the tab bar) has no .complete, which would read as
-  // "still loading" and hold every repeat visit until REPLAY_AFTER plays the intro.
-  const picturesIn = () => Array.from(document.querySelectorAll("img.site-hero-logo, .site-hero-cover img, img.qa-icon")).every((img) => img.complete);
-  const ready = () => styled() && document.readyState !== "loading" && fontsIn() && picturesIn();
   const holding = () => root.dataset.loading !== undefined;
   const check = () => { if (holding() && ready()) { release(); remove(); } };
   const release = () => {
@@ -169,4 +173,4 @@ export const sitePreloaderGateScript = String.raw`(() => {
 
 /** The gate runs inline after the markup, before deferred page scripts and content paint. */
 export const sitePreloaderGatedMarkup = sitePreloaderMarkup.replace('<div id="preloader"', '<div id="preloader" hidden')
-  + `\n<script>${sitePreloaderGateScript}</script>\n`;
+  + `\n<script>${sitePageRefreshScript}</script>\n<script>${sitePreloaderGateScript}</script>\n`;

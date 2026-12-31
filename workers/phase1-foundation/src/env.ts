@@ -48,6 +48,10 @@ export interface Env {
   ANALYTICS_ACCOUNT_ID?: string;
   RESEND_API_KEY?: string;
   RESEND_FROM?: string;
+  // The customer's gift PIN reset email (domain/loyalty-pin-email.ts), through Cloudflare Email Service's send_email binding.
+  // With either one missing, "forgot my PIN" answers email_unavailable; a manager can still reset.
+  EMAIL?: { send(message: { to: string; from: string; subject: string; html: string; text: string }): Promise<unknown> };
+  LOYALTY_EMAIL_FROM?: string;
   INVITATION_TOKEN_ENCRYPTION_KEY?: string;
   OWNER_INVITATION_URL_TEMPLATE?: string;
   // https origin that serves published profiles at /b/{slug}; when unset, owners get no live-page link (domain/public-page-url.ts).

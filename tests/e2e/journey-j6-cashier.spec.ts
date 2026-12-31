@@ -7,6 +7,7 @@ import {
   armRing, counterApi, createLiveCafe, createStaff, deliverToCounter, lockCounterPhone, openCounterPhone, setLoyalty, signInCashier,
 } from "./journey-cashier";
 import { evidenceDir, isPhoneProject, MOBILE, ownerApi, record, saveVideo, shot, uid, WORKER, type Json } from "./journey-helpers";
+import { sendGuestOrder } from "./journey-guest";
 import { waitForPushes } from "./journey-push";
 
 const SPEC = "journey-j6-cashier";
@@ -194,19 +195,32 @@ test("J6 free item: five stamps make one ready, the guest's free-item code gives
     const counter = counterApi(request, cafe, lock.token);
     expect((await counter.post("/sign-in", { cashierId: staff.cashierId, pin: staff.cashierPin })).status).toBeLessThan(300);
     const phone = phoneNumber();
-    for (let stamp = 0; stamp < 2; stamp += 1) expect((await counter.post("/stamp", { phone, idempotencyKey: key() })).status).toBeLessThan(300);
+    expect((await counter.post("/stamp", { phone, idempotencyKey: key() })).status).toBeLessThan(300);
+    // the guest orders with the number and sets their gift PIN with the token that order answers, before a gift is ready
+    const sent = await sendGuestOrder(cafe.slug, { table: "2", name: "Gift", phone });
+    expect(sent.status, sent.text).toBe(202);
+    const pin = async <T>(call: string, data: Record<string, string>) => {
+      const response = await request.post(`${WORKER}/api/loyalty/pin/${cafe.slug}/${call}`, { data });
+      expect(response.status(), await response.text()).toBe(200);
+      return await response.json() as T;
+    };
+    await pin("set", { token: sent.json.cardToken as string, pin: "2580" });
+    expect((await counter.post("/stamp", { phone, idempotencyKey: key() })).status).toBeLessThan(300);
     const card = await counter.post<{ card: { rewardsReady: number; rewardsRedeemed: number } }>("/lookup", { phone });
     expect(card.json.card.rewardsReady).toBe(1);
+    // the token in staff's link gives nothing; the code the guest's phone holds after their PIN does
     const link = await ownerApi(request, cafe).post<{ token: string }>("/loyalty/card-link", { phone });
     expect(link.status, link.text).toBe(201);
-    const byCode = await counter.post<{ card: { rewardsReady: number } }>("/lookup-token", { token: link.json.token });
+    expect((await counter.post("/redeem-token", { token: link.json.token, expectedRewardsRedeemed: 0, idempotencyKey: key() })).status).toBe(404);
+    const { code } = await pin<{ code: string }>("unlock", { phone, pin: "2580" });
+    const byCode = await counter.post<{ card: { rewardsReady: number } }>("/lookup-token", { token: code });
     expect(byCode.status, byCode.text).toBe(200);
     expect(byCode.json.card.rewardsReady).toBe(1);
-    const given = await counter.post<{ card: { rewardsReady: number; rewardsRedeemed: number } }>("/redeem-token", { token: link.json.token, expectedRewardsRedeemed: 0, idempotencyKey: key() });
+    const given = await counter.post<{ card: { rewardsReady: number; rewardsRedeemed: number } }>("/redeem-token", { token: code, expectedRewardsRedeemed: 0, idempotencyKey: key() });
     expect(given.status, given.text).toBe(200);
     expect(given.json.card.rewardsRedeemed).toBe(1);
     expect(given.json.card.rewardsReady).toBe(0);
-    const again = await counter.post("/redeem-token", { token: link.json.token, expectedRewardsRedeemed: 1, idempotencyKey: key() });
+    const again = await counter.post("/redeem-token", { token: code, expectedRewardsRedeemed: 1, idempotencyKey: key() });
     record(SPEC, "free-item", { firstStatus: given.status, secondStatus: again.status, secondBody: again.text.slice(0, 120) });
     expect(again.status, "the same code a second time is refused").toBeGreaterThanOrEqual(400);
   } finally {

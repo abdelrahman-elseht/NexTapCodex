@@ -1,5 +1,5 @@
 // Owns authenticated owner business-page routes and owner authorization fences; excludes staff/public routes.
-import { publicPageUrl } from "../domain/public-page-url";
+import { pageAddress, publicPageUrl, withPageAddresses } from "../domain/public-page-url";
 import { operatingPageCondition } from "../domain/operating-pages";
 import { Hono } from "hono";
 import type { Context } from "hono";
@@ -29,6 +29,7 @@ import pagerRoutes from "./owner-pager";
 import orderHistoryRoutes from "./owner-order-history";
 import loyaltyRoutes from "./owner-loyalty";
 import counterRoutes from "./owner-counter";
+import counterGiftRoutes from "./owner-counter-gift";
 import mediaRoutes from "./owner-media";
 import orderHoursRoutes from "./owner-order-hours";
 import orderLiveStaffRoutes from "./order-live-staff";
@@ -73,6 +74,7 @@ router.route("/", pagerRoutes);
 router.route("/", orderHistoryRoutes);
 router.route("/", loyaltyRoutes);
 router.route("/", counterRoutes);
+router.route("/", counterGiftRoutes);
 router.route("/", mediaRoutes);
 router.route("/", telegramRoutes);
 router.route("/", onboardingRoutes);
@@ -184,7 +186,7 @@ router.get("/owner/discovery", authenticateOwner, async (context) => {
       .first<{ name: string; title: string; slug: string; pageKind: string; operates: number }>();
     if (!row) return context.json({ error: "local_owner_demo_unavailable" }, 503);
     return context.json({ isLocalDemoOwner: true, email: actor.email, displayName: await getOwnerDisplayName(context.env.DB, actor.identityId), businesses: [{ businessId: localOwnerDemo.businessId, name: row.name,
-      membershipKind: "owner", pages: [{ pageId: localOwnerDemo.pageId, pageKind: row.pageKind, title: row.title, slug: row.slug, operatesInStore: row.operates === 1 }] }] });
+      membershipKind: "owner", pages: [{ pageId: localOwnerDemo.pageId, pageKind: row.pageKind, title: row.title, slug: row.slug, url: pageAddress(context.env, row.slug), operatesInStore: row.operates === 1 }] }] });
   }
   const listed = await listOwnerBusinessPages(context.env.DB, {
     identityId: actor.identityId, issuer: actor.issuer, subject: actor.subject,
@@ -194,7 +196,7 @@ router.get("/owner/discovery", authenticateOwner, async (context) => {
   const businesses = lock ? listed.filter((business) => business.businessId === lock.businessId)
     .map((business) => ({ ...business, pages: business.pages.filter((page) => page.pageId === lock.pageId) })) : listed;
   // The email lets the app tell, after signing in again, whether the same person came back (the owner app's signed-out cover).
-  return context.json({ isLocalDemoOwner: false, email: actor.email, displayName: await getOwnerDisplayName(context.env.DB, actor.identityId), businesses });
+  return context.json({ isLocalDemoOwner: false, email: actor.email, displayName: await getOwnerDisplayName(context.env.DB, actor.identityId), businesses: withPageAddresses(context.env, businesses) });
 });
 
 router.get(owner + "/draft", async (context) => {

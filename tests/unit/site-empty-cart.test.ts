@@ -201,6 +201,6 @@ describe("cart.js: the last order it keeps, and when it asks for the file", () =
     r.paintEmpty();
     expect(r.asked()).toBe(1);
     expect(cart).toContain("if (!hasItems) paintEmpty();");
-    expect(cart).toContain("if (['stamps', 'card'].some(kept => localStorage.getItem(`nextap:${kept}:${SITE_RAW.publicPageSlug}`))) window.SiteStamps?.();");
+    expect(cart).toContain("if (keepsCard()) window.SiteStamps?.();");   // run in site-stamps.test.ts
   });
 });

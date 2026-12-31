@@ -18,6 +18,8 @@ export type StaffMessage =
   | { type: "answered"; id: string; cancelled: boolean }
   /** The customer said "I got it", `age` ms ago. */
   | { type: "picked"; id: string; age: number }
+  /** A gift on the order, or a request for one, changed (../order-gift/store.ts): `gift` and `giftAsk` replace both. */
+  | { type: "gift"; id: string; gift?: unknown; giftAsk?: unknown }
   /** The booked orders to start on soon, as the connection opens, and then one that changed (../later/store.ts). */
   | { type: "booked"; list: unknown } | { type: "later"; step: BookedStep; remind: boolean };
 
@@ -39,6 +41,7 @@ export function readStaffMessage(data: unknown): StaffMessage | null {
   if (raw.type === "later" && typeof raw.now === "number") return { type: "later", step: raw as unknown as BookedStep, remind: raw.remind === true };
   if (raw.type === "order" && raw.order && typeof raw.order === "object") return { type: "order", id: raw.id, age: ageOf(raw.age), order: raw.order as Record<string, unknown> };
   if (raw.type === "ring" && raw.order && typeof raw.order === "object") return { type: "ring", id: raw.id, order: raw.order as Record<string, unknown> };
+  if (raw.type === "gift") return { type: "gift", id: raw.id, gift: raw.gift, giftAsk: raw.giftAsk };
   if (raw.type === "picked") return { type: "picked", id: raw.id, age: ageOf(raw.age) };
   return raw.type === "answered" ? { type: "answered", id: raw.id, cancelled: raw.cancelled === true } : null;
 }

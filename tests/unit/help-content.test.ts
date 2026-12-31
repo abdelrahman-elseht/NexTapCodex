@@ -35,7 +35,7 @@ const TIER_2 = ["change-price", "sold-out", "order-times", "order-types", "order
   "publish-products", "make-offer", "change-offer", "plan-offer", "end-offer", "product-offer", "ready-time"];
 const TIER_3 = ["stats", "stop-orders", "first-day", "red-screen", "new-order", "ring", "allow-notifications", "ready", "pager", "sold-out-counter", "history", "sales", "cashiers", "cashier-mode", "change-pin", "cashier-off", "counter-phone-off", "pin", "cashier-prices", "no-ring", "order-waiting", "old-orders",
   "fake-order", "cancel-order", "counter-ring", "counter-sign-out", "counter-leave", "table-count"];
-const TIER_4 = ["stamp", "counter-stamp", "free-code", "undo-stamp", "new-guest", "counter-name", "loyalty-setup", "free-item", "minimum-order", "stamp-limits", "group-stamps", "fix-stamps", "remove-guest", "stamps-off",
+const TIER_4 = ["stamp", "counter-stamp", "free-code", "order-gift", "undo-stamp", "new-guest", "counter-name", "loyalty-setup", "free-item", "minimum-order", "stamp-limits", "group-stamps", "fix-stamps", "remove-guest", "stamps-off",
   "waiter-tables", "no-stamp"];
 const same = (a: readonly string[], b: readonly string[]) => expect([...a].sort()).toEqual([...b].sort());
 

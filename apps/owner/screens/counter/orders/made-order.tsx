@@ -15,7 +15,9 @@ import { MADE_FOR_MS } from "../../pager-order";
 import { customerWords } from "../../order-words";
 import { startBooked } from "../../../later/store";
 import { markKeptNotGot } from "../../../order-history/store";
+import { useGiftedOrder } from "../../../order-gift/store";
 import { dueLine, laterWords, startsText } from "../../../later/words";
+import { GiftPanel } from "./gift-panel";
 import { closeEntry } from "./new-order";
 import { Details, DetailsToggle, headingId, Items, OrderHead, PickedUp, textButton } from "./open-parts";
 import { followCheck, orderRequests, type Place } from "./requests";
@@ -82,13 +84,15 @@ function SentOrder({ entry, again, tab, place, now, onAnswered }: Props) {
     heading?.focus({ preventScroll: true });
     heading?.scrollIntoView?.({ block: "nearest" });
   }, [got]);
-  if (!order) return null;
+  const cancelled = card.cancelled || entry.marks.state === "cancelled";
+  const shown = useGiftedOrder(order, cancelled);
+  if (!order || !shown) return null;
 
   const past = overdue(entry, now);
   const readyAt = entry.marks.readyAt, gotAt = entry.marks.gotAt, booked = entry.booked;
   const told = kept?.ready && !("error" in kept.ready) ? kept.ready : null;
   const reached = Boolean(told && (told.open || told.told));
-  const chat = tab === "ready" && !gotAt && !reached && order.phone ? whatsappLink(order.phone, readyMessage(ar, order)) : null;
+  const chat = tab === "ready" && !gotAt && !reached && order.phone ? whatsappLink(order.phone, readyMessage(ar, order, place.guestPage)) : null;
   // on this page "confirmed" goes without saying; only another phone's name or a cancel is worth a line
   const status = card.cancelled || card.already ? card.status : "";
   // the Worker counts a booked order's day from when it was due
@@ -102,15 +106,17 @@ function SentOrder({ entry, again, tab, place, now, onAnswered }: Props) {
       </OrderHead>
       {booked && !gotAt && <p className="-mt-1 grid gap-0.5"><span className="text-base font-semibold">{dueLine(booked.due, now, locale)}</span>
         {tab === "later" && <span className="text-sm text-muted-foreground">{startsText(booked.start, now, locale)}</span>}</p>}
-      <Items order={order} locale={locale} money={details} base={base} />
+      <Items order={shown} locale={locale} money={details} base={base} />
       <OrderWarnings order={order} ar={ar} gift={card.gift} />
+      {place.loyalty && order.id && order.gift !== "used" && <GiftPanel key={order.id} ar={ar} base={base} order={{ ...order, id: order.id }} manager={Boolean(place.manager)}
+        closed={cancelled || Boolean(gotAt) || !within} cancelled={cancelled} onSignedOut={place.onSignedOut} />}
       {status && <p role="status" className="rounded-md bg-muted p-2 text-sm font-medium">{customerWords(status)}</p>}
       {tab === "later" ? <>
         <StampRetry card={card} cashier />
         <StartNow entry={entry} ar={ar} onStarted={onAnswered} />
       </> : tab === "making" ? <>
         <StampRetry card={card} cashier />
-        {requests && order.id && within && <ReadyStep key={order.id} ar={ar} order={order} ready={requests.made.ready} cashier />}
+        {requests && order.id && within && <ReadyStep key={order.id} ar={ar} order={order} ready={requests.made.ready} guestPage={place.guestPage} cashier />}
       </> : <>
         <div className="grid gap-0.5">
           <p role="status" className="text-base font-medium">

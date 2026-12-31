@@ -13,7 +13,7 @@ export type Program = { enabled: boolean; stampsNeeded: number; rewardEn: string
   minOrderMinor?: number;
   /** What the gift does on an order (loyalty-parts/gift-model.ts); null or missing: only its words, given at the counter. */
   gift?: SavedGift | GiftInput | null };
-export type CounterState = { program: Program; label: string | null; pageTitle: string;
+export type CounterState = { program: Program; label: string | null; pageTitle: string; /** The branch's public address; null or absent: none. */ pageUrl?: string | null;
   cashiers: Array<{ id: string; name: string; role: "cashier" | "manager"; tables?: string | null }>;
   signedIn: { id: string; name: string; tables?: string | null } | null; lockedUntil: string | null; vapidPublicKey?: string | null;
   /** false on tier 2: the phone confirms orders but gives no stamps (loyalty is tier 3). Missing from older Workers: stamps shown. */

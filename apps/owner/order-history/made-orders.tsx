@@ -31,7 +31,8 @@ export function listTitle(making: KeptOrder[], after: KeptOrder[], ar: boolean):
   return ar ? `استلمها العميل (${after.length})` : `Picked up by customer (${after.length})`;
 }
 
-export default function MadeOrders({ ar, pageId, base, calls }: { ar: boolean; pageId: string; /** The screen's address for this branch, for the late-minutes read. */ base: string; calls: MadeCalls }) {
+export default function MadeOrders({ ar, pageId, base, calls, guestPage }: { ar: boolean; pageId: string; /** The screen's address for this branch, for the late-minutes read. */ base: string; calls: MadeCalls;
+  /** The branch's public address, for the WhatsApp words. */ guestPage?: string | null | undefined }) {
   const navigate = useNavigate();
   useEffect(() => { void askWhenWaiting(base); }, [base]);
   const [orders, setOrders] = useState<KeptOrder[]>([]);
@@ -66,7 +67,7 @@ export default function MadeOrders({ ar, pageId, base, calls }: { ar: boolean; p
                   if (done) void markKeptClosed(order.id!); else navigate({ hash: pagerOrderHash(order) });
                 }}>{done ? (ar ? "إغلاق" : "Close") : ar ? "فتح" : "Open"}</Button>
               </div>
-              <ReadyStep ar={ar} order={order} ready={calls.ready} readyAt={order.readyAt} gotAt={order.gotAt} />
+              <ReadyStep ar={ar} order={order} ready={calls.ready} readyAt={order.readyAt} gotAt={order.gotAt} guestPage={guestPage} />
             </li>
           );
         })}

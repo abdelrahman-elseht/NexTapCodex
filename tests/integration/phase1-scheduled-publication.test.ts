@@ -205,7 +205,8 @@ describe("migrated scheduled publication lifecycle", () => {
     // Each of the two hourly runs adds the 400-day totals delete only if it falls in the 03 UTC hour.
     const hourlyCleanup = (at: number, archived: number) => [expiryQuery, prune("loyalty_events"), prune("loyalty_order_claims"),
       prune("loyalty_reward_claims"), ...(new Date(at).getUTCHours() === 3
-        ? ["DELETE FROM loyalty_daily WHERE local_day<?", "DELETE FROM loyalty_flags WHERE local_day<?"] : []),
+        ? ["DELETE FROM loyalty_daily WHERE local_day<?", "DELETE FROM loyalty_flags WHERE local_day<?",
+          "DELETE FROM loyalty_pin_tries WHERE last_at<?", "DELETE FROM loyalty_email_days WHERE day<?"] : []),
       prune("pager_order_guard"),
       // full orders past 45 days (domain/order-history-store.ts), in the 03 UTC run only
       ...(new Date(at).getUTCHours() === 3 ? ["DELETE FROM page_order_records WHERE day<?",

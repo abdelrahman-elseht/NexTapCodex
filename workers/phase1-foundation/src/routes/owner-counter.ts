@@ -1,16 +1,16 @@
 // Owns cashier mode's HTTP side: the gate that keeps a locked phone to discovery and cashier routes, the cookie, and the
 // cashier routes (state, sign in/out, look up, stamp, undo, free item, rename, order stamp, card link, the free-item code
-// a guest shows (lookup-token, redeem-token), leave cashier mode). Rules live in
+// a guest shows (lookup-token, redeem-token), leave cashier mode). A free item by a number alone is a manager's (owner, Dec 30). Rules live in
 // domain/counter.ts and domain/loyalty.ts. The owner's settings routes are in owner-loyalty.ts.
 import { Hono } from "hono";
 import type { MiddlewareHandler } from "hono";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 import { z } from "zod";
 import type { AppVariables, Env } from "../env";
-import { basicStaffIds, checkPin, findLock, linkStaffPhonePush, listCashiers, revokeLock, signInCashier } from "../domain/counter";
+import { basicStaffIds, checkPin, findLock, linkStaffPhonePush, listCashiers, revokeLock, signedManager, signInCashier } from "../domain/counter";
 import { upsertPagerSubscription } from "../domain/pager-subscriptions";
 import { subscriptionInput } from "./owner-pager";
-import { cardPhone, cardTokenKey, cardTokenValid, counterTokenHash, loyaltyCardSecret, loyaltyPhoneSecret, normalizePhone, phoneKey } from "../domain/loyalty-keys";
+import { cardPhone, counterTokenHash, loyaltyCardSecret, loyaltyPhoneSecret, normalizePhone, phoneKey } from "../domain/loyalty-keys";
 import { getProgram, lookupCard, renameCard, stampCard, undoStamp } from "../domain/loyalty";
 import { featureMinimumTier, tierHasFeature } from "../domain/entitlements";
 import { DomainError } from "../domain/errors";
@@ -31,6 +31,7 @@ import { settleRefused } from "../domain/loyalty-gift-settle";
 import { redeemReward } from "../domain/loyalty-redeem";
 import { usedMark, WIN_CODE, winCodeCard } from "../domain/loyalty-win";
 import { getLateMinutes } from "../domain/late-order-settings";
+import { pageAddress } from "../domain/public-page-url";
 import { orderCodeProblem } from "../domain/order-code-age";
 import { orderPrepMinutes, pricingSource, PRICING_PATHS, stampTotalMinor } from "../domain/order-pricing";
 import { codeItemIds, priceOrderCode, type ScannedPricedOrder } from "../domain/order-code-pricing";
@@ -106,17 +107,13 @@ async function cardKey(context: OwnerContext, rawPhone: string): Promise<{ key: 
   return { key: await phoneKey(loyaltyPhoneSecret(context.env), context.req.param("businessId") ?? "", phone), last3: phone.slice(-3) };
 }
 
-/** The card a scanned free-item code names: the guest's signed card token, checked against this phone's business, or the
- * one-time code of the order that completed the card (domain/loyalty-win.ts), whose `used` is the free items the card had
- * used when it was made. A token signed for another business, with an older key, or only for viewing (the one an order
- * answers with, for any typed number) is refused like an unknown card. */
-async function tokenCard(context: OwnerContext, token: string): Promise<{ key: string; used?: number }> {
-  const businessId = context.get("counterLock")!.businessId;
-  const won = await winCodeCard(context.env.DB, loyaltyCardSecret(context.env), businessId, token);
-  if (won) return won;
-  const key = cardTokenKey(token);
-  if (!key || !await cardTokenValid(loyaltyCardSecret(context.env), businessId, token)) throw new DomainError("card_code_invalid", 404);
-  return { key };
+/** The card a scanned free-item code names: the one-time code of the guest's own phone (domain/loyalty-win.ts), checked against
+ * this phone's business, with `used`, the free items the card had used when it was made. Anything else (a card token, the
+ * link of an older message, a code of another business) is refused like an unknown card. */
+async function tokenCard(context: OwnerContext, token: string): Promise<{ key: string; used: number }> {
+  const won = await winCodeCard(context.env.DB, loyaltyCardSecret(context.env), context.get("counterLock")!.businessId, token);
+  if (!won) throw new DomainError("card_code_invalid", 404);
+  return won;
 }
 
 const phone = z.string().min(1).max(40);
@@ -342,11 +339,11 @@ router.get(counter + "/state", async (context) => {
   const tier = context.get("counterPlanTier");
   const extras = tierHasFeature(tier, "staffExtras");
   const [program, cashiers, page, basic] = await Promise.all([getProgram(context.env.DB, lock.businessId), listCashiers(context.env.DB, lock.businessId, true),
-    context.env.DB.prepare("SELECT title FROM business_pages WHERE id=?").bind(lock.pageId).first<{ title: string }>(),
+    context.env.DB.prepare("SELECT title,slug FROM business_pages WHERE id=?").bind(lock.pageId).first<{ title: string; slug: string }>(),
     extras ? null : basicStaffIds(context.env.DB, lock.businessId)]);
   // below tier 3 the phone lists only the one cashier and the one manager who may sign in, with no waiter tables
   const shown = basic ? cashiers.filter((cashier) => basic.has(cashier.id)) : cashiers;
-  return context.json({ program, label: lock.label, pageTitle: page?.title ?? "", loyalty: tierHasFeature(tier, "loyalty"),
+  return context.json({ program, label: lock.label, pageTitle: page?.title ?? "", pageUrl: page ? pageAddress(context.env, page.slug) : null, loyalty: tierHasFeature(tier, "loyalty"),
     cashiers: shown.map(({ id, name, role, tables }) => ({ id, name, role, tables: basic ? null : tables })),
     signedIn: lock.cashierId ? { id: lock.cashierId, name: lock.cashierName, tables: lock.cashierTables ?? null } : null, lockedUntil: lock.lockedUntil,
     vapidPublicKey: context.env.VAPID_PUBLIC_KEY ?? null });
@@ -424,8 +421,10 @@ router.post(counter + "/undo", async (context) => {
   return context.json({ card: await undoStamp(context.env.DB, context.req.param("businessId") ?? "", card.key, body.eventId, new Date()) });
 });
 
+// By the number alone, so a manager's: a cashier, or a phone nobody signed in on, needs the customer (their code or PIN).
 router.post(counter + "/redeem", async (context) => {
-  const denied = await requireCounter(context, "loyalty");
+  const denied = await requireCounter(context, "phone") ?? (signedManager(context.get("counterLock")!) ? null : context.json({ error: "customer_needed" }, 403))
+    ?? await requireCounter(context, "loyalty");
   if (denied) return denied;
   const body = await input(context, z.object({ phone, expectedRewardsRedeemed: z.number().int().min(0).max(1_000_000), idempotencyKey: key }).strict());
   const card = await cardKey(context, body.phone);
@@ -443,7 +442,7 @@ router.post(counter + "/lookup-token", async (context) => {
   const result = await lookupCard(context.env.DB, context.req.param("businessId") ?? "", key, new Date());
   if (!result.card) throw new DomainError("card_not_found", 404);
   // a one-time code whose free item was given (a screenshot, or the guest also told their number)
-  if (used !== undefined && used !== usedMark(result.card.rewardsRedeemed)) throw new DomainError("already_redeemed", 409);
+  if (used !== usedMark(result.card.rewardsRedeemed)) throw new DomainError("already_redeemed", 409);
   return context.json({ card: result.card, last3: result.card.last3 });
 });
 
@@ -454,7 +453,7 @@ router.post(counter + "/redeem-token", async (context) => {
   if (denied) return denied;
   const body = await input(context, z.object({ token: cardCode, expectedRewardsRedeemed: z.number().int().min(0).max(1_000_000), idempotencyKey: key }).strict());
   const { key: cardKeyHex, used } = await tokenCard(context, body.token);
-  if (used !== undefined && used !== usedMark(body.expectedRewardsRedeemed)) throw new DomainError("already_redeemed", 409);
+  if (used !== usedMark(body.expectedRewardsRedeemed)) throw new DomainError("already_redeemed", 409);
   return context.json({ card: await redeemReward(context.env.DB, actorOf(context), { key: cardKeyHex, expectedRewardsRedeemed: body.expectedRewardsRedeemed,
     idempotencyKey: body.idempotencyKey }, new Date(), (pageId) => orderBook(context.env, pageId)) });
 });

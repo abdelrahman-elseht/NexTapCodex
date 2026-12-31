@@ -9,6 +9,7 @@ import { auditActionLabel, auditEntityLabel } from "@/apps/staff/features/staff-
 
 /** Codes only the cashier counter, customer card and owner batch routes send; no staff route answers with them. */
 const NOT_FOR_STAFF = new Set(["batch_too_large", "already_stamped", "below_minimum", "card_changed", "card_code_invalid", "cashier_daily_cap", "invalid_gift", "invalid_stamps",
+  "ask_manager", "pin_exists", "pin_locked", "reset_invalid", "wrong_pin",
   "loyalty_not_configured", "loyalty_off", "minimum_confirm_required", "order_limit", "stamp_too_old", "too_soon", "undo_unavailable"]);
 
 const WORKER = path.resolve(process.cwd(), "workers/phase1-foundation/src");
