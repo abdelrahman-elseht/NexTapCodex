@@ -39,7 +39,7 @@ One machine cannot hold the connections of the whole run, so a `setup` job makes
   its clock against the sink's `Date` header. A driver over 10 s late makes the run invalid.
 - The repository is public. No job output or artifact carries a secret: keys, tokens and push keys are derived by HMAC
   from the API token and the run id, the addresses are read by each job itself, and result files hold ids, times and counts.
-- Connections per driver are bounded: requests go over a keep-alive pool of `LT_POOL` (40) per address, open guest
+- Connections per driver are bounded: requests go over a keep-alive pool of `LT_POOL` (30) per address, open guest
   sockets are capped at `LT_GUEST_SOCKETS` (200; over it a guest uses the status check, counted in the report).
 
 ## Verdicts

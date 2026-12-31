@@ -283,8 +283,10 @@ class Screens {
         await press((await openUp(readyDue.id)).getByTestId("cashier-ready"));
         await page.locator(`#orders-panel [data-order-key="${readyDue.id}"]`).first().waitFor({ state: "detached", timeout: 10_000 });
       } catch (error) {
-        // the red screen may have covered the button: that is not a failed try
-        if (!await page.locator('[role="alertdialog"]').count() && (readyDue.readyTries = (readyDue.readyTries ?? 0) + 1) >= 3) readyDue.readyGaveUp = error.message.split("\n")[0];
+        // the red screen may have covered the button: that is not a failed try. An order that is not in Making at all is
+        // one, red screen or not, else it is tried for ever and the confirms wait behind it
+        const gone = await page.locator('#orders-tab-making[aria-selected="true"]').count() && !await page.locator(`#orders-panel [data-order-key="${readyDue.id}"]`).count();
+        if ((gone || !await page.locator('[role="alertdialog"]').count()) && (readyDue.readyTries = (readyDue.readyTries ?? 0) + 1) >= 3) readyDue.readyGaveUp = error.message.split("\n")[0];
       }
       await this.look(one);
       await press(page.locator("#orders-tab-new"));

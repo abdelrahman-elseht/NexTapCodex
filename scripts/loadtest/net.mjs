@@ -7,7 +7,7 @@ import WebSocket from "ws";
 
 export const counters = { requests: 0, requestsNet: 0, socketOpens: 0, socketNet: 0, socketRefused: 0, reconnects: 0, staleRetries: 0, guestOverCap: 0, connectFailures: {} };
 export const open = { cashier: 0, guest: 0, sink: 0 };
-let pool = 40, peak = 0;
+let pool = 30, peak = 0;
 const agents = new Map();
 const agentFor = (url) => {
   const key = url.origin;

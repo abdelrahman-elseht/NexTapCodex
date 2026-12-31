@@ -61,7 +61,7 @@ export function settings(profile = process.env.LT_PROFILE || "full", base = proc
     // the agreed start of the first step (epoch ms), from the setup; 0: after this driver's own warmup
     startAt: num(env, "LT_START_AT", 0),
     // one driver's bounds on connections: keep-alive sockets per address for the requests, and open guest sockets
-    pool: num(env, "LT_POOL", 40),
+    pool: num(env, "LT_POOL", 30),
     guestSockets: num(env, "LT_GUEST_SOCKETS", 200),
     // over this share of requests or socket openings that never got a connection, a step proves nothing about the system
     netShare: num(env, "LT_NET_SHARE", 0.005),
