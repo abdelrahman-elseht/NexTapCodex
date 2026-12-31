@@ -35,3 +35,26 @@ What that run does support:
 - Problem 6 again, on the deployed copy: 3 of 3 orders never shown on the desktop page without notifications, 3 of 3 shown with them.
 - 25 or more open cards on a page (up to 160 on the desktop one): Confirm to painted 28 ms at most.
 - Card times on the real pages (up to 22 s) were the test's own fault: it counted a card as late while New was not the open tab. Corrected; a small run on Cloudflare then showed 116 of 116 orders on 3 real pages within 1.4 s.
+
+### Second full run: the system's limit (Actions run 53016567869, 500 cafes, 16 machines, 36,827 orders)
+
+| Orders a second, all cafes together | Result |
+|---|---|
+| 12 and 25 | Passed: 9,591 of 9,591 accepted and shown, slowest 2.5 s |
+| 50 for 4 minutes | 1,473 of 11,971 orders (12%) answered `500 internal_error` |
+| Jump from 3 to 50 | 1,175 of 10,477 (11%) answered 500 |
+| 100 and 200 | Stopped by the test after a few seconds: over 20% answered 500. No exact figure from these |
+| One cafe at 90 a minute, others at 12 a second | Passed, nothing refused |
+
+The report's "not a valid result" is about the 100 and 200 steps only; all 16 machines ran the others in full. Accepted orders stayed fast (0.36 s usual to the screen at 50 a second), so the app fails quickly and does not slow down first. None of 33,287 accepted orders missed its push, came twice or was wrong.
+
+Problems it adds (found, not fixed):
+
+| # | What happens | Evidence | Cause |
+|---|---|---|---|
+| 8 | Somewhere above 25 orders a second in total, about 1 order in 8 is refused with a 500 | Above | Not known: the copy kept no error text |
+| 9 | In the same overload the cashier's Confirm (640) and Ready (179), and the guest's status check (2,806), also answered 500 | Table "Correctness" | Same |
+| 10 | In the same overload 556 stamps failed on confirmed orders | `stamp_stamp_failed` | Same; whether a stamp is given later is not checked |
+| 11 | 112 accepted orders never reached a screen that was connected again; all their pushes were accepted | 61 at 50 a second, 51 in the jump, none at 25 or below | Likely problems 1 and 2: the screen's reconnect was refused with a 500, and it is not told later what it missed |
+
+Problem 6 was seen again (3 of 3). Not explained: one of the 16 machines had 119 socket connections reset, spread over nearly every phase, no other machine did.
