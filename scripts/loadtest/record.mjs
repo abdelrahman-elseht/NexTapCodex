@@ -27,9 +27,11 @@ export const isFailure = (r) => r.status !== undefined && r.status !== 202 && r.
 /** A cancel that was answered before the order reached the screen is not a loss there. */
 const excused = (r, at) => r.cancelled && (at === undefined);
 export const missingScreen = (r, now, after) => r.accepted && !r.screen.length && !excused(r, r.screen[0]) && now - r.tSend > after;
-/** Missing at a screen that had a connection, and at one the test machine's network kept offline. */
-export const missingConnected = (r, now, after) => missingScreen(r, now, after) && !r.screenOffline;
-export const missingOffline = (r, now, after) => missingScreen(r, now, after) && Boolean(r.screenOffline);
+/** Missing at a screen that had a connection, or got one again, and at one the test machine's network kept offline to the end. */
+export const missingOffline = (r, now, after) => missingScreen(r, now, after) && Boolean(r.screenOffline) && !r.backAgain;
+export const missingConnected = (r, now, after) => missingScreen(r, now, after) && !missingOffline(r, now, after);
+/** First reached its screen on a connection opened after the guest's tap: sent as it connected, or asked for (`missed`). */
+export const caughtUp = (r) => Boolean(r.screen.length) && (r.screen[0].type === "missed" || r.screen[0].opened > r.tSend);
 export const missingPush = (r, now, after) => r.accepted && !r.push.length && !r.cancelled && now - r.tSend > after;
 export const duplicateScreen = (r) => r.screenDuplicates > 0;
 export const duplicatePush = (r) => r.push.length > 1;
@@ -52,6 +54,12 @@ export function summarise(records, now, missingAfter) {
     noConnection: count(done.filter((r) => r.net).map((r) => r.reason)),
     problems: count(accepted.flatMap((r) => r.problems)),
     server202Ms: from(accepted, (r) => r.tAccept - r.tSend),
+    arrived: {
+      ring: from(seen.filter((r) => !caughtUp(r)), (r) => r.screen[0].t - r.tSend),
+      catchUp: from(seen.filter(caughtUp), (r) => r.screen[0].t - r.tSend),
+      asked: seen.filter((r) => r.screen[0].type === "missed").length,
+      after4001: seen.filter((r) => caughtUp(r) && r.screen[0].after === "4001").length,
+    },
     screenMs: { ...screenOf(seen), withoutReconnect: screenOf(fresh), after4001Reconnect: screenOf(again) },
     pushMs: { ...pushOf(accepted), screenNeededNoReconnect: pushOf(fresh), screenNeededReconnect: pushOf(again) },
     screenLater: { over2s: over(2000), over5s: over(5000), over10s: over(10_000), over30s: over(30_000) },

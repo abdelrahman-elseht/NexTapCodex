@@ -27,7 +27,7 @@ export async function drive(state, s) {
   startCounting(s.pool);
   log(`driver ${s.driver + 1} of ${s.drivers}: ${mine.length} cafes, ${round(share * 100)}% of the load`);
   const stats = { reauthorized: 0, openTimeouts: 0, deadLines: 0, lineFallbacks: 0, closes: {}, checksLimited: 0, guestSocketErrors: 0,
-    pushUnreadable: 0, unknownOrders: 0, sinkDrops: 0 };
+    pushUnreadable: 0, unknownOrders: 0, sinkDrops: 0, sentTwiceOnOneConnection: 0 };
   const run = { s, stats, menu: state.menu, labKey: state.labKey, staffOrigin: state.staffOrigin, ownerOrigin: state.ownerOrigin,
     liveForMs: s.settleMs + s.confirmMs[1] + s.readyMs[1] + 30_000,
     tables: (cafe) => tables.get(cafe.i) ?? tables.set(cafe.i, new Map()).get(cafe.i),
@@ -49,13 +49,14 @@ export async function drive(state, s) {
     return record.dropped;
   };
 
-  run.onOrder = (cafe, message, conn) => {
+  // `rangAgain`: the app would have rung an order it already had a second time (cashier.mjs)
+  run.onOrder = (cafe, message, conn, rangAgain = false) => {
     const now = Date.now(), record = records.get(message.id);
     if (!record) { stats.unknownOrders++; return; }
     if (drops(record)) return;
-    const again = conn.ids.has(message.id);
+    if (conn.ids.has(message.id)) stats.sentTwiceOnOneConnection++;
     conn.ids.add(message.id);
-    if (again) record.screenDuplicates++;
+    if (rangAgain) record.screenDuplicates++;
     if (!record.screen.length) {
       const screen = cashiers[cafe.i];
       record.reconnected = conn.openedAt > (record.tSend ?? record.started) || screen.closed4001.some((t) => t > (record.tSend ?? record.started) && t <= now);
@@ -64,7 +65,7 @@ export async function drive(state, s) {
       // a real page's cashier taps for itself (screens.mjs)
       if (!screen.manual) setTimeout(() => void confirm(cafe, record, message.order), between(s.confirmMs) + (record.wantsCancel ? 8000 : 0));
     }
-    record.screen.push({ t: now, conn: conn.n, type: message.type });
+    record.screen.push({ t: now, conn: conn.n, type: message.type, opened: conn.openedAt, after: conn.after });
   };
   run.onAnswered = (cafe, message) => {
     const record = records.get(message.id);
@@ -150,6 +151,11 @@ export async function drive(state, s) {
   const lateStartS = round(Math.max(0, Date.now() - t0) / 1000);
   log(`clock offset ${clockOffsetMs} ms; first step in ${round((t0 - Date.now()) / 1000)} s`);
   await sleep(Math.max(0, t0 - Date.now()));
+  // LT_AWAY (debug): the biggest cafe's simulated screen loses its connection for a while
+  if (s.away) {
+    const cafe = mine.filter((one) => !screens?.has(one)).sort((a, b) => b.weight - a.weight)[0];
+    setTimeout(() => { log(`cafe ${cafe.i}: screen away for ${s.away.seconds} s`); cashiers[cafe.i].away(s.away.seconds * 1000); }, s.away.after * 1000);
+  }
 
   // ---- guests ----
   const cumulative = [];
@@ -164,7 +170,8 @@ export async function drive(state, s) {
   };
   let total = 0, aborted = null;
   const started = Date.now(), deadline = started + s.maxMinutes * 60_000, maxOrders = Math.ceil(s.maxOrders * Math.min(1, share * 1.2)) + 500;
-  const phases = [];
+  const phases = [], skipped = [];
+  let failedRate = Infinity;
   const send = (phase, cafe, change) => {
     const order = makeOrder(run, cafe);
     const record = { id: order.id, order, cafe, phase: phase.name, started: Date.now(), screen: [], push: [], wrong: new Set(), problems: [], screenDuplicates: 0,
@@ -198,7 +205,7 @@ export async function drive(state, s) {
     const loop = monitorEventLoopDelay({ resolution: 10 });
     loop.enable();
     const cpu = process.cpuUsage(), from = Date.now(), machine = machineTimes(), since = window_();
-    const judge = setInterval(() => judgeNow(phase), 5000);
+    const judge = setInterval(() => judgeNow(phase, Date.now() - from), 5000);
     await Promise.all(streams.map((stream) => arrivals(phase, stream.rate, t0 + at * 1000, seconds, stream.choose, phase.lag)));
     clearInterval(judge);
     loop.disable();
@@ -212,7 +219,9 @@ export async function drive(state, s) {
     await save(false);
   };
   // the storm stop: this driver's own, so its thresholds are its share of the whole run's
-  function judgeNow(phase) {
+  // Not before the step has run `minStepS`, so that even a failing one has figures (its D1 cost table).
+  function judgeNow(phase, ranMs) {
+    if (ranMs < s.minStepS * 1000) return;
     const recent = phase.records.filter((r) => r.tAccept && Date.now() - r.tAccept < 15_000);
     const failed = (r) => isFailure(r) || r.net;
     if (recent.length >= Math.max(10, 50 * share) && recent.filter(failed).length / recent.length > 0.5) aborted = "error storm: over half of the last 15 s failed";
@@ -225,7 +234,7 @@ export async function drive(state, s) {
     const now = Date.now();
     await writePart({ driver: s.driver, drivers: s.drivers, done, aborted, lateStartS, clockOffsetMs, startedAt: started, endedAt: now, cafes: mine.length, share,
       hot: run.hot, dropped: [...dropped], stats, t0, errors: seenSince(t0), cost: costs(), ...extra,
-      phases: phases.map(({ name, planned, seconds, driver, conn, driverLimited, cut }) => ({ name, planned, seconds, driver, conn, driverLimited, cut: cut === true })),
+      skipped, phases: phases.map(({ name, planned, seconds, driver, conn, driverLimited, cut }) => ({ name, planned, seconds, driver, conn, driverLimited, cut: cut === true })),
       records: [...records.values()].map((r) => kept(r, cashiers[r.cafe.i], screens, s)) });
   }
 
@@ -235,7 +244,12 @@ export async function drive(state, s) {
   const flat = (rate) => [{ rate: () => rate * share, choose: base }];
   for (const planned of planPhases(s)) {
     if (aborted) break;
-    if (planned.kind === "step" || planned.kind === "recover") await runPhase(planned, flat(planned.planned));
+    // with LT_STOP_AFTER_CUT, a step this driver had to cut short is the last: higher ones are not started
+    if (planned.kind === "step" && planned.planned > failedRate) { skipped.push(planned.name); continue; }
+    if (planned.kind === "step" || planned.kind === "recover") {
+      await runPhase(planned, flat(planned.planned));
+      if (s.stopAfterCut && planned.kind === "step" && phases.at(-1).cut) failedRate = planned.planned;
+    }
     else if (planned.kind === "jump") {
       const { from, to, ramp } = s.jump;
       await runPhase(planned, [{ rate: (t) => share * (t >= ramp ? to : from + (to - from) * t / ramp), choose: base }]);
@@ -280,8 +294,10 @@ const FIELDS = ["id", "phase", "started", "tSend", "tAccept", "status", "reason"
 function kept(r, cashier, screens, s) {
   const out = Object.fromEntries(FIELDS.map((key) => [key, r[key]]));
   const late = r.accepted && r.tSend !== undefined && (!r.screen.length || r.screen[0].t - r.tSend > s.slowMs);
-  return { ...out, screen: r.screen.map(({ t, type }) => ({ t, type })), wrong: [...r.wrong], cafe: r.cafe.i, slug: r.cafe.slug, mode: r.order.mode,
+  const lost = r.accepted && !r.screen.length && r.tSend !== undefined;
+  return { ...out, screen: r.screen.map(({ t, type, opened, after }) => ({ t, type, opened, after })), wrong: [...r.wrong], cafe: r.cafe.i, slug: r.cafe.slug, mode: r.order.mode,
     screenOffline: late ? Boolean(cashier?.offline?.(r.tSend, r.screen[0]?.t ?? Date.now())) : false,
+    ...(lost ? { backAgain: Boolean(cashier?.back?.(r.tSend)), line: cashier?.stood?.(r.tSend, r.id) ?? "a real cashier page" } : {}),
     device: screens?.device(r.cafe) ?? "simulated", ...(screens?.has(r.cafe) ? { card: screens.cardAt(r.id) ?? null, sign: screens.signAt(r.id) ?? null } : {}) };
 }
 

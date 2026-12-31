@@ -20,8 +20,13 @@ export function watchPage() {
     }
     set onmessage(handler) {
       onmessage.set.call(this, handler && ((event) => {
-        if (typeof event.data === "string" && [...lt.drop].some((id) => event.data.includes(id))) return;
-        handler.call(this, event);
+        if (typeof event.data !== "string" || ![...lt.drop].some((id) => event.data.includes(id))) { handler.call(this, event); return; }
+        // the lists of a catch-up keep their other orders
+        const message = JSON.parse(event.data);
+        if (message.type !== "hello" && message.type !== "missed") return;
+        const list = message.type === "hello" ? "waiting" : "orders";
+        message[list] = message[list]?.filter((one) => !lt.drop.has(one.id));
+        handler.call(this, new MessageEvent("message", { data: JSON.stringify(message) }));
       }));
     }
     get onmessage() { return onmessage.get.call(this); }

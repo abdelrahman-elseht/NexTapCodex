@@ -13,6 +13,8 @@ received it too. It runs the real order, staff and owner code with the `ORDER_BO
 | Very short check that the code runs | `node scripts/loadtest/local.mjs --smoke` | `PASS`, about 10 orders. |
 | Short run with 3 real cashier pages, about 7 minutes | `node scripts/loadtest/local.mjs --smoke --pages` | `PASS`; in "Real cashier pages" every id list is `0` and `errors` is empty. |
 | Proof that a card that never appears is reported | `node scripts/loadtest/local.mjs --smoke --pages-drop` | `PASS`; "card never shown" lists exactly the id left out on purpose. |
+| A screen that was away gets every order | `node scripts/loadtest/local.mjs --away` | `PASS`: the biggest cafe's screen is cut off for 24 s of 30 s of orders; all arrive, some by catch-up and some asked for with `want`, none twice. |
+| Proof that catch-up is what saved them | `node scripts/loadtest/local.mjs --away --no-catch-up` | `PASS`: the report gives orders as missing at a connected screen (only the newest 10 are sent as the screen connects). |
 | The load split over 2 driver processes, results merged | `node scripts/loadtest/local.mjs --smoke --drivers 2` | `PASS`; the connections table has a row for driver 1 and driver 2, no "NOT A VALID RESULT". |
 | A network failure of the test machine is not a limit | `node scripts/loadtest/local.mjs --smoke --drivers 2 --fake-connect` | `PASS`: the step says `INCONCLUSIVE: TEST MACHINE NETWORK` and no limit is named. |
 | The report says why a 500 happened | `node scripts/loadtest/local.mjs --smoke --drivers 2 --fake-throw` | `PASS`, naming the two faked throws: an order's `ORDER_BOOK.guard` and a tap's `object: DB.first`. |
@@ -25,7 +27,8 @@ time.
 
 Hosted runs happen only in `.github/workflows/loadtest.yml`, on a push of branch `claude/beautiful-cannon-uha1a6` whose
 head commit message has `[loadtest-small]` (2 drivers, 6 cafes, 2/s for 60 s, no Late or background-tab checks; do this
-first), `[loadtest]` (the full plan) or `[loadtest-why]` (500 cafes, 16 drivers, 25, 30, 35, 40 and 45/s for 90 s and 50/s
+first), `[loadtest]` (the full plan), `[loadtest-after]` (500 cafes, 16 drivers, 25/s for 90 s, then 40, 50, 75, 100 and
+150/s for 120 s each, 3 real pages, no recover, jump or hot cafe; a step cut short is the last) or `[loadtest-why]` (500 cafes, 16 drivers, 25, 30, 35, 40 and 45/s for 90 s and 50/s
 for 120 s, no recover, jump, hot cafe or pages). The report is the summary of the `report` job and the `loadtest-report` artifact.
 Cleanup is its own job; by hand, with the two Cloudflare variables set: `node scripts/loadtest/cleanup.mjs`.
 
@@ -55,7 +58,12 @@ test machine's network), (b) an error answered, or no answer in time over a conn
 - **NOT A VALID RESULT** at the top: a driver gave no result, stopped early or started late. A step the drivers cut short
   is named on its own line and does not make the other steps invalid.
 - Stopping: every driver runs the whole plan, also past the limit; only its own storm stop (over half of its last 15 s
-  failed) or caps end it, and a step with over 20% (b) is cut short.
+  failed) or caps end it, and a step with over 20% (b) is cut short; neither acts before the step has run 30 s
+  (`LT_MIN_STEP_S`). In `[loadtest-after]` a driver starts no step above one it cut short (`LT_STOP_AFTER_CUT`).
+- The simulated cashier catches up as the app does (`?c=1`, `want`, `check`) and remembers its orders across reconnects.
+  The report gives orders that arrived by ring apart from those by catch-up, and lists each order missing at a connected
+  screen with the cafe number and how that screen's connection stood. Missing means it never reached a screen that had,
+  or got again, a connection. Duplicated means the app would have rung it twice.
 
 ## Why a 5xx happened
 

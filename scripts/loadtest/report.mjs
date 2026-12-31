@@ -47,6 +47,21 @@ const costSection = (r) => [
     table(["on", "statement", "D1 ms", "share %", "count", "mean D1 ms", "mean Worker ms", "rows read", "rows written"],
       g.top.map((x) => [x.op, cell(x.label), x.d1Ms, x.share, x.count, x.meanD1Ms, x.meanWorkerMs, x.read, x.written]))])];
 
+const arrivedSection = (r, list) => [
+  "## How orders reached the screen: ms from the guest's tap, p50 / p95 / p99 / max (count)",
+  "By ring: over a connection open at the tap. By catch-up: on a connection opened after it, sent as the screen connected or asked for with `want`.",
+  table(["phase", "by ring", "by catch-up", "of those asked for", "of those after a routine 4001 sign-in"],
+    list.map(([name, x]) => [name, p(x.arrived.ring), p(x.arrived.catchUp), x.arrived.asked, x.arrived.after4001])),
+  `Saved by catch-up: ${r.total.arrived.catchUp.n} order(s) reached a screen only after it connected again, ${(r.total.arrived.catchUp.n) - r.total.arrived.after4001} of them after something other than a routine sign-in.`];
+
+const LOST_SHOWN = 40;
+const lostSection = (r) => ["## Missing at a connected screen, by phase", r.lost.length ? "The connection is the screen's at the moment the guest sent the order." : "None.",
+  ...[...new Set(r.lost.map((x) => x.phase))].map((phase) => {
+    const of = r.lost.filter((x) => x.phase === phase);
+    return [`### ${phase}: ${of.length}${of.length > LOST_SHOWN ? ` (first ${LOST_SHOWN}; all in report.json)` : ""}`,
+      table(["cafe", "order", "connection"], of.slice(0, LOST_SHOWN).map((x) => [x.cafe, x.id, cell(x.line)]))].join("\n\n");
+  })];
+
 const verdictOf = (x) => `${x.verdict}${x.why ? `: ${x.why}` : ""}${x.note ? ` (${x.note})` : ""}`;
 const machinesSection = (r) => ["## Test machines: connections", "Per driver and phase. \"Never connected\" is the test machine's network; an error or a silence after connecting is the system's and is under failures.",
   table(["phase", "driver", "sent/s", "most open", "requests never connected", "sockets never connected", "codes", "sockets refused", "reconnects", "guests over the socket cap", "stale retries", "cpu %", "machine cpu %", "loop p99 ms"],
@@ -60,7 +75,8 @@ export function markdown(r) {
   const list = [["all", r.total], ...r.phases.map((x) => [x.name, x])];
   const out = [`# Load test (${r.profile}): ${r.orders} orders, ${r.cafes} cafes, ${r.drivers} driver(s), ${r.minutes} min`,
     r.invalid.length ? `**NOT A VALID RESULT.** ${r.invalid.join("; ")}.` : "",
-    ...r.cutShort.map((x) => `**Not a full result for ${x.phase} only**: cut short (over 20% failed) by driver(s) ${x.by.join(", ")} of ${r.drivers}. This does not make the other phases invalid.`), limit,
+    ...r.cutShort.map((x) => `**Not a full result for ${x.phase} only**: cut short (over 20% failed) by driver(s) ${x.by.join(", ")} of ${r.drivers}. This does not make the other phases invalid.`),
+    ...r.notStarted.map((x) => `**${x.phase} not started** by driver(s) ${x.by.join(", ")} of ${r.drivers}: a lower step had failed.`), limit,
     r.inconclusive.length ? `**INCONCLUSIVE: TEST MACHINE NETWORK in: ${r.inconclusive.join(", ")}.** Those phases say nothing about the system, neither passed nor limit; their figures are shown as measured.` : "",
     limited.length ? `**A driver was itself the bottleneck (CPU, event loop or send schedule) in: ${limited.join(", ")}.** Those figures are not the system's limit.` : "Drivers: CPU and event loop kept up in every phase.",
     "## Verdicts", table(["phase", "verdict"], r.phases.map((x) => [x.name, verdictOf(x)])),
@@ -68,6 +84,7 @@ export function markdown(r) {
       r.phases.map((x) => [x.name, x.plannedRate, x.achievedRate, x.acceptedRate, x.attempts, x.accepted, counts(x.noConnection), counts(x.failures), counts(x.limited429), x.driver.cpuPercent, x.driver.machineCpuPercent, x.driver.loopLagP99Ms])),
     "## Cashier: ms, p50 / p95 / p99 / max (count)", table(["phase", "server 202", "tap → screen", "after 202 → screen", "tap → push", "after 202 → push"],
       list.map(([name, x]) => [name, p(x.server202Ms), p(x.screenMs.fromTap), p(x.screenMs.after202), p(x.pushMs.fromTap), p(x.pushMs.after202)])),
+    ...arrivedSection(r, list), ...lostSection(r),
     "## Screens that had to reconnect first (4001) against the rest", table(["phase", "screen, no reconnect", "screen, after reconnect", "push, same orders, no reconnect", "push, same orders, reconnect"],
       list.map(([name, x]) => [name, p(x.screenMs.withoutReconnect.fromTap), p(x.screenMs.after4001Reconnect.fromTap), p(x.pushMs.screenNeededNoReconnect.fromTap), p(x.pushMs.screenNeededReconnect.fromTap)])),
     "## Late at the cashier screen", table(["phase", "> 2 s", "> 5 s", "> 10 s", "> 30 s"], list.map(([name, x]) => [name, x.screenLater.over2s, x.screenLater.over5s, x.screenLater.over10s, x.screenLater.over30s])),

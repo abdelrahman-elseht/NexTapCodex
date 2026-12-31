@@ -21,7 +21,7 @@ const count = (list, test) => list.filter(test).length;
 const totals = (list) => ({
   accepted: list.length, onScreen: count(list, (o) => o.screen !== null), byPush: count(list, (o) => o.push !== null),
   confirmed: count(list, (o) => o.confirmed && !o.cancelled), guestTold: count(list, (o) => o.guestConfirmed !== null && !o.cancelled),
-  cancelled: count(list, (o) => o.cancelled), missing: count(list, missing), missingAtOfflineScreen: count(list, offline), duplicated: count(list, duplicated),
+  cancelled: count(list, (o) => o.cancelled), byCatchUp: count(list, (o) => o.by === "catchup"), missing: count(list, missing), missingAtOfflineScreen: count(list, offline), duplicated: count(list, duplicated),
 });
 
 console.log(`recount of ${orders.length} orders from ${file.split("/").pop()}`);
@@ -67,6 +67,7 @@ else {
     // the report counts screen and push losses apart; an order without either is one order here
     ["missing", mine.missing, theirs.missingScreen + theirs.missingPush - count(load, (o) => !o.cancelled && o.screen === null && !o.screenOffline && o.push === null)],
     ["missing at a screen offline", mine.missingAtOfflineScreen, theirs.missingScreenOffline],
+    ["by catch-up", mine.byCatchUp, theirs.arrived.catchUp.n],
     ["duplicated", mine.duplicated, Math.max(theirs.duplicateScreen, theirs.duplicatePush)],
     ...LIMITS.map((s) => [`screen later than ${s} s`, count(load, (o) => over(o, o.screen, s)), theirs.screenLater[`over${s}s`]])];
   const differ = pairs.filter(([, a, b]) => a !== b);

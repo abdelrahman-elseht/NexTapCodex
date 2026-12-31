@@ -6,7 +6,7 @@ import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { gunzipSync } from "node:zlib";
 import { partsDir, settings } from "./config.mjs";
-import { duplicateScreen, isFailure, missingConnected, missingOffline, missingPush, outcome, summarise, timeline } from "./record.mjs";
+import { caughtUp, duplicateScreen, isFailure, missingConnected, missingOffline, missingPush, outcome, summarise, timeline } from "./record.mjs";
 import { planPhases } from "./spread.mjs";
 import { writeOrders, writeReport } from "./report.mjs";
 import { why } from "./why.mjs";
@@ -49,7 +49,7 @@ export function judge(records, conn, now, s) {
 
 export async function merge(parts, s) {
   // a step the drivers cut short says nothing against the rest of the run, so it is kept apart
-  const invalid = [], cut = {};
+  const invalid = [], cut = {}, notStarted = {};
   for (let d = 0; d < s.drivers; d++) {
     const part = parts.find((one) => one.driver === d), who = `driver ${d + 1} of ${s.drivers}`;
     if (!part) { invalid.push(`${who} gave no result (it did not start, or died before its first phase ended)`); continue; }
@@ -57,6 +57,7 @@ export async function merge(parts, s) {
     if (part.aborted) invalid.push(`${who} stopped sending: ${part.aborted}`);
     if (part.lateStartS > 10) invalid.push(`${who} started ${part.lateStartS} s late`);
     for (const phase of part.phases.filter((one) => one.cut)) (cut[phase.name] ??= []).push(d + 1);
+    for (const name of part.skipped ?? []) (notStarted[name] ??= []).push(d + 1);
   }
   const records = parts.flatMap((part) => part.records.map((r) => ({ ...r, wrong: new Set(r.wrong), cafe: { i: r.cafe, slug: r.slug }, order: { mode: r.mode } })));
   const now = parts.length ? Math.max(...parts.map((part) => part.endedAt)) : Date.now();
@@ -86,7 +87,8 @@ export async function merge(parts, s) {
 
   // one line for every order, so each can be checked on its own: ids and times only, no names or numbers
   await writeOrders(records.map((r) => ({ id: r.id, cafe: r.cafe.slug, step: r.phase, device: r.device, mode: r.order.mode, status: r.status ?? null, noConnection: r.net === true,
-    tap: r.tSend ?? r.started, accepted: r.accepted ? r.tAccept : null, screen: r.screen[0]?.t ?? null, screenOffline: r.screenOffline,
+    tap: r.tSend ?? r.started, accepted: r.accepted ? r.tAccept : null, screen: r.screen[0]?.t ?? null, screenOffline: Boolean(r.screenOffline) && !r.backAgain,
+    by: r.screen.length ? caughtUp(r) ? "catchup" : "ring" : null,
     ...(r.card === undefined ? {} : { card: r.card, sign: r.sign }), screenTimes: r.screen.length, push: r.push[0] ?? null, pushTimes: r.push.length,
     confirm: r.tConfirm ?? null, guestConfirmed: r.tGuestConfirmed ?? null, ready: r.tReady ?? null, guestReady: r.tGuestReady ?? null,
     confirmed: r.confirmOk === true, cancelled: r.cancelled === true, screenDuplicates: r.screenDuplicates, cancel: r.tCancel ?? null, cancelOnScreen: r.tCancelScreen ?? null,
@@ -101,7 +103,9 @@ export async function merge(parts, s) {
   return {
     profile: s.profile, cafes: parts.reduce((sum, part) => sum + part.cafes, 0), drivers: s.drivers, started: new Date(started).toISOString(),
     minutes: round((now - started) / 60_000), orders: load.length, invalid, inconclusive,
-    cutShort: Object.entries(cut).map(([phase, by]) => ({ phase, by })), why: why(parts, planPhases(s)), d1: costReport(parts, planPhases(s)),
+    cutShort: Object.entries(cut).map(([phase, by]) => ({ phase, by })), notStarted: Object.entries(notStarted).map(([phase, by]) => ({ phase, by })),
+    // every order that never reached a screen that had, or got again, a connection: by phase, with how that screen stood
+    lost: records.filter((r) => missingConnected(r, now, s.missingMs)).map((r) => ({ phase: r.phase, cafe: r.cafe.i, id: r.id, line: r.line })), why: why(parts, planPhases(s)), d1: costReport(parts, planPhases(s)),
     limit: limit ? { ...limit, lastPassedRate: passed } : { step: null, lastPassedRate: passed, why: "no judged step reached the limit" },
     dropped: parts.flatMap((part) => part.dropped), phases, machines,
     clocks: parts.map((part) => ({ driver: part.driver + 1, offsetMs: part.clockOffsetMs, lateStartS: part.lateStartS })),

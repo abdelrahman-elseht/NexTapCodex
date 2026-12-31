@@ -99,6 +99,9 @@ class Screens {
       try { message = JSON.parse(payload); } catch { return; }
       if (message.type === "hello") one.shim.conn = conn;
       else if ((message.type === "ring" || message.type === "order") && this.orders.get(message.id)?.drop !== true) this.run.onOrder(one.cafe, message, conn);
+      else if (message.type === "missed") for (const order of message.orders) {
+        if (this.orders.get(order.id)?.drop !== true) this.run.onOrder(one.cafe, { type: "missed", id: order.id, order: order.order }, conn);
+      }
       else if (message.type === "answered") this.run.onAnswered(one.cafe, message);
       else if (message.type === "answer" && ![401, 403, 423].includes(message.status) && message.status < 500) {
         const call = calls.get(message.n);
