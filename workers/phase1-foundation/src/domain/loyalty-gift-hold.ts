@@ -105,17 +105,18 @@ export async function useGift(db: D1Database, actor: StampActor, orderId: string
 export async function returnGift(db: D1Database, businessId: string, orderId: string, now: Date): Promise<boolean> {
   const event = await db.prepare("SELECT id,card_id AS card FROM loyalty_events WHERE business_id=? AND idempotency_key=? AND undone_at IS NULL").bind(businessId, orderGiftKey(orderId)).first<{ id: string; card: string }>();
   if (!event) return false;
-  const at = now.toISOString(), undone = "EXISTS (SELECT 1 FROM loyalty_events WHERE id=?1 AND undone_at=?2)";
+  // the event is marked last: of two returns at once, even in the same millisecond, the second finds it marked and changes nothing
+  const at = now.toISOString(), stands = "EXISTS (SELECT 1 FROM loyalty_events WHERE id=?1 AND undone_at IS NULL)";
   const results = await db.batch([
-    db.prepare("UPDATE loyalty_events SET undone_at=?2,idempotency_key='undone-'||id WHERE id=?1 AND undone_at IS NULL").bind(event.id, at),
     // the card before its last move to a new number (loyalty-target.ts) gets it too, or undoing that stamp would lose the gift
     db.prepare(`UPDATE loyalty_cards SET stamps=stamps+${OWN},stamps_from=stamps_from+COALESCE(target_from,${OWN}),rewards_redeemed=MAX(0,rewards_redeemed-1),
-      ${returnedGift("(SELECT gift_id FROM loyalty_reward_claims WHERE card_id=?3 AND order_id=?4)")},updated_at=?2 WHERE id=?3 AND ${undone}`).bind(event.id, at, event.card, orderId),
+      ${returnedGift("(SELECT gift_id FROM loyalty_reward_claims WHERE card_id=?3 AND order_id=?4)")},updated_at=?2 WHERE id=?3 AND ${stands}`).bind(event.id, at, event.card, orderId),
     db.prepare(`UPDATE loyalty_daily SET rewards=rewards-1 WHERE (business_id,local_day,page_id,cashier_name)=
-      (SELECT business_id,local_day,page_id,cashier_name FROM loyalty_events WHERE id=?1 AND undone_at=?2) AND rewards>0`).bind(event.id, at),
-    db.prepare(`DELETE FROM loyalty_reward_claims WHERE card_id=?3 AND order_id=?4 AND ${undone}`).bind(event.id, at, event.card, orderId),
+      (SELECT business_id,local_day,page_id,cashier_name FROM loyalty_events WHERE id=?1 AND undone_at IS NULL) AND rewards>0`).bind(event.id),
+    db.prepare(`DELETE FROM loyalty_reward_claims WHERE card_id=?2 AND order_id=?3 AND ${stands}`).bind(event.id, event.card, orderId),
+    db.prepare("UPDATE loyalty_events SET undone_at=?2,idempotency_key='undone-'||id WHERE id=?1 AND undone_at IS NULL").bind(event.id, at),
   ]);
-  return (results[0]?.meta.changes ?? 0) > 0;
+  return (results[3]?.meta.changes ?? 0) > 0;
 }
 
 /** Any page's order book by its id (order-book.ts orderBook with the Worker's own env). */
@@ -128,7 +129,11 @@ export async function settleLapsed(db: D1Database, books: BookOf, businessId: st
   const found = hold.ref.p ? await books(hold.ref.p).gift(hold.orderId) : null;
   if (found?.confirmed && !found.gift.s && found.gift.c === cardId) {
     const used = await useGift(db, { businessId, pageId: hold.ref.p, cashierId: null, cashierName: "Order" }, hold.orderId, found.gift, now);
-    await books(hold.ref.p).settleGift(hold.orderId, used ? "used" : "lost", null);
+    if (!await books(hold.ref.p).settleGift(hold.orderId, used ? "used" : "lost", null)) {
+      // cancelled while the card was being written
+      await returnGift(db, businessId, hold.orderId, now);
+      await books(hold.ref.p).settleGift(hold.orderId, "back", null);
+    }
     return true;
   }
   await db.prepare("UPDATE loyalty_cards SET gift_hold_order=NULL,gift_hold_until=NULL,gift_hold_ref=NULL WHERE id=? AND gift_hold_order=?").bind(cardId, hold.orderId).run();

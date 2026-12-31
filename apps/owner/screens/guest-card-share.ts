@@ -1,7 +1,7 @@
 // Owns the guest-facing words and links staff send about a loyalty card: the WhatsApp chat link for a guest's number, the
 // prefilled message with their stamp count, and the private card link (the page address with `#card=<token>`, which the
 // guest's phone keeps; the token comes from the Worker's card-link routes, routes/owner-loyalty.ts), and the free-item link
-// (`<page>/free#t=<token>`, a page that only shows the cashier a QR of the token) once a free item is ready. Staff press
+// (`<page>/free#t=<token>`, a page that shows the gift; its token gives nothing at the counter) once a free item is ready. Staff press
 // send in WhatsApp themselves; nothing here sends a message.
 
 /** The free item's name inside a sentence: "a free coffee", not "A free coffee". */
@@ -96,17 +96,17 @@ export function countMessage(input: CountMessage): string {
   if (input.ar) {
     return [
       `${name ? `أهلًا ${name}` : "أهلًا"}، شكرًا لك${place ? ` من ${place}` : ""}!`,
-      input.rewardsReady > 0 ? `هديتك جاهزة${reward ? `: ${reward}` : ""}. اعرض هذه الرسالة في زيارتك القادمة.`
+      input.rewardsReady > 0 ? `هديتك جاهزة${reward ? `: ${reward}` : ""}. تنتظرك في زيارتك القادمة.`
         : `هذا ختمك رقم ${input.stamps} من ${input.stampsNeeded}. باقي ${arabicStamps(left)} للحصول على ${reward ? reward : "هديتك"}.`,
-      input.rewardsReady > 0 && input.freeLink ? `كود هديتك للكاشير: ${input.freeLink}` : "",
+      input.rewardsReady > 0 && input.freeLink ? `شاهد هديتك: ${input.freeLink}` : "",
       input.link ? `بطاقتك: ${input.link}` : "",
     ].filter(Boolean).join("\n");
   }
   return [
     `${name ? `Hi ${name}` : "Hi"}, thank you${place ? ` from ${place}` : ""}!`,
-    input.rewardsReady > 0 ? `Your ${reward ? bareName(reward) : "reward"} is ready. Show this message on your next visit.`
+    input.rewardsReady > 0 ? `Your ${reward ? bareName(reward) : "reward"} is ready for your next visit.`
       : `This is your stamp ${input.stamps} of ${input.stampsNeeded}. ${left} more to get${reward ? `: ${inSentence(reward)}` : " your reward"}.`,
-    input.rewardsReady > 0 && input.freeLink ? `Your free item code for the cashier: ${input.freeLink}` : "",
+    input.rewardsReady > 0 && input.freeLink ? `See your free item: ${input.freeLink}` : "",
     input.link ? `Your card: ${input.link}` : "",
   ].filter(Boolean).join("\n");
 }

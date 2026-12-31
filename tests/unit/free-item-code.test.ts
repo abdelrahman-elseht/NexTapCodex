@@ -20,9 +20,9 @@ describe("free-item link", () => {
   it("adds the link to the message only while a free item is ready, in English and Arabic, and keeps the rest", () => {
     const freeLink = `https://cafe.example/b/nile-cafe/free#t=${token}`;
     expect(countMessage({ ar: false, firstName: "Ali", stamps: 8, stampsNeeded: 8, rewardsReady: 1, reward: "free latte", place: "Nile Cafe", freeLink }))
-      .toBe(`Hi Ali, thank you from Nile Cafe!\nYour free latte is ready. Show this message on your next visit.\nYour free item code for the cashier: ${freeLink}`);
+      .toBe(`Hi Ali, thank you from Nile Cafe!\nYour free latte is ready for your next visit.\nSee your free item: ${freeLink}`);
     expect(countMessage({ ar: true, stamps: 8, stampsNeeded: 8, rewardsReady: 1, reward: "مشروب مجاني", freeLink }))
-      .toBe(`أهلًا، شكرًا لك!\nهديتك جاهزة: مشروب مجاني. اعرض هذه الرسالة في زيارتك القادمة.\nكود هديتك للكاشير: ${freeLink}`);
+      .toBe(`أهلًا، شكرًا لك!\nهديتك جاهزة: مشروب مجاني. تنتظرك في زيارتك القادمة.\nشاهد هديتك: ${freeLink}`);
     expect(countMessage({ ar: false, stamps: 3, stampsNeeded: 8, rewardsReady: 0, freeLink })).not.toContain("/free");
   });
 

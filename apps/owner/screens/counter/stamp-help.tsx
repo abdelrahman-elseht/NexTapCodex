@@ -21,7 +21,7 @@ export function StampHelp({ ar, cooldownMinutes, undoMinutes }: { ar: boolean; c
     cooldownMinutes > 0 ? `ختم واحد لكل عميل كل ${waitText(cooldownMinutes, true)}، والضغط مرتين يعطي ختمًا واحدًا.` : "الضغط مرتين يعطي ختمًا واحدًا.",
     "لا يوجد اتصال؟ اضغط مرة أخرى عند عودته، وسيحصل العميل على ختم واحد فقط.",
     "الأختام محفوظة على خادم NexTap، وليست على هذا الهاتف ولا هاتف العميل. مسح أي هاتف لا يضيع شيئًا.",
-    "الهدية: اضغط \"سلّم\" عندما يطلبها العميل، وستطلب منك التأكيد أولًا.",
+    "الهدية: امسح الكود على هاتف العميل ثم اضغط \"سلّم\"، أو يسلّمها المدير برقم الهاتف. في طلب: اضغط \"استخدم هدية العميل\".",
   ] : [
     "Confirm order adds the stamp by itself when the order has a number. Undo stamp is beside it, and the order stays confirmed.",
     "Stamp only when the number matches the customer's WhatsApp chat, or the customer shows you their number.",
@@ -29,7 +29,7 @@ export function StampHelp({ ar, cooldownMinutes, undoMinutes }: { ar: boolean; c
     cooldownMinutes > 0 ? `One stamp per customer every ${waitText(cooldownMinutes, false)}, and a double tap gives one stamp.` : "A double tap gives one stamp.",
     "No connection? Tap again when it's back. The customer still gets one stamp.",
     "Stamps are kept on NexTap's server, not on this phone or the customer's. Clearing any phone loses nothing.",
-    "Free item: tap Give when the customer asks for it. It asks you to confirm first.",
+    "Free item: scan the code on the customer's phone, then tap Give. A manager can also give it by the number. On an order, tap \"Use customer's gift\".",
   ];
   return (
     <details className="border-b text-sm">

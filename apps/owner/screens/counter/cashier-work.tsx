@@ -97,7 +97,8 @@ export function CashierWork({ ar, setLocale, lock, state, help, onSignedOut, onL
     onSignedOut(true);
   };
   const tables = state.signedIn?.tables;
-  const place = { base, ar, pageTitle: state.pageTitle, guestPage: state.pageUrl, loyalty, onSignedOut };
+  const manager = state.cashiers.some((one) => one.id === signedInId && one.role === "manager");
+  const place = { base, ar, manager, pageTitle: state.pageTitle, guestPage: state.pageUrl, loyalty, onSignedOut };
   const helping = help !== null;
   // orders that rang no phone (docs/specs/ui-refactor/UNRUNG_ORDERS.md)
   const unrung = useCashierUnrung({ ar, base, orders, alerts, turnOn, onLater: later.heard, hold: helping || ring.calledOff.length > 0 || (ring.ringing && queueOf(ring.orders).length > 0),
@@ -112,7 +113,7 @@ export function CashierWork({ ar, setLocale, lock, state, help, onSignedOut, onL
         {helping ? (
           <Suspense fallback={<p className="text-sm text-muted-foreground">{ar ? "جارٍ التحميل…" : "Loading…"}</p>}>
             <CashierHelp locale={locale} topicId={help}
-              can={{ stamps: loyalty && state.program.enabled, manager: state.cashiers.some((one) => one.id === signedInId && one.role === "manager"), camera: canScanFreeCodes() }}
+              can={{ stamps: loyalty && state.program.enabled, manager, camera: canScanFreeCodes() }}
               onShow={(lesson) => { navigate("/owner/"); setPage(lesson.startsWith("counter-ring") || !loyalty ? "orders" : "stamps"); startLesson(lesson); }} />
           </Suspense>
         ) : page === "orders" ? (

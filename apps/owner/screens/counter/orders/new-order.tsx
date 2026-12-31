@@ -7,12 +7,14 @@ import { LateBadge } from "../../../counter-ring/late-badge";
 import { isLate } from "../../../counter-ring/late";
 import { forgetOrder } from "../../../counter-ring/store";
 import { markKeptClosed } from "../../../order-history/store";
+import { useGiftedOrder } from "../../../order-gift/store";
 import { useOrderCard } from "../../order-card-state";
 import { GroupStamps, LoyaltyNumberForm, OrderWarnings } from "../../order-card-parts";
 import { orderMoney } from "../../order-lines";
 import { friendsText } from "../../order-stamp";
 import { customerWords } from "../../order-words";
 import { answerOrder, answers } from "./answers";
+import { GiftPanel } from "./gift-panel";
 import { Details, DetailsToggle, headingId, Items, OrderHead, textButton } from "./open-parts";
 import { dueLine, startsText } from "../../../later/words";
 import { followCheck, orderRequests, type Place } from "./requests";
@@ -57,7 +59,8 @@ export function NewOrder({ entry, moved, again, place, now, lateMinutes, onAnswe
   const answerable = Boolean(order?.id) && !entry.test && !cancelled && Boolean(card.main);
   const status = entry.marks.state === "cancelled" && !card.status ? (ar ? "ألغى العميل هذا الطلب." : "The customer cancelled this order.") : card.status;
   const stampTo = card.canStamp && (order?.stamp || card.typed) && !card.stampedBefore ? order?.phone ?? card.typed : "";
-  const total = order?.prices ? orderMoney(order.prices.total, order.prices.currency, locale) : "";
+  const shown = useGiftedOrder(order, cancelled);
+  const total = shown?.prices ? orderMoney(shown.prices.total, shown.prices.currency, locale) : "";
   return (
     <article aria-labelledby={at} data-testid="open-order" data-order-key={entry.key} className="nx-open grid gap-3 py-2">
       <OrderHead order={order} title={entry.test ? (ar ? "رنة تجريبية" : "Test ring") : entry.title || (ar ? "طلب جديد" : "New order")} locale={locale} at={at}>
@@ -66,7 +69,7 @@ export function NewOrder({ entry, moved, again, place, now, lateMinutes, onAnswe
       </OrderHead>
       {entry.booked && !cancelled && <p className="-mt-1 grid gap-0.5" data-testid="booked-for"><span className="text-base font-semibold">{dueLine(entry.booked.due, now, locale)}</span>
         <span className="text-sm text-muted-foreground">{startsText(entry.booked.start, now, locale)}</span></p>}
-      {order ? (!order.cancelled || order.items.length > 0) && <Items order={order} locale={locale} money={details} base={base} />
+      {shown ? (!shown.cancelled || shown.items.length > 0) && <Items order={shown} locale={locale} money={details} base={base} />
         : entry.body && <p className="text-lg break-words whitespace-pre-line">{entry.body}</p>}
       {status && <p role="status" className="rounded-md bg-muted p-2 text-sm font-medium">{customerWords(status)}</p>}
       {order && !cancelled && <>
@@ -74,6 +77,8 @@ export function NewOrder({ entry, moved, again, place, now, lateMinutes, onAnswe
         <GroupStamps card={card} cashier />
         <LoyaltyNumberForm card={card} cashier onConfirm={() => press("done")} />
       </>}
+      {place.loyalty && order?.id && !entry.test && order.gift !== "used" && <GiftPanel key={order.id} ar={ar} base={base} order={{ ...order, id: order.id }} manager={Boolean(place.manager)}
+        closed={cancelled || entry.marks.state === "ignored"} cancelled={cancelled} onSignedOut={place.onSignedOut} />}
       {entry.hold === "failed" && entry.id && (
         <div role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-destructive/40 p-3">
           <p className="min-w-0 flex-1 text-sm font-medium text-destructive">{problemText(entry.problem ?? "failed", ar)}</p>

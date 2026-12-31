@@ -10,7 +10,7 @@ import { counterCall, type CardView } from "../counter-api";
 import { notify, record } from "./session";
 import type { Entry } from "./tabs";
 
-export type Place = { base: string; ar: boolean; pageTitle: string; /** The branch's public address, for the WhatsApp words. */ guestPage?: string | null | undefined; loyalty: boolean; onSignedOut: () => void };
+export type Place = { base: string; ar: boolean; pageTitle: string; /** A manager is signed in: a gift needs no customer approval. */ manager?: boolean | undefined; /** The branch's public address, for the WhatsApp words. */ guestPage?: string | null | undefined; loyalty: boolean; onSignedOut: () => void };
 
 const gone = (status: number, error: string) => status === 401 || error === "counter_required";
 
