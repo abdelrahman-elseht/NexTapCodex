@@ -7,7 +7,8 @@ import { PageHeader } from "@/apps/owner/ui";
 export type PlanFeature = "catalog" | "cart" | "offers" | "groupOrders" | "waiterScan" | "cashierRing" | "loyalty" | "staffExtras" | "regulars" | "menuTimes"
   | "analyticsPack" | "aiOnboarding" | "fullSales" | "guestAdvice" | "telegramBot" | "menuTimesEdit";
 
-const proOnly: ReadonlySet<PlanFeature> = new Set<PlanFeature>(["analyticsPack", "aiOnboarding", "fullSales", "guestAdvice", "telegramBot", "menuTimesEdit"]);
+/** The features only Pro has, in the order the plan table lists them. */
+export const proOnly: ReadonlySet<PlanFeature> = new Set<PlanFeature>(["analyticsPack", "aiOnboarding", "fullSales", "guestAdvice", "telegramBot", "menuTimesEdit"]);
 
 export interface PlanFeatureState {
   tier: number | null;

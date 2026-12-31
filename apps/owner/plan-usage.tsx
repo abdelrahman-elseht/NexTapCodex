@@ -16,7 +16,7 @@ import { ownerBusinessPath, ownerGet, ownerRequest } from "@/apps/owner/api";
 import { contactUrl } from "@/apps/owner/contact";
 import { ShowPage } from "@/apps/owner/ui";
 import { OwnerPlanTemplate } from "@/apps/owner/plan-template";
-import { defaultFeatureTiers, featureName, type PlanFeature } from "@/apps/owner/plan-features";
+import { defaultFeatureTiers, featureName, proOnly, type PlanFeature } from "@/apps/owner/plan-features";
 import { arCount } from "@/apps/shared/plural";
 
 export interface PlanUsage {
@@ -34,9 +34,6 @@ export interface PlanUsage {
   /** Items the plan's menu may hold; 0: no menu on this tier. */
   itemLimit?: number | null;
 }
-
-/** The features only Pro has, in the order the plan table lists them. */
-const PRO_FEATURES: readonly PlanFeature[] = ["analyticsPack", "aiOnboarding", "fullSales", "guestAdvice", "telegramBot"];
 
 const copy = {
   en: {
@@ -165,11 +162,11 @@ export function PlanDetails({ plan, businessId, locale, onPhotos, itemUsage }: {
   // Every tier feature, in the order the tiers add them; a missing one names the tier that includes it.
   const listed = entitlements.features;
   const features: ReadonlyArray<readonly [string, boolean, number]> = listed
-    ? (Object.keys(defaultFeatureTiers) as PlanFeature[]).filter((feature) => !PRO_FEATURES.includes(feature)).sort((a, b) => defaultFeatureTiers[a] - defaultFeatureTiers[b])
+    ? (Object.keys(defaultFeatureTiers) as PlanFeature[]).filter((feature) => !proOnly.has(feature)).sort((a, b) => defaultFeatureTiers[a] - defaultFeatureTiers[b])
       .map((feature) => [featureName(feature, locale), listed[feature] === true, plan.featureTiers?.[feature] ?? defaultFeatureTiers[feature]] as const)
     : [[t.catalog, entitlements.catalog, 2], [t.cart, entitlements.cart, 2]];
   // What Pro gives: a locked one says Pro alone when the tier is high enough, otherwise the tier too.
-  const proRows = plan.proFeatures ? PRO_FEATURES.map((feature) => {
+  const proRows = plan.proFeatures ? [...proOnly].map((feature) => {
     const enabled = plan.proFeatures?.[feature] === true;
     const need = plan.proFeatureTiers?.[feature] ?? defaultFeatureTiers[feature];
     const locked = current >= need ? t.withPro : plan.pro ? t.fromTier(need) : t.tierWithPro(need);

@@ -111,6 +111,8 @@ const words: Record<string, Words> = {
   invalid_catalog_media: ["A product photo couldn't be used. Choose the photo again.", "تعذر استخدام صورة منتج. اختر الصورة مرة أخرى."],
   invalid_catalog_status_labels: ["Check the status labels.", "راجع تسميات الحالة."],
   invalid_catalog_localized_text: ["Enter the name in the page language.", "أدخل الاسم بلغة الصفحة."],
+  invalid_menu_times: ["Check the menu times. Each one needs a name in the page language and its hours.", "راجع أوقات القائمة. كل وقت يحتاج إلى اسم بلغة الصفحة وساعاته."],
+  menu_time_in_use: ["Some sections or items are served only at a menu time that was removed. Give them another time or make them all day, then save again.", "هناك أقسام أو أصناف تُقدَّم فقط في وقت محذوف من أوقات القائمة. حدّد لها وقتًا آخر أو اجعلها طوال اليوم، ثم احفظ مرة أخرى."],
   ...each("invalid_catalog_options invalid_catalog_option_group invalid_catalog_custom_field invalid_catalog_custom_fields", "Check the product choices. Each one needs a name in the page language.", "راجع خيارات المنتج. كل خيار يحتاج اسمًا بلغة الصفحة."),
   ...each("invalid_catalog_rollback_target catalog_rollback_artifact_missing catalog_rollback_artifact_invalid", "That earlier version can't be restored. Choose another version.", "لا يمكن استعادة هذه النسخة السابقة. اختر نسخة أخرى."),
   ...each("catalog_artifact_write_failed catalog_artifact_integrity_failed catalog_snapshot_scope_mismatch", "The catalog file couldn't be saved. Publish again, and tell a NexTap developer if it repeats.", "تعذر حفظ ملف الكتالوج. أعد النشر، وأبلغ مطوّر NexTap إن تكرر ذلك."),

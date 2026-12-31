@@ -10,7 +10,7 @@ import { OwnerConflictError } from "@/apps/owner/api";
 import { allows, type HelpContext } from "@/apps/owner/help/visible";
 import { KeepWithinPlanView } from "@/apps/owner/keep-within-plan";
 import { PressesContent } from "@/apps/owner/order-history/presses";
-import { FeatureGateView, lockedTier, type PlanFeatureState } from "@/apps/owner/plan-features";
+import { FeatureGateView, featureName, lockedTier, type PlanFeatureState } from "@/apps/owner/plan-features";
 import { PlanDetails, type PlanUsage } from "@/apps/owner/plan-usage";
 import { StaffPhoneConfirm, StaffSetupProblem } from "@/apps/owner/screens/counter/staff-setup";
 import { say } from "@/apps/owner/screens/loyalty-parts/errors";
@@ -53,12 +53,16 @@ describe.each(plans)("$name in the owner app", ({ tier, pro }) => {
     expect(html).not.toMatch(oldTiers);
     if (tier === 1) expect(html).not.toContain("plan-items");
     else expect(html).toContain(`12 / ${tier === 2 ? 60 : 300}`);
-    // the row of the Telegram bot: tier 3 with Pro only, and the words say which of the two is missing
-    const bot = html.slice(html.indexOf(locale === "en" ? "The Telegram bot" : "بوت تيليجرام")).split("</li>")[0]!;
+    // the Telegram bot and changing menu times: tier 3 with Pro only, listed once, under "Needs Pro", and the words say which of the two is missing
+    const needsPro = html.slice(html.indexOf(locale === "en" ? "Needs Pro" : "يحتاج Pro"));
     const badge = tier === 3 && pro ? (locale === "en" ? "Included" : "متاح")
       : tier === 3 ? (locale === "en" ? "Comes with Pro" : "متوفر مع Pro")
         : pro ? (locale === "en" ? "Tier 3" : "الباقة 3") : (locale === "en" ? "Tier 3 with Pro" : "الباقة 3 مع Pro");
-    expect(bot).toContain(`>${badge}<`);
+    for (const feature of ["telegramBot", "menuTimesEdit"] as const) {
+      const label = `>${featureName(feature, locale)}<`;
+      expect(html.split(label), feature).toHaveLength(2);
+      expect(needsPro.slice(needsPro.indexOf(label)).split("</li>")[0], feature).toContain(`>${badge}<`);
+    }
   });
 
   it("locks Loyalty by tier alone", () => {
