@@ -26,3 +26,12 @@ Proof for 6 and 7: `node scripts/loadtest/local.mjs --smoke --pages`.
 To watch, not a fault yet: a new order on a staff connection older than 60 s makes the screen sign in again first (close code 4001). Small hosted run, 1 order a second: tap to screen 0.43 s usual without it, 1.1 s with it, 1.7 s worst, none lost.
 
 To watch, not explained yet: some orders reached the ringing screen about 5.3 s after the guest's tap, though their card was in New within 0.1 s (local run, 3 pages, both runs).
+
+First full run on Cloudflare (Actions run 53000339473, 500 cafes, 23,054 orders sent from one machine): **no valid limit.** 4,876 orders never got a connection (`ETIMEDOUT`), while every accepted order had its notification accepted, none came twice or wrong, and the answer time stayed at 0.4 s usual. The likely cause is one machine holding too many connections; not proven. Do not read its "limit at 12/s" as the system's.
+
+What that run does support:
+
+- 736 accepted orders never reached a simulated screen whose connection had dropped and could not come back in time. Their notifications were all accepted, so this is problems 1 and 2 at scale: a screen that reconnects is not told what it missed.
+- Problem 6 again, on the deployed copy: 3 of 3 orders never shown on the desktop page without notifications, 3 of 3 shown with them.
+- 25 or more open cards on a page (up to 160 on the desktop one): Confirm to painted 28 ms at most.
+- Card times on the real pages (up to 22 s) are not trusted yet: the test may count a card as late while the cashier is on another tab.
