@@ -16,3 +16,5 @@ Navigation: Parent [tests index](../INDEX.md).
 The plans of 2026-12-30 (three tiers and Pro): `phase1-plans-part1-matrix.test.ts` is the owner's whole table at each limit and one above it, for all six plans, through the routes. In detail: `-core` (migration 0062, limits, the staff change), `-readers` (presses, busy hours, AI), `-menu` (items, choices, answers), `-offers-group-bot`, and `-sales` (history, sales, advice, regular customers).
 
 `phase1-loyalty-pin.test.ts`: the customer's gift PIN: who may set it, unlocking, try limits, the emailed reset and its cap, the manager's clear.
+
+`phase1-order-vanish.test.ts`: can an order answered 202 be missing from the cashier's phone (push expired, dead connection, burst, push refused, two phones); tests named "today: ..." record losses as they are now.
