@@ -38,7 +38,8 @@ Mostly code and the decision model; the text model (LLM) only where new words mu
   2. Not done, and it costs a little money, so ask first: a try on the live decision model. The new wording of the `analytics` intent and the second question were only tested with a fake model.
   3. Known limits: no figure for one item or one offer; offers on a single item are not counted as used; a message that mixes a change and a question still goes to the text model's splitter.
 - **Job 2 is not done.** The owner app already saves all four loyalty settings, now with a test for refused values (`tests/integration/phase1-loyalty-owner-settings.test.ts`), and a gift can be 20% off the whole order (`domain/gift-pricing.ts`). The bot itself still answers "not in the bot yet" (`NOT_IN_BOT_YET` in `bot/actions.ts`). In jobs 2 to 5 the work is the bot: understand the message, show the change, wait for yes, save, Undo.
-- `bot/commands.ts` has about 296 lines; over 300 it needs an entry in the file budget. Put new work in new files.
+- **Job 3a is built for checkout offers** (buy N get M free, a percent off the order): made and ended by message, shown in full before yes, with Undo. Files `bot/offer-*.ts`, `bot/offers.ts`; `bot/confirmed-change.ts` is the shared write, publish and Undo for the next jobs. Still to do: offers on one item or a meal, and days, hours or an end date (the bot says to use the app). Not tried on the live decision model.
+- `bot/commands.ts` has about 292 lines; over 300 it needs an entry in the file budget. Put new work in new files.
 - The AI onboarding is on staging with its latest changes (checked in git on 2027-01-01; not run live that day, and whether the AI key is set there is not checked).
 
 ## Jobs, in order

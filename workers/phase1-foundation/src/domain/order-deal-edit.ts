@@ -73,6 +73,13 @@ export async function listLiveDeals(db: D1Database, scope: Scope): Promise<Order
   return dealsOf(page.live ?? page.draft);
 }
 
+/** One offer as the draft and the live content hold it now. */
+export async function readDealCopies(db: D1Database, scope: Scope, offerId: string): Promise<DealCopies> {
+  const page = await readContents(db, scope);
+  const find = (json: string | null) => json === null ? undefined : dealsOf(json).find((deal) => deal.id === offerId);
+  return { draft: find(page.draft), live: find(page.live) };
+}
+
 /** The items on the menu guests see now (visible, priced, in a section, as order pricing asks); none before a first publish. */
 export async function shownItems(db: D1Database, scope: Scope): Promise<Product[]> {
   const page = await db.prepare(`SELECT (SELECT json_extract(pp.snapshot_json,${PRICING_PATHS.map((path) => `'${path}'`).join(",")})

@@ -16,11 +16,12 @@ import { exactMatches, nearestItems, normaliseName, type SearchItem } from "./it
 import { planItemChoice, resolveItem } from "./item-choice";
 import { onePriceMinor } from "./numbers";
 import { loadSession, saveSession, buttonChoice, type RequestDraft, type SessionState } from "./session";
-import { advance, ask, itemName, type ActionContext } from "./actions";
+import { advance, itemName, publishNowFor } from "./actions";
+import { ask, dropPending, NO, YES, type ActionContext } from "./chat";
+import { answerOffer, chooseOffer, startOffer, understandOffer } from "./offers";
 import { botText } from "./texts";
 import { undoBotChange } from "./undo";
 import { PUBLISH_NOW, RETRY_PUBLISH } from "./publish-queue";
-import { botMay } from "./links";
 import { answerByModel, answerQuestion, answerWithoutModel, offerReports, sendReport } from "./report-replies";
 import { looksLikeReport, reportFromData } from "./report-ask";
 import type { Orders } from "./report-numbers";
@@ -63,9 +64,6 @@ function keywordIntent(text: string): Intent | null {
   return hits.length === 1 ? hits[0]! : null;
 }
 
-const YES = /^(تمام|اه|آه|ايوه|أيوه|نعم|اوك|ok|okay|yes|نفذ|نفّذ)$/i;
-const NO = /^(لا|لأ|لاء|الغي|إلغاء|الغاء|no|cancel)$/i;
-
 export function makeCommandHandler(deps: CommandDeps): (person: BotPerson, event: BotEvent) => Promise<void> {
   return async (person, event) => {
     const now = deps.now();
@@ -84,7 +82,7 @@ async function handle(deps: CommandDeps, ctx: ActionContext, state: SessionState
   if (event.kind === "photo") { await ctx.telegram.sendMessage(ctx.person.chatId, botText.photoInApp); return state; }
   if (event.kind === "button") {
     if (/^u:[A-Za-z0-9-]{1,60}$/.test(event.data)) { await undoBotChange(ctx, event.data.slice(2)); return state; }
-    if (event.data === PUBLISH_NOW || event.data === RETRY_PUBLISH) { await publishNowFor(deps, ctx); return state; }
+    if (event.data === PUBLISH_NOW || event.data === RETRY_PUBLISH) { await publishNowFor(ctx, deps.publishNow); return state; }
     const asked = reportFromData(event.data);
     if (asked) { await sendReport(deps, ctx, asked); return state; }
     const choice = buttonChoice(state, event.data);
@@ -102,23 +100,24 @@ async function handle(deps: CommandDeps, ctx: ActionContext, state: SessionState
       if (!yes) { await ctx.telegram.sendMessage(ctx.person.chatId, botText.useButtons); return state; }
       return applyChoice(ctx, state, yes);
     }
-    if (NO.test(text)) return applyChoice(ctx, state, "no");
   }
+  if (state.draft && NO.test(text)) return applyChoice(ctx, state, "no");
   if (state.draft && state.awaiting && state.awaiting !== "confirm" && state.awaiting !== "choice") {
     const answered = await answerTyped(deps, ctx, state, text);
     if (answered) return answered;
   }
-  return understandText(deps, ctx, { ...state, draft: undefined, awaiting: undefined, nonce: undefined, choices: undefined }, text);
+  return understandText(deps, ctx, await dropPending(ctx, state), text);
 }
 
 async function applyChoice(ctx: ActionContext, state: SessionState, choice: string): Promise<SessionState> {
   const draft = state.draft;
   if (!draft) return state;
-  const cleared = { ...state, nonce: undefined, choices: undefined };
   if (choice === "no") {
+    const dropped = await dropPending(ctx, state);
     await ctx.telegram.sendMessage(ctx.person.chatId, botText.cancelled);
-    return { ...cleared, draft: undefined, awaiting: undefined };
+    return dropped;
   }
+  const cleared = { ...state, nonce: undefined, choices: undefined };
   if (choice === "yes") return advance(ctx, cleared);
   if (choice === "publish_all" || choice === "draft_only") {
     return advance(ctx, { ...cleared, draft: { ...draft, publishAll: choice === "publish_all" }, awaiting: state.awaiting === "confirm" ? "confirm" : undefined });
@@ -131,6 +130,7 @@ async function applyChoice(ctx: ActionContext, state: SessionState, choice: stri
   if (choice.startsWith("item:")) next.itemId = choice.slice(5);
   else if (choice === "whole" || choice.startsWith("opt:")) next.target = choice;
   else if (choice.startsWith("price:")) next.priceMinor = Number(choice.slice(6));
+  else if (choice.startsWith("offer:")) next.offer = chooseOffer(draft.offer, choice);
   else if (choice.startsWith("intent:")) next.intent = choice.slice(7) as Intent;
   return continueDraft(ctx, { ...cleared, awaiting: undefined, draft: next });
 }
@@ -138,6 +138,7 @@ async function applyChoice(ctx: ActionContext, state: SessionState, choice: stri
 /** A typed answer to the question the bot asked (a name or a number), taken as written. */
 async function answerTyped(deps: CommandDeps, ctx: ActionContext, state: SessionState, text: string): Promise<SessionState | null> {
   const draft = state.draft!;
+  if (state.awaiting === "offer") return keywordIntent(text) ? null : answerOffer(ctx, state, text);
   if (state.awaiting === "price_number") {
     const price = onePriceMinor(text);
     if (price === null) return null;
@@ -191,6 +192,8 @@ async function continueDraft(ctx: ActionContext, state: SessionState): Promise<S
 
 async function understandText(deps: CommandDeps, ctx: ActionContext, state: SessionState, text: string): Promise<SessionState> {
   if (await answerQuestion(deps, ctx, text)) return state;
+  const offer = await startOffer(deps.decision, ctx, state, text);
+  if (offer) return offer;
   const menu = await loadMenu(ctx);
   const items = [...menu.items];
   // L0: a known verb, one exact item and (for a price) one clear number: no model at all.
@@ -234,6 +237,7 @@ async function understandText(deps: CommandDeps, ctx: ActionContext, state: Sess
   if (decidedIntent === "multiple") return splitAndQueue(deps, ctx, state, text);
   if (decidedIntent === "analytics") { await answerByModel(deps, ctx, text, exact.length > 0); return state; }
   if (decidedIntent === "undo") { await undoBotChange(ctx, "latest"); return state; }
+  if (decidedIntent === "new_offer") return understandOffer(deps.decision, ctx, state, text);
   if (decidedIntent === "new_item") return newItemFromText(deps, ctx, state, text);
   const draft: RequestDraft = { intent: decidedIntent, text };
   if (ITEM_INTENTS.has(decidedIntent)) {
@@ -285,12 +289,4 @@ async function newItemFromText(deps: CommandDeps, ctx: ActionContext, state: Ses
     }
   }
   return advance(ctx, { ...state, draft: { intent: "new_item", newItem } });
-}
-
-
-async function publishNowFor(deps: CommandDeps, ctx: ActionContext): Promise<void> {
-  if (!await botMay(ctx.db, ctx.person, "page:publish")) { await ctx.telegram.sendMessage(ctx.person.chatId, botText.notAllowed); return; }
-  const outcome = await deps.publishNow(ctx.person);
-  await ctx.telegram.sendMessage(ctx.person.chatId, outcome.status === "published" ? botText.publishedNow : outcome.status === "unchanged" ? botText.nothingToPublish : botText.failed,
-    outcome.status === "failed" ? [[{ text: botText.buttons.retry, callbackData: RETRY_PUBLISH }]] : undefined);
 }

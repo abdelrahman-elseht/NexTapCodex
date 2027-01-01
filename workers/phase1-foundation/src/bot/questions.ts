@@ -45,6 +45,16 @@ export const periodQuestion: ClosedQuestion = { id: "period", prompt: "Which day
   { id: "30", label: "the last 30 days or this month" }, { id: "none", label: "no day or period is said" }, { id: "other", label: "another day or period" },
 ] };
 
+/** The kind of a new offer; the bot makes the first two, the rest are made in the app. */
+export const offerQuestion: ClosedQuestion = { id: "offer", prompt: "What kind of offer does the café owner want to start?", options: [
+  { id: "buy_get", label: "buy some of an item and get an item free" },
+  { id: "order_off", label: "a percent off the whole order, with or without a smallest order" },
+  { id: "item", label: "a discount on one item, some items or a menu section" },
+  { id: "amount", label: "an amount of money off the whole order" },
+  { id: "delivery", label: "free delivery" },
+  { id: "other", label: "another kind of offer" },
+] };
+
 export const ITEM_NONE = "none";
 export const ITEM_SEVERAL = "several";
 export function itemQuestion(items: readonly SearchItem[]): ClosedQuestion {

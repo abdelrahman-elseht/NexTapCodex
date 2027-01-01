@@ -1,30 +1,23 @@
 // Owns turning a finished request into a change: what still has to be asked, which class it is (instant, confirm,
 // preview), the confirmation wording, and running it through the owner app's domain functions after the same
 // permission and plan checks. Excludes understanding the message (commands.ts) and publishing (publisher.ts).
-import type { D1Database } from "@cloudflare/workers-types";
 import { getCatalog, type CatalogProduct } from "../domain/catalog";
 import { addCatalogItem, editCatalogItem, type CatalogItemChange } from "../domain/catalog-item-edit";
 import { setProductSoldOut } from "../domain/catalog-sold-out";
 import { getBusinessEntitlements } from "../domain/entitlements";
 import { DomainError } from "../domain/errors";
-import type { TelegramButton, TelegramClient } from "./telegram-api";
+import type { TelegramButton } from "./telegram-api";
+import { ask, cleared, reply, type ActionContext } from "./chat";
 import { botMay, type BotPerson } from "./links";
-import type { Publisher, PublishOutcome } from "./publisher";
+import { advanceEndOffer, advanceNewOffer } from "./offers";
+import type { PublishOutcome } from "./publisher";
 import { PUBLISH_NOW, RETRY_PUBLISH, hasOtherUnpublishedEdits, markBotRevision } from "./publish-queue";
-import { newNonce, type RequestDraft, type SessionState } from "./session";
+import type { RequestDraft, SessionState } from "./session";
 import { optionPriceTargets } from "./questions";
 import { botText } from "./texts";
 import { answerWithoutModel, offerReports } from "./report-replies";
 
-export interface ActionContext {
-  db: D1Database;
-  telegram: TelegramClient;
-  publisher: Publisher;
-  person: BotPerson;
-  now: Date;
-}
-
-const NOT_IN_BOT_YET = new Set(["new_offer", "end_offer", "hours", "closed_today", "announcement", "loyalty"]);
+const NOT_IN_BOT_YET = new Set(["hours", "closed_today", "announcement", "loyalty"]);
 
 export function money(minor: number | null | undefined): string {
   if (minor === null || minor === undefined) return "-";
@@ -36,28 +29,14 @@ export function itemName(product: Pick<CatalogProduct, "title">): string {
   return product.title.ar || product.title.en || Object.values(product.title)[0] || "";
 }
 
-/** Shows buttons tied to a fresh nonce; each button's meaning is kept by index in the session. */
-export async function ask(ctx: ActionContext, state: SessionState, text: string, choices: Array<{ label: string; value: string }>, perRow = 2): Promise<SessionState> {
-  const nonce = newNonce();
-  const buttons: TelegramButton[][] = [];
-  choices.forEach((choice, index) => {
-    if (index % perRow === 0) buttons.push([]);
-    buttons.at(-1)!.push({ text: choice.label, callbackData: `p:${nonce}:${index}` });
-  });
-  await ctx.telegram.sendMessage(ctx.person.chatId, text, buttons);
-  return { ...state, nonce, choices: choices.map((choice) => choice.value) };
-}
-
-async function reply(ctx: ActionContext, text: string): Promise<void> {
-  await ctx.telegram.sendMessage(ctx.person.chatId, text);
-}
-
 /** Moves a request one step: asks for what is missing, asks to confirm, or runs it. Returns the next session state. */
 export async function advance(ctx: ActionContext, state: SessionState): Promise<SessionState> {
   const draft = state.draft;
   if (!draft) return state;
-  const done: SessionState = { ...state, draft: undefined, awaiting: undefined, nonce: undefined, choices: undefined };
+  const done = cleared(state);
   if (draft.intent === "help") { await reply(ctx, botText.help); return done; }
+  if (draft.intent === "new_offer") return advanceNewOffer(ctx, state);
+  if (draft.intent === "end_offer") return advanceEndOffer(ctx, state);
   if (NOT_IN_BOT_YET.has(draft.intent)) { await reply(ctx, botText.notInBotYet); return done; }
   // Numbers asked by the intent button or a voice note: a wish for a new offer is still the app's, else the report buttons.
   if (draft.intent === "analytics") { if (!await answerWithoutModel(ctx, draft.text ?? "")) await offerReports(ctx); return done; }
@@ -170,7 +149,7 @@ async function runSoldOut(ctx: ActionContext, done: SessionState, product: Catal
     .bind(auditId, ctx.person.actor.identityId, ctx.person.businessId, product.id, JSON.stringify({ source: "bot", soldOut }), ctx.now.toISOString()).run();
   const outcome = await ctx.publisher.republishLive(ctx.person);
   const base = soldOut ? `تمام، ${itemName(product)} خلصان النهارده، وهيرجع لوحده الساعة 4 الفجر.` : `تمام، ${itemName(product)} رجع.`;
-  await ctx.telegram.sendMessage(ctx.person.chatId, outcome.status === "failed" ? `${base} بس الصفحة متحدّثتش، هتتحدّث مع أول نشر.` : base,
+  await ctx.telegram.sendMessage(ctx.person.chatId, outcome.status === "failed" ? `${base} ${botText.savedNotLive}` : base,
     [[{ text: botText.buttons.undo, callbackData: `u:${auditId}` }]]);
   return done;
 }
@@ -208,4 +187,12 @@ export async function finishWithPublish(ctx: ActionContext, doneText: string, pu
   }
   else if (outcome.status === "unchanged") await send(`${doneText}.`);
   else await send(`${doneText}، بس النشر وقع. التعديل محفوظ.`, [{ text: botText.buttons.retry, callbackData: RETRY_PUBLISH }]);
+}
+
+/** The "publish now" and "try again" buttons. */
+export async function publishNowFor(ctx: ActionContext, publishNow: (person: BotPerson) => Promise<PublishOutcome>): Promise<void> {
+  if (!await botMay(ctx.db, ctx.person, "page:publish")) { await ctx.telegram.sendMessage(ctx.person.chatId, botText.notAllowed); return; }
+  const outcome = await publishNow(ctx.person);
+  await ctx.telegram.sendMessage(ctx.person.chatId, outcome.status === "published" ? botText.publishedNow : outcome.status === "unchanged" ? botText.nothingToPublish : botText.failed,
+    outcome.status === "failed" ? [[{ text: botText.buttons.retry, callbackData: RETRY_PUBLISH }]] : undefined);
 }

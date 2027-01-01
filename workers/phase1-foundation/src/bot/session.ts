@@ -6,6 +6,29 @@ import type { NewItemDraft } from "./models";
 
 export const SESSION_IDLE_MS = 60 * 60_000;
 
+/** One side of "buy N get M free": how many, of which item, and the owner's words for it until the item is known. */
+export interface OfferSide {
+  count?: number | undefined;
+  text?: string | undefined;
+  itemId?: string | undefined;
+  /** Items to offer as buttons when the words did not decide one. */
+  near?: string[] | undefined;
+}
+/** A checkout offer being made, or (`offerId`) the one being ended. */
+export interface OfferDraft {
+  /** "app": an offer the bot cannot make, `why` says which reply it gets. */
+  kind?: "buy_get" | "order_off" | "app" | undefined;
+  why?: "item" | "conditions" | "size" | "other" | undefined;
+  buy?: OfferSide | undefined;
+  get?: OfferSide | undefined;
+  /** The free item is the one bought. */
+  same?: boolean | undefined;
+  pct?: number | undefined;
+  /** null: the owner wants no smallest order; absent: not known yet. */
+  minMinor?: number | null | undefined;
+  offerId?: string | undefined;
+}
+
 /** A request being built from one message, filled step by step (by patterns, the model, buttons or a typed answer). */
 export interface RequestDraft {
   intent: Intent;
@@ -14,6 +37,7 @@ export interface RequestDraft {
   target?: string | undefined;
   priceMinor?: number | undefined;
   newItem?: NewItemDraft | undefined;
+  offer?: OfferDraft | undefined;
   /** The text the request came from (typed messages only), kept until the request ends, for the steps that read it. */
   text?: string | undefined;
   /** Set once the owner chose what happens with other unpublished app edits. */
@@ -22,7 +46,7 @@ export interface RequestDraft {
   bigChangeConfirmed?: boolean | undefined;
 }
 
-export type Awaiting = "item_name" | "price_number" | "new_item_name" | "confirm" | "choice";
+export type Awaiting = "item_name" | "price_number" | "new_item_name" | "confirm" | "choice" | "offer";
 
 export interface SessionState {
   draft?: RequestDraft | undefined;

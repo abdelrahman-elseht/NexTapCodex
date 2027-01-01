@@ -61,6 +61,9 @@ export type OrderDeal = {
 export const MAX_ORDER_DEALS = 20;
 export const MAX_DEAL_PRODUCTS = 50;
 export const MAX_DEAL_NAME = 40;
+/** Most units bought or given in one buy_get offer, and the biggest percent off a whole order. */
+export const MAX_DEAL_UNITS = 9;
+export const MAX_ORDER_OFF_PCT = 90;
 const MAX_MINOR = 100_000_000;
 const DATE = /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/;
 const ID = /^[a-z0-9-]{1,24}$/;
@@ -117,7 +120,7 @@ export function validateOrderDeals(value: unknown): asserts value is OrderDeal[]
     }
     if (deal.minSubtotalMinor !== undefined && !isInt(deal.minSubtotalMinor, 1, MAX_MINOR)) fail();
     if (kind === "buy_get") {
-      if (!isInt(deal.buy, 0, 9) || !isInt(deal.get, deal.buy === 0 ? 0 : 1, 9)) fail();
+      if (!isInt(deal.buy, 0, MAX_DEAL_UNITS) || !isInt(deal.get, deal.buy === 0 ? 0 : 1, MAX_DEAL_UNITS)) fail();
       // the items are said one way: a list, the whole menu or categories
       const sides = [["productIds", "allItems", "categoryIds"], ["freeIds", "freeAllItems", "freeCategoryIds"]] as const;
       const [bought, given] = sides.map(([list, all, categories]) => {
@@ -133,7 +136,7 @@ export function validateOrderDeals(value: unknown): asserts value is OrderDeal[]
       if (both(deal.productIds, deal.freeIds) || both(deal.categoryIds, deal.freeCategoryIds)) fail();
     }
     if (kind === "order_off" && (deal.pct === undefined) === (deal.amountMinor === undefined)) fail();
-    if (kind === "order_off" && deal.pct !== undefined && !isInt(deal.pct, 1, 90)) fail();
+    if (kind === "order_off" && deal.pct !== undefined && !isInt(deal.pct, 1, MAX_ORDER_OFF_PCT)) fail();
     if (kind === "order_off" && deal.amountMinor !== undefined && !isInt(deal.amountMinor, 1, MAX_MINOR)) fail();
   }
 }

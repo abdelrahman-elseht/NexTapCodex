@@ -1,5 +1,6 @@
 // The café the bot-question tests talk to: the whole Worker's database with one published café, its linked owner, fake
-// Telegram and models, and orders written as the order route writes them. Used by phase1-telegram-bot-question*.test.ts.
+// Telegram, models and publisher, and orders written as the order route writes them. Used by
+// phase1-telegram-bot-question*.test.ts, phase1-telegram-bot-offers.test.ts and phase1-order-deal-edit.test.ts.
 import { readFile, readdir } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { expect } from "vitest";
@@ -9,6 +10,7 @@ import type { Env } from "../../workers/phase1-foundation/src/env";
 import { handleBotEvent } from "../../workers/phase1-foundation/src/bot/conversation";
 import { makeCommandHandler } from "../../workers/phase1-foundation/src/bot/commands";
 import type { ClosedAnswer, DecisionInput, DecisionModel, TextModel } from "../../workers/phase1-foundation/src/bot/models";
+import type { PublishOutcome } from "../../workers/phase1-foundation/src/bot/publisher";
 import type { TelegramButton } from "../../workers/phase1-foundation/src/bot/telegram-api";
 import type { BotEvent } from "../../workers/phase1-foundation/src/bot/updates";
 import { orderBook } from "../../workers/phase1-foundation/src/domain/order-book";
@@ -24,7 +26,7 @@ export const mocha = () => line("Iced mocha", "mocha", 8_000);
 
 export async function questionsCafe() {
   const sent: Sent[] = [], decisionCalls: DecisionInput[] = [];
-  const state = { textCalls: 0, script: ((): ClosedAnswer[] => { throw new Error("the model should not be asked"); }) as (input: DecisionInput) => ClosedAnswer[] };
+  const state = { textCalls: 0, live: { status: "published" } as PublishOutcome, liveRepublishes: 0, script: ((): ClosedAnswer[] => { throw new Error("the model should not be asked"); }) as (input: DecisionInput) => ClosedAnswer[] };
   let orderNumber = 0;
   const miniflare = new Miniflare(convertV4MiniflareOptions({ script: "", modules: true, compatibilityDate: "2026-11-27",
       d1Databases: { DB: "phase1-telegram-bot-questions" }, r2Buckets: ["PUBLIC_OUTPUT", "PRIVATE_MEDIA"], kvNamespaces: ["LOOKUP_CACHE"], cache: false }));
@@ -70,7 +72,7 @@ export async function questionsCafe() {
     const telegram = { sendMessage: async (_chat: string, text: string, buttons?: TelegramButton[][]) => { sent.push({ text, ...(buttons ? { buttons } : {}) }); },
       answerCallback: async () => undefined, downloadFile: async () => null };
     const now = () => new Date();
-    const publisher = { publishCatalog: async () => ({ status: "published" as const }), republishLive: async () => ({ status: "published" as const }) };
+    const publisher = { publishCatalog: async () => ({ status: "published" as const }), republishLive: async () => { state.liveRepublishes += 1; return state.live; } };
     return { db: env.DB, telegram, now, handleCommand: makeCommandHandler({ db: env.DB, telegram, publisher, decision, text: textModel, now,
       orders: (pageId) => orderBook(env, pageId), publishNow: async () => ({ status: "published" }) }) };
   };

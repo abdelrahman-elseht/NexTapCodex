@@ -2,16 +2,16 @@
 // figure is read, the reply written from fixed words (texts.ts reportText) and the figures code worked out
 // (report-numbers.ts, report-offers.ts), and the buttons. No model sees a figure or a reply, names in a reply are plain
 // data, and nothing here changes any data. Excludes understanding the question (report-ask.ts).
-import type { OrderDeal } from "../domain/order-deals";
 import type { Money } from "../domain/order-day-summary";
 import { dayIn } from "../domain/order-book";
-import type { ActionContext } from "./actions";
+import type { ActionContext } from "./chat";
 import { botMay } from "./links";
 import type { DecisionModel } from "./models";
 import { botText, reportText as words } from "./texts";
 import type { TelegramButton } from "./telegram-api";
 import { CHOICES, PERIODS, askReportModel, askedReport, looksLikeReport, readPeriod, reportData, wantsSuggestion, type Asked, type Period, type Report } from "./report-ask";
 import { before, busyHours, change, notSold, periodDays, periodRange, quietHours, readPageSales, soldItems, totals, usedOffers, type Orders, type PageSales } from "./report-numbers";
+import { dayMonth, dealLine, plainName as name } from "./offer-words";
 import { readRunningOffers, type RunningOffers } from "./report-offers";
 
 export interface ReportDeps { decision: DecisionModel; orders: Orders }
@@ -19,9 +19,6 @@ export interface ReportDeps { decision: DecisionModel; orders: Orders }
 const TOP = 5;
 const LISTED = 10;
 
-/** A name as data: one line, no control or direction characters, not too long. */
-const name = (value: string) => value.replace(/[\p{Cc}\p{Cf}\u2028\u2029]+/gu, " ").replace(/\s+/g, " ").trim().slice(0, 60);
-const dayMonth = (day: string) => `${Number(day.slice(8, 10))}/${Number(day.slice(5, 7))}`;
 /** Money in each currency, the larger first. */
 const amounts = (money: Money) => Object.entries(money).sort((a, b) => b[1] - a[1]).map(([currency, minor]) => words.money(minor, currency)).join(" + ");
 const listed = (lines: string[], limit = LISTED) => lines.length > limit ? [...lines.slice(0, limit), words.more(lines.length - limit)] : lines;
@@ -136,19 +133,6 @@ function offersNow(offers: RunningOffers): string {
   ] as const;
   const lines = parts.flatMap(([title, list]) => list.length ? [title, ...listed(list.map((line) => `• ${line}`))] : []);
   return lines.length ? [words.offersNow, ...lines].join("\n") : words.noOffersNow;
-}
-
-function dealLine(deal: OrderDeal, money: (minor: number) => string): string {
-  const what = deal.kind === "free_delivery" ? words.freeDelivery : deal.kind === "buy_get" ? words.buyGet(deal.buy ?? 0, deal.get ?? 0, deal.pct)
-    : words.orderOff(deal.pct ? words.percentOff(deal.pct) : words.amountOff(money(deal.amountMinor ?? 0)));
-  const conditions = [
-    ...(deal.minSubtotalMinor ? [words.minimum(money(deal.minSubtotalMinor))] : []),
-    ...(deal.hours ? [words.hoursOf(deal.hours[0], deal.hours[1])] : []),
-    ...(deal.modes && deal.kind !== "free_delivery" ? [deal.modes.map((mode) => words.modes[mode]).join(" و")] : []),
-    ...(deal.to ? [words.until(dayMonth(deal.to))] : []),
-  ];
-  const own = deal.i18n?.ar?.name ?? deal.name;
-  return `${own ? `${name(own)}: ` : ""}${what}${conditions.length ? ` (${conditions.join("، ")})` : ""}`;
 }
 
 /** L0: a message that is one known question is answered with no model. False when it is anything else. */

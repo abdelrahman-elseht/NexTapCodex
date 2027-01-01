@@ -5,7 +5,8 @@
 import type { BotEvent } from "./updates";
 import { OTHER_NUMBER, guardQuestion, intentQuestion, itemQuestion, newItemPriceQuestion, priceAroundQuestion, priceFieldQuestion, sectionQuestion, type Intent } from "./questions";
 import type { RequestDraft, SessionState } from "./session";
-import { advance, ask, itemName, money, type ActionContext } from "./actions";
+import { advance, itemName, money } from "./actions";
+import { ask, dropPending, type ActionContext } from "./chat";
 import { answerOf, classify, guardAllows, guardOf, loadMenu, refuse } from "./understanding";
 import { planItemChoice, resolveItem } from "./item-choice";
 import { undoBotChange } from "./undo";
@@ -22,9 +23,11 @@ export const VOICE_NOTES_ENABLED = false;
 const VOICE_ITEM_OPTIONS = 60;
 const ITEM_INTENTS = new Set<Intent>(["sold_out", "back", "price", "hide_item"]);
 
-export async function understandVoice(decision: DecisionModel, ctx: ActionContext, state: SessionState, event: Extract<BotEvent, { kind: "voice" }>, enabled = VOICE_NOTES_ENABLED): Promise<SessionState> {
-  if (!enabled) { await ctx.telegram.sendMessage(ctx.person.chatId, botText.voiceOff); return state; }
-  if (event.durationSeconds > VOICE_MAX_SECONDS) { await ctx.telegram.sendMessage(ctx.person.chatId, botText.voiceTooLong); return state; }
+export async function understandVoice(decision: DecisionModel, ctx: ActionContext, open: SessionState, event: Extract<BotEvent, { kind: "voice" }>, enabled = VOICE_NOTES_ENABLED): Promise<SessionState> {
+  if (!enabled) { await ctx.telegram.sendMessage(ctx.person.chatId, botText.voiceOff); return open; }
+  if (event.durationSeconds > VOICE_MAX_SECONDS) { await ctx.telegram.sendMessage(ctx.person.chatId, botText.voiceTooLong); return open; }
+  // a note the bot listens to is a new message: an open request ends here, as with a typed one
+  const state = await dropPending(ctx, open);
   const bytes = await ctx.telegram.downloadFile(event.fileId);
   if (!bytes) { await ctx.telegram.sendMessage(ctx.person.chatId, botText.voiceRepeat); return state; }
   const audio = { bytes, mimeType: "audio/ogg" as const };

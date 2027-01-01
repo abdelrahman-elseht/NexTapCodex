@@ -1,17 +1,23 @@
 // Owns the bot's Undo: for 30 minutes, a change the bot made (price, a choice's price, shown or hidden, name, a new
 // item, sold out today) can be put back from its audit row, once, and only while the item still looks the way that
-// change left it. A new item is hidden rather than deleted (deleting stays in the owner app). Excludes recording the
-// change (domain/catalog-item-edit.ts and actions.ts).
+// change left it. A new item is hidden rather than deleted (deleting stays in the owner app). A change to the live page
+// (a checkout offer made or ended) is found here too, so "the last one" is the last of them all, and put back by its own
+// file (LIVE_UNDO). Excludes recording the change (domain/catalog-item-edit.ts, actions.ts, confirmed-change.ts).
 import { getCatalog } from "../domain/catalog";
 import { editCatalogItem, type ItemFields } from "../domain/catalog-item-edit";
 import { setProductSoldOut } from "../domain/catalog-sold-out";
 import { DomainError } from "../domain/errors";
 import { botMay } from "./links";
-import { finishWithPublish, itemName, type ActionContext } from "./actions";
+import { finishWithPublish, itemName } from "./actions";
+import type { ActionContext } from "./chat";
+import { LIVE_CHANGE_UNDO } from "./confirmed-change";
+import { OFFER_ADDED, OFFER_ENDED, undoOffer } from "./offer-write";
 import { botText } from "./texts";
 
 export const UNDO_WINDOW_MS = 30 * 60_000;
-const UNDOABLE = ["catalog.product.update", "catalog.product.create", "catalog.product.sold_out"];
+/** Who puts back each change made through confirmed-change.ts. */
+const LIVE_UNDO: Readonly<Record<string, (ctx: ActionContext, row: AuditRow) => Promise<void>>> = { [OFFER_ADDED]: undoOffer, [OFFER_ENDED]: undoOffer };
+const UNDOABLE = ["catalog.product.update", "catalog.product.create", "catalog.product.sold_out", ...Object.keys(LIVE_UNDO)];
 
 interface AuditRow { id: string; operation: string; entity_id: string; metadata_json: string; created_at: string }
 type Recorded = { source?: string; before?: (ItemFields & { optionsTrimmed?: boolean }) | null; after?: ItemFields & { optionsTrimmed?: boolean }; soldOut?: boolean };
@@ -26,13 +32,15 @@ function sameFields(current: ItemFields, recorded: ItemFields & { optionsTrimmed
 export async function undoBotChange(ctx: ActionContext, which: string): Promise<void> {
   const say = (text: string) => ctx.telegram.sendMessage(ctx.person.chatId, text);
   const row = await ctx.db.prepare(`SELECT a.id, a.operation, a.entity_id, a.metadata_json, a.created_at FROM audit_events a
-    WHERE a.business_id=? AND a.entity_type='catalog_product' AND a.operation IN (${UNDOABLE.map(() => "?").join(",")})
+    WHERE a.business_id=? AND a.operation IN (${UNDOABLE.map(() => "?").join(",")})
       AND json_extract(a.metadata_json,'$.source')='bot' ${which === "latest" ? "" : "AND a.id=?"}
-      AND NOT EXISTS (SELECT 1 FROM audit_events u WHERE u.business_id=a.business_id AND u.operation='catalog.product.undo' AND u.entity_id=a.id)
+      AND NOT EXISTS (SELECT 1 FROM audit_events u WHERE u.business_id=a.business_id AND u.operation IN ('catalog.product.undo','${LIVE_CHANGE_UNDO}') AND u.entity_id=a.id)
     ORDER BY a.created_at DESC LIMIT 1`)
     .bind(ctx.person.businessId, ...UNDOABLE, ...(which === "latest" ? [] : [which])).first<AuditRow>();
   if (!row) { await say(botText.undoNothing); return; }
   if (ctx.now.getTime() - Date.parse(row.created_at) > UNDO_WINDOW_MS) { await say(which === "latest" ? botText.undoNothing : botText.undoExpired); return; }
+  const live = LIVE_UNDO[row.operation];
+  if (live) return live(ctx, row);
   if (!await botMay(ctx.db, ctx.person, "catalog:products_edit")) { await say(botText.notAllowed); return; }
   const recorded = JSON.parse(row.metadata_json) as Recorded;
   const catalog = await getCatalog(ctx.db, { businessId: ctx.person.businessId, pageId: ctx.person.pageId });

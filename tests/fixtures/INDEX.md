@@ -18,6 +18,6 @@ Navigation: Parent [tests index](../INDEX.md).
 `loyalty-gift-shop.ts` is one tier 3 Pro café with two branches, their published menus, a stamp program and a signed-in cashier, for the loyalty gift tests; one shop serves a whole file and is emptied between tests.
 - `pin-page.ts`: a bare customer page in a real browser for the gift PIN screens: the site's own files and styles, the server's answers given by the test and made by the server's own code and types.
 
-`telegram-questions-cafe.ts` is one published café with a linked owner and fake Telegram and models, shared by the two `phase1-telegram-bot-question*.test.ts` files.
+`telegram-questions-cafe.ts` is one published café with a linked owner and fake Telegram, models and publisher, shared by the two `phase1-telegram-bot-question*.test.ts` files, `phase1-telegram-bot-offers.test.ts` and `phase1-order-deal-edit.test.ts`.
 
 `cashier-phone.ts`: a cashier phone over `cafe-worker.ts` made of the app's own service worker, live connection and New list, with a stand-in push service that drops pushes past their TTL.
