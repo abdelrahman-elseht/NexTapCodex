@@ -1,11 +1,12 @@
 // Owns putting a special menu (a menu time, menu-times.ts) and what is on it into a menu, and taking it out again exactly as it was, all in
 // what saveCatalog takes. An item keeps the times it follows; a usual one gets USUAL beside the new id, so its other days stay as they are.
-// Pure apart from the print's hash. Excludes the rule and its checks (menu-times.ts), the save (catalog.ts) and the questions (bot/special-menu.ts).
+// Pure apart from the print's hash. Excludes changing one there is (special-menu-change.ts), the rule and its checks (menu-times.ts), the save
+// (catalog.ts) and the questions (bot/special-menu.ts).
 import type { Catalog, CatalogInput, CatalogProduct } from "./catalog";
 import { catalogInput } from "./catalog-item-edit";
 import { siteMenuTimes, USUAL, type MenuTime } from "./menu-times";
 
-type Edited = Pick<CatalogInput, "categories" | "products"> & { menuTimes: MenuTime[] };
+export type EditedMenu = Pick<CatalogInput, "categories" | "products"> & { menuTimes: MenuTime[] };
 
 /** Whether the usual menu leaves it out at some hours: then a time added to it makes it served then. */
 export const offSometimes = (catalog: Catalog, product: CatalogProduct): boolean => {
@@ -18,26 +19,30 @@ export const cannotJoin = (catalog: Catalog, product: CatalogProduct): boolean =
   && catalog.categories.some((category) => product.categoryIds.includes(category.id) && category.times?.length);
 
 /** The menu with the time in it, at `place` in the list (the end when absent: of two of one rank the later one wins), and the items on it. */
-export function withSpecialMenu(catalog: Catalog, time: MenuTime, on: ReadonlySet<string>, place?: number): Edited {
+export function withSpecialMenu(catalog: Catalog, time: MenuTime, on: ReadonlySet<string>, place?: number): EditedMenu {
   const input = catalogInput(catalog), menuTimes = [...catalog.menuTimes ?? []];
   menuTimes.splice(place ?? menuTimes.length, 0, time);
   return { ...input, menuTimes, products: input.products.map((product) => on.has(product.id)
     ? { ...product, times: [...(product.times?.length ? product.times : [USUAL]), time.id] } : product) };
 }
 
-/** What `withoutSpecialMenu` cannot tell from the menu itself: which of its items were all day by their own choice, one bit for each product. */
-export function allDayMarks(catalog: Catalog, on: ReadonlySet<string>): string {
-  const bits = catalog.products.map((product) => on.has(product.id) && product.times?.length === 0 ? "1" : "0").join("").replace(/0+$/, "");
+/** Some of the menu's items by their place in it, one bit each, as hex without the zeros at the end. */
+export function marksOf(catalog: Catalog, marked: (product: CatalogProduct, at: number) => boolean): string {
+  const bits = catalog.products.map((product, at) => marked(product, at) ? "1" : "0").join("").replace(/0+$/, "");
   return (bits.match(/.{1,4}/g) ?? []).map((four) => Number.parseInt(four.padEnd(4, "0"), 2).toString(16)).join("");
 }
+export const isMarked = (marks: string, at: number): boolean => Boolean(Number.parseInt(marks[at >> 2] ?? "0", 16) & (8 >> (at & 3)));
+
+/** What `withoutSpecialMenu` cannot tell from the menu itself: which of its items were all day by their own choice. */
+export const allDayMarks = (catalog: Catalog, on: ReadonlySet<string>): string => marksOf(catalog, (product) => on.has(product.id) && product.times?.length === 0);
 
 /** The menu as it was before the time was put in it. */
-export function withoutSpecialMenu(catalog: Catalog, id: string, allDay: string): Edited {
-  const input = catalogInput(catalog), marked = (at: number) => Boolean(Number.parseInt(allDay[at >> 2] ?? "0", 16) & (8 >> (at & 3)));
+export function withoutSpecialMenu(catalog: Catalog, id: string, allDay: string): EditedMenu {
+  const input = catalogInput(catalog);
   return { ...input, menuTimes: (catalog.menuTimes ?? []).filter((time) => time.id !== id), products: input.products.map((product, at) => {
     if (!product.times?.includes(id)) return product;
     const left = product.times.filter((one) => one !== id);
-    return { ...product, times: marked(at) ? [] : left.every((one) => one === USUAL) ? null : left };
+    return { ...product, times: isMarked(allDay, at) ? [] : left.every((one) => one === USUAL) ? null : left };
   }) };
 }
 

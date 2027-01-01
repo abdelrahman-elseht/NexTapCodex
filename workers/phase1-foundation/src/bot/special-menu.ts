@@ -1,8 +1,8 @@
-// Owns the conversation that makes a special menu (owner, Jan 1): started by words (special-menu-read.ts patterns, then the decision model
+// Owns the steps that make a special menu (owner, Jan 1), or open one there is to change it or use it again: started by words (special-menu-read.ts patterns, then the decision model
 // choosing the occasion from a closed list, never the text model) or buttons, then when it runs, this menu only or added to the usual one, the
 // items, and everything shown before a yes, where each answer can still be changed. Nothing is written before that yes. Excludes the ticks
-// (special-menu-items.ts), what the confirmation says (special-menu-preview.ts), the write and Undo (special-menu-save.ts), and seeing, ending or
-// using again a menu there is.
+// (special-menu-items.ts), what the confirmation says (special-menu-preview.ts), the write and Undo (special-menu-save.ts), and seeing,
+// ending and choosing a menu there is (special-menu-manage.ts).
 import type { Catalog } from "../domain/catalog";
 import { loadEditableCatalog } from "../domain/catalog-item-edit";
 import { requireBusinessProFeature } from "../domain/entitlements";
@@ -18,10 +18,12 @@ import { occasionQuestion } from "./questions";
 import { readCafeDay } from "./report-numbers";
 import type { SessionState } from "./session";
 import { shortPrint, type Occasion, type SpecialDraft, type SpecialWhen } from "./special-menu-draft";
+import { nextRun } from "./special-menu-days";
+import { draftForOneDay, goneItems } from "./special-menu-open";
 import { itemsView, pressItems, sectionsOf, typeItems } from "./special-menu-items";
-import { draftName, planSpecial } from "./special-menu-preview";
+import { draftName, planSpecial, shownName } from "./special-menu-preview";
 import { readHours, readSpecial } from "./special-menu-read";
-import { addSpecialMenu, MENU_CAPABILITY, refusalOf } from "./special-menu-save";
+import { addSpecialMenu, changeSpecialMenu, MENU_CAPABILITY, refusalOf } from "./special-menu-save";
 import { specialText as words } from "./special-menu-texts";
 import { botText } from "./texts";
 import { answerOf, askGuardOnly, classify, refuse } from "./understanding";
@@ -46,7 +48,6 @@ export async function startSpecialMenu(ctx: ActionContext, state: SessionState, 
 /** The model said the message is about a special menu: when, from the words, else the occasion from a closed list, else the buttons. */
 export async function understandSpecialMenu(decision: DecisionModel | null, ctx: ActionContext, state: SessionState, text: string): Promise<SessionState> {
   const read = readSpecial(text, await today(ctx));
-  if (read.other) return say(ctx, state, botText.notInBotYet);
   if (read.when.occasion || read.badDates || !decision) return begin(ctx, state, read.when, read.badDates);
   const answers = await classify(decision, { text, questions: [occasionQuestion], purpose: "bot.special_menu" });
   const answer = answers ? answerOf(answers, occasionQuestion) : null;
@@ -61,6 +62,12 @@ async function begin(ctx: ActionContext, state: SessionState, when: SpecialWhen,
   if (!sectionsOf(catalog, "only").length) return say(ctx, state, words.noItems);
   if (badDates) { await reply(ctx, words.badDates); return askStep(ctx, state, { occasion: "dates", ...withWhen({ step: "dates" }, when) }); }
   return settleWhen(ctx, state, withWhen({ step: "occasion" }, when), when.occasion === "eid");
+}
+
+/** A menu there is, in the same steps: everything as it is now, or the one step `edit` names. `when`: its dates are asked or proposed first. */
+export async function openSpecialMenu(ctx: ActionContext, state: SessionState, draft: SpecialDraft, { edit, when, eid }: { edit?: string | undefined; when?: boolean; eid?: boolean } = {}): Promise<SessionState> {
+  if (edit) return chooseSpecialMenu(ctx, keep(state, draft), `edit:${edit}`);
+  return when ? settleWhen(ctx, state, draft, eid) : askStep(ctx, state, draft);
 }
 
 /** What was said of the time, over what was known: an occasion starts afresh, dates and week days take each other's place. */
@@ -129,18 +136,34 @@ async function askStep(ctx: ActionContext, state: SessionState, draft: SpecialDr
  *  still what the owner saw. */
 async function confirm(ctx: ActionContext, state: SessionState, draft: SpecialDraft, before = "", answer?: string): Promise<SessionState> {
   const catalog = await loadEditableCatalog(ctx.db, ctx.person), name = draftName(draft).ar;
-  const plan = planSpecial(draft, catalog, await readCafeDay(ctx.db, ctx.person, ctx.now));
+  const { base } = draft;
+  if (base && !catalog.menuTimes?.some((time) => time.id === base.id)) return say(ctx, state, words.menuGone(name));
+  // used again: not without its new dates
+  if (base?.again && !draft.from && !draft.weekly) return askStep(ctx, state, { ...draft, edit: true, step: draft.occasion === "days" ? "days" : "dates" });
+  const plan = planSpecial(draft, catalog, await readCafeDay(ctx.db, ctx.person, ctx.now), base?.again ? await goneItems(ctx, catalog, base.id) : []);
   if (!plan) return askStep(ctx, state, { ...draft, step: "items" }, "send", `${words.pickFirst}\n\n`);
   if (plan.clash) {
     const { name: old, when } = plan.clash;
     return askRows(ctx, keep(state, { ...draft, step: "clash" }), words.clash(name, old, when), [[{ label: buttons.theNew(name), value: "new" }], [{ label: old, value: "old" }], [{ label: buttons.when, value: "edit:when" }], [BACK, NO]]);
   }
-  const dirty = await hasOtherUnpublishedEdits({ DB: ctx.db }, ctx.person.pageId, catalog), text = `${plan.text}${dirty ? `\n${botText.otherEdits}` : ""}\n${words.ask}`, shown = shortPrint(text);
-  if (answer && shown === draft.shown) { await addSpecialMenu(ctx, catalog, plan, answer !== "draft_only"); return cleared(state); }
-  const { yes, publishAll, draftOnly } = botText.buttons;
+  const edits = [[{ label: buttons.items, value: "edit:items" }, { label: buttons.when, value: "edit:when" }], [{ label: buttons.hours, value: "edit:hours" }, { label: buttons.name, value: "edit:name" }]];
+  if (plan.same) return askRows(ctx, keep(state, { ...draft, step: "confirm", edit: undefined }), `${before}${plan.text}\n${words.whatToChange}`, [...edits, [{ label: buttons.oneDay, value: "one_day" }], [NO]]);
+  const dirty = await hasOtherUnpublishedEdits({ DB: ctx.db }, ctx.person.pageId, catalog), text = `${plan.text}${dirty ? `\n${botText.otherEdits}` : ""}\n${!base ? words.ask : base.again ? words.askAgain : words.askChange}`, shown = shortPrint(text);
+  if (answer && shown === draft.shown) { await (base ? changeSpecialMenu : addSpecialMenu)(ctx, catalog, plan, answer !== "draft_only"); return cleared(state); }
   return askRows(ctx, keep(state, { ...draft, step: "confirm", edit: undefined, shown }), `${answer ? `${words.changedMeanwhile}\n` : before}${text}`, [
-    ...(dirty ? [[{ label: publishAll, value: "publish_all" }], [{ label: draftOnly, value: "draft_only" }]] : [[{ label: yes, value: "yes" }]]),
-    [{ label: buttons.items, value: "edit:items" }, { label: buttons.when, value: "edit:when" }], [{ label: buttons.hours, value: "edit:hours" }, { label: buttons.name, value: "edit:name" }], [BACK, NO]]);
+    ...yesRows(dirty),
+    ...edits, [BACK, NO]]);
+}
+
+/** The yes of a change to the menu; with edits made in the app beside it, whether those go out too. */
+export const yesRows = (dirty: boolean): Choice[][] => { const { yes, publishAll, draftOnly } = botText.buttons; return dirty ? [[{ label: publishAll, value: "publish_all" }], [{ label: draftOnly, value: "draft_only" }]] : [[{ label: yes, value: "yes" }]]; };
+
+/** A new menu for the next day this one runs, or a day that is asked; the one it came from stays as it is. */
+async function forOneDay(ctx: ActionContext, state: SessionState, id: string): Promise<SessionState> {
+  const catalog = await loadEditableCatalog(ctx.db, ctx.person), time = catalog.menuTimes?.find((one) => one.id === id);
+  if (!time) return say(ctx, state, botText.changedMeanwhile);
+  const date = time.to ? undefined : nextRun(catalog.menuTimes!, time, await today(ctx))?.from;
+  return askStep(ctx, state, draftForOneDay(catalog, time, date && words.oneDayName(shownName(time), date, MAX_MENU_TIME_NAME), date));
 }
 
 /** A pressed button. */
@@ -149,6 +172,7 @@ export async function chooseSpecialMenu(ctx: ActionContext, state: SessionState,
   const go = (next: Partial<SpecialDraft>, how?: "redraw" | "tick") => askStep(ctx, state, { ...draft, ...next }, how);
   try {
     if (choice === "yes" || choice === "publish_all" || choice === "draft_only") return await confirm(ctx, state, draft, "", choice);
+    if (choice === "one_day") return await forOneDay(ctx, state, draft.base!.id);
     if (kind === "edit") return await go({ edit: true, step: value !== "when" ? value as "items" : isHijri(draft.occasion) ? "propose" : draft.occasion === "days" ? "days" : "dates", ...(value === "items" ? { section: 0, page: 0 } : {}) });
     if (step === "items") {
       const catalog = await loadEditableCatalog(ctx.db, ctx.person), next = sectionsOf(catalog, draft.mode).length ? pressItems(draft, catalog, choice) : null;
@@ -164,14 +188,17 @@ export async function chooseSpecialMenu(ctx: ActionContext, state: SessionState,
     if (choice === "weekly" || choice === "once") return await settleWhen(ctx, state, { ...draft, weekly: choice === "weekly", from: undefined, to: undefined });
     if (choice === "days" || choice === "dates") return await go({ step: choice });
     if (choice === "only" || choice === "added") return await go({ mode: choice, step: "items", section: 0, page: 0 });
-    if (choice === "whole") return await go({ hours: undefined, winner: undefined, step: "confirm" });
+    if (choice === "whole") return await go(withHours(draft, undefined));
     return await go({ winner: choice as "new" | "old", step: "confirm" });
   } catch (error) { return say(ctx, state, refusalOf(error)); }
 }
 
+/** Hours the owner gave; a menu there is then has these alone. */
+const withHours = ({ base }: SpecialDraft, hours: SpecialDraft["hours"]): Partial<SpecialDraft> => ({ hours, winner: undefined, step: "confirm", ...(base ? { base: { ...base, moreHours: undefined, allDay: hours ? undefined : true } } : {}) });
+
 function backFrom(draft: SpecialDraft): Partial<SpecialDraft> {
   const { step, occasion } = draft, when = isHijri(occasion) ? "propose" : occasion === "christmas" ? "christmas" : occasion === "dates" ? "dates" : "repeat";
-  if (step === "confirm" || step === "clash") return { step: "items", winner: undefined, section: draft.section ?? 0 };
+  if (step === "confirm" || step === "clash") return { step: "items", winner: undefined, section: draft.section ?? 0, ...(draft.base ? { edit: true } : {}) };
   if (draft.edit || step === "hours" || step === "name") return { step: "confirm" };
   if (step === "items") return { step: "mode" };
   return { step: step === "mode" ? when : "occasion" };
@@ -199,7 +226,7 @@ export async function answerSpecialMenu(decision: DecisionModel, ctx: ActionCont
     if (read.wish || read.other) return null;
     if (step === "hours") {
       const hours = readHours(text);
-      if (hours) return await askStep(ctx, state, { ...draft, hours: hours === "day" ? undefined : hours, winner: undefined, step: "confirm" });
+      if (hours) return await askStep(ctx, state, { ...draft, ...withHours(draft, hours === "day" ? undefined : hours) });
       return /[\d٠-٩]/.test(text) ? await askStep(ctx, state, draft, "send", `${words.badHours}\n`) : null;
     }
     if (step === "items") {

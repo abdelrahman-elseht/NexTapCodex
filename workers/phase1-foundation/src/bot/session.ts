@@ -52,6 +52,14 @@ export interface LoyaltyDraft {
   shown?: string | undefined;
 }
 
+/** Ending one of the special menus there are, or choosing which one a wish is about (the message stays in `text`). */
+export interface MenusDraft {
+  id?: string | undefined;
+  how?: "now" | "after" | "skip" | undefined;
+  /** A print of the confirmation the owner saw. */
+  shown?: string | undefined;
+}
+
 /** A request being built from one message, filled step by step (by patterns, the model, buttons or a typed answer). */
 export interface RequestDraft {
   intent: Intent;
@@ -63,6 +71,7 @@ export interface RequestDraft {
   offer?: OfferDraft | undefined;
   loyalty?: LoyaltyDraft | undefined;
   special?: SpecialDraft | undefined;
+  menus?: MenusDraft | undefined;
   /** The text the request came from (typed messages only), kept until the request ends, for the steps that read it. */
   text?: string | undefined;
   /** Set once the owner chose what happens with other unpublished app edits. */

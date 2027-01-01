@@ -40,11 +40,11 @@ const openOn = (hours: Hours, day: string) => openingParts({ ...hours, openingHo
 
 /** The café's date now, and the minute its day starts on: the earliest it opens in the week, so a night past midnight still belongs to the day
  *  before; without usable hours, the start of the business day. */
-export async function readCafeDay(db: D1Database, person: BotPerson, now: Date): Promise<{ today: string; opens: number }> {
+export async function readCafeDay(db: D1Database, person: BotPerson, now: Date): Promise<{ today: string; opens: number; timeZone: string }> {
   const page = await db.prepare(`SELECT p.timezone AS timezone, ${HOURS_SQL} FROM business_pages p WHERE p.id=? AND p.business_id=?`).bind(person.pageId, person.businessId)
     .first<HoursRow & { timezone: string | null }>();
-  const today = localDay(now, page?.timezone || "Africa/Cairo"), week = page ? openOn(hoursOf(page), today).week : null;
-  return { today, opens: week?.length ? Math.min(...week.map(([, start]) => start)) : BUSINESS_DAY_START_HOUR * 60 };
+  const timeZone = page?.timezone || "Africa/Cairo", today = localDay(now, timeZone), week = page ? openOn(hoursOf(page), today).week : null;
+  return { today, timeZone, opens: week?.length ? Math.min(...week.map(([, start]) => start)) : BUSINESS_DAY_START_HOUR * 60 };
 }
 
 /** The linked page's sales as the Sales page reads them, on the café's days; null when the page takes no orders (the main

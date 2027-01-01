@@ -137,8 +137,6 @@ describe("Telegram bot special menus", () => {
     cafe.state.script = ({ questions }) => questions[0]!.id === "occasion" ? [answer("occasion", "ramadan")] : [answer("guard", "normal"), answer("intent", "special_menu")];
     await say("الشهر الكريم داخل وعايزين أكل مختلف للصايمين");
     expect(last()).toContain("منيو رمضان");
-    await say("وقف منيو رمضان");
-    expect(last()).toBe(botText.notInBotYet);
   });
 
   it("ends with no or another request, and writes nothing", async () => {

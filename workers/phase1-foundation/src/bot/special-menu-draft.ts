@@ -1,10 +1,22 @@
-// Owns what the chat keeps of a special menu being made (session.ts holds it): the answers so far, and the ticked items as short prints of
+// Owns what the chat keeps of a special menu being made or changed (session.ts holds it): the answers so far, and the ticked items as short prints of
 // their ids, so that a menu of 300 items fits the 8 KB of a saved chat and a change made in the app meanwhile moves no tick to another item.
 // Excludes the questions (special-menu.ts) and the menu itself, which nothing here writes.
+import type { MenuTime } from "../domain/menu-times";
 import type { HijriOccasion } from "../domain/occasion-dates";
 
 export type Occasion = HijriOccasion | "christmas" | "days" | "dates";
 export type SpecialStep = "occasion" | "eid" | "christmas" | "days" | "repeat" | "propose" | "dates" | "mode" | "items" | "hours" | "name" | "clash" | "confirm";
+
+/** The menu there is that the answers change, or (`again`) use another time; absent: they make a new one. */
+export interface SpecialBase {
+  id: string;
+  name: MenuTime["name"];
+  again?: true | undefined;
+  /** It has several pairs of hours, made in the app: they stay until the owner gives others. */
+  moreHours?: true | undefined;
+  /** The owner said the whole day. */
+  allDay?: true | undefined;
+}
 
 /** When it runs: week days, dates, or both; `weekly` false is the next time only, absent is not said. */
 export interface SpecialWhen {
@@ -17,6 +29,7 @@ export interface SpecialWhen {
 export interface SpecialDraft extends Omit<SpecialWhen, "occasion"> {
   occasion?: Occasion | undefined;
   step: SpecialStep;
+  base?: SpecialBase | undefined;
   /** Typed by the owner; absent: the occasion's own name. */
   name?: string | undefined;
   /** Typed hours, minutes after midnight; absent: the whole day. */

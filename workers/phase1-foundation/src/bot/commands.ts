@@ -22,7 +22,8 @@ import { answerLoyalty, chooseLoyalty, startLoyalty, understandLoyalty } from ".
 import { isLoyaltyWish } from "./loyalty-read";
 import { newItemFromText } from "./new-item-text";
 import { answerOffer, chooseOffer, startOffer, understandOffer } from "./offers";
-import { answerSpecialMenu, chooseSpecialMenu, startSpecialMenu, understandSpecialMenu } from "./special-menu";
+import { answerSpecialMenu } from "./special-menu";
+import { chooseMenus, startMenus, understandMenus } from "./special-menu-manage";
 import { botText } from "./texts";
 import { undoBotChange } from "./undo";
 import { PUBLISH_NOW, RETRY_PUBLISH } from "./publish-queue";
@@ -121,7 +122,7 @@ async function applyChoice(ctx: ActionContext, state: SessionState, choice: stri
     await ctx.telegram.sendMessage(ctx.person.chatId, botText.cancelled);
     return dropped;
   }
-  if (draft.special) return chooseSpecialMenu(ctx, state, choice);
+  if (draft.special || draft.menus) return chooseMenus(ctx, state, choice);
   const cleared = { ...state, nonce: undefined, choices: undefined };
   if (choice === "yes") return advance(ctx, cleared);
   if (choice === "publish_all" || choice === "draft_only") {
@@ -185,7 +186,7 @@ async function askItem(ctx: ActionContext, state: SessionState, candidates: Sear
 /** After the item is known: for a price, which size when the message named one; then actions.ts. */
 async function continueDraft(ctx: ActionContext, state: SessionState): Promise<SessionState> {
   const draft = state.draft!;
-  if (draft.intent === "special_menu") return understandSpecialMenu(null, ctx, state, draft.text ?? "");
+  if (draft.intent === "special_menu") return understandMenus(null, ctx, state, draft.text ?? "");
   if (ITEM_INTENTS.has(draft.intent) && !draft.itemId) return askItem(ctx, state, nearestItems(draft.text ?? "", await menuItems(ctx), 3));
   if (draft.intent === "price" && !draft.target && draft.itemId) {
     const item = (await menuItems(ctx)).find((candidate) => candidate.id === draft.itemId);
@@ -201,7 +202,7 @@ async function continueDraft(ctx: ActionContext, state: SessionState): Promise<S
 
 async function understandText(deps: CommandDeps, ctx: ActionContext, state: SessionState, text: string): Promise<SessionState> {
   if (await answerQuestion(deps, ctx, text)) return state;
-  const started = await startLoyalty(ctx, state, text) ?? await startSpecialMenu(ctx, state, text) ?? await startOffer(deps.decision, ctx, state, text);
+  const started = await startLoyalty(ctx, state, text) ?? await startMenus(ctx, state, text) ?? await startOffer(deps.decision, ctx, state, text);
   if (started) return started;
   const menu = await loadMenu(ctx);
   const items = [...menu.items];
@@ -225,7 +226,7 @@ async function understandText(deps: CommandDeps, ctx: ActionContext, state: Sess
     if (intent && ITEM_INTENTS.has(intent)) return continueDraft(ctx, { ...state, draft: { intent, text, ...(onePriceMinor(text) !== null && intent === "price" ? { priceMinor: onePriceMinor(text)! } : {}) } });
     if (intent === "new_item") return advance(ctx, { ...state, draft: { intent, text, newItem: {} } });
     if (await answerWithoutModel(ctx, text)) return state;
-    const special = await startSpecialMenu(ctx, state, text, true);
+    const special = await startMenus(ctx, state, text, true);
     if (special) return special;
     await ctx.telegram.sendMessage(ctx.person.chatId, botText.notUnderstood);
     return state;
@@ -250,7 +251,7 @@ async function understandText(deps: CommandDeps, ctx: ActionContext, state: Sess
   if (decidedIntent === "multiple") return splitAndQueue(deps, ctx, state, text);
   if (decidedIntent === "analytics") { await answerByModel(deps, ctx, text, exact.length > 0); return state; }
   if (decidedIntent === "undo") { await undoBotChange(ctx, "latest"); return state; }
-  if (decidedIntent === "special_menu") return understandSpecialMenu(deps.decision, ctx, state, text);
+  if (decidedIntent === "special_menu") return understandMenus(deps.decision, ctx, state, text);
   if (decidedIntent === "new_offer") return understandOffer(deps.decision, ctx, state, text);
   if (decidedIntent === "new_item") return advance(ctx, { ...state, draft: { intent: decidedIntent, newItem: await newItemFromText(deps.text, text) } });
   const draft: RequestDraft = { intent: decidedIntent, text };

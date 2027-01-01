@@ -84,6 +84,21 @@ export const occasionQuestion: ClosedQuestion = { id: "occasion", prompt: "What 
   { id: "other", label: "it is not said, or something else" },
 ] };
 
+/** What a message about special menus wants, where there are some already (`special-menu-manage.ts`). */
+export const menusQuestion: ClosedQuestion = { id: "menus", prompt: "What does the café owner want with the special menus?", options: [
+  { id: "make", label: "make a new special menu" },
+  { id: "see", label: "know which menus there are, or which one runs on a day" },
+  { id: "end", label: "stop, cancel or skip a menu there is" },
+  { id: "again", label: "use a menu that ended another time" },
+  { id: "change", label: "change the days, dates, hours, name or items of a menu there is" },
+  { id: "delete", label: "delete a menu for good" },
+  { id: "other", label: "it is not clear, or something else" },
+] };
+const NO_MENU = "none";
+/** Which of the special menus there are; an option's id is the menu's. */
+export const whichMenuQuestion = (menus: ReadonlyArray<{ id: string; label: string }>): ClosedQuestion => ({ id: "which_menu", prompt: "Which special menu does the café owner mean?",
+  options: [...menus, { id: NO_MENU, label: "none of them, or it is not said" }] });
+
 export const ITEM_NONE = "none";
 export const ITEM_SEVERAL = "several";
 export function itemQuestion(items: readonly SearchItem[]): ClosedQuestion {

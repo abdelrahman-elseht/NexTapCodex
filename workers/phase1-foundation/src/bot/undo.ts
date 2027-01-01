@@ -13,13 +13,13 @@ import type { ActionContext } from "./chat";
 import { LIVE_CHANGE_UNDO } from "./confirmed-change";
 import { LOYALTY_CHANGED, undoLoyalty } from "./loyalty-write";
 import { OFFER_ADDED, OFFER_ENDED, undoOffer } from "./offer-write";
-import { SPECIAL_MENU_ADDED, undoSpecialMenu } from "./special-menu-save";
+import { SPECIAL_MENU_ADDED, SPECIAL_MENU_CHANGED, undoSpecialMenu } from "./special-menu-save";
 import { botText } from "./texts";
 
 export const UNDO_WINDOW_MS = 30 * 60_000;
 /** Who puts back each change that is not to one item. */
 const LIVE_UNDO: Readonly<Record<string, (ctx: ActionContext, row: AuditRow) => Promise<void>>> = { [OFFER_ADDED]: undoOffer, [OFFER_ENDED]: undoOffer,
-  [LOYALTY_CHANGED]: undoLoyalty, [SPECIAL_MENU_ADDED]: undoSpecialMenu };
+  [LOYALTY_CHANGED]: undoLoyalty, [SPECIAL_MENU_ADDED]: undoSpecialMenu, [SPECIAL_MENU_CHANGED]: undoSpecialMenu };
 const UNDOABLE = ["catalog.product.update", "catalog.product.create", "catalog.product.sold_out", ...Object.keys(LIVE_UNDO)];
 
 interface AuditRow { id: string; operation: string; entity_id: string; metadata_json: string; created_at: string }

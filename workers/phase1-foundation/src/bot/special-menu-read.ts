@@ -7,11 +7,12 @@ import { westernDigits } from "./numbers";
 import type { SpecialWhen } from "./special-menu-draft";
 
 const PRE = "(?:و ?)?(?:لل|[بل])?(?:ال)?";
-const word = (source: string, flags = "") => new RegExp(`(?<= )(?:${source})(?= )`, flags);
-const MENU = word(`${PRE}(?:منيو|مينيو|منيوهات|قايمه)|menus?`);
+export const word = (source: string, flags = "") => new RegExp(`(?<= )(?:${source})(?= )`, flags);
+export const MENU = word(`${PRE}(?:منيو|مينيو|منيوهات|قايمه)|menus?`);
 const SPECIAL = word(`${PRE}(?:خاص|خاصه|مخصوص|مخصوصه|سبيشيال)|special`, "g");
-/** About a menu there is: seeing, ending and using one again are not made here. */
-const OTHER = word("وقف|اوقف|الغي|شيل|امسح|انهي|اقفل|وريني|ورينا|ايه|ايش|امتي|هل|عدل|غير|stop|end|cancel|remove|delete|show|what|which|when|change|edit");
+/** Words about a menu there is, by what they ask (special-menu-manage-read.ts). */
+export const ABOUT = { end: "وقف|وقفي|وقفلي|اوقف|الغي|شيل|انهي|اقفل|stop|end|cancel|remove", delete: "امسح|امسحي|امسحلي|احذف|delete", see: "وريني|ورينا|ايه|ايش|امتي|هل|show|what|which|when", change: "عدل|عدلي|غير|غيرلي|change|edit" } as const;
+const OTHER = word(Object.values(ABOUT).join("|"));
 const OF_RAMADAN = `(?: (?:(?:من|في|of|in) )?(?:رمضان|ramadan))?`;
 const OCCASIONS: ReadonlyArray<[NonNullable<SpecialWhen["occasion"]>, RegExp]> = [
   ["last_ten", word(`${PRE}عشر(?:ه)? (?:ال)?اواخر${OF_RAMADAN}|${PRE}اخر عشر(?:ه)?(?: (?:ايام|ليالي))?${OF_RAMADAN}|last (?:ten|10)(?: (?:days|nights))?${OF_RAMADAN}`)],
@@ -34,7 +35,7 @@ const MONTHS = ["يناير|january|jan", "فبراير|february|feb", "مارس
 const MONTH = MONTHS.join("|");
 const monthOf = (name: string) => MONTHS.findIndex((names) => names.split("|").includes(name)) + 1;
 /** Plain words, with what joins digits kept as letters: 5/3 is "5sl3", 6:30 is "6c30", 2027-03-05 is "2027iso03iso05". */
-const plainDates = (text: string) => ` ${normaliseName(westernDigits(text).replace(/(\d{4})-(\d{1,2})-(\d{1,2})/g, "$1iso$2iso$3").replace(/(\d)\/(?=\d)/g, "$1sl").replace(/(\d):(?=\d)/g, "$1c")
+export const plainDates = (text: string) => ` ${normaliseName(westernDigits(text).replace(/(\d{4})-(\d{1,2})-(\d{1,2})/g, "$1iso$2iso$3").replace(/(\d)\/(?=\d)/g, "$1sl").replace(/(\d):(?=\d)/g, "$1c")
   .replace(/(\d)\s*[-–—]\s*(?=\d)/g, "$1 ل ").replace(/([\u0600-\u06FF])(?=\d)/g, "$1 "))} `;
 
 type Found = { year?: number | undefined; month: number; day: number };
@@ -114,11 +115,10 @@ export function readSpecial(text: string, today: string): SpecialRead {
 const WHOLE_DAY = word("طول اليوم|اليوم كله|كل اليوم|all day|whole day");
 const NIGHT = "بالليل|باليل|بليل|الليل|ليلا|at night|night", HALF_DAYS = `ص|صباحا|الصبح|الفجر|am|م|مساء|الضهر|الظهر|العصر|المغرب|العشا|pm|${NIGHT}`;
 
-/** One pair of hours, "day" for the whole day, or null when it is not clear (no morning or evening said). */
-export function readHours(text: string): [number, number] | "day" | null {
+/** The times of day in the text in minutes, null for one that is not clear (no morning or evening said), and the text without them. */
+export function readTimes(text: string): { minutes: Array<number | null>; rest: string } {
   const words = plainDates(text).replace(/(\d)(am|pm|ص|م) /g, "$1 $2 ");
-  if (WHOLE_DAY.test(words)) return "day";
-  const found = [...words.matchAll(new RegExp(`(?<=[ ])(\\d{1,2})(?:c(\\d{2}))?(?: (${HALF_DAYS}))?(?= )`, "g"))];
+  const pattern = new RegExp(`(?<=[ ])(\\d{1,2})(?:c(\\d{2}))?(?: (${HALF_DAYS}))?(?= )`, "g"), found = [...words.matchAll(pattern)];
   const clock24 = found.some(([, hour, , half]) => !half && (Number(hour) > 12 || Number(hour) === 0));
   const minutes = found.map(([, hour, past = "0", half]) => {
     const h = Number(hour), noon = h % 12 + 12, early = h % 12;
@@ -128,5 +128,12 @@ export function readHours(text: string): [number, number] | "day" | null {
     const night = new RegExp(`^(?:${NIGHT})$`).test(half), morning = /^(?:ص|صباحا|الصبح|الفجر|am)$/.test(half) || (night && (early < 6)) || (/^ال[ضظ]هر$/.test(half) && h === 11);
     return (morning ? early : noon) * 60 + Number(past);
   });
+  return { minutes, rest: words.replace(pattern, " ") };
+}
+
+/** One pair of hours, "day" for the whole day, or null when it is not clear. */
+export function readHours(text: string): [number, number] | "day" | null {
+  if (WHOLE_DAY.test(plainDates(text))) return "day";
+  const { minutes } = readTimes(text);
   return minutes.length === 2 && minutes[0] !== null && minutes[1] !== null && minutes[0] !== minutes[1] ? [minutes[0]!, minutes[1]!] : null;
 }
