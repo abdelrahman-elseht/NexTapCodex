@@ -28,7 +28,8 @@ type LiveProductOffer = { priceMinorBefore?: number; priceMinorAfter?: number; d
 type Bundle = { productIds: string[]; title?: string; priceMinor: number; endsAtUtc: string; options?: unknown[]; item?: string };
 export type PricingSource = { products: Product[]; categories: Array<{ id: string; title?: Text; times?: string[] }>; offers: Bundle[]; liveOffers: { products?: Record<string, LiveProductOffer>; offers?: Bundle[] } | null;
   charges: OrderCharges | null; deals: OrderDeal[]; best: boolean; currency: string; /** The menu's times (menu-times.ts); absent or empty: everything is served all day. */ menuTimes?: MenuTime[] };
-export type PricingItem = { id?: string | undefined; name: string; quantity: number; options?: string[] | undefined };
+export type PricingItem = { id?: string | undefined; name: string; quantity: number; options?: string[] | undefined;
+  /** How many of them are the sender's own, in a shared cart; absent: all (gift-pricing.ts). */ own?: number | undefined };
 export type PricedLine = { name: string; quantity: number; options?: string[]; lineMinor?: number; problem?: "gone" | "sold_out" | "off_time" | "option";
   /** On an off_time line: the time it is served in, and when that starts next on the café's clock. */
   offTime?: OffTime;
@@ -178,7 +179,7 @@ export function priceOrder(source: PricingSource, items: readonly PricingItem[],
   const offTimeOf = servedAt({ menuTimes: source.menuTimes ?? [], categories: source.categories }, input.timeZone, input.served ?? { at, late: true });
   const bundles = (source.liveOffers ? source.liveOffers.offers : source.offers) ?? [];
   const lines: PricedLine[] = [];
-  const priced: Array<Unit & { qty: number }> = [];
+  const priced: GiftLine[] = [];
   const sold: Array<SoldDetail["lines"][number]> = [];
   for (const item of items) {
     const base = { quantity: item.quantity, ...(item.options?.length ? { options: item.options } : {}) };
@@ -241,7 +242,7 @@ export function priceOrder(source: PricingSource, items: readonly PricingItem[],
     const offer = bundle || Number.isSafeInteger(liveOffer(product!)?.priceMinorAfter) ? { offer: true as const } : {};
     lines.push({ ...base, ...(labels.length ? { options: labels } : {}), name, lineMinor: Math.round(unitMinor * item.quantity), ...offer });
     if (optionMinors.length) sold[sold.length - 1] = { ...sold[sold.length - 1], optionMinors };
-    priced.push({ productId: item.id!, priceMinor: unitMinor, qty: item.quantity });
+    priced.push({ productId: item.id!, priceMinor: unitMinor, qty: item.quantity, ...(item.own === undefined ? {} : { own: item.own }) });
   }
   const totals = priceLines(priced, source, input);
   return { lines, ...totals, detail: { lines: sold, offerIds: totals.offers.map(({ id }) => id) } };

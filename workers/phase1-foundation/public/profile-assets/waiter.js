@@ -2,7 +2,7 @@
 /* The waiter scan page (/b/<slug>/waiter, tier 2 and up; rendered by src/profile-ui/site/waiter-page.ts). Loads only there,
    never on a guest page. A waiter scans the order code a guest's cart shows for a table order (group-cart.js waiterCode:
    "NXO2:" + base45 of deflate-raw JSON, or "NXO1:" + base64url, 'z' deflated or 'j' plain; the JSON is
-   { i: order id, t: table, n: name, p: number, o: note, g: the code of a loyalty gift the guest uses (the cashier's scan takes it off; this page only says so), l: [[item name, quantity, ["Group: Choice", ...]], ...],
+   { i: order id, t: table, n: name, p: number, o: note, g: the code of a loyalty gift the guest uses (the cashier's scan takes it off; this page only says so), m: with a gift in a shared cart, how many of each line are the sender's own, l: [[item name, quantity, ["Group: Choice", ...]], ...],
    a: the order's minute, ms / 60000; a code with none, older than 3 hours or from the future is refused,
    r: 1 when the order had already arrived: the open order says so, and says it is not known without it }).
    Time-based offers are priced at that minute, as the guest's cart did, not at the scan (Dec 15).

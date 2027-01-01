@@ -271,6 +271,20 @@ describe("the grey line and its button", () => {
   });
 });
 
+describe("under a special menu", () => {
+  // January 12, 2027 is a Tuesday: soup is on its menu, coffee is all day and has no time to name
+  const times: MenuTime[] = [menuTimes[0]!, { ...menuTimes[1]!, name: t("Tuesday menu", "قائمة الثلاثاء"), days: [2], hours: [[600, 600]], only: true }];
+  it.each([["en", "Tomorrow 10:00 AM"], ["ar", "غدًا 10:00 ص"]] as const)("says when an all day item is back, in %s", (lang, back) => {
+    const p = boot({ at: "2027-01-12T12:00:00", lang, times, cart: [line("coffee"), line("soup")] });
+    expect(p.whys()).toEqual([back, ""]);
+  });
+  it("names the item, not the menu that took its place, when only the server knows", () => {
+    const p = boot({ at: "2027-01-12T12:00:00", times: null, cart: [line("coffee"), line("soup")] });
+    p.page.off = { off: [{ name: "Coffee", time: "Tuesday menu", next: "2027-01-13T10:00", only: true }] };
+    expect([p.api.said(), p.whys()]).toEqual([true, ["Coffee is not served now", ""]]);
+  });
+});
+
 describe("delivery and pickup", () => {
   it("offers the next time that fits every item while the order is for now, and takes it on a tap", () => {
     const p = boot({ at: "2027-01-12T12:30:00" });

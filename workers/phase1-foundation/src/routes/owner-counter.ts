@@ -27,6 +27,7 @@ import { askedMarks, cancelAnswer, checkAnswer, laterAnswer, markAnswer, readyAn
 import { claimOrderByPhone, MAX_GROUP_MEMBERS, stampGroupLater } from "../domain/loyalty-guest";
 import { cardLink, confirmAnswer, confirmStampInput, stampGroupInput, stampRequest, undoStampInput } from "./owner-loyalty";
 import { orderStampKey, undoOrderStamp } from "../domain/loyalty-confirm";
+import { ownFits, withOwn } from "../domain/gift-pricing";
 import { holdForOrder, priceWithGift, type GiftedOrder } from "../domain/loyalty-gift-order";
 import { settleRefused } from "../domain/loyalty-gift-settle";
 import { redeemReward } from "../domain/loyalty-redeem";
@@ -212,7 +213,8 @@ const scannedOrder = z.object({
   expectTotalMinor: z.number().int().min(0).max(1e9).optional(),
   // the loyalty gift the guest uses, as in routes/pager.ts: the one-time code of their own phone, in the order code
   gift: z.string().regex(WIN_CODE).optional(),
-}).strict();
+  own: z.array(z.number().int().min(0).max(99)).max(MAX_CODE_LINES).optional(),
+}).strict().refine(ownFits);
 router.post(counter + "/orders/scan", async (context) => {
   const denied = await requireCounter(context, "phone");
   if (denied) return denied;
@@ -245,7 +247,7 @@ router.post(counter + "/orders/scan", async (context) => {
   const orderId = order.orderId.toLowerCase(), orders = orderBook(env, lock.pageId);
   const place = { db: env.DB, books: (pageId: string) => orderBook(env, pageId), secret: () => loyaltyCardSecret(env), businessId: lock.businessId,
     enabled: page.loyaltyOn === 1 && tierHasFeature(context.get("counterPlanTier"), "loyalty") };
-  const { priced, gift, missed }: GiftedOrder<ScannedPricedOrder | null> = source ? await priceWithGift(place, order.gift, orderId, source, when.language, (on) => priceOrderCode(source, order.items, { ...when, gift: on }), when.now)
+  const { priced, gift, missed }: GiftedOrder<ScannedPricedOrder | null> = source ? await priceWithGift(place, order.gift, orderId, source, when.language, (on) => priceOrderCode(source, withOwn(order.items, order.own), { ...when, gift: on }), when.now)
     : { priced: null, ...(order.gift ? { missed: "cart" } : {}) };
   const totals = priced ? { subtotalMinor: priced.subtotalMinor, serviceMinor: priced.serviceMinor, taxMinor: priced.taxMinor,
     deliveryFeeMinor: priced.deliveryFeeMinor, totalMinor: priced.totalMinor, currency: priced.currency } : null;

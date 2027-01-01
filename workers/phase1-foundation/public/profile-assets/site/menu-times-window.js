@@ -101,7 +101,7 @@
     if (off && time?.days?.length <= 2) day = fill(w.every, { d: time.days.map((wd) => `${words({ weekday: 'long' }, Date.UTC(2023, 0, 1 + wd))}${ar ? '' : 's'}`).join(w.and) });
     else if (off === 1) day = w.tomorrow;
     else if (off) day = fill(w.on, { d: words(off < 7 ? { weekday: 'long' } : { day: 'numeric', month: 'short' }, date) });
-    return fill(w.served, { d: day, a: clock(s.starts % DAY) }) + (full && run.on && run.ends !== null ? fill(w.to, { b: clock(run.ends % DAY) }) : '');
+    return fill(w.served, { d: day, a: clock(s.starts % DAY) }) + (full && run.on && run.id && run.ends !== null ? fill(w.to, { b: clock(run.ends % DAY) }) : '');
   }
 
   // each choice that is another item: off with why. True when a picked one had to go (the rows are then drawn again).

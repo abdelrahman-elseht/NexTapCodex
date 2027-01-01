@@ -33,15 +33,23 @@
       zone,
       lang: data.language === 'ar' ? 'ar' : 'en',
       times: catalog.menuTimes || [],
+      special: (catalog.menuTimes || []).some((time) => time.only),
       categories: catalog.categories,
       products: new Map(catalog.products.map((product) => [product.id, product])),
       // a meal deal's card (catalog-data.js names it by its place) and the items in it
       deals: new Map(offers.map((offer, n) => [offer.item || `__bundle_offer_${n}`, offer.productIds || []])),
     });
   }
-  const judge = (ids, ms) => (ids ? SiteMenuTimes.state(menu().times, ids, menu().zone, ms) : ALWAYS);
+  // each answer is kept for its minute: with a special menu every item of the page asks
+  let minute = null, answers = null;
+  function judge(ids, ms) {
+    if (!ids && !menu().special) return ALWAYS;
+    const at = Math.floor(ms / 6e4), key = String(ids);
+    if (at !== minute) { minute = at; answers = {}; }
+    return (answers[key] ||= SiteMenuTimes.state(menu().times, ids, menu().zone, ms));
+  }
   // the times an item follows come from all its categories (the page's copies of it each name one), so never from a copy
-  const idsOf = (product) => SiteMenuTimes.of(product, menu().categories);
+  const idsOf = (product) => SiteMenuTimes.of(product, menu().categories, menu().times);
 
   /** An item, or a meal deal (on only while all its items are: it reads as the one that is on again last). */
   function state(id, ms = Date.now()) {
@@ -52,10 +60,13 @@
     if (off.length) return off.reduce((last, one) => ((one.starts ?? Infinity) > (last.starts ?? Infinity) ? one : last));
     return members.filter((one) => one.ends !== null).sort((a, b) => a.ends - b.ends)[0] || ALWAYS;
   }
-  /** A section by its category id, or null for one that is served all day. */
+  /** A section by its category id, or null for one that is served all day. Under a special menu a section is on with any item of it. */
   function section(id, ms = Date.now()) {
-    const category = menu().categories.find((one) => one.id === id);
-    return category?.times?.length ? judge(category.times, ms) : null;
+    const { categories, special, products } = menu(), category = categories.find((one) => one.id === id);
+    if (!category || !(category.times?.length || special)) return null;
+    const s = judge(category.times?.length ? category.times : null, ms);
+    if (s.on || !s.only) return s;
+    return [...products.values()].filter((product) => product.categoryIds?.includes(id)).map((product) => state(product.id, ms)).find((one) => one.on) || s;
   }
 
   // the clock as the page's open line writes it ("until 5:00 PM" without its first word)
@@ -71,7 +82,7 @@
     const time = menu().times.find((one) => one.id === s.id), few = time?.days?.length <= 2, wd = weekday(s.day, off);
     if (where === 'section' && few && off <= 7) {
       const end = time.hours.find((pair) => pair[0] === at)?.[1];
-      return fill(c.span, { d: [...time.days].sort().map((day) => c.every[day]).join(c.and), a: t, b: clock(end) });
+      if (end !== undefined) return fill(c.span, { d: [...time.days].sort().map((day) => c.every[day]).join(c.and), a: t, b: clock(end) });
     }
     if (off === 1) return chip ? c.tomorrow : `${c.tomorrow} ${t}`;
     if (off < 7 || (few && off === 7)) {
@@ -84,7 +95,7 @@
   /** The line under a section's name: "Until 12:00 PM" while on (none when it does not end), else when it is on again. */
   function line(s) {
     if (!s.on) return later(s, 'section');
-    if (s.ends === null) return '';
+    if (s.ends === null || s.id === null) return '';   // all day, though a special menu comes
     const c = COPY[menu().lang], far = s.ends - s.min >= DAY;
     return fill(c.until, { t: `${far ? `${c.days[weekday(s.day, Math.floor(s.ends / DAY))]} ` : ''}${clock(s.ends)}` });
   }
@@ -92,8 +103,8 @@
   /** Under All while only all-day items are on and a time still starts today: "Lunch from 1:00 PM". */
   function nextLine(ms = Date.now()) {
     const { products, times, lang } = menu();
-    const timed = [...products.values()].filter((product) => shown(product) && idsOf(product)).map((product) => state(product.id, ms));
-    if (!timed.length || timed.some((s) => s.on)) return '';
+    const timed = [...products.values()].filter(shown).map((product) => state(product.id, ms)).filter((s) => s.id);   // all day: no id
+    if (timed.some((s) => s.on)) return '';
     const soon = timed.filter((s) => s.starts !== null && s.starts < DAY).sort((a, b) => a.starts - b.starts)[0];
     const name = soon && times.find((time) => time.id === soon.id)?.name;
     return name ? fill(COPY[lang].next, { name: name[lang] || name.en || name.ar, t: clock(soon.starts) }) : '';
@@ -234,7 +245,7 @@
       if (!s) continue;
       if (s.on) ended.delete(category.id);
       else if (wasOn.has(category.id)) ended.set(category.id, fill(c.ended, { t: clock(wasOn.get(category.id)) }));
-      if (s.on && s.ends !== null) wasOn.set(category.id, s.ends); else wasOn.delete(category.id);
+      if (s.on && s.id && s.ends !== null) wasOn.set(category.id, s.ends); else wasOn.delete(category.id);
     }
     const now = [...menu().products.keys()].map((id) => Number(on(id))).join('') + menu().categories.map((category) => Number(section(category.id)?.on !== false)).join('');
     if (seen && seen !== now) stale = true;
@@ -343,6 +354,7 @@
 
   // For the owner's preview at an hour (editor/menu-times-preview.js): the menu as just opened; true when it took a new order.
   function redraw(all) {
+    minute = null;   // another moment stands for now
     look();
     all ||= stale;
     if (all) { sortItems(); reorder(); }

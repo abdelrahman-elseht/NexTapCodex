@@ -4,16 +4,17 @@
    Loaded by cart.js once a friend's code was added (group-cart.js), never for a guest who orders alone.
    Who has how many comes from the group's record ('nextap:group:<pageId>', 6 hours): from[friend].lines, [[line key, qty]]; what is left of a
    line is this phone's own. Excludes the cart's lines and prices (cart.js, cart-order.js) and the friend's gift, which only that friend's
-   phone knows. Exposes window.SiteSplit: rows, the lines to draw; add, a change to one person's line; pay, the amounts. */
+   phone knows. Exposes window.SiteSplit: rows, the lines to draw; add, a change to one person's line; pay, the amounts; own, this phone's units. */
 (() => {
   const KEY = `nextap:group:${globalThis.__nextapSiteData.catalog.pageId}`, esc = SiteEscape.html, t = SiteCopy.t;
   const keyOf = it => JSON.stringify([it.productId, (it.options || []).map(o => [o.name, o.value])]);
   const read = () => { try { const g = JSON.parse(localStorage.getItem(KEY)); return Date.now() - g.at < 6 * 3600e3 && g.from ? g : null; } catch { return null; } };
   const sum = list => list.reduce((all, n) => all + n, 0);
 
-  let people = [];   // { id ('' for this phone's own), rows }
+  let cart, people = [];   // the cart's lines; { id ('' for this phone's own), rows }
   const rows = (items, lineOf) => {
     const g = read(), left = new Map(items.map(it => [it, it.qty]));
+    cart = items;
     people = [];
     const person = (id, name, phone, count) => {
       const list = [];
@@ -54,7 +55,7 @@
   /** What each person pays, in minor units: { sub, total } a person, whose totals add up to the bill's exactly. plain: the bill without the
       gift (cart-order.js amounts), fees: its rows, total: the bill's. An offer on items goes to those whose items it is about, by their
       price; an order discount, a percent service and the tax follow what each one has; a fixed fee is shared equally; the gift comes off
-      this phone's own part, and only what that part cannot take comes off the others'. */
+      this phone's own part (gift.js never takes more; what rounding leaves over comes off the others'). */
   const shares = (list, plain, fees, total) => {
     const sub = list.map(p => sum(p.rows.map(r => (r.valid ? Math.round(r.amt * 100) : 0)))), even = sub.map(n => (n > 0 ? 1 : 0));
     let net = [...sub];
@@ -75,6 +76,10 @@
     return net.map((n, i) => { run += n; const minor = Math.round(run + 1e-6) - told; told += minor; return { sub: sub[i], total: minor }; });
   };
 
+  /** How many of each line are this phone's own, for its loyalty gift: of these lines, or of the cart's as they are sent (none that is
+      out); nothing when no friend has any. */
+  const own = (items = cart.filter(it => !it.out)) => people[0] && items.map(it => sum(people[0].rows.map(r => (!r.who && r.it.key === it.key ? r.qty : 0))));
+
   const num = minor => (minor / 100).toFixed(2);
   const pay = (host, plain, fees, computed) => {
     for (const p of people) for (const r of p.rows) r.valid = !r.it.out && SiteCartOrder.isValidLine(r.it, PRODUCTS);
@@ -91,6 +96,6 @@
     if (!line.hidden) Cart.roll(line, `<span>${esc(gift.name)}</span><span dir="ltr">-${Cart.rolled(num(gift.minor))}</span>`);
   };
 
-  window.SiteSplit = { rows, add, pay, shares };
+  window.SiteSplit = { rows, add, pay, shares, own };
   window.Cart?.sync();
 })();

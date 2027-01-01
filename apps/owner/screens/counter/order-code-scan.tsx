@@ -18,7 +18,7 @@ import { cleanPagerOrder, type PagerOrder } from "../pager-order";
 import { OrderWarnings } from "../order-card-parts";
 import { OrderLines } from "../order-lines";
 
-export type ScannedOrder = { orderId: string; tableNumber: string; customerName?: string; phone?: string; note?: string; /** The one-time code of the loyalty gift the guest uses. */ gift?: string;
+export type ScannedOrder = { orderId: string; tableNumber: string; customerName?: string; phone?: string; note?: string; /** The one-time code of the loyalty gift the guest uses. */ gift?: string; /** In a shared cart: the units of each line that are the sender's own. */ own?: number[];
   items: Array<{ name: string; quantity: number; options?: string[] }>; orderedAt?: number };
 
 const B45 = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ $%*+-./:";
@@ -83,7 +83,7 @@ export async function readOrderCode(raw: string, now = Date.now()): Promise<Scan
     const problem = orderCodeProblem(orderedAt, now);
     if (problem) return problem;
     const customerName = text(code.n, 40), phone = text(code.p, 40), note = text(code.o, 100), gift = text(code.g, 44);
-    return { orderId, tableNumber, items, orderedAt, ...(customerName ? { customerName } : {}), ...(phone ? { phone } : {}), ...(note ? { note } : {}), ...(gift.length === 44 ? { gift } : {}) };
+    return { orderId, tableNumber, items, orderedAt, ...(customerName ? { customerName } : {}), ...(phone ? { phone } : {}), ...(note ? { note } : {}), ...(gift.length === 44 ? { gift } : {}), ...(Array.isArray(code.m) ? { own: code.m.map(Number) } : {}) };
   } catch {
     return null;
   }

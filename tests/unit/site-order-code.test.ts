@@ -99,9 +99,9 @@ describe("order code: drawn ahead and kept", () => {
     const { readOrderCode } = await import("../../apps/owner/screens/counter/order-code-scan");
     expect(await readOrderCode(value)).toEqual({ orderId: order.idempotencyKey, tableNumber: "1", customerName: "Sara", phone: "01012345678", items: order.items, orderedAt: expect.any(Number) });
     // a loyalty gift the guest uses goes with it, for the server to check
-    view.code({ ...order, gift: "G".repeat(44) }, "ready");
+    view.code({ ...order, gift: "G".repeat(44), own: [1] }, "ready");
     await settle();
-    expect(await readOrderCode(view.mounts[1]!.value)).toMatchObject({ orderId: order.idempotencyKey, gift: "G".repeat(44) });
+    expect(await readOrderCode(view.mounts[1]!.value)).toMatchObject({ orderId: order.idempotencyKey, gift: "G".repeat(44), own: [1] });
     expect(await readOrderCode("NXO2:@@@")).toBeNull();
     // an NXO1 code (base64url) still reads; with no time, older than 3 hours, or ahead of the reader's clock it is refused,
     // each with its own reason (owner, Dec 15; job 7: a guest phone a day off read as "more than 3 hours old")

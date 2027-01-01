@@ -92,7 +92,8 @@
     const ends = [...new Set(times().flatMap((time) => time.hours.map((pair) => pair[1])))].filter((end) => end <= s.min).sort((a, b) => b - a);
     for (const end of ends) {
       const at = from - (s.min - end) * MIN;
-      if (view().on(id, at - MIN) && !view().on(id, at)) return { t: clock(end), n: nameOf(view().state(id, at - MIN).id) };
+      const was = view().state(id, at - MIN);
+      if (was.on && was.id && !view().on(id, at)) return { t: clock(end), n: nameOf(was.id) };
     }
     return null;
   }
@@ -101,6 +102,7 @@
     const end = ended(part.id, m.ms);
     if (end) return fill(w.ended, end);
     const s = view().state(part.id, m.ms), n = nameOf(s.id);
+    if (!s.id) return view().label(part.id, m.ms);   // no time of its own comes next: an all day item under a special menu, or one that is over
     if (s.starts === null) return fill(w.not, { n });
     return s.starts < DAY ? fill(w.from, { n, t: clock(s.starts) }) : `${n}: ${view().label(part.id, m.ms)}`;
   }
@@ -110,7 +112,7 @@
     if (!part) return '';
     const end = ended(part.id, m.ms), s = view().state(part.id, m.ms);
     if (end) return fill(w.until, end);
-    return s.starts !== null && s.starts < DAY ? fill(w.starts, { n: nameOf(s.id), t: clock(s.starts) }) : '';
+    return s.id && s.starts !== null && s.starts < DAY ? fill(w.starts, { n: nameOf(s.id), t: clock(s.starts) }) : '';
   }
   /** Why a line cannot be ordered at the moment, or ''. */
   function verdict(line, m) {
@@ -118,7 +120,7 @@
     if (part) return `${part.choice ? `${part.choice}: ` : ''}${lineWords(part, m)}`;
     const mark = marked(line, m);
     if (!mark) return '';
-    return m.at ? fill(w.at, { t: clock((Date.parse(`${m.at}Z`) / MIN) % DAY) }) : fill(w.not, { n: mark.time });
+    return m.at ? fill(w.at, { t: clock((Date.parse(`${m.at}Z`) / MIN) % DAY) }) : fill(w.not, { n: mark.only ? mark.name : mark.time });
   }
 
   /* ---------- The cart ---------- */

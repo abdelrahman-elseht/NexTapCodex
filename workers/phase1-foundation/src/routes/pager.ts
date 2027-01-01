@@ -29,6 +29,7 @@ import { orderBook, type OrderClaim } from "../domain/order-book";
 import { FRIEND_CODE } from "../domain/order-book-friends";
 import { cardPhone, loyaltyCardSecret, loyaltyPhoneSecret, normalizePhone, phoneKey } from "../domain/loyalty-keys";
 import { guestCard, isCardToken, groupMembersJson, MAX_GROUP_MEMBERS, orderCardToken, type GroupMemberClaim } from "../domain/loyalty-guest";
+import { ownFits, withOwn } from "../domain/gift-pricing";
 import { holdForOrder, priceWithGift, type GiftedOrder, type GiftForPricing } from "../domain/loyalty-gift-order";
 import { settleRefused } from "../domain/loyalty-gift-settle";
 import { guestStamp, guestStatus, isWinCode, WIN_CODE } from "../domain/loyalty-win";
@@ -94,7 +95,10 @@ const schema = z.object({
   // The loyalty gift the guest uses on this order: the one-time code on their own phone (domain/loyalty-gift-order.ts). Its total above has
   // the gift in it, so a gift that is gone is answered as changed prices, with the reason.
   gift: z.string().regex(WIN_CODE).optional(),
+  // A shared cart with a gift: how many units of each line are the sender's own, the only ones it works on (domain/gift-pricing.ts). Without it, all.
+  own: z.array(z.number().int().min(0).max(99)).max(40).optional(),
 }).strict().superRefine((order, ctx) => {
+  if (!ownFits(order)) ctx.addIssue({ code: "custom", path: ["own"], message: "not_the_lines" });
   if (order.at && order.mode === "dine_in") ctx.addIssue({ code: "custom", path: ["at"], message: "not_for_tables" });
   if (order.mode === "dine_in" && !order.tableNumber) ctx.addIssue({ code: "custom", path: ["tableNumber"], message: "required" });
   if (order.mode !== "delivery" && !order.customerName) ctx.addIssue({ code: "custom", path: ["customerName"], message: "required" });
@@ -188,7 +192,7 @@ router.post("/api/pager/:slug", async (c) => {
   if (picked) order.details = cafeTimeWords(picked, timeZone, language);
   const served = menuMoment(later?.due ?? picked, now.getTime());
   const place = { db: c.env.DB, books: (pageId: string) => orderBook(c.env, pageId), secret: () => loyaltyCardSecret(c.env), businessId: page.businessId, enabled: page.loyaltyOn === 1 };
-  const price = (gift: GiftForPricing | null) => source ? priceOrder(source, order.items, { mode: order.mode, now, timeZone, language, gift, served }) : null;
+  const price = (gift: GiftForPricing | null) => source ? priceOrder(source, withOwn(order.items, order.own), { mode: order.mode, now, timeZone, language, gift, served }) : null;
   const { priced, gift, missed }: GiftedOrder<ReturnType<typeof price>> = source ? await priceWithGift(place, order.gift, orderId, source, language, price, now)
     : { priced: null, ...(order.gift ? { missed: "cart" } : {}) };
   // The same order again after its gift was used or its hold ended is not a new one: the book has it, so it is answered as received.

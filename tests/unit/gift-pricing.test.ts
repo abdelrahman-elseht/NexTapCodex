@@ -10,15 +10,18 @@ import { minAfterOffersLast, type OrderDeal, type OrderDealMode } from "../../wo
 import { orderAmounts, type PricingSource } from "../../workers/phase1-foundation/src/domain/order-pricing";
 
 const publicDir = new URL("../../workers/phase1-foundation/public/profile-assets/", import.meta.url);
-const context = createContext({ URL });
-for (const file of ["profile-cart-routing.js", "site/cart-order.js", "site/gift.js"]) runInContext(readFileSync(new URL(file, publicDir), "utf8"), context);
+const context = createContext({ URL, __nextapSiteData: { catalog: { pageId: "page" } }, SiteEscape: { html: String }, SiteCopy: { t: String } });
+context.window = context;
+for (const file of ["profile-cart-routing.js", "site/cart-order.js", "site/gift.js", "site/cart-split.js"]) runInContext(readFileSync(new URL(file, publicDir), "utf8"), context);
 type GuestAmounts = { totalMinor: number; subtotalMinor: number; serviceMinor: number; taxMinor: number; deliveryFeeMinor: number; saved?: number; deals: Array<{ id: string; kind: string; minor: number }> };
-const guest = context as unknown as { SiteGift: { amounts(lines: unknown[], charges: unknown, mode: string, gift: unknown, now: Date): GuestAmounts; why(reason: string, language: string): string } };
+const guest = context as unknown as { SiteGift: { amounts(lines: unknown[], charges: unknown, mode: string, gift: unknown, now: Date): GuestAmounts; why(reason: string, language: string): string };
+  SiteCartOrder: { amounts(lines: unknown[], charges: unknown, mode: string, now: Date): GuestAmounts; chargeRows(charges: unknown, mode: string, sums: GuestAmounts): unknown };
+  SiteSplit: { shares(people: unknown[], plain: GuestAmounts, fees: unknown, total: number): Array<{ total: number }> } };
 
 const NOW = new Date("2026-12-28T12:00:00Z");
 const charges = { onsite: { taxPercent: 14, servicePercent: 12 }, delivery: { taxPercent: 14, deliveryFeeMinor: 2500 }, pickup: {} };
 const deal = (change: Partial<OrderDeal>): OrderDeal => ({ id: "gift", kind: "buy_get", on: true, ...change });
-const line = (productId: string, priceMinor: number, qty = 1): GiftLine => ({ productId, priceMinor, qty });
+const line = (productId: string, priceMinor: number, qty = 1, own?: number): GiftLine => ({ productId, priceMinor, qty, ...(own === undefined ? {} : { own }) });
 
 function server(lines: GiftLine[], gift: MenuGift, mode: OrderDealMode = "pickup", deals: OrderDeal[] = [], best = false) {
   const source = { charges, deals, best } as unknown as PricingSource;
@@ -86,6 +89,34 @@ describe("what a gift takes off", () => {
   });
 });
 
+describe("in a shared cart, the sender's own items only", () => {
+  const half = { deal: deal({ kind: "order_off", pct: 50 }) }, latte = { deal: deal({ productIds: ["latte"], buy: 0, get: 1 }) };
+  const tenOff = deal({ id: "ten", kind: "order_off", pct: 10 }), friendsLattes = deal({ id: "two", productIds: ["latte"], buy: 1, get: 1 });
+  // Ahmed sends: kebab is his, fatta is Sara's
+  const ahmed = line("kebab", 20000, 1, 1), sara = line("fatta", 10000, 1, 0);
+  it.each<[string, GiftLine[], MenuGift, OrderDealMode, OrderDeal[], { minor: number; total: number } | null]>([
+    ["half off his 200 and not her 100", [ahmed, sara], half, "pickup", [], { minor: 10000, total: 20000 }],
+    ["the same item from both: his 4 of 6", [line("latte", 5000, 6, 4)], half, "pickup", [], { minor: 10000, total: 20000 }],
+    // 300 less 10% is 270, his part 180: 90 off; then 12% and 14% on 180 (21.60 + 28.22)
+    ["an offer, service and tax around it", [ahmed, sara], half, "dine_in", [tenOff], { minor: 9000, total: 22982 }],
+    // her free latte is hers: his part is his whole 200
+    ["an offer on her items only", [ahmed, line("latte", 5000, 2, 0)], half, "pickup", [friendsLattes], { minor: 10000, total: 15000 }],
+    ["an amount stops at his part", [line("tea", 3000, 1, 1), sara], { deal: deal({ kind: "order_off", amountMinor: 5000 }) }, "pickup", [], { minor: 3000, total: 10000 }],
+    ["the cap", [ahmed, sara], { ...half, maxMinor: 4000 }, "pickup", [], { minor: 4000, total: 26000 }],
+    ["his items under the gift's minimum, the cart over it", [ahmed, sara], { deal: deal({ kind: "order_off", pct: 50, minSubtotalMinor: 25000 }) }, "pickup", [], null],
+    ["a free item that only she has", [ahmed, line("latte", 5000, 1, 0)], latte, "pickup", [], null],
+    ["buy 2 get 1, one of the three hers", [line("latte", 5000, 3, 2)], { deal: deal({ productIds: ["latte"], buy: 2, get: 1 }) }, "pickup", [], null],
+    ["items together, one of them hers", [ahmed, sara], { ids: ["kebab", "fatta"], priceMinor: 1000 }, "pickup", [], null],
+    // his part of the 25 fee, by his 200 of 300; the 300 carries 14% tax
+    ["free delivery", [ahmed, sara], { deal: deal({ kind: "free_delivery" }) }, "delivery", [], { minor: 1666, total: 35034 }],
+    // 100 off 150 leaves his latte 16.66; free, it would leave 100 off her 100, and nothing to pay
+    ["never more than his part when the offers would move to her items", [line("latte", 5000, 1, 1), sara], latte, "pickup", [deal({ id: "hundred", kind: "order_off", amountMinor: 10000 })], { minor: 1666, total: 3334 }],
+  ])("%s", (_, lines, gift, mode, deals, result) => {
+    const here = server(lines, gift, mode, deals);
+    expect(here && { minor: here.minor, total: here.amounts.totalMinor }).toEqual(result);
+  });
+});
+
 describe("the guest's cart and the server", () => {
   // a fixed sequence, so a failure can be read again
   let seed = 20261228;
@@ -101,10 +132,19 @@ describe("the guest's cart and the server", () => {
       ...(next(2) ? { pct: 1 + next(99) } : {}), ...(next(3) === 0 ? { minSubtotalMinor: 1 + next(15000), ...(next(2) ? { minAfterOffers: true } : {}) } : {}) });
   };
 
-  it("reach the same gift, tax, service and total over 4,000 carts", () => {
+  /** What the friends pay with this total, by the split of the bill under the cart (site/cart-split.js). */
+  const friendsPay = (lines: GiftLine[], deals: OrderDeal[], best: boolean, mode: OrderDealMode, total?: number) => {
+    const set = { ...charges, deals: minAfterOffersLast(deals), best }, plain = guest.SiteCartOrder.amounts(lines, set, mode, NOW);
+    const rows = (units: (one: GiftLine) => number) => lines.map((one) => ({ it: one, valid: true, amt: units(one) / 100 }));
+    const hers = (one: GiftLine) => Math.round(one.priceMinor * (one.qty - one.own!));
+    return guest.SiteSplit.shares([{ id: "", rows: rows((one) => Math.round(one.priceMinor * one.qty) - hers(one)) }, { id: "friend", rows: rows(hers) }], plain,
+      guest.SiteCartOrder.chargeRows(set, mode, plain), total ?? plain.totalMinor)[1]!.total;
+  };
+
+  it.each(["one person's", "shared"])("reach the same gift, tax, service and total over 4,000 %s carts", (whose) => {
     let withOne = 0;
     for (let n = 0; n < 4000; n += 1) {
-      const lines = Array.from({ length: 1 + next(4) }, () => { const qty = 1 + next(4); return line(some(ids), next(4) === 0 ? (1 + next(30000)) / qty : 100 + next(12000), qty); });
+      const shared = whose === "shared", lines = Array.from({ length: 1 + next(4) }, () => { const qty = 1 + next(4); return line(some(ids), next(4) === 0 ? (1 + next(30000)) / qty : 100 + next(12000), qty, shared ? next(qty + 1) : undefined); });
       const deals = Array.from({ length: next(4) }, (_, at) => anyDeal(`o${at}`)), best = next(2) === 0, mode = some(["dine_in", "delivery", "pickup"] as const);
       const own = { ...anyDeal("gift"), minAfterOffers: undefined };
       const gift: MenuGift = { ...(next(5) === 0 ? { ids: ["a", "b"], priceMinor: 1 + next(15000) } : { deal: own, ...(next(3) === 0 ? { maxMinor: 1 + next(5000) } : {}) }), ...(next(3) === 0 ? { alone: true as const } : {}) } as MenuGift;
@@ -116,12 +156,19 @@ describe("the guest's cart and the server", () => {
         .toEqual([expected.totalMinor, expected.subtotalMinor, expected.serviceMinor, expected.taxMinor, expected.deliveryFeeMinor, here?.minor]);
       expect(there.deals.filter((one) => one !== mine).map((one) => [one.id, one.minor]), say).toEqual(expected.applied.map((one) => [one.deal.id, one.minor]));
       if (here) { withOne += 1; expect(there.totalMinor, say).toBeGreaterThanOrEqual(0); expect(there.totalMinor, say).toBeLessThan(plain.totalMinor); }
+      // the friends' part is paid in full and is the same with the gift, to the rounding of service and tax
+      if (here && shared) {
+        const owed = friendsPay(lines, deals, best, mode);
+        expect(there.totalMinor, say).toBeGreaterThanOrEqual(owed - 2);
+        expect(Math.abs(friendsPay(lines, deals, best, mode, there.totalMinor) - owed), say).toBeLessThanOrEqual(2);
+      }
+      if (!shared) expect(server(lines.map((one) => ({ ...one, own: one.qty })), gift, mode, deals, best), say).toEqual(here);
     }
     expect(withOne).toBeGreaterThan(1000);
   });
 
   it("says why a gift is not on the order, in both languages", () => {
-    for (const reason of ["used", "held", "off", "words", "cart", "invalid"]) {
+    for (const reason of ["used", "held", "off", "words", "cart", "own", "invalid"]) {
       expect(guest.SiteGift.why(reason, "en")).toMatch(/[a-z]\.$/);
       expect(guest.SiteGift.why(reason, "ar")).toMatch(/[\u0600-\u06FF]\.$/);
     }

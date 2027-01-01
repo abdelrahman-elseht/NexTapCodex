@@ -11,7 +11,7 @@ type Item = { productId: string; key: string; name: string; qty: number; price: 
 type Row = { it: Item; qty: number; who: string; amt: number; head?: string; tail?: string };
 type Sums = { subtotalMinor: number; serviceMinor: number; taxMinor: number; deliveryFeeMinor: number; totalMinor: number; deals: { kind: string; minor: number; name?: string }[] };
 type Order = { amounts(lines: unknown[], charges: unknown, mode: string): Sums; chargeRows(charges: unknown, mode: string, sums: Sums): unknown };
-type Split = { rows(items: Item[], lineOf: (it: Item) => number): Row[] | undefined; add(who: string, it: Item, n: number): void; pay(host: unknown, plain: Sums, fees: unknown, sums: Sums): void };
+type Split = { rows(items: Item[], lineOf: (it: Item) => number): Row[] | undefined; add(who: string, it: Item, n: number): void; pay(host: unknown, plain: Sums, fees: unknown, sums: Sums): void; own(): number[] | undefined };
 
 const GROUP = "nextap:group:page", store: Record<string, string> = {};
 const MENU = ["tea", "cake", "latte", "juice"].map((id) => ({ id, name: id, soldOut: false, options: [] }));
@@ -66,6 +66,15 @@ describe("whose the lines are", () => {
     expect(rows[1]!.head).not.toContain("01000000001");
     expect(rows[3]!.head).toContain('href="tel:01000000001"');
     expect(rows[2]!.head).toBeUndefined();
+  });
+
+  it("counts this phone's own units of each line that is sent, for its gift", () => {
+    friends({ Mona: { tea: 1, cake: 1 }, Ali: { tea: 2 } });
+    split.rows([item("tea", 4, 10), { ...item("juice", 2, 5), out: true } as Item, item("cake", 1, 30), item("latte", 2, 20)], lineOf);
+    expect(split.own()).toEqual([1, 0, 2]);
+    delete store[GROUP];
+    split.rows([item("tea", 4, 10)], lineOf);
+    expect(split.own()).toBeUndefined();
   });
 
   it("a line's parts add up to the line when its price has a fraction", () => {

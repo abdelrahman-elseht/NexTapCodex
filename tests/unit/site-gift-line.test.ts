@@ -17,7 +17,7 @@ const kept = (gift: unknown = FREE_LATTE, card: object = {}, code = CODE) => ({ 
 type Sums = { totalMinor: number; deals: Array<{ kind: string; name: string; minor: number }> };
 type GiftLine = ((reason?: string) => void) & { amounts: (lines: Line[], charges: object, mode: string, now: Date) => Sums; body: () => { gift: string } | undefined };
 
-function page(input: { stamps?: unknown; lines?: Line[]; mode?: string; lang?: string; store?: Record<string, unknown>; remote?: object; options?: unknown[]; withGift?: boolean; off?: string[] } = {}) {
+function page(input: { stamps?: unknown; lines?: Line[]; mode?: string; lang?: string; store?: Record<string, unknown>; remote?: object; options?: unknown[]; withGift?: boolean; off?: string[]; own?: number[] } = {}) {
   const store = new Map(Object.entries({ "nextap:stamps:cafe": input.stamps ?? kept(), ...input.store }).map(([k, v]) => [k, JSON.stringify(v)]));
   let lines = input.lines ?? [latte, cake];
   const calls = { read: 0, menu: 0, synced: 0 }, hidden: boolean[] = [];
@@ -36,6 +36,7 @@ function page(input: { stamps?: unknown; lines?: Line[]; mode?: string; lang?: s
     Cart: { roll: (el: { innerHTML: string }, html: string) => { el.innerHTML = html; }, rolled: (v: string) => v, sync: () => { calls.synced += 1; const saved = store.get("nextap:cart:p1"); if (saved) lines = (JSON.parse(saved) as { lines: Array<{ productId: string; quantity: number; priceMinor: number }> }).lines.map((line) => ({ productId: line.productId, qty: line.quantity, priceMinor: line.priceMinor })); price(); } },
   };
   if (input.off) context.SiteCartTimes = { off: (id: string) => input.off!.includes(id) };
+  if (input.own) context.SiteSplit = { own: () => input.own };   // cart-split.js: this phone's units of each line
   context.window = context;
   createContext(context);
   runInContext(escapeLine, context);
@@ -149,6 +150,24 @@ describe("a gift item outside its menu time", () => {
     expect(page({ lines: [cake], store: chosen }).words()).toContain("|Add it|");
     const off = page({ lines: [cake], store: chosen, off: ["latte"] });
     expect([off.words().includes("Add it"), off.words()]).toEqual([false, "|Add Latte to use your gift|A free latte|Open the menu|"]);
+  });
+});
+
+describe("in a shared cart", () => {
+  const use = { "nextap:use:cafe": CODE }, half = kept({ deal: { id: "gift", kind: "order_off", pct: 50 } });
+  it("takes the gift off this phone's own items, and the order says which are", () => {
+    const p = page({ store: use, stamps: half, own: [0, 1] });
+    expect([p.sums().totalMinor, p.line.body()]).toEqual([9000, { gift: CODE, own: [0, 1] }]);
+  });
+  it("says that it works on their own items when only a friend's would use it, and adds theirs with a tap", () => {
+    const p = page({ store: use, own: [0, 1] });
+    expect([p.words(), p.sums().totalMinor, p.line.body()]).toEqual(["|Your gift works on your own items only. Add yours to use it.|A free latte|Add it|", 13000, undefined]);
+    expect(page({ store: use, own: [0, 1], lang: "ar" }).words()).toContain("|هديتك تعمل على أصنافك أنت فقط.");
+    // a friend's cake is no reason when nobody has what the gift needs
+    expect(page({ store: use, lines: [cake], own: [0] }).words()).toContain("|Add Latte to use your gift|");
+  });
+  it("waits while whose items they are is not known yet", () => {
+    expect(page({ store: { ...use, "nextap:group:p1": { from: { f: { lines: [] } } } }, stamps: half }).line.body()).toBeUndefined();
   });
 });
 

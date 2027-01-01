@@ -39,16 +39,16 @@ function whenWords(wall: string, now: number, timeZone: string, language: Langua
   return ar ? `${date} الساعة ${time}` : `${date} at ${time}`;
 }
 
-/** The 429 body of an order with items outside their menu time, or null when it has none: each item, its time and when it is next on. Any
- * sold out line is said first. */
+/** The 429 body of an order with items outside their menu time, or null when it has none: each item, its time and when it is next on;
+ * for an all day item (`only`) the special menu that is on in its place, and when the item is back. Any sold out line is said first. */
 export function offTimeRefusal(lines: readonly RefusedLine[], items: ReadonlyArray<{ name: string }>, input: { language: Language; now: number; timeZone: string; moment: MenuMoment }) {
   const { language, moment } = input, ar = language === "ar";
   const off = lines.flatMap((line, at) => line.problem !== "off_time" || !line.offTime ? [] : [{ name: items[at]!.name, ...(line.soldChoice ? { choice: line.soldChoice } : {}),
-    time: line.offTime.name[language]?.trim() || line.offTime.name.en || line.offTime.name.ar || "", next: line.offTime.next }]);
+    time: line.offTime.name[language]?.trim() || line.offTime.name.en || line.offTime.name.ar || "", next: line.offTime.next, ...(line.offTime.only ? { only: true } : {}) }]);
   if (!off.length) return null;
-  const said = [...new Set(off.map(({ name, choice, time, next }) => {
-    const when = next === null ? "" : `${ar ? "، يبدأ" : ", starts"} ${whenWords(next, input.now, input.timeZone, language)}`;
-    return `${choice ? `${name}, ${choice}` : name} (${time}${when})`;
+  const said = [...new Set(off.map(({ name, choice, time, next, only }) => {
+    const when = next === null ? "" : `${only ? (ar ? "، يعود" : ", back") : ar ? "، يبدأ" : ", starts"} ${whenWords(next, input.now, input.timeZone, language)}`;
+    return `${choice ? `${name}, ${choice}` : name} (${time}${only ? (ar ? " فقط" : " only") : ""}${when})`;
   }))];
   const many = said.length > 1;
   const words = ar ? `${moment.late ? "غير متاح الآن" : "غير متاح في الوقت الذي اخترته"}: ${said.join("، ")}. ${many ? "احذفها من طلبك ثم أرسله مرة أخرى." : "احذفه من طلبك ثم أرسله مرة أخرى."}`

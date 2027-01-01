@@ -1,18 +1,20 @@
 // Orders sent straight to the server for an item outside its menu time (routes/pager.ts, and the cashier's scan in owner-counter.ts), as an old
 // page or a changed phone could: a breakfast that ends at 12:00, for now, for later, with a deal, a gift, an extra and a scanned code; and that
-// an order costs no more database reads with menu times than without. The rule itself is tests/unit/menu-times.test.ts.
+// an order costs no more database reads with menu times than without; and an all day item under a special menu. The rule itself is tests/unit/menu-times.test.ts.
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { FREE_LATTE, GiftShop, json, type Json } from "../fixtures/loyalty-gift-shop";
 import { forgetOrderPages } from "../../workers/phase1-foundation/src/domain/order-page-memory";
 
 const cairo = (wall: string) => Date.parse(`${wall}:00+02:00`);
 const at = (wall: string) => vi.setSystemTime(cairo(`2027-01-12T${wall}`)); // a Tuesday
+/** A special menu of this one day, the latte on it. */
+const special = { id: "b", name: { en: "Tuesday menu" }, from: "2027-01-12", to: "2027-01-12", hours: [[600, 600]], only: true };
 const breakfast = { id: "b", name: { en: "Breakfast", ar: "الفطور" }, hours: [[480, 720]] };
 
 let shop: GiftShop;
 let calls = 0;
 /** The latte is breakfast only; the cake is all day and can have a latte added; one deal has both. */
-async function publish(times: boolean) {
+async function publish(times: boolean, time: Json = breakfast) {
   const row = await shop.DB.prepare("SELECT snapshot_json AS s FROM page_publications WHERE id='pub-a'").first<{ s: string }>();
   const snapshot = JSON.parse(row!.s) as Json;
   const { catalog } = snapshot;
@@ -20,7 +22,7 @@ async function publish(times: boolean) {
   catalog.products = catalog.products.map((product: Json) => ({ ...product, times: product.id === "latte-a" && times ? ["b"] : undefined,
     ...(product.id === "cake-a" ? { options: [{ id: "x", title: { en: "Add" }, selection: "multi", max: 1, values: [{ label: { en: "Latte" }, productId: "latte-a" }] }] } : {}) }));
   catalog.offers = [{ productIds: ["latte-a", "cake-a"], title: "Morning deal", priceMinor: 9000, endsAtUtc: "2099-01-01T00:00:00Z" }];
-  await shop.DB.prepare("UPDATE page_publications SET snapshot_json=? WHERE id='pub-a'").bind(JSON.stringify({ ...snapshot, catalog: { ...catalog, ...(times ? { menuTimes: [breakfast] } : {}) } })).run();
+  await shop.DB.prepare("UPDATE page_publications SET snapshot_json=? WHERE id='pub-a'").bind(JSON.stringify({ ...snapshot, catalog: { ...catalog, ...(times ? { menuTimes: [time] } : {}) } })).run();
   forgetOrderPages();
 }
 const send = async (change: Json = {}, items: Array<[string, number]> = [["latte", 1]]) => { const response = await shop.send(change, { items }); return { status: response.status, body: await json(response) }; };
@@ -135,5 +137,32 @@ describe("orders outside a menu time", () => {
     const withTimes = await cost();
     await publish(false);
     expect(withTimes).toBe(await cost());
+  });
+  it("refuses an all day item under a special menu, with no more questions to the database, and takes it again after", async () => {
+    at("12:00");
+    const cost = async (item: string) => { forgetOrderPages(); calls = 0; return { ...await send({}, [[item, 1]]), calls }; };
+    await publish(false);
+    await cost("latte"); // the first order of all makes what later ones find
+    const without = await cost("latte");
+    await publish(true, special);
+    expect(await cost("latte")).toMatchObject({ status: 202, calls: without.calls });
+    const off = await cost("cake");
+    expect(off).toMatchObject(refused({ message: "Not served now: cake (Tuesday menu only, back tomorrow at 10:00 AM). Remove it from your order, then send it again.", off: [{ name: "cake", time: "Tuesday menu", next: "2027-01-13T10:00", only: true }] }));
+    vi.setSystemTime(cairo("2027-01-13T10:00"));
+    expect(off.calls).toBeLessThanOrEqual(without.calls);
+    expect(await send({}, [["cake", 1]])).toMatchObject({ status: 202 });
+    expect(await send()).toMatchObject({ status: 202 });   // its own 15 minutes
+    vi.setSystemTime(cairo("2027-01-13T10:16"));
+    expect(await send()).toMatchObject(refused());
+  });
+  it("lets Stop orders win over a special menu: nothing is taken, on it or not", async () => {
+    await publish(true, special);
+    at("12:00");
+    const plan = { on: 1, tz: "Africa/Cairo", m: {} };
+    await shop.DB.prepare("UPDATE page_publications SET snapshot_json=json_set(snapshot_json,'$.profile.orderPlan',json(?)) WHERE id='pub-a'").bind(JSON.stringify(plan)).run();
+    await shop.DB.prepare("INSERT INTO page_order_stops(page_id,stops_json,updated_at) SELECT page_id,?,'now' FROM page_publications WHERE id='pub-a'").bind(JSON.stringify({ dine_in: { from: 1, until: null } })).run();
+    for (const item of ["latte", "cake"]) expect(await send({}, [[item, 1]])).toMatchObject({ status: 429, body: { reason: "stopped" } });
+    await shop.DB.prepare("DELETE FROM page_order_stops").run();
+    await shop.DB.prepare("UPDATE page_publications SET snapshot_json=json_remove(snapshot_json,'$.profile.orderPlan') WHERE id='pub-a'").run();
   });
 });

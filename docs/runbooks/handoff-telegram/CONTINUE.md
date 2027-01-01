@@ -109,15 +109,23 @@ Use these as test messages.
 
 **Last step, asked for by the user on 2027-01-01: the test cafe on staging, when all jobs are finished.** One cafe where the user tries everything as owner and as guest, with a short list of what to try: breakfast and lunch times; a weekday and a weekend menu; a Ramadan menu with the last ten days over it; a one-day override; at least one special menu that is on during the try; offers made and ended by the bot; loyalty with stamps for friends, tried with a shared cart by several phones; the daily report. Ask for a yes right before the merge to staging and the deploy.
 
+**The cashier's open order (job 8, asked for by the user on 2027-01-01; after job 7, before the test cafe).**
+
+- "Use customer's gift": today it shows on every order with an id while loyalty is on (`screens/counter/orders/new-order.tsx` and `made-order.tsx`, `gift-panel.tsx` in `apps/owner/`), with or without a gift. Show it only when the order's customer has a ready gift that this order can take. No gift, no button and no empty space. Find a way that adds no database call to the cashier's refresh, and measure it.
+- It is a secondary action: after the items, quiet, naming the gift ("Has a gift: ..."). Confirm stays the only main action. A cashier must never think that it has to be pressed.
+- Copy beside each item: one tap copies the item's name alone, without the quantity, size or price, ready to paste in the cafe's POS, with a short "Copied" on that row. The name is the one in the menu. Large enough for a finger, and never confused with Confirm. Sizes and choices stay readable next to it.
+- Discounts in the cafe's POS: the cashier enters them there by hand. Help with one figure only: everything taken off this order (offers and gifts) as one amount to copy, beside the final total to compare with. No connection to a POS, and no instructions for a given one.
+- Design it with the user's own UI/UX skill, and show the user a picture before it is built. Browser tests at the phone and the tablet size, Arabic and English.
+
 **Menu times rules that stay:** a cafe without menu times looks and behaves as it does today. Nothing republishes when a time starts or ends. The cafe's clock, never the guest's. Sold out, Hidden and Stop orders always win. Every text in English and Arabic.
 
 ## Gifts in a shared cart (job 2b, the user's rule on 2027-01-01)
 
 **The rule:** one person who orders everything uses their gift on the whole order. In a shared cart each person's gift applies only to that person's own items, never to a friend's.
 
-Read in the code on 2027-01-01: an order holds one gift, the one of the phone that sends it, and it applies to the whole shared cart, friends' items too (`domain/gift-pricing.ts` `withGift`, `domain/loyalty-gift-order.ts`, the guest's copy `site/gift.js`). A friend's gift cannot be used in that order, and a cashier cannot add a gift to a group order (`group_order`). So two gifts never add up today.
+Before part 1, read in the code on 2027-01-01: an order held one gift, the one of the phone that sends it, and it applied to the whole shared cart, friends' items too (`domain/gift-pricing.ts` `withGift`, `domain/loyalty-gift-order.ts`, the guest's copy `site/gift.js`). A friend's gift cannot be used in that order, and a cashier cannot add a gift to a group order (`group_order`). So two gifts never add up today.
 
-1. Medium: the sender's gift counts the sender's own items only (percent, free item, "buy and get", its smallest order and its cap). The phone and the server stay equal to the minor unit. An order by one person gives the same amounts as today.
+1. Built on 2027-01-01, not released (`own` on an order: the sender's units of each line; the formula is `ownPart` in `domain/gift-pricing.ts`): the sender's gift counts the sender's own items only (percent, free item, "buy and get", its smallest order and its cap). The phone and the server stay equal to the minor unit. An order by one person gives the same amounts as today.
 2. Large, after 1 and split: every friend's gift on their own items in the same order. Each gift is checked, held, used or given back on its own; the total, the split of the bill, the cashier's screen, the order's record and Sales show them all. No gift may be used twice or lost when the order is cancelled.
 
 ## The bot leads: a menu without typing it all (job 4)

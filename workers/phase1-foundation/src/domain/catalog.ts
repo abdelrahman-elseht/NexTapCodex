@@ -249,7 +249,7 @@ async function catalogSnapshotFromDraft(db: D1Database, draft: Catalog, scope: {
   // Kept in the snapshot shape for older readers; items are counted by the tap counter (Pro), not by a selection.
   const tracking = { actions: [] as string[], productIds: [] as string[] };
   const categories = draft.categories.filter((category) => categoryKept(category.id));
-  return {
+  const shape = {
     categories,
     products: shownProducts.map((product) => {
       const publicProduct: PublicCatalogProduct = {
@@ -264,10 +264,10 @@ async function catalogSnapshotFromDraft(db: D1Database, draft: Catalog, scope: {
       if (!product.visible) publicProduct.visible = false;
       return publicProduct;
     }),
-    // the editor's preview keeps a time nothing follows yet
-    ...(options.includeHidden ? draft.menuTimes ? { menuTimes: draft.menuTimes } : {} : publishedMenuTimes({ ...draft, categories, products: shownProducts })),
-    tracking,
   };
+  // the editor's preview keeps a time nothing follows yet
+  const times = options.includeHidden ? draft.menuTimes ? { menuTimes: draft.menuTimes } : {} : publishedMenuTimes({ ...draft, ...shape });
+  return { ...shape, ...times, tracking };
 }
 
 /** Owner preview of the unpublished draft, in the published catalog shape. Read-only; never written to storage. */

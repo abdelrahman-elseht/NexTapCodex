@@ -29,19 +29,22 @@
   // an order that only goes by WhatsApp has no Confirm that could use a gift
   const byChat = mode => (mode === 'dine_in' ? !slug && !data.waiter : !slug || !!data.settings.booking || !!data.settings.remote?.wa);
 
-  let now = { lines: [], mode: 'dine_in' }, why = '', asked;   // now: the cart as it was last priced; why: the server's no, until the next choice
+  let now = { lines: [], mode: 'dine_in' }, why = '', asked;   // now: the cart as it was last priced (theirs: the gift would work on a friend's item); why: the server's no, until the next choice
   const chosen = g => g && read(KEY('use')) === g.code;
   const amounts = (lines, charges, mode, at) => {
     const g = mine(), on = chosen(g) && !g.held && !byChat(mode) && g.card.gift !== 1 && globalThis.SiteGift;
-    const sums = on ? SiteGift.amounts(lines, charges, mode, { ...g.card.gift, name: w.row + name(g.card) }, at) : SiteCartOrder.amounts(lines, charges, mode, at);
-    now = { lines, mode, used: sums.deals[0]?.kind === 'gift' && g.code, saved: sums.saved };
+    // a shared cart: the gift works on this phone's own items only, and waits for cart-split.js, which knows them
+    const own = window.SiteSplit ? SiteSplit.own(lines) : read(`nextap:group:${data.catalog.pageId}`)?.from && [];
+    const price = list => (on ? SiteGift.amounts(list, charges, mode, { ...g.card.gift, name: w.row + name(g.card) }, at) : SiteCartOrder.amounts(list, charges, mode, at));
+    const has = sums => sums.deals[0]?.kind === 'gift', list = own ? lines.map((line, i) => ({ ...line, own: own[i] || 0 })) : lines, sums = price(list);
+    now = { lines: list, mode, used: has(sums) && g.code, saved: sums.saved, theirs: own && !has(sums) && has(price(lines)) };
     draw();
     return sums;
   };
 
   // the items the gift gives and the cart does not have: any one of them, or (a combo) every one
   const missing = ({ ids, deal = {} }) => {
-    const list = ids || (deal.kind === 'buy_get' ? deal.freeIds || deal.productIds : []), has = id => now.lines.some(line => line.productId === id);
+    const list = ids || (deal.kind === 'buy_get' ? deal.freeIds || deal.productIds : []), has = id => now.lines.some(line => line.productId === id && line.own !== 0);
     return !ids && list.some(has) ? [] : list.filter(id => !has(id)).map(id => PRODUCTS.find(p => p.id === id)).filter(p => p && !p.soldOut);
   };
   const simple = g => { const list = missing(g); return list.length && (g.ids || list.length === 1 && !g.deal.buy) && list.every(p => !p.options?.length && !window.SiteCartTimes?.off(p.id)) ? list : undefined; };
@@ -49,14 +52,15 @@
   const said = g => {
     if (why) return [why];
     if (g.held) return [w.held];
-    const { gift } = g.card, { deal = {} } = gift, sum = now.lines.reduce((all, line) => all + Math.round(line.priceMinor * line.qty), 0), list = missing(gift);
+    const { gift } = g.card, { deal = {} } = gift, sum = now.lines.reduce((all, line) => all + Math.round(line.priceMinor * (line.own ?? line.qty)), 0), list = missing(gift), next = simple(gift) ? [w.add, 'add'] : [w.menu, 'menu'];
     if (byChat(now.mode)) return [w.wa];
     if (!chosen(g)) return [w.ready, w.use, 'on'];
     if (now.used) return [w.on, w.off, 'off', w.save(money(now.saved))];
     if (deal.modes && !deal.modes.includes(now.mode)) return [w.mode];
     if (!now.lines.length) return [w.next, w.menu, 'menu'];
+    if (now.theirs) return [SiteGift.why('own', ar && 'ar'), ...next];
     if (deal.minSubtotalMinor > sum) return [w.more(money(deal.minSubtotalMinor - sum)), w.menu, 'menu'];
-    if (list.length) return [w.need(gift.ids ? list.map(p => p.name).join(w.and) : list.length < 3 && !deal.buy ? list.map(p => p.name).join(w.or) : w.any), ...(simple(gift) ? [w.add, 'add'] : [w.menu, 'menu'])];
+    if (list.length) return [w.need(gift.ids ? list.map(p => p.name).join(w.and) : list.length < 3 && !deal.buy ? list.map(p => p.name).join(w.or) : w.any), ...next];
     return [w.best];
   };
 
@@ -105,7 +109,7 @@
     if (was && g && g.code !== JSON.parse(was)[0]?.code) why = '';
     was = is;
     Cart.sync();
-  }, { amounts, body: () => (now.used ? { gift: now.used } : undefined) });
+  }, { amounts, body: () => (now.used ? { gift: now.used, own: window.SiteSplit?.own() } : undefined) });
   // gift.js comes beside this file, before or after it
   const start = (tries = 50) => (globalThis.SiteGift || !tries ? SiteGiftLine() : setTimeout(start, 100, tries - 1));
   start();

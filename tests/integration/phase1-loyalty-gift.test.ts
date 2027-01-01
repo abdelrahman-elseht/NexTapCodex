@@ -222,6 +222,23 @@ describe("a loyalty gift used on an order", () => {
     expect(await shop.uses()).toBe(1);
   });
 
+  it("in a shared cart takes half off the sender's own items only, sent from the phone or scanned by the waiter", async () => {
+    await shop.reset();
+    expect((await shop.program({ gift: { kind: "deal", deal: { kind: "order_off", pct: 50 } } })).status).toBe(200);
+    await shop.stamps(3);
+    // six lattes of 50: Ahmed, who sends, has 4 (200) and Sara 2 (100), and 10% tax on what is left
+    const gift = await shop.code(), sixLattes = { items: [["latte", 6]] as Array<[string, number]> }, SHARED = 22000, ALONE = 16500;
+    const discount = (body: Json) => [body.totals.totalMinor, body.offers?.[0]?.minor];
+    for (const own of [[7], [-1], [1.5], [4, 0], []]) expect((await shop.send({ gift, own }, sixLattes)).status, JSON.stringify(own)).toBe(400);
+    const scan = { orderId: crypto.randomUUID(), tableNumber: "4", items: [{ name: "Latte", quantity: 6 }], gift };
+    expect((await shop.counter("/orders/scan", { ...scan, own: [7], preview: true })).status).toBe(400);
+    expect(discount(await json(await shop.counter("/orders/scan", { ...scan, own: [4], preview: true })))).toEqual([SHARED, 10000]);
+    expect(discount(await json(await shop.counter("/orders/scan", { ...scan, preview: true })))).toEqual([ALONE, 15000]);
+    const sent = await ordered({ gift, own: [4], expectTotalMinor: SHARED }, sixLattes);
+    await shop.guest("pager/branch-a/cancel", { orderId: sent.orderId });
+    expect((await shop.counter("/orders/scan", { ...scan, own: [4], expectTotalMinor: SHARED })).status).toBe(201);
+  });
+
   it("the Stamp button without Confirm uses the gift first, then stamps", async () => {
     const { orderId } = await ordered({ gift: await shop.code(), phone: PHONE, expectTotalMinor: WITH_GIFT });
     expect(await json(await shop.counter(`/orders/${orderId}/stamp`, { idempotencyKey: `order-${orderId}` }))).toMatchObject({ gift: { state: "used" }, card: { stamps: 1, rewardsRedeemed: 1 } });
