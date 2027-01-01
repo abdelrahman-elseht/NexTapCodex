@@ -6,7 +6,8 @@ import type { AppVariables, Env } from "../env";
 import { guestPushJson } from "../domain/guest-pager";
 import { orderBook } from "../domain/order-book";
 import { unb64 } from "../domain/pager-crypto";
-import { deviceKey, pageOfSlug } from "../domain/pager-order-guard";
+import { deviceKey } from "../domain/pager-order-guard";
+import { guestPageOfSlug } from "./guest-page-cookie";
 import { guestCheckLimited, guestOrderRequest, guestPhone } from "./pager";
 
 type App = { Bindings: Env; Variables: AppVariables };
@@ -22,7 +23,7 @@ router.get("/api/pager/:slug/live", async (c) => {
   if (!ORDER_ID.test(orderId) || slug.length > 120) return c.json({ error: "invalid_request" }, 400);
   if (!c.env.ORDER_BOOK) return c.json({ error: "live_unavailable" }, 501);
   if (await guestCheckLimited(c, slug)) return limited(c);
-  const pageId = await pageOfSlug(c.env.DB, slug);
+  const pageId = await guestPageOfSlug(c, slug);
   if (!pageId) return c.json({ error: "not_found" }, 404);
   const phone = guestPhone(c);
   const query = new URLSearchParams({ page: pageId, ...(phone ? { device: await deviceKey(pageId, phone, "") } : {}) });
@@ -41,7 +42,7 @@ router.post("/api/pager/:slug/notify", async (c) => {
   const push = body && typeof body === "object" ? guestPushJson(body) : null;
   if (!push || typeof body!.orderId !== "string" || !ORDER_ID.test(body!.orderId) || slug.length > 120) return c.json({ error: "invalid_request" }, 400);
   if (await guestCheckLimited(c, slug)) return limited(c);
-  const pageId = await pageOfSlug(c.env.DB, slug);
+  const pageId = await guestPageOfSlug(c, slug);
   const saved = pageId && await orderBook(c.env, pageId).savePush(body!.orderId, phone ? await deviceKey(pageId, phone, "") : "", push);
   return saved ? c.json({ saved: true }) : c.json({ error: "not_found" }, 404);
 });
@@ -54,7 +55,7 @@ router.post("/api/pager/:slug/got", async (c) => {
   const request = await guestOrderRequest(c), phone = guestPhone(c);
   if (request === "limited") return limited(c);
   if (request === "invalid") return c.json({ error: "invalid_request" }, 400);
-  const pageId = await pageOfSlug(c.env.DB, request.slug);
+  const pageId = await guestPageOfSlug(c, request.slug);
   if (!pageId) return c.json({ error: "not_found" }, 404);
   return c.json(await orderBook(c.env, pageId).received(request.orderId, phone ? await deviceKey(pageId, phone, "") : ""));
 });

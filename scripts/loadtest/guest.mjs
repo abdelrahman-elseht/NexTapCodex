@@ -1,10 +1,11 @@
 // One simulated guest: sends an order as the public page does, then follows it as the page does (a live connection for most,
-// status checks for the rest), and for a few cancels it. Each guest is a new phone with its own order cookie and address.
+// status checks for the rest), and for a few cancels it. Each guest is a new phone with its own cookies and address.
 import { randomInt, randomUUID } from "node:crypto";
 import { basket } from "./world.mjs";
 import { counters, open, openSocket, request } from "./net.mjs";
 import { seen } from "./why.mjs";
 import { spent } from "./cost.mjs";
+import { cookieHeader, keptCookies } from "./cookies.mjs";
 
 const between = ([low, high]) => low + Math.random() * (high - low);
 const FIRST = ["Ali", "Mona", "Omar", "Sara", "Nour", "Youssef", "Laila", "Hany"];
@@ -31,8 +32,8 @@ export function makeOrder(run, cafe) {
   return { id, mode, tableNumber, ip, body, expected: { table: tableNumber ?? "", mode, name, phone, total, items } };
 }
 
-async function post(run, order, path, body, cookie, url = `${run.staffOrigin}${path}`) {
-  const sent = Date.now();
+async function post(run, order, path, body, jar, url = `${run.staffOrigin}${path}`) {
+  const sent = Date.now(), cookie = cookieHeader(jar, path);
   const response = await request(url, { method: "POST", body: JSON.stringify(body),
     headers: { "content-type": "application/json", "x-lt-ip": order.ip, "x-lt-key": run.labKey, ...(cookie ? { cookie } : {}) } });
   if (!response.status) return { status: 0, net: response.net, body: { error: response.error }, sent, at: Date.now() };
@@ -40,7 +41,7 @@ async function post(run, order, path, body, cookie, url = `${run.staffOrigin}${p
   seen(path.endsWith("/status") ? "status" : path.endsWith("/cancel") ? "cancel" : "order", response.status, response.headers["x-lt-error"]);
   let answer = null;
   try { answer = JSON.parse(response.text); } catch { /* not JSON */ }
-  return { status: response.status, body: answer, sent, at: Date.now(), cookie: response.headers["set-cookie"]?.[0]?.split(";")[0] };
+  return { status: response.status, body: answer, sent, at: Date.now(), cookies: keptCookies(response.headers["set-cookie"]) };
 }
 /** LT_FAKE (debug): every Nth order goes to a closed port, or is answered with a 503 that nothing sent. */
 let faked = 0;
@@ -66,7 +67,7 @@ export async function sendOrder(run, record) {
   }
   record.accepted = true;
   record.unrung = answer.body?.unrung === true;
-  record.cookie = answer.cookie;
+  record.cookies = answer.cookies;
   if (record.wantsCancel) setTimeout(() => void cancel(run, record), 300 + Math.random() * 1200);
   else if (Math.random() < run.s.liveShare) { record.live = true; setTimeout(() => watch(run, record), run.s.settleMs); }
   else setTimeout(() => void check(run, record, "early"), 2000 + Math.random() * 3000);
@@ -74,14 +75,14 @@ export async function sendOrder(run, record) {
 
 async function cancel(run, record) {
   record.tCancel = Date.now();
-  const answer = await post(run, record.order, `/api/pager/${record.cafe.slug}/cancel`, { orderId: record.id }, record.cookie);
+  const answer = await post(run, record.order, `/api/pager/${record.cafe.slug}/cancel`, { orderId: record.id }, record.cookies);
   record.cancelStatus = answer.status;
   if (answer.status === 200) { record.cancelled = true; run.free(record); }
 }
 
 /** A status check; `want` is what the page should read by now. */
 export async function check(run, record, want) {
-  const answer = await post(run, record.order, `/api/pager/${record.cafe.slug}/status`, { orderId: record.id }, record.cookie);
+  const answer = await post(run, record.order, `/api/pager/${record.cafe.slug}/status`, { orderId: record.id }, record.cookies);
   if (answer.status === 429) { run.stats.checksLimited++; return; }
   if (answer.status !== 200) { record.problems.push(`status_check_${answer.net ? "no_connection" : answer.status}`); return; }
   if (want === "confirmed") record.guestConfirmed = answer.body.state === "confirmed";
@@ -95,12 +96,13 @@ function watch(run, record) {
   // over the cap this guest asks by status check instead, as a phone without a live connection does
   if (open.guest >= run.s.guestSockets) { record.live = false; counters.guestOverCap++; return; }
   record.tLiveStart = Date.now();
+  const path = `/api/pager/${record.cafe.slug}/live`, cookie = cookieHeader(record.cookies, path);
   let socket, pinging;
   const end = () => { clearInterval(pinging); clearTimeout(limit); try { socket.close(1000); } catch { /* closed */ } };
   const limit = setTimeout(() => { record.liveEnded = true; end(); }, run.liveForMs);
   try {
-    socket = openSocket("guest", `${run.staffOrigin.replace(/^http/, "ws")}/api/pager/${record.cafe.slug}/live`, [record.id],
-      { "x-lt-ip": record.order.ip, "x-lt-key": run.labKey, ...(record.cookie ? { cookie: record.cookie } : {}) });
+    socket = openSocket("guest", `${run.staffOrigin.replace(/^http/, "ws")}${path}`, [record.id],
+      { "x-lt-ip": record.order.ip, "x-lt-key": run.labKey, ...(cookie ? { cookie } : {}) });
   } catch { run.stats.guestSocketErrors++; return; }
   socket.onopen = () => { pinging = setInterval(() => socket.readyState === 1 && socket.send("ping"), 75_000); };
   socket.onmessage = (event) => {

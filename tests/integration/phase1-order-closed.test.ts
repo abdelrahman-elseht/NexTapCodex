@@ -332,9 +332,10 @@ describe("ordering times on the guest order route", () => {
     await stop("delivery");
     results.stopRow = await measure({});
     at(cairo("2027-01-12T23:30"));
+    // hours later the isolate's 60 s phone list has run out: the same one call reads it with the page, 4 more rows
     results.refused = await measure({});
     if (process.env.COST_REPORT) console.log("COST", JSON.stringify(results));
     expect(results).toEqual({ plain: { status: 202, calls: 1, read: 4, written: 0 }, priced: { status: 202, calls: 1, read: 4, written: 0 },
-      stopRow: { status: 202, calls: 1, read: 5, written: 0 }, refused: { status: 429, calls: 1, read: 5, written: 0 } });
+      stopRow: { status: 202, calls: 1, read: 5, written: 0 }, refused: { status: 429, calls: 1, read: 9, written: 0 } });
   });
 });
