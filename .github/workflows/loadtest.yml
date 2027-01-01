@@ -4,7 +4,7 @@
 # Runs only on a push to this branch whose head commit message has [loadtest-small] (6 cafes, 2 orders a second, 1 minute,
 # 2 drivers), [loadtest] (500 cafes, the full plan, 16 drivers) or [loadtest-why] (500 cafes, 16 drivers, close steps from 25
 # to 50 orders a second, no pages: why the app answers 500, and from which rate) or [loadtest-after] (500 cafes, 16 drivers,
-# steps from 25 to 150 orders a second, 3 real pages; a failed step is the last one). [loadtest-usage] only runs the full plan's cost check.
+# steps from 40 to 125 orders a second, 3 real pages; a failed step is the last one). [loadtest-usage] only runs the full plan's cost check.
 # The load comes from several machines, so that one machine's network is not what gets measured. This repository is public:
 # the only thing one job hands another is the start time and the drivers' results (ids, times, counts). Every key and
 # address a driver needs it derives or reads itself (scripts/loadtest/spread.mjs).

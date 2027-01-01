@@ -75,8 +75,25 @@ So the first errors come at about 40 orders a second and orders are refused by 4
 |---|---|---|---|
 | 12 | Without any overload, 3 of 2,250 accepted orders at 25 a second never reached a connected screen; their pushes were accepted | Cafes 75, 270 and 313, on more than one test machine, no network failure. All in the first step; none at 30, 35 or 40, and none of 9,591 at 12 and 25 in the run before | Not proven. Read in the code, not reproduced: in `order-book-unrung.ts` `connect()`, `this.rang ??= await anyRing(...)` can overwrite a `true` set by a `ring()` running at the same time, and that `ring()` sends only to the sockets it listed earlier, so a screen that signs in again at that moment gets the order from neither. Write a failing test first |
 
+### After the fixes (2026-12-31 and 2027-01-01, 500 cafes, 16 machines, 3 real pages)
+
+| Orders a second | First fixes (run 53058286680, 15,474 orders) | Fewer D1 calls (run 53071130309, 27,328 orders) |
+|---|---|---|
+| 25 | Passed | Not run |
+| 40 | 4 of 4,871 refused, 6 accepted never on a connected screen | Passed |
+| 50 | 844 of 6,060 refused (14%), 121 never on a connected screen | Passed |
+| 75 | Cut short, about a third refused | **Passed: 6,782 of 6,782 accepted and shown, slowest 1.8 s** |
+| 100 | Not started | 948 of 8,751 refused (11%), from its 10th second |
+| 125 | Not run | Cut short, a quarter refused |
+
+- **The limit is the number of D1 calls, not their size** (one batch is one call). Calls for each accepted order, with its taps and checks: about 9.5 before, about 4.3 after (refused attempts included). The first run began to fail at about 380 calls a second, the second passed about 320 and failed at about 430, while D1's own query time is about a tenth of the clock. What is left: the order 1.6, Ready 1, Confirm with its stamp 1.5 (half the orders), connections 0.1.
+- **The isolate memory of menus does little on Cloudflare:** 4% of order reads skipped the menu in both runs. Each isolate starts empty.
+- **No accepted order was missing at a connected screen** in the second run, in overload too (132 in the first). None came twice, wrong or without its push.
+- Above the limit, Confirm (313), Ready (300) and stamps (243) still fail with the D1 message. Problems 8 to 10 stay, from a higher rate.
+- To explain: the real pages list 65 of 572 orders as "did not ring", with up to 122 open cards, and guest cancels took up to 35 s to show there.
+
 Fix status:
 
-- **11:** fixed with 1 and 2: a screen that connects again, however late, is named what it missed. Not re-run under load.
-- **Seen again in a later load run** (accepted orders, never on a connected screen, not named on reconnect): one proven way is that the read of the page's phone list failed while the push's own read went through, so the order got no ring and no `ring` column. Fixed: it then rings every screen of the page and catch-up names it (`tests/integration/phase1-staff-ring-no-phones.test.ts`). Not proven that this lost all of them; not re-run under load.
+- **11:** fixed with 1 and 2: a screen that connects again, however late, is named what it missed. Under load: 3,183 orders arrived that way in run 53071130309.
+- **Seen again in a later load run** (accepted orders, never on a connected screen, not named on reconnect): one proven way is that the read of the page's phone list failed while the push's own read went through, so the order got no ring and no `ring` column. Fixed: it then rings every screen of the page and catch-up names it (`tests/integration/phase1-staff-ring-no-phones.test.ts`). Under load after that fix: none missing in 25,423 accepted orders.
 - **12:** the race was reproduced in a unit test (`tests/unit/staff-ring.test.ts`, with a stand-in that delays the order book's reads) and is gone: `ring()` now writes and awaits nothing, and the connect reads the order's row. In the real order book object nothing is likely to run between those two reads, so it is **not proven** that the race lost those 3 orders. Whatever did, a screen that connects again is now named them; a screen that stays connected and is never sent an order would not be. Watch for it in the next load run.
