@@ -5,6 +5,7 @@
 // The checks read no order content; the order's own row also holds its record (domain/order-records.ts). The Worker's rate limiters (routes/pager.ts) still run first.
 import type { D1Database } from "@cloudflare/workers-types";
 import type { OrderGift } from "./order-book-gift";
+import { rememberedPage, rememberPage } from "./order-page-memory";
 import { pruneOldest } from "./prune-oldest";
 
 /** An order staff never marked done stops counting as waiting after this long (staff often answer from the notification). */
@@ -69,9 +70,15 @@ export type ClosedBefore = { by: string; guestCancelled: boolean; staffCancelled
 /** `gift`: the loyalty gift the order uses, for whoever settles it (loyalty-gift-settle.ts). */
 export type MarkResult = { ok: true; gift?: OrderGift } | { ok: true; already: ClosedBefore; gift?: OrderGift } | { ok: false };
 
-/** The page a public slug names (the guest's status and cancel calls carry the slug), or null. One D1 read. */
+/** The page a public slug names (the guest's status and cancel calls carry the slug), or null. One D1 read the first
+ * time this Worker isolate finds it, none after (order-page-memory.ts). A guest whose order was accepted names it in a
+ * signed cookie instead (routes/guest-page-cookie.ts). */
 export async function pageOfSlug(db: D1Database, slug: string): Promise<string | null> {
-  return (await db.prepare("SELECT page_id AS pageId FROM slug_registry WHERE slug=?").bind(slug).first<{ pageId: string }>())?.pageId ?? null;
+  const known = rememberedPage(slug);
+  if (known) return known;
+  const pageId = (await db.prepare("SELECT page_id AS pageId FROM slug_registry WHERE slug=?").bind(slug).first<{ pageId: string }>())?.pageId ?? null;
+  if (pageId) rememberPage(slug, pageId);
+  return pageId;
 }
 
 /** The same page with its business's tier, in the same one D1 read: the friend's connection is part of group orders. */

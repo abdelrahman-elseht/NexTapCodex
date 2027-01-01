@@ -8,6 +8,7 @@ import { isLateOrder, lateDueAt, lateMinutesOrDefault, parseLateMinutes } from "
 import { ownerPath, ownerRequest } from "../api";
 import { isCounterPhone } from "../counter-mode";
 import { counterBase, counterCall } from "../screens/counter/counter-api";
+import { readPagerOrder } from "../screens/pager-order";
 
 export const LATE_KEY = "nextap.owner.lateMinutes";
 export type LateOrderLike = { at: number; answeredAt?: number | undefined; test?: boolean; url: string | null };
@@ -100,10 +101,17 @@ export function useLateMinutes(urls: Array<string | null>): (url: string | null)
   return useCallback((url) => { const saved = snapshot[placeOf(url)?.businessId ?? ""]; return saved === 0 ? 0 : lateMinutesOrDefault(saved); }, [snapshot]);
 }
 
-/** Late right now: unanswered, not a test ring, and waiting for at least the business's minutes. 0 minutes (below tier 3)
- *  means no Late badge at all. */
+/** When the guest sent it: an order that rang here says so in its link, and one that came late, or while this phone was away,
+ * was sent long before it rang. Without one, when it came here. */
+function sentAt({ url, at }: LateOrderLike): number {
+  const hash = url?.indexOf("#") ?? -1;
+  return Math.min(at, (hash >= 0 ? readPagerOrder(url!.slice(hash))?.receivedAt : 0) || at);
+}
+
+/** Late right now: unanswered, not a test ring, and waiting for at least the business's minutes, counted from when it was sent.
+ *  0 minutes (below tier 3) means no Late badge at all. */
 export const isLate = (order: LateOrderLike, minutes: number, now = Date.now()): boolean =>
-  minutes > 0 && !order.test && isLateOrder({ arrivedAt: order.at, answeredAt: order.answeredAt ?? null, minutes, now });
+  minutes > 0 && !order.test && isLateOrder({ arrivedAt: sentAt(order), answeredAt: order.answeredAt ?? null, minutes, now });
 
 /** One timer for a whole list: re-renders the caller at the moment its next unanswered order turns Late (nothing runs
  * while no order is waiting to turn Late), and when the app comes back on screen, since a hidden page's timer sleeps. */
@@ -111,7 +119,7 @@ export function useLateTick(orders: LateOrderLike[], minutesOf: (url: string | n
   const [, setTick] = useState(0);
   const now = Date.now();
   const next = orders.reduce((soonest, order) => {
-    const due = order.test || order.answeredAt !== undefined || minutesOf(order.url) === 0 ? Infinity : lateDueAt(order.at, minutesOf(order.url));
+    const due = order.test || order.answeredAt !== undefined || minutesOf(order.url) === 0 ? Infinity : lateDueAt(sentAt(order), minutesOf(order.url));
     return due > now && due < soonest ? due : soonest;
   }, Infinity);
   useEffect(() => {

@@ -2,13 +2,15 @@
 // whose content arrives is saved on this phone (keep.ts). Only the cashier's app answers, "saved", once it is: the Worker
 // then lets the content go. A new order that comes over it ahead of its push is saved the same way and rung at once
 // (counter-ring/store.ts), and is never one that rang no phone. A customer's "I got it" heard here is marked on the kept order
-// (order-history/store.ts), so an open list moves it at once. Used by cashier.tsx and owner.tsx.
+// (order-history/store.ts), so an open list moves it at once. On each connect the orders that came while this app was away are
+// fetched and rung (catch-up.ts). Used by cashier.tsx and owner.tsx.
 import { useCallback, useEffect, useRef, useState } from "react";
 import { dropAnswered, readOrderMessage, receiveOrder } from "../counter-ring/store";
 import type { LaterMessage } from "../later/use-later";
 import { giftsReconnected, setOrderGift } from "../order-gift/store";
 import { KEPT_CHANGED } from "../order-history/changed";
 import { cleanPagerOrder } from "../screens/pager-order";
+import { createCatchUp } from "./catch-up";
 import { keepHeldOrder, keepLiveOrder } from "./keep";
 import { createLine } from "./line";
 import { askAccess, connectLive, socketUrl, type Live } from "./live";
@@ -32,6 +34,23 @@ export function useUnrung({ path, role, active, onStale, onGone, onLater }: {
   useEffect(() => {
     if (!active) return;
     let stopped = false, greeted = false;
+    const pageId = decodeURIComponent(/\/pages\/([^/]+)\//.exec(calls.current.path())?.[1] ?? "");
+    const ringKept = (ring: unknown) => {
+      const order = readOrderMessage(ring, window.location.origin);
+      if (order) void receiveOrder(order, () => undefined);
+    };
+    const catchUp = createCatchUp({ send: (message) => live.current?.send(message), keep: keepLiveOrder,
+      look: (waiting) => import("../order-history/store").then((history) => history.keptSync(pageId, waiting)),
+      // no push comes for these, so they ring here also when the app has just left the screen
+      show: (rings) => { if (stopped) return; rings.forEach(ringKept); window.dispatchEvent(new Event(KEPT_CHANGED)); } });
+    /** Answered or cancelled, here or elsewhere: off the window, the ring and New. */
+    const settled = (answered: string[], cancelled: string[]) => {
+      const all = [...answered, ...cancelled];
+      catchUp.answered(all);
+      change((state) => all.reduce(remove, state));
+      if (answered.length) { dropAnswered(answered); calls.current.onGone?.(answered, false); }
+      if (cancelled.length) calls.current.onGone?.(cancelled, true);
+    };
     const onMessage = (data: unknown) => {
       const message = readStaffMessage(data);
       if (!message) return;
@@ -46,10 +65,13 @@ export function useUnrung({ path, role, active, onStale, onGone, onLater }: {
         const next = hello(current.current, message, now);
         change(() => next.state);
         if (next.gone.length) calls.current.onGone?.(next.gone, false);
+        if (message.waiting) void catchUp.hello(message.waiting.map((one) => one.id));
+      } else if (message.type === "missed") {
+        void catchUp.missed(message.orders);
+      } else if (message.type === "settled") {
+        settled(message.answered, message.cancelled);
       } else if (message.type === "answered") {
-        change((state) => remove(state, message.id));
-        if (!message.cancelled) dropAnswered([message.id]);
-        calls.current.onGone?.([message.id], message.cancelled);
+        settled(message.cancelled ? [] : [message.id], message.cancelled ? [message.id] : []);
       } else if (message.type === "gift") {
         setOrderGift(message.id, message);
       } else if (message.type === "picked") {
@@ -57,9 +79,8 @@ export function useUnrung({ path, role, active, onStale, onGone, onLater }: {
       } else if (message.type === "ring") {
         void keepLiveOrder(message.order).then((kept) => {
           if (stopped || !kept) return;
-          const order = readOrderMessage(kept.ring, window.location.origin);
           // listed first, then the lists read it from the phone's history; off screen the push's notification rings instead
-          if (order && document.visibilityState === "visible") void receiveOrder(order, () => undefined);
+          if (document.visibilityState === "visible") ringKept(kept.ring);
           window.dispatchEvent(new Event(KEPT_CHANGED));
         });
       } else {
@@ -83,7 +104,9 @@ export function useUnrung({ path, role, active, onStale, onGone, onLater }: {
     };
     // the page's own address, up to "counter/" or "pager/"
     const line = createLine(calls.current.path().replace(/(?:counter|pager)\/live(?:\?.*)?$/, ""), (message) => live.current?.send(message) ?? false);
-    live.current = connectLive({ url: () => socketUrl(calls.current.path()), onMessage, mayConnect, line });
+    // `c=1`: this app asks for the waiting orders it does not hold; an older Worker ignores it
+    const address = () => { const at = calls.current.path(); return socketUrl(`${at}${at.includes("?") ? "&" : "?"}c=1`); };
+    live.current = connectLive({ url: address, onMessage, mayConnect, line });
     return () => { stopped = true; live.current?.close(); live.current = null; change(() => NOTHING); };
   }, [active, role, change]);
 

@@ -6,13 +6,13 @@
 // loyalty off) stay in loyalty.ts.
 import type { D1Database } from "@cloudflare/workers-types";
 import { DomainError } from "./errors";
-import { getProgram, stampCard, type LoyaltyCardView, type StampActor } from "./loyalty";
+import { getProgram, stampCard, type StampActor } from "./loyalty";
 import { requireMinimum } from "./loyalty-minimum";
 import { stampGroupCards } from "./loyalty-group-stamps";
 import { friendNews } from "./loyalty-friend-news";
 import { cardToken, cardTokenKey, cardTokenValid } from "./loyalty-keys";
 import { cardTarget } from "./loyalty-target";
-import { stampRefusal, stampSingleOrder } from "./loyalty-order-stamp";
+import { stampRefusal, stampSingleOrder, type OrderStampResult } from "./loyalty-order-stamp";
 import { giftOfRow, giftOnMenu, type GiftDbRow, type GiftMenu, type MenuGift, type SavedGift } from "./loyalty-gift";
 import { HOLD_SELECT, heldBy, type HoldColumns } from "./loyalty-gift-hold";
 import { shareCode, stampNote, usedMark, winCodeParts, winCodeSigned } from "./loyalty-win";
@@ -87,8 +87,7 @@ export const MAX_GROUP_MEMBERS = 30;
  * WhatsApp message with the count. `claimed`: the claim, when Confirm took it already (loyalty-confirm.ts).
  */
 export async function stampOrder(db: D1Database, orders: OrderBookApi, secret: string, actor: StampActor, orderId: string, idempotencyKey: string, now: Date, group = 0,
-  meetsMinimum = false, claimed?: TakeClaimResult):
-  Promise<{ card: LoyaltyCardView; eventId: string; last3: string; shareToken: string; rewardEn: string; rewardAr: string; groupStamped: number }> {
+  meetsMinimum = false, claimed?: TakeClaimResult): Promise<OrderStampResult> {
   const sinceMs = now.getTime() - ORDER_STAMP_HOURS * 3_600_000;
   // no group guests asked: the order's claim, then the stamp in two D1 round trips (loyalty-order-stamp.ts)
   if (!group) return stampSingleOrder(db, orders, secret, actor, orderId, idempotencyKey, now, sinceMs, meetsMinimum, claimed);

@@ -15,7 +15,7 @@ import { giftForSaving, readGift, validateGift } from "../domain/loyalty-gift";
 import { settleBeforeStamp, settleConfirmed } from "../domain/loyalty-gift-settle";
 import { saveProgram } from "../domain/loyalty-program-save";
 import { orderBook } from "../domain/order-book";
-import { publicPageUrl } from "../domain/public-page-url";
+import { pageAddress, publicPageUrl } from "../domain/public-page-url";
 import { cardPhone, loyaltyCardSecret, loyaltyPhoneSecret, normalizePhone, normalizePin, phoneKey } from "../domain/loyalty-keys";
 import { DomainError } from "../domain/errors";
 import { MAX_MIN_ORDER_MINOR } from "../domain/loyalty-minimum";
@@ -291,9 +291,10 @@ export async function confirmAnswer(context: OwnerContext, orderId: string, by: 
     const gift = await settleConfirmed(context.env.DB, orders, () => loyaltyCardSecret(context.env), { ...actor, cashierName: actor.cashierName || by }, orderId, mark, new Date());
     return mark.ok ? context.json({ ...("already" in mark ? { already: mark.already } : {}), ...(gift ? { gift } : {}), stamp: { ok: false, error: refused } }) : context.notFound();
   }
-  // the card link's address is read while the stamp is written, so the answer waits for one of them only
-  const pageUrl = publicPageUrl(context.env, businessOf(context), context.req.param("pageId") ?? "");
-  pageUrl.catch(() => undefined);
+  // One guest's card link address comes with the stamp's own reads (loyalty-order-stamp.ts). A group's is read while its
+  // stamps are written, so the answer waits for one of them only.
+  const pageUrl = stamp.group ? publicPageUrl(context.env, businessOf(context), context.req.param("pageId") ?? "") : undefined;
+  pageUrl?.catch(() => undefined);
   const answer = await confirmWithStamp(context.env.DB, orders, orderId, by, { actor, secret: () => loyaltyCardSecret(context.env), group: stamp.group ?? 0, meetsMinimum: stamp.meetsMinimum === true,
     claim: stamp.phone ? () => claimTypedNumber(context, actor, orderId, stamp.phone!, stamp.firstName) : undefined }, new Date());
   if (!answer.mark.ok) return context.notFound();
@@ -304,8 +305,9 @@ export async function confirmAnswer(context: OwnerContext, orderId: string, by: 
 export default router;
 
 /** An order stamp's answer: the card, the reward's name and the guest's card link for the WhatsApp message. */
-export async function orderStampAnswer(context: OwnerContext, result: Awaited<ReturnType<typeof stampOrder>>,
-  pageUrl = publicPageUrl(context.env, businessOf(context), context.req.param("pageId") ?? "")) {
-  const { shareToken, ...rest } = result;
-  return { ...rest, link: { token: shareToken, url: await pageUrl } };
+export async function orderStampAnswer(context: OwnerContext, result: Awaited<ReturnType<typeof stampOrder>>, pageUrl?: Promise<string | null>) {
+  const { shareToken, pageSlug, ...rest } = result;
+  const url = pageSlug === undefined ? await (pageUrl ?? publicPageUrl(context.env, businessOf(context), context.req.param("pageId") ?? ""))
+    : pageSlug === null ? null : pageAddress(context.env, pageSlug);
+  return { ...rest, link: { token: shareToken, url } };
 }

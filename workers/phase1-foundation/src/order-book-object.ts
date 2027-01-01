@@ -15,7 +15,8 @@
 // iPhone's connection stays open for a while with nobody looking at it.
 // Friends in a group order wait here for their stamp, over connections of their own (order-book-friend-sockets.ts).
 // A booked order's reminders wake the object too (order-book-reminders.ts), before the nightly run or after it.
-// An order that rang no phone is also held here for the staff's screens, over their own connections (order-book-unrung.ts).
+// An order that rang no phone is also held here, and a staff screen that connects is caught up on the orders still waiting,
+// over their own connections (order-book-unrung.ts).
 import { DurableObject } from "cloudflare:workers";
 import type { D1Database } from "@cloudflare/workers-types";
 import type { Env } from "./env";
@@ -87,7 +88,7 @@ export class OrderBookObject extends DurableObject<ObjectEnv> {
       const booked = this.booking ? await book.booked(now, true) : null;
       const signIn = OrderBookObject.app && signInOf(request.headers);
       const phone = { ids: [query.get("lock"), query.get("device")].filter((id): id is string => Boolean(id)), tables: query.get("tables") };
-      return this.unrung.connect(role satisfies StaffRole, query.get("cashierPhone") === "1", signIn ? { pageId: page, signIn } : null, booked, phone);
+      return this.unrung.connect(role satisfies StaffRole, query.get("cashierPhone") === "1", signIn ? { pageId: page, signIn } : null, booked, phone, query.get("c") === "1");
     }
     if (url.pathname === "/friend") {
       const page = query.get("page");

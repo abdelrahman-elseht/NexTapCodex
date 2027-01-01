@@ -17,6 +17,7 @@ import * as later from "./order-book-later";
 import type { CancelResult, ConfirmResult, GuardInput, GuestOrderState, GuestOrderView, OrderClaim, TakeClaimResult } from "./order-book-types";
 import type { LaterTimes } from "./order-later";
 import { writeRow } from "./order-book-row";
+import { ringColumn } from "./order-catch-up";
 import * as gifts from "./order-book-gift";
 import * as asks from "./order-book-ask";
 import { writeDays, type DayTotals } from "./order-book-nightly";
@@ -114,13 +115,13 @@ export class OrderBook implements OrderBookApi {
 
   private async insert(now: number, values: { id: string; table: string; device: string; state: "waiting" | "blocked"; repeatKey?: string | null;
     address?: string | null; groupMembers?: string | null; claim?: OrderClaim | null; stampTotalMinor?: number | null; readyInMinutes?: number | null; scanned?: 1;
-    record?: OrderRecord | null; later?: LaterTimes | null | undefined; gift?: gifts.OrderGift | null }): Promise<void> {
+    record?: OrderRecord | null; later?: LaterTimes | null | undefined; gift?: gifts.OrderGift | null; ring?: StaffRing | undefined }): Promise<void> {
     const claim = values.claim ?? null;
     const total = Number.isSafeInteger(values.stampTotalMinor) && values.stampTotalMinor! >= 0 ? values.stampTotalMinor! : null;
     await writeRow(this.sql, { k: await this.nextKey(now), id: values.id, page_id: this.pageId, table_key: values.table, device_key: values.device, state: values.state, created_at: now,
       repeat_key: values.repeatKey ?? null, ip_key: values.address ?? null, group_members: values.groupMembers ?? null, claim_key: claim?.key ?? null, claim_last3: claim?.last3 ?? null,
       claim_first_name: claim?.firstName ?? null, stamp_total_minor: total, ready_in_minutes: made.readyMinutesOrNull(values.readyInMinutes), scanned: values.scanned ?? null, record: recordText(values.id, values.record),
-      gift: gifts.giftText(values.gift), ...later.laterColumns(values.later) },
+      gift: gifts.giftText(values.gift), ring: ringColumn(values.id, values.ring), ...later.laterColumns(values.later) },
     async (createdAt) => dayIn(createdAt, await this.timeZone()) <= await this.checkpoint());
   }
 
@@ -163,7 +164,7 @@ export class OrderBook implements OrderBookApi {
       const record = input.record && { ...input.record, sale: { ...input.record.sale, ...(flagged ? { flagged: true as const } : {}), ...(repeats > 0 ? { repeat: true as const } : {}) } };
       await this.insert(now, { id: orderId, table, device: input.device, state: "waiting", repeatKey: input.repeatKey ?? null, address,
         groupMembers: input.groupMembers ?? null, claim: input.claim ?? null, stampTotalMinor: input.stampTotalMinor ?? null,
-        readyInMinutes: input.readyInMinutes ?? null, record: record ?? null, later: input.later, gift: input.gift ?? null });
+        readyInMinutes: input.readyInMinutes ?? null, record: record ?? null, later: input.later, gift: input.gift ?? null, ring: input.ring });
       await this.keepZone(input.timeZone);
       return { ok: true, orderId, flagged, repeat: repeats > 0 };
     }
@@ -176,11 +177,11 @@ export class OrderBook implements OrderBookApi {
   /** A guest's order brought in by a waiter's scan: no limits, the first copy of an id wins ('already', or 'cancelled'
    * when the guest cancelled it). The claim, when the order carries a number, goes on the same row. */
   async takeScanned(input: { table: string; device: string; orderId: string; now?: number; claim?: OrderClaim | null; timeZone?: string | null; stampTotalMinor?: number | null;
-    readyInMinutes?: number | null; record?: OrderRecord | null; gift?: gifts.OrderGift | null }): Promise<"taken" | "already" | "cancelled"> {
+    readyInMinutes?: number | null; record?: OrderRecord | null; gift?: gifts.OrderGift | null; ring?: StaffRing | undefined }): Promise<"taken" | "already" | "cancelled"> {
     const found = await this.sql.all<{ cancelled: number }>("SELECT guest_cancelled AS cancelled FROM order_book WHERE id=?", input.orderId);
     if (found.length) return Number(found[0]!.cancelled) === 1 ? "cancelled" : "already";
     await this.insert(input.now ?? Date.now(), { id: input.orderId, table: tableKey(input.table), device: input.device, state: "waiting", claim: input.claim ?? null,
-      stampTotalMinor: input.stampTotalMinor ?? null, readyInMinutes: input.readyInMinutes ?? null, scanned: 1, record: input.record ?? null, gift: input.gift ?? null });
+      stampTotalMinor: input.stampTotalMinor ?? null, readyInMinutes: input.readyInMinutes ?? null, scanned: 1, record: input.record ?? null, gift: input.gift ?? null, ring: input.ring });
     await this.keepZone(input.timeZone);
     return "taken";
   }

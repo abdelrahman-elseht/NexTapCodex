@@ -37,9 +37,10 @@ async function signIn(context: Context<App>): Promise<Record<string, string>> {
 /** `phone`: which phone this screen is on and its waiter tables, so it rings for the orders that phone's push rings for
  * (domain/staff-ring.ts). The owner app names its alerts' id (`d`); it only narrows what this signed-in screen is sent. */
 async function open(context: Context<App>, pageId: string, role: StaffRole, cashierPhone: boolean, phone: Record<string, string>): Promise<Response> {
+  // `c`: this app asks for the waiting orders it does not hold (order-book-unrung.ts); an older app sends none
   const book = context.env.ORDER_BOOK;
   if (!book) return context.json({ error: "live_unavailable" }, 501);
-  const query = new URLSearchParams({ page: pageId, role, cashierPhone: cashierPhone ? "1" : "0", ...phone });
+  const query = new URLSearchParams({ page: pageId, role, cashierPhone: cashierPhone ? "1" : "0", ...phone, ...(context.req.query("c") === "1" ? { c: "1" } : {}) });
   return await book.get(book.idFromName(pageId)).fetch(`https://order-book/staff?${query}`, { headers: { Upgrade: "websocket", ...await signIn(context) } }) as unknown as Response;
 }
 

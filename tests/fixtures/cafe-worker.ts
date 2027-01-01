@@ -1,6 +1,6 @@
 // The whole Worker in the real Workers runtime (workerd, with its Durable Object and D1) over one small café on tier 3 with Pro, with
 // staff signed in by session cookie as in production (LOCAL_TEST_AUTH off): one owner phone and one cashier phone. Used by
-// phase1-staff-line-runtime.test.ts and by hand-run cost checks.
+// phase1-staff-line-runtime.test.ts, phase1-staff-sign-in-calls.test.ts and by hand-run cost checks.
 import { createHash } from "node:crypto";
 import { readdir, readFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
@@ -19,9 +19,11 @@ export const asCashier = cookies(`__Host-nextap_owner_session=${SESSION}`, `next
 export const SESSION_DIGEST = hex(SESSION);
 
 export type Heard = Record<string, unknown>;
+export type PushRequest = { url: string; headers: { get(name: string): string | null }; arrayBuffer(): Promise<ArrayBuffer> };
 type Socket = { accept(): void; send(text: string): void; close(): void; addEventListener(type: string, handler: (event: { data: string; code: number }) => void): void };
 
-export async function startCafe({ root = resolve("."), entry, vars = {} }: { root?: string; /** Another Worker entry (a meter around the app). */ entry?: string; vars?: Record<string, string> } = {}) {
+export async function startCafe({ root = resolve("."), entry, vars = {}, outbound }: { root?: string; /** Another Worker entry (a meter around the app). */ entry?: string; vars?: Record<string, string>;
+  /** Answers the push service's requests in place of `state.pushStatus`. */ outbound?: (request: PushRequest) => Promise<Response> } = {}) {
   const src = join(root, "workers/phase1-foundation/src"), migrations = join(root, "infra/cloudflare/d1/migrations");
   const bundle = await build({ stdin: { contents: entry ?? `import app from "${src}/index.ts";\nexport { OrderBookObject } from "${src}/order-book-object.ts";\nexport default app;`, resolveDir: root, loader: "ts" },
     bundle: true, write: false, format: "esm", platform: "neutral", mainFields: ["module", "main"], conditions: ["workerd", "worker", "browser"], external: ["cloudflare:*", "node:*"], target: "es2022", logLevel: "error" });
@@ -34,7 +36,7 @@ export async function startCafe({ root = resolve("."), entry, vars = {} }: { roo
       .map((name, index) => [name, { namespace_id: String(index + 1), simple: { limit: 1000, period: 60 } }])),
     bindings: { APP_ENV: "local", LOCAL_TEST_AUTH: "false", SUPABASE_ENABLED: "false", DIAGNOSTICS_ENABLED: "false",
       VAPID_PUBLIC_KEY: "BP4z9KsN6nGRTbVYI_c7VJSPQTBtkgcy27mlmlMoZIIgDll6e3vCYLocInmYWAmS6TlzAC8wEqKK6PBru3jl7A8", VAPID_PRIVATE_KEY: "yfWPiYE-n46HLnH0KqZOF1fJJU3MYrct3AELtAQ-oRw", VAPID_SUBJECT: "mailto:pager@example.test", ...vars },
-    outboundService: (request: { url: string }) => { pushes.push(request.url); return new Response(null, { status: state.pushStatus }) as never; } }));
+    outboundService: (request: PushRequest) => { pushes.push(request.url); return (outbound ? outbound(request) : new Response(null, { status: state.pushStatus })) as never; } }));
   const db = await miniflare.getD1Database("DB");
   for (const name of (await readdir(migrations)).filter((file) => file.endsWith(".sql")).sort()) {
     const statements = (await readFile(join(migrations, name), "utf8")).replace(/^\s*--.*$/gm, "").split(";").map((part) => part.trim()).filter((part) => part && !/^PRAGMA\s+foreign_keys/i.test(part));

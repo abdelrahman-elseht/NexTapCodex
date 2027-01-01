@@ -4,7 +4,9 @@
 // counter-ring.test.ts and owner-order-history.test.ts.
 import { DatabaseSync } from "node:sqlite";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { migrateOrderBook, type OrderSql } from "../../workers/phase1-foundation/src/domain/order-book";
+import { migrateOrderBook, OrderBook, type OrderSql } from "../../workers/phase1-foundation/src/domain/order-book";
+import { orderRecord } from "../../workers/phase1-foundation/src/domain/order-records";
+import { formatPagerPayload } from "../../workers/phase1-foundation/src/domain/pager-push";
 import { RING_KEPT_MS, ringsScreen, type RingRule, type ScreenPhone, type StaffRing } from "../../workers/phase1-foundation/src/domain/staff-ring";
 import { REAUTHORIZE, STAFF_FRESH_MS, UnrungOrders } from "../../workers/phase1-foundation/src/order-book-unrung";
 
@@ -48,18 +50,10 @@ describe("the staff's open connections as an order comes", () => {
       sockets.push(one);
       return one;
     };
-    const drop = () => { sockets.length = 0; };
     const unrung = new UnrungOrders({ getWebSockets: () => sockets.map((one) => one.socket) } as unknown as DurableObjectState, sql);
-    const kept = () => file.prepare("SELECT id FROM order_ring").all().map((row) => (row as { id: string }).id);
-    return { unrung, open, drop, kept };
+    return { unrung, open };
   }
   const id = () => crypto.randomUUID();
-
-  it("keeps nothing and reads nothing while no staff screen is open", async () => {
-    const staff = await connections();
-    await staff.unrung.ring(ringOf(), { orderId: id() });
-    expect(staff.kept()).toEqual([]);
-  });
 
   it("sends a fresh connection the order at once, and makes an older one sign in again without content", async () => {
     const staff = await connections();
@@ -77,25 +71,12 @@ describe("the staff's open connections as an order comes", () => {
     expect([other.sent, other.closed, mine.sent.length]).toEqual([[], null, 1]);
   });
 
-  it("keeps the order for the screen it told to sign in again, also one that comes while it is away", async () => {
+  it("tells the screens of every answer and cancel, also a screen too old for content", async () => {
     const staff = await connections();
-    staff.open(Date.now() - STAFF_FRESH_MS - 1);
-    const first = id(), second = id();
-    await staff.unrung.ring(ringOf(), { orderId: first });
-    staff.drop();
-    await staff.unrung.ring(ringOf(), { orderId: second });
-    expect(staff.kept().sort()).toEqual([first, second].sort());
-  });
-
-  it("tells the screens when the order is answered or cancelled, and keeps it no longer", async () => {
-    const staff = await connections();
-    const screen = staff.open(), answered = id(), cancelled = id();
-    await staff.unrung.ring(ringOf(), { orderId: answered });
-    await staff.unrung.ring(ringOf(), { orderId: cancelled });
+    const screen = staff.open(Date.now() - STAFF_FRESH_MS - 1), answered = id(), cancelled = id();
     await staff.unrung.answered(answered);
     await staff.unrung.answered(cancelled, true);
-    expect(screen.sent.slice(2)).toEqual([{ type: "answered", id: answered }, { type: "answered", id: cancelled, cancelled: true }]);
-    expect(staff.kept()).toEqual([]);
+    expect([screen.sent, screen.closed]).toEqual([[{ type: "answered", id: answered }, { type: "answered", id: cancelled, cancelled: true }], null]);
   });
 
   it("tells every screen, also one too old for content, that the customer has an order, with the id and how long ago only", async () => {
@@ -104,15 +85,135 @@ describe("the staff's open connections as an order comes", () => {
     gone.socket.send = () => { throw new Error("closed"); };
     staff.unrung.picked(orderId, NOON - 2000);
     for (const screen of [fresh, old]) expect([screen.sent, screen.closed]).toEqual([[{ type: "picked", id: orderId, age: 2000 }], null]);
-    expect(staff.kept()).toEqual([]);
+  });
+});
+
+/** A screen that connects, over the object's own order book. `hold`: a matching query's result is handed back only when the
+ * test lets it, so a ring can come while the connect is under way. */
+describe("a screen that connects", () => {
+  afterEach(() => { vi.unstubAllGlobals(); });
+
+  async function cafe() {
+    const file = new DatabaseSync(":memory:");
+    let hold: RegExp | null = null;
+    const waiting: Array<() => void> = [];
+    const sql: OrderSql = {
+      all: <T>(query: string, ...args: unknown[]) => {
+        const rows = file.prepare(query).all(...(args as never[])) as T[];
+        return hold?.test(query) ? new Promise<T[]>((done) => { waiting.push(() => done(rows)); }) : Promise.resolve(rows);
+      },
+      run: async (query: string, ...args: unknown[]) => Number(file.prepare(query).run(...(args as never[])).changes),
+    };
+    await migrateOrderBook(sql);
+    const sockets: WebSocket[] = [], sent: Array<Record<string, unknown>> = [];
+    let closed: number | null = null;
+    vi.stubGlobal("WebSocketPair", class {
+      0 = {};
+      1: unknown;
+      constructor() {
+        let attached: unknown;
+        this[1] = { send: (text: string) => sent.push(JSON.parse(text) as Record<string, unknown>), close: (code: number) => { closed = code; },
+          serializeAttachment: (value: unknown) => { attached = value; }, deserializeAttachment: () => attached };
+      }
+    });
+    vi.stubGlobal("Response", class { constructor(readonly body: unknown, readonly init: unknown) {} });
+    const unrung = new UnrungOrders({ getWebSockets: () => [...sockets], acceptWebSocket: (one: WebSocket) => sockets.push(one) } as unknown as DurableObjectState, sql);
+    const book = new OrderBook(sql, "page");
+    let phones = 0;
+    const order = async () => {
+      const orderId = crypto.randomUUID(), ring = ringOf();
+      phones += 1;
+      expect(await book.guard({ table: String(phones), device: String(phones).padStart(32, "a"), orderId, ring,
+        record: orderRecord({ tableNumber: "4", items: [{ name: "Latte", quantity: 1 }] }) })).toMatchObject({ ok: true });
+      return { orderId, ring };
+    };
+    const rungIds = () => sent.filter((said) => said.type === "ring").map((said) => said.id);
+    const named = () => (sent.find((said) => said.type === "hello")?.waiting as Array<{ id: string; age: number }> | undefined);
+    const tick = async () => { for (let i = 0; i < 50; i += 1) await Promise.resolve(); };
+    return { unrung, book, order, sent, rungIds, named, closed: () => closed, socket: () => sockets.at(-1)!,
+      holdReads: (pattern: RegExp) => { hold = pattern; }, release: async () => { hold = null; for (const go of waiting.splice(0)) go(); await tick(); }, tick };
+  }
+
+  it("gets an order that rings while it is connecting", async () => {
+    const till = await cafe();
+    till.holdReads(/FROM order_held WHERE at>/);
+    const connected = till.unrung.connect("cashier", true);
+    await till.tick();
+    const order = await till.order();
+    await till.unrung.ring(order.ring, order);
+    await till.release();
+    await connected;
+    expect(till.rungIds()).toContain(order.orderId);
   });
 
-  it("keeps an unanswered one 5 minutes at most", async () => {
-    const staff = await connections();
-    staff.open();
-    await staff.unrung.ring(ringOf(), { orderId: id() });
+  it("an older app is rung every order of the last 5 minutes and named none; a newer one is rung 10 at most and named the rest, oldest first", async () => {
+    const till = await cafe();
+    const ids: string[] = [];
+    for (let n = 0; n < 12; n += 1) { vi.setSystemTime(NOON + n); ids.push((await till.order()).orderId); }
+    await till.unrung.connect("cashier", true);
+    expect([till.rungIds(), till.named()]).toEqual([ids, undefined]);
+    till.sent.length = 0;
+    await till.unrung.connect("cashier", true, null, null, undefined, true);
+    expect([till.rungIds(), till.named()!.map((one) => one.id)]).toEqual([ids.slice(2), ids.slice(0, 2)]);
+    vi.setSystemTime(NOON + RING_KEPT_MS + 100);
+    till.sent.length = 0;
+    await till.unrung.connect("cashier", true);
+    expect(till.rungIds()).toEqual([]);
+  });
+
+  it("names 150 waiting orders and sends their content 10 at a time, and no content once the connection is a minute old", async () => {
+    const till = await cafe();
+    const ids: string[] = [];
+    for (let n = 0; n < 150; n += 1) { vi.setSystemTime(NOON + n); ids.push((await till.order()).orderId); }
+    vi.setSystemTime(NOON + RING_KEPT_MS + 200);
+    await till.unrung.connect("cashier", true, null, null, undefined, true);
+    expect([till.rungIds(), till.named()!.map((one) => one.id)]).toEqual([[], ids]);
+    till.sent.length = 0;
+    await till.unrung.said(till.socket(), `want ${ids.slice(0, 10).join(" ")}`);
+    expect(till.sent).toHaveLength(1);
+    const part = till.sent[0] as { type: string; orders: Array<{ id: string; age: number; order: Record<string, unknown> }> };
+    expect([part.type, part.orders.map((one) => one.id)]).toEqual(["missed", ids.slice(0, 10)]);
+    expect(part.orders[0]).toMatchObject({ age: RING_KEPT_MS + 200, order: { o: ids[0], at: NOON, table: "4", items: [{ n: "Latte", q: 1 }] } });
+    // answered and cancelled ones are not sent, and are named when asked about; one still waiting is not
+    await till.book.mark(ids[0]!, "done");
+    await till.book.cancel(ids[1]!);
+    till.sent.length = 0;
+    await till.unrung.said(till.socket(), `want ${ids[0]} ${ids[1]} ${ids[2]}`);
+    await till.unrung.said(till.socket(), `check ${ids.slice(0, 100).join(" ")}`);
+    expect((till.sent[0]!.orders as Array<{ id: string }>).map((one) => one.id)).toEqual([ids[2]]);
+    expect(till.sent[1]).toEqual({ type: "settled", answered: [ids[0]], cancelled: [ids[1]] });
+    expect(till.closed()).toBeNull();
+    vi.setSystemTime(Date.now() + STAFF_FRESH_MS + 1);
+    till.sent.length = 0;
+    await till.unrung.said(till.socket(), `want ${ids[2]}`);
+    expect([till.sent, till.closed()]).toEqual([[], REAUTHORIZE]);
+  });
+
+  it("sends a connecting screen everything the push carried", async () => {
+    const till = await cafe();
+    const orderId = crypto.randomUUID();
+    const content = { tableNumber: "4", customerName: "Sara", phone: "+201000000000", note: "no sugar", stamp: true, stampByPhone: true, groupStamps: 2,
+      card: { stamps: 2, needed: 5, ready: 1, taken: 3 }, gift: "used" as const, offers: ["Two for one"], offerMinors: [-500], readyInMinutes: 15,
+      prices: { subtotalMinor: 5000, serviceMinor: 100, taxMinor: 200, deliveryFeeMinor: 0, totalMinor: 4800, currency: "EGP" },
+      items: [{ name: "Latte", quantity: 2, options: ["Oat"], minor: 5000, offer: true }, { name: "Tea", quantity: 1, problem: "unchecked" as const }] };
+    const message = { businessId: "business", pageId: "page", orderId, counterQuiet: true, ...content };
+    const delivery = { mode: "delivery" as const, customerName: "Sara", phone: "+201000000000", details: "12 Nile St", building: "3", instructions: "ring twice", items: [{ name: "Latte", quantity: 1 }] };
+    for (const [id, sent, record] of [[orderId, message, content], [crypto.randomUUID(), { pageId: "page", ...delivery }, delivery]] as const) {
+      expect(await till.book.guard({ table: id, device: id.replaceAll("-", "").slice(0, 32), orderId: id, ring: { ...ringOf(), message: sent }, record: orderRecord(record) })).toMatchObject({ ok: true });
+    }
+    await till.unrung.connect("cashier", true, null, null, undefined, true);
+    const rung = new Map(till.sent.filter((said) => said.type === "ring").map((said) => [said.id, said.order]));
+    const other = [...rung.keys()].find((id) => id !== orderId) as string;
+    for (const one of [message, { pageId: "page", orderId: other, ...delivery }]) {
+      expect(rung.get(one.orderId)).toEqual({ ...JSON.parse(new TextDecoder().decode(formatPagerPayload(one))) as object, at: NOON });
+    }
+  });
+
+  it("names no order of another waiter's tables", async () => {
+    const till = await cafe();
+    await till.order();
     vi.setSystemTime(NOON + RING_KEPT_MS);
-    await staff.unrung.expire(Date.now());
-    expect(staff.kept()).toEqual([]);
+    await till.unrung.connect("cashier", true, null, null, { ids: [], tables: "1-3" }, true);
+    expect(till.named()).toEqual([]);
   });
 });

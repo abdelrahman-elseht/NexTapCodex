@@ -7,6 +7,7 @@ import { cardToken, loyaltyCardSecret, loyaltyPhoneSecret, phoneKey } from "../.
 import { winCode } from "../../workers/phase1-foundation/src/domain/loyalty-win";
 import app from "../../workers/phase1-foundation/src/index";
 import { FREE_LATTE, GiftShop, json, PHONE, type Json } from "../fixtures/loyalty-gift-shop";
+import { forgetOrderPages } from "../../workers/phase1-foundation/src/domain/order-page-memory";
 
 /** One latte 50.00 and one cake 80.00, tax 10%: 143.00; with the latte free 88.00. */
 const FULL = 14300, WITH_GIFT = 8800, PIN = "2580", OTHER = "01198765432";
@@ -25,6 +26,7 @@ describe("who may spend a customer's gift", () => {
   beforeEach(async () => {
     await shop.reset();
     await shop.DB.batch([shop.DB.prepare("DELETE FROM loyalty_pin_tries"), shop.DB.prepare("UPDATE page_publications SET snapshot_json=? WHERE id='pub-a'").bind(published)]);
+    forgetOrderPages();
     await shop.program({ gift: FREE_LATTE });
     await asCashier();
   });
@@ -299,6 +301,7 @@ describe("who may spend a customer's gift", () => {
       const page = JSON.parse(published) as Json;
       page.profile.orderCharges.onsite.taxPercent = 14;
       await shop.DB.prepare("UPDATE page_publications SET snapshot_json=? WHERE id='pub-a'").bind(JSON.stringify(page)).run();
+      forgetOrderPages();
       expect(await use(order)).toMatchObject({ status: 409, error: "rules_changed" });
       expect(await card(order)).toMatchObject({ giftAsk: { state: "refused", reason: "rules_changed" } });
       expect(await spent()).toEqual(UNTOUCHED);

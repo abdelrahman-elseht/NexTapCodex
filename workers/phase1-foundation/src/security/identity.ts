@@ -3,7 +3,7 @@ import type { Context, MiddlewareHandler } from "hono";
 import { getCookie } from "hono/cookie";
 import type { AppVariables, Env, OwnerActor, StaffRole } from "../env";
 import { roleCapabilities } from "./capabilities";
-import { OWNER_SESSION_COOKIE, ownerSessionClaims, ownerSessionClaimsOf } from "./owner-sign-in";
+import { OWNER_SESSION_COOKIE, ownerSessionClaimsFrom, ownerSessionRead, sessionCookieDigest, type OwnerSessionRow } from "./owner-sign-in";
 
 const validRoles = new Set<StaffRole>(["administrator", "publisher", "editor", "inventory", "auditor"]);
 export const localOwnerDemo = {
@@ -122,22 +122,38 @@ export const authenticateOwner: MiddlewareHandler<{ Bindings: Env; Variables: Ap
   await next();
 };
 
+/** Local test auth is on: the x-local-test-owner headers sign in, and no session is looked up. */
+const testHeadersSignIn = (env: Env) => env.APP_ENV === "local" && env.LOCAL_TEST_AUTH === "true";
+
+/** The digest of the emailed-code session resolveOwnerClaims looks up for this request, or null when it looks up none. Costs
+ *  no read. A tap over a staff connection looks up the session it was opened with (order-book-staff-calls.ts). */
+export async function ownerSessionAsked(context: Context<{ Bindings: Env; Variables: AppVariables }>): Promise<string | null> {
+  const live = context.env.LIVE_SIGN_IN;
+  if (live) return live.session;
+  return testHeadersSignIn(context.env) ? null : sessionCookieDigest(getCookie(context, OWNER_SESSION_COOKIE, "host"));
+}
+
 /** Owner claims for a request: the local test-auth headers when local test auth is on, otherwise the emailed-code session
- *  cookie (security/owner-sign-in.ts), otherwise a verified Access assertion where an older setup still configures one. */
-export async function resolveOwnerClaims(context: Context<{ Bindings: Env; Variables: AppVariables }>): Promise<VerifiedOwnerClaims | null> {
-  const { APP_ENV, LOCAL_TEST_AUTH, OWNER_ACCESS_ISSUER, LIVE_SIGN_IN } = context.env;
-  // a tap over a staff connection: the session it was opened with, read again now
-  if (LIVE_SIGN_IN) return ownerSessionClaimsOf(context.env.DB, LIVE_SIGN_IN.session, new Date(), () => context.set("sessionSignedOut", true));
-  if (APP_ENV === "local" && LOCAL_TEST_AUTH === "true") {
+ *  cookie (security/owner-sign-in.ts), otherwise a verified Access assertion where an older setup still configures one.
+ *  `found`: the row of ownerSessionAsked's session when the caller has just read it (null: there is none); it is judged
+ *  here as if read here. */
+export async function resolveOwnerClaims(context: Context<{ Bindings: Env; Variables: AppVariables }>, found?: OwnerSessionRow | null): Promise<VerifiedOwnerClaims | null> {
+  const { OWNER_ACCESS_ISSUER, LIVE_SIGN_IN, DB } = context.env;
+  if (!LIVE_SIGN_IN && testHeadersSignIn(context.env)) {
     const issuer = trustedAccessIssuer(OWNER_ACCESS_ISSUER ?? "");
     const subject = context.req.header("x-local-test-owner")?.trim();
     const email = context.req.header("x-local-test-owner-email");
     const emailKey = email ? canonicalOwnerEmail(email) : null;
     return issuer && subject && email && emailKey ? { issuer, subject, email, emailKey } : null;
   }
-  const session = await ownerSessionClaims(context.env.DB, getCookie(context, OWNER_SESSION_COOKIE, "host"), new Date(), () => context.set("sessionSignedOut", true));
-  if (session) return session;
-  return resolveVerifiedOwnerClaims(context);
+  const digest = await ownerSessionAsked(context);
+  if (digest) {
+    const row = found !== undefined ? found : await ownerSessionRead(DB, digest).first<OwnerSessionRow>();
+    const session = await ownerSessionClaimsFrom(DB, digest, row, new Date(), () => context.set("sessionSignedOut", true));
+    if (session) return session;
+  }
+  // a tap over a staff connection has only that session
+  return LIVE_SIGN_IN ? null : resolveVerifiedOwnerClaims(context);
 }
 
 /** Verifies a real Access assertion without the local test-auth header shortcut. */

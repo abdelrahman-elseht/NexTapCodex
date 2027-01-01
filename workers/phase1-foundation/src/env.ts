@@ -115,7 +115,7 @@ export interface OwnerActor {
 export interface AppVariables {
   actor: StaffActor;
   ownerActor?: OwnerActor;
-  /** This request's sign-in, already being read beside the cashier phone's lock (routes/owner-counter.ts counterGate). */
+  /** This request's sign-in, its session read in one D1 call with the cashier phone's lock (routes/owner-counter.ts counterGate). */
   ownerClaims?: Promise<VerifiedOwnerClaims | null>;
   /** Set by security/identity.ts when the request's session cookie was ended by a sign-out. */
   sessionSignedOut?: boolean;

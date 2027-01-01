@@ -3,6 +3,7 @@
 // an order costs no more database reads with menu times than without. The rule itself is tests/unit/menu-times.test.ts.
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { FREE_LATTE, GiftShop, json, type Json } from "../fixtures/loyalty-gift-shop";
+import { forgetOrderPages } from "../../workers/phase1-foundation/src/domain/order-page-memory";
 
 const cairo = (wall: string) => Date.parse(`${wall}:00+02:00`);
 const at = (wall: string) => vi.setSystemTime(cairo(`2027-01-12T${wall}`)); // a Tuesday
@@ -20,6 +21,7 @@ async function publish(times: boolean) {
     ...(product.id === "cake-a" ? { options: [{ id: "x", title: { en: "Add" }, selection: "multi", max: 1, values: [{ label: { en: "Latte" }, productId: "latte-a" }] }] } : {}) }));
   catalog.offers = [{ productIds: ["latte-a", "cake-a"], title: "Morning deal", priceMinor: 9000, endsAtUtc: "2099-01-01T00:00:00Z" }];
   await shop.DB.prepare("UPDATE page_publications SET snapshot_json=? WHERE id='pub-a'").bind(JSON.stringify({ ...snapshot, catalog: { ...catalog, ...(times ? { menuTimes: [breakfast] } : {}) } })).run();
+  forgetOrderPages();
 }
 const send = async (change: Json = {}, items: Array<[string, number]> = [["latte", 1]]) => { const response = await shop.send(change, { items }); return { status: response.status, body: await json(response) }; };
 const refused = (body: Json = {}) => ({ status: 429, body: { error: "not_orderable", reason: "off_time", ...body } });
@@ -89,8 +91,10 @@ describe("orders outside a menu time", () => {
     for (const wall of ["2027-01-13T12:10", "2027-03-01T09:00", "2027-01-12T09:00", "soon"]) expect(await pickup(`&at=${wall}`), wall).toMatchObject(refused());
     // an owner who takes no orders for later
     await shop.DB.prepare("UPDATE page_publications SET snapshot_json=json_set(snapshot_json,'$.profile.orderRemote',json(?)) WHERE id='pub-a'").bind(JSON.stringify({ via: "whatsapp", days: 0, trip: 15 })).run();
+    forgetOrderPages();
     expect(await pickup("&at=2027-01-13T09:00")).toMatchObject(refused());
     await shop.DB.prepare("UPDATE page_publications SET snapshot_json=json_remove(snapshot_json,'$.profile.orderRemote') WHERE id='pub-a'").run();
+    forgetOrderPages();
   });
   it("refuses a meal deal and an extra with the item in them", async () => {
     at("12:16");
@@ -127,6 +131,7 @@ describe("orders outside a menu time", () => {
   it("asks the database as often with menu times as without", async () => {
     const cost = async () => { calls = 0; expect((await send({}, [["latte", 1], ["cake", 1]])).status).toBe(202); return calls; };
     await cost(); // the first order of all makes what later ones find
+    forgetOrderPages(); // as publish() below does: both are counted from the same empty isolate memory
     const withTimes = await cost();
     await publish(false);
     expect(withTimes).toBe(await cost());

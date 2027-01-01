@@ -12,6 +12,7 @@ import { compileOrderPlan } from "../../workers/phase1-foundation/src/domain/ord
 import { pagerPublicKeyCacheBust } from "../../workers/phase1-foundation/src/domain/pager-push";
 import { northsideDemoProfile } from "../../workers/phase1-foundation/src/profile-ui/demo-fixtures";
 import { fakeOrderBook, type FakeOrderBook } from "../fixtures/order-book-object-fake";
+import { forgetOrderPages } from "../../workers/phase1-foundation/src/domain/order-page-memory";
 
 const migrations = resolve("infra/cloudflare/d1/migrations");
 const branch = "/owner/businesses/cafe/pages/branch";
@@ -60,6 +61,7 @@ describe("ordering times on the guest order route", () => {
   }
 
   beforeEach(async () => {
+    forgetOrderPages();   // every test opens a new database with the same slugs and publication ids
     miniflare = new Miniflare(convertV4MiniflareOptions({ script: "", modules: true, compatibilityDate: "2026-11-27",
       d1Databases: { DB: "phase1-order-closed" }, r2Buckets: ["PUBLIC_OUTPUT", "PRIVATE_MEDIA"], kvNamespaces: ["LOOKUP_CACHE"], cache: false }));
     raw = await miniflare.getD1Database("DB") as unknown as Env["DB"];
@@ -104,8 +106,11 @@ describe("ordering times on the guest order route", () => {
 
   afterEach(async () => { vi.useRealTimers(); vi.unstubAllGlobals(); vi.restoreAllMocks(); await miniflare?.dispose(); });
 
-  const setSnapshot = (snapshot: unknown) => raw.prepare("UPDATE page_publications SET snapshot_json=? WHERE id='pub'")
-    .bind(typeof snapshot === "string" ? snapshot : JSON.stringify(snapshot)).run();
+  const setSnapshot = (snapshot: unknown) => {
+    forgetOrderPages();   // written in place, which no publish does
+    return raw.prepare("UPDATE page_publications SET snapshot_json=? WHERE id='pub'")
+      .bind(typeof snapshot === "string" ? snapshot : JSON.stringify(snapshot)).run();
+  };
   /** Publishes the plan the real compile step makes of these hours. */
   async function publish(options: { hours?: ReturnType<typeof week> | null; at?: number; times?: unknown; extra?: Record<string, unknown> } = {}) {
     const hours = options.hours === undefined ? week(540, 1380) : options.hours;
@@ -327,9 +332,10 @@ describe("ordering times on the guest order route", () => {
     await stop("delivery");
     results.stopRow = await measure({});
     at(cairo("2027-01-12T23:30"));
+    // hours later the isolate's 60 s phone list has run out: the same one call reads it with the page, 4 more rows
     results.refused = await measure({});
     if (process.env.COST_REPORT) console.log("COST", JSON.stringify(results));
     expect(results).toEqual({ plain: { status: 202, calls: 1, read: 4, written: 0 }, priced: { status: 202, calls: 1, read: 4, written: 0 },
-      stopRow: { status: 202, calls: 1, read: 5, written: 0 }, refused: { status: 429, calls: 1, read: 5, written: 0 } });
+      stopRow: { status: 202, calls: 1, read: 5, written: 0 }, refused: { status: 429, calls: 1, read: 9, written: 0 } });
   });
 });

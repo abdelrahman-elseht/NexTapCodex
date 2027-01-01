@@ -12,7 +12,7 @@ export type KeptState = (typeof STATES)[number];
 /** doneAt: when this phone confirmed it; readyAt: when it was marked ready (on this phone, or learned from the Worker); gotAt: when
  * the guest said they have it, on this phone's clock (when it learned of it, from a Worker that does not say); notGotAt: staff said on this phone that it was not picked up after all; closedAt: staff closed it on the list of orders being made. byGuest: a "cancelled" the guest
  * did, while it waited (staff's own cancel, and rows kept before this field, have none). */
-export type KeptOrder = PagerOrder & { key: string; pageId: string; state?: KeptState; byGuest?: true; /** It rang no phone (unrung/). */ unrung?: true; doneAt?: number; readyAt?: number; gotAt?: number; closedAt?: number; notGotAt?: number };
+export type KeptOrder = PagerOrder & { key: string; pageId: string; state?: KeptState; byGuest?: true; /** It rang no phone, or this phone was away when it came (unrung/). */ unrung?: true; doneAt?: number; readyAt?: number; gotAt?: number; closedAt?: number; notGotAt?: number };
 /** How long the list of orders being made keeps an order: from its confirm, and once ready from then, as the guest's card does. */
 export const LIST_MS = 2 * 3_600_000;
 /** Still on the list with something to happen: confirmed here, in time, and the guest has not said they have it. A booked order
@@ -106,6 +106,22 @@ export function listKeptSince(pageId: string, since: number): Promise<KeptOrder[
     store.index("at").getAll(IDBKeyRange.lowerBound(since)).onsuccess = (event) => {
       const rows = (event.target as IDBRequest<Array<Record<string, unknown>>>).result ?? [];
       finish(rows.filter((row) => row && row.p === pageId && typeof row.k === "string" && !row.stub).reverse().map((row) => keptOrder(row, pageId)));
+    };
+  });
+}
+
+/** For the catch-up over the staff's live connection (../unrung/catch-up.ts): of the orders the Worker names as waiting, those
+ * this phone does not hold; and of this page's orders it kept after `since` and still shows as new, those not named, which may
+ * have been answered while it was away. */
+export function keptSync(pageId: string, waiting: string[], since = Date.now() - 86_400_000): Promise<{ missing: string[]; stale: string[] }> {
+  return withStore<{ missing: string[]; stale: string[] }>("readonly", (store, finish) => {
+    const missing: string[] = [], stale: string[] = [], named = new Set(waiting);
+    finish({ missing, stale });
+    for (const orderId of waiting) store.get(orderId).onsuccess = (event) => { if (!(event.target as IDBRequest<unknown>).result) missing.push(orderId); };
+    store.index("at").getAll(IDBKeyRange.lowerBound(since)).onsuccess = (event) => {
+      for (const row of (event.target as IDBRequest<Array<Record<string, unknown>>>).result ?? []) {
+        if (row.p === pageId && !row.stub && typeof row.id === "string" && !named.has(row.id) && !stateOf(row.state) && !row.readyAt && !row.gotAt && !row.closedAt) stale.push(row.id);
+      }
     };
   });
 }

@@ -66,7 +66,8 @@ describe("staff taps over the live connection", () => {
       const line = await till();
       line.socket.send(`call ${JSON.stringify({ n: 1, path, headers: {}, body: "{\"action\":\"done\"}" })}`);
       expect(await line.closed(), path).toBe(1008);
-      expect(line.heard.filter((one) => one.type !== "hello")).toEqual([]);
+      // nothing answers the tap; a waiting order rung as the screen connects is not an answer
+      expect(line.heard.filter((one) => one.type !== "hello" && one.type !== "ring")).toEqual([]);
     }
     const others = await owners();
     others.socket.send(`call ${JSON.stringify({ n: 1, path: `${PAGES}/counter/orders/${id}`, headers: {}, body: "{\"action\":\"done\"}" })}`);

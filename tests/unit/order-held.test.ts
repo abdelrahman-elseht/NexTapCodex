@@ -169,12 +169,13 @@ describe("the staff's connections", () => {
     const staff = connections();
     await migrateOrderBook(staff.sql);
     const cashier = staff.open("cashier");
-    const answered = await staff.add(), cancelled = await staff.add(), expired = await staff.add();
+    const answered = await staff.add(), cancelled = await staff.add(), expired = await staff.add(), never = id();
     cashier.sent.length = 0;
     await staff.unrung.answered(answered);
     await staff.unrung.answered(cancelled, true);
-    await staff.unrung.answered(id());
+    // one that rang a phone and was never held: told all the same
+    await staff.unrung.answered(never);
     await staff.unrung.expire(Date.now() + HELD_FOR_MS);
-    expect(cashier.sent).toEqual([{ type: "answered", id: answered }, { type: "answered", id: cancelled, cancelled: true }, { type: "answered", id: expired }]);
+    expect(cashier.sent).toEqual([{ type: "answered", id: answered }, { type: "answered", id: cancelled, cancelled: true }, { type: "answered", id: never }, { type: "answered", id: expired }]);
   });
 });

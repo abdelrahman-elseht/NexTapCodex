@@ -176,7 +176,9 @@ async function keepHeld(payload) {
 async function keepLive(payload) {
   const { order, orderId, title, body, tag, data, quiet, words } = noticeOf(payload);
   if (!orderId || !order) return { kept: false };
-  const said = await keepOrder(historyRecord(order, orderId, payload));
+  // `missed`: the phone was away when it came (unrung/catch-up.ts), so it may be hours old: New keeps it as long as one that rang no phone
+  const record = historyRecord(order, orderId, payload);
+  const said = await keepOrder(payload.missed === 1 ? { ...record, unrung: true } : record);
   if (said === undefined || said === null) return { kept: false };
   if (said !== false || quiet || calledOff.has(orderId)) return { kept: true };
   return { kept: true, ring: { type: "nextap-pager-order", tag, title, body: body || words.order, url: data.open, test: false } };

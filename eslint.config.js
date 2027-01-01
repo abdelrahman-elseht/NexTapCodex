@@ -22,6 +22,11 @@ export default tseslint.config(
     languageOptions: { globals: { ...globals.node, ...globals.browser } },
   },
   {
+    // The load test's real cashier pages: Node, with functions handed to the page and its service worker.
+    files: ["scripts/loadtest/screens.mjs", "scripts/loadtest/screens-page.mjs"],
+    languageOptions: { globals: { ...globals.node, ...globals.browser } },
+  },
+  {
     files: ["workers/phase1-foundation/src/**/*.ts"],
     languageOptions: { globals: { ...globals.worker } },
   },
