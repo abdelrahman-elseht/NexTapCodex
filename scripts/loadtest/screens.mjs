@@ -65,7 +65,7 @@ class Screens {
     await context.route("**/counter/pager-device", (route) => route.fulfill({ json: {} }));
     const page = await context.newPage();
     const one = { n, device, cafe, context, page, held: [], offline: false, paused: false, busy: false, conns: 0, max: 0, shotAt: 0, chain: Promise.resolve(),
-      tabs: [], shim: { manual: true, closed4001: [], conn: null, open() {}, stop() {} } };
+      tabs: [], sounds: [], shim: { manual: true, closed4001: [], conn: null, open() {}, stop() {} } };
     this.pages.set(cafe.i, one);
     page.on("pageerror", (error) => this.stray.push({ page: n, error: String(error.message).slice(0, 200) }));
     page.on("websocket", (socket) => this.socket(one, socket));
@@ -172,7 +172,7 @@ class Screens {
   event(one, e) {
     if (e.e === "long") { this.long.push({ ...e, page: one.n }); return; }
     if (e.e === "tab") { this.tabs.push({ ...e, page: one.n }); return; }
-    if (e.e === "sound") { one.sounding = e.on; if (e.on) one.soundAt = e.t; return; }
+    if (e.e === "sound") { one.sounds.push(e); return; }
     if (e.e === "ringScreen") { one.ringUp = e.on; return; }
     if (e.e === "selected") { one.tabs.push(e); return; }
     if (e.e === "count") {
@@ -188,7 +188,6 @@ class Screens {
     if (e.e === "in" && e.tab === "new") {
       order.new++;
       order.firstNew ??= e.t;
-      order.soundAtCard ??= Boolean(one.sounding);
       if (order.leftAfterTap) order.back++;
       if (e.title && !e.title.includes(expected.name)) order.wrong.add("name");
       if (e.summary !== undefined && e.summary !== expected.items.map((i) => `${i.quantity}× ${i.name}`).join(", ")) order.wrong.add("items_in_row");
@@ -225,10 +224,18 @@ class Screens {
   /** Was New the open tab when this order reached the page, and until its card (or for 2 s)? Only then is a late or
    * missing card the page's doing: the cashier on another tab sees New's cards when coming back. */
   newWasOpen(o) {
-    const arrived = o.record.screen[0]?.t, tabs = this.pageOf(o).tabs;
-    if (arrived === undefined || tabs.findLast((e) => e.t <= arrived)?.tab !== "new") return false;
-    const until = o.firstNew ?? arrived + 2000;
-    return !tabs.some((e) => e.t > arrived && e.t < until && e.tab !== "new");
+    const arrived = o.record.screen[0]?.t;
+    return arrived !== undefined && this.newOpen(o, arrived, o.firstNew ?? arrived + 2000);
+  }
+  newOpen(o, from, until) {
+    const { tabs } = this.pageOf(o);
+    return tabs.findLast((e) => e.t <= from)?.tab === "new" && !tabs.some((e) => e.t > from && e.t < until && e.tab !== "new");
+  }
+  /** The ring's sound was on at some moment in the 5 s after this order reached the page. Its name can be hidden behind the
+   * red screen's "+N more", and its card can come long after the ring, so neither says whether it rang. */
+  rang(o) {
+    const arrived = Math.min(o.record.screen[0]?.t ?? Infinity, o.pushDelivered ?? Infinity), { sounds } = this.pageOf(o);
+    return Boolean(sounds.findLast((e) => e.t <= arrived)?.on) || sounds.some((e) => e.on && e.t > arrived && e.t <= arrived + 5000);
   }
   pageOf(o) { return [...this.pages.values()].find((one) => one.n === o.page); }
 

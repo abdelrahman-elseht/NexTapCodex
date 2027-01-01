@@ -18,6 +18,7 @@ export function judgePages(screens) {
     "Confirm → gone from New (painted)": from(list, (o) => o.confirmShown?.painted - o.confirmShown?.from),
     "Ready → gone from Making (painted)": from(list, (o) => o.readyShown?.painted - o.readyShown?.from),
     "guest cancel → shown on the page": from(list, (o) => o.cancelShown - o.record.tCancel),
+    "guest cancel → shown (New was open)": from(list.filter((o) => o.cancelShown && screens.newOpen(o, o.record.tCancel, o.cancelShown)), (o) => o.cancelShown - o.record.tCancel),
   });
   const buckets = [["0-9 open", 0, 9], ["10-24 open", 10, 24], ["25 or more open", 25, Infinity]];
   const lateMs = s.pageLateMin * 60_000;
@@ -38,7 +39,7 @@ export function judgePages(screens) {
     duplicates: all.filter((o) => o.dups.length).map((o) => ({ id: o.id, where: o.dups })),
     cameBack: ids(all.filter((o) => o.back)),
     wrong: all.filter((o) => o.wrong.size).map((o) => ({ id: o.id, what: [...o.wrong] })),
-    ringNotTriggered: ids(stayed.filter((o) => !o.ring && !o.soundAtCard)),
+    ringNotTriggered: ids(stayed.filter((o) => !screens.rang(o))),
     noNotification: ids(stayed.filter((o) => !o.note)),
     cancelNotShown: ids(all.filter((o) => o.record.cancelled && o.firstNew && !o.cancelShown)),
     notConfirmedByPage: ids(stayed.filter((o) => !o.record.confirmOk)),

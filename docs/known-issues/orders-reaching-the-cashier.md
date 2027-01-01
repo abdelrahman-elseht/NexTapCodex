@@ -90,7 +90,8 @@ So the first errors come at about 40 orders a second and orders are refused by 4
 - **The isolate memory of menus does little on Cloudflare:** 4% of order reads skipped the menu in both runs. Each isolate starts empty.
 - **No accepted order was missing at a connected screen** in the second run, in overload too (132 in the first). None came twice, wrong or without its push.
 - Above the limit, Confirm (313), Ready (300) and stamps (243) still fail with the D1 message. Problems 8 to 10 stay, from a higher rate.
-- To explain: the real pages list 65 of 572 orders as "did not ring", with up to 122 open cards, and guest cancels took up to 35 s to show there.
+- The real pages listed 65 of 572 orders as "did not ring" and guest cancels up to 35 s late. Both were the test's own way of counting: it looked for the name on the red screen (which hides names behind "+N more") and for sound when the card appeared (late when another tab was open). Repeated locally with up to 161 open cards: the old rule named 10 of 308 orders, and all 10 had rung within 5 s. Cancels showed within 42 ms with New open. The rule is corrected; the hosted run was not repeated.
+- Not explained: 1 of 330 orders in that local run, and 2 of 572 in the hosted one, showed no notification on a page. Each was on the page.
 
 Fix status:
 
