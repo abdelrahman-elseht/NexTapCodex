@@ -34,9 +34,10 @@ Mostly code and the decision model; the text model (LLM) only where new words mu
 - **Job 1 is built, reviewed and merged into the branch**: sales, "profit" answered as sales, best sellers, not sold, busy hours, hours without orders, running offers, most used offers; today, yesterday, 7 and 30 days. Files `bot/report-*.ts`; tests `tests/integration/phase1-telegram-bot-questions.test.ts`. The text model is never used. Orders and money are tested equal to the Sales page's; items and hours use its rules but were not compared with it directly.
 - Full check (`npm run check:all`): types, lint and the other static checks passed. The full test run (`npm test`) passed on 2027-01-01: 5786 passed, 1 skipped. No need to repeat it before new code. It needs a Playwright browser, or the browser tests fail at launch.
 - **Job 1, still to do:**
-  1. Tests for what has none: offers on one item and meal offers, free delivery and buy-get wording, quiet hours past midnight, on special dates and with no opening hours, cancelled and unpriced orders, more than one currency, the main page of a business with branches, Arabic-Indic digits.
-  2. A try on the live decision model. The new wording of the `analytics` intent and the second question were only tested with a fake model.
+  1. Done on 2027-01-01: the missing tests, and two fixes they found (quiet hours over midnight, meal money in two currencies; the Sales page still adds currencies: `docs/known-issues/telegram-meal-money-currencies.md`).
+  2. Not done, and it costs a little money, so ask first: a try on the live decision model. The new wording of the `analytics` intent and the second question were only tested with a fake model.
   3. Known limits: no figure for one item or one offer; offers on a single item are not counted as used; a message that mixes a change and a question still goes to the text model's splitter.
+- **Job 2 is not done.** The owner app already saves all four loyalty settings, now with a test for refused values (`tests/integration/phase1-loyalty-owner-settings.test.ts`), and a gift can be 20% off the whole order (`domain/gift-pricing.ts`). The bot itself still answers "not in the bot yet" (`NOT_IN_BOT_YET` in `bot/actions.ts`). In jobs 2 to 5 the work is the bot: understand the message, show the change, wait for yes, save, Undo.
 - `bot/commands.ts` has about 296 lines; over 300 it needs an entry in the file budget. Put new work in new files.
 - The AI onboarding is on staging with its latest changes (checked in git on 2027-01-01; not run live that day, and whether the AI key is set there is not checked).
 
@@ -100,6 +101,7 @@ Code runs the conversation from fixed steps. Taps use no model. The same pattern
 ## The bot speaks first (job 6)
 
 - "Every day at 9 in the evening send me what happened today": any hour the owner names, daily or on chosen days, on the cafe's clock; change it or stop it by message. Content from job 1's code: orders, sales, best items, what did not sell, compared with the same day last week when its data is complete.
+- The user's default (2027-01-01): 12 at night, the end of the day, not 21:00. The owner can change it by message, for example to 1 after midnight. A report sent at or after midnight must cover the day that just ended, not the new empty one.
 - Needs a small table for what to send and when (a D1 migration: next free number). One report for each due time, never twice, also after a retry. Many cafes will pick the same hour: send in small groups, never all in one second. It reads the same database the orders use.
 - A cafe without orders that day gets one line, not an empty report.
 - Ideas proposed, each with its own switch: orders waiting for Confirm longer than usual; a best seller still marked sold out; a day well below the usual, with one suggested offer; an offer that ends tomorrow, with Extend; a weekly summary. At most one unasked message a day besides the report and waiting orders, and none at night.
