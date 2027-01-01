@@ -34,7 +34,7 @@ export const PROFILES = {
   // why the app answers 500 under load, and from which rate: close steps, nothing else
   why: { LT_STEPS: "25:90,30:90,35:90,40:90,45:90,50:120", LT_RECOVER: "", LT_JUMP: "", LT_HOT: "", LT_PAGES: "0", LT_DRIVERS: "16" },
   // after the fixes: how far the steps go now, with the real pages; a failed step is the last one
-  after: { LT_STEPS: "25:90,40:120,50:120,75:120,100:120,150:120", LT_RECOVER: "", LT_JUMP: "", LT_HOT: "", LT_PAGES: "3", LT_DRIVERS: "16", LT_STOP_AFTER_CUT: "1" },
+  after: { LT_STEPS: "40:90,50:90,75:90,100:90,125:90", LT_RECOVER: "", LT_JUMP: "", LT_HOT: "", LT_PAGES: "3", LT_DRIVERS: "16", LT_STOP_AFTER_CUT: "1" },
   // proves the hosted path first
   small: { LT_CAFES: "6", LT_STEPS: "2:60", LT_RECOVER: "", LT_JUMP: "", LT_HOT: "", LT_METER_WAIT_S: "180", LT_PAGES: "3", LT_DRIVERS: "2",
     LT_PAGE_BURST: "6", LT_PAGE_LATE_ORDERS: "0", LT_PAGE_HIDDEN_ORDERS: "0" },

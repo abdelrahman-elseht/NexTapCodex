@@ -27,8 +27,8 @@ time.
 
 Hosted runs happen only in `.github/workflows/loadtest.yml`, on a push of branch `claude/beautiful-cannon-uha1a6` whose
 head commit message has `[loadtest-small]` (2 drivers, 6 cafes, 2/s for 60 s, no Late or background-tab checks; do this
-first), `[loadtest]` (the full plan), `[loadtest-after]` (500 cafes, 16 drivers, 25/s for 90 s, then 40, 50, 75, 100 and
-150/s for 120 s each, 3 real pages, no recover, jump or hot cafe; a step cut short is the last) or `[loadtest-why]` (500 cafes, 16 drivers, 25, 30, 35, 40 and 45/s for 90 s and 50/s
+first), `[loadtest]` (the full plan), `[loadtest-after]` (500 cafes, 16 drivers, 40, 50, 75, 100 and 125/s
+for 90 s each, 3 real pages, no recover, jump or hot cafe; a step cut short is the last) or `[loadtest-why]` (500 cafes, 16 drivers, 25, 30, 35, 40 and 45/s for 90 s and 50/s
 for 120 s, no recover, jump, hot cafe or pages). The report is the summary of the `report` job and the `loadtest-report` artifact.
 Cleanup is its own job; by hand, with the two Cloudflare variables set: `node scripts/loadtest/cleanup.mjs`.
 
