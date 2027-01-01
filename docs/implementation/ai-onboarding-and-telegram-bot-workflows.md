@@ -279,7 +279,9 @@ A Telegram user with no link gets no reply, apart from the `/start` answer.
 
 Implemented: `sold_out`, `back`, `price`, `hide_item`, `new_item`, `multiple`, `undo`, `help`, `unclear`.
 
-Not yet: `new_offer`, `end_offer`, `hours`, `closed_today`, `announcement`, `loyalty`, `analytics`. These go through `advance` and get `notInBotYet` (`NOT_IN_BOT_YET`, `bot/actions.ts`). See section 9.
+Not yet: `new_offer`, `end_offer`, `hours`, `closed_today`, `announcement`, `loyalty`. These go through `advance` and get `notInBotYet` (`NOT_IN_BOT_YET`, `bot/actions.ts`). See section 9.
+
+`analytics` (questions about sales and offers, `bot/report-*.ts`) is read only and never uses the text model. A message that is wholly one known question is answered before any model call (`askedReport`). Otherwise, after the guard and the intent call, the decision model picks from two closed lists (`report`, and `period` when no period word is written); unsure or model down means buttons. Every number and sentence comes from code, and the reader needs `page:edit`. Answers: orders and money (today so far, yesterday, last 7 or 30 days; "profit" words add that this is sales, not net profit), best sellers, items not sold, busy hours, hours with no orders (inside opening hours, else between the first and last hour with orders), running offers, and most used offers. Offers on a single item are not counted as used offers, because the daily totals do not record them. A request to suggest an offer still gets `notInBotYet`.
 
 ### 5.3 Voice (`understandVoice`, `bot/voice.ts`)
 
@@ -330,5 +332,5 @@ These are known limits of the current code. They are not defects in the sense of
 3. The `batch` option is ignored by the OpenRouter adapter (`bot/openrouter.ts` never reads it).
 4. Pasted PDF text skips the guard. `pdfTextToRows` output goes straight to the rows, with no guard question.
 5. The owner wizard (section 1.8) is the first owner-app caller of the onboarding routes; the menu, photo and brand routes and the Telegram link routes have no UI yet. Only tests call them (`tests/integration/phase1-telegram-link.test.ts`, `tests/unit/onboarding-import-rows.test.ts`).
-6. Seven bot intents reply "not in the bot yet": `new_offer`, `end_offer`, `hours`, `closed_today`, `announcement`, `loyalty`, `analytics`.
+6. Six bot intents reply "not in the bot yet": `new_offer`, `end_offer`, `hours`, `closed_today`, `announcement`, `loyalty`. Of the questions about numbers, per-item or per-offer figures, other periods and offer suggestions are not answered.
 7. Fixed: the brand step's service cards (`needsPhoto`) used to carry no `image`, so a draft holding one failed to render at publish (`profile_view_invalid`: the site page reads `image.src`). Each card now carries `image: { src: "", alt: <title> }`, the empty image the owner app writes for a card with no photo (the renderer draws nothing for it), so the patch merges into the draft and publishes as it is (`tests/integration/phase1-ai-onboarding.test.ts`).
