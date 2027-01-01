@@ -13,7 +13,7 @@ export type CounterLock = { id: string; businessId: string; pageId: string; iden
   cashierId: string | null; cashierName: string | null; cashierRole?: CashierRole | null; cashierTables?: string | null; lockedUntil: string | null;
   /** The phone's identity is still a member of a business whose owner app is on, and that business's plan. */ member: boolean; planTier: string | null };
 
-/** A manager is signed in on this phone (findLock reads the role with the lock): the one who may give a gift by a number alone. */
+/** A manager is signed in on this phone (lockRead reads the role with the lock): the one who may give a gift by a number alone. */
 export const signedManager = (lock: CounterLock): boolean => Boolean(lock.cashierId) && lock.cashierRole === "manager";
 
 /** Wrong PINs before a cashier's PIN is refused for PIN_LOCK_MINUTES; a phone has its own, higher limit across cashiers. */
@@ -122,14 +122,21 @@ export async function createLock(db: D1Database, input: { businessId: string; pa
   return { id, token };
 }
 
-export async function findLock(db: D1Database, tokenHash: string): Promise<CounterLock | null> {
-  const row = await db.prepare(`SELECT l.id,l.business_id AS businessId,l.page_id AS pageId,l.identity_id AS identityId,l.label,
+/** The read of the lock a cookie's hash names, as a statement, so it can go in one D1 call with the session's read
+ *  (routes/owner-counter.ts counterGate). Read its row with lockFromRow. */
+export function lockRead(db: D1Database, tokenHash: string) {
+  return db.prepare(`SELECT l.id,l.business_id AS businessId,l.page_id AS pageId,l.identity_id AS identityId,l.label,
     l.cashier_id AS cashierId,c.name AS cashierName,c.role AS cashierRole,c.tables AS cashierTables,l.locked_until AS lockedUntil,
     m.id IS NOT NULL AND s.business_id IS NOT NULL AND b.id IS NOT NULL AS member,b.plan_tier AS planTier FROM counter_locks l
     LEFT JOIN counter_cashiers c ON c.id=l.cashier_id AND c.active=1
     LEFT JOIN owner_memberships m ON m.identity_id=l.identity_id AND m.business_id=l.business_id AND m.active=1
     LEFT JOIN owner_service_settings s ON s.business_id=l.business_id AND s.enabled=1
-    LEFT JOIN businesses b ON b.id=l.business_id WHERE l.token_hash=? AND l.revoked_at IS NULL`).bind(tokenHash).first<Omit<CounterLock, "member"> & { member: number }>();
+    LEFT JOIN businesses b ON b.id=l.business_id WHERE l.token_hash=? AND l.revoked_at IS NULL`).bind(tokenHash);
+}
+
+export type LockRow = Omit<CounterLock, "member"> & { member: number };
+
+export function lockFromRow(row: LockRow | null | undefined): CounterLock | null {
   if (!row) return null;
   return { ...row, member: row.member === 1, ...(row.cashierName ? {} : { cashierId: null }) };
 }

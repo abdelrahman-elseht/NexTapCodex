@@ -7,14 +7,15 @@ import type { MiddlewareHandler } from "hono";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 import { z } from "zod";
 import type { AppVariables, Env } from "../env";
-import { basicStaffIds, checkPin, findLock, linkStaffPhonePush, listCashiers, revokeLock, signedManager, signInCashier } from "../domain/counter";
+import { basicStaffIds, checkPin, linkStaffPhonePush, listCashiers, lockFromRow, lockRead, revokeLock, signedManager, signInCashier, type LockRow } from "../domain/counter";
 import { upsertPagerSubscription } from "../domain/pager-subscriptions";
 import { subscriptionInput } from "./owner-pager";
 import { cardPhone, counterTokenHash, loyaltyCardSecret, loyaltyPhoneSecret, normalizePhone, phoneKey } from "../domain/loyalty-keys";
 import { getProgram, lookupCard, renameCard, stampCard, undoStamp } from "../domain/loyalty";
 import { featureMinimumTier, tierHasFeature } from "../domain/entitlements";
 import { DomainError } from "../domain/errors";
-import { authenticateOwner, resolveOwnerClaims } from "../security/identity";
+import { authenticateOwner, ownerSessionAsked, resolveOwnerClaims } from "../security/identity";
+import { ownerSessionRead, type OwnerSessionRow } from "../security/owner-sign-in";
 import { input, type OwnerContext } from "./owner-route-helpers";
 import { deviceKey } from "../domain/pager-order-guard";
 import { orderBook } from "../domain/order-book";
@@ -57,11 +58,17 @@ export const counterGate: MiddlewareHandler<App> = async (context, next) => {
   const live = context.env.LIVE_SIGN_IN;
   const token = live ? live.counter : getCookie(context, COUNTER_COOKIE);
   if (!token) return next();
-  // the sign-in is read at the same time: every route a locked phone may use asks it next (security/identity.ts authenticateOwner)
-  const claims = resolveOwnerClaims(context);
+  // The lock and the sign-in are read in one D1 call: every route a locked phone may use asks the sign-in next
+  // (security/identity.ts authenticateOwner). A failed call is this request's error, before anything is said of either.
+  const db = context.env.DB;
+  const hash = live ? token : /^[A-Za-z0-9_-]{20,100}$/.test(token) ? await counterTokenHash(token) : null;
+  const session = await ownerSessionAsked(context);
+  const reads = [...(hash ? [lockRead(db, hash)] : []), ...(session ? [ownerSessionRead(db, session)] : [])];
+  const rows = (reads.length ? await db.batch(reads) : []).map((read) => read.results?.[0] ?? null);
+  const lock = hash ? lockFromRow(rows[0] as LockRow | null) : null;
+  const claims = resolveOwnerClaims(context, session ? rows[reads.length - 1] as OwnerSessionRow | null : undefined);
   claims.catch(() => undefined);
   context.set("ownerClaims", claims);
-  const lock = live ? await findLock(context.env.DB, token) : /^[A-Za-z0-9_-]{20,100}$/.test(token) ? await findLock(context.env.DB, await counterTokenHash(token)) : null;
   if (!lock) {
     deleteCookie(context, COUNTER_COOKIE, { path: "/owner", secure: true });
     return next();

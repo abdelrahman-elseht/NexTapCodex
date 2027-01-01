@@ -62,7 +62,7 @@ An open cashier app must not wait for the push: a push service can accept a mess
 - Nothing is written for it. A screen that connects within 5 minutes of the order is rung it again as it connects, built from the order's own row (below). Table `order_ring` (object schema version 11) is no longer written; version 13 empties it.
 - Every open screen is told `answered` when any order is answered or cancelled, however long after it came.
 - The app keeps it in the phone's order history by the push's code path and rings. It is not an order that rang no phone, and gets none of those words. The push that follows is the same order: listed once, rung once, its notification silent when the app is on screen (or the order was already answered).
-- Cost per order, with no staff screen open: nothing beyond one column on the order's row. Per open screen: nothing is written; when its connection is older than a minute, one reconnect (one Worker request, one order book request, and the sign-in check's D1 reads: 2 queries on the cashier phone, 3 on the owner app). No D1 write, no polling.
+- Cost per order, with no staff screen open: nothing beyond one column on the order's row. Per open screen: nothing is written; when its connection is older than a minute, one reconnect (one Worker request, one order book request, and the sign-in check's D1 reads: 2 queries in one D1 call on the cashier phone, 3 queries on the owner app). No D1 write, no polling.
 
 ## Catching up a screen that connects (2026-12-31)
 
