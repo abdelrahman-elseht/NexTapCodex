@@ -101,7 +101,7 @@ function ranges(hours: number[]): string[] {
   const groups: Array<[number, number]> = [];
   for (const hour of hours) {
     const last = groups.at(-1);
-    if (last && last[1] === hour) last[1] = hour + 1; else groups.push([hour, hour + 1]);
+    if (last && last[1] % 24 === hour) last[1] += 1; else groups.push([hour, hour + 1]);
   }
   if (groups.length > 1 && groups[0]![0] === 0 && groups.at(-1)![1] === 24) groups.at(-1)![1] = 24 + groups.shift()![1];
   return groups.map(([from, to]) => words.span(from, to % 24));
@@ -118,8 +118,8 @@ function bestBody(sales: PageSales, period: Period, when: string): string {
     return `${index + 1}. ${name(offer.name)}: ${parts.join("، ")}`;
   })];
   if (meals.length) {
-    const currency = sales.days.flatMap((day) => Object.keys(day.sales?.total ?? {}))[0] ?? "EGP";
-    lines.push(words.meals, ...meals.slice(0, TOP).map((meal) => `• ${name(meal.name)}: ${words.mealSold(meal.quantity, words.money(meal.minor, currency))}`));
+    lines.push(words.meals, ...meals.flatMap((list) => list.slice(0, TOP))
+      .map((meal) => `• ${name(meal.name)}: ${words.mealSold(meal.quantity, words.money(meal.minor, meal.currency))}`));
   }
   lines.push(words.itemOffersNotCounted);
   return lines.join("\n");

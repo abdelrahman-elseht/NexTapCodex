@@ -30,8 +30,10 @@ export type DaySales = { total: Money; unpriced: number; hours: Record<string, M
   modes: { dine_in: ModeTotals; delivery: ModeTotals; pickup: ModeTotals }; tables: Record<string, number>; offers: DayOffer[]; pairs: DayPair[] };
 
 /** `id`: the menu item's, so a renamed item stays one item; `meal`: a meal offer, `members` the items in it; `money`: its
- * money of each hour; `options`: each chosen option, how many units had it and what it added. */
-export type DayItemExtra = { id?: string; meal?: 1; members?: string[]; money: Record<string, number>; options?: Array<[label: string, quantity: number, minor: number]> };
+ * money of each hour; `options`: each chosen option, how many units had it and what it added; `paid`: on a meal offer, on a
+ * day paid in more than one currency only, how many and their money in each. */
+export type DayItemExtra = { id?: string; meal?: 1; members?: string[]; money: Record<string, number>; options?: Array<[label: string, quantity: number, minor: number]>;
+  paid?: Record<string, [quantity: number, minor: number]> };
 /** A sold item: its name as it was last sold, how many, their price (minor units), and how many in each local hour. */
 export type DayItem = [name: string, quantity: number, minor: number, hours: Record<string, number>, extra?: DayItemExtra];
 
@@ -41,7 +43,7 @@ export type DaySummary = { orders: number; confirmed: number; cancelled: number;
 const add = (money: Money, currency: string, minor: number) => { money[currency] = (money[currency] ?? 0) + minor; };
 const bump = (record: Record<string, number>, key: string | number, by = 1) => { record[key] = (record[key] ?? 0) + by; };
 
-type Building = { name: string; quantity: number; minor: number; hours: Record<string, number>; id?: string; meal?: 1; members?: Set<string>;
+type Building = { name: string; quantity: number; minor: number; hours: Record<string, number>; id?: string; meal?: 1; members?: Set<string>; paid: Record<string, [number, number]>;
   money: Record<string, number>; options: Map<string, [string, number, number]> };
 
 export function summarise(orders: readonly SavedOrder[], hourOf: (at: number) => number): DaySummary {
@@ -96,7 +98,7 @@ export function summarise(orders: readonly SavedOrder[], hourOf: (at: number) =>
       // by the menu item's id; a meal offer (its place in the menu can change) and a line with no id by name
       const key = line.m ? `m:${line.n}` : line.k ? `i:${line.k}` : `n:${line.n}`;
       let item = items.get(key);
-      if (!item) items.set(key, item = { name: line.n, quantity: 0, minor: 0, hours: {}, money: {}, options: new Map(),
+      if (!item) items.set(key, item = { name: line.n, quantity: 0, minor: 0, hours: {}, money: {}, paid: {}, options: new Map(),
         ...(line.m ? { meal: 1 as const, members: new Set<string>() } : line.k ? { id: line.k } : {}) });
       item.name = line.n;
       item.quantity += line.q;
@@ -104,6 +106,11 @@ export function summarise(orders: readonly SavedOrder[], hourOf: (at: number) =>
       bump(item.hours, hour, line.q);
       if (line.p) bump(item.money, hour, line.p);
       for (const id of line.m ?? []) item.members?.add(id);
+      if (line.m && prices) {
+        const part = item.paid[prices.currency] ??= [0, 0];
+        part[0] += line.q;
+        part[1] += line.p ?? 0;
+      }
       (line.o ?? []).forEach((label, index) => {
         if (isItemNote(label)) return;   // a guest's own words, not a choice of the menu
         let option = item.options.get(label);
@@ -118,8 +125,9 @@ export function summarise(orders: readonly SavedOrder[], hourOf: (at: number) =>
   waits.sort((a, b) => a - b);
   day.medianConfirmSeconds = waits.length ? Math.round(waits[Math.floor(waits.length / 2)]! / 1000) : null;
   const kept = [...items].sort(([, a], [, b]) => b.quantity - a.quantity || a.name.localeCompare(b.name)).slice(0, ITEMS_MAX);
+  const mixed = Object.keys(sales.total).length > 1;
   day.items = kept.map(([, item]): DayItem => [item.name, item.quantity, item.minor, item.hours, {
-    ...(item.id ? { id: item.id } : {}), ...(item.meal ? { meal: item.meal } : {}), ...(item.members?.size ? { members: [...item.members] } : {}), money: item.money,
+    ...(item.id ? { id: item.id } : {}), ...(item.meal ? { meal: item.meal } : {}), ...(item.members?.size ? { members: [...item.members] } : {}), money: item.money, ...(mixed && item.meal ? { paid: item.paid } : {}),
     ...(item.options.size ? { options: [...item.options.values()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).slice(0, OPTIONS_MAX) } : {}) }]);
   sales.offers = [...offers.values()].sort((a, b) => b[2] - a[2] || a[1].localeCompare(b[1])).slice(0, OFFERS_MAX);
   const place = new Map(kept.map(([key], index) => [key, index]));

@@ -8,7 +8,7 @@ import { readSales, type SalesDay } from "../domain/order-sales";
 import type { OrderBookApi } from "../domain/order-book";
 import { busiestHours } from "../domain/order-hours";
 import { shiftDay } from "../domain/order-records";
-import type { Money } from "../domain/order-day-summary";
+import type { DayItem, Money } from "../domain/order-day-summary";
 import { publishedMenuNames, topItems } from "../domain/plan-sales-view";
 import { openingParts } from "../profile-ui/site/opening-schedule";
 import type { BusinessProfileViewModel } from "../profile-ui/profile-view-model";
@@ -163,11 +163,25 @@ export function quietHours(sales: PageSales, period: Period): { by: "hours" | "o
 }
 
 export type UsedOffer = { name: string; orders: number; money: Money; offMinor: number };
-export type UsedMeal = { name: string; quantity: number; minor: number };
+export type UsedMeal = { name: string; quantity: number; minor: number; currency: string };
 
-/** The Sales page's two offer lists: checkout offers by how many orders used them, and meal offers by their money. An offer
- *  on a single item changes that item's price and is in neither. */
-export function usedOffers(days: readonly SalesDay[], sales: PageSales): { offers: UsedOffer[]; meals: UsedMeal[] } {
+/** A day's meal offers as paid in one currency. All of a one-currency day is in it, a day with no price goes with `main`,
+ *  and a day in several gives each meal's own part (`paid`). */
+function mealsPaidIn(day: SalesDay, currency: string, main: string): DayItem[] {
+  const own = Object.keys(day.sales?.total ?? {});
+  return day.items.flatMap((item): DayItem[] => {
+    const [name, , , hours, extra] = item;
+    if (!extra?.meal) return [];
+    if (own.length < 2) return (own[0] ?? main) === currency ? [item] : [];
+    const part = extra.paid?.[currency];
+    return part ? [[name, part[0], part[1], hours, extra]] : [];
+  });
+}
+
+/** The Sales page's two offer lists: checkout offers by how many orders used them, and meal offers by their money, one list
+ *  for each currency (money is never added across them). An offer on a single item changes that item's price and is in
+ *  neither. */
+export function usedOffers(days: readonly SalesDay[], sales: PageSales): { offers: UsedOffer[]; meals: UsedMeal[][] } {
   const offers = new Map<string, UsedOffer>();
   for (const day of days) {
     for (const [key, name, orders, money, offMinor] of day.sales?.offers ?? []) {
@@ -179,7 +193,11 @@ export function usedOffers(days: readonly SalesDay[], sales: PageSales): { offer
       addMoney(offer.money, money);
     }
   }
-  const meals = topItems(days.map((day) => ({ items: day.items.filter((item) => item[4]?.meal) })), sales.menu, Number.MAX_SAFE_INTEGER)
-    .map(({ ar, quantity, minor }) => ({ name: ar, quantity, minor }));
-  return { offers: [...offers.values()].sort((a, b) => b.orders - a.orders || a.name.localeCompare(b.name)), meals: meals.sort((a, b) => b.minor - a.minor) };
+  const paid = totals(days, sales.today).money;
+  const main = Object.keys(paid).sort((a, b) => paid[b]! - paid[a]!);
+  // no price anywhere in the period: the café's currency as its other days have it
+  if (!main.length) main.push(sales.days.flatMap((day) => Object.keys(day.sales?.total ?? {}))[0] ?? "EGP");
+  const meals = main.map((currency) => topItems(days.map((day) => ({ items: mealsPaidIn(day, currency, main[0]!) })), sales.menu, Number.MAX_SAFE_INTEGER)
+    .map(({ ar, quantity, minor }) => ({ name: ar, quantity, minor, currency })).sort((a, b) => b.minor - a.minor));
+  return { offers: [...offers.values()].sort((a, b) => b.orders - a.orders || a.name.localeCompare(b.name)), meals: meals.filter((list) => list.length) };
 }
