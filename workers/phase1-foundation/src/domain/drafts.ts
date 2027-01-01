@@ -76,10 +76,12 @@ async function writeSection(db: D1Database, input: SectionUpdate): Promise<numbe
   const references = collectMediaReferences(input.content);
   const referenceStatements = await sectionReferenceStatements(db, input, references, section.content_json);
   const results = await db.batch([
-    db.prepare(`UPDATE business_pages SET draft_revision = draft_revision + 1, updated_at = ?
-      WHERE id = ? AND business_id = ? AND draft_revision = ? AND EXISTS (
+    // A page saved since it was read makes the revision NULL, which fails the whole batch: the statements after this one
+    // are fenced on the new revision, which that other save has just reached.
+    db.prepare(`UPDATE business_pages SET draft_revision = CASE WHEN draft_revision = ? THEN draft_revision + 1 END, updated_at = ?
+      WHERE id = ? AND business_id = ? AND EXISTS (
         SELECT 1 FROM page_sections WHERE page_id = ? AND section_kind = ?
-      )`).bind(now, input.pageId, input.businessId, input.expectedRevision, input.pageId, input.sectionKind),
+      )`).bind(input.expectedRevision, now, input.pageId, input.businessId, input.pageId, input.sectionKind),
     ...referenceStatements,
     db.prepare(`UPDATE page_sections SET content_json = ?, revision = revision + 1, updated_at = ?
     WHERE page_id = ? AND section_kind = ? AND EXISTS (
@@ -91,7 +93,12 @@ async function writeSection(db: D1Database, input: SectionUpdate): Promise<numbe
       )`)
       .bind(crypto.randomUUID(), input.actorId, input.businessId, input.sectionKind, JSON.stringify({ revision: input.expectedRevision + 1 }), now,
         input.pageId, input.businessId, input.expectedRevision + 1),
-  ]);
+  ]).catch((error: unknown) => {
+    if (error instanceof Error && error.message.includes("NOT NULL constraint failed: business_pages.draft_revision")) {
+      throw new DomainError("section_not_found_or_conflict", 409);
+    }
+    throw error;
+  });
   if (results.some((result) => !result.success) || results[0]?.meta.changes !== 1 ||
     results.at(-2)?.meta.changes !== 1 || results.at(-1)?.meta.changes !== 1) {
     throw new DomainError("section_not_found_or_conflict", 409);
