@@ -5,15 +5,19 @@
    With one item to give that has no choices, that tap also puts it in the cart. Nothing is used by it: the server holds the gift when the order
    is sent and staff's Confirm uses it. An order this phone sent with the gift has it until the café answers. The server's no
    comes back as SiteGiftLine(reason), and the gift goes off with why.
+   In a shared cart a friend's phone sends its gift with its items (share, drawn by group-cart.js), and on the phone that orders friend-gifts.js
+   prices every gift.
    Excludes the price (gift.js, the same steps as the server) and what became of the gift after the order (order-ready.js). Exposes
-   window.SiteGiftLine: draws again; amounts, the cart's sums with the gift; body, what the order carries. */
+   window.SiteGiftLine: draws again; amounts, the cart's sums with the gift; body, what the order carries of it; share. */
 (() => {
   const data = globalThis.__nextapSiteData, slug = data.publicPageSlug, esc = SiteEscape.html, ar = document.documentElement.lang === 'ar';
   const w = ar
     ? { row: 'هدية: ', ready: 'هديتك جاهزة', use: 'استخدمها الآن', off: 'ليس الآن', on: 'هديتك في الفاتورة', save: m => `وفّرت ${m}`, held: 'هديتك في الطلب الذي أرسلته', next: 'هديتك ستُضاف إلى طلبك', menu: 'افتح المنيو', add: 'أضفها',
-      need: n => `أضف ${n} لاستخدام هديتك`, or: ' أو ', and: ' و', any: 'صنفًا تعمل عليه', more: m => `أضف بقيمة ${m} لاستخدام هديتك`, best: 'عروضك الآن أوفر. هديتك تبقى محفوظة لك.', mode: 'هديتك لا تعمل مع طريقة الاستلام هذه. تبقى محفوظة لك.', wa: 'اعرض كود هديتك على الكاشير. لا تعمل مع طلب واتساب.' }
+      need: n => `أضف ${n} لاستخدام هديتك`, or: ' أو ', and: ' و', any: 'صنفًا تعمل عليه', more: m => `أضف بقيمة ${m} لاستخدام هديتك`, best: 'عروضك الآن أوفر. هديتك تبقى محفوظة لك.', mode: 'هديتك لا تعمل مع طريقة الاستلام هذه. تبقى محفوظة لك.', wa: 'اعرض كود هديتك على الكاشير. لا تعمل مع طلب واتساب.',
+      goes: 'هديتك ستُستخدم على أصنافك أنت.', no: 'ليس هذه المرة', stays: 'هديتك تبقى محفوظة لك.', yes: 'استخدمها', full: 'أصنافك كثيرة على هذا الكود، فلم تُضف هديتك. تبقى محفوظة لك.' }
     : { row: 'Gift: ', ready: 'Your gift is ready', use: 'Use it now', off: 'Not now', on: 'Your gift is on the bill', save: m => `You save ${m}`, held: 'Your gift is in the order you sent', next: 'Your gift goes on your next order', menu: 'Open the menu', add: 'Add it',
-      need: n => `Add ${n} to use your gift`, or: ' or ', and: ' and ', any: 'an item it works on', more: m => `Add ${m} more to use your gift`, best: 'Your offers save more now. Your gift stays saved.', mode: "Your gift doesn't work with this order type. It stays saved.", wa: "Show your gift code to the cashier. It doesn't work on WhatsApp orders." };
+      need: n => `Add ${n} to use your gift`, or: ' or ', and: ' and ', any: 'an item it works on', more: m => `Add ${m} more to use your gift`, best: 'Your offers save more now. Your gift stays saved.', mode: "Your gift doesn't work with this order type. It stays saved.", wa: "Show your gift code to the cashier. It doesn't work on WhatsApp orders.",
+      goes: 'Your gift will be used on your own items.', no: 'Not this time', stays: 'Your gift stays saved.', yes: 'Use it', full: 'Your items fill this code, so your gift is not in it. It stays saved.' };
   const KEY = kept => `nextap:${kept}:${slug}`;
   const read = key => { try { return JSON.parse(localStorage.getItem(key)); } catch { return null; } };
   const put = (key, value) => { try { localStorage.setItem(key, JSON.stringify(value)); } catch { /* storage is optional */ } };
@@ -34,9 +38,9 @@
   const amounts = (lines, charges, mode, at) => {
     const g = mine(), on = chosen(g) && !g.held && !byChat(mode) && g.card.gift !== 1 && globalThis.SiteGift;
     // a shared cart: the gift works on this phone's own items only, and waits for cart-split.js, which knows them
-    const own = window.SiteSplit ? SiteSplit.own(lines) : read(`nextap:group:${data.catalog.pageId}`)?.from && [];
-    const price = list => (on ? SiteGift.amounts(list, charges, mode, { ...g.card.gift, name: w.row + name(g.card) }, at) : SiteCartOrder.amounts(list, charges, mode, at));
-    const has = sums => sums.deals[0]?.kind === 'gift', list = own ? lines.map((line, i) => ({ ...line, own: own[i] || 0 })) : lines, sums = price(list);
+    const own = window.SiteSplit ? SiteSplit.own(lines) : read(`nextap:group:${data.catalog.pageId}`)?.from && [], gift = on && { ...g.card.gift, name: w.row + name(g.card) };
+    const price = list => (gift ? SiteGift.amounts(list, charges, mode, gift, at) : SiteCartOrder.amounts(list, charges, mode, at));
+    const has = sums => sums.deals.some(d => d.id === 'loyalty-gift'), list = own ? lines.map((line, i) => ({ ...line, own: own[i] || 0 })) : lines, sums = window.SiteFriendGifts ? SiteFriendGifts.price(lines, charges, mode, at, gift && { gift, own, code: g.code }, byChat(mode)) : price(list);
     now = { lines: list, mode, used: has(sums) && g.code, saved: sums.saved, theirs: own && !has(sums) && has(price(lines)) };
     draw();
     return sums;
@@ -100,8 +104,19 @@
 .gl span{color:var(--small-txt);font:400 var(--fs-small)/1.4 'Open Sans',Tajawal,sans-serif}.gl button{position:relative}.gl button::before{content:"";position:absolute;inset:-9px}.gl.is-on svg{fill:var(--accent)}#cart-stamps .gl{border:0}` }));
 
   // reason: the server's (domain/loyalty-gift-order.ts GiftMissed)
-  let was;
-  globalThis.SiteGiftLine = Object.assign(reason => {
+  let was, kept;   // kept: the gift this phone keeps out of its code for a friend's cart
+  // for group-cart.js, as this phone's items go to a friend's: the gift's code, unless it is kept or there is no room (full); its line goes after `slot`
+  const share = (turn, full, slot) => {
+    const g = mine();
+    if (!g || g.held) return {};
+    if (turn) kept = kept !== g.code && g.code;
+    const on = kept !== g.code;
+    slot?.insertAdjacentHTML('afterend', `<p class="pay-note" role="status">${esc(on ? full ? w.full : w.goes : w.stays)}</p>${on && full ? '' : `<button class="cart-act" type="button" data-gc="gift" style="border:0;height:44px;margin:0">${esc(on ? w.no : w.yes)}</button>`}`);
+    return { code: on && !full ? g.code : '' };
+  };
+  // gone: the friends' gifts that order (body) could not use
+  globalThis.SiteGiftLine = Object.assign((reason, gone, body) => {
+    if (gone) window.SiteFriendGifts?.gone(gone, body);
     if (reason) { why = SiteGift.why(reason, ar ? 'ar' : 'en'); put(KEY('use'), ''); return globalThis.SiteStamps?.({}); }
     // the kept card changed (stamps.js calls after each read): priced again when that changes the cart, else only drawn
     const g = mine(), is = JSON.stringify([g, chosen(g), !globalThis.SiteGift]);
@@ -109,7 +124,7 @@
     if (was && g && g.code !== JSON.parse(was)[0]?.code) why = '';
     was = is;
     Cart.sync();
-  }, { amounts, body: () => (now.used ? { gift: now.used, own: window.SiteSplit?.own() } : undefined) });
+  }, { amounts, share, body: () => (now.used ? { gift: now.used, own: window.SiteSplit?.own() } : undefined) });
   // gift.js comes beside this file, before or after it
   const start = (tries = 50) => (globalThis.SiteGift || !tries ? SiteGiftLine() : setTimeout(start, 100, tries - 1));
   start();

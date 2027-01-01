@@ -32,7 +32,7 @@ window.PagerLook = ({ el, move, fade, photo, covered, logo, photoOf, photos, lab
 
   const make = () => {
     const box = el('div', 'rp'), win = el('div', 'rp-win', box);
-    let list = [], turn = 0, at = 0, turnable = false, asking, tries = 0, paper, coin, seal, strip, cut = 0, gone, rise = [], items = [];
+    let list = [], turn = 0, at = 0, turnable = false, asking, tries = 0, paper, coin, seal, strip, cut = 0, gone, owed, rise = [], items = [];
     const q = s => box.querySelector(s), balls = {};
     // the lines that have a photo; an order with none at all stands as the café's logo
     const dishes = () => { const some = items.filter(photoOf); return some[0] ? some : items; };
@@ -43,7 +43,17 @@ window.PagerLook = ({ el, move, fade, photo, covered, logo, photoOf, photos, lab
       box, dial: el('div', 'pg-n'), ring: { at() {}, paint() {}, flow() {}, calm() {}, steps: 60 }, lift: 0,
       paper: () => paper,
       fill: from => {
-        const K = kitOf(); if (paper || !from || !K) return; K.dress(); win.innerHTML = K.bill(billOf(from)); paper = q('.cf-paper'); q('.cf-content').removeAttribute('tabindex'); list = photos(from); items = from.body?.items || [];
+        const K = kitOf(); if (!from || !K) return;
+        // drawn while the order waited, and a gift on it was lost since: only its money is written again
+        if (paper) {
+          if (from.owed === owed) return;
+          const now = el('div'); owed = from.owed; now.innerHTML = K.bill(billOf(from));
+          for (const s of ['.cf-sums', '.cf-total']) { const e = now.querySelector(s); if (e) q(s)?.replaceWith(e); }
+          q('.cf-grain').style.height = '100%';   // a row more: the grain goes as far
+          for (const k in balls) { balls[k]?.drop(); balls[k] = null; }
+          return p.bake();
+        }
+        owed = from.owed; K.dress(); win.innerHTML = K.bill(billOf(from)); paper = q('.cf-paper'); q('.cf-content').removeAttribute('tabindex'); list = photos(from); items = from.body?.items || [];
         const [there, back, len] = circle(95); p.ring = arc(q('.rp-ring'), there, back, len); coin = q('.rp-coin'); seal = q('.rp-seal'); p.dial = q('.pg-n');
         const [a, b] = coin.children; logo(a); logo(b); const face = a.firstChild; if (list[0]) { face.style.visibility = 'hidden'; photo(list[0], a).then(() => { face.style.visibility = ''; list.length < 2 ? turnable = true : ready(b); }); }
         p.renew?.(); p.paint();

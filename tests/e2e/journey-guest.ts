@@ -68,6 +68,33 @@ export async function addItem(page: Page, name: string, quantity = 1, note = "")
   await expect(page.locator("dialog.sheet-dialog[open]")).toHaveCount(0, { timeout: 10_000 });
 }
 
+/** Before a page opens: what its group code carries is kept on the code's own canvas, for shownCode. */
+export const keepShownCode = (context: BrowserContext) => context.addInitScript(() => {
+  type Swarm = { mountGoldQrSwarm(canvas: HTMLCanvasElement, options: { value: string }): unknown };
+  let kept: Swarm | undefined;
+  Object.defineProperty(window, "GoldQrSwarm", { configurable: true, get: () => kept, set: (real: Swarm) => {
+    kept = { ...real, mountGoldQrSwarm: (canvas, options) => { canvas.dataset.code = options.value; return real.mountGoldQrSwarm(canvas, options); } };
+  } });
+});
+/** The address the code on the screen carries: an earlier code's sharp copy can still be drawn off the page after a new one shows. */
+export const shownCode = async (page: Page) => (await page.locator(".gc .gc-qr canvas").getAttribute("data-code")) ?? "";
+/** Opens this phone's own code from the cart; the address it carries. */
+export async function openCode(page: Page): Promise<string> {
+  await page.locator(".cart-group").click();
+  await page.locator('.gc [data-gc="show"]').click();
+  await expect(page.locator(".gc .gc-qr canvas")).toBeVisible({ timeout: 15_000 });
+  return shownCode(page);
+}
+/** The phone that orders opens a friend's code, as its camera app would, and the items join its cart. */
+export async function takeCode(page: Page, address: string): Promise<void> {
+  await page.goto("about:blank");
+  await page.goto(address);
+  await expect(page.locator(".gc [role=status].gc-ok")).toBeVisible({ timeout: 30_000 });
+  await page.locator('.gc [data-gc="close"]').click();
+  await expect(page.locator(".gc[open]")).toHaveCount(0);
+  await tab(page, 2).click();
+}
+
 export const cartBadge = (page: Page) => page.locator("#cart-badge flow-number").getAttribute("value");
 
 /** Opens the cart tab and chooses on-site (0), delivery (1) or pickup (2). */

@@ -7,19 +7,20 @@ import type { D1Database } from "@cloudflare/workers-types";
 import type { StampActor } from "./loyalty";
 import { freeGift, giftNote, returnGift, useGift } from "./loyalty-gift-hold";
 import type { OrderBookApi } from "./order-book";
-import { giftNames, giftsOf, totalWithoutLost, type GiftPart, type OrderGift } from "./order-book-gift";
+import { giftNames, giftsOf, pricesWithoutLost, type GiftPart, type OrderGift } from "./order-book-gift";
 import type { MarkResult } from "./pager-order-guard";
 
-/** For staff: used; lost, with what to charge instead (minor units); failed: not written yet, so Confirm again. `en`, `ar`: its name, or theirs. */
-export type GiftAnswer = { state: "used" | "lost" | "failed"; en: string; ar: string; totalMinor?: number; currency?: string };
+/** For staff: used; lost, with what to charge instead (minor units), its service and tax, and the places of the lost gifts in the order's
+ * offers; failed: not written yet, so Confirm again. `en`, `ar`: its name, or theirs. */
+export type GiftAnswer = { state: "used" | "lost" | "failed"; en: string; ar: string; totalMinor?: number; currency?: string; service?: number; tax?: number; at?: number[] };
 
 /** What staff are told of the order's gifts as they stand: of several, the ones not written yet first, else the lost ones. */
 function answerOf(gift: OrderGift): GiftAnswer | undefined {
   const parts = giftsOf(gift), of = (end: GiftPart["s"]) => parts.filter(({ s }) => s === end);
   const open = of(undefined), lost = of("lost"), used = of("used"), told = [open, lost, used].find((some) => some.length);
   if (!told) return undefined;
-  const [en, ar] = giftNames(told), total = told === lost ? totalWithoutLost(gift) : undefined;
-  return { state: told === open ? "failed" : told === lost ? "lost" : "used", en, ar, ...(total === undefined ? {} : { totalMinor: total, currency: gift.x.prices!.currency }) };
+  const [en, ar] = giftNames(told), now = told === lost ? pricesWithoutLost(gift) : undefined;
+  return { state: told === open ? "failed" : told === lost ? "lost" : "used", en, ar, ...(now ? { totalMinor: now.total, currency: now.currency, service: now.service, tax: now.tax, at: lost.map((part) => parts.indexOf(part)) } : {}) };
 }
 
 /** After an order was confirmed (now or before): each of its gifts is used, once. Undefined for an order without one, or one cancelled since. */

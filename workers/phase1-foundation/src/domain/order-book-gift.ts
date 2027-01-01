@@ -56,12 +56,12 @@ function pricesWith(gift: OrderGift, left: readonly GiftPart[]): RecordPrices | 
   const off = left.reduce((sum, part) => sum + part.m, 0), now = charges([{ amountMinor: left.reduce((net, part) => net - (part.d ? 0 : part.m), gift.b.net) }], gift.b.charges);
   return { ...plain, service: now.serviceMinor, tax: now.taxMinor, total: plain.total - off - (plain.service - now.serviceMinor) - (plain.tax - now.taxMinor) };
 }
-/** What the order comes to without the gifts that were lost, or undefined when none was. */
-export const totalWithoutLost = (gift: OrderGift): number | undefined => giftsOf(gift).some((part) => part.s === "lost") ? pricesWith(gift, counting(gift, false))?.total : undefined;
+/** The order's money without the gifts that were lost, or undefined when none was. */
+export const pricesWithoutLost = (gift: OrderGift): RecordPrices | undefined => giftsOf(gift).some((part) => part.s === "lost") ? pricesWith(gift, counting(gift, false)) : undefined;
 
 /** For the phone that sent the order: what became of its own gift, and the new total when any gift on the order was lost. */
 export function endedGift(gift: OrderGift | undefined): { gift?: GiftEnd; total?: number } {
-  const total = gift && totalWithoutLost(gift);
+  const total = gift && pricesWithoutLost(gift)?.total;
   return { ...(gift?.s && !gift.f ? { gift: gift.s } : {}), ...(total === undefined ? {} : { total }) };
 }
 

@@ -515,6 +515,9 @@ describe("the guest's page from the confirm to ready", () => {
       await step({ state: "confirmed", made: 1000, gift: "lost", total: 14300 });
       const [order] = JSON.parse(p.store.get(MADE)!) as Array<{ lost: number; bill: { total: string } }>;
       expect([order!.lost, order!.bill.total]).toEqual([1, "143.00 EGP"]);
+      // one more gift on it lost a moment later, a friend's: the total moves again
+      await step({ state: "confirmed", made: 1000, gift: "used", total: 15000 });
+      expect((JSON.parse(p.store.get(MADE)!) as Array<{ theirs: boolean; bill: { total: string } }>)[0]).toMatchObject({ theirs: true, bill: { total: "150.00 EGP" } });
     });
   });
 

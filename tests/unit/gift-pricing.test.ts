@@ -10,13 +10,15 @@ import { minAfterOffersLast, type OrderDeal, type OrderDealMode } from "../../wo
 import { orderAmounts, type PricingSource } from "../../workers/phase1-foundation/src/domain/order-pricing";
 
 const publicDir = new URL("../../workers/phase1-foundation/public/profile-assets/", import.meta.url);
-const context = createContext({ URL, __nextapSiteData: { catalog: { pageId: "page" } }, SiteEscape: { html: String }, SiteCopy: { t: String } });
+const context = createContext({ URL, __nextapSiteData: { catalog: { pageId: "page" } }, SiteEscape: { html: String }, SiteCopy: { t: String },
+  document: { documentElement: { lang: "en" }, createElement: () => ({}) } });
 context.window = context;
-for (const file of ["profile-cart-routing.js", "site/cart-order.js", "site/gift.js", "site/cart-split.js"]) runInContext(readFileSync(new URL(file, publicDir), "utf8"), context);
-type GuestAmounts = { totalMinor: number; subtotalMinor: number; serviceMinor: number; taxMinor: number; deliveryFeeMinor: number; saved?: number; deals: Array<{ id: string; kind: string; minor: number }> };
+for (const file of ["profile-cart-routing.js", "site/cart-order.js", "site/gift.js", "site/cart-split.js", "site/friend-gifts.js"]) runInContext(readFileSync(new URL(file, publicDir), "utf8"), context);
+type GuestAmounts = { totalMinor: number; subtotalMinor: number; serviceMinor: number; taxMinor: number; deliveryFeeMinor: number; saved?: number; deals: Array<{ id: string; kind: string; minor: number; who?: string }> };
 const guest = context as unknown as { SiteGift: { amounts(lines: unknown[], charges: unknown, mode: string, gift: unknown, now: Date): GuestAmounts; why(reason: string, language: string): string };
   SiteCartOrder: { amounts(lines: unknown[], charges: unknown, mode: string, now: Date): GuestAmounts; chargeRows(charges: unknown, mode: string, sums: GuestAmounts): unknown };
-  SiteSplit: { shares(people: unknown[], plain: GuestAmounts, fees: unknown, total: number): Array<{ total: number }> } };
+  SiteFriendGifts: { amounts(lines: unknown[], charges: unknown, mode: string, people: unknown[], now: Date): GuestAmounts };
+  SiteSplit: { shares(people: unknown[], plain: GuestAmounts, fees: unknown, total: number, gifts?: unknown[]): Array<{ total: number }> } };
 
 const NOW = new Date("2026-12-28T12:00:00Z");
 const charges = { onsite: { taxPercent: 14, servicePercent: 12 }, delivery: { taxPercent: 14, deliveryFeeMinor: 2500 }, pickup: {} };
@@ -122,6 +124,12 @@ const several = (lines: GiftLine[], people: PersonGift[], mode: OrderDealMode = 
   return withGifts(lines, people, mode, (counted, offers) => orderAmounts(counted, offers ? source : { ...source, deals: [] }, mode, () => true));
 };
 
+/** The same on the guest's page (site/friend-gifts.js): the first person is the phone that sends. */
+const friendly = (lines: GiftLine[], people: PersonGift[], mode: OrderDealMode = "pickup", deals: OrderDeal[] = [], best = false) => {
+  const sums = guest.SiteFriendGifts.amounts(lines, { ...charges, deals: minAfterOffersLast(deals), best }, mode, people.map((one, at) => ({ ...one, who: at ? `friend${at}` : "" })), NOW);
+  return { ...sums, minors: people.map((_, at) => sums.deals.find((one) => one.kind === "gift" && (one.who ?? "") === (at ? `friend${at}` : ""))?.minor ?? 0) };
+};
+
 describe("several people's gifts on one order", () => {
   const off = (change: Partial<OrderDeal>, more: object = {}) => ({ deal: deal({ kind: "order_off", ...change }), ...more }) as MenuGift;
   const half = off({ pct: 50 }), latte = { deal: deal({ productIds: ["latte"], buy: 0, get: 1 }) } as MenuGift, free = { deal: deal({ kind: "free_delivery" }) } as MenuGift;
@@ -143,6 +151,8 @@ describe("several people's gifts on one order", () => {
   ])("%s", (_, lines, people, mode, deals, minors, total) => {
     const there = several(lines, people, mode, deals);
     expect(there && [there.minors, there.amounts.totalMinor]).toEqual([minors, total]);
+    const here = friendly(lines, people, mode, deals);
+    expect([here.minors, here.totalMinor]).toEqual([minors, total]);
   });
 });
 
@@ -196,7 +206,7 @@ describe("the guest's cart and the server", () => {
     expect(withOne).toBeGreaterThan(1000);
   });
 
-  it("several gifts: their order changes nothing, each stays in its person's part, and who has none pays theirs in full, over 5,000 carts", () => {
+  it("several gifts: the same on the page, their order changes nothing, each comes off its person's part of the bill, and who has none pays theirs in full, over 5,000 carts", () => {
     let used = 0;
     for (let n = 0; n < 5000; n += 1) {
       const count = 2 + next(2), owns: number[][] = Array.from({ length: count }, () => []), rest: number[] = [];
@@ -211,8 +221,20 @@ describe("the guest's cart and the server", () => {
       const people = owns.map((own, at): PersonGift => ({ own, gift: { deal: { ...anyDeal(`g${at}`), minAfterOffers: undefined }, ...(next(3) === 0 ? { alone: true } : {}), ...(next(4) === 0 ? { maxMinor: 1 + next(5000) } : {}) } as unknown as MenuGift }));
       const here = several(lines, people, mode, deals, best), back = several(lines, [...people].reverse(), mode, deals, best), say = JSON.stringify({ n, lines, people, deals, best, mode });
       expect(back && [back.minors.reverse(), back.amounts.totalMinor], say).toEqual(here && [here.minors, here.amounts.totalMinor]);
+      const plain = orderAmounts(lines, { charges, deals, best } as unknown as PricingSource, mode, () => true), there = friendly(lines, people, mode, deals, best), same = here?.amounts ?? plain;
+      expect([there.minors, there.totalMinor, there.subtotalMinor, there.serviceMinor, there.taxMinor, there.deliveryFeeMinor], say)
+        .toEqual([here?.minors ?? people.map(() => 0), same.totalMinor, same.subtotalMinor, same.serviceMinor, same.taxMinor, same.deliveryFeeMinor]);
       if (!here || here.minors.filter((minor) => minor).length < 2) continue;
       used += 1;
+      // the split of the bill: the parts add up, and only those whose gift it is pay less
+      const set = { ...charges, deals: minAfterOffersLast(deals), best }, before = guest.SiteCartOrder.amounts(lines, set, mode, NOW), fees = guest.SiteCartOrder.chargeRows(set, mode, before);
+      // as cart-split.js rows: a line is rounded once and its parts add up to it
+      const all = [...owns, rest], partOf = (one: GiftLine, row: number, at: number, units: number) => { const upTo = (count: number) => Math.round(Math.round(one.priceMinor * one.qty) * count / one.qty), had = all.slice(0, at).reduce((sum, own) => sum + own[row]!, 0); return upTo(had + units) - upTo(had); };
+      const parts = all.map((own, at) => ({ id: at ? `friend${at}` : "", rows: lines.map((one, row) => ({ it: one, valid: true, amt: partOf(one, row, at, own[row]!) / 100 })) }));
+      const paid = (total: number, gifts?: unknown[]) => guest.SiteSplit.shares(parts, before, fees, total, gifts).map((part) => part.total);
+      const was = paid(before.totalMinor, []), now = paid(there.totalMinor, there.deals.filter((one) => one.kind === "gift"));
+      expect(now.reduce((sum, minor) => sum + minor, 0), say).toBe(there.totalMinor);
+      now.forEach((minor, at) => here.minors[at] ? expect(minor, say).toBeLessThanOrEqual(was[at]! - here.minors[at]! + 3) : expect(Math.abs(minor - was[at]!), say).toBeLessThanOrEqual(3));
       const owed = friendsPay(lines.map((one, at) => ({ ...one, own: one.qty - rest[at]! })), deals, best, mode);
       expect(here.amounts.totalMinor, say).toBeLessThan(here.without.totalMinor);
       expect(here.amounts.totalMinor, say).toBeGreaterThanOrEqual(Math.max(0, owed - 2));

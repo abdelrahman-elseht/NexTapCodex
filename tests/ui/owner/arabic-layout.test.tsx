@@ -33,7 +33,7 @@ describe("Arabic layout", () => {
     expect(english).toContain("EGP\u00a060.00");
     expect(english).toContain("Cake");
     expect(english).toContain("Sold out, not in the total");
-    expect(english).toContain("Discount 10% −EGP\u00a06.00");
+    expect(english.replace(/<[^>]+>/g, "")).toContain("Discount 10% −EGP\u00a06.00");
     expect(english).toMatch(/Total<\/dt><dd[^>]*>EGP\u00a068.78</);
     expect(english).not.toContain("Delivery fee");
     const arabic = renderToStaticMarkup(<OrderLines locale="ar" order={order} />);

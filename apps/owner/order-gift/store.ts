@@ -4,6 +4,7 @@
 // days, so a reload with no connection still shows the new total. Also the total an order reads with it (`giftedOrder`).
 import { useEffect, useMemo, useRef, useSyncExternalStore } from "react";
 import type { StaffGift } from "@/workers/phase1-foundation/src/domain/order-book-ask";
+import type { GiftReply } from "../screens/order-stamp";
 import type { PagerOrder } from "../screens/pager-order";
 
 export type { StaffGift };
@@ -88,8 +89,9 @@ export function useGiftReread(read: (() => void) | undefined): void {
 
 /** The order as staff should read it with `gift` on it. A copy that does not have the gift yet (the push, this phone's history)
  * gets the new total and names the gift (`gifted`); one that has a gift since gone back or lost gets the old total again.
- * `off`: the order is cancelled or ignored, so a gift takes nothing off it. */
-export function giftedOrder<T extends PagerOrder>(order: T, gift: GiftOnOrder | undefined, off = false): T {
+ * `off`: the order is cancelled or ignored, so a gift takes nothing off it. `at`: the places of the gone gifts among the offers, where
+ * another gift of the same name still counts. */
+export function giftedOrder<T extends PagerOrder>(order: T, gift: (GiftOnOrder & { at?: number[] }) | undefined, off = false): T {
   const prices = order.prices;
   if (!gift || !prices || (gift.currency && gift.currency !== prices.currency)) return order;
   const difference = prices.total - gift.totalMinor;
@@ -99,12 +101,16 @@ export function giftedOrder<T extends PagerOrder>(order: T, gift: GiftOnOrder | 
   if (difference >= 0) return order;
   // the gift is a line of its own among the offers (order-pricing.ts), so the subtotal stands; the charges were on what was left
   const own = new Set([gift.en, gift.ar].flatMap((name) => [`Gift: ${name}`, `هدية: ${name}`]));
-  const keep = (order.offers ?? []).map((line) => !own.has(line));
+  const keep = (order.offers ?? []).map((line, place) => gift.at ? !gift.at.includes(place) : !own.has(line));
   return { ...order, prices: { ...prices, service: gift.service ?? prices.service, tax: gift.tax ?? prices.tax, total: gift.totalMinor },
     ...(order.offers ? { offers: order.offers.filter((_, at) => keep[at]) } : {}), ...(order.offerMinors ? { offerMinors: order.offerMinors.filter((_, at) => keep[at]) } : {}) };
 }
 
-export function useGiftedOrder<T extends PagerOrder | null>(order: T, off = false): T {
+/** `told`: this phone's own Confirm said what became of the gifts the guest sent, which the card check does not tell. */
+export function useGiftedOrder<T extends PagerOrder | null>(order: T, off = false, told?: GiftReply | null): T {
   const { gift } = useOrderGift(order?.id);
-  return useMemo(() => order ? giftedOrder(order, gift, off) as T : order, [order, gift, off]);
+  return useMemo(() => {
+    const lost = told?.state === "lost" && told.totalMinor !== undefined ? { ...told, state: "lost" as const, totalMinor: told.totalMinor, currency: told.currency ?? "" } : undefined;
+    return order ? giftedOrder(order, gift ?? lost, off) as T : order;
+  }, [order, gift, off, told]);
 }

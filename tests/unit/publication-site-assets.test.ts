@@ -99,11 +99,11 @@ describe("content-hashed site files on a published page", () => {
     expect(group).toEqual(["/profile-assets/site/group-after.js"]);
     // for a phone with a sent order it also adds the order pager, after the receipt, its sounds and the ball: paper.js and pager-show.js
     // how those cards look and read, order-card.js, comes before order-ready.js; cart-time.js, the window that sets a time, on its first tap; cart-rows.js,
-    // how a line leaves, once the cart is open with something in it; gift.js and gift-line.js, only with a loyalty gift that works in the cart, gift-help.js, only with a ready one and no code;
+    // how a line leaves, once the cart is open with something in it; gift.js and gift-line.js, only with a loyalty gift that works in the cart or a friend's in a shared one, friend-gifts.js, only with a friend's, gift-help.js, only with a ready one and no code;
     // cart-split.js, each person's part of a group order, only once a friend's code was added; pin-card.js, only with a stamps card. gift-help.js and
     // pin-card.js also come with a tap on "Have a gift?" under the empty cart; menu-times-cart.js, only on a menu with times or when the server
     // refuses an order for one (reason off_time)
-    expect(own).toEqual(["cart-split", "cart-time", "gift-help", "pin-card", "gift", "gift-line", "gift-help", "pin-card", "order-card", "order-ready", "receipt", "paper-sound", "crumple", "paper", "pager-show", "menu-times-cart", "receipt", "cart-rows", "paper-sound", "crumple", "receipt-away", "menu-times-cart"].map((name) => `/profile-assets/site/${name}.js`));
+    expect(own).toEqual(["cart-split", "cart-time", "gift-help", "pin-card", "gift", "gift-line", "friend-gifts", "gift-help", "pin-card", "order-card", "order-ready", "receipt", "paper-sound", "crumple", "paper", "pager-show", "menu-times-cart", "receipt", "cart-rows", "paper-sound", "crumple", "receipt-away", "menu-times-cart"].map((name) => `/profile-assets/site/${name}.js`));
     // menu-times.js and menu-times-view.js join the catalog group only on a page with menu times.
     const timed = [...(/GROUPS\.catalog\.scripts\.splice\(3, 0, ([^)]*)\)/.exec(loader)?.[1] ?? "").matchAll(/'([a-z-]+)'/g)].map((match) => `/profile-assets/site/${match[1]}.js`);
     expect(timed).toEqual(["/profile-assets/site/menu-times.js", "/profile-assets/site/menu-times-view.js"]);

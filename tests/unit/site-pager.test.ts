@@ -247,6 +247,24 @@ describe("the pager's files", () => {
     expect(bill).toMatchObject({ items: [{ qty: 2, name: "Latte", amt: "" }, { qty: 1, name: "Tea", amt: "" }], sums: [], totalLabel: "Items", total: 3 });
   });
 
+  it("writes the money again, once, on a paper drawn before a gift on the order was lost", () => {
+    const written: string[] = [], drawn: unknown[] = [];
+    const element = (): Record<string, unknown> => ({ children: [{}, {}], classList: { add: () => undefined, toggle: () => undefined }, style: {}, removeAttribute: () => undefined,
+      querySelector: (name: string) => ({ ...element(), replaceWith: () => written.push(name) }) });
+    const context = run(paper, { matchMedia: () => ({ matches: false }), SiteReceipt: { kit: { dress: () => undefined, bill: (o: { total: unknown }) => { drawn.push(o.total); return ""; } } } });
+    const look = (context.PagerLook as (kit: object) => { make: () => { fill: (o: object) => void } })({
+      el: element, logo: () => undefined, photo: () => Promise.resolve(false), photos: () => [], photoOf: () => undefined, label: () => "", circle: () => ["", "", 0],
+      arc: () => ({}), T: {}, name: "Cafe", doc: { querySelector: () => null },
+    });
+    const made = look.make(), lost = { body: {}, owed: 20000, bill: { total: "200.00" } };
+    made.fill({ body: {}, bill: { total: "150.00" } });
+    made.fill({ body: {}, bill: { total: "150.00" } });
+    expect([drawn, written]).toEqual([["150.00"], []]);
+    made.fill(lost);
+    made.fill(lost);
+    expect([drawn, written]).toEqual([["150.00", "200.00"], [".cf-sums", ".cf-total"]]);
+  });
+
   it("plays the stamp's sound once: the hand itself is silent, and whoever brings it down says so", () => {
     const heard: string[] = [], done: Array<() => void> = [];
     // the stamper itself is drawn on a canvas, which this page has not: a stand-in takes its place

@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { createContext, runInContext } from "node:vm";
 import { inflateRawSync } from "node:zlib";
@@ -102,6 +103,18 @@ describe("order code: drawn ahead and kept", () => {
     view.code({ ...order, gift: "G".repeat(44), own: [1] }, "ready");
     await settle();
     expect(await readOrderCode(view.mounts[1]!.value)).toMatchObject({ orderId: order.idempotencyKey, gift: "G".repeat(44), own: [1] });
+    // friends' gifts too: five friends, three gifts, ten lines with choices still fit in a code (900 letters)
+    const friendGifts = ["a", "b"].map((seed, at) => ({ code: createHash("sha256").update(seed).digest("base64url") + "Q", own: Array.from({ length: 10 }, (_, line) => (line % 5 === at + 1 ? 1 : 0)) }));
+    const own = Array.from({ length: 10 }, (_, line) => (line % 5 ? 0 : 1)), ten = Array.from({ length: 10 }, (_, line) => ({ name: ["Honey oat latte", "Chicken fatta", "Mint lemonade", "Molten cake", "Cheese croissant"][line % 5]! + (line > 4 ? " large" : ""), quantity: 1 + line % 2, options: ["Size: Small", "Milk: Full cream"] }));
+    const shared = { ...order, items: ten, gift: createHash("sha256").update("c").digest("base64url") + "Q", own, friendGifts };
+    view.code(shared, "ready");
+    await settle();
+    expect(view.mounts[2]!.value.length).toBeLessThan(900);
+    expect(await readOrderCode(view.mounts[2]!.value)).toMatchObject({ gift: shared.gift, own, friendGifts });
+    // one that does not fit is not drawn without them: the window says that there are too many items
+    view.code({ ...shared, friendGifts: Array.from({ length: 20 }, (_, at) => ({ code: createHash("sha256").update(`${at}`).digest("base64url") + "Q", own })) });
+    await settle();
+    expect(view.mounts).toHaveLength(3);
     expect(await readOrderCode("NXO2:@@@")).toBeNull();
     // an NXO1 code (base64url) still reads; with no time, older than 3 hours, or ahead of the reader's clock it is refused,
     // each with its own reason (owner, Dec 15; job 7: a guest phone a day off read as "more than 3 hours old")

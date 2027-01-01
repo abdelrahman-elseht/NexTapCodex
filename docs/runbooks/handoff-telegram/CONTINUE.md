@@ -6,9 +6,11 @@ Written 2027-01-01. Paste this into a new cloud session on this repository, or t
 
 Pushed and checked, not on staging: sales questions, loyalty, checkout offers, special menus (rule, bot, owner app), opening hours and closed today, the sender's gift on their own items, and the server side of friends' gifts. The jobs table and the notes below describe each.
 
-**First check what the last session finished:** `git log --oneline -8`.
-- Friends' gifts, the phone side: in the branch when `public/profile-assets/site/friend-gifts.js` exists. It may be pushed only with `tests/e2e/journey-j15-friends-gifts.spec.ts` passing. A first browser try hung at its first step: the cause must be known. Missing from the branch: build it again from "Gifts in a shared cart", phone side.
-- Announcements: in the branch when `bot/announcement*.ts` exists.
+Also pushed: announcements, and the phone side of friends' gifts with its browser journey (`tests/e2e/journey-j15-friends-gifts.spec.ts`: two gifts, kept out, used elsewhere, lost before the confirm, cancelled; the till, the guest's paper and the day's Sales agree).
+
+**Waiting for the user's yes:** `site/paper.js` is 6156 bytes with a limit of 6064, so `check:customer-view` fails on that one line. With the yes, set it in `scripts/customer-view-baseline.json`; with a no, make the file smaller.
+
+Known limit: one network gets 15 card reads a minute; past that, a friend's used gift may show only when the order is sent.
 
 **Left, in this order:**
 1. Medium. The daily report (job 6), by message: 12 at night by default, for the day that just ended; the owner changes the hour, picks days or stops it by message. It also names items sold out for 2 days or more.
@@ -23,7 +25,7 @@ Pushed and checked, not on staging: sales questions, loyalty, checkout offers, s
 10. One complete check: `npm run check:all`, the full tests once, the browser journeys, the production build.
 11. **Ask first:** merge, staging, then the test cafe with a short list of things to try. Back the cafe up before. The staff Worker and the owner app go out before the guest pages. Pictures of the special menu screens were sent to the user on 2027-01-01.
 
-Still to check on the way: the day's Sales when a friend's gift is lost after sending (journey j15, step 4); a real phone scanning the larger shared cart code.
+Still to check on the way: a real phone scanning the larger shared cart code.
 
 ## Goal
 
@@ -233,4 +235,4 @@ The next session measures this: the bot already logs the tokens and cost of ever
 
 ## First step
 
-Read this file, `AGENTS.md` and the bot's `INDEX.md`. Check the branch head, that it is clean, and the two points under "Continue here". Then start at the first thing left.
+Read this file, `AGENTS.md` and the bot's `INDEX.md`. Check the branch head and that it is clean. Then start at the first thing left.

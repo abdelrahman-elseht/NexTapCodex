@@ -9,7 +9,7 @@ import { randomUUID } from "node:crypto";
 import { expect, test, type Browser, type Page } from "@playwright/test";
 import { armRing, counterApi, createLiveCafe, createStaff, deliverToCounter, lockCounterPhone, openCounterPhone, setLoyalty, signInCashier } from "./journey-cashier";
 import { evidenceDir, isPhoneProject, MOBILE, republish, saveVideo, shot, uid, type Cafe } from "./journey-helpers";
-import { fillWho, addItem, openGuest, tab } from "./journey-guest";
+import { addItem, fillWho, keepShownCode, openCode, openGuest, tab, takeCode } from "./journey-guest";
 import { waitForPushes, type PushSink } from "./journey-push";
 
 const SPEC = "journey-j11-friends-stamps";
@@ -24,13 +24,7 @@ const number = () => `0115${String(Math.floor(Math.random() * 9_000_000) + 1_000
 /** A guest's phone on the café's page, with one item in the cart and their name and number typed. */
 async function guest(browser: Browser, cafe: Cafe, language: Language, name: string, phone: string, film = false) {
   const context = await browser.newContext({ viewport: MOBILE, hasTouch: true, isMobile: true, ...(film ? { recordVideo: { dir: evidenceDir(SPEC), size: { width: 780, height: 1688 } } } : {}) });
-  // the address the QR carries, read where the page draws it
-  await context.addInitScript(() => {
-    let kept: { mountGoldQrSwarm(canvas: unknown, options: { value: string }): unknown } | undefined;
-    Object.defineProperty(window, "GoldQrSwarm", { configurable: true, get: () => kept, set: (real: NonNullable<typeof kept>) => {
-      kept = { ...real, mountGoldQrSwarm: (canvas, options) => { (window as unknown as { shownCode: string }).shownCode = options.value; return real.mountGoldQrSwarm(canvas, options); } };
-    } });
-  });
+  await keepShownCode(context);
   const page = await context.newPage();
   const asked: string[] = [];
   page.on("request", (one) => asked.push(new URL(one.url()).pathname));
@@ -54,10 +48,7 @@ async function showCode(page: Page, waiting = true) {
   let sockets = 0;
   page.on("websocket", (socket) => { if (socket.url().endsWith("/friend")) sockets += 1; });
   const waits = waiting ? page.waitForEvent("websocket", { predicate: (socket) => socket.url().endsWith("/friend"), timeout: 20_000 }) : null;
-  await page.locator(".cart-group").click();
-  await page.locator('.gc [data-gc="show"]').click();
-  await expect(page.locator(".gc .gc-qr canvas")).toBeVisible({ timeout: 10_000 });
-  const code = await page.evaluate(() => (window as unknown as { shownCode: string }).shownCode);
+  const code = await openCode(page);
   expect(code).toContain("#gc=b");
   await waits;
   if (!waiting) {
@@ -78,15 +69,6 @@ function otherFriends(code: string, count: number): string[] {
     bytes.set([0x01, 0x12, 0x00, 0x00, (Math.floor(index / 10) << 4) | (index % 10), 0x1f], digits);
     return `${address}#gc=b${bytes.toString("base64url")}`;
   });
-}
-
-/** The sending phone opens the friend's code, as its camera app would, and the items join its cart. */
-async function take(page: Page, code: string) {
-  await page.goto("about:blank");
-  await page.goto(code);
-  await expect(page.locator(".gc [role=status].gc-ok")).toBeVisible({ timeout: 30_000 });
-  await page.locator('.gc [data-gc="close"]').click();
-  await expect(page.locator(".gc[open]")).toHaveCount(0);
 }
 
 /** Confirms the order. The name and number are typed again: the page a code opened keeps them only from an order sent before. */
@@ -181,7 +163,7 @@ for (const language of ["en", "ar"] as const) {
     try {
       const code = await showCode(mona.page);
       await shot(mona.page, SPEC, `${language}-1-friend-shows-code`);
-      await take(sara.page, code);
+      await takeCode(sara.page, code);
       const order = await send(sara, cafe, "4");
       expect(order.body.members).toHaveLength(1);
       expect(order.headers["x-nextap-friends"]).toMatch(/^[0-9a-f]{8}\d{13}$/);
@@ -227,8 +209,8 @@ for (const language of ["en", "ar"] as const) {
     const mona = await guest(browser, cafe, language, "Mona", number(), true), omar = await guest(browser, cafe, language, "Omar", ""), sara = await guest(browser, cafe, language, "Sara", number());
     try {
       await stampsBefore(counter, mona.phone, 2);
-      await take(sara.page, await showCode(mona.page));
-      await take(sara.page, await showCode(omar.page, false));
+      await takeCode(sara.page, await showCode(mona.page));
+      await takeCode(sara.page, await showCode(omar.page, false));
       const order = await send(sara, cafe, "7");
       expect(order.body.members, "only the friend who gave a number").toHaveLength(1);
       await ring(till.page, cafe, sink, order.id);
@@ -263,7 +245,7 @@ for (const language of ["en", "ar"] as const) {
     const mona = await guest(browser, cafe, language, "Mona", number()), sara = await guest(browser, cafe, language, "Sara", number());
     try {
       await stampsBefore(counter, mona.phone, 4);
-      await take(sara.page, await showCode(mona.page));
+      await takeCode(sara.page, await showCode(mona.page));
       const order = await send(sara, cafe, "2");
       await ring(till.page, cafe, sink, order.id);
       await expect(till.page.getByTestId("ring-confirm")).toBeEnabled({ timeout: 10_000 });
@@ -307,7 +289,7 @@ for (const taken of ["undone", "kept"] as const) {
     const mona = await guest(browser, cafe, "en", "Mona", number()), sara = await guest(browser, cafe, "en", "Sara", number());
     try {
       await stampsBefore(counter, mona.phone, 4);
-      await take(sara.page, await showCode(mona.page));
+      await takeCode(sara.page, await showCode(mona.page));
       const order = await send(sara, cafe, "2");
       await ring(till.page, cafe, sink, order.id);
       await expect(till.page.getByTestId("ring-confirm")).toBeEnabled({ timeout: 10_000 });
@@ -343,7 +325,7 @@ test("J11 one Confirm stamps more than nine friends, and one whose card it fills
   try {
     await stampsBefore(counter, mona.phone, 4);
     const code = await showCode(mona.page);
-    for (const one of [code, ...otherFriends(code, 10)]) await take(sara.page, one);
+    for (const one of [code, ...otherFriends(code, 10)]) await takeCode(sara.page, one);
     const order = await send(sara, cafe, "8");
     expect(order.body.members).toHaveLength(11);
     await ring(till.page, cafe, sink, order.id);
@@ -367,7 +349,7 @@ test("J11 a café that stamps only who sends the order works as before, and the 
   const { cafe, sink, till } = await cafeWithTill(browser, request, { groupStamps: "owner" });
   const mona = await guest(browser, cafe, "en", "Mona", number()), sara = await guest(browser, cafe, "en", "Sara", number());
   try {
-    await take(sara.page, await showCode(mona.page, false));
+    await takeCode(sara.page, await showCode(mona.page, false));
     const order = await send(sara, cafe, "3");
     expect(order.headers["x-nextap-friends"]).toBeUndefined();
     expect(order.body.members).toBeUndefined();
@@ -393,7 +375,7 @@ test("J11 the cashier lowers the count from the red screen, and the friend left 
   const { cafe, sink, till } = await cafeWithTill(browser, request);
   const mona = await guest(browser, cafe, "en", "Mona", number()), sara = await guest(browser, cafe, "en", "Sara", number());
   try {
-    await take(sara.page, await showCode(mona.page));
+    await takeCode(sara.page, await showCode(mona.page));
     const order = await send(sara, cafe, "5");
     await ring(till.page, cafe, sink, order.id);
     await till.page.waitForTimeout(500);

@@ -5,7 +5,7 @@
 import { expect, test, type Browser, type Page } from "@playwright/test";
 import { counterApi, createLiveCafe, createStaff, lockCounterPhone, openCounterPhone, setLoyalty, signInCashier } from "./journey-cashier";
 import { evidenceDir, isPhoneProject, MOBILE, ownerApi, record, republish, shot, uid } from "./journey-helpers";
-import { addItem, chooseMode, fillWho, interceptWhatsApp, openGuest, stampText, tab } from "./journey-guest";
+import { addItem, chooseMode, fillWho, interceptWhatsApp, keepShownCode, openCode, openGuest, shownCode, stampText, tab, takeCode } from "./journey-guest";
 import { waitForPushes } from "./journey-push";
 
 const SPEC = "journey-j12-cart-states";
@@ -52,16 +52,8 @@ const closeReceipt = async (page: Page) => {
 /** Another phone whose codes the test reads: code() fills a cart, a name and maybe a number there, and gives the address its QR carries. */
 async function friendsPhone(browser: Browser, cafe: { slug: string }) {
   const context = await browser.newContext({ viewport: MOBILE });
-  await context.addInitScript(() => {
-    type Swarm = { mountGoldQrSwarm(canvas: HTMLCanvasElement, options: { value: string }): unknown };
-    let kept: Swarm | undefined;
-    Object.defineProperty(window, "GoldQrSwarm", { configurable: true, get: () => kept, set: (real: Swarm) => {
-      kept = { ...real, mountGoldQrSwarm: (canvas, options) => { canvas.dataset.code = options.value; return real.mountGoldQrSwarm(canvas, options); } };
-    } });
-  });
+  await keepShownCode(context);
   const page = await context.newPage();
-  // the code on the screen: an earlier code's sharp copy can still be drawn off the page after a new one shows
-  const shown = async () => (await page.locator(".gc .gc-qr canvas").getAttribute("data-code")) ?? "";
   // same: the friend from before, sending again with what this adds; a new friend starts from an empty phone
   const code = async (items: string[], name: string, phone?: string, same = false) => {
     await openGuest(page, cafe.slug);
@@ -70,31 +62,21 @@ async function friendsPhone(browser: Browser, cafe: { slug: string }) {
     for (const item of items) await addItem(page, item, 1);
     await tab(page, 2).click();
     await fillWho(page, name);
-    await page.locator(".cart-group").click();
-    await page.locator('.gc [data-gc="show"]').click();
-    await expect(page.locator(".gc .gc-qr canvas")).toBeVisible({ timeout: 15_000 });
+    await openCode(page);
     // the window with the code asks for a number, also in a café without loyalty, and says that it goes along
     const number = page.locator('.gc input[type="tel"]');
     await expect(number).toBeVisible();
     if (phone) {
-      const before = await shown();
+      const before = await shownCode(page);
       await number.fill(phone);
       await number.blur();
-      await expect.poll(shown, "the code is drawn again with the number in it").not.toBe(before);
+      await expect.poll(() => shownCode(page), "the code is drawn again with the number in it").not.toBe(before);
       await expect(number).toHaveValue(phone);
       await expect(page.locator(".gc .gc-qr canvas")).toBeVisible({ timeout: 15_000 });
     }
-    return shown();
+    return shownCode(page);
   };
   return { context, page, code };
-}
-/** The phone that orders opens a friend's code, as its camera app would. */
-async function takeCode(page: Page, address: string) {
-  await page.goto("about:blank");
-  await page.goto(address);
-  await expect(page.locator(".gc [role=status].gc-ok")).toBeVisible({ timeout: 30_000 });
-  await page.locator('.gc [data-gc="close"]').click();
-  await tab(page, 2).click();
 }
 
 test("J12 a delivery is confirmed in the cashier app: Sent, Confirmed with one Pay button, on its way, I got it", async ({ page, request, context }) => {
@@ -441,7 +423,7 @@ test("J12 a loyalty gift won on one order is used on the next one's bill, with n
     await takeCode(page, await friends.code(["Espresso"], "Mona"));
     await friends.context.close();
     await expect(page.locator("#cart-items [data-pay]")).toHaveCount(2);
-    await expect(page.locator("#cart-items [data-gift]")).toContainText("Gift: ");
+    await expect(page.locator("#cart-items [data-gift=\"\"]")).toContainText("Gift: ");
     const [mine, hers] = (await pays(page)).map((one) => one.total) as [number, number];
     expect(hers / 45, "her part has the same service and tax as an order without a gift").toBeCloseTo(full / 130, 2);
     expect(mine + hers).toBeCloseTo(await billTotal(page), 2);

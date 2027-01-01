@@ -43,6 +43,8 @@
   // (two digits a byte, '+' as 10), line count, then each line: menu index (2 bytes), a check byte of the product id, qty,
   // choice count, (option group, choice) index pairs]. Names and prices come from this page's own menu on the phone that
   // scans it, never from the code; a menu that changed in between fails the check byte and that item is left out.
+  // A friend's loyalty gift (its one-time code, gift-line.js share) goes as a last line at menu place 65535 with the check byte of no
+  // product (7), which an older page leaves out as an item its menu does not have.
   // The waiter's order code is deflated JSON, read by the staff app: NXO2: + base45 (RFC 9285), whose letters are all in the
   // QR's alphanumeric set, 5.5 bits a letter in place of base64's 8 (owner, Dec 13: the code felt heavy): a one-latte order
   // drops from 77 to 65 modules a side, so each frame of the swarm draws about 30% fewer. NXO1: (base64url) without deflate.
@@ -93,11 +95,12 @@
     if (at >= 0) options.push({ name: ar ? 'ملاحظة' : 'Note', value: new TextDecoder().decode(Uint8Array.from(picks.slice(at + 1).flat().slice(0, picks[at][1]))) });
     return options.every(o => o.name && o.value) && { productId: product.id, name: product.name, quantity: qty, priceMinor: Math.round(product.price * 100), options };
   };
-  const encode = ({ f, t, n, p, l }) => {
+  const encode = ({ f, t, n, p, l, g }) => {
     let name = new TextEncoder().encode(n);
     for (let chars = [...n]; name.length > 24; chars.pop()) name = new TextEncoder().encode(chars.join(''));
     const digits = [...p].map(c => (c === '+' ? 10 : +c)), bytes = [2, ...f.match(/../g).map(h => parseInt(h, 16)), t >>> 24, (t >>> 16) & 255, (t >>> 8) & 255, t & 255, name.length, ...name, digits.length];
     for (let i = 0; i < digits.length; i += 2) bytes.push((digits[i] << 4) | (digits[i + 1] ?? 15));
+    if (g) l = [...l, [65535, 7, 1, [...unb64(g)].flatMap((v, i, b) => i % 2 ? [] : [[v, b[i + 1] || 0]])]];
     bytes.push(l.length);
     for (const [index, sum, qty, picks] of l) bytes.push(index >> 8, index & 255, sum, qty, picks.length, ...picks.flat());
     return `b${b64(bytes.map(b => b & 255))}`;
@@ -116,7 +119,8 @@
       const n = new TextDecoder().decode(Uint8Array.from(many(next(), next)));
       const p = many(next(), (_, i) => i).map(i => (i % 2 ? b[o - 1] & 15 : next() >> 4)).map(d => (d === 10 ? '+' : d)).join('');
       const l = many(next(), () => [next() * 256 + next(), next(), next(), many(next(), () => [next(), next()])]);
-      return o === b.length ? { f, t, n, p, l, i: f + t } : null;
+      const g = l.at(-1)?.[0] === 65535 ? b64(l.pop()[3].flat().slice(0, 33)) : undefined;
+      return o === b.length ? { f, t, n, p, l, g, i: f + t } : null;
     } catch { return null; }
   };
 
@@ -188,14 +192,14 @@
       if (!back.length) return w.again;
       for (const l of lines) theirs.set(lineKey(l), Math.max(l.qty, have(lineKey(l))));
       write(CART, order.toStored(addLines(cart, back), Date.now()));
-      g.from[friend] = { t: code.t, n: nth, lines: [...theirs] };
+      g.from[friend] = { t: code.t, n: nth, lines: [...theirs], g: code.g };
       join(back);
       return w.back(name, qty(back));
     }
     const { mine, gone, added } = apply(order.fromStored(read(CART), Date.now()) || [], before?.lines, lines);
     write(CART, order.toStored(mine, Date.now()));
     g.ids = [...g.ids, code.i].slice(-60);
-    g.from[friend] = { t: code.t, n: nth, lines: lines.map(l => [lineKey(l), l.qty]) };
+    g.from[friend] = { t: code.t, n: nth, lines: lines.map(l => [lineKey(l), l.qty]), g: code.g };
     join(lines);
     if (gone.length) { kept = gone; return w.changed(name, names(gone), names(added)); }
     return before ? w.updated(name) : w.added(name, qty(lines));
@@ -291,6 +295,7 @@
       if (act === 'keep') keep();
       if (act === 'scan') scanView();
       if (act === 'show') showView();
+      if (act === 'gift') { window.SiteGiftLine.share(1); showView(); }
       // the friend's cart empties only on a second tap: the first asks (e2e Dec 15: one tap emptied it at once)
       const given = act === 'given' && e.target.closest('[data-gc]');
       if (given && !given.dataset.sure) { given.dataset.sure = 1; given.textContent = w.sure; }
@@ -409,7 +414,7 @@
     // r: the café got this order and a staff phone rang, so the waiter page can say the cashier has it. Only a send's own
     // 202 answer keeps `unrung: false` with the order (cart.js): no answer, and `unrung: true`, leave no mark
     const id = body.idempotencyKey, r = [].concat(read(`nextap:sent:${slug}`)).some(o => o?.id === id && o.unrung === false) ? 1 : undefined;
-    const plain = { i: id, t: body.tableNumber, n: body.customerName || '', p: body.phone || '', o: body.note || '', g: body.gift, m: body.own,
+    const plain = { i: id, t: body.tableNumber, n: body.customerName || '', p: body.phone || '', o: body.note || '', g: body.gift, m: body.own, f: body.friendGifts?.map(f => [f.code, f.own]),
       l: body.items.map(i => [i.name, i.quantity, i.options || []]), r }, key = JSON.stringify(plain);
     let code = codes.get(key);
     if (!code) {
@@ -444,7 +449,7 @@
   const codeId = sig => unsent().find(o => JSON.stringify([o.body.tableNumber, o.body.items]) === sig)?.id;
   const codeShown = body => {
     const { unsent: bill, idempotencyKey: id, ...sent } = body;
-    if (slug && bill && !known(id)) keepUnsent([...unsent().filter(o => o.id !== id), { id, at: Date.now(), bill, body: sent, lines: read(CART)?.lines || [], n: 0 }]);
+    if (slug && bill && !known(id)) keepUnsent([...unsent().filter(o => o.id !== id), { id, at: Date.now(), bill, body: { ...sent, friendGifts: undefined }, lines: read(CART)?.lines || [], n: 0 }]);
   };
   const same = lineKey;
   // the café has it: the coded lines leave the cart (what the guest added since stays), and SiteCartSent does the rest
@@ -511,13 +516,16 @@
   const ownCode = () => {
     const lines = order.fromStored(read(CART), Date.now()) || [];
     const name = (field('cart-name') || guest.name || '').trim().slice(0, 40), phone = phoneOf(ownPhone ?? (field('cart-phone') || guest.phone));
-    const key = JSON.stringify([lines.map(l => [l.productId, l.qty, l.options]), name, phone]);
+    const share = window.SiteGiftLine?.share, key = JSON.stringify([lines.map(l => [l.productId, l.qty, l.options]), name, phone, share?.().code]);
     if (mine?.key === key && Date.now() - mine.at < 2 * HOUR) return mine;
     const friend = me.slice(0, 8);
     // an item the menu no longer has makes no code, rather than one that silently leaves it out
     const menu = catalog(), packed = lines.map(l => toCode(l, menu)), at = Date.now();
-    const value = `${here()}${location.search}#gc=${encode({ f: friend, t: Math.floor(at / 1e3), n: name, p: phone, l: packed })}`;
-    mine = { key, id: friend + Math.floor(at / 1e3) * 1e3, phone, at, empty: !lines.length, gone: !packed.every(Boolean), value: value.length > 480 || !packed.every(Boolean) ? '' : value };
+    let value = '', full;
+    const whole = packed.every(Boolean), link = g => (value = `${here()}${location.search}#gc=${encode({ f: friend, t: Math.floor(at / 1e3), n: name, p: phone, l: packed, g })}`).length > 480;
+    // no room for the gift beside the items: they go without it, and the window says so
+    if (whole && (full = link(share?.().code)) && link()) value = '';
+    mine = { key, id: friend + Math.floor(at / 1e3) * 1e3, phone, at, empty: !lines.length, gone: !whole, full, value };
     if (!mine.empty && mine.value) mine.code = mountCode(mine.value);
     return mine;
   };
@@ -529,6 +537,7 @@
     if (code.empty) return paint(`<p class="pay-note">${esc(w.empty)}</p>`);
     if (!code.value) return paint(`<p class="pay-note">${esc(code.gone ? w.gone : w.many)}</p>`);
     paint(`<p class="pay-note">${esc(w.show)}</p><div data-gc-slot></div><label class="pay-note">${esc(stamps && !code.phone ? w.stamp : w.num)}<input class="cart-input" type="tel" autocomplete="tel" maxlength="20" placeholder="01x xxxx xxxx" value="${esc(code.phone)}"></label><button class="gc-main" type="button" data-gc="given">${esc(w.given)}</button>`);
+    window.SiteGiftLine?.share(0, code.full, dialog.querySelector('[data-gc-slot]'));
     code.code.then(place, failed);
     // on screen long enough to be scanned, from a guest who gets a stamp of their own: this phone waits to hear of it
     if (stamps && code.phone) setTimeout(() => { if (dialog.open && dialog.querySelector('[data-gc="given"]')) waitStamp(code.id); }, 3e3);

@@ -15,7 +15,7 @@ const latte: Line = { productId: "latte", priceMinor: 5000, qty: 1 }, cake: Line
 const FREE_LATTE = { deal: { id: "gift", kind: "buy_get", productIds: ["latte"], buy: 0, get: 1 } };
 const kept = (gift: unknown = FREE_LATTE, card: object = {}, code = CODE) => ({ code, card: { state: "card", stamps: 0, stampsNeeded: 3, rewardsReady: 1, rewardEn: "A free latte", rewardAr: "لاتيه مجاني", gift, ...card } });
 type Sums = { totalMinor: number; deals: Array<{ kind: string; name: string; minor: number }> };
-type GiftLine = ((reason?: string) => void) & { amounts: (lines: Line[], charges: object, mode: string, now: Date) => Sums; body: () => { gift: string } | undefined };
+type GiftLine = ((reason?: string) => void) & { amounts: (lines: Line[], charges: object, mode: string, now: Date) => Sums; body: () => { gift: string } | undefined; share: (turn?: number, full?: boolean, slot?: object) => { code?: string } };
 
 function page(input: { stamps?: unknown; lines?: Line[]; mode?: string; lang?: string; store?: Record<string, unknown>; remote?: object; options?: unknown[]; withGift?: boolean; off?: string[]; own?: number[] } = {}) {
   const store = new Map(Object.entries({ "nextap:stamps:cafe": input.stamps ?? kept(), ...input.store }).map(([k, v]) => [k, JSON.stringify(v)]));
@@ -165,6 +165,12 @@ describe("in a shared cart", () => {
     expect(page({ store: use, own: [0, 1], lang: "ar" }).words()).toContain("|هديتك تعمل على أصنافك أنت فقط.");
     // a friend's cake is no reason when nobody has what the gift needs
     expect(page({ store: use, lines: [cake], own: [0] }).words()).toContain("|Add Latte to use your gift|");
+  });
+  it("goes from a friend's phone with its items, unless the friend says not this time or there is no room, and each is said", () => {
+    const p = page(), share = (turn?: number, full?: boolean) => { let said = ""; const { code } = p.line.share(turn, full, { insertAdjacentHTML: (_: string, html: string) => { said = html.replace(/<[^>]*>/g, "|"); } }); return [code, said]; };
+    expect([share(), share(0, true)]).toEqual([[CODE, "|Your gift will be used on your own items.||Not this time|"], ["", "|Your items fill this code, so your gift is not in it. It stays saved.|"]]);
+    expect([share(1), share(1)[0]]).toEqual([["", "|Your gift stays saved.||Use it|"], CODE]);
+    expect(page({ stamps: kept(FREE_LATTE, { held: true }) }).line.share()).toEqual({});
   });
   it("waits while whose items they are is not known yet", () => {
     expect(page({ store: { ...use, "nextap:group:p1": { from: { f: { lines: [] } } } }, stamps: half }).line.body()).toBeUndefined();

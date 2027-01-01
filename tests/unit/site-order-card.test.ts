@@ -12,7 +12,7 @@ const escapeLine = /globalThis\.SiteEscape = .*;/.exec(read("catalog-data.js"))?
 const MIN = 6e4, NOW = new Date(2026, 11, 16, 15, 0).getTime(), ID = "00000000-0000-4000-8000-000000000001";
 type Order = Record<string, unknown>;
 type State = { state?: string; late?: boolean; canDrop?: boolean; all?: boolean; note?: string };
-type Card = { sent: (o: Order, s: State) => string; made: (o: Order) => string; say: (o: Order) => string | undefined; stamp: (o: Order) => string | undefined; thank: (o?: Order) => void; cancelled: (o: Order) => void };
+type Card = { lost: (o: Order, total: number) => { sums: string[][] }; sent: (o: Order, s: State) => string; made: (o: Order) => string; say: (o: Order) => string | undefined; stamp: (o: Order) => string | undefined; thank: (o?: Order) => void; cancelled: (o: Order) => void };
 
 /** A tile of the page's Payment options band. */
 const tile = (name: string, kind: "wallet" | "link" | "account") => {
@@ -77,6 +77,17 @@ function page(input: { lang?: "en" | "ar"; store?: Record<string, unknown>; tile
 const words = (html: string) => html.replace(/<style[^]*?<\/style>/g, "").replace(/<[^>]*>/g, "|").replace(/\s+/g, " ").replace(/(\| ?)+/g, "|");
 const order = (over: Order = {}, body: Order = {}): Order => ({ id: ID, at: NOW - MIN, bill: { total: "319.20 EGP" }, body: { mode: "dine_in", tableNumber: "7", customerName: "Sara Ali", items: [{ id: "latte", name: "Latte", quantity: 1, options: ["Milk: Oat"] }, { id: "x", name: "<Bun>", quantity: 2 }], ...body }, ...over });
 const wait: State = { state: "wait", canDrop: true };
+
+describe("a gift on the order that was given elsewhere before the confirm", () => {
+  // Ahmed 200 and Sara 100, both half off: 150; without Sara's gift the café charges 200
+  const bill = { total: "150.00 EGP", sums: [["Subtotal", "300.00 EGP"], ["Your gift: Half off", "-100.00 EGP"], ["Sara's gift: Half off", "-50.00 EGP"]] };
+  it.each([[undefined, "A friend's gift was already used. The total is now 200.00 EGP."], ["lost", "Your gift was already used. The total is now 200.00 EGP."]])("adds a row, so the bill adds up to what staff charge, and says whose (%s)", (gift, line) => {
+    const { card } = page(), { sums } = card.lost(order({ bill }), 20000), after = order({ made: NOW, in: 15, lost: 1, theirs: gift !== "lost", bill: { total: "200.00 EGP", sums } });
+    expect(sums.at(-1)).toEqual(["Gift already used", "+50.00 EGP"]);
+    expect(sums.reduce((sum, [, amount]) => sum + parseFloat(amount!), 0)).toBe(200);
+    expect(words(card.made(after))).toContain(line.replace("'", "&#39;"));
+  });
+});
 
 describe("an order the café has not confirmed yet", () => {
   it("offers to tell of Ready in the words sent-order.js gives, and says of it only what it was given", () => {

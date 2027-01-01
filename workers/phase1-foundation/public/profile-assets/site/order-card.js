@@ -2,7 +2,8 @@
    opens in place once the café confirmed, booked, on its way and ready for delivery and pickup, and after "I got it" the thanks with the
    stamps, a review and the café's links. Loaded by cart.js just before order-ready.js and sent-order.js, only for a phone that sent an
    order. Those two own the orders, the connection, the ring and the storage, and draw plain cards without this file; here are the words,
-   the markup and the look, asked for by sent(order, state) and made(order), and two words for the paper: say(order) and stamp(order).
+   the markup and the look, asked for by sent(order, state) and made(order), two words for the paper: say(order) and stamp(order), and
+   the rows of a bill whose gift was lost at the confirm: lost(order, total).
    Paying: the café's own ways to pay, read from its Payment options band. A wallet opens its window with the total in it, a link opens with
    the total copied, an account is copied. NexTap takes no payment and confirms none.
    The review is asked for once: a tap on it or "No, thanks" is kept in 'nextap:asked:<slug>', and it is never asked again.
@@ -16,14 +17,14 @@
     tell: 'أخبر النادل أيضًا', tellS: 'لم نتأكد أن الطلب رن عند المقهى.', late: 'لم يؤكد المقهى بعد', lateS: n => `مرت ${n} دقائق. اسألهم على واتساب أو اتصل.`, too: 'فات وقت الإلغاء من هنا. اسأل المقهى.', hide: 'إخفاء من شاشتي', ask: 'اسأل على واتساب',
     sure: 'هل تريد إلغاء الطلب؟', yes: 'نعم، ألغِ الطلب', no: 'لا، أبقِه', hideSure: 'إخفاء الطلب من شاشتك؟ لن يُلغى.', hideYes: 'نعم، أخفِه', off: 'تم إلغاء الطلب', offS: 'لن يحضّره المقهى.', back: 'أعد الأصناف إلى السلة', ignored: 'لم يقبل المقهى طلبك', cafeOff: 'ألغى المقهى هذا الطلب', mistake: 'لو كان هذا خطأ، راسلهم أو اتصل بهم.', msg: 'راسل المقهى', callC: 'اتصل بالمقهى', close: 'إغلاق',
     pay: 'ادفع', wallet: 'المبلغ مكتوب داخل الكود', link: 'يُنسخ المبلغ ثم يفتح الرابط', copy: 'اضغط لنسخ رقم الحساب', copied: 'تم النسخ', person: 'ادفع في المكان', personS: { dine_in: 'للنادل', pickup: 'عند الاستلام', delivery: 'للمندوب' }, got: 'استلمت', collected: 'استلمت الطلب', undo: 'رجوع', follow: 'تابعنا وأنت تنتظر', followS: 'تابعنا',
-    booked: t => `محجوز ${t}`, start: t => `نبدأ التحضير حوالي ${t}، وتظهر الدقائق هنا.`, lost: t => `هديتك استُخدمت من قبل. الإجمالي الآن ${t}.`, way: 'طلبك في الطريق إليك', come: 'طلبك جاهز، تفضل بالاستلام', to: 'إلى', at: 'الاستلام من', dir: 'الاتجاهات', S: { booked: 'محجوز', way: 'في الطريق' },
+    booked: t => `محجوز ${t}`, start: t => `نبدأ التحضير حوالي ${t}، وتظهر الدقائق هنا.`, lost: t => `هديتك استُخدمت من قبل. الإجمالي الآن ${t}.`, lostF: t => `هدية أحد أصدقائك استُخدمت من قبل. الإجمالي الآن ${t}.`, gone: 'هدية استُخدمت من قبل', way: 'طلبك في الطريق إليك', come: 'طلبك جاهز، تفضل بالاستلام', to: 'إلى', at: 'الاستلام من', dir: 'الاتجاهات', S: { booked: 'محجوز', way: 'في الطريق' },
     enjoy: n => `بالهنا والشفا${n ? ` يا ${n}` : ''}`, stamp: 'حصلت على ختم', of: (n, of) => `${n} من ${of}`, how: `كيف كان طلبك؟ تقييم قصير يساعد ${shop}.`, rate: 'قيّمنا على جوجل', nope: 'لا، شكرًا', today: 'اليوم', tonight: 'الليلة', tomorrow: 'غدًا', items: ' × ',
   } : {
     wait: 'Waiting for confirmation', table: 'Table', delivery: 'Delivery', pickup: 'Pickup', sent: t => `sent at ${t}`, hi: t => `Hi, I sent this order at ${t}:`, st: ['Sent', 'Confirmed', 'Ready', 'On its way'], code: 'Order code', wa: 'WhatsApp', call: 'Call', cancel: 'Cancel', more: 'Want something else?', browse: 'Browse the menu',
     tell: 'Please tell your waiter too', tellS: "We can't be sure the order rang at the café.", late: 'Not confirmed yet', lateS: n => `It's been ${n} minutes. Ask on WhatsApp or call.`, too: "It's too late to cancel here. Please ask the café.", hide: 'Remove from my screen', ask: 'Ask on WhatsApp',
     sure: 'Cancel this order?', yes: 'Yes, cancel it', no: 'No, keep it', hideSure: 'Remove it from your screen? The order is not cancelled.', hideYes: 'Yes, remove it', off: 'Order cancelled', offS: "The café won't make it.", back: 'Put the items back in my cart', ignored: "The café didn't accept your order", cafeOff: 'The café cancelled this order', mistake: 'If this is a mistake, message or call them.', msg: 'Message the café', callC: 'Call the café', close: 'Close',
     pay: 'Pay', wallet: 'The amount is already in the code', link: 'Copies the amount, then opens', copy: 'Tap to copy the account number', copied: 'Copied', person: 'Pay in person', personS: { dine_in: 'To your waiter', pickup: 'When you collect it', delivery: 'When it arrives' }, got: 'I got it', collected: 'I collected it', undo: 'Undo', follow: 'Follow us while you wait', followS: 'Follow us',
-    booked: t => `Booked for ${t}`, start: t => `We start at about ${t}, and the minutes show here.`, lost: t => `Your gift was already used. The total is now ${t}.`, way: 'Your order is on its way', come: 'Ready, come and collect it', to: 'To', at: 'Collect from', dir: 'Directions', S: { booked: 'Booked', way: 'On its way' },
+    booked: t => `Booked for ${t}`, start: t => `We start at about ${t}, and the minutes show here.`, lost: t => `Your gift was already used. The total is now ${t}.`, lostF: t => `A friend's gift was already used. The total is now ${t}.`, gone: 'Gift already used', way: 'Your order is on its way', come: 'Ready, come and collect it', to: 'To', at: 'Collect from', dir: 'Directions', S: { booked: 'Booked', way: 'On its way' },
     enjoy: n => `Enjoy${n ? `, ${n}` : ''}`, stamp: 'You got a stamp', of: (n, of) => `${n} of ${of}`, how: `How was it? A short review helps ${shop}.`, rate: 'Review us on Google', nope: 'No, thanks', today: 'today', tonight: 'tonight', tomorrow: 'tomorrow', items: ' × ',
   };
   const read = key => { try { return JSON.parse(localStorage.getItem(key) || 'null'); } catch { return null; } };
@@ -44,6 +45,11 @@
   const lines = o => (o.body?.items || []).map(i => `${i.quantity > 1 ? `${i.quantity}${w.items}` : ''}${i.name}`);
   const google = () => [...document.querySelectorAll('a[href]')].find(a => a.querySelector('[href="#site-icon-google"]'));
   const social = () => [...(document.querySelector('.footer-socials')?.querySelectorAll('a') || [])].slice(0, 4).map(a => { const b = a.cloneNode(true); b.className = 'oc-soc'; b.target = '_blank'; b.rel = 'noopener'; return b.outerHTML; }).join('');
+  // the kept bill's rows when a gift on the order was lost and staff charge `total`: one row more, so that they add up to it
+  const lost = (o, total) => {
+    const more = total - Math.round(amount(o) * 100), sums = o.bill?.sums || [];
+    return { sums: more > 0 ? [...sums, [w.gone, `+${o.bill.total.replace(/[\d.,]*\d/, (more / 100).toFixed(2))}`]] : sums };
+  };
   const amount = o => /[\d.,]*\d/.exec(o.bill?.total || '')?.[0] || '';
   const tiles = () => [...document.querySelectorAll('#payment-band .pay')].filter(t => t.matches('a,[data-copy],[data-md-trigger]'));
   const waysHTML = o => tiles().map(t => {
@@ -96,7 +102,7 @@
     if (o.got) return `${head}<div class="so-actions">${button('got:0', w.undo, '', 'so-btn so-alt')}</div>`;
     const got = cls => button('got:1', m === 'pickup' ? w.collected : w.got, '', cls), total = amount(o), pays = tiles().length && !way(o), open = pays && paying.has(o.id);
     const pay = cls => button('pay', `${w.pay}${total ? ` ${o.bill.total}` : ''}`, '', cls), call = tel() && link(tel(), remote ? w.callC : w.call, use('call'), quiet, ''), first = o.ready && !o.booked;
-    const under = o.lost ? w.lost(o.bill?.total) : o.booked && o.start ? w.start(clock(o.start)) : '', place = way(o) && o.body.details ? `${w.to} \u2068${o.body.details}\u2069` : m === 'pickup' && !o.booked && here ? `${w.at} \u2068${here}\u2069` : '';
+    const under = o.lost ? (o.theirs ? w.lostF : w.lost)(o.bill?.total) : o.booked && o.start ? w.start(clock(o.start)) : '', place = way(o) && o.body.details ? `${w.to} \u2068${o.body.details}\u2069` : m === 'pickup' && !o.booked && here ? `${w.at} \u2068${here}\u2069` : '';
     const second = o.booked ? '' : got('so-btn so-alt');   // under Pay: a button too, and clearly the second one
     const map = m === 'pickup' && place && [...document.querySelectorAll('.footer-action[href*="map"],a.qa[href*="map"]')][0]?.getAttribute('href'), n = hear(o), ring = !first && n.ring && button('notify:ring', n.ring[1], icon(BELL), quiet);
     const follow = !first && !open && social(), low = first ? (remote ? row([call]) : '') : row([o.booked && button('unbook', w.cancel, '', quiet), ...(late ? [call, chat(o) && link(chat(o), w.wa, use('whatsapp'), quiet)] : [o.booked ? call : ring])]);
@@ -179,6 +185,6 @@
 .oc-thanks p{text-wrap:balance}.oc-thanks{align-items:center;gap:12px;padding:30px 20px 20px;text-align:center}.oc-thanks .cart-heading{font-size:24px}.oc-thanks .so-btn{align-self:stretch;height:50px;font-size:var(--fs-body-lg)}.oc-stamps{display:grid;grid-template-columns:repeat(5,44px);gap:8px}
 .oc-ask{box-sizing:border-box;width:100%;max-width:430px;margin:auto auto 0;padding:20px 16px 30px;border:0;border-radius:20px 20px 0 0;background:var(--white);color:var(--black);font:400 var(--fs-body)/1.4 'Open Sans',Tajawal,sans-serif}.oc-ask[open]{display:grid;gap:14px}.oc-ask p{margin:0}.oc-ask::backdrop{background:rgb(20 4 10/.55)}.oc-ask .so-btn{height:50px;font-size:var(--fs-body-lg)}`;
   dress();
-  window.SiteOrderCard = { sent, made, say, stamp, thank, cancelled };
+  window.SiteOrderCard = { lost, sent, made, say, stamp, thank, cancelled };
   if (read(AFTER)) thank();
 })();

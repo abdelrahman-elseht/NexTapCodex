@@ -84,11 +84,11 @@ describe("a ready free item on a browser without its code", () => {
 
 describe("who downloads gift-help.js", () => {
   it("is a phone with a ready gift and no code, asked by cart.js after each paint of the card; pin-card.js, any phone with a card", () => {
-    const gift = /gift: \(\) => \{([\s\S]*?)\n {4}\} \};/.exec(read("cart.js"))![1]!;
+    const gift = /gift: shared => \{([\s\S]*?)\n {4}\} \};/.exec(read("cart.js"))![1]!;
     for (const [kept, files] of [[null, []], [{ card: { ...card, rewardsReady: 0 } }, ["pin-card"]], [{ card }, ["gift-help", "pin-card"]], [{ card, code: "Q" }, ["pin-card"]], [{ card: { ...card, gift: {} }, code: "Q" }, ["gift", "gift-line", "pin-card"]]] as const) {
       const asked: string[] = [];
       let looked = 0;
-      runInContext(gift, createContext({ SITE_RAW: { publicPageSlug: "cafe" }, localStorage: { getItem: () => kept && JSON.stringify(kept) }, lateFile: (name: string) => { asked.push(name); }, window: { SiteGiftHelp: () => { looked += 1; } } }));
+      runInContext(gift, createContext({ shared: undefined, SITE_RAW: { publicPageSlug: "cafe" }, localStorage: { getItem: () => kept && JSON.stringify(kept) }, lateFile: (name: string) => { asked.push(name); }, window: { SiteGiftHelp: () => { looked += 1; } } }));
       expect([asked, looked], JSON.stringify(kept)).toEqual([files, 1]);
     }
   });

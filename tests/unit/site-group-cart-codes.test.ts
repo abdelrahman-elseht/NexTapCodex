@@ -15,7 +15,7 @@ type Line = { productId: string; name?: string; qty?: number; quantity?: number;
 type Group = {
   toCode: (line: Line) => [number, number, number, number[][]] | undefined;
   fromCode: (code: [number, number, number, number[][]]) => Line | null | false;
-  encode: (code: { f: string; t: number; n: string; p: string; l: unknown[] }) => string;
+  encode: (code: { f: string; t: number; n: string; p: string; l: unknown[]; g?: string }) => string;
   decode: (text: string) => { n: string; p: string; l: [number, number, number, number[][]][] } | null;
   inkOnly: (px: Uint8ClampedArray) => Uint8ClampedArray;
   merge: (packed: string) => Promise<string>;
@@ -85,6 +85,20 @@ describe("a phone's own friend id", () => {
     const own = phone.SiteGroup.encode({ f: me.slice(0, 8), t: Math.floor(Date.now() / 1e3), n: "Me", p: "01004060919", l: [latte] });
     expect(own).not.toContain(me.slice(-32));
     expect(await phone.SiteGroup.merge(own)).toBe("This code was already added");
+  });
+});
+
+describe("a friend's loyalty gift in their code", () => {
+  it("is kept with that friend's items on the phone that scans, gone with their next code without it, and read as no item by an older page", async () => {
+    const sender = page(), friend = page(), gift = "Zz-_".repeat(11), store = sender.store as Record<string, string>;
+    const tea = friend.SiteGroup.toCode({ productId: "honey-oat-latte", qty: 1, options: [] }), at = Math.floor(Date.now() / 1000) - 9;
+    const code = (t: number, g?: string) => friend.SiteGroup.encode({ f: "0a1b2c3d", t, n: "Sara", p: "", l: [tea], ...(g ? { g } : {}) });
+    const kept = () => (JSON.parse(store[Object.keys(store).find((key) => key.startsWith("nextap:group:"))!]!) as { from: Record<string, { g?: string }> }).from["0a1b2c3d"]!.g;
+    expect([await sender.SiteGroup.merge(code(at, gift)), kept()]).toEqual(["Added 1 item from Sara", gift]);
+    await sender.SiteGroup.merge(code(at + 5));
+    expect(kept()).toBeFalsy();
+    expect(sender.SiteGroup.fromCode([65535, 7, 1, [[1, 2]]])).toBeFalsy();
+    expect(code(at, gift).length - code(at).length).toBe(52);
   });
 });
 

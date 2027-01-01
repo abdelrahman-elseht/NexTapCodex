@@ -9,7 +9,7 @@
 import { orderMoney } from "./order-money";
 import type { CardStanding, PagerOrder } from "./pager-order";
 import { arCount, enCount } from "@/apps/shared/plural";
-import type { ReactNode } from "react";
+import { Fragment, type ReactNode } from "react";
 import { Gift } from "lucide-react";
 
 export { orderMoney };
@@ -25,9 +25,12 @@ const words = {
     giftLine: (name: string) => `الهدية: ${name}`, subtotal: "المجموع الفرعي", service: "الخدمة", tax: "الضريبة", deliveryFee: "رسوم التوصيل", total: "الإجمالي" },
 };
 
-/** The order's offers on one line, each with its amount on a priced order ("Discount 10% −EGP 12.00 · Free delivery −EGP 25.00"). */
-export function offerText(order: Pick<PagerOrder, "offers" | "offerMinors" | "prices">, locale: "en" | "ar"): string {
-  return (order.offers ?? []).map((line, at) => order.offerMinors && order.prices ? `${line} −${orderMoney(order.offerMinors[at]!, order.prices.currency, locale)}` : line).join(" · ");
+/** The order's offers on one line, each with its amount on a priced order ("Discount 10% −EGP 12.00 · Free delivery −EGP 25.00"). Each
+ * keeps its own direction, so two English names on an Arabic screen do not run into each other. */
+function OffersLine({ order, locale }: { order: PagerOrder; locale: "en" | "ar" }) {
+  return <p className="break-words"><span className="font-semibold">{words[locale].offers}: </span>{order.offers?.map((line, at) => (
+    <Fragment key={at}>{at > 0 && " · "}<bdi className="inline-block">{line}{order.offerMinors && order.prices ? <> <bdi className="whitespace-nowrap">−{orderMoney(order.offerMinors[at]!, order.prices.currency, locale)}</bdi></> : null}</bdi></Fragment>
+  ))}</p>;
 }
 
 /** "Table 2 · Mona", "Delivery · Ali" or "Pickup". */
@@ -161,7 +164,7 @@ export function OrderLines({ order, locale, large = false, max, onRed = false, r
           {order.details && <Fact label={order.mode === "pickup" ? t.pickupTime : t.address} value={order.details} />}
           {order.building && <Fact label={t.building} value={order.building} />}
           {order.instructions && <Fact label={t.instructions} value={order.instructions} />}
-          {order.offers?.length ? <Fact label={t.offers} value={offerText(order, locale)} /> : null}
+          {order.offers?.length ? <OffersLine order={order} locale={locale} /> : null}
         </div>
       )}
       {extras && !page && (
@@ -169,7 +172,7 @@ export function OrderLines({ order, locale, large = false, max, onRed = false, r
           {order.details && <Fact label={order.mode === "pickup" ? t.pickupTime : t.address} value={order.details} />}
           {order.building && <Fact label={t.building} value={order.building} />}
           {order.instructions && <Fact label={t.instructions} value={order.instructions} />}
-          {order.offers?.length ? <Fact label={t.offers} value={offerText(order, locale)} /> : null}
+          {order.offers?.length ? <OffersLine order={order} locale={locale} /> : null}
           {order.note && <Fact label={t.note} value={order.note} />}
         </div>
       )}

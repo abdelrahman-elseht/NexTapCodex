@@ -85,7 +85,7 @@ function SentOrder({ entry, again, tab, place, now, onAnswered }: Props) {
     heading?.scrollIntoView?.({ block: "nearest" });
   }, [got]);
   const cancelled = card.cancelled || entry.marks.state === "cancelled";
-  const shown = useGiftedOrder(order, cancelled);
+  const shown = useGiftedOrder(order, cancelled, card.gift);
   if (!order || !shown) return null;
 
   const past = overdue(entry, now);

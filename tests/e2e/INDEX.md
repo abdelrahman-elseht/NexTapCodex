@@ -17,6 +17,8 @@ Guest page template specs (S6; read the header of each file before running): `si
 
 `journey-j14-menu-times.spec.ts`: menu times end to end with orders the local Worker takes: an item that ended with the page open, taken out and the rest sent; all ended; a time picked through an off item's Choose a time, with a cart line that does not fit it; a friend's ended item in a group order; and a line sent inside the 15 minutes. Hours are set around the clock, so it runs at any hour.
 
+`journey-j15-friends-gifts.spec.ts`: two friends' loyalty gifts in one shared cart, each on its own person's items, on both guests' phones, the cashier's phone and the day's Sales (Arabic and English); then in Arabic a friend who keeps the gift out, a staff cancel that gives both back, a gift used elsewhere before the send and one lost before the confirm.
+
 GitHub run (j10 branches, owner's choice 2026-12-17): `.github/workflows/e2e-j10.yml` runs every spec file, one at a time, on a push to a `j10-*` branch whose commit message holds `[e2e]` or `[e2e:<pattern>]` (`[vitest:<pattern>]` runs the Vitest files that need a browser); `ci-summary.mjs` turns the per-file JSON reports into the "E2E results" check run.
 
 Navigation: Parent [tests index](../INDEX.md); synthetic browser data is in [Phase 2 fixtures](../fixtures/phase2/INDEX.md).

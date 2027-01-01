@@ -20,8 +20,8 @@ export type MarkAlready = { by: string; guestCancelled: boolean; staffCancelled?
 /** Confirm's answer: `already` when the order was closed before this tap, `stamp` when a stamp was asked. */
 export type ConfirmOutcome = { already?: MarkAlready | undefined; stamp?: StampOutcome | undefined; gift?: GiftReply | undefined };
 /** The loyalty gift the order uses (the Worker's domain/loyalty-gift-settle.ts). "lost": it was given elsewhere before this Confirm, so staff charge
- * `totalMinor`; "failed": not written yet, and the Worker settles it by itself later. */
-export type GiftReply = { state: "used" | "lost" | "failed"; en: string; ar: string; totalMinor?: number; currency?: string };
+ * `totalMinor`, with this service and tax and without the offers at these places (`at`); "failed": not written yet, and the Worker settles it by itself later. */
+export type GiftReply = { state: "used" | "lost" | "failed"; en: string; ar: string; totalMinor?: number; currency?: string; service?: number; tax?: number; at?: number[] };
 export type ConfirmReply = { already?: MarkAlready; gift?: GiftReply; stamp?: ({ ok: true } & OrderStampAnswer) | { ok: false; error: string; nextStampAt?: string | null; groupStamped?: number } };
 
 export const readConfirm = (reply: ConfirmReply | undefined, ar: boolean, place?: string): ConfirmOutcome => ({

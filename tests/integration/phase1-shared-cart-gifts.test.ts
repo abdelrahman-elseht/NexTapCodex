@@ -97,7 +97,7 @@ describe("friends' gifts in a shared cart", () => {
   it("when one gift was spent elsewhere before a late confirm, staff charge the total with the other, and the record says so", async () => {
     const { orderId } = await ordered(await shared());
     await takenByAnother(SARA);
-    expect(await json(await shop.confirm(orderId))).toMatchObject({ gift: { state: "lost", totalMinor: AHMED_ONLY, currency: "EGP" } });
+    expect(await json(await shop.confirm(orderId))).toMatchObject({ gift: { state: "lost", totalMinor: AHMED_ONLY, currency: "EGP", tax: 2000, at: [1] } });
     expect(await saleOf(orderId)).toMatchObject({ offerMinors: [10000], prices: { subtotal: 30000, tax: 2000, total: AHMED_ONLY } });
   });
 

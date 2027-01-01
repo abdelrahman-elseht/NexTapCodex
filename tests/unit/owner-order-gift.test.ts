@@ -36,6 +36,12 @@ describe("an order read with its gift", () => {
     }
   });
 
+  it("takes off only the friend's gift that was lost when two gifts on the order have one name", () => {
+    const both = order(16500, { offers: ["Gift: Half off", "Gift: Half off", "Lunch"], offerMinors: [10000, 5000, 500], prices: { subtotal: 30500, service: 0, tax: 1500, delivery: 0, total: 16500, currency: "EGP" } });
+    const shown = giftedOrder(both, { ...gift("lost", 22000), en: "Half off", service: 0, tax: 2000, at: [1] });
+    expect([shown.offers, shown.offerMinors, shown.prices!.tax, shown.prices!.total]).toEqual([["Gift: Half off", "Lunch"], [10000, 500], 2000, 22000]);
+  });
+
   it("puts a copy that had the gift back as the order was: its lines, charges and total", () => {
     // as the app has it from a push or the history: the subtotal is before offers, the gift is a labelled offer line, tax is on what is left
     const had = order(8800, { offers: ["Gift: Free coffee", "Lunch"], offerMinors: [5000, 500], prices: { subtotal: 13500, service: 0, tax: 800, delivery: 0, total: 8800, currency: "EGP" } });

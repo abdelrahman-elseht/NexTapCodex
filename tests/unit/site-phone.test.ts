@@ -233,6 +233,19 @@ describe("phone.js on-site (optional number, loyalty on)", () => {
     expect(h.store.get("nextap:card:cafe")).toBe("K".repeat(43));
   });
 
+  it("keeps the count and the gift when the order's answer brings the same card another token, not another card's", () => {
+    const key = "C".repeat(42), pin = `${key}d${"P".repeat(21)}`, order = `${key}d${"O".repeat(21)}`, kept = { at: 1, t: pin.slice(-8), card: { rewardsReady: 1 }, d: 0, code: "gift" };
+    const after = (cardToken: string) => {
+      const h = harness({ mode: "dine_in", loyalty });
+      h.store.set("nextap:card:cafe", pin);
+      h.store.set("nextap:stamps:cafe", JSON.stringify(kept));
+      h.helpers.remember("01012345678", { cardToken });
+      return JSON.parse(h.store.get("nextap:stamps:cafe")!) as { t: string; code?: string };
+    };
+    expect(after(order)).toMatchObject({ t: order.slice(-8), code: "gift", card: kept.card });
+    expect(after("X".repeat(64)).code).toBeUndefined();
+  });
+
   it("cleans a typed number to plain digits like the delivery order does", () => {
     const { helpers } = harness({ mode: "dine_in", loyalty });
     expect(helpers.clean("٠١٠ 1234-5678")).toBe("01012345678");
@@ -542,8 +555,8 @@ describe("the cart without phone.js", () => {
     expect(cart).toContain("window.SiteCartSent = keepSentOrder;");
     expect(cart).toContain("keepSentOrder(saved, body, undefined, unrung);");
     expect(cart).toContain("if (!id) return;");
-    // added to the list of waiting orders, so an earlier one stays until staff confirm it
-    expect(cart).toContain("[].concat(JSON.parse(localStorage.getItem(SENT_KEY) || '[]')), { id, at: Date.now(), bill, unrung, body: { ...body, idempotencyKey: undefined } }]");
+    // added to the list of waiting orders, so an earlier one stays until staff confirm it; a friend's gift code is not kept
+    expect(cart).toContain("[].concat(JSON.parse(localStorage.getItem(SENT_KEY) || '[]')), { id, at: Date.now(), bill, unrung, body: { ...body, idempotencyKey: undefined, friendGifts: undefined } }]");
   });
 
   it("opens WhatsApp once after that answer or 1.5 s, and never for an order refused as closed or stopped", async () => {

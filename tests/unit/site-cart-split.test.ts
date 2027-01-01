@@ -40,12 +40,12 @@ const bill = (items: Item[], charges: unknown, mode = "dine_in", gift?: { minor:
   const rows = split.rows(items, lineOf)!, cells: Record<string, { innerHTML: string; hidden?: boolean }> = {};
   const lines = items.map((it) => ({ ...it, priceMinor: lineOf(it) * 100 / it.qty }));
   const plain = order.amounts(lines, charges, mode), sums = gift ? { ...plain, totalMinor: plain.totalMinor - gift.saved, deals: [{ kind: "gift", name: "Gift: tea", minor: gift.minor }, ...plain.deals] } : plain;
-  split.pay({ querySelector: (q: string) => (q === "[data-gift]" && !rows.some((r) => r.tail) ? null : (cells[q] ??= { innerHTML: "" })) }, plain, order.chargeRows(charges, mode, plain), sums);
-  const people = Object.fromEntries(Object.entries(cells).filter(([q]) => q !== "[data-gift]").map(([q, { innerHTML }]) => {
+  split.pay({ querySelector: (q: string) => (q === '[data-gift=""]' && !rows.some((r) => r.tail) ? null : (cells[q] ??= { innerHTML: "" })) }, plain, order.chargeRows(charges, mode, plain), sums);
+  const people = Object.fromEntries(Object.entries(cells).filter(([q]) => q.startsWith("[data-pay")).map(([q, { innerHTML }]) => {
     const [, sub, total] = /^(?:Subtotal ([\d.]+) · )?<b>Total (-?[\d.]+) EGP<\/b>$/.exec(innerHTML) ?? [];
     return [/"(.*)"/.exec(q)![1] || "you", { sub: sub && Math.round(+sub * 100), total: Math.round(Number(total) * 100) }];
   }));
-  return { people, sums, gift: cells["[data-gift]"], added: Object.values(people).reduce((n, p) => n + p.total, 0) };
+  return { people, sums, gift: cells['[data-gift=""]'], cells, added: Object.values(people).reduce((n, p) => n + p.total, 0) };
 };
 
 beforeEach(() => { delete store[GROUP]; });

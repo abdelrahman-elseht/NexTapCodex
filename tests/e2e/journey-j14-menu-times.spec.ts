@@ -7,7 +7,7 @@
 import { expect, test, type APIRequestContext, type Browser, type Page } from "@playwright/test";
 import { createLiveCafe } from "./journey-cashier";
 import { isPhoneProject, MOBILE, ownerApi, republish, uid, type Cafe } from "./journey-helpers";
-import { addItem, cartBadge, fillWho, itemCard, openGuest, openItem, tab, waitReady } from "./journey-guest";
+import { addItem, cartBadge, fillWho, itemCard, keepShownCode, openCode, openGuest, openItem, tab, takeCode, waitReady } from "./journey-guest";
 
 test.use({ viewport: MOBILE, serviceWorkers: "block" });
 test.beforeEach(() => { test.skip(!isPhoneProject(test.info()), "Journeys run once on the 390x844 phone project."); test.setTimeout(240_000); });
@@ -162,21 +162,13 @@ test("Choose a time books the order for a time the item is served, on a cart wit
 /** A friend's phone with one item, showing its code: the address its QR carries (read where the page draws it, as J11 does). */
 async function friendCode(browser: Browser, cafe: Cafe, item: string) {
   const context = await browser.newContext({ viewport: MOBILE, hasTouch: true, isMobile: true, serviceWorkers: "block" });
-  await context.addInitScript(() => {
-    let kept: { mountGoldQrSwarm(canvas: unknown, options: { value: string }): unknown } | undefined;
-    Object.defineProperty(window, "GoldQrSwarm", { configurable: true, get: () => kept, set: (real: NonNullable<typeof kept>) => {
-      kept = { ...real, mountGoldQrSwarm: (canvas, options) => { (window as unknown as { shownCode: string }).shownCode = options.value; return real.mountGoldQrSwarm(canvas, options); } };
-    } });
-  });
+  await keepShownCode(context);
   const page = await context.newPage();
   await openGuest(page, cafe.slug);
   await addItem(page, item);
   await tab(page, 2).click();
   await fillWho(page, "Omar");
-  await page.locator(".cart-group").click();
-  await page.locator('.gc [data-gc="show"]').click();
-  await expect(page.locator(".gc .gc-qr canvas")).toBeVisible({ timeout: 10_000 });
-  const code = await page.evaluate(() => (window as unknown as { shownCode: string }).shownCode);
+  const code = await openCode(page);
   await context.close();
   return code;
 }
@@ -187,11 +179,7 @@ test("a friend's item that ended is greyed under their name, and the group order
   const code = await friendCode(browser, cafe, a);
   await openGuest(page, cafe.slug);
   await addItem(page, c);
-  await page.goto("about:blank");
-  await page.goto(code);
-  await expect(page.locator(".gc [role=status].gc-ok")).toBeVisible({ timeout: 30_000 });
-  await page.locator('.gc [data-gc="close"]').click();
-  await expect(page.locator(".gc[open]")).toHaveCount(0);
+  await takeCode(page, code);
   await setTimes(ended(), null);
   await toCart(page);
   await send(page).click();

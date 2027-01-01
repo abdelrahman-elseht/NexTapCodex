@@ -384,8 +384,8 @@
       if (reply.card) { if (!o.stamp) { set({ stamp: total(reply.card) }); window.SiteStamps?.(reply, o.at); } }
       else if (reply.soon) { if (!live(id)) setTimeout(check, 4e3); }   // the stamp is being written
       else if (!reply.held) unstamp();
-      // its gift was given elsewhere first: the bill is what staff charge
-      if (reply.total && !o.lost) set({ lost: 1, bill: { ...o.bill, total: (o.bill?.total || '').replace(/[\d.,]*\d/, (reply.total / 100).toFixed(2)) } });
+      // a gift on it (theirs: a friend's) was given elsewhere first: the bill is what staff charge
+      if (reply.total && o.owed !== reply.total) set({ lost: 1, owed: reply.total, theirs: reply.gift !== 'lost', bill: { ...o.bill, total: (o.bill?.total || '').replace(/[\d.,]*\d/, (reply.total / 100).toFixed(2)), ...window.SiteOrderCard?.lost(o, reply.total) } });
       if (first) { set({ ready: now - reply.ready }); if (!fresh(o)) return end(); setTimeout(spare, RING_FOR, id); paintTip(); document.title = `● ${window.SiteOrderCard?.say(get()) || W.ready}`; ring(o.body.mode === 'delivery' ? 1 : RING_FOR); }   // on its way: heard once
       awake();
       paint();

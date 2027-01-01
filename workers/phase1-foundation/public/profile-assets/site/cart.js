@@ -517,9 +517,10 @@
     };
     restore();
     // gift: stamps.js read this phone's card; one with a gift that works in the cart asks for its line (gift-line.js on gift.js's prices)
-    window.Cart = { roll, rolled, add: addItem, edit: updateItem, sync: () => { restore(); paintOrder(); }, gift: () => {
+    window.Cart = { roll, rolled, add: addItem, edit: updateItem, sync: () => { restore(); paintOrder(); }, gift: shared => {
       const kept = localStorage.getItem(`nextap:stamps:${SITE_RAW.publicPageSlug}`);
-      if (/"gift":/.test(kept)) { lateFile('gift'); lateFile('gift-line'); }
+      if (shared || /"gift":/.test(kept)) { lateFile('gift'); lateFile('gift-line'); }
+      if (shared && window.SiteGift) lateFile('friend-gifts');   // a friend in a shared cart has one (cart-split.js, asked for at each paint until it is in)
       if (/"rewardsReady":[1-9]/.test(kept) && !/"code":/.test(kept)) lateFile('gift-help');   // its code is in another browser
       if (kept) lateFile('pin-card');   // the gift PIN's offer, on the stamps card
       window.SiteGiftLine?.(); window.SiteGiftHelp?.();
@@ -568,7 +569,7 @@
         : SitePagerRequest.body({ tableNumber, customerName: details.name, note: details.note, items: ITEMS });
       const sig = JSON.stringify(remote ? [body.items, id, body.at, body.details] : [tableNumber, body.items]);
       body.idempotencyKey = lost.sig === sig ? lost.key : window.SiteWaiterCode?.id?.(sig) || nextKey;
-      return { sig, body: { ...body, ...(phoneText && !remote ? { phone: SitePhone.clean(phoneText) } : {}), ...window.SiteGiftLine?.body() } };
+      return { sig, body: { ...body, ...(phoneText && !remote ? { phone: SitePhone.clean(phoneText) } : {}), ...window.SiteSplit?.gifts(), ...window.SiteGiftLine?.body() } };
     };
     // the order code drawn ahead in idle time, 0.6 s after the cart or a field last changed; only a changed order draws anew
     let aheadTimer = 0;
@@ -590,7 +591,7 @@
       if (id || !SitePagerRequest.endpoint(SITE_RAW)) keepLast();
       if (!id) return;
       lost = {};   // it went (also by a waiter's scan of its code): the same items again are a new order
-      const keep = bill => localStorage.setItem(SENT_KEY, JSON.stringify([...[].concat(JSON.parse(localStorage.getItem(SENT_KEY) || '[]')), { id, at: Date.now(), bill, unrung, body: { ...body, idempotencyKey: undefined } }]));
+      const keep = bill => localStorage.setItem(SENT_KEY, JSON.stringify([...[].concat(JSON.parse(localStorage.getItem(SENT_KEY) || '[]')), { id, at: Date.now(), bill, unrung, body: { ...body, idempotencyKey: undefined, friendGifts: undefined } }]));   // a friend's code is not kept
       // a full phone keeps the order without its receipt's lines
       try { try { keep(bill || lastBill); } catch { keep(); } } catch { /* storage is optional */ }
       ITEMS.length = 0; saveCart(); paintOrder(); sentOrders(); window.SiteGroupCart?.done(id);
@@ -797,7 +798,7 @@
           body = AT_TABLE && { ...order.body, ...window.SiteGroupCart?.body() };
           if (endpoint) {
             // the ids of the offers the cart applied; the server keeps the published, live ones and names them for staff
-            const computed = orderAmounts(mode), offers = computed.deals.slice(body.gift ? 1 : 0).map(d => d.id);   // a gift comes first, and is no offer
+            const computed = orderAmounts(mode), offers = computed.deals.filter(d => d.kind !== 'gift').map(d => d.id);   // a gift is no offer
             if (offers.length) body.offers = offers;
             // the total this cart shows: the server sends nothing on and rings no one when its own price differs (409 below)
             body.expectTotalMinor = agreed ?? computed.totalMinor;
@@ -839,7 +840,7 @@
             if (response.status === 409) {
               lost = {};
               agreed = reply.totals?.totalMinor;
-              window.SiteGiftLine?.(reply.gift);   // its gift could not be used: off, and why
+              window.SiteGiftLine?.(reply.gift, reply.friendGifts, body);   // a gift could not be used: off, whose, and why
               // (the page's own menu is as it was; after a reload or a menu update the lines take its price, cart-order.js)
               // the reply's lines are the lines sent, in order: a sold-out line (out) was not sent
               ITEMS.filter(it => !it.out).forEach((it, i) => {

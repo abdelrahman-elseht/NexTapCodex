@@ -40,10 +40,12 @@
   const remember = (number, reply) => {
     write('nextap:guest', { ...read('nextap:guest'), phone: number.trim() });
     if (!reply.cardToken) return;
+    // one card has a token for each use, the same in its first 42 letters (the PIN window's, then an order's)
+    const same = localStorage.getItem(CARD_KEY)?.slice(0, 42) === reply.cardToken.slice(0, 42);
     write(CARD_KEY, reply.cardToken);
     // read again five minutes from now at the earliest: staff's Confirm brings the count by itself (stamps.js)
     const t = reply.cardToken.slice(-8), was = read(STAMPS_KEY);
-    write(STAMPS_KEY, { ...(was?.t === t ? was : {}), at: Date.now(), t, d: 3 });   // another number's count is not this guest's
+    write(STAMPS_KEY, { ...(same ? was : {}), at: Date.now(), t, d: 3 });   // another number's count is not this guest's
   };
 
   // the same line to write on as the cart's own (cart.js detailsHTML), with the loyalty line under it; on-site the hint says optional

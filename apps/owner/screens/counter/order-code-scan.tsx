@@ -18,7 +18,7 @@ import { cleanPagerOrder, type PagerOrder } from "../pager-order";
 import { OrderWarnings } from "../order-card-parts";
 import { OrderLines } from "../order-lines";
 
-export type ScannedOrder = { orderId: string; tableNumber: string; customerName?: string; phone?: string; note?: string; /** The one-time code of the loyalty gift the guest uses. */ gift?: string; /** In a shared cart: the units of each line that are the sender's own. */ own?: number[];
+export type ScannedOrder = { orderId: string; tableNumber: string; customerName?: string; phone?: string; note?: string; /** The one-time code of the loyalty gift the guest uses. */ gift?: string; /** In a shared cart: the units of each line that are the sender's own. */ own?: number[]; /** Friends' gifts in it, each on its own person's units. */ friendGifts?: Array<{ code: string; own: number[] }>;
   items: Array<{ name: string; quantity: number; options?: string[] }>; orderedAt?: number };
 
 const B45 = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ $%*+-./:";
@@ -43,7 +43,7 @@ type PricedLine = { name: string; quantity: number; options?: string[]; lineMino
 /** The server's priced view of a scanned order (routes/owner-counter.ts): lines, totals and offers in minor units. */
 export type ScanPrices = { lines?: PricedLine[]; totals?: { subtotalMinor: number; serviceMinor: number; taxMinor: number; deliveryFeeMinor: number; totalMinor: number; currency: string };
   offers?: Array<{ label: string; minor: number }>;
-  /** The guest's loyalty gift could not be used on it. */ giftMissed?: string };
+  /** The sender's loyalty gift could not be used on it. */ giftMissed?: string; /** Nor these friends'. */ friendGifts?: Array<{ at: number; why: string }> };
 /** The scanned order as the staff card draws it, with the server's prices and flags; null when the server sent none
  * (a page with no published menu). */
 export function pricedScan(order: ScannedOrder, prices: ScanPrices): PagerOrder | null {
@@ -53,7 +53,7 @@ export function pricedScan(order: ScannedOrder, prices: ScanPrices): PagerOrder 
     items: prices.lines.map((line) => ({ n: line.name, q: line.quantity, ...(line.options ? { o: line.options } : {}), ...(line.lineMinor !== undefined ? { p: line.lineMinor } : {}),
       ...(line.problem ? { x: line.problem } : {}), ...(line.offer ? { d: 1 } : {}) })),
     prices: { subtotal: t.subtotalMinor, service: t.serviceMinor, tax: t.taxMinor, delivery: t.deliveryFeeMinor, total: t.totalMinor, currency: t.currency },
-    ...(prices.offers?.length ? { offers: prices.offers.map((offer) => offer.label), offerMinors: prices.offers.map((offer) => offer.minor) } : {}), ...(prices.giftMissed ? { gift: "missed" } : {}) });
+    ...(prices.offers?.length ? { offers: prices.offers.map((offer) => offer.label), offerMinors: prices.offers.map((offer) => offer.minor) } : {}), ...(prices.giftMissed || prices.friendGifts?.length ? { gift: "missed" } : {}) });
 }
 
 /** The order in a code, why its time can't be taken (domain/order-code-age.ts: "no_time", "old" or "ahead"), or null when
@@ -83,7 +83,8 @@ export async function readOrderCode(raw: string, now = Date.now()): Promise<Scan
     const problem = orderCodeProblem(orderedAt, now);
     if (problem) return problem;
     const customerName = text(code.n, 40), phone = text(code.p, 40), note = text(code.o, 100), gift = text(code.g, 44);
-    return { orderId, tableNumber, items, orderedAt, ...(customerName ? { customerName } : {}), ...(phone ? { phone } : {}), ...(note ? { note } : {}), ...(gift.length === 44 ? { gift } : {}), ...(Array.isArray(code.m) ? { own: code.m.map(Number) } : {}) };
+    const friendGifts = Array.isArray(code.f) ? code.f.map((one: unknown) => { const [friend, units] = Array.isArray(one) ? one : []; return { code: text(friend, 44), own: Array.isArray(units) ? units.map(Number) : [] }; }) : [];
+    return { orderId, tableNumber, items, orderedAt, ...(customerName ? { customerName } : {}), ...(phone ? { phone } : {}), ...(note ? { note } : {}), ...(gift.length === 44 ? { gift } : {}), ...(Array.isArray(code.m) ? { own: code.m.map(Number) } : {}), ...(friendGifts.length ? { friendGifts } : {}) };
   } catch {
     return null;
   }
