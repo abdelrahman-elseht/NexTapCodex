@@ -18,7 +18,8 @@ export type StaffRing = RingRule & { message: PagerMessage };
 export type ScreenPhone = { ids: string[]; tables: string | null };
 
 /** The ring for a new order, from the phone list the push is about to use (read once: sendPager takes it from its cache).
- * Undefined without the order book object, or when the list can't be read: an order never fails for its ring. */
+ * Undefined only without the order book object. When the list can't be read the order rings every open screen of the page, and
+ * its row keeps that, so a screen that connects later is caught up too: an order never fails, or goes unheard, for its ring. */
 export async function staffRing(env: { DB: D1Database; ORDER_BOOK?: DurableObjectNamespace | undefined }, pageId: string, message: PagerMessage,
   table: number | null): Promise<StaffRing | undefined> {
   if (!env.ORDER_BOOK) return undefined;
@@ -31,7 +32,8 @@ export async function staffRing(env: { DB: D1Database; ORDER_BOOK?: DurableObjec
       first: rung, leftOut: ids([...fallback, ...silent]).filter((id) => !rung.includes(id)) };
   } catch (error) {
     console.warn("staff_ring_failed", error instanceof Error ? error.name : "unknown");
-    return undefined;
+    // who the push would leave out is not known: no screen is left out
+    return { message, table, covered: false, first: [], leftOut: [] };
   }
 }
 
