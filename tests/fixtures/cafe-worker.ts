@@ -1,6 +1,6 @@
 // The whole Worker in the real Workers runtime (workerd, with its Durable Object and D1) over one small café on tier 3 with Pro, with
 // staff signed in by session cookie as in production (LOCAL_TEST_AUTH off): one owner phone and one cashier phone. Used by
-// phase1-staff-line-runtime.test.ts and by hand-run cost checks.
+// phase1-staff-line-runtime.test.ts, phase1-staff-sign-in-calls.test.ts and by hand-run cost checks.
 import { createHash } from "node:crypto";
 import { readdir, readFile } from "node:fs/promises";
 import { join, resolve } from "node:path";

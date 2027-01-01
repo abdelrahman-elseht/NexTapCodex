@@ -40,8 +40,9 @@ export function stampRefusal(reason: "already_stamped" | "order_cancelled" | "or
   return reason === "order_not_found" ? new DomainError(reason, 404) : new DomainError(reason, 409);
 }
 
-/** eventId: the stamp, so staff can undo exactly that one (loyalty-confirm.ts undoOrderStamp). */
-export type OrderStampResult = { card: LoyaltyCardView; eventId: string; last3: string; shareToken: string; rewardEn: string; rewardAr: string; groupStamped: number };
+/** eventId: the stamp, so staff can undo exactly that one (loyalty-confirm.ts undoOrderStamp). pageSlug: the page's address for
+ * the answer's card link when it was read with the rules (null: no live page of this business); never sent to the app. */
+export type OrderStampResult = { card: LoyaltyCardView; eventId: string; last3: string; shareToken: string; rewardEn: string; rewardAr: string; groupStamped: number; pageSlug?: string | null };
 
 /**
  * Stamps one order's guest. `sinceMs` is the oldest order that can still be stamped (ORDER_STAMP_HOURS). Errors are the
@@ -58,7 +59,8 @@ export async function stampSingleOrder(db: D1Database, orders: OrderBookApi, sec
   // Round trip 1: what the rules need.
   const [programRead, pageRead, cardRead] = await db.batch([
     db.prepare(PROGRAM_SELECT).bind(actor.businessId),
-    db.prepare("SELECT timezone FROM business_pages WHERE id=?").bind(actor.pageId),
+    // with the page's address for the card link (public-page-url.ts publicPageUrl's own conditions), so it costs no call
+    db.prepare("SELECT timezone,CASE WHEN business_id=? AND deleted_at IS NULL THEN slug END AS slug FROM business_pages WHERE id=?").bind(actor.businessId, actor.pageId),
     db.prepare(CARD_SELECT).bind(actor.businessId, claim.phone_key),
   ]);
   const handBack = () => orders.handBack(orderId, at);
@@ -72,7 +74,8 @@ export async function stampSingleOrder(db: D1Database, orders: OrderBookApi, sec
     await handBack();
     throw new DomainError("too_soon", 409, undefined, { card: await viewOf(db, actor.businessId, claim.phone_key, existing, program, now) });
   }
-  const day = localDay(now, (pageRead?.results?.[0] as { timezone?: string } | undefined)?.timezone ?? "Africa/Cairo");
+  const page = pageRead?.results?.[0] as { timezone?: string; slug: string | null } | undefined, pageSlug = page?.slug ?? null;
+  const day = localDay(now, page?.timezone ?? "Africa/Cairo");
   const eventId = crypto.randomUUID();
   const key = claim.phone_key;
   const name = claim.first_name ?? null;
@@ -111,7 +114,7 @@ export async function stampSingleOrder(db: D1Database, orders: OrderBookApi, sec
     await orders.finishStamp(orderId, actor.cashierName, now.getTime(),
       await stampNote(secret, actor.businessId, { card: view, cardId: card.id, eventId, readyBefore, giftCard: taken.giftCard, program }));
     return { card: view, eventId, last3: claim.phone_last3, shareToken: await shareCode(secret, actor.businessId, key),
-      rewardEn: program.rewardEn, rewardAr: program.rewardAr, groupStamped: 0 };
+      rewardEn: program.rewardEn, rewardAr: program.rewardAr, groupStamped: 0, pageSlug };
   }
   // Not stamped. Find out why, with the same answers stampCard gives. A stamp already given with this key (a retry)
   // answers with that stamp, and the order stays taken; otherwise the claim goes back.
@@ -122,7 +125,7 @@ export async function stampSingleOrder(db: D1Database, orders: OrderBookApi, sec
   if (replay && card) {
     const view = await viewOf(db, actor.businessId, key, card, program, now);
     return { card: view, eventId: replay.id, last3: claim.phone_last3, shareToken: await shareCode(secret, actor.businessId, key),
-      rewardEn: program.rewardEn, rewardAr: program.rewardAr, groupStamped: 0 };
+      rewardEn: program.rewardEn, rewardAr: program.rewardAr, groupStamped: 0, pageSlug };
   }
   await handBack();
   if (actor.cashierId) {

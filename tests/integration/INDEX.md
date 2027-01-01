@@ -13,6 +13,8 @@ Navigation: Parent [tests index](../INDEX.md).
 `phase1-order-later.test.ts` covers orders for a later time through the routes and the real order book: kept with their times, the reminder and its repeats, Start making, cancel, the 7 day clean-up, an older order book, and that an order for now writes nothing more.
 `phase1-staff-line-runtime.test.ts`: staff order taps over the live connection answer as their requests do, with every sign-in check. `phase1-staff-ring.test.ts`: the staff's open screens ring as an order comes, also when the push is delivered. `phase1-publication-archive.test.ts`: old menu versions moved to R2 and rolled back to.
 
+`phase1-staff-sign-in-calls.test.ts`: the D1 calls of a cashier's Ready, Confirm, stamp and live connection, and every sign-in answer of a phone in cashier mode, whose lock and session are read in one call.
+
 The plans of 2026-12-30 (three tiers and Pro): `phase1-plans-part1-matrix.test.ts` is the owner's whole table at each limit and one above it, for all six plans, through the routes. In detail: `-core` (migration 0062, limits, the staff change), `-readers` (presses, busy hours, AI), `-menu` (items, choices, answers), `-offers-group-bot`, and `-sales` (history, sales, advice, regular customers).
 
 `phase1-loyalty-pin.test.ts`: the customer's gift PIN: who may set it, unlocking, try limits, the emailed reset and its cap, the manager's clear.
