@@ -1,0 +1,659 @@
+From 15e5ba606edc1aaf9e0cc6dc3d19bc2f182df881 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Fri, 1 Jan 2027 05:33:31 +0000
+Subject: [PATCH] WIP, unfinished and untested: Connect Telegram screen
+ (paused)
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_013i4VUUETgQA1FYj9G4QLTZ
+---
+ apps/owner/destinations.ts              |  10 +-
+ apps/owner/error-text.ts                |   2 +
+ apps/owner/help/anchors.ts              |   2 +-
+ apps/owner/screens/INDEX.md             |   2 +-
+ apps/owner/screens/more.tsx             |   2 +-
+ apps/owner/screens/telegram.tsx         | 267 ++++++++++++++++++++++++
+ apps/owner/ui.tsx                       |   2 +
+ apps/owner/workspace.tsx                |  16 +-
+ tests/ui/owner/telegram-screen.test.tsx | 200 ++++++++++++++++++
+ 9 files changed, 494 insertions(+), 9 deletions(-)
+ create mode 100644 apps/owner/screens/telegram.tsx
+ create mode 100644 tests/ui/owner/telegram-screen.test.tsx
+
+diff --git a/apps/owner/destinations.ts b/apps/owner/destinations.ts
+index 46a13679..b6b33843 100644
+--- a/apps/owner/destinations.ts
++++ b/apps/owner/destinations.ts
+@@ -1,10 +1,10 @@
+ // The owner app's screens as the menus name them, and who may use each: one list for the side menu (wide screens), the
+ // phone's bottom bar, More and Home's tiles (docs/specs/ui-refactor/MENUS.md). Pure: no drawing.
+-import { BellRing, CalendarClock, ChartNoAxesCombined, CircleHelp, FileText, Globe2, Image, LayoutDashboard, Package, QrCode, ReceiptText, Settings, Shield, Stamp, Users, Wifi, type LucideIcon } from "lucide-react";
++import { BellRing, Bot, CalendarClock, ChartNoAxesCombined, CircleHelp, FileText, Globe2, Image, LayoutDashboard, Package, QrCode, ReceiptText, Settings, Shield, Stamp, Users, Wifi, type LucideIcon } from "lucide-react";
+ import { labels } from "./ui";
+ 
+ export type ScreenId = "overview" | "order-history" | "loyalty" | "pager-devices" | "share" | "help" | "pages" | "catalog" | "schedules" | "media"
+-  | "analytics" | "leads" | "wifi" | "requests" | "collaborators" | "usage";
++  | "analytics" | "leads" | "wifi" | "requests" | "collaborators" | "telegram" | "usage";
+ 
+ /** What a team member needs for a screen to be of use: a page grant, or `owner` for the owner alone. The server checks
+  *  the same on every request (routes/); this only keeps a member from being offered what would be refused. Wi-Fi is the
+@@ -12,7 +12,7 @@ export type ScreenId = "overview" | "order-history" | "loyalty" | "pager-devices
+ const needs: Partial<Record<ScreenId, string>> = {
+   "order-history": "page:edit", loyalty: "page:edit", "pager-devices": "page:edit", share: "page:read", pages: "page:edit",
+   catalog: "catalog:products_edit", schedules: "schedule:manage", media: "media:upload", analytics: "tracking:manage",
+-  leads: "leads:read", wifi: "owner", requests: "page:edit", collaborators: "owner",
++  leads: "leads:read", wifi: "owner", requests: "page:edit", collaborators: "owner", telegram: "owner",
+ };
+ 
+ /** Orders, stamps and order phones: only on a page that takes orders. */
+@@ -42,7 +42,7 @@ export function screenName(screen: ScreenId, locale: "en" | "ar"): string {
+   const names: Record<ScreenId, string> = {
+     overview: t.overview, share: en ? "Share & QR code" : "المشاركة ورمز QR", help: en ? "How to use" : "طريقة الاستخدام",
+     pages: t.pages, catalog: t.catalog, schedules: t.schedules, media: t.media, analytics: t.analytics, leads: t.leads, wifi: t.wifi,
+-    requests: t.requests, collaborators: t.collaborators, usage: t.usage,
++    requests: t.requests, collaborators: t.collaborators, telegram: t.telegram, usage: t.usage,
+     "order-history": en ? "Order history" : "سجل الطلبات", loyalty: en ? "Loyalty stamps" : "أختام الولاء",
+     "pager-devices": en ? "Pager devices" : "أجهزة الاستدعاء",
+   };
+@@ -51,6 +51,6 @@ export function screenName(screen: ScreenId, locale: "en" | "ar"): string {
+ 
+ export const screenIcons: Record<ScreenId, LucideIcon> = {
+   overview: LayoutDashboard, share: QrCode, help: CircleHelp, pages: FileText, catalog: Package, schedules: CalendarClock, media: Image,
+-  analytics: ChartNoAxesCombined, leads: Users, wifi: Wifi, requests: Globe2, collaborators: Shield, usage: Settings,
++  analytics: ChartNoAxesCombined, leads: Users, wifi: Wifi, requests: Globe2, collaborators: Shield, telegram: Bot, usage: Settings,
+   "order-history": ReceiptText, loyalty: Stamp, "pager-devices": BellRing,
+ };
+diff --git a/apps/owner/error-text.ts b/apps/owner/error-text.ts
+index e7f9bb73..8c976a0d 100644
+--- a/apps/owner/error-text.ts
++++ b/apps/owner/error-text.ts
+@@ -94,6 +94,8 @@ const known: Record<string, Words> = {
+   invalid_phone: { en: "Enter a valid phone number.", ar: "أدخل رقم هاتف صحيحًا." },
+   ...each("counter_locked counter_required cashier_sign_in_required", "This phone is set up for the counter. Sign in as a cashier.", "هذا الهاتف مُعد للكاشير. سجّل الدخول كموظف كاشير."),
+   telegram_not_configured: { en: "Telegram isn't set up yet.", ar: "تيليجرام غير مُعد بعد." },
++  telegram_link_target_no_page_access: { en: "This person can't see that page. Allow it in People & access first.", ar: "هذا الشخص لا يرى هذه الصفحة. اسمح له من «الأشخاص والصلاحيات» أولًا." },
++  telegram_link_target_not_found: { en: "That person or page is no longer there. Reload and try again.", ar: "هذا الشخص أو الصفحة لم يعد موجودًا. أعد التحميل وحاول مرة أخرى." },
+   push_endpoint_not_allowed: { en: "This browser can't receive order alerts. Try another browser.", ar: "هذا المتصفح لا يستقبل تنبيهات الطلبات. جرّب متصفحًا آخر." },
+   order_flagged: { en: "Some items need checking. Review the order.", ar: "بعض العناصر تحتاج إلى مراجعة. راجع الطلب." },
+   prices_changed: { en: "Prices changed. Review the order and try again.", ar: "تغيّرت الأسعار. راجع الطلب وحاول مرة أخرى." },
+diff --git a/apps/owner/help/anchors.ts b/apps/owner/help/anchors.ts
+index ed6976c2..f979b268 100644
+--- a/apps/owner/help/anchors.ts
++++ b/apps/owner/help/anchors.ts
+@@ -2,7 +2,7 @@
+ // same job; the guard test (tests/unit/help-topics.test.ts) fails when a topic names a marker no source carries.
+ export const SCREEN_ANCHORS = [
+   "nav.overview", "nav.share", "nav.help", "nav.pages", "nav.catalog", "nav.schedules", "nav.media", "nav.analytics",
+-  "nav.leads", "nav.wifi", "nav.requests", "nav.collaborators", "nav.usage", "nav.order-history", "nav.loyalty",
++  "nav.leads", "nav.wifi", "nav.requests", "nav.collaborators", "nav.telegram", "nav.usage", "nav.order-history", "nav.loyalty",
+   "nav.pager-devices",
+ ] as const;
+ 
+diff --git a/apps/owner/screens/INDEX.md b/apps/owner/screens/INDEX.md
+index a6f14f23..200826cf 100644
+--- a/apps/owner/screens/INDEX.md
++++ b/apps/owner/screens/INDEX.md
+@@ -1,6 +1,6 @@
+ # Owner screens
+ 
+-Lazy-loaded route screens owned by the owner application. Each module contains one route screen and its screen-specific behavior. The `catalog/` folder owns the structured catalog editor and its pure model helpers; `catalog.tsx` remains the route compatibility entry. The `live-editor/` folder owns the Pages route: the customer preview with card and section editing (see its [index](live-editor/INDEX.md)). `share/` owns the Share & QR route (`share-screen.tsx`): one page's (or branch's) `/b/` link with Share, Copy, Print, PNG and SVG, in the staff-set QR look, and `gold-swarm.ts`, which plays the Wi-Fi QR's gold animation before the exact QR shows. `tracking/` holds the types that name the counted buttons and menu items (see its [index](tracking/INDEX.md)); there is no "What to track" screen since the tier plan (2026-12-14). `order-hours.tsx` is the Analytics screen's "Busiest hours for orders" card (the newest counted day, called Yesterday when it is, then the last 7 days' three busiest hours and one bar per hour; today's orders show the next morning). `collaborators.tsx` is "Who helps you?" (People & access, owner only): helpers, invitations, and one helper's roles and switches; its rules, words and views are in `team/` (`model.ts`, `words.ts`, `team-list.tsx`, `person-view.tsx`, and `remove-phones.tsx`, shown after a save takes a helper's orders away, and `owner-only.tsx` for anyone else: who to ask, no form). `analytics-report.tsx` turns the tap counter report into named counts (biggest first), says plainly when numbers are not connected yet, and without Pro says that tap counts come with it (`NotInPlan`). `pages-editor.tsx` is no longer routed; it remains only as the earlier form-based editor and has no importers. `pager-devices.tsx` is the branch-page "Pager devices" screen in two tabs: the connected phones (which one rings, a test ring, connecting this browser; a pressed phone opens on its own) and the order settings, one line each opening in place (stop orders, counter mode, tables, ready time, late after, order limits). Browser checks and API calls come from `../pager-devices.ts`. `waiter-link.tsx` is that screen's "Waiter page" line under the phones (the waiter page's QR and link, shown only where that page exists). `order-history.tsx` is the "Order history" screen: a time range, its sales money and counts, the café's orders (../order-history/server.ts; one opens in place, with Open order for a day), Download orders, Share where the phone supports sharing files, and clearing this phone's own copy. `pager-sections.tsx` holds that screen's phone row and phone view (name, tables, Save, Remove), the table count form and the sentences that say which phone rings and which tables ring every phone or more than one (rules from the Worker's `domain/pager-tables.ts` and `pager-push.ts`). `order-lines.tsx` lays out one order for staff (the heading, one item per line with its quantity, each option under it, each line in its own text direction so an English item reads from the left on an Arabic screen, then the address or pickup time, delivery instructions and the note, each set apart); the order card, counter mode and its list share it. `pager-order.tsx` is the card for one pager order opened from its notification (read from `#order=` in the address), shown above the page content only to a signed-in owner with access to that page, plus the listener that moves an open app to a tapped order. A delivery or pickup order shows the guest's WhatsApp number (a chat link), the address or pickup time and, with loyalty on, a one-tap Stamp; a table order with no number (loyalty on) has a box for the guest's WhatsApp number and Stamp. After a stamp, one button shows the guest's number and opens WhatsApp to it with the thank-you message typed in (shown under the button). `guest-card-share.ts` holds the WhatsApp number form (Egyptian 01x numbers become 201x), the thank-you message in English and Arabic (who thanks them, which stamp, how many left to the reward, worded for any business), Arabic digits to 0-9, the private card address (`#card=<token>`), which no message uses for now (Dec 12), and the free-item link (`<page>/free#t=<token>`, freeItemAddress), which the message carries once a free item is ready, plus freeCodeToken, which reads the token from a scanned free-item code. `loyalty.tsx` is the "Loyalty stamps" screen (shown on operating pages): program, cashiers and PINs (a waiter's own tables on each), turning cashier mode on for this phone or off for another, the last 14 days, and removing a guest. Each card checks its own boxes before saving (leading zeros, Arabic digits, ranges, 4 to 6 digit PINs) and shows its result or error under itself. `counter/` is cashier mode (see its [index](counter/INDEX.md)): Orders (New, Making, Ready), Stamps and More on a phone locked to the cashier screen, and `staff-setup.tsx` (below). A delivery or pickup order fills in the guest's number on Stamps. Once a cashier or waiter signs in, the cashier screen links the phone's order alerts to them (`POST counter/pager-device`): a waiter given tables on the Loyalty screen gets only those tables, and the alerts follow whoever signs in next. `account.tsx` is "Your account", opened from the first line of More (on wide screens from the side menu): the name, the sign-in email, signing out every other phone, and signing out of this one. `sign-in.tsx` is the owner sign-in screen (email, then the emailed 6-digit code, with a resend countdown and plain errors in English or Arabic), shown by `../workspace.tsx` whenever `../session.ts` says the phone is signed out. `staff-setup.tsx` is `/owner/staff`, the staff app's own address: opened once on a staff phone where the owner is signed in, it turns that phone into a staff phone for the in-store page and opens the staff sign-in; when the owner has more than one business it first asks which one (`staffPhonePlaces`), so the phone is never tied to the first business by mistake. `setup/` is the new café setup (see its [index](setup/INDEX.md)) and `onboarding/` the parts it shares with the setup before it (see its [index](onboarding/INDEX.md)); `overview.tsx` is the home screen: the setup card and checklist from `onboarding/home-cards.tsx` (setup opens itself for a page neither begun nor published), a list of the jobs people come to do (on an operating page Order history, Loyalty stamps and Pager devices first), Edit your page, and Copy the editing link with a Copied confirmation; it makes no request. `help.tsx` is "How to use" (menu and home screen): a Cashier / Owner switch (`#cashier` or `#owner` in the address picks one), then each topic as a tap-to-open row with numbered steps, Careful notes and Tips; the words live in `../help/content.ts`, and a topic's optional `video` id shows a Watch video button that loads a youtube-nocookie player only on tap. One guide serves every business: on opening, it reads `/plan-usage` (catalog, cart), and on an operating page `/loyalty/settings` and `/order-modes`, then hides topics and lines tagged with features this business lacks (`orders`, `loyalty`, `catalog`, `delivery`); a failed read shows the topic. Topics that differ by device list iPhone, Android Chrome, Samsung Internet, computer Chrome/Edge and Mac Safari, and "Turn things off or undo them" says how to undo everything the app asked the phone to allow. `#<topic id>` opens that topic; `PageHeader`'s `help` prop (`../ui.tsx`) adds a "How to do this" link to it on Pager devices, Order history, Loyalty stamps, Products and Share & QR.
++Lazy-loaded route screens owned by the owner application. Each module contains one route screen and its screen-specific behavior. The `catalog/` folder owns the structured catalog editor and its pure model helpers; `catalog.tsx` remains the route compatibility entry. The `live-editor/` folder owns the Pages route: the customer preview with card and section editing (see its [index](live-editor/INDEX.md)). `share/` owns the Share & QR route (`share-screen.tsx`): one page's (or branch's) `/b/` link with Share, Copy, Print, PNG and SVG, in the staff-set QR look, and `gold-swarm.ts`, which plays the Wi-Fi QR's gold animation before the exact QR shows. `tracking/` holds the types that name the counted buttons and menu items (see its [index](tracking/INDEX.md)); there is no "What to track" screen since the tier plan (2026-12-14). `order-hours.tsx` is the Analytics screen's "Busiest hours for orders" card (the newest counted day, called Yesterday when it is, then the last 7 days' three busiest hours and one bar per hour; today's orders show the next morning). `collaborators.tsx` is "Who helps you?" (People & access, owner only): helpers, invitations, and one helper's roles and switches; its rules, words and views are in `team/` (`model.ts`, `words.ts`, `team-list.tsx`, `person-view.tsx`, and `remove-phones.tsx`, shown after a save takes a helper's orders away, and `owner-only.tsx` for anyone else: who to ask, no form). `telegram.tsx` is "Telegram bot" (owner only, in More's Settings): connect the bot to the owner or one collaborator on one page with a one-use link, who is connected, and Disconnect; without the plan it shows the lock (a linked bot can still be disconnected), and where the server has no bot it says so. `analytics-report.tsx` turns the tap counter report into named counts (biggest first), says plainly when numbers are not connected yet, and without Pro says that tap counts come with it (`NotInPlan`). `pages-editor.tsx` is no longer routed; it remains only as the earlier form-based editor and has no importers. `pager-devices.tsx` is the branch-page "Pager devices" screen in two tabs: the connected phones (which one rings, a test ring, connecting this browser; a pressed phone opens on its own) and the order settings, one line each opening in place (stop orders, counter mode, tables, ready time, late after, order limits). Browser checks and API calls come from `../pager-devices.ts`. `waiter-link.tsx` is that screen's "Waiter page" line under the phones (the waiter page's QR and link, shown only where that page exists). `order-history.tsx` is the "Order history" screen: a time range, its sales money and counts, the café's orders (../order-history/server.ts; one opens in place, with Open order for a day), Download orders, Share where the phone supports sharing files, and clearing this phone's own copy. `pager-sections.tsx` holds that screen's phone row and phone view (name, tables, Save, Remove), the table count form and the sentences that say which phone rings and which tables ring every phone or more than one (rules from the Worker's `domain/pager-tables.ts` and `pager-push.ts`). `order-lines.tsx` lays out one order for staff (the heading, one item per line with its quantity, each option under it, each line in its own text direction so an English item reads from the left on an Arabic screen, then the address or pickup time, delivery instructions and the note, each set apart); the order card, counter mode and its list share it. `pager-order.tsx` is the card for one pager order opened from its notification (read from `#order=` in the address), shown above the page content only to a signed-in owner with access to that page, plus the listener that moves an open app to a tapped order. A delivery or pickup order shows the guest's WhatsApp number (a chat link), the address or pickup time and, with loyalty on, a one-tap Stamp; a table order with no number (loyalty on) has a box for the guest's WhatsApp number and Stamp. After a stamp, one button shows the guest's number and opens WhatsApp to it with the thank-you message typed in (shown under the button). `guest-card-share.ts` holds the WhatsApp number form (Egyptian 01x numbers become 201x), the thank-you message in English and Arabic (who thanks them, which stamp, how many left to the reward, worded for any business), Arabic digits to 0-9, the private card address (`#card=<token>`), which no message uses for now (Dec 12), and the free-item link (`<page>/free#t=<token>`, freeItemAddress), which the message carries once a free item is ready, plus freeCodeToken, which reads the token from a scanned free-item code. `loyalty.tsx` is the "Loyalty stamps" screen (shown on operating pages): program, cashiers and PINs (a waiter's own tables on each), turning cashier mode on for this phone or off for another, the last 14 days, and removing a guest. Each card checks its own boxes before saving (leading zeros, Arabic digits, ranges, 4 to 6 digit PINs) and shows its result or error under itself. `counter/` is cashier mode (see its [index](counter/INDEX.md)): Orders (New, Making, Ready), Stamps and More on a phone locked to the cashier screen, and `staff-setup.tsx` (below). A delivery or pickup order fills in the guest's number on Stamps. Once a cashier or waiter signs in, the cashier screen links the phone's order alerts to them (`POST counter/pager-device`): a waiter given tables on the Loyalty screen gets only those tables, and the alerts follow whoever signs in next. `account.tsx` is "Your account", opened from the first line of More (on wide screens from the side menu): the name, the sign-in email, signing out every other phone, and signing out of this one. `sign-in.tsx` is the owner sign-in screen (email, then the emailed 6-digit code, with a resend countdown and plain errors in English or Arabic), shown by `../workspace.tsx` whenever `../session.ts` says the phone is signed out. `staff-setup.tsx` is `/owner/staff`, the staff app's own address: opened once on a staff phone where the owner is signed in, it turns that phone into a staff phone for the in-store page and opens the staff sign-in; when the owner has more than one business it first asks which one (`staffPhonePlaces`), so the phone is never tied to the first business by mistake. `setup/` is the new café setup (see its [index](setup/INDEX.md)) and `onboarding/` the parts it shares with the setup before it (see its [index](onboarding/INDEX.md)); `overview.tsx` is the home screen: the setup card and checklist from `onboarding/home-cards.tsx` (setup opens itself for a page neither begun nor published), a list of the jobs people come to do (on an operating page Order history, Loyalty stamps and Pager devices first), Edit your page, and Copy the editing link with a Copied confirmation; it makes no request. `help.tsx` is "How to use" (menu and home screen): a Cashier / Owner switch (`#cashier` or `#owner` in the address picks one), then each topic as a tap-to-open row with numbered steps, Careful notes and Tips; the words live in `../help/content.ts`, and a topic's optional `video` id shows a Watch video button that loads a youtube-nocookie player only on tap. One guide serves every business: on opening, it reads `/plan-usage` (catalog, cart), and on an operating page `/loyalty/settings` and `/order-modes`, then hides topics and lines tagged with features this business lacks (`orders`, `loyalty`, `catalog`, `delivery`); a failed read shows the topic. Topics that differ by device list iPhone, Android Chrome, Samsung Internet, computer Chrome/Edge and Mac Safari, and "Turn things off or undo them" says how to undo everything the app asked the phone to allow. `#<topic id>` opens that topic; `PageHeader`'s `help` prop (`../ui.tsx`) adds a "How to do this" link to it on Pager devices, Order history, Loyalty stamps, Products and Share & QR.
+ 
+ `order-stamp.ts` holds what the order card and counter mode's list say about the stamp Confirm gave (owner, Dec 22): the Worker's answer, "Stamped: 4 of 5", why there is none in both languages, and when Stamp can still help.
+ 
+diff --git a/apps/owner/screens/more.tsx b/apps/owner/screens/more.tsx
+index c1d43f10..b999e9c5 100644
+--- a/apps/owner/screens/more.tsx
++++ b/apps/owner/screens/more.tsx
+@@ -12,7 +12,7 @@ const groups: Array<{ en: string; ar: string; screens: ScreenId[] }> = [
+   { en: "", ar: "", screens: ["share", "schedules"] },
+   { en: "Orders", ar: "الطلبات", screens: ["loyalty", "pager-devices"] },
+   { en: "Customers", ar: "العملاء", screens: ["analytics", "leads"] },
+-  { en: "Settings", ar: "الإعدادات", screens: ["media", "wifi", "requests", "collaborators", "usage", "help"] },
++  { en: "Settings", ar: "الإعدادات", screens: ["media", "wifi", "requests", "collaborators", "telegram", "usage", "help"] },
+ ];
+ 
+ export const moreScreens = (runsPager: boolean, access: Access) =>
+diff --git a/apps/owner/screens/telegram.tsx b/apps/owner/screens/telegram.tsx
+new file mode 100644
+index 00000000..28bfecc5
+--- /dev/null
++++ b/apps/owner/screens/telegram.tsx
+@@ -0,0 +1,267 @@
++// Owns the owner's "Telegram bot" screen: connect the bot (a one-use link) to the owner or one collaborator on one page, see
++// who is connected, and disconnect. Owner only (the Worker refuses others, routes/owner-telegram.ts). The link is opened by
++// the person it is for: the owner gets "Open Telegram", a collaborator's is copied or shared to them, since whoever presses
++// Start with it is connected. The status is read again when the app comes back to the front, never on a timer.
++// Excludes the bot's own conversation (workers/phase1-foundation/src/bot).
++import { useEffect, useRef, useState } from "react";
++import { ExternalLink } from "lucide-react";
++import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/apps/shared/components/ui/alert-dialog";
++import { Button, buttonVariants } from "@/apps/shared/components/ui/button";
++import { ErrorState, LoadingState } from "@/apps/shared/data-state";
++import { clockTime, dateClockTime } from "@/apps/shared/clock";
++import { ownerBusinessRequest } from "../api";
++import { FeatureLock, lockedByPro, lockedTier, ProLock, usePlanFeatures } from "../plan-features";
++import { asError } from "../ui";
++import type { ContextProps, DiscoveryPage } from "../types";
++import { grantsOn, type Person } from "./team/model";
++
++type BotLink = { email: string; membershipId: string; membershipKind: string; pageId: string; linkedAt: string };
++type Status = { configured: boolean; link: BotLink | null };
++/** A link code made on this screen; `to` is the collaborator's email, or null when it is the owner's own. */
++type Pending = { url: string; expiresAt: string; to: string | null };
++
++const words = {
++  en: {
++    title: "Telegram bot", loading: "Loading",
++    what: "Type to the bot in Telegram to change prices, mark items sold out, hide or add an item, and ask about your sales and offers.",
++    unavailable: "The Telegram bot isn't available yet.",
++    page: "Which page does it work on?", who: "Who uses it?", me: "Me",
++    noHelper: "To hand it to a helper, first let them see this page in People & access.",
++    connect: "Connect Telegram", connecting: "Making the link…",
++    open: "Open Telegram", start: "Then press Start in Telegram.",
++    send: (email: string) => `Send this link to ${email}. They open it on their own phone and press Start.`,
++    notYours: "Don't open it on your phone: that connects your Telegram instead.",
++    copy: "Copy link", copied: "Link copied.", copyFailed: "Copy didn't work here. Press and hold the link to copy it.", share: "Share link",
++    until: (time: string) => `This link works once, until ${time}.`, expired: "This link has expired.", again: "Make a new link",
++    connected: "Connected", to: "To", you: "You", onPage: "Page", since: "Since",
++    disconnect: "Disconnect", ask: "Disconnect Telegram?",
++    askBody: "The bot stops answering this person. You can connect again later.", keep: "Keep it", disconnecting: "Disconnecting…",
++  },
++  ar: {
++    title: "بوت تيليجرام", loading: "جارٍ التحميل",
++    what: "اكتب للبوت على تيليجرام لتغيّر الأسعار، وتسجّل ما نفد، وتخفي صنفًا أو تضيفه، وتسأل عن مبيعاتك وعروضك.",
++    unavailable: "بوت تيليجرام غير متاح بعد.",
++    page: "على أي صفحة يعمل؟", who: "من يستخدمه؟", me: "أنا",
++    noHelper: "لتعطيه لأحد مساعديك، اسمح له أولًا برؤية هذه الصفحة من «الأشخاص والصلاحيات».",
++    connect: "ربط تيليجرام", connecting: "جارٍ تجهيز الرابط…",
++    open: "افتح تيليجرام", start: "ثم اضغط Start (بدء) في تيليجرام.",
++    send: (email: string) => `أرسل هذا الرابط إلى \u2068${email}\u2069. يفتحه على هاتفه ويضغط Start (بدء).`,
++    notYours: "لا تفتحه على هاتفك: سيربط تيليجرام الخاص بك أنت.",
++    copy: "نسخ الرابط", copied: "تم نسخ الرابط.", copyFailed: "تعذر النسخ هنا. اضغط مطولًا على الرابط لنسخه.", share: "مشاركة الرابط",
++    until: (time: string) => `يعمل هذا الرابط مرة واحدة حتى ${time}.`, expired: "انتهت صلاحية هذا الرابط.", again: "رابط جديد",
++    connected: "متصل", to: "مع", you: "أنت", onPage: "الصفحة", since: "منذ",
++    disconnect: "إلغاء الربط", ask: "إلغاء ربط تيليجرام؟",
++    askBody: "يتوقف البوت عن الرد على هذا الشخص. يمكنك الربط مجددًا لاحقًا.", keep: "إبقاء الربط", disconnecting: "جارٍ إلغاء الربط…",
++  },
++} as const;
++
++const choice = "flex min-h-11 cursor-pointer items-center gap-3 rounded-lg border px-3 py-2 text-sm has-checked:border-primary";
++
++export default function TelegramBot({ businessId, pageId, locale, pages }: ContextProps & { pages: DiscoveryPage[] }) {
++  const t = words[locale];
++  const plan = usePlanFeatures(businessId);
++  const [status, setStatus] = useState<Status | null>(null);
++  const [people, setPeople] = useState<Person[]>([]);
++  const [loadError, setLoadError] = useState<Error | null>(null);
++  const [pickedPage, setPickedPage] = useState("");
++  const [pickedPerson, setPickedPerson] = useState("");
++  const [pending, setPending] = useState<Pending | null>(null);
++  const [busy, setBusy] = useState(false);
++  const [actionError, setActionError] = useState("");
++  const [note, setNote] = useState("");
++  const [asking, setAsking] = useState(false);
++  const [, setNow] = useState(0);
++  // The business on screen: an answer for one the owner has left is dropped.
++  const current = useRef(businessId);
++  current.current = businessId;
++  const reading = useRef(false);
++
++  async function load() {
++    setLoadError(null);
++    try {
++      const [read, team] = await Promise.all([
++        ownerBusinessRequest<Status>(businessId, "/telegram"),
++        ownerBusinessRequest<{ collaborators: Person[] }>(businessId, "/collaborators"),
++      ]);
++      if (current.current !== businessId) return;
++      setPeople(team.collaborators);
++      setStatus(read);
++    } catch (error) {
++      if (current.current === businessId) setLoadError(asError(error));
++    }
++  }
++  useEffect(() => {
++    setStatus(null);
++    setPending(null);
++    setActionError("");
++    void load();
++  }, [businessId]);
++
++  // Start is pressed in Telegram, on this phone or a helper's: what happened shows when the owner comes back here.
++  useEffect(() => {
++    const back = () => {
++      if (document.visibilityState !== "visible" || reading.current) return;
++      reading.current = true;
++      setNow(Date.now());
++      ownerBusinessRequest<Status>(businessId, "/telegram").then((read) => {
++        if (current.current !== businessId) return;
++        // before the first load has answered, that load says what is there
++        setStatus((now) => now && read);
++        if (read.link) setPending(null);
++      }, () => undefined).finally(() => { reading.current = false; });
++    };
++    document.addEventListener("visibilitychange", back);
++    window.addEventListener("focus", back);
++    return () => { document.removeEventListener("visibilitychange", back); window.removeEventListener("focus", back); };
++  }, [businessId]);
++
++  // One redraw at the moment the link stops working.
++  useEffect(() => {
++    if (!pending) return;
++    const timer = window.setTimeout(() => setNow(Date.now()), Math.max(0, Date.parse(pending.expiresAt) - Date.now()) + 250);
++    return () => window.clearTimeout(timer);
++  }, [pending]);
++
++  const page = pages.find((one) => one.pageId === (pickedPage || pageId)) ?? pages[0];
++  const chosenPage = page?.pageId ?? pageId;
++  const helpers = people.filter((one) => one.active && grantsOn(one, chosenPage).includes("page:read"));
++  const helper = helpers.find((one) => one.membershipId === pickedPerson) ?? null;
++  const forget = () => { setPending(null); setActionError(""); setNote(""); };
++
++  async function connect() {
++    setBusy(true);
++    forget();
++    try {
++      const made = await ownerBusinessRequest<{ url: string; expiresAt: string }>(businessId, "/telegram/link-code",
++        { method: "POST", body: JSON.stringify({ pageId: chosenPage, ...(helper ? { membershipId: helper.membershipId } : {}) }) });
++      setPending({ ...made, to: helper?.email ?? null });
++    } catch (error) {
++      setActionError(asError(error).message);
++    } finally {
++      setBusy(false);
++    }
++  }
++
++  async function disconnect() {
++    setBusy(true);
++    setActionError("");
++    try {
++      await ownerBusinessRequest(businessId, "/telegram/link", { method: "DELETE" });
++      setStatus((now) => now && { ...now, link: null });
++      setPending(null);
++      setAsking(false);
++    } catch (error) {
++      setActionError(asError(error).message);
++      setAsking(false);
++    } finally {
++      setBusy(false);
++    }
++  }
++
++  async function copy(url: string) {
++    try {
++      await navigator.clipboard.writeText(url);
++      setNote(t.copied);
++    } catch {
++      setNote(t.copyFailed);
++    }
++  }
++
++  const link = status?.link ?? null;
++  const tier = lockedTier(plan, "telegramBot");
++  const lock = tier === null ? null : lockedByPro(plan, "telegramBot") ? <ProLock feature="telegramBot" locale={locale} /> : <FeatureLock feature="telegramBot" tier={tier} locale={locale} />;
++  const expired = pending !== null && Date.parse(pending.expiresAt) <= Date.now();
++
++  function body() {
++    if (!status || plan === undefined) return loadError ? null : <LoadingState label={t.loading} />;
++    if (link) {
++      const linkedPage = pages.find((one) => one.pageId === link.pageId);
++      const rows: Array<[string, React.ReactNode]> = [
++        [t.to, <>{link.membershipKind === "owner" && <>{t.you} · </>}<bdi dir="ltr">{link.email}</bdi></>],
++        ...(linkedPage ? [[t.onPage, <bdi>{linkedPage.title}</bdi>] as [string, React.ReactNode]] : []),
++        [t.since, <bdi>{dateClockTime(link.linkedAt, locale, { day: "numeric", month: "short", year: "numeric" })}</bdi>],
++      ];
++      return <>
++        {lock}
++        <section className="grid gap-2 rounded-xl bg-muted p-4" aria-labelledby="telegram-connected" data-testid="telegram-connected">
++          <h2 id="telegram-connected" className="text-base font-semibold">{t.connected}</h2>
++          <dl className="grid gap-1.5 text-sm">
++            {rows.map(([name, value]) => <div key={name} className="flex gap-2">
++              <dt className="shrink-0 text-muted-foreground">{name}</dt>
++              <dd className="min-w-0 [overflow-wrap:anywhere]">{value}</dd>
++            </div>)}
++          </dl>
++        </section>
++        <Button type="button" variant="outline" size="touch-lg" className="w-full text-base" disabled={busy} onClick={() => setAsking(true)}>{t.disconnect}</Button>
++      </>;
++    }
++    if (!status.configured) return <p role="status" data-testid="telegram-unavailable" className="rounded-md border border-dashed p-3 text-sm">{t.unavailable}</p>;
++    if (lock) return lock;
++    return <>
++      {pages.length > 1 && <fieldset className="grid gap-2">
++        <legend className="mb-2 text-sm font-medium">{t.page}</legend>
++        {pages.map((one) => <label key={one.pageId} className={choice}>
++          <input type="radio" name="telegram-page" className="size-5 shrink-0 accent-primary" checked={one.pageId === chosenPage} disabled={busy}
++            onChange={() => { setPickedPage(one.pageId); forget(); }} />
++          <bdi className="min-w-0 [overflow-wrap:anywhere]">{one.title}</bdi>
++        </label>)}
++      </fieldset>}
++      {helpers.length > 0 ? <fieldset className="grid gap-2">
++        <legend className="mb-2 text-sm font-medium">{t.who}</legend>
++        {[null, ...helpers].map((one) => <label key={one?.membershipId ?? "me"} className={choice}>
++          <input type="radio" name="telegram-who" className="size-5 shrink-0 accent-primary" checked={(helper?.membershipId ?? "") === (one?.membershipId ?? "")} disabled={busy}
++            onChange={() => { setPickedPerson(one?.membershipId ?? ""); forget(); }} />
++          {one ? <bdi dir="ltr" className="min-w-0 [overflow-wrap:anywhere]">{one.email}</bdi> : t.me}
++        </label>)}
++      </fieldset> : people.length > 0 && <p className="text-sm text-muted-foreground">{t.noHelper}</p>}
++      {!pending ? <Button type="button" size="touch-lg" className="w-full text-base" disabled={busy} onClick={() => void connect()}>
++        {busy ? t.connecting : t.connect}
++      </Button> : <div className="grid gap-3" data-testid="telegram-link">
++        {expired ? <p role="status" className="text-sm">{t.expired}</p> : pending.to === null ? <>
++          <a href={pending.url} target="_blank" rel="noreferrer" className={buttonVariants({ size: "touch-lg", className: "w-full gap-2 text-base" })}>
++            <ExternalLink aria-hidden="true" className="size-5" />{t.open}
++          </a>
++          <p className="text-sm">{t.start}</p>
++        </> : <>
++          <p className="text-sm [overflow-wrap:anywhere]">{t.send(pending.to)}</p>
++          <p className="text-sm font-medium">{t.notYours}</p>
++          <p dir="ltr" className="rounded-md bg-muted p-3 text-sm select-all [overflow-wrap:anywhere]">{pending.url}</p>
++          {typeof navigator.share === "function" && <Button type="button" size="touch-lg" className="w-full text-base"
++            onClick={() => void navigator.share({ url: pending.url }).catch(() => undefined)}>{t.share}</Button>}
++          <Button type="button" variant="secondary" size="touch-lg" className="w-full text-base" onClick={() => void copy(pending.url)}>{t.copy}</Button>
++          <p role="status" className="text-sm text-muted-foreground empty:hidden">{note}</p>
++        </>}
++        {!expired && <p className="text-sm text-muted-foreground">{t.until(clockTime(pending.expiresAt, locale))}</p>}
++        <Button type="button" variant={expired ? "default" : "ghost"} size="touch-lg" className="w-full text-base" disabled={busy} onClick={() => void connect()}>{t.again}</Button>
++      </div>}
++    </>;
++  }
++
++  return (
++    <div data-testid="owner-main" data-page="owner-telegram">
++      <div className="mx-auto grid w-full max-w-lg gap-4">
++        <div className="grid gap-1">
++          <h1 className="text-2xl font-semibold tracking-tight">{t.title}</h1>
++          <p className="text-sm text-muted-foreground">{t.what}</p>
++        </div>
++        {loadError && <ErrorState error={{ code: "telegram_unavailable", message: loadError.message }} onRetry={() => void load()} />}
++        {body()}
++        {actionError && <p role="alert" className="text-sm text-destructive">{actionError}</p>}
++      </div>
++      <AlertDialog open={asking} onOpenChange={(open) => { if (!open && !busy) setAsking(false); }}>
++        <AlertDialogContent>
++          <AlertDialogHeader>
++            <AlertDialogTitle>{t.ask}</AlertDialogTitle>
++            <AlertDialogDescription>{t.askBody}</AlertDialogDescription>
++          </AlertDialogHeader>
++          <AlertDialogFooter>
++            <AlertDialogCancel size="touch" disabled={busy}>{t.keep}</AlertDialogCancel>
++            <AlertDialogAction size="touch" variant="destructive" disabled={busy} onClick={() => void disconnect()}>
++              {busy ? t.disconnecting : t.disconnect}
++            </AlertDialogAction>
++          </AlertDialogFooter>
++        </AlertDialogContent>
++      </AlertDialog>
++    </div>
++  );
++}
+diff --git a/apps/owner/ui.tsx b/apps/owner/ui.tsx
+index 3599f571..3383e10f 100644
+--- a/apps/owner/ui.tsx
++++ b/apps/owner/ui.tsx
+@@ -27,6 +27,7 @@ export const labels = {
+     wifi: "Wi-Fi setup",
+     requests: "Change page link",
+     collaborators: "People & access",
++    telegram: "Telegram bot",
+     usage: "Plan & usage",
+     actions: "Open action palette",
+     switchLanguage: "العربية",
+@@ -69,6 +70,7 @@ export const labels = {
+     wifi: "إعداد Wi-Fi",
+     requests: "تغيير رابط الصفحة",
+     collaborators: "الأشخاص والصلاحيات",
++    telegram: "بوت تيليجرام",
+     usage: "الخطة والاستخدام",
+     actions: "فتح قائمة الإجراءات",
+     switchLanguage: "English",
+diff --git a/apps/owner/workspace.tsx b/apps/owner/workspace.tsx
+index 309e5a2f..77beb6ae 100644
+--- a/apps/owner/workspace.tsx
++++ b/apps/owner/workspace.tsx
+@@ -61,6 +61,7 @@ const OrderHistory = lazy(() => import("./screens/order-history"));
+ const ExportReminder = lazy(() => import("./order-history/export-reminder"));
+ const UrlRequests = lazy(() => import("./screens/url-requests"));
+ const Collaborators = lazy(() => import("./screens/collaborators"));
++const TelegramBot = lazy(() => import("./screens/telegram"));
+ const Help = lazy(() => import("./screens/help"));
+ // Counter mode (looping ring for new orders, counter-ring/) loads only on a phone that turned it on.
+ const CounterRingHost = latePart(() => import("./counter-ring/counter-ring-host"));
+@@ -108,7 +109,7 @@ export function navGroups(
+     [text.groups[0], ["overview", "share", "help"]],
+     [text.groups[1], ["pages", "catalog", "schedules", "media"]],
+     [text.groups[2], ["analytics", "leads", "wifi"]],
+-    [text.groups[3], ["requests", "collaborators", "usage"]],
++    [text.groups[3], ["requests", "collaborators", "telegram", "usage"]],
+   ];
+   return groups
+     .map(([label, screens]) => [label, screens.filter((screen) => offered(screen, showPagerDevices, access))] as const)
+@@ -486,6 +487,19 @@ function OwnerWorkspace({
+             /></Suspense>
+           }
+         />
++        <Route
++          path="telegram"
++          element={
++            // Waits for the page list: a team member never sees it first, and the screen offers the business's pages.
++            !listRead && !discoveryError ? <LoadingState />
++              : !mayUse("telegram", access) ? <NoAccessNote locale={locale} /> : <Suspense fallback={<LoadingState />}><TelegramBot
++              businessId={businessId}
++              pageId={pageId}
++              locale={locale}
++              pages={activeBusiness?.pages ?? []}
++            /></Suspense>
++          }
++        />
+         <Route
+           path="usage"
+           element={<Suspense fallback={<LoadingState />}><OwnerPlanUsage businessId={businessId} pageId={pageId} locale={locale} /></Suspense>}
+diff --git a/tests/ui/owner/telegram-screen.test.tsx b/tests/ui/owner/telegram-screen.test.tsx
+new file mode 100644
+index 00000000..2c61cdd2
+--- /dev/null
++++ b/tests/ui/owner/telegram-screen.test.tsx
+@@ -0,0 +1,200 @@
++// Covers the owner's "Telegram bot" screen in English and Arabic: not connected (one page, and choosing a page and a
++// helper), the link for the owner and for a collaborator, noticing the link on coming back, connected and Disconnect, the
++// plan lock, a server with no bot, a failed load, and that only the owner is offered it. The real screen runs in a browser;
++// the Worker's answers are stubbed. Excludes the Worker's routes (tests/integration/phase1-telegram-link.test.ts).
++import path from "node:path";
++import { chromium, expect as expectBrowser, type Browser, type Page, type Route } from "@playwright/test";
++import { build } from "esbuild";
++import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
++import { offered } from "@/apps/owner/destinations";
++import { moreScreens } from "@/apps/owner/screens/more";
++
++const harness = `
++  import { createRoot } from "react-dom/client";
++  import { LocaleProvider } from "@/apps/shared/locale";
++  import TelegramBot from "@/apps/owner/screens/telegram";
++  window.open_ = (locale, pages) => createRoot(document.getElementById("root")).render(
++    <LocaleProvider locale={locale}><TelegramBot businessId="b" pageId="main" locale={locale} pages={pages} /></LocaleProvider>);
++`;
++
++const MAIN = { pageId: "main", pageKind: "main", title: "Nile Cafe", slug: "nile" };
++const BRANCH = { pageId: "branch", pageKind: "branch", title: "Maadi", slug: "maadi" };
++const helper = (id: string, email: string, ...pages: string[]) => ({ membershipId: id, membershipRevision: 1, email, active: 1,
++  grants: pages.map((pageId) => ({ pageId, capability: "page:read", active: 1 })) });
++const linked = { email: "owner@cafe.test", membershipId: "m-owner", membershipKind: "owner", pageId: "main", linkedAt: "2026-12-30T10:00:00.000Z" };
++const URL_ = "https://t.me/nile_cafe_bot?start=abcdefghij0123456789AB";
++
++type Locale = "en" | "ar";
++const words = {
++  en: { connect: "Connect Telegram", open: "Open Telegram", again: "Make a new link", expired: "This link has expired.", copy: "Copy link", disconnect: "Disconnect",
++    keep: "Keep it", connected: "Connected", unavailable: "The Telegram bot isn't available yet.", retry: "Retry", me: "Me", tier: "included from tier 3", pro: "Comes with Pro" },
++  ar: { connect: "ربط تيليجرام", open: "افتح تيليجرام", again: "رابط جديد", expired: "انتهت صلاحية هذا الرابط.", copy: "نسخ الرابط", disconnect: "إلغاء الربط",
++    keep: "إبقاء الربط", connected: "متصل", unavailable: "بوت تيليجرام غير متاح بعد.", retry: "أعد المحاولة", me: "أنا", tier: "متوفر في الباقة 3 فأعلى", pro: "متوفر مع Pro" },
++} as const;
++
++describe("Telegram bot screen", () => {
++  let browser: Browser, page: Page, script = "";
++  let status: { configured: boolean; link: typeof linked | null };
++  let team: ReturnType<typeof helper>[];
++  let plan: { tier: number; pro: boolean };
++  let sent: Array<{ method: string; path: string; body: unknown }>;
++  let failing = false, ttlMs = 600_000;
++
++  const answer = (route: Route, body: unknown, code = 200) => route.fulfill({ status: code, contentType: "application/json", body: JSON.stringify(body) });
++
++  beforeAll(async () => {
++    const bundle = await build({
++      stdin: { contents: harness, resolveDir: process.cwd(), loader: "tsx" }, bundle: true, write: false, format: "iife", jsx: "automatic",
++      alias: { "@": path.resolve(process.cwd()) }, define: { "import.meta.env.DEV": "false", "process.env.NODE_ENV": '"production"' }, loader: { ".css": "empty" },
++    });
++    script = bundle.outputFiles[0]!.text;
++    browser = await chromium.launch();
++  });
++  afterAll(async () => { await browser.close(); });
++  beforeEach(async () => {
++    await page?.close();
++    page = await browser.newPage({ viewport: { width: 390, height: 844 } });
++    status = { configured: true, link: null };
++    team = [];
++    plan = { tier: 3, pro: true };
++    sent = [];
++    failing = false;
++    ttlMs = 600_000;
++    await page.route("http://owner.test/**", (route) => {
++      const request = route.request(), at = new URL(request.url()).pathname;
++      if (at === "/") return route.fulfill({ contentType: "text/html", body: `<!doctype html><meta charset="utf-8"><div id="root"></div><script>${script.replaceAll("</script", "<\\/script")}</script>` });
++      if (at === "/owner/batch") return answer(route, { error: "not_found" }, 404);   // each read then goes alone
++      if (request.method() !== "GET") sent.push({ method: request.method(), path: at, body: request.postDataJSON() });
++      if (at === "/owner/businesses/b/plan-usage") return answer(route, { tier: plan.tier, pro: plan.pro, entitlements: { features: {} }, proFeatures: { telegramBot: plan.tier === 3 && plan.pro } });
++      if (failing) return answer(route, { error: "server_error" }, 500);
++      if (at === "/owner/businesses/b/telegram") return answer(route, status);
++      if (at === "/owner/businesses/b/collaborators") return answer(route, { collaborators: team, invitations: [] });
++      if (at === "/owner/businesses/b/telegram/link-code") return answer(route, { url: URL_, expiresAt: new Date(Date.now() + ttlMs).toISOString() }, 201);
++      if (at === "/owner/businesses/b/telegram/link") { status = { ...status, link: null }; return answer(route, { closed: true }); }
++      return answer(route, { error: "not_found" }, 404);
++    });
++    await page.goto("http://owner.test/");
++  });
++
++  const open = (locale: Locale, pages = [MAIN]) => page.evaluate(([lang, list]) =>
++    (window as unknown as { open_: (l: unknown, p: unknown) => void }).open_(lang, list), [locale, pages] as const);
++  const button = (name: string) => page.getByRole("button", { name, exact: true });
++  /** What the phone does when the owner returns from Telegram. */
++  const comeBack = () => page.evaluate(() => { document.dispatchEvent(new Event("visibilitychange")); });
++
++  for (const locale of ["en", "ar"] as const) {
++    const t = words[locale];
++
++    it(`${locale}: not connected, one page and no helpers: one button, no choices`, async () => {
++      await open(locale);
++      await expectBrowser(button(t.connect)).toBeVisible();
++      await expectBrowser(page.getByRole("radio")).toHaveCount(0);
++      expect(sent).toEqual([]);
++    });
++
++    it(`${locale}: gives the owner an Open Telegram link, then notices the connection on coming back`, async () => {
++      await open(locale);
++      await button(t.connect).click();
++      const link = page.getByRole("link", { name: t.open });
++      await expectBrowser(link).toHaveAttribute("href", URL_);
++      await expectBrowser(link).toHaveAttribute("target", "_blank");
++      expect(sent).toEqual([{ method: "POST", path: "/owner/businesses/b/telegram/link-code", body: { pageId: "main" } }]);
++      await expectBrowser(button(t.again)).toBeVisible();
++      status = { configured: true, link: linked };
++      await comeBack();
++      await expectBrowser(page.getByTestId("telegram-connected")).toContainText("owner@cafe.test");
++      await expectBrowser(link).toHaveCount(0);
++    });
++
++    it(`${locale}: an expired link is said so and a new one can be made`, async () => {
++      ttlMs = 1_200;
++      await open(locale);
++      await button(t.connect).click();
++      await expectBrowser(page.getByText(t.expired)).toBeVisible();
++      await expectBrowser(page.getByRole("link", { name: t.open })).toHaveCount(0);
++      ttlMs = 600_000;
++      await button(t.again).click();
++      await expectBrowser(page.getByRole("link", { name: t.open })).toBeVisible();
++      expect(sent).toHaveLength(2);
++    });
++
++    it(`${locale}: offers only helpers who see the chosen page, and gives a helper's link to copy, not to open here`, async () => {
++      team = [helper("m-1", "sara@cafe.test", "main"), helper("m-2", "omar@cafe.test", "branch")];
++      await open(locale, [MAIN, BRANCH]);
++      await expectBrowser(page.getByRole("radio", { name: "Nile Cafe" })).toBeChecked();
++      await expectBrowser(page.getByRole("radio", { name: t.me })).toBeChecked();
++      await expectBrowser(page.getByRole("radio", { name: "omar@cafe.test" })).toHaveCount(0);
++      await page.getByRole("radio", { name: "Maadi" }).check();
++      await page.getByRole("radio", { name: "omar@cafe.test" }).check();
++      await button(t.connect).click();
++      await expectBrowser(button(t.copy)).toBeVisible();
++      await expectBrowser(page.getByText(URL_)).toBeVisible();
++      await expectBrowser(page.getByRole("link", { name: t.open })).toHaveCount(0);
++      expect(sent.at(-1)?.body).toEqual({ pageId: "branch", membershipId: "m-2" });
++      // another choice drops the link made for the last one
++      await page.getByRole("radio", { name: t.me }).check();
++      await expectBrowser(button(t.connect)).toBeVisible();
++      await expectBrowser(page.getByText(URL_)).toHaveCount(0);
++    });
++
++    it(`${locale}: connected shows to whom, the page and since when, and asks before disconnecting`, async () => {
++      status = { configured: true, link: linked };
++      await open(locale);
++      const card = page.getByTestId("telegram-connected");
++      await expectBrowser(card).toContainText(t.connected);
++      await expectBrowser(card).toContainText("owner@cafe.test");
++      await expectBrowser(card).toContainText("Nile Cafe");
++      await expectBrowser(card).toContainText(locale === "en" ? "30 Dec 2026" : "٢٠٢٦");
++      await button(t.disconnect).click();
++      await page.getByRole("alertdialog").getByRole("button", { name: t.keep }).click();
++      expect(sent).toEqual([]);
++      await button(t.disconnect).click();
++      await page.getByRole("alertdialog").getByRole("button", { name: t.disconnect }).click();
++      await expectBrowser(button(t.connect)).toBeVisible();
++      expect(sent.map((one) => [one.method, one.path])).toEqual([["DELETE", "/owner/businesses/b/telegram/link"]]);
++    });
++
++    for (const [name, without, says] of [["below tier 3", { tier: 2, pro: true }, t.tier], ["without Pro", { tier: 3, pro: false }, t.pro]] as const) {
++      it(`${locale}: ${name} shows the plan lock and no Connect, and a linked bot can still be disconnected`, async () => {
++        plan = without;
++        await open(locale);
++        await expectBrowser(page.getByTestId("owner-feature-locked")).toContainText(says);
++        await expectBrowser(button(t.connect)).toHaveCount(0);
++        status = { configured: true, link: linked };
++        await comeBack();
++        await expectBrowser(button(t.disconnect)).toBeVisible();
++        await expectBrowser(page.getByTestId("owner-feature-locked")).toBeVisible();
++      });
++    }
++
++    it(`${locale}: a server with no bot says it is not available yet, with no button and no lock`, async () => {
++      status = { configured: false, link: null };
++      plan = { tier: 1, pro: false };
++      await open(locale);
++      await expectBrowser(page.getByTestId("telegram-unavailable")).toHaveText(t.unavailable);
++      await expectBrowser(page.getByRole("button")).toHaveCount(0);
++      await expectBrowser(page.getByTestId("owner-feature-locked")).toHaveCount(0);
++    });
++
++    it(`${locale}: a failed load offers to try again`, async () => {
++      failing = true;
++      await open(locale);
++      await expectBrowser(page.getByRole("alert")).toBeVisible();
++      await expectBrowser(button(t.connect)).toHaveCount(0);
++      failing = false;
++      await button(t.retry).click();
++      await expectBrowser(button(t.connect)).toBeVisible();
++      await expectBrowser(page.getByRole("alert")).toHaveCount(0);
++    });
++  }
++});
++
++describe("who is offered the Telegram bot screen", () => {
++  it("is the owner alone, in More's settings, on pages with and without orders", () => {
++    for (const store of [true, false]) {
++      expect(offered("telegram", store, null)).toBe(true);
++      expect(offered("telegram", store, new Set(["page:read", "page:edit", "page:publish"]))).toBe(false);
++      expect(moreScreens(store, null).find((group) => group.en === "Settings")?.screens).toContain("telegram");
++    }
++  });
++});
+-- 
+2.43.0
+
