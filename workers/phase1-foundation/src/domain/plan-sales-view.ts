@@ -23,9 +23,25 @@ export type ShortSalesAnswer = { today: string; days: ShortSalesDay[]; top: Shor
 type MenuNames = ReadonlyArray<readonly [id: string, en: string, ar: string, ...rest: unknown[]]>;
 type Sold = { name: string; id?: string | undefined; members?: string[] | undefined; quantity: number; minor: number };
 
+/** The published menu's items, so Sales can name what never sold and show Arabic names. `1` marks one hidden from guests:
+ * it is named, never listed as not sold. */
+export function publishedMenuNames(products: string | null): Array<[id: string, en: string, ar: string, hidden?: 1]> {
+  try {
+    const list = products ? JSON.parse(products) as Array<{ id?: unknown; title?: { en?: string; ar?: string } | string; productCode?: string; visible?: boolean }> : [];
+    return list.flatMap((product): Array<[string, string, string, 1?]> => {
+      if (typeof product.id !== "string") return [];
+      const title = typeof product.title === "string" ? { en: product.title, ar: product.title } : product.title ?? {};
+      const en = title.en?.trim() || title.ar?.trim() || product.productCode || "", ar = title.ar?.trim() || en;
+      return en ? [product.visible === false ? [product.id, en, ar, 1] : [product.id, en, ar]] : [];
+    });
+  } catch {
+    return [];
+  }
+}
+
 /** The items that sold most, counted as the owner app counts them (apps/owner/order-history/sales.ts): by the menu's id, a
- * meal offer by its name, and a line with no id under the menu item of the same name. */
-function topItems(days: ReadonlyArray<{ items: readonly DayItem[] }>, menu: MenuNames): ShortSalesItem[] {
+ * meal offer by its name, and a line with no id under the menu item of the same name. The Telegram bot uses it too. */
+export function topItems(days: ReadonlyArray<{ items: readonly DayItem[] }>, menu: MenuNames, limit = SHORT_TOP_ITEMS): ShortSalesItem[] {
   const items = new Map<string, Sold>();
   for (const day of days) for (const [name, quantity, minor, , extra] of day.items) {   // oldest first: the newest name stays
     const key = extra?.meal ? `m:${name}` : extra?.id ? `i:${extra.id}` : `n:${name}`;
@@ -48,7 +64,7 @@ function topItems(days: ReadonlyArray<{ items: readonly DayItem[] }>, menu: Menu
     const parts = (members ?? []).flatMap((member) => names.get(member) ?? []);
     return parts.length && parts.length === members?.length && name === parts.map((part) => part.en).join(" + ") ? parts.map((part) => part.ar).join(" + ") : name;
   };
-  return [...items.values()].sort((a, b) => b.quantity - a.quantity || a.name.localeCompare(b.name)).slice(0, SHORT_TOP_ITEMS)
+  return [...items.values()].sort((a, b) => b.quantity - a.quantity || a.name.localeCompare(b.name)).slice(0, limit)
     .map((item) => ({ name: item.name, ar: arabic(item), quantity: item.quantity, minor: item.minor }));
 }
 

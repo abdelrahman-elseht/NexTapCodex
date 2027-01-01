@@ -8,7 +8,7 @@ export const botText = {
   accessEnded: "صلاحيتك على الكافيه ده اتقفلت، فالبوت اتفصل عن حسابك.",
   somethingWrong: "حصلت مشكلة عندي. جرّب تاني بعد شوية.",
   notReady: "البوت لسه بيتجهّز للأوامر دي. استخدم التطبيق دلوقتي.",
-  help: "أقدر دلوقتي:\n- صنف خلص النهارده أو رجع: \"اللاتيه خلص\"\n- سعر جديد: \"سعر اللاتيه 85\"\n- إخفاء صنف: \"اخفي الموكا\"\n- صنف جديد: \"ضيف كرواسون زعتر بـ 45\"\nالعروض والمواعيد واللويالتي والتقارير لسه من التطبيق.",
+  help: "أقدر دلوقتي:\n- صنف خلص النهارده أو رجع: \"اللاتيه خلص\"\n- سعر جديد: \"سعر اللاتيه 85\"\n- إخفاء صنف: \"اخفي الموكا\"\n- صنف جديد: \"ضيف كرواسون زعتر بـ 45\"\n- أسئلة عن الشغل: \"بعنا كام النهارده؟\"، \"ايه اللي باع كتير؟\"، \"ايه اللي ما باعش؟\"، \"ساعات الزحمة\"، \"ايه العروض الشغالة؟\"، \"أحسن العروض\"\nعمل العروض وتغيير المواعيد واللويالتي لسه من التطبيق.",
   notUnderstood: "مش فاهم قصدك. ممكن تكتبها تاني؟ زي: \"اللاتيه خلص\" أو \"سعر اللاتيه 85\".",
   voiceTooLong: "الفويس أطول من 30 ثانية، وده الحد. ابعته أقصر أو اكتبه.",
   voiceRepeat: "مش فاهم الفويس، ممكن تعيده بوضوح؟",
@@ -43,4 +43,82 @@ export const botText = {
   failed: "حصلت مشكلة ومقدرتش أنفّذ. جرّب تاني أو من التطبيق.",
   otherEdits: "عندك تعديلات تانية في المنيو من التطبيق لسه متنشرتش.",
   buttons: { undo: "تراجع", publishNow: "انشر دلوقتي", retry: "جرّب تاني", yes: "تمام، نفّذ", no: "إلغاء", publishAll: "نفّذ وانشر الكل", draftOnly: "احفظ من غير نشر", whole: "الصنف كله", other: "رقم تاني" },
+} as const;
+
+const counted = (n: number, one: string, two: string, few: string, many: string) => n === 1 ? one : n === 2 ? two : n % 100 >= 3 && n % 100 <= 10 ? `${n} ${few}` : `${n} ${many}`;
+const times = (n: number) => counted(n, "مرة واحدة", "مرتين", "مرات", "مرة");
+const clock = (minute: number) => {
+  const hour = Math.floor(minute / 60) % 24, past = minute % 60;
+  return `${hour % 12 || 12}${past ? `:${String(past).padStart(2, "0")}` : ""} ${hour < 12 ? "ص" : "م"}`;
+};
+
+// Owns the words of the replies to questions about the numbers and offers (report-replies.ts fills them from code).
+export const reportText = {
+  periods: { today: "النهارده", yesterday: "امبارح", "7": "آخر 7 أيام", "30": "آخر 30 يوم" },
+  reports: { sales: "المبيعات", profit: "المبيعات", items: "الأكتر مبيعًا", unsold: "اللي ما اتباعش", hours: "ساعات الزحمة",
+    quiet: "ساعات من غير طلبات", offers: "العروض الشغالة", best: "أحسن العروض" },
+  soFar: "النهارده لحد دلوقتي",
+  range: (from: string, to: string) => `من ${from} لـ ${to}`,
+  until: (date: string) => `لحد ${date}`,
+  money: (minor: number, currency: string) => `${(minor / 100).toLocaleString("en-US", { minimumFractionDigits: minor % 100 ? 2 : 0, maximumFractionDigits: 2 })} ${currency === "EGP" ? "جنيه" : currency}`,
+  orders: (n: number) => counted(n, "طلب واحد", "طلبين", "طلبات", "طلب"),
+  hour: (hour: number) => `من ${clock(hour * 60)} لـ ${clock((hour + 1) * 60)}`,
+  span: (from: number, to: number) => `من ${clock(from * 60)} لـ ${clock(to * 60)}`,
+  allDay: "طول اليوم",
+  more: (n: number) => `وكمان ${n}.`,
+
+  sales: (when: string) => `مبيعات ${when}:`,
+  confirmed: (n: number) => `${counted(n, "طلب واحد متأكد", "طلبين متأكدين", "طلبات متأكدة", "طلب متأكد")}`,
+  noOrders: (when: string) => `مفيش طلبات متأكدة ${when}.`,
+  unpriced: (n: number) => `من غير سعر ومش في المبلغ: ${n}`,
+  cancelled: (n: number) => `اتلغى: ${n}`,
+  waiting: (n: number) => `لسه مستني رد: ${n}`,
+  unanswered: (n: number) => `ما اتردش عليه: ${n}`,
+  fake: (n: number) => `اتعلّم إنه وهمي: ${n}`,
+  before: { yesterday: "اليوم اللي قبله", "7": "الـ 7 أيام اللي قبلها (لحد نفس الساعة)", "30": "الـ 30 يوم اللي قبلهم (لحد نفس الساعة)" },
+  changed: (percent: number) => percent === 0 ? "المبلغ تقريبًا زي ما هو" : `المبلغ ${percent > 0 ? "زاد" : "قل"} ${Math.abs(percent)}%`,
+  notProfit: "ده إجمالي المبيعات، مش صافي الربح (التكاليف مش متسجلة).",
+
+  items: (when: string) => `أكتر حاجة اتباعت ${when}:`,
+  unsold: (when: string, n: number) => `أصناف ما اتباعتش ${when} (${n}):`,
+  allSold: (when: string) => `كل أصناف المنيو اتباع منها ${when}.`,
+  noMenu: "مفيش منيو منشور على الصفحة.",
+  hours: (when: string) => `أزحم الساعات ${when} (بالطلبات المتأكدة):`,
+  quiet: (when: string) => `ساعات من مواعيد الشغل ما جاش فيها طلب متأكد ${when}:`,
+  quietByOrders: (when: string) => `مواعيد الشغل مش مقروءة من الصفحة، فبصيت بس بين أول وآخر ساعة فيها طلبات.\nساعات ما جاش فيها طلب متأكد ${when}:`,
+  noQuiet: (when: string) => `مفيش ساعة فاضية من الطلبات ${when}.`,
+  noOpenHours: (when: string) => `مفيش لسه ساعة كاملة من مواعيد الشغل ${when}.`,
+
+  offersNow: "العروض الشغالة على الصفحة دلوقتي:",
+  noOffersNow: "مفيش عروض شغالة على الصفحة دلوقتي.",
+  onOrder: "على الطلب:",
+  onItems: "على الأصناف:",
+  meals: "وجبات بسعر واحد:",
+  priceNow: (after: string, before?: string) => before ? `${after} بدل ${before}` : after,
+  percentOff: (percent: number) => `خصم ${percent}%`,
+  amountOff: (amount: string) => `خصم ${amount}`,
+  orderOff: (off: string) => `${off} على الطلب`,
+  freeDelivery: "توصيل مجاني",
+  buyGet: (buy: number, get: number, percent?: number) => {
+    const reward = percent ? `بخصم ${percent}%` : "ببلاش";
+    return buy ? `اشتري ${buy} وخد ${get} ${reward} (أصناف محددة)` : `أصناف محددة ${reward}`;
+  },
+  minimum: (amount: string) => `لأقل طلب ${amount}`,
+  hoursOf: (from: number, to: number) => `من ${clock(from)} لـ ${clock(to)}`,
+  modes: { dine_in: "في المكان", delivery: "دليفري", pickup: "استلام" },
+
+  used: (when: string) => `العروض اللي اتستخدمت ${when}، الأكتر استخدامًا الأول:`,
+  offerUse: (orders: number) => `اتستخدم ${times(orders)}`,
+  offerOrders: (amount: string) => `الطلبات اللي استخدمته وصلت ${amount}`,
+  offerOff: (amount: string) => `والخصم ${amount}`,
+  mealSold: (quantity: number, amount: string) => `اتباعت ${times(quantity)} بـ ${amount}`,
+  noUse: (when: string) => `مفيش عرض على الطلب ولا وجبة عرض اتباعت ${when}.`,
+  itemOffersNotCounted: "خصم على صنف لوحده مش بيتسجل كعرض، فمش داخل هنا.",
+
+  whichReport: "تحب تشوف أنهي؟",
+  whichPeriod: "أنهي فترة؟",
+  otherPeriod: "أقدر أقولك النهارده أو امبارح أو آخر 7 أيام أو آخر 30 يوم بس. اختار:",
+  notCovered: "الرقم ده مش عندي. أقدر أقولك دول:",
+  oneItem: "لسه مقدرش أقول رقم صنف أو عرض لوحده. أقدر أقولك:",
+  notOperating: "المبيعات بتتحسب لكل فرع لوحده، والبوت مربوط بالصفحة الرئيسية. اربطه بصفحة الفرع من التطبيق.",
 } as const;

@@ -14,7 +14,7 @@ import { validateOrderDeals, type OrderDeal } from "../domain/order-deals";
 import { planHasProFeature, proFeatureNeed, requireProFeature } from "../domain/entitlements";
 import { readAdvice } from "../domain/order-advice";
 import { readRegulars, readSales } from "../domain/order-sales";
-import { LOCKED_BY_PRO, SHORT_DAYS, shortSales } from "../domain/plan-sales-view";
+import { LOCKED_BY_PRO, SHORT_DAYS, publishedMenuNames, shortSales } from "../domain/plan-sales-view";
 import { authorizeBranch } from "./owner-pager";
 
 type App = { Bindings: Env; Variables: AppVariables };
@@ -55,22 +55,6 @@ router.get("/owner/businesses/:businessId/pages/:pageId/pager/history", async (c
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 
-/** The published menu's items, so Sales can name what never sold and show Arabic names. `1` marks one hidden from guests:
- * it is named, never listed as not sold. */
-function menuItems(products: string | null): Array<[id: string, en: string, ar: string, hidden?: 1]> {
-  try {
-    const list = products ? JSON.parse(products) as Array<{ id?: unknown; title?: { en?: string; ar?: string } | string; productCode?: string; visible?: boolean }> : [];
-    return list.flatMap((product): Array<[string, string, string, 1?]> => {
-      if (typeof product.id !== "string") return [];
-      const title = typeof product.title === "string" ? { en: product.title, ar: product.title } : product.title ?? {};
-      const en = title.en?.trim() || title.ar?.trim() || product.productCode || "", ar = title.ar?.trim() || en;
-      return en ? [product.visible === false ? [product.id, en, ar, 1] : [product.id, en, ar]] : [];
-    });
-  } catch {
-    return [];
-  }
-}
-
 router.get("/owner/businesses/:businessId/pages/:pageId/pager/sales", async (context) => {
   context.header("cache-control", "private, no-store");
   const denied = await authorizeBranch(context, "cashierRing");
@@ -81,7 +65,7 @@ router.get("/owner/businesses/:businessId/pages/:pageId/pager/sales", async (con
       (SELECT json_extract(pp.snapshot_json,'$.catalog.products') FROM page_publications pp WHERE pp.id=p.published_publication_id) AS products,
       (SELECT MIN(d.day) FROM page_order_days d WHERE d.page_id=p.id AND d.sales_json IS NOT NULL) AS since
     ${PAGE}`).bind(pageId).first<PagePlan & { products: string | null; since: string | null }>();
-  const all = seesAll(page), menu = menuItems(page?.products ?? null);
+  const all = seesAll(page), menu = publishedMenuNames(page?.products ?? null);
   const sales = await readSales(context.env.DB, orderBook(context.env, pageId), pageId,
     { timeZone: page?.timezone || "Africa/Cairo", all: context.req.query("all") === "1", lastDays: all ? undefined : SHORT_DAYS });
   if (!all) return context.json(shortSales(sales, menu));

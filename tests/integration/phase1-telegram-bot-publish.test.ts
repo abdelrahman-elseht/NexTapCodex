@@ -12,6 +12,7 @@ import type { TelegramButton } from "../../workers/phase1-foundation/src/bot/tel
 import type { BotEvent } from "../../workers/phase1-foundation/src/bot/updates";
 import { botText } from "../../workers/phase1-foundation/src/bot/texts";
 import { getCatalog } from "../../workers/phase1-foundation/src/domain/catalog";
+import { orderBook } from "../../workers/phase1-foundation/src/domain/order-book";
 // Covers the bot's batched publishing and Undo on the real queue: a change joins the page's two-minute batch, the
 // minute cron publishes it once, "publish now", nothing new means no publish, a busy day lengthens the window, failed
 // publishes retry and then tell the person, and Undo puts a change back once within 30 minutes.
@@ -71,7 +72,7 @@ describe("Telegram bot publishing and Undo", () => {
   const telegram = { sendMessage: async (_chat: string, text: string, buttons?: TelegramButton[][]) => { sent.push({ text, ...(buttons ? { buttons } : {}) }); },
     answerCallback: async () => undefined, downloadFile: async () => null };
   const deps = () => ({ db: env.DB, telegram, now, handleCommand: makeCommandHandler({ db: env.DB, telegram, publisher: queuePublisher(env, now),
-    decision: unconfiguredDecisionModel, text: unconfiguredTextModel, now,
+    decision: unconfiguredDecisionModel, text: unconfiguredTextModel, now, orders: (pageId) => orderBook(env, pageId),
     publishNow: (person) => publishPageNow(env, { businessId: person.businessId, pageId: person.pageId, actorId: person.actor.identityId, now: now() }) }) });
   const send = (event: Record<string, unknown>) => handleBotEvent(deps(), { userId: "555", chatId: "555", ...event } as BotEvent);
   const say = (text: string) => send({ kind: "text", text });

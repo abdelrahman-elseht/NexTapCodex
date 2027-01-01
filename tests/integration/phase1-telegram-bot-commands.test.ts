@@ -12,6 +12,7 @@ import type { TelegramButton } from "../../workers/phase1-foundation/src/bot/tel
 import type { BotEvent } from "../../workers/phase1-foundation/src/bot/updates";
 import { botText } from "../../workers/phase1-foundation/src/bot/texts";
 import { getCatalog } from "../../workers/phase1-foundation/src/domain/catalog";
+import { orderBook } from "../../workers/phase1-foundation/src/domain/order-book";
 // Covers the bot's command layers with stand-in models: L0 patterns with no model, the decision model's closed answers
 // and its confidence gate (buttons when unsure), the guard, voice limits and misses, closed price lists for voice, a new
 // item through the text model, confirmations, other unpublished app edits, permissions, and the models being down, an
@@ -86,6 +87,7 @@ describe("Telegram bot commands", () => {
       answerCallback: async () => undefined, downloadFile: async () => { downloads += 1; return new ArrayBuffer(8); } };
     const now = () => new Date();
     return { db: env.DB, telegram, now, handleCommand: makeCommandHandler({ db: env.DB, telegram, publisher, decision: model, text: textModel, now, voiceNotes,
+      orders: (pageId) => orderBook(env, pageId),
       publishNow: async () => { publishes.push("now"); return { status: "published" }; } }) };
   };
   const send = (event: Omit<BotEvent, "userId" | "chatId"> & Record<string, unknown>, model?: DecisionModel, voiceNotes = true) =>
