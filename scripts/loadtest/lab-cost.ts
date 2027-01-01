@@ -66,8 +66,12 @@ export async function statementCost(spent: Spent, sql: string, values: unknown[]
   if (row[column] === undefined) throw new Error("D1_COLUMN_NOTFOUND: Column not found");
   return row[column];
 }
-export const batchCost = (spent: Spent, sqls: string[], call: () => Any): Any =>
-  counted(spent, `BATCH of ${sqls.length}, first ${costLabel(sqls[0] ?? "")}`, call, (results) => results);
+/** `values`: what each statement was bound with, for the page read an order sends in a batch with its phones. */
+export async function batchCost(spent: Spent, sqls: string[], values: unknown[][], call: () => Any): Promise<Any> {
+  const results = await counted(spent, `BATCH of ${sqls.length}, first ${costLabel(sqls[0] ?? "")}`, call, (all) => all);
+  sqls.forEach((sql, i) => orderRead(spent, sql, values[i] ?? [], results[i]?.results?.[0]));
+  return results;
+}
 export const execCost = (spent: Spent, sql: string, call: () => Any): Any =>
   counted(spent, `EXEC ${costLabel(sql)}`, call, (result) => [{ meta: { duration: result?.duration } }]);
 

@@ -52,7 +52,7 @@ export const causeOf = (seen: Seen, status: number): string =>
   (seen.prefix + (seen.cause ?? (seen.notes.slice(-2).map((note) => note.text).join(" | ") || `app: no binding threw, status ${status}`))).slice(0, 400);
 
 // a batch needs D1's own statements back
-const originals = new WeakMap<object, Any>(), labels = new WeakMap<object, string>(), texts = new WeakMap<object, string>();
+const originals = new WeakMap<object, Any>(), labels = new WeakMap<object, string>(), texts = new WeakMap<object, string>(), bounds = new WeakMap<object, unknown[]>();
 const labelOf = (sql: string) => {
   const table = /\b(?:FROM|INTO|UPDATE)\s+(\w+)/i.exec(sql)?.[1];
   return `(${/^\s*(\w+)/.exec(sql)?.[1]?.toUpperCase() ?? "?"}${table ? ` ${table}` : ""})`;
@@ -68,6 +68,7 @@ function statement(env: Any, real: Any, label: string, sql: string, bound: unkno
   originals.set(wrapper, real);
   labels.set(wrapper, label);
   texts.set(wrapper, sql);
+  bounds.set(wrapper, bound);
   return wrapper;
 }
 /** D1 itself, or a session of it. */
@@ -77,7 +78,7 @@ function database(env: Any, real: Any): Any {
     batch: (list: object[]) => watched(env, "DB.batch", `(${list.length}, first ${labels.get(list[0]!)?.slice(1, -1) ?? "?"})`,
       () => {
         const seen = seeing.getStore(), call = () => real.batch(list.map((one) => originals.get(one) ?? one));
-        return seen ? batchCost(seen.spent, list.map((one) => texts.get(one) ?? ""), call) : call();
+        return seen ? batchCost(seen.spent, list.map((one) => texts.get(one) ?? ""), list.map((one) => bounds.get(one) ?? []), call) : call();
       }),
     exec: (sql: string) => watched(env, "DB.exec", labelOf(sql), () => {
       const seen = seeing.getStore();
