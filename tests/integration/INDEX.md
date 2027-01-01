@@ -8,6 +8,8 @@ Important files: `phase1-loyalty-gift.test.ts` (a loyalty gift used on an order:
 
 Navigation: Parent [tests index](../INDEX.md).
 
+`phase1-loyalty-owner-settings.test.ts`: stamps for friends, 5 stamps for a percent gift, a day between stamps and a smallest order saved together, and the values refused.
+
 `phase1-order-history.test.ts` covers who may read a page's order history: never another café, a cashier phone or a signed-out one.
 
 `phase1-order-later.test.ts` covers orders for a later time through the routes and the real order book: kept with their times, the reminder and its repeats, Start making, cancel, the 7 day clean-up, an older order book, and that an order for now writes nothing more.
