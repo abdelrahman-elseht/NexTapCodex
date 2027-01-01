@@ -2,8 +2,10 @@
 // switch above it offers, a time that runs while the café is closed, and an open stretch when nothing can be ordered.
 // Whether a time is on is never decided here: that is the shared rule (public/profile-assets/site/menu-times.js). Pure.
 import { siteMenuTimes, type MenuTime } from "@/workers/phase1-foundation/src/domain/menu-times";
+import { isSkip } from "@/workers/phase1-foundation/src/domain/special-menu-change";
 import { openingParts } from "@/workers/phase1-foundation/src/profile-ui/site/opening-schedule";
 import type { BusinessProfileViewModel } from "@/workers/phase1-foundation/src/profile-ui/profile-view-model";
+import { BUSINESS_DAY_START_HOUR } from "@/workers/phase1-foundation/src/domain/cafe-day";
 import { noGuestPrice, type CatalogDraft } from "../catalog-model";
 
 const DAY = 1440;
@@ -50,6 +52,13 @@ export function openWeek(hours: HoursContent, date?: string): Week | null {
   return Array.from({ length: 7 }, (_, day) => merge(parts.week!.filter((row) => row[0] === day).map(([, start, end]) => past(start, end))));
 }
 
+/** The minute the café's day starts on: the earliest it opens in the week (bot/report-numbers.ts readCafeDay), so a night past midnight still
+ *  belongs to the day before. */
+export const dayStart = (hours: HoursContent): number => {
+  const opens = openWeek(hours)?.flat().map(([start]) => start) ?? [];
+  return opens.length ? Math.min(...opens) : BUSINESS_DAY_START_HOUR * 60;
+};
+
 /** The bar's two ends: a day that holds the opening hours and every time, starting after the longest quiet stretch. */
 export function axisOf(open: Week | null, times: readonly Range[]): Range {
   const all: Range[] = [...(open ? open.flat() : [[360, 1440] as Range]), ...times];
@@ -78,9 +87,9 @@ export type View = { key: string; from?: string | undefined; to?: string | undef
 /** A time whose dates are still ahead or will end; one that only started on a past date is normal now. */
 const temporary = (time: MenuTime, today: string) => time.to ? time.to >= today : Boolean(time.from && time.from > today);
 
-/** "Normal days", then each period with dates of its own that is running or coming. */
+/** "Normal days", then each period with dates of its own that is running or coming; the dates a weekly menu is left out on are none. */
 export function viewsOf(times: readonly MenuTime[], today: string): View[] {
-  const periods = new Map(times.filter((time) => temporary(time, today)).map((time) => [`${time.from ?? ""}|${time.to ?? ""}`, time]));
+  const periods = new Map(times.filter((time) => !isSkip(time) && temporary(time, today)).map((time) => [`${time.from ?? ""}|${time.to ?? ""}`, time]));
   return [{ key: "normal" }, ...[...periods].sort(([a], [b]) => a.localeCompare(b)).map(([key, time]) => ({ key, from: time.from, to: time.to }))];
 }
 /** The period today is in, else normal days. */
@@ -99,7 +108,8 @@ export type Gap = { day: number; from: number; to: number };
 /** A Sunday, long before any menu's dates: the shared rule is asked about a week from here. */
 const SUNDAY = Date.UTC(2023, 0, 1);
 
-/** The open stretches of a week when no item guests see can be ordered. */
+/** The open stretches of a week when no item guests see can be ordered. An item on none of the draft's times, by its own choice, counts as off:
+ *  the page leaves special menus out of the draft, and their days are said apart. */
 export function emptyHours(draft: CatalogDraft, view: View, week: Week, today: string): Gap[] {
   const sections = draft.categories.map((category) => ({ id: category.id, ...(category.times ? { times: category.times } : {}) }));
   const known = new Set(sections.map((section) => section.id));
@@ -108,6 +118,7 @@ export function emptyHours(draft: CatalogDraft, view: View, week: Week, today: s
     if (!product.visible || noGuestPrice(product) || !product.categoryIds?.some((id) => known.has(id))) continue;
     const ids = siteMenuTimes.of({ categoryIds: product.categoryIds, ...(product.times ? { times: product.times } : {}) }, sections);
     if (!ids) return [];
+    if (!ids.some((id) => draft.menuTimes?.some((time) => time.id === id))) continue;
     followed.set(ids.join(), ids);
   }
   if (!followed.size) return [];

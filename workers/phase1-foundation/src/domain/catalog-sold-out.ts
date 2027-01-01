@@ -4,11 +4,12 @@
 // clock, so no job has to clear it. Also lists the live page's items for the cashier phone. Excludes the republish that
 // makes a change live (route) and page rendering.
 import type { D1Database } from "@cloudflare/workers-types";
+import { BUSINESS_DAY_START_HOUR } from "./cafe-day";
 import { DomainError } from "./errors";
 import { getEffectiveCatalogPageId } from "./catalog";
 
 /** The business day starts at 04:00 branch time, so an item marked sold out at 1 AM stays sold out for that night only. */
-export const BUSINESS_DAY_START_HOUR = 4;
+export { BUSINESS_DAY_START_HOUR };
 
 /** Branch-local calendar parts of a moment. */
 function localParts(at: number, timezone: string): { year: number; month: number; day: number; hour: number; minute: number; second: number } {

@@ -3,7 +3,8 @@
 // sending is save-changes.tsx. Adding, deleting, moving and other category changes are sent at once and are repeated by the
 // owner if refused.
 import { tidy, toCatalogPayload, type CatalogDraft, type CatalogProduct, type Locale } from "./catalog-model";
-import { withStopsIn } from "./menu-times/model";
+import { USUAL } from "@/workers/phase1-foundation/src/domain/menu-times";
+import { keptTimes } from "./menu-times/model";
 
 /** A product as a save would store it, so that filled-in defaults and key order do not count. */
 const stored = (product: CatalogProduct) => tidy(toCatalogPayload({ categories: [], products: [product] }).products[0]) as Record<string, unknown>;
@@ -31,11 +32,11 @@ function mergeTimes(base: CatalogDraft, mine: CatalogDraft, theirs: CatalogDraft
     ...(mine.menuTimes ?? []).filter((time) => !stored.has(time.id) && changed(time.id))];
 }
 
-/** A record's times without the ids of times that are gone; `allDay` is what one with none left holds. */
+/** A record's times without the ids of times that are gone; `allDay` is what one with none left holds. One left with USUAL alone has no list. */
 function known<R extends { times?: string[] | null }>(record: R, ids: ReadonlySet<string>, allDay: string[] | null): R {
   if (!record.times?.some((id) => !ids.has(id))) return record;
   const left = record.times.filter((id) => ids.has(id));
-  return { ...record, times: left.length ? left : allDay };
+  return { ...record, times: !left.length ? allDay : left.every((id) => id === USUAL) ? null : left };
 }
 
 /** `both`: changed here and elsewhere in the same field (this screen's is kept). `gone`: changed here, deleted elsewhere. */
@@ -60,14 +61,14 @@ export function mergeDraft<T extends CatalogDraft>(base: CatalogDraft, mine: Cat
   });
   const kept = new Set(theirs.products.map((product) => product.id));
   const times = mergeTimes(base, mine, theirs);
-  const ids = new Set(times.map((time) => time.id));
+  const ids = new Set([USUAL, ...times.map((time) => time.id)]);
   const list = (section: { times?: string[] | null } | undefined) => section?.times?.length ? section.times : null;
   const categories = theirs.categories.map((category) => {
     const was = base.categories.find((one) => one.id === category.id), own = mine.categories.find((one) => one.id === category.id);
     return known(was && own && !same(list(was), list(own)) ? { ...category, times: list(own) } : category, ids, null);
   });
   const draft = { ...theirs, categories, products: products.map((product) => known(product, ids, [])),
-    ...(theirs.menuTimes || times.length ? { menuTimes: times.map((time) => withStopsIn(time, ids)) } : {}) };
+    ...(theirs.menuTimes || times.length ? { menuTimes: keptTimes(times) } : {}) };
   return { draft, both, gone: [...changed.values()].filter((product) => !kept.has(product.id)) };
 }
 

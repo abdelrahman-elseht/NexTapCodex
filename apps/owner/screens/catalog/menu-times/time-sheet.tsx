@@ -1,6 +1,6 @@
 // Owns the New time window: the ready-made times first, then the form filled in; the same form changes a time's name,
 // hours, days and dates. It only makes the time: the screen that opens it saves it.
-import { useEffect, useState, type RefObject } from "react";
+import { useEffect, useState, type ReactNode, type RefObject } from "react";
 import { ChevronLeft, ChevronRight, Plus } from "lucide-react";
 import { Button } from "@/apps/shared/components/ui/button";
 import { Input } from "@/apps/shared/components/ui/input";
@@ -8,12 +8,15 @@ import { MAX_MENU_TIME_NAME, type MenuTime } from "@/workers/phase1-foundation/s
 import type { Locale } from "../catalog-model";
 import { BottomSheet, DiscardQuestion, QuietLine, SheetFrame, useFocusWrong } from "../sheet-parts";
 import { newTimeId, nextRamadan, PRESETS, type Preset } from "./model";
+import type { TypedMenu } from "./menu-form";
 import { DayChips, RangeFields, TickChips } from "./time-fields";
 import { datesWords, rangeWords, say, timeName } from "./words";
 
 type Form = { en: string; ar: string; hours: Array<[number | null, number | null]>; days: number[]; from: string; to: string; stops: string[] };
 /** A window closed with something typed and not saved; `id` null is a new time. */
-export type TypedTime = { id: string | null; form: Form; start: string };
+type TypedTime = { id: string | null; form: Form; start: string };
+/** What the window holds: a time's form, or a special menu's (menu-sheet.tsx). */
+export type Typed = TypedTime | TypedMenu;
 const ALL_DAYS = [0, 1, 2, 3, 4, 5, 6];
 
 const formOf = (time: MenuTime): Form => ({ en: time.name.en ?? "", ar: time.name.ar ?? "", hours: time.hours.map(([from, to]) => [from, to]),
@@ -37,12 +40,13 @@ export function formProblem(form: Form, pageLanguage: Locale | undefined, locale
   return null;
 }
 
-/** The time the form describes; `others` are the times it may stop, which only a time with dates does. */
-export function timeOfForm(form: Form, id: string, others: readonly MenuTime[]): MenuTime {
+/** The time the form describes; `others` are the times it may stop, which only a time with dates does. `base`: the time it changes, which keeps
+ *  what the form does not ask. */
+export function timeOfForm(form: Form, id: string, others: readonly MenuTime[], base: MenuTime | null): MenuTime {
   const en = form.en.trim(), ar = form.ar.trim();
   const stops = form.from || form.to ? form.stops.filter((one) => others.some((time) => time.id === one)) : [];
-  return { id, name: { ...(en ? { en } : {}), ...(ar ? { ar } : {}) }, ...(form.days.length < 7 ? { days: form.days } : {}), hours: form.hours as Array<[number, number]>,
-    ...(form.from ? { from: form.from } : {}), ...(form.to ? { to: form.to } : {}), ...(stops.length ? { stops } : {}) };
+  return { id, name: { ...(en ? { en } : {}), ...(ar ? { ar } : {}) }, ...(form.days.length < 7 || base?.days?.length === 7 ? { days: form.days } : {}), hours: form.hours as Array<[number, number]>,
+    ...(form.from ? { from: form.from } : {}), ...(form.to ? { to: form.to } : {}), ...(stops.length ? { stops } : {}), ...(base?.only ? { only: true } : {}) };
 }
 
 type Props = {
@@ -52,11 +56,13 @@ type Props = {
   /** Null: a new one, picked from the ready-made list first. */
   time: MenuTime | null;
   onSave: (time: MenuTime) => void; onClose: () => void; onDirty?: ((dirty: boolean) => void) | undefined;
-  typed?: RefObject<TypedTime | null> | undefined;
+  typed?: RefObject<Typed | null> | undefined;
+  /** More to start a new one from, under the ready-made times (menu-sheet.tsx). */
+  more?: ReactNode;
 };
 
-export function TimeSheet({ locale, pageLanguage, today, times, time, onSave, onClose, onDirty, typed }: Props) {
-  const [left] = useState(() => typed?.current && typed.current.id === (time?.id ?? null) ? typed.current : null);
+export function TimeSheet({ locale, pageLanguage, today, times, time, onSave, onClose, onDirty, typed, more }: Props) {
+  const [left] = useState(() => typed?.current && "form" in typed.current && typed.current.id === (time?.id ?? null) ? typed.current : null);
   const [form, setForm] = useState<Form | null>(() => left ? left.form : time ? formOf(time) : null);
   const [start, setStart] = useState(() => left ? left.start : JSON.stringify(form));
   const [datesOpen, setDatesOpen] = useState(() => Boolean(form?.from || form?.to));
@@ -83,9 +89,10 @@ export function TimeSheet({ locale, pageLanguage, today, times, time, onSave, on
   const change = (patch: Partial<Form>) => { setProblem(null); setForm((now) => now && { ...now, ...patch }); };
   function save() {
     if (!form) return;
+    if (time && !dirty) return done();
     const found = formProblem(form, pageLanguage, locale);
     if (found) { setProblem(found); if (found.box === "dates") setDatesOpen(true); setAsked((count) => count + 1); return; }
-    onSave(timeOfForm(form, time?.id ?? newTimeId(), others));
+    onSave(timeOfForm(form, time?.id ?? newTimeId(), others, time));
     done();
   }
 
@@ -110,6 +117,7 @@ export function TimeSheet({ locale, pageLanguage, today, times, time, onSave, on
           <span className="min-w-0 flex-1 text-sm font-semibold">{say(locale, "Your own", "وقت من اختيارك")}</span>
           <Plus aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
         </button>
+        {more}
       </div> : <div ref={boxes} className="grid grid-cols-[minmax(0,1fr)] gap-4">
         {([language, language === "en" ? "ar" : "en"] as const).map((lang) => <label key={lang} className="grid gap-1 text-sm font-medium">
           {lang === "en" ? say(locale, "Name in English", "الاسم بالإنجليزية") : say(locale, "Name in Arabic", "الاسم بالعربية")}

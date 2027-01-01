@@ -40,7 +40,7 @@ import Catalog from "@/apps/owner/screens/catalog/index";
 import type { CatalogCategory, CatalogProduct, Locale } from "@/apps/owner/screens/catalog/catalog-model";
 
 type Element = ReactElement<Record<string, unknown>>;
-const OWN = new Set(["CatalogEditor", "ProductList", "ProductRow", "ProductPage", "PublishBar", "AddProductWindow", "CategorySheet", "SheetFrame", "QuietLine", "GroupBox", "ProductAdvanced", "AddFromMenu", "AlsoRow"]);
+const OWN = new Set(["CatalogEditor", "ProductList", "ProductRow", "ProductPage", "PublishBar", "AddProductWindow", "CategorySheet", "SheetFrame", "QuietLine", "GroupBox", "ProductAdvanced", "AddFromMenu", "ItemTicks", "AlsoRow"]);
 
 const product = (id: string, patch: Partial<CatalogProduct> = {}): CatalogProduct =>
   ({ id, productCode: id, title: { en: id, ar: "شاي" }, options: [], priceMinor: 500, visible: true, priceVisible: true, categoryIds: [], ...patch });

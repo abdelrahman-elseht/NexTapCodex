@@ -2,10 +2,12 @@
 // make, its items, the special menus it replaces or gives way to and on which days, what runs after it, and the menus of its own rank it meets,
 // which the owner settles. Pure: the same menu and answers give the same words. Excludes the rule (domain/menu-times.ts), the questions (special-menu.ts) and the write (special-menu-save.ts).
 import type { Catalog, CatalogProduct } from "../domain/catalog";
-import { hoursMeet, MAX_MENU_TIME_NAME, specialMenuClashes, specialMenusByDay, type MenuTime } from "../domain/menu-times";
-import { shiftDay } from "../domain/order-records";
+import { shiftDay, weekdayOf } from "../domain/cafe-day";
+import { hoursMeet, MAX_MENU_TIME_NAME, specialMenusByDay, type MenuTime } from "../domain/menu-times";
 import { changedSpecialMenu, onMenu, staysOn } from "../domain/special-menu-change";
+import { isWholeDay } from "../domain/special-menu-days";
 import { cannotJoin, offSometimes } from "../domain/special-menu-edit";
+import { daysWithin, placeUnder, rivalsOf } from "../domain/special-menu-occasions";
 import { itemName } from "./actions";
 import type { SpecialDraft } from "./special-menu-draft";
 import { chosenItems } from "./special-menu-items";
@@ -14,12 +16,7 @@ import { specialText as words } from "./special-menu-texts";
 const MAX_NAMES = 10, YEAR = 365;
 /** Stands for the menu until it is saved under an id of its own. */
 const NEW_ID = "new";
-const weekdayOf = (date: string) => new Date(date).getUTCDay();
-/** The first week of these dates, which has every week day there is in them. */
-const firstWeek = (from: string, to: string) => Array.from({ length: 7 }, (_, at) => shiftDay(from, at)).filter((date) => date <= to);
 export const shownName = (time: Pick<MenuTime, "name">): string => time.name.ar || time.name.en || "";
-/** Hours from a minute to the same one are the whole business day. */
-export const isWholeDay = (time: Pick<MenuTime, "hours">): boolean => time.hours.some(([start, end]) => start === end);
 
 export const draftName = (draft: SpecialDraft): { ar: string; en: string } => {
   if (!draft.name && draft.base) { const { ar, en } = draft.base.name; return { ar: ar ?? en!, en: en ?? ar! }; }
@@ -54,9 +51,8 @@ export function planSpecial(draft: SpecialDraft, catalog: Catalog, { today, open
   const mine: MenuTime = { ...time, id }, start = draft.from && draft.from > today ? draft.from : today, others = (catalog.menuTimes ?? []).filter((one) => one.id !== id);
 
   const moved = !base || again || words.when(base) !== words.when(time) || words.hoursOf(base.hours) !== words.hoursOf(time.hours);
-  const clashes = moved ? specialMenuClashes([...others, mine], start).filter(({ menus }) => menus.includes(id)) : [];
-  const rivals = clashes.map(({ menus }) => menus.find((one) => one !== id)!);
-  const place = draft.winner === "old" && rivals.length ? Math.min(...rivals.map((rival) => others.findIndex((one) => one.id === rival))) : base && !draft.winner ? catalog.menuTimes!.indexOf(base) : undefined;
+  const clashes = moved ? rivalsOf(others, mine, start) : [], rivals = clashes.map((rival) => rival.id);
+  const place = draft.winner === "old" && rivals.length ? placeUnder(others, clashes) : base && !draft.winner ? catalog.menuTimes!.indexOf(base) : undefined;
   const { menuTimes } = changedSpecialMenu(catalog, mine, on, place), met = meetings(menuTimes, mine, start);
   const rival = draft.winner ? undefined : met.over.find(({ other }) => rivals.includes(other.id)) ?? (rivals.length ? { other: menuTimes.find((one) => one.id === rivals[0])!, when: words.day(clashes[0]!.date) } : undefined);
 
@@ -78,8 +74,7 @@ export function planSpecial(draft: SpecialDraft, catalog: Catalog, { today, open
 /** The time the answers make: what was not asked of a menu there is stays as it has it. */
 function timeOf(draft: SpecialDraft, opens: number, base: MenuTime | undefined): Omit<MenuTime, "id"> {
   const { from, to } = draft, whole = !base || (draft.base?.allDay && !isWholeDay(base));
-  // the next Friday alone is a date: its week day adds nothing
-  const allDays = from && to && firstWeek(from, to).every((date) => draft.days?.includes(weekdayOf(date))), days = allDays || (base && !base.days && draft.days?.length === 7) ? undefined : draft.days;
+  const days = base && !base.days && draft.days?.length === 7 ? undefined : daysWithin(draft.days, from, to);
   return { name: base && !draft.name ? base.name : draftName(draft), ...(days ? { days } : {}), hours: draft.hours && !draft.base?.moreHours ? [draft.hours] : whole ? [[opens, opens]] : base.hours,
     ...(from ? { from } : {}), ...(to ? { to } : {}), ...(base?.stops && (from || to) ? { stops: base.stops } : {}) };
 }

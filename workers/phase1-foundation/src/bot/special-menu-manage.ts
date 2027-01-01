@@ -5,9 +5,11 @@
 import type { Catalog } from "../domain/catalog";
 import { loadEditableCatalog } from "../domain/catalog-item-edit";
 import { requireBusinessProFeature } from "../domain/entitlements";
-import { MAX_MENU_TIME_NAME, siteMenuTimes, type MenuTime } from "../domain/menu-times";
+import { siteMenuTimes, type MenuTime } from "../domain/menu-times";
 import { shiftDay } from "../domain/order-records";
 import { endedSpecialMenu, onMenu, skippedSpecialMenu } from "../domain/special-menu-change";
+import { cafeNow, isOver, isSpecial, lastDay, nextRun, type CafeNow } from "../domain/special-menu-days";
+import { skipName } from "../domain/special-menu-occasions";
 import { itemName } from "./actions";
 import { ask, askRows, cleared, reply, type ActionContext, type Choice } from "./chat";
 import { botMay } from "./links";
@@ -17,7 +19,7 @@ import { menusQuestion, whichMenuQuestion } from "./questions";
 import { readCafeDay } from "./report-numbers";
 import type { MenusDraft, SessionState } from "./session";
 import { chooseSpecialMenu, openSpecialMenu, startSpecialMenu, understandSpecialMenu, yesRows } from "./special-menu";
-import { cafeNow, isOver, isSpecial, lastDay, nextRun, scheduleWords, wordsOn, type CafeNow } from "./special-menu-days";
+import { scheduleWords, wordsOn } from "./special-menu-days";
 import { shortPrint } from "./special-menu-draft";
 import { typeItems } from "./special-menu-items";
 import { asksWhen, readAskedDay, readMenuChange, readMenusWish, readWhichMenus, type MenusWish } from "./special-menu-manage-read";
@@ -125,7 +127,7 @@ async function confirmEnd(ctx: ActionContext, state: SessionState, { id, how = "
   const { catalog, times, cafe } = menus, time = times.find((one) => one.id === id), run = time && nextRun(times, time, cafe.date);
   if (!time || isOver(time, cafe.date) || (how === "skip" && !run)) return say(ctx, state, botText.changedMeanwhile);
   const name = shownName(time), running = run?.from === cafe.date, begun = !time.from || time.from <= cafe.date;
-  const edited = how === "skip" ? skippedSpecialMenu(catalog, time.id, run!, words.skipName(name, MAX_MENU_TIME_NAME), cafe.date) : endedSpecialMenu(catalog, time.id, how === "after" ? cafe.date : lastDay(time, cafe));
+  const edited = how === "skip" ? skippedSpecialMenu(catalog, time.id, run!, skipName(name), cafe.date) : endedSpecialMenu(catalog, time.id, how === "after" ? cafe.date : lastDay(time, cafe));
   const first = how === "after" ? shiftDay(cafe.date, 1) : run?.from, instead = first && wordsOn(edited.menuTimes, first, cafe);
   const back = how === "skip" ? nextRun(edited.menuTimes, edited.menuTimes.find((one) => one.id === id)!, run!.from) : null, alone = catalog.products.filter((product) => product.visible && onMenu(catalog, product, time.id)
     && siteMenuTimes.of(product, catalog.categories, times)!.length === 1).map(itemName);

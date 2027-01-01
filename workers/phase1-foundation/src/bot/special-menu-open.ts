@@ -4,10 +4,12 @@
 import type { Catalog } from "../domain/catalog";
 import type { MenuTime } from "../domain/menu-times";
 import { onMenu } from "../domain/special-menu-change";
+import { isWholeDay } from "../domain/special-menu-days";
+import type { Occasion } from "../domain/special-menu-occasions";
 import { itemName } from "./actions";
 import type { ActionContext } from "./chat";
-import { shortPrint, withPicks, type Occasion, type SpecialDraft } from "./special-menu-draft";
-import { isWholeDay, shownName } from "./special-menu-preview";
+import { shortPrint, withPicks, type SpecialDraft } from "./special-menu-draft";
+import { shownName } from "./special-menu-preview";
 import { readSpecial } from "./special-menu-read";
 
 const ALL_DAYS = [0, 1, 2, 3, 4, 5, 6];

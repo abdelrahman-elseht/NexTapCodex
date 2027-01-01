@@ -1,14 +1,13 @@
 // Owns the words of special menus: making one (special-menu.ts, special-menu-items.ts, special-menu-preview.ts, special-menu-save.ts), then the
 // ones there are (special-menu-manage.ts, special-menu-days.ts), in Egyptian Arabic, and the names a menu starts with. Names typed by the owner and names in the menu are data: they are only ever put between quotes.
-import type { Occasion } from "./special-menu-draft";
 import type { MenuTime } from "../domain/menu-times";
+import { occasionName } from "../domain/special-menu-occasions";
 import { clock, counted } from "./texts";
 
 const format = (options: Intl.DateTimeFormatOptions) => { const made = new Intl.DateTimeFormat("ar-EG-u-nu-latn", { timeZone: "UTC", ...options }); return (date: string) => made.format(new Date(date)); };
 const day = format({ weekday: "long", day: "numeric", month: "long" }), shortDay = format({ day: "numeric", month: "long" }), year = (date: string) => date.slice(0, 4);
 /** 2027-01-03 is a Sunday. */
 const weekday = (index: number) => format({ weekday: "long" })(`2027-01-0${3 + index}`);
-const ENGLISH = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 const days = (n: number) => counted(n, "يوم واحد", "يومين", "أيام", "يوم");
 const dates = (from: string, to: string) => from === to ? `${day(from)} ${year(from)}` : `من ${day(from)} لـ ${day(to)} ${year(to)}`;
 const range = (from: string, to: string) => from === to ? day(from) : `من ${shortDay(from)} لـ ${shortDay(to)}`;
@@ -16,14 +15,10 @@ const everyWeek = (on: readonly number[]) => `كل ${on.map((index) => weekday(i
 const pairOfHours = ([from, to]: readonly [number, number], opens?: number) => from === to ? "اليوم كله لحد ما تقفل" : `من ${clock(from)} ${to === opens ? "لحد ما تقفل" : `لـ ${clock(to)}`}`;
 /** A line of the confirmation; with what it was, both. */
 const line = (label: string) => (now: string, old?: string) => `• ${label}: ${old === undefined ? now : `كانت ${old}، وهتبقى ${now}`}`;
-const NAMES: Partial<Record<Occasion, { ar: string; en: string }>> = { ramadan: { ar: "منيو رمضان", en: "Ramadan menu" }, last_ten: { ar: "منيو العشر الأواخر", en: "Last ten days menu" },
-  fitr: { ar: "منيو عيد الفطر", en: "Eid al-Fitr menu" }, adha: { ar: "منيو عيد الأضحى", en: "Eid al-Adha menu" }, christmas: { ar: "منيو الكريسماس", en: "Christmas menu" } };
 
 export const specialText = {
   day, weekday, dates, range,
-  /** The name until the owner types another. */
-  nameOf: (occasion: Occasion | undefined, on: readonly number[] = []): { ar: string; en: string } => NAMES[occasion!] ?? (on.join() === "5,6" ? { ar: "منيو الويكند", en: "Weekend menu" }
-    : on.length === 1 ? { ar: `منيو ${weekday(on[0]!)}`, en: `${ENGLISH[on[0]!]} menu` } : { ar: "منيو خاص", en: "Special menu" }),
+  nameOf: occasionName,
   quoted: (name: string) => `"${name}"`,
 
   whichOccasion: "المنيو الخاص ده لإيه؟ اختار، أو اكتب الأيام أو التاريخ زي \"من الحد للأربع\" أو \"من 5/3 لـ 10/3\".",
@@ -131,7 +126,6 @@ export const specialText = {
   keeps: "• هيفضل محفوظ بأصنافه لو عايز تشغّله تاني.",
   askEnd: "أنفّذ؟",
   endDone: { now: (name: string) => `تمام، وقفت "${name}"`, after: (name: string) => `تمام، "${name}" هيقف بعد النهارده`, skip: (name: string) => `تمام، "${name}" مش هيشتغل المرة دي` },
-  skipName: (name: string, most: number) => ({ ar: `إجازة ${name}`.slice(0, most), en: "Special menu day off" }),
   oneDayName: (name: string, date: string, most: number) => `${name} ${shortDay(date)}`.slice(0, most),
 
   buttons: { now: "دلوقتي", after: "بعد النهارده", off: "خالص", offNow: "خالص من دلوقتي", offAfter: "خالص بعد النهارده", skip: (when: string) => `المرة دي بس (${when})`, end: "وقف منيو", change: "عدّل منيو", again: "شغّل منيو محفوظ", make: "منيو جديد",

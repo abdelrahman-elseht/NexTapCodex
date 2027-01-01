@@ -3,7 +3,7 @@
 // Pure apart from the print's hash. Excludes changing one there is (special-menu-change.ts), the rule and its checks (menu-times.ts), the save
 // (catalog.ts) and the questions (bot/special-menu.ts).
 import type { Catalog, CatalogInput, CatalogProduct } from "./catalog";
-import { catalogInput } from "./catalog-item-edit";
+import { catalogInput } from "./catalog-input";
 import { siteMenuTimes, USUAL, type MenuTime } from "./menu-times";
 
 export type EditedMenu = Pick<CatalogInput, "categories" | "products"> & { menuTimes: MenuTime[] };

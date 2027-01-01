@@ -1,7 +1,8 @@
 // Owns what an owner's press does to the menu draft's times (add or change a time, tick a section, delete a time, undo)
 // and the ready-made times a new one starts from. Pure; the server's own checks are domain/menu-times.ts.
-import type { MenuTime } from "@/workers/phase1-foundation/src/domain/menu-times";
+import { USUAL, type MenuTime } from "@/workers/phase1-foundation/src/domain/menu-times";
 import { nextOccasion } from "@/workers/phase1-foundation/src/domain/occasion-dates";
+import { isSkip } from "@/workers/phase1-foundation/src/domain/special-menu-change";
 import type { CatalogCategory, CatalogDraft, CatalogProduct, Localized } from "../catalog-model";
 
 export const newTimeId = (): string => `t-${crypto.randomUUID().replaceAll("-", "").slice(0, 20)}`;
@@ -36,7 +37,7 @@ export function toggleSection<D extends CatalogDraft>(draft: D, categoryId: stri
     if (category.id !== categoryId) return category;
     const now = category.times ?? [];
     const next = now.includes(timeId) ? now.filter((id) => id !== timeId) : [...now, timeId];
-    return { ...category, times: next.length ? next : null };
+    return { ...category, times: next.every((id) => id === USUAL) ? null : next };
   }) };
 }
 
@@ -48,7 +49,13 @@ export function withStopsIn(time: MenuTime, ids: ReadonlySet<string>): MenuTime 
   return left.length ? { ...rest, stops: left } : rest;
 }
 
-/** What one item follows: null is the same as its sections, [] all day, ids its own times. */
+/** The times with stops of each other alone. One that only left a weekly menu out (isSkip) goes with that menu. */
+export function keptTimes(times: readonly MenuTime[]): MenuTime[] {
+  const ids = new Set(times.map((time) => time.id));
+  return times.map((time) => withStopsIn(time, ids)).filter((time) => !isSkip(time) || time.stops);
+}
+
+/** What one item follows: null is the same as its sections, [] all day, ids its own times; USUAL among them, its sections too. */
 export function setItemTimes<D extends CatalogDraft>(draft: D, productId: string, times: string[] | null): D {
   return { ...draft, products: draft.products.map((product) => product.id === productId ? { ...product, times } : product) };
 }
@@ -68,12 +75,10 @@ export function removeTime<D extends CatalogDraft>(draft: D, id: string, becomes
   const follow = <R extends { times?: string[] | null }>(record: R, allDay: string[] | null): R => {
     if (!record.times?.includes(id)) return record;
     const left = record.times.filter((one) => one !== id);
-    return { ...record, times: left.length ? left : becomes ? [becomes] : allDay };
+    return { ...record, times: !left.length ? becomes ? [becomes] : allDay : left.every((one) => one === USUAL) ? null : left };
   };
-  const times = (draft.menuTimes ?? []).filter((time) => time.id !== id);
-  const kept = new Set(times.map((time) => time.id));
   return { ...draft,
-    menuTimes: times.map((time) => withStopsIn(time, kept)),
+    menuTimes: keptTimes((draft.menuTimes ?? []).filter((time) => time.id !== id)),
     // A section with no time has none; an item keeps "all day" of its own ([]), whatever its sections do.
     categories: draft.categories.map((category) => follow(category, null)),
     products: draft.products.map((product) => follow(product, [])) };

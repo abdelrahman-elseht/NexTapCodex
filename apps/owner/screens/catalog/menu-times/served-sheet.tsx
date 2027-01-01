@@ -6,13 +6,14 @@ import { Check, Plus } from "lucide-react";
 import { Button } from "@/apps/shared/components/ui/button";
 import { cn } from "@/apps/shared/utils";
 import { FeatureLock, lockedByPro, lockedTier, ProLock, type PlanFeatureState } from "@/apps/owner/plan-features";
-import type { MenuTime } from "@/workers/phase1-foundation/src/domain/menu-times";
+import { USUAL, type MenuTime } from "@/workers/phase1-foundation/src/domain/menu-times";
+import { isSkip } from "@/workers/phase1-foundation/src/domain/special-menu-change";
 import type { CatalogCategory, CatalogProduct, Locale } from "../catalog-model";
 import { nameOf, ProductThumb } from "../product-row";
 import { categoriesOf, categoryName, followedWords, fromCategories } from "../served-view";
 import { addButton, BottomSheet, SheetFrame } from "../sheet-parts";
 import { cafeDate, sameTimes } from "./model";
-import { TimeSheet, type TypedTime } from "./time-sheet";
+import { TimeSheet, type Typed } from "./time-sheet";
 import { andWords, hoursWords, say, timeName } from "./words";
 
 type Props = {
@@ -24,17 +25,18 @@ type Props = {
   /** The New time window is open in place of this one. It is in the address, so Back returns here. */
   making: boolean; onNewTime: () => void; onMade: () => void;
   /** Keeps what New time holds when Back closes it. */
-  typed: RefObject<TypedTime | null>;
+  typed: RefObject<Typed | null>;
   onAddTime: (time: MenuTime) => void;
   /** null: the same as its categories; []: all day; else its own times. */
   onSave: (times: string[] | null) => void;
   onClose: () => void; onDirty?: ((dirty: boolean) => void) | undefined;
 };
 
-export default function ServedSheet({ businessId, pageId, locale, pageLanguage, product, categories, times, plan, timeZone, making, onNewTime, onMade, typed, onAddTime, onSave, onClose, onDirty }: Props) {
+export default function ServedSheet({ businessId, pageId, locale, pageLanguage, product, categories, times: all, plan, timeZone, making, onNewTime, onMade, typed, onAddTime, onSave, onClose, onDirty }: Props) {
   // Undefined until a press: the window then shows what is stored, also after it was loaded anew.
   const [picked, setPicked] = useState<string[] | null | undefined>(undefined);
   const stored = product.times ?? null;
+  const times = all.filter((time) => !isSkip(time));
   const now = picked === undefined ? stored : picked;
   const dirty = picked !== undefined && !sameTimes(picked, stored);
   // Said again when New time closes: it reports "nothing typed" for itself as it goes.
@@ -47,20 +49,14 @@ export default function ServedSheet({ businessId, pageId, locale, pageLanguage, 
     onSave={(time) => { onAddTime(time); setPicked([time.id]); }} />;
 
   const mine = categoriesOf(product, categories);
-  const followed = followedWords(fromCategories(product, categories), times, locale);
+  const followed = followedWords(fromCategories(product, categories, times), times, locale);
   const same = mine.length === 1 ? say(locale, `Same as ${categoryName(mine[0]!, "en")}`, `مثل قسم «${categoryName(mine[0]!, "ar")}»`)
     : mine.length ? say(locale, "Same as its sections", "مثل أقسامه") : say(locale, "Same as its section", "مثل قسمه");
   const sections = andWords(mine.map((category) => categoryName(category, locale)), locale);
   const sameMore = mine.length > 1 ? `${sections}: ${followed}` : followed;
-  const own = now?.length ? now : [];
-  const tick = (id: string) => {
-    const next = own.includes(id) ? own.filter((one) => one !== id) : times.map((time) => time.id).filter((one) => one === id || own.includes(one));
-    setPicked(next.length ? next : null);
-  };
-  const save = () => {
-    const chosen = now?.length ? times.map((time) => time.id).filter((id) => now.includes(id)) : now;
-    if (dirty) onSave(chosen); else onClose();
-  };
+  const own = now?.length ? now : [], usual = now === null || now.includes(USUAL);
+  const shown = inOrder(own, times);
+  const save = () => { if (dirty) onSave(now); else onClose(); };
 
   return <BottomSheet locale={locale} onClose={onClose}>
     <SheetFrame locale={locale} title={say(locale, "When is this served?", "متى يُقدَّم هذا؟")} onClose={onClose}
@@ -74,13 +70,31 @@ export default function ServedSheet({ businessId, pageId, locale, pageLanguage, 
       </div>
       {readOnly && (lockedByPro(plan, "menuTimesEdit") ? <ProLock feature="menuTimes" locale={locale} /> : <FeatureLock feature="menuTimesEdit" tier={editTier} locale={locale} />)}
       <div role="group" aria-label={say(locale, "When is this served?", "متى يُقدَّم هذا؟")} className="grid">
-        <Choice value="same" round on={now === null} disabled={readOnly} title={same} more={sameMore} onPress={() => setPicked(null)} />
+        <Choice value="same" round on={usual} disabled={readOnly} title={same} more={sameMore} onPress={() => { if (!usual) setPicked(asUsual(own, times)); }} />
         <Choice value="all-day" round on={now !== null && !now.length} disabled={readOnly} title={say(locale, "All day", "طوال اليوم")} onPress={() => setPicked([])} />
-        {times.map((time) => <Choice key={time.id} value={time.id} on={own.includes(time.id)} disabled={readOnly} title={timeName(time, locale)} more={hoursWords(time, locale)} onPress={() => tick(time.id)} />)}
+        {times.map((time) => <Choice key={time.id} value={time.id} on={shown.includes(time.id)} disabled={readOnly} title={timeName(time, locale)} more={hoursWords(time, locale)} onPress={() => setPicked(ticked(now, time, times))} />)}
       </div>
       {!times.length && !readOnly && <Button type="button" variant="outline" data-testid="served-new-time" className={addButton} onClick={onNewTime}><Plus aria-hidden="true" />{say(locale, "New time", "وقت جديد")}</Button>}
     </SheetFrame>
   </BottomSheet>;
+}
+
+const inOrder = (ids: readonly string[], times: readonly MenuTime[]) => [USUAL, ...times.map((time) => time.id)].filter((id) => ids.includes(id));
+/** Served as its sections are, and still on the special menus it is on. */
+function asUsual(ids: readonly string[], times: readonly MenuTime[]): string[] | null {
+  const special = times.filter((time) => time.only && ids.includes(time.id)).map((time) => time.id);
+  return special.length ? [USUAL, ...special] : null;
+}
+/** What the item follows after a press on a time. A special menu is added to what it follows, so its other days stay; any other time is its own
+ *  choice in place of its sections'. */
+function ticked(now: readonly string[] | null, time: MenuTime, times: readonly MenuTime[]): string[] | null {
+  const own = now ?? [];
+  if (own.includes(time.id)) {
+    const left = own.filter((id) => id !== time.id);
+    return left.every((id) => id === USUAL || times.some((one) => one.only && one.id === id)) ? asUsual(left, times) : inOrder(left, times);
+  }
+  if (time.only) return inOrder([...own, time.id, ...(own.length ? [] : [USUAL])], times);
+  return inOrder([...own.filter((id) => id !== USUAL), time.id], times);
 }
 
 /** One line to choose: `round` for the two answers that stand alone, else a box to tick. */

@@ -2,7 +2,7 @@
 // times, and putting all of it back exactly (the bot's Undo). An item that is on it and nowhere else stays on it, ended or not: without a time
 // it would be served all day. Pure. Excludes making one (special-menu-edit.ts), the rule (menu-times.ts) and the questions (bot/special-menu*.ts).
 import type { Catalog, CatalogProduct } from "./catalog";
-import { catalogInput } from "./catalog-item-edit";
+import { catalogInput } from "./catalog-input";
 import { siteMenuTimes, USUAL, type MenuTime } from "./menu-times";
 import { isMarked, marksOf, withSpecialMenu, type EditedMenu } from "./special-menu-edit";
 

@@ -7,9 +7,11 @@ import type { Catalog } from "../domain/catalog";
 import { loadEditableCatalog } from "../domain/catalog-item-edit";
 import { requireBusinessProFeature } from "../domain/entitlements";
 import { MAX_MENU_TIME_NAME, MAX_MENU_TIMES } from "../domain/menu-times";
+import { shiftDay } from "../domain/cafe-day";
 import { nextOccasion, nextYearly, type HijriOccasion } from "../domain/occasion-dates";
-import { shiftDay } from "../domain/order-records";
+import { nextRun } from "../domain/special-menu-days";
 import { offSometimes } from "../domain/special-menu-edit";
+import { CHRISTMAS, nextTime, WEEKEND, type Occasion } from "../domain/special-menu-occasions";
 import { askRows, cleared, reply, YES, type ActionContext, type Choice } from "./chat";
 import { botMay } from "./links";
 import type { DecisionModel } from "./models";
@@ -17,8 +19,7 @@ import { hasOtherUnpublishedEdits } from "./publish-queue";
 import { occasionQuestion } from "./questions";
 import { readCafeDay } from "./report-numbers";
 import type { SessionState } from "./session";
-import { shortPrint, type Occasion, type SpecialDraft, type SpecialWhen } from "./special-menu-draft";
-import { nextRun } from "./special-menu-days";
+import { shortPrint, type SpecialDraft, type SpecialWhen } from "./special-menu-draft";
 import { draftForOneDay, goneItems } from "./special-menu-open";
 import { itemsView, pressItems, sectionsOf, typeItems } from "./special-menu-items";
 import { draftName, planSpecial, shownName } from "./special-menu-preview";
@@ -31,8 +32,6 @@ import { answerOf, askGuardOnly, classify, refuse } from "./understanding";
 const { buttons } = words;
 const HIJRI = new Set<string>(["ramadan", "last_ten", "fitr", "adha"] satisfies HijriOccasion[]);
 const isHijri = (occasion: string | undefined): occasion is HijriOccasion => HIJRI.has(occasion ?? "");
-const WEEKEND = [5, 6];
-const weekdayOf = (date: string) => new Date(date).getUTCDay();
 const today = async (ctx: ActionContext) => (await readCafeDay(ctx.db, ctx.person, ctx.now)).today;
 const keep = (state: SessionState, special: SpecialDraft): SessionState => ({ ...state, draft: { ...state.draft, intent: "special_menu", special }, awaiting: special.step === "confirm" ? "confirm" : "special" });
 async function say(ctx: ActionContext, state: SessionState, text: string): Promise<SessionState> { await reply(ctx, text); return cleared(state); }
@@ -51,7 +50,7 @@ export async function understandSpecialMenu(decision: DecisionModel | null, ctx:
   if (read.when.occasion || read.badDates || !decision) return begin(ctx, state, read.when, read.badDates);
   const answers = await classify(decision, { text, questions: [occasionQuestion], purpose: "bot.special_menu" });
   const answer = answers ? answerOf(answers, occasionQuestion) : null;
-  return begin(ctx, state, answer?.decided && answer.optionId !== "other" ? answer.optionId === "weekend" ? { occasion: "days", days: WEEKEND } : { occasion: answer.optionId as Occasion } : {});
+  return begin(ctx, state, answer?.decided && answer.optionId !== "other" ? answer.optionId === "weekend" ? { occasion: "days", days: [...WEEKEND] } : { occasion: answer.optionId as Occasion } : {});
 }
 
 async function begin(ctx: ActionContext, state: SessionState, when: SpecialWhen, badDates = false): Promise<SessionState> {
@@ -95,13 +94,6 @@ async function settleWhen(ctx: ActionContext, state: SessionState, draft: Specia
 }
 const settled = (ctx: ActionContext, state: SessionState, draft: SpecialDraft) => askStep(ctx, state, { ...draft, winner: undefined, step: draft.edit ? "confirm" : "mode" });
 
-/** The next run of these week days that starts after today, as its first and last date. */
-function nextTime(days: readonly number[], now: string): { from: string; to: string } {
-  let from = shiftDay(now, 1);
-  while (!days.includes(weekdayOf(from)) || (days.length < 7 && days.includes(weekdayOf(shiftDay(from, -1))))) from = shiftDay(from, 1);
-  return { from, to: Array.from({ length: 7 }, (_, at) => shiftDay(from, at)).filter((date) => days.includes(weekdayOf(date))).at(-1)! };
-}
-
 const BACK: Choice = { label: buttons.back, value: "back" }, NO: Choice = { label: botText.buttons.no, value: "no" };
 const pairs = (choices: Choice[]): Choice[][] => Array.from({ length: Math.ceil(choices.length / 2) }, (_, row) => choices.slice(row * 2, row * 2 + 2));
 
@@ -112,7 +104,7 @@ async function askStep(ctx: ActionContext, state: SessionState, draft: SpecialDr
   if (step === "confirm" || step === "clash") return confirm(ctx, state, draft, before);
   if (step === "occasion") return show(words.whichOccasion, pairs((["weekend", "days", "ramadan", "last_ten", "fitr", "adha", "christmas", "dates"] as const).map(occasion)), Boolean(draft.edit));
   if (step === "eid") return show(words.whichEid, [[occasion("fitr"), occasion("adha")]]);
-  if (step === "christmas") { const now = await today(ctx); return show(words.whichChristmas, [[nextYearly(12, 25, now), nextYearly(1, 7, now)].map((date) => ({ label: words.day(date), value: `on:${date}` })), [{ label: buttons.otherDates, value: "dates" }]]); }
+  if (step === "christmas") { const now = await today(ctx); return show(words.whichChristmas, [CHRISTMAS.map(([month, day]) => nextYearly(month, day, now)).map((date) => ({ label: words.day(date), value: `on:${date}` })), [{ label: buttons.otherDates, value: "dates" }]]); }
   if (step === "days") return show(words.whichDays, [...pairs([6, 0, 1, 2, 3, 4, 5].map((day) => ({ label: `${days.includes(day) ? "✅ " : "▫️ "}${words.weekday(day)}`, value: `day:${day}` }))), [{ label: buttons.ok, value: "go" }]]);
   if (step === "repeat") {
     const next = nextTime(days, await today(ctx));
@@ -180,7 +172,7 @@ export async function chooseSpecialMenu(ctx: ActionContext, state: SessionState,
       if (choice === "finish") return await go({ step: "confirm" });
     }
     if (choice === "back") return await go(backFrom(draft));
-    if (kind === "occ") return await settleWhen(ctx, state, withWhen(draft, value === "weekend" ? { occasion: "days", days: WEEKEND } : { occasion: value as Occasion, ...(value === "days" ? { days: [] } : {}) }));
+    if (kind === "occ") return await settleWhen(ctx, state, withWhen(draft, value === "weekend" ? { occasion: "days", days: [...WEEKEND] } : { occasion: value as Occasion, ...(value === "days" ? { days: [] } : {}) }));
     if (kind === "on") return await settled(ctx, state, { ...draft, from: value, to: value });
     if (kind === "day") { const day = Number(value), days = draft.days ?? []; return await go({ days: days.includes(day) ? days.filter((one) => one !== day) : [...days, day].sort((a, b) => a - b) }, "tick"); }
     if (kind === "move") return await go({ from: shiftDay(draft.from!, Number(value)), to: shiftDay(draft.to!, Number(value)) }, "redraw");

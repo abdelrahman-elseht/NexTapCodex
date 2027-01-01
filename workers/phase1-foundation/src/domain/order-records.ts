@@ -2,6 +2,7 @@
 // row, the saved form of one order, how a day's saved orders and the order book's rows come together and the compressed pack
 // a day's orders are stored as. A day's totals are order-day-summary.ts. No database here: the order book
 // (order-book-nightly.ts) and the owner's read (order-history.ts) use it through order-history-store.ts.
+import { shiftDay } from "./cafe-day";
 import { gunzipText, gzipText } from "./gzip-text";
 import { giftFrom, standingRecord } from "./order-book-gift";
 
@@ -137,6 +138,6 @@ export async function unpackOrders(data: ArrayBuffer | Uint8Array | number[]): P
 }
 
 /** A local day (YYYY-MM-DD) moved by whole days. */
-export const shiftDay = (day: string, by: number): string => new Date(Date.parse(`${day}T00:00:00Z`) + by * 86_400_000).toISOString().slice(0, 10);
+export { shiftDay };
 /** The oldest local day whose full orders are still kept when today is `today`. */
 export const oldestKeptDay = (today: string): string => shiftDay(today, 1 - ORDER_RECORD_DAYS);

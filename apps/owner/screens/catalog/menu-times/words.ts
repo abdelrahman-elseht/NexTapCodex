@@ -25,8 +25,9 @@ export function andWords(names: readonly string[], locale: Locale): string {
   return `${listWords(names.slice(0, -1), locale)}${say(locale, " and ", " و")}${names[names.length - 1]}`;
 }
 
+/** Hours from a minute to the same one are the whole day, until the café closes. */
 export const hoursWords = (time: Pick<MenuTime, "hours">, locale: Locale): string =>
-  listWords(time.hours.map(([start, end]) => rangeWords(start, end, locale)), locale);
+  listWords(time.hours.map(([start, end]) => start === end ? say(locale, "All day", "طوال اليوم") : rangeWords(start, end, locale)), locale);
 
 /** Week days as the owner reads them: the week starts on Saturday. 0 is Sunday. */
 export const WEEK = [6, 0, 1, 2, 3, 4, 5] as const;
@@ -53,8 +54,9 @@ export function daysWords(days: readonly number[] | undefined, locale: Locale): 
 export const dateWords = (date: string, locale: Locale): string =>
   new Intl.DateTimeFormat(locale === "ar" ? "ar-EG-u-nu-latn" : "en-GB", { day: "numeric", month: "short", timeZone: "UTC" }).format(new Date(`${date}T00:00:00Z`));
 
-/** "8 Feb to 9 Mar", "From 8 Feb", "Until 9 Mar"; empty without dates. */
+/** "8 Feb to 9 Mar", "8 Feb" for one day, "From 8 Feb", "Until 9 Mar"; empty without dates. */
 export function datesWords(from: string | undefined, to: string | undefined, locale: Locale): string {
+  if (from && from === to) return dateWords(from, locale);
   if (from && to) return say(locale, `${dateWords(from, "en")} to ${dateWords(to, "en")}`, `من ${dateWords(from, "ar")} إلى ${dateWords(to, "ar")}`);
   if (from) return say(locale, `From ${dateWords(from, "en")}`, `من ${dateWords(from, "ar")}`);
   return to ? say(locale, `Until ${dateWords(to, "en")}`, `حتى ${dateWords(to, "ar")}`) : "";

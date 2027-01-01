@@ -3,7 +3,8 @@
 // before and after, with who and from where (owner app or bot). Excludes publishing (catalog-publication.ts and the bot's
 // publish queue) and the bot's choice of what to change.
 import type { D1Database } from "@cloudflare/workers-types";
-import { getCatalog, getEffectiveCatalogPageId, saveCatalog, type Catalog, type CatalogCategoryInput, type CatalogProduct, type CatalogProductInput } from "./catalog";
+import { getCatalog, getEffectiveCatalogPageId, saveCatalog, type Catalog, type CatalogProductInput } from "./catalog";
+import { catalogInput, productInput } from "./catalog-input";
 import { MAX_PRICE_MINOR } from "./catalog-limits";
 import { DomainError } from "./errors";
 
@@ -85,17 +86,6 @@ function applyChange(product: CatalogProductInput, change: CatalogItemChange): C
   }
 }
 
-function toInput(product: CatalogProduct): CatalogProductInput {
-  const input: CatalogProductInput & { position?: number } = { ...product };
-  delete input.position;
-  return input;
-}
-
-/** A menu as saveCatalog takes it, unchanged: its times are left out of the sections, which keeps the stored ones. */
-export const catalogInput = (catalog: Catalog): { categories: CatalogCategoryInput[]; products: CatalogProductInput[] } => ({
-  categories: catalog.categories.map((category) => ({ id: category.id, title: category.title, ...(category.imageAssetId ? { imageAssetId: category.imageAssetId } : {}) })),
-  products: catalog.products.map(toInput) });
-
 /** The page's draft; linked_catalog_is_read_only when it shows another page's menu. */
 export async function loadEditableCatalog(db: D1Database, scope: { businessId: string; pageId: string }): Promise<Catalog> {
   if (await getEffectiveCatalogPageId(db, scope.businessId, scope.pageId) !== scope.pageId) throw new DomainError("linked_catalog_is_read_only", 409);
@@ -126,7 +116,7 @@ export async function editCatalogItem(db: D1Database, input: { businessId: strin
   if (input.expectedRevision !== undefined && catalog.revision !== input.expectedRevision) throw new DomainError("revision_conflict", 409);
   const current = catalog.products.find((product) => product.id === input.productId);
   if (!current) throw new DomainError("product_not_found", 404);
-  const changed = input.changes.reduce(applyChange, toInput(current));
+  const changed = input.changes.reduce(applyChange, productInput(current));
   return save(db, input, catalog, current.id, fieldsOf(current), changed, "catalog.product.update");
 }
 

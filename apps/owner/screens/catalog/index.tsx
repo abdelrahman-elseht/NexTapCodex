@@ -44,7 +44,7 @@ import { followedWords, servedCell } from "./served-view";
 import { MenuTimesLine } from "./menu-times-line";
 import { useMenuTimesSave } from "./use-menu-times-save";
 import type { HoursContent } from "./menu-times/day";
-import type { TypedTime } from "./menu-times/time-sheet";
+import type { Typed } from "./menu-times/time-sheet";
 
 type CatalogResponse = CatalogDraft & { revision: number; publishedRevision?: number };
 type Definitions = { customFields: CustomField[]; optionGroups: OptionGroup[] };
@@ -148,7 +148,7 @@ function CatalogEditor({ businessId, pageId, locale, mayPublish = true }: Contex
   const [timeZone, setTimeZone] = useState("Africa/Cairo");
   // The opening hours, for the Menu times page's bar and warnings; and what its time window holds when Back closes it.
   const [hours, setHours] = useState<HoursContent>({});
-  const typedTime = useRef<TypedTime | null>(null);
+  const typedTime = useRef<Typed | null>(null);
   const offers = useOffers({ businessId, pageId, locale, timeZone, productName, saveMenu: async () => {
     // A delete still held goes with an offer's save, alone when nothing else waits.
     if (!catalog || !unsavedMenu()) { await hold.flush(); return null; }
@@ -504,7 +504,7 @@ function CatalogEditor({ businessId, pageId, locale, mayPublish = true }: Contex
         <SuggestedFields suggestions={suggestions} fields={definitions.customFields} locale={locale} saving={saving} onAdd={(suggestion) => void addSuggestedField(suggestion)} />
       </div>
       {onTimes && <Suspense fallback={<LoadingState label={text(locale, "Loading menu times", "جارٍ تحميل أوقات القائمة")} />}>
-        <MenuTimesPage locale={locale} pageLanguage={pageLanguage} draft={{ ...catalog, products }} plan={plan} hours={hours} timeZone={timeZone}
+        <MenuTimesPage businessId={businessId} pageId={pageId} locale={locale} pageLanguage={pageLanguage} draft={{ ...catalog, products }} plan={plan} hours={hours} timeZone={timeZone}
           open={view.time} onOpen={view.openTime} onClose={view.closeTime} typed={typedTime} apply={(change, said) => applyTimes((current) => ({ ...current, ...change(current) }), said)}
           onDirty={(dirty) => { windowTyped.current = dirty; }} />
       </Suspense>}

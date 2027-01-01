@@ -2,9 +2,8 @@
 // their ids, so that a menu of 300 items fits the 8 KB of a saved chat and a change made in the app meanwhile moves no tick to another item.
 // Excludes the questions (special-menu.ts) and the menu itself, which nothing here writes.
 import type { MenuTime } from "../domain/menu-times";
-import type { HijriOccasion } from "../domain/occasion-dates";
+import type { Occasion } from "../domain/special-menu-occasions";
 
-export type Occasion = HijriOccasion | "christmas" | "days" | "dates";
 export type SpecialStep = "occasion" | "eid" | "christmas" | "days" | "repeat" | "propose" | "dates" | "mode" | "items" | "hours" | "name" | "clash" | "confirm";
 
 /** The menu there is that the answers change, or (`again`) use another time; absent: they make a new one. */
