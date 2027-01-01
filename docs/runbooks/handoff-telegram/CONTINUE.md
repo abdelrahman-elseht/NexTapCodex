@@ -2,6 +2,29 @@
 
 Written 2027-01-01. Paste this into a new cloud session on this repository, or tell it to read this file.
 
+## Continue here (2027-01-01)
+
+Pushed and checked, not on staging: sales questions, loyalty, checkout offers, special menus (rule, bot, owner app), opening hours and closed today, the sender's gift on their own items, and the server side of friends' gifts. The jobs table and the notes below describe each.
+
+**First check what the last session finished:** `git log --oneline -8`.
+- Friends' gifts, the phone side: in the branch when `public/profile-assets/site/friend-gifts.js` exists. It may be pushed only with `tests/e2e/journey-j15-friends-gifts.spec.ts` passing. A first browser try hung at its first step: the cause must be known. Missing from the branch: build it again from "Gifts in a shared cart", phone side.
+- Announcements: in the branch when `bot/announcement*.ts` exists.
+
+**Left, in this order:**
+1. Medium. The daily report (job 6), by message: 12 at night by default, for the day that just ended; the owner changes the hour, picks days or stops it by message. It also names items sold out for 2 days or more.
+2. Medium. Three alerts, approved by the user, each with its own switch: an order not confirmed for 5 minutes; orders still stopped, perhaps forgotten; an offer or a special menu that ends tomorrow, with a button to extend it. Not wanted: "no orders for 2 hours".
+3. Large, split it. The report page (job 6).
+4. Medium. Offers the bot suggests with their reason (3b), and offers on one item or a meal, with days, hours or an end (rest of 3a).
+5. Small. Special menus: their own button on the owner's menu times page, in place of the end of the "New time" list; the help topic; one optional line in onboarding. Open question to the user: "منيو" or "قائمة" in the owner app.
+6. Small. A limit of AI calls a day for each cafe.
+7. Small, costs a little, **ask first**: one run of real Egyptian messages on the live decision and text models, for all jobs together. Include "كام واحد كسب هدية النهارده", which must not be read as a settings request.
+8. Medium. Connect Telegram (job 7).
+9. Medium. The cashier's open order (job 8): pictures to the user before building.
+10. One complete check: `npm run check:all`, the full tests once, the browser journeys, the production build.
+11. **Ask first:** merge, staging, then the test cafe with a short list of things to try. Back the cafe up before. The staff Worker and the owner app go out before the guest pages. Pictures of the special menu screens were sent to the user on 2027-01-01.
+
+Still to check on the way: the day's Sales when a friend's gift is lost after sending (journey j15, step 4); a real phone scanning the larger shared cart code.
+
 ## Goal
 
 The Telegram bot becomes an assistant, so a cafe owner can run the day without opening the website: ask about sales, make and suggest offers, change loyalty, menu times, opening hours, close for today and post announcements. Finish the main functions first. Connecting Telegram comes last.
@@ -10,7 +33,11 @@ The Telegram bot becomes an assistant, so a cafe owner can run the day without o
 
 - **You are the orchestrator and verifier. You write no code.** You give each agent one exact goal, then check its evidence against that goal, against regression and against drift. Builder: Opus 5.6, medium effort (the user's change on 2027-01-01; it was Sonnet, high). Tests, reading and browser use: Haiku, high effort, never edits code.
 - One job for each agent, on average 30 minutes and never over 45, then a new agent; a small job may continue with the same one. Split a large job first, so that no agent reaches context compaction. One or two agents at once. No test run twice without a reason.
-- Near the 5-hour usage limit, stop and update this file.
+- Save tokens: an agent reads only the files its brief names; the same agent continues a small follow-up; only the tests around a change, once; the full suite once, at the end; reports under 200 words.
+- Agents never commit. Check each job alone in a clean copy (`git worktree` in the scratchpad, `node_modules` linked, only that job's files copied): types, lint, architecture, file-budget, docs, encoding, customer-view and the related tests. Commit there, then push. This keeps two jobs in one folder apart. Read the code that writes money or saved data yourself.
+- A job is done when it was tried the way its user meets it: a bot job by messages through the bot, a guest or owner screen in a browser. Say plainly what was not checked.
+- In the cloud container, when Playwright misses its browser or ffmpeg version, link the missing version's folder in `/opt/pw-browsers` to the installed one. Never run `playwright install`.
+- Near the 5-hour usage limit, stop and update this file. An agent that the limit stopped is resumed with a message, never started again.
 - Branch: `claude/beautiful-cannon-uha1a6`, pushed after each checked job. No pull request unless asked.
 - **Ask first:** a merge to `release/staging` or `main`, any staging change or deploy, raising a size limit, anything that costs money, or a clash between this plan and the code that changes what a user sees.
 - Reply in English, even to Arabic. After each job: a few short lines with the result, the evidence, what was not checked and what is next. Size as small, medium or large, never days.
@@ -30,7 +57,7 @@ Mostly code and the decision model; the text model (LLM) only where new words mu
 
 ## State
 
-- Branch `claude/beautiful-cannon-uha1a6`. Pull request 75 (orders and cashier) is merged and on staging. Everything after it is **not** on staging: this file and job 1.
+- Branch `claude/beautiful-cannon-uha1a6`. Pull request 75 (orders and cashier) is merged and on staging. Everything after it is **not** on staging.
 - **Job 1 is built, reviewed and merged into the branch**: sales, "profit" answered as sales, best sellers, not sold, busy hours, hours without orders, running offers, most used offers; today, yesterday, 7 and 30 days. Files `bot/report-*.ts`; tests `tests/integration/phase1-telegram-bot-questions.test.ts`. The text model is never used. Orders and money are tested equal to the Sales page's; items and hours use its rules but were not compared with it directly.
 - Full check (`npm run check:all`): types, lint and the other static checks passed. The full test run (`npm test`) passed on 2027-01-01: 5786 passed, 1 skipped. No need to repeat it before new code. It needs a Playwright browser, or the browser tests fail at launch.
 - **Job 1, still to do:**
@@ -39,9 +66,11 @@ Mostly code and the decision model; the text model (LLM) only where new words mu
   3. Known limits: no figure for one item or one offer; offers on a single item are not counted as used; a message that mixes a change and a question still goes to the text model's splitter.
 - **Job 2 is built**: the loyalty settings (friends' stamps, stamps needed, a percent prize, the wait between stamps, the smallest order) seen and changed by message, several as one change, shown old then new before yes, with Undo. Files `bot/loyalty*.ts`; tests `tests/integration/phase1-telegram-bot-loyalty.test.ts`. In the app only: other prizes, turning loyalty on or off, one customer's stamps. The closed question and the new wording of the `loyalty` intent were not tried on the live decision model.
 - **Job 3a is built for checkout offers** (buy N get M free, a percent off the order): made and ended by message, shown in full before yes, with Undo. Files `bot/offer-*.ts`, `bot/offers.ts`; `bot/confirmed-change.ts` is the shared write, publish and Undo for the next jobs. Still to do: offers on one item or a meal, and days, hours or an end date (the bot says to use the app). Not tried on the live decision model.
-- `bot/commands.ts` has about 292 lines; over 300 it needs an entry in the file budget. Put new work in new files.
+- `bot/commands.ts` has about 286 lines; over 300 it needs an entry in the file budget. Put new work in new files.
 - The AI onboarding is on staging with its latest changes (checked in git on 2027-01-01; not run live that day, and whether the AI key is set there is not checked).
-- Job 4, special menus, on 2027-01-01: the rule (`domain/menu-times.ts`, `only`) and making one by message (`bot/special-menu*.ts`) are built. Left: show the schedule, end one, use it again, change one day; then the owner app (`time-sheet.tsx` loses `only` on an edit and refuses equal hours, `served-view.ts` ignores `USUAL`: fix before any release), then the onboarding line. The live decision model has not tried the new `special_menu` intent.
+- Job 4, special menus, on 2027-01-01: the rule (`domain/menu-times.ts`, `only`) and making, seeing, ending, using again and changing one by message (`bot/special-menu*.ts`) are built, with Undo; deleting for good is the app's. An ended menu is a last date in the past (one cancelled before it started loses its dates); a weekly one skipped once is a `skip-` time that `stops` it. The owner app (`apps/owner/screens/catalog/menu-times/menu*.ts*`, `what-runs.tsx`) makes, shows, changes, ends, leaves out, brings back and uses again the same menus through the same `domain/special-menu-*.ts` functions; the user has not seen its screens yet, so show pictures before a release. Left: the app's help topic, then the onboarding line. The live decision model has not tried the `special_menu` intent or the `menus` and `which_menu` questions.
+- **Job 5 is built.** Opening hours and closed today: the hours seen and changed by message for some week days or one date, closed for today only, orders stopped for 30 minutes, today or until turned on, and opened again, all shown before yes, with Undo. Files `bot/hours*.ts`, `bot/order-stop-chat.ts`, `domain/opening-hours-edit.ts`; tests `tests/integration/phase1-telegram-bot-hours.test.ts`. Hours are the fields the app's hours screen saves, changed in the draft and the live copy, with one publish; stops are read live, with none. Left to the app: a range of special dates, timed schedules, one order type's own times. Not tried on the live decision model (the `hours` and `closed_today` intent lines changed).
+- **Announcements (job 5) are built**: posted, seen and removed by message, with an end or until removed, shown in both languages before yes, with Undo. Files `bot/announcement*.ts`, `bot/openrouter-announcement.ts`, `domain/page-announcement.ts`; tests `tests/integration/phase1-telegram-bot-announcement.test.ts` and `tests/unit/telegram-announcement-read.test.ts`. First use of the text model for wording: its text is dropped when it holds a number, price, offer or day the owner did not say. A planned announcement with both languages now shows each page its own (`domain/schedule-effects.ts`). Left to the app: one that starts later. Not tried on the live models (the guard question and the `announcement` intent line changed, and the `bot.announcement` prompt is new).
 
 ## Jobs, in order
 
@@ -132,7 +161,7 @@ Before part 1, read in the code on 2027-01-01: an order held one gift, the one o
    - Storage: the same `order_book.gift` JSON. One gift on the order is written as before (`f: 1` when it is a friend's). With more, the first is the same object and the others are in `more` ({c, g, u, m, n, f, d, s}), each with its own end `s`; `x` is the sale without any gift and `b` what service and tax are worked out from, so the total is known when only some are lost.
    - Money, two gifts or more (`withGifts` in `domain/gift-pricing.ts`): the offers are worked out once on the whole cart; each gift takes off only its person's part of what they leave; service and tax once, at the end. With one gift that takes something off, the one-gift formula (`withGift`, `site/gift.js`) is used.
    - An `alone` gift beside another person's: it replaces its own person's share of the offers and nobody else's, so it takes off only what it saves more than that share, or nothing.
-   - Next, the phone: collect friends' codes and units, the same formula in `site/gift.js`, the split of the bill, `friendGifts` in the waiter's code and in the owner app's scan of it (`apps/owner/screens/counter/order-code-scan.tsx`), and the words for a friend's gift that is gone. The staff Worker with the order book goes out before any page that sends `friendGifts`.
+   - Phone side (built on 2027-01-01, not released): a friend's code carries the gift's one-time code as a last line (`site/group-cart.js`); the phone that orders prices all gifts (`site/friend-gifts.js`), splits the bill, sends `friendGifts`, and puts them in the waiter's code (`f`), which the owner app reads. A code that does not fit (900 letters) is not drawn and the window says there are too many items. Not done: a friend who already collected other people's carts passes their items on, not their gifts. The staff Worker with the order book and the owner app go out before the page that sends `friendGifts`.
 2. Large, after 1 and split: every friend's gift on their own items in the same order. Each gift is checked, held, used or given back on its own; the total, the split of the bill, the cashier's screen, the order's record and Sales show them all. No gift may be used twice or lost when the order is cancelled.
 
 ## The bot leads: a menu without typing it all (job 4)
@@ -154,7 +183,7 @@ Code runs the conversation from fixed steps. Taps use no model. The same pattern
 - The user's default (2027-01-01): 12 at night, the end of the day, not 21:00. The owner can change it by message, for example to 1 after midnight. A report sent at or after midnight must cover the day that just ended, not the new empty one.
 - Needs a small table for what to send and when (a D1 migration: next free number). One report for each due time, never twice, also after a retry. Many cafes will pick the same hour: send in small groups, never all in one second. It reads the same database the orders use.
 - A cafe without orders that day gets one line, not an empty report.
-- Ideas proposed, each with its own switch: orders waiting for Confirm longer than usual; a best seller still marked sold out; a day well below the usual, with one suggested offer; an offer that ends tomorrow, with Extend; a weekly summary. At most one unasked message a day besides the report and waiting orders, and none at night.
+- Alerts: the three the user approved on 2027-01-01 ("Continue here", 2), each with its own switch. At most one unasked message a day besides the report and waiting orders, and none at night.
 
 ## The report page (job 6, asked for by the user on 2027-01-01)
 
@@ -204,4 +233,4 @@ The next session measures this: the bot already logs the tokens and cost of ever
 
 ## First step
 
-Read this file, `AGENTS.md`, and the bot's `INDEX.md`. Check the branch head and that it is clean. Give the missing tests of job 1 to one agent, then start job 2.
+Read this file, `AGENTS.md` and the bot's `INDEX.md`. Check the branch head, that it is clean, and the two points under "Continue here". Then start at the first thing left.
