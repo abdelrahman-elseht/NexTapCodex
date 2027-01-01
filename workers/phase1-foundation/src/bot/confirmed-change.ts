@@ -1,4 +1,4 @@
-// Owns what every change to the live page does once the owner said yes: both permissions checked again, the write, its
+// Owns what every change to the live page does once the owner said yes: its permissions checked again, the write, its
 // refusal as one clear line, the audit row Undo reads, the live republish, and the result with its Undo button. The undo of
 // such a change runs the same way. Excludes the question before it (chat.ts `ask`) and the write itself (the caller's
 // domain function), and menu edits, which publish in batches (actions.ts).
@@ -10,7 +10,11 @@ import { botText } from "./texts";
 /** The audit operation of every undo of a live change; its entity is the undone audit row. */
 export const LIVE_CHANGE_UNDO = "telegram.live_change.undo";
 
+/** What a change to the page itself needs; a change whose owner app route asks for something else names it. */
+const PAGE_CHANGE = ["page:edit", "page:publish"] as const;
+
 interface Write<T> {
+  capabilities?: readonly string[];
   write: () => Promise<T>;
   /** The line for a refusal, by DomainError code; any other 409 is "changed meanwhile". */
   refusals: Readonly<Record<string, string>>;
@@ -20,7 +24,7 @@ export interface LiveChange extends Write<{ entityId: string; recorded: Record<s
 
 /** The write's result, or null after telling the owner why nothing was done. */
 async function permitted<T>(ctx: ActionContext, change: Write<T>): Promise<T | null> {
-  if (!await botMay(ctx.db, ctx.person, "page:edit") || !await botMay(ctx.db, ctx.person, "page:publish")) { await reply(ctx, botText.notAllowed); return null; }
+  for (const capability of change.capabilities ?? PAGE_CHANGE) if (!await botMay(ctx.db, ctx.person, capability)) { await reply(ctx, botText.notAllowed); return null; }
   try { return await change.write(); } catch (error) {
     if (!(error instanceof DomainError)) throw error;
     await reply(ctx, change.refusals[error.code] ?? (error.status === 409 ? botText.changedMeanwhile : botText.failed));
@@ -36,7 +40,9 @@ async function record(ctx: ActionContext, operation: string, entityType: string,
   return id;
 }
 
-async function goLive(ctx: ActionContext, done: string): Promise<string> {
+/** A person who may make the change but not publish leaves the page to the next publish, as the owner app does. */
+async function goLive(ctx: ActionContext, { capabilities = PAGE_CHANGE, done }: Pick<Write<unknown>, "capabilities" | "done">): Promise<string> {
+  if (!capabilities.includes("page:publish") && !await botMay(ctx.db, ctx.person, "page:publish")) return `${done} ${botText.savedNotLive}`;
   const outcome = await ctx.publisher.republishLive(ctx.person);
   return outcome.status === "failed" ? `${done} ${botText.savedNotLive}` : done;
 }
@@ -45,11 +51,11 @@ export async function runLiveChange(ctx: ActionContext, change: LiveChange): Pro
   const written = await permitted(ctx, change);
   if (!written) return;
   const auditId = await record(ctx, change.operation, change.entityType, written.entityId, written.recorded);
-  await ctx.telegram.sendMessage(ctx.person.chatId, await goLive(ctx, change.done), [[{ text: botText.buttons.undo, callbackData: `u:${auditId}` }]]);
+  await ctx.telegram.sendMessage(ctx.person.chatId, await goLive(ctx, change), [[{ text: botText.buttons.undo, callbackData: `u:${auditId}` }]]);
 }
 
 export async function undoLiveChange(ctx: ActionContext, auditId: string, change: Write<unknown>): Promise<void> {
   if (await permitted(ctx, { ...change, write: async () => { await change.write(); return true; } }) === null) return;
   await record(ctx, LIVE_CHANGE_UNDO, "telegram_live_change", auditId, {});
-  await reply(ctx, await goLive(ctx, change.done));
+  await reply(ctx, await goLive(ctx, change));
 }

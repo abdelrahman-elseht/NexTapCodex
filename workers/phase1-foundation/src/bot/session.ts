@@ -29,6 +29,28 @@ export interface OfferDraft {
   offerId?: string | undefined;
 }
 
+export type LoyaltyField = "friends" | "stamps" | "prize" | "gap" | "minimum";
+/** The loyalty settings the owner wants changed; one not said is absent and stays as it is. */
+export interface LoyaltyDraft {
+  /** Who gets a stamp in a group order. */
+  friends?: "owner" | "members" | undefined;
+  stamps?: number | undefined;
+  /** Percent off the order. */
+  prize?: number | undefined;
+  /** Minutes between two stamps. */
+  gap?: number | undefined;
+  /** The smallest order, in minor units; 0 is none. */
+  minimum?: number | undefined;
+  /** Said, but not its value: asked one by one. */
+  ask?: LoyaltyField[] | undefined;
+  /** The message also names a prize that is made in the app. */
+  prizeInApp?: boolean | undefined;
+  /** A number in the message was not understood. */
+  partly?: boolean | undefined;
+  /** The change as the owner saw it, so a yes never saves another one. */
+  shown?: string | undefined;
+}
+
 /** A request being built from one message, filled step by step (by patterns, the model, buttons or a typed answer). */
 export interface RequestDraft {
   intent: Intent;
@@ -38,6 +60,7 @@ export interface RequestDraft {
   priceMinor?: number | undefined;
   newItem?: NewItemDraft | undefined;
   offer?: OfferDraft | undefined;
+  loyalty?: LoyaltyDraft | undefined;
   /** The text the request came from (typed messages only), kept until the request ends, for the steps that read it. */
   text?: string | undefined;
   /** Set once the owner chose what happens with other unpublished app edits. */
@@ -46,7 +69,7 @@ export interface RequestDraft {
   bigChangeConfirmed?: boolean | undefined;
 }
 
-export type Awaiting = "item_name" | "price_number" | "new_item_name" | "confirm" | "choice" | "offer";
+export type Awaiting = "item_name" | "price_number" | "new_item_name" | "confirm" | "choice" | "offer" | "loyalty";
 
 export interface SessionState {
   draft?: RequestDraft | undefined;

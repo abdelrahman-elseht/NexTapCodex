@@ -2,6 +2,7 @@
 // get some, percent off items, items together at one price), the gift that form makes with its name in both languages, and what the
 // screens say about how it is given. The Worker checks and saves it (domain/loyalty-gift.ts). Excludes drawing (gift-discount.tsx, free-pages.tsx).
 import type { GiftDeal, GiftInput, SavedGift } from "@/workers/phase1-foundation/src/domain/loyalty-gift";
+import { orderOffName } from "@/workers/phase1-foundation/src/domain/loyalty-program-limits";
 import { readHundredths, readWhole } from "../../number-text";
 import type { CatalogProduct } from "../catalog/catalog-model";
 import { money, type Menu as OfferMenu } from "../live-editor/checkout-offers/offer-model";
@@ -64,7 +65,7 @@ export function giftWords(form: GiftForm, menu: OfferMenu, unit: Both): FreeWord
   if (kind === "delivery") return say({ en: `Free delivery${from.en}`, ar: `توصيل مجاني${from.ar}` });
   if (kind === "money") {
     const amount = draft.offBy === "pct" ? { en: `${draft.off}%`, ar: `${draft.off}%` } : { en: money(off, unit.en), ar: money(off, unit.ar) };
-    return say({ en: `${amount.en} off an order${from.en}`, ar: `خصم ${amount.ar} على طلب${from.ar}` });
+    return say(orderOffName(amount, from));
   }
   if (kind === "combo") {
     const price = { en: money(readHundredths(form.price) ?? 0, unit.en), ar: money(readHundredths(form.price) ?? 0, unit.ar) };

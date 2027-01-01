@@ -7,7 +7,7 @@ import { counterRingsRemote, deletePagerSubscription, listPagerSubscriptions, pa
 import { formatTableList, maxTableCount, parseTableList } from "../domain/pager-tables";
 import { authorizeOwnerRoute, input } from "./owner-route-helpers";
 import { pagerBackground, pagerPublicKeyCacheBust, sendPager } from "../domain/pager-push";
-import { operatingPageCondition } from "../domain/operating-pages";
+import { operatingPagePlan } from "../domain/operating-pages";
 import { orderBook } from "../domain/order-book";
 import { requireFeature, tierHasFeature, type PlanFeature } from "../domain/entitlements";
 import { confirmAnswer, confirmStampInput } from "./owner-loyalty";
@@ -26,9 +26,8 @@ export const subscriptionInput = z.object({
  *  comes in the same query as the page. */
 export async function branchAccess(context: Context<App>, feature?: PlanFeature, fences?: (name: string) => string | undefined): Promise<{ denied: Response } | { planTier: string | null }> {
   // both read at once; the refusal comes first, as before
-  const [denied, page] = await Promise.all([authorizeOwnerRoute(context, "page:edit", undefined, undefined, fences), context.env.DB.prepare(`SELECT b.plan_tier AS planTier FROM business_pages p JOIN businesses b ON b.id=p.business_id
-    WHERE p.id=? AND p.business_id=? AND ${operatingPageCondition("p")} AND p.deleted_at IS NULL AND p.archived_at IS NULL`)
-    .bind(context.req.param("pageId") ?? "", context.req.param("businessId") ?? "").first<{ planTier: string | null }>()]);
+  const [denied, page] = await Promise.all([authorizeOwnerRoute(context, "page:edit", undefined, undefined, fences),
+    operatingPagePlan(context.env.DB, { businessId: context.req.param("businessId") ?? "", pageId: context.req.param("pageId") ?? "" })]);
   if (denied) return { denied };
   if (!page) return { denied: await context.notFound() };
   if (feature) requireFeature(page.planTier, feature);

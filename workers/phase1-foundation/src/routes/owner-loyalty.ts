@@ -14,6 +14,7 @@ import { confirmWithStamp, orderStampKey, undoOrderStamp } from "../domain/loyal
 import { giftForSaving, readGift, validateGift } from "../domain/loyalty-gift";
 import { settleBeforeStamp, settleConfirmed } from "../domain/loyalty-gift-settle";
 import { saveProgram } from "../domain/loyalty-program-save";
+import { COOLDOWN_MINUTES, STAMPS_NEEDED } from "../domain/loyalty-program-limits";
 import { orderBook } from "../domain/order-book";
 import { pageAddress, publicPageUrl } from "../domain/public-page-url";
 import { cardPhone, loyaltyCardSecret, loyaltyPhoneSecret, normalizePhone, normalizePin, phoneKey } from "../domain/loyalty-keys";
@@ -81,8 +82,8 @@ router.get(owner + "/settings", async (context) => {
 router.put(owner + "/settings", async (context) => {
   const access = await authorizeLoyaltyManager(context);
   if ("denied" in access) return access.denied;
-  const body = await input(context, z.object({ enabled: z.boolean(), stampsNeeded: z.number().int().min(2).max(20), rewardEn: oneLine(60), rewardAr: oneLine(60),
-    cooldownMinutes: z.number().int().min(0).max(43200), cashierDailyCap: z.number().int().min(1).max(9999),
+  const body = await input(context, z.object({ enabled: z.boolean(), stampsNeeded: z.number().int().min(STAMPS_NEEDED.min).max(STAMPS_NEEDED.max), rewardEn: oneLine(60), rewardAr: oneLine(60),
+    cooldownMinutes: z.number().int().min(COOLDOWN_MINUTES.min).max(COOLDOWN_MINUTES.max), cashierDailyCap: z.number().int().min(1).max(9999),
     undoMinutes: z.number().int().min(1).max(120).optional(),
     // the smallest order that earns a stamp, minor units of the page's currency, 0 off; an older owner app sends none (kept)
     minOrderMinor: z.number().int().min(0).max(MAX_MIN_ORDER_MINOR).optional(),

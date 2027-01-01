@@ -21,7 +21,7 @@ export type Intent = typeof INTENTS[number];
 const intentLabels: Record<Intent, string> = {
   sold_out: "an item is sold out / finished today", back: "an item is available again", price: "change an item's price",
   new_offer: "start a discount or offer", end_offer: "end or stop an offer", hours: "change opening hours",
-  closed_today: "closed today", announcement: "post an announcement on the page", loyalty: "change the loyalty programme",
+  closed_today: "closed today", announcement: "post an announcement on the page", loyalty: "see or change the loyalty stamps settings",
   new_item: "add a new menu item", hide_item: "hide or remove an item from the menu", analytics: "a question about sales, orders, best sellers, busy hours or the offers there are now",
   undo: "undo the last change", help: "asks what the bot can do", multiple: "more than one request in one message", unclear: "unclear",
 };
@@ -53,6 +53,21 @@ export const offerQuestion: ClosedQuestion = { id: "offer", prompt: "What kind o
   { id: "amount", label: "an amount of money off the whole order" },
   { id: "delivery", label: "free delivery" },
   { id: "other", label: "another kind of offer" },
+] };
+
+/** What a loyalty message is about; `loyalty.ts` reads the values themselves from the words. */
+export const loyaltyQuestion: ClosedQuestion = { id: "loyalty", prompt: "What does the café owner want to do with the loyalty stamps?", options: [
+  { id: "show", label: "see the settings as they are now" },
+  { id: "friends", label: "who in a group order gets a stamp: friends too, or only the one who ordered" },
+  { id: "stamps", label: "how many stamps a guest collects for the prize" },
+  { id: "prize", label: "make the prize a percent off the whole order" },
+  { id: "prize_other", label: "make the prize an item, an amount of money or something else" },
+  { id: "gap", label: "how long a guest waits between two stamps" },
+  { id: "minimum", label: "the smallest order that gets a stamp" },
+  { id: "several", label: "several of these settings together" },
+  { id: "switch", label: "turn the loyalty programme on or off" },
+  { id: "customer", label: "the stamps or card of one particular customer" },
+  { id: "other", label: "something else" },
 ] };
 
 export const ITEM_NONE = "none";

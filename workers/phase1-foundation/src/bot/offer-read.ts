@@ -3,26 +3,16 @@
 // for a message the decision model already called an offer. What is not clearly said stays absent, so offers.ts asks.
 // Pure. Excludes which menu item the words mean (offers.ts) and any write.
 import { MAX_DEAL_UNITS, MAX_ORDER_OFF_PCT } from "../domain/order-deals";
-import { normaliseName } from "./item-search";
-import { onePriceMinor, westernDigits } from "./numbers";
+import { COUNTS, MIN_WORD, NUMBER, PERCENT, numberOf, plain } from "./number-words";
+import { onePriceMinor } from "./numbers";
 import type { OfferDraft, OfferSide } from "./session";
 
-/** Normalised words with every percent sign written "pct", thousands joined and a decimal point kept as "10d5". */
-const plain = (text: string) => normaliseName(westernDigits(text).replace(/(\d),(?=\d{3}(?!\d))/g, "$1").replace(/(\d)\.(?=\d)/g, "$1d")
-  .replace(/[%٪]|(?:في\s*|ب)(?:ال)?مي[هة]|percent/gi, " pct "));
-const numberOf = (token: string) => Number(token.replace("d", "."));
-
-const NUMBER = "\\d+(?:d\\d+)?";
-const PERCENT = `(?:${NUMBER} pct|pct ${NUMBER})`;
 const OFF = "(?:ال)?(?:خصم|تخفيض|ديسكاونت)|discount|off";
 const LEAD = "(?:(?:من فضلك|لو سمحت|عايز|عايزه|عاوز|عاوزه|اعمل|اعملي|اعمللي|اعملنا|نعمل|ضيف|حط|نزل|شغل|ابدا|عرض|اوفر|جديد|please|make|add|create|start|a|an|new|offer) )*";
 const WHOLE_ORDER = "(?:علي |ع ?)?(?:(?:كل|اي|اجمالي) )?(?:ال)?(?:اوردر|اوردرات|طلب|طلبات|طلبيه|فاتوره|حساب)(?: (?:كله|كلها))?|(?:on |off )?(?:(?:the|any|all|every|whole|entire|total) )*(?:orders?|bill)";
-const MIN_WORD = "فوق|اكتر من|اكبر من|(?:ب)?(?:ال)?حد (?:ال)?ادني|اقل (?:طلب|اوردر)|over|above|more than|at least|minimum|min";
 const MINIMUM = `(?:لل\\S+ )?(?:(?:لو|اذا|لما|if)(?: \\S+){0,3}? )?(?:${MIN_WORD}) ${NUMBER}(?: (?:جنيه|ج|egp|le|pounds?))?`;
 const BUY = "(?:(?:اللي|لو|لما) )?(?:اشتري|يشتري|تشتري|buy)";
 const TAKE = "(?:(?:و ?)?(?:خد|خود|ياخد|ويا ?خد|تاخد)|(?:and )?get)";
-const COUNTS: Readonly<Record<string, number>> = { واحد: 1, واحده: 1, one: 1, a: 1, an: 1, اتنين: 2, اثنين: 2, two: 2, تلاته: 3, تلات: 3, ثلاثه: 3, three: 3, اربعه: 4, اربع: 4, four: 4,
-  خمسه: 5, خمس: 5, five: 5, سته: 6, ست: 6, six: 6, سبعه: 7, سبع: 7, seven: 7, تمانيه: 8, تمن: 8, eight: 8, تسعه: 9, تسع: 9, nine: 9 };
 const FREE = /(?<= )(?:هديه|مجانا|مجاني|ببلاش|فري|for free|free)(?= )/g;
 /** "and the third is free", "and one of the same": the item bought is the item given. */
 const NTH = /^(?:ال)?(?:تاني|تالت|ثالث|رابع|خامس|سادس)$|^the (?:second|third|fourth|fifth)(?: one)?$/;

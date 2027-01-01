@@ -1,6 +1,6 @@
 // The café the bot-question tests talk to: the whole Worker's database with one published café, its linked owner, fake
 // Telegram, models and publisher, and orders written as the order route writes them. Used by
-// phase1-telegram-bot-question*.test.ts, phase1-telegram-bot-offers.test.ts and phase1-order-deal-edit.test.ts.
+// phase1-telegram-bot-question*.test.ts, phase1-telegram-bot-offers.test.ts, phase1-telegram-bot-loyalty.test.ts and phase1-order-deal-edit.test.ts.
 import { readFile, readdir } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { expect } from "vitest";

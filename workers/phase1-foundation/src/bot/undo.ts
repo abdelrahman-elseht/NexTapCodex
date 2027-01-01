@@ -1,7 +1,7 @@
 // Owns the bot's Undo: for 30 minutes, a change the bot made (price, a choice's price, shown or hidden, name, a new
 // item, sold out today) can be put back from its audit row, once, and only while the item still looks the way that
 // change left it. A new item is hidden rather than deleted (deleting stays in the owner app). A change to the live page
-// (a checkout offer made or ended) is found here too, so "the last one" is the last of them all, and put back by its own
+// (a checkout offer made or ended, the loyalty settings) is found here too, so "the last one" is the last of them all, and put back by its own
 // file (LIVE_UNDO). Excludes recording the change (domain/catalog-item-edit.ts, actions.ts, confirmed-change.ts).
 import { getCatalog } from "../domain/catalog";
 import { editCatalogItem, type ItemFields } from "../domain/catalog-item-edit";
@@ -11,12 +11,14 @@ import { botMay } from "./links";
 import { finishWithPublish, itemName } from "./actions";
 import type { ActionContext } from "./chat";
 import { LIVE_CHANGE_UNDO } from "./confirmed-change";
+import { LOYALTY_CHANGED, undoLoyalty } from "./loyalty-write";
 import { OFFER_ADDED, OFFER_ENDED, undoOffer } from "./offer-write";
 import { botText } from "./texts";
 
 export const UNDO_WINDOW_MS = 30 * 60_000;
 /** Who puts back each change made through confirmed-change.ts. */
-const LIVE_UNDO: Readonly<Record<string, (ctx: ActionContext, row: AuditRow) => Promise<void>>> = { [OFFER_ADDED]: undoOffer, [OFFER_ENDED]: undoOffer };
+const LIVE_UNDO: Readonly<Record<string, (ctx: ActionContext, row: AuditRow) => Promise<void>>> = { [OFFER_ADDED]: undoOffer, [OFFER_ENDED]: undoOffer,
+  [LOYALTY_CHANGED]: undoLoyalty };
 const UNDOABLE = ["catalog.product.update", "catalog.product.create", "catalog.product.sold_out", ...Object.keys(LIVE_UNDO)];
 
 interface AuditRow { id: string; operation: string; entity_id: string; metadata_json: string; created_at: string }

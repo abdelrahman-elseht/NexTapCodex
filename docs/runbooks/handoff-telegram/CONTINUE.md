@@ -37,7 +37,7 @@ Mostly code and the decision model; the text model (LLM) only where new words mu
   1. Done on 2027-01-01: the missing tests, and two fixes they found (quiet hours over midnight, meal money in two currencies; the Sales page still adds currencies: `docs/known-issues/telegram-meal-money-currencies.md`).
   2. Not done, and it costs a little money, so ask first: a try on the live decision model. The new wording of the `analytics` intent and the second question were only tested with a fake model.
   3. Known limits: no figure for one item or one offer; offers on a single item are not counted as used; a message that mixes a change and a question still goes to the text model's splitter.
-- **Job 2 is not done.** The owner app already saves all four loyalty settings, now with a test for refused values (`tests/integration/phase1-loyalty-owner-settings.test.ts`), and a gift can be 20% off the whole order (`domain/gift-pricing.ts`). The bot itself still answers "not in the bot yet" (`NOT_IN_BOT_YET` in `bot/actions.ts`). In jobs 2 to 5 the work is the bot: understand the message, show the change, wait for yes, save, Undo.
+- **Job 2 is built**: the loyalty settings (friends' stamps, stamps needed, a percent prize, the wait between stamps, the smallest order) seen and changed by message, several as one change, shown old then new before yes, with Undo. Files `bot/loyalty*.ts`; tests `tests/integration/phase1-telegram-bot-loyalty.test.ts`. In the app only: other prizes, turning loyalty on or off, one customer's stamps. The closed question and the new wording of the `loyalty` intent were not tried on the live decision model.
 - **Job 3a is built for checkout offers** (buy N get M free, a percent off the order): made and ended by message, shown in full before yes, with Undo. Files `bot/offer-*.ts`, `bot/offers.ts`; `bot/confirmed-change.ts` is the shared write, publish and Undo for the next jobs. Still to do: offers on one item or a meal, and days, hours or an end date (the bot says to use the app). Not tried on the live decision model.
 - `bot/commands.ts` has about 292 lines; over 300 it needs an entry in the file budget. Put new work in new files.
 - The AI onboarding is on staging with its latest changes (checked in git on 2027-01-01; not run live that day, and whether the AI key is set there is not checked).
@@ -84,7 +84,41 @@ Use these as test messages.
 
 **The Friday menu (job 4).** On that day only the named items or sections can be ordered; everything else is off and returns at the start of Saturday. A menu time can already stop other named times on its dates (`stops`), but it cannot stop items served all day, so one addition is needed: "only this menu". It goes in the one shared rule that the phone and the server both use, with the same test cases. The bot asks whether it is this Friday only or every Friday, and shows the list before yes. Proposed to the user, no objection so far: a cafe open past midnight keeps the Friday menu until it closes.
 
+**Special menus (asked for by the user on 2027-01-01, part of job 4, tier 3).** A menu for chosen week days (Saturday; Sunday to Wednesday; the weekend), for Ramadan, for Eid. It must be very simple, for someone who is not an expert, and work the same in the bot and in the owner app.
+
+- One menu, never copies of it: a special menu is a menu time (name, days or dates, hours) that items and sections follow. Days, dates, hours and `stops` already exist (`domain/menu-times.ts`). The same item keeps one price, photo and text everywhere.
+- Missing: "only this menu" (above); ready-made starts (week days, weekend, Ramadan, Eid, breakfast, one day); the bot's conversation; "use it again" for one that ended.
+- Archive: nothing to copy or store. A dated menu that ended stays saved and off, and is used again with new dates.
+- Ramadan and Eid: code proposes the dates from the calendar, the owner confirms or moves them by a day, since the moon decides.
+- **Schedule and override (the user's rule, 2027-01-01).** Menus are scheduled in layers, and the most specific one wins: the weekly schedule (Sunday to Wednesday, the weekend), then a period (all Ramadan), then a shorter period inside it (the last ten days), then one day (next Friday only). When the upper one ends, the one below it returns by itself. Nothing below is edited or lost.
+- By dates: the shorter dated menu wins. Two of the same length on one day: the owner is asked which, never decided in silence.
+- Any name and any dates: the ready-made starts (Ramadan, the last ten days, both Eids, Christmas on 25 December or 7 January) only fill in the name and dates, and all of it can be changed.
+- "Change only next Friday": starts from what would run that day, the owner ticks items on or off, and it is saved as that day's override. Ending an override early brings the one below back at once.
+- "What runs when": the bot and the owner app list the coming days with the menu of each, and say before yes what the new one replaces and when the other returns.
+- Cost: no AI with buttons, no republish when a menu starts or ends, a few KB in the saved menu.
+- Not in it: another price for the same item on some days. Ask the user before building that.
+- Order of work: (1) the "only this menu" rule, phone and server, with the same test cases; (2) the bot: make, show, end, use again, Undo; (3) the owner app: the ready-made starts on the existing menu times screen; (4) onboarding: one optional line at the end that leads there, no new step.
+- Ideas proposed, no answer yet: dish of the day for each week day; a fasting menu; iftar and suhoor as two times inside Ramadan; happy hour.
+
+**Cost and safety of special menus: each one is a requirement with a test.**
+
+- A menu that starts or ends causes no publish and no database write. One confirmed change is one publish at most; ticks live in the chat's state only.
+- An order makes no more database calls than today (count them in a test). A page without special menus comes out byte for byte as before.
+- A menu that ended long ago is left out of the published page, and items that follow only that menu stay off. They must never become "all day", which is what an unknown time means to the shared rule today.
+- A page left open over a switch: the server judges the order again. Sold out, Hidden and Stop orders always win.
+
+**Last step, asked for by the user on 2027-01-01: the test cafe on staging, when all jobs are finished.** One cafe where the user tries everything as owner and as guest, with a short list of what to try: breakfast and lunch times; a weekday and a weekend menu; a Ramadan menu with the last ten days over it; a one-day override; at least one special menu that is on during the try; offers made and ended by the bot; loyalty with stamps for friends, tried with a shared cart by several phones; the daily report. Ask for a yes right before the merge to staging and the deploy.
+
 **Menu times rules that stay:** a cafe without menu times looks and behaves as it does today. Nothing republishes when a time starts or ends. The cafe's clock, never the guest's. Sold out, Hidden and Stop orders always win. Every text in English and Arabic.
+
+## Gifts in a shared cart (job 2b, the user's rule on 2027-01-01)
+
+**The rule:** one person who orders everything uses their gift on the whole order. In a shared cart each person's gift applies only to that person's own items, never to a friend's.
+
+Read in the code on 2027-01-01: an order holds one gift, the one of the phone that sends it, and it applies to the whole shared cart, friends' items too (`domain/gift-pricing.ts` `withGift`, `domain/loyalty-gift-order.ts`, the guest's copy `site/gift.js`). A friend's gift cannot be used in that order, and a cashier cannot add a gift to a group order (`group_order`). So two gifts never add up today.
+
+1. Medium: the sender's gift counts the sender's own items only (percent, free item, "buy and get", its smallest order and its cap). The phone and the server stay equal to the minor unit. An order by one person gives the same amounts as today.
+2. Large, after 1 and split: every friend's gift on their own items in the same order. Each gift is checked, held, used or given back on its own; the total, the split of the bill, the cashier's screen, the order's record and Sales show them all. No gift may be used twice or lost when the order is cancelled.
 
 ## The bot leads: a menu without typing it all (job 4)
 

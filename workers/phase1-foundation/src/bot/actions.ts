@@ -9,6 +9,7 @@ import { DomainError } from "../domain/errors";
 import type { TelegramButton } from "./telegram-api";
 import { ask, cleared, reply, type ActionContext } from "./chat";
 import { botMay, type BotPerson } from "./links";
+import { advanceLoyalty } from "./loyalty";
 import { advanceEndOffer, advanceNewOffer } from "./offers";
 import type { PublishOutcome } from "./publisher";
 import { PUBLISH_NOW, RETRY_PUBLISH, hasOtherUnpublishedEdits, markBotRevision } from "./publish-queue";
@@ -17,7 +18,7 @@ import { optionPriceTargets } from "./questions";
 import { botText } from "./texts";
 import { answerWithoutModel, offerReports } from "./report-replies";
 
-const NOT_IN_BOT_YET = new Set(["hours", "closed_today", "announcement", "loyalty"]);
+const NOT_IN_BOT_YET = new Set(["hours", "closed_today", "announcement"]);
 
 export function money(minor: number | null | undefined): string {
   if (minor === null || minor === undefined) return "-";
@@ -37,6 +38,7 @@ export async function advance(ctx: ActionContext, state: SessionState): Promise<
   if (draft.intent === "help") { await reply(ctx, botText.help); return done; }
   if (draft.intent === "new_offer") return advanceNewOffer(ctx, state);
   if (draft.intent === "end_offer") return advanceEndOffer(ctx, state);
+  if (draft.intent === "loyalty") return advanceLoyalty(ctx, state);
   if (NOT_IN_BOT_YET.has(draft.intent)) { await reply(ctx, botText.notInBotYet); return done; }
   // Numbers asked by the intent button or a voice note: a wish for a new offer is still the app's, else the report buttons.
   if (draft.intent === "analytics") { if (!await answerWithoutModel(ctx, draft.text ?? "")) await offerReports(ctx); return done; }

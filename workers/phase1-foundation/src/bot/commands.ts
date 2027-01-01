@@ -18,6 +18,8 @@ import { onePriceMinor } from "./numbers";
 import { loadSession, saveSession, buttonChoice, type RequestDraft, type SessionState } from "./session";
 import { advance, itemName, publishNowFor } from "./actions";
 import { ask, dropPending, NO, YES, type ActionContext } from "./chat";
+import { answerLoyalty, chooseLoyalty, startLoyalty, understandLoyalty } from "./loyalty";
+import { isLoyaltyWish } from "./loyalty-read";
 import { answerOffer, chooseOffer, startOffer, understandOffer } from "./offers";
 import { botText } from "./texts";
 import { undoBotChange } from "./undo";
@@ -131,6 +133,7 @@ async function applyChoice(ctx: ActionContext, state: SessionState, choice: stri
   else if (choice === "whole" || choice.startsWith("opt:")) next.target = choice;
   else if (choice.startsWith("price:")) next.priceMinor = Number(choice.slice(6));
   else if (choice.startsWith("offer:")) next.offer = chooseOffer(draft.offer, choice);
+  else if (choice.startsWith("loyalty:")) next.loyalty = chooseLoyalty(draft.loyalty, choice);
   else if (choice.startsWith("intent:")) next.intent = choice.slice(7) as Intent;
   return continueDraft(ctx, { ...cleared, awaiting: undefined, draft: next });
 }
@@ -139,6 +142,7 @@ async function applyChoice(ctx: ActionContext, state: SessionState, choice: stri
 async function answerTyped(deps: CommandDeps, ctx: ActionContext, state: SessionState, text: string): Promise<SessionState | null> {
   const draft = state.draft!;
   if (state.awaiting === "offer") return keywordIntent(text) ? null : answerOffer(ctx, state, text);
+  if (state.awaiting === "loyalty") return answerLoyalty(ctx, state, text);
   if (state.awaiting === "price_number") {
     const price = onePriceMinor(text);
     if (price === null) return null;
@@ -192,8 +196,8 @@ async function continueDraft(ctx: ActionContext, state: SessionState): Promise<S
 
 async function understandText(deps: CommandDeps, ctx: ActionContext, state: SessionState, text: string): Promise<SessionState> {
   if (await answerQuestion(deps, ctx, text)) return state;
-  const offer = await startOffer(deps.decision, ctx, state, text);
-  if (offer) return offer;
+  const started = await startLoyalty(ctx, state, text) ?? await startOffer(deps.decision, ctx, state, text);
+  if (started) return started;
   const menu = await loadMenu(ctx);
   const items = [...menu.items];
   // L0: a known verb, one exact item and (for a price) one clear number: no model at all.
@@ -234,6 +238,8 @@ async function understandText(deps: CommandDeps, ctx: ActionContext, state: Sess
   if (!INTENTS.includes(decidedIntent)) { await ctx.telegram.sendMessage(ctx.person.chatId, botText.notUnderstood); return state; }
   // Only questions, several of them: the buttons, so the text model is never used for the numbers.
   if (decidedIntent === "multiple" && !intent && !exact.length && looksLikeReport(text)) { await offerReports(ctx); return state; }
+  // Several loyalty wishes are one change; with another request in the message it is still split.
+  if (decidedIntent === "loyalty" || (decidedIntent === "multiple" && !exact.length && isLoyaltyWish(text))) return understandLoyalty(deps.decision, ctx, state, text);
   if (decidedIntent === "multiple") return splitAndQueue(deps, ctx, state, text);
   if (decidedIntent === "analytics") { await answerByModel(deps, ctx, text, exact.length > 0); return state; }
   if (decidedIntent === "undo") { await undoBotChange(ctx, "latest"); return state; }
