@@ -8,8 +8,8 @@ The Telegram bot becomes an assistant, so a cafe owner can run the day without o
 
 ## How to work
 
-- **You are the orchestrator and verifier. You write no code.** You give each agent one exact goal, then check its evidence against that goal, against regression and against drift. Builder: Sonnet, high effort. Tests, reading and browser use: Haiku, high effort, never edits code.
-- At most about 30 minutes of work for each agent, then a new agent for the next job. One or two agents at once. No test run twice without a reason.
+- **You are the orchestrator and verifier. You write no code.** You give each agent one exact goal, then check its evidence against that goal, against regression and against drift. Builder: Opus 5.6, medium effort (the user's change on 2027-01-01; it was Sonnet, high). Tests, reading and browser use: Haiku, high effort, never edits code.
+- One job for each agent, on average 30 minutes and never over 45, then a new agent; a small job may continue with the same one. Split a large job first, so that no agent reaches context compaction. One or two agents at once. No test run twice without a reason.
 - Near the 5-hour usage limit, stop and update this file.
 - Branch: `claude/beautiful-cannon-uha1a6`, pushed after each checked job. No pull request unless asked.
 - **Ask first:** a merge to `release/staging` or `main`, any staging change or deploy, raising a size limit, anything that costs money, or a clash between this plan and the code that changes what a user sees.
