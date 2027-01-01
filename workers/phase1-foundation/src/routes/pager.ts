@@ -29,10 +29,10 @@ import { orderBook, type OrderClaim } from "../domain/order-book";
 import { FRIEND_CODE } from "../domain/order-book-friends";
 import { cardPhone, loyaltyCardSecret, loyaltyPhoneSecret, normalizePhone, phoneKey } from "../domain/loyalty-keys";
 import { guestCard, isCardToken, groupMembersJson, MAX_GROUP_MEMBERS, orderCardToken, type GroupMemberClaim } from "../domain/loyalty-guest";
-import { ownFits, withOwn } from "../domain/gift-pricing";
-import { holdForOrder, priceWithGift, type GiftedOrder, type GiftForPricing } from "../domain/loyalty-gift-order";
+import { ownFits } from "../domain/gift-pricing";
+import { giftFields, holdForOrder, priceWithGifts, type MissedGifts } from "../domain/loyalty-gift-order";
 import { settleRefused } from "../domain/loyalty-gift-settle";
-import { guestStamp, guestStatus, isWinCode, WIN_CODE } from "../domain/loyalty-win";
+import { guestStamp, guestStatus, isWinCode } from "../domain/loyalty-win";
 import { featureMinimumTier, tierHasFeature } from "../domain/entitlements";
 type App = { Bindings: Env; Variables: AppVariables };
 
@@ -49,8 +49,8 @@ const router = new Hono<App>();
 const deviceCookie = "nx_pager";
 const oneLine = /^[^\p{Cc}]+$/u;
 /** The order body's size limit: just above the biggest order the page can send (40 lines, each with an 80 character name
- * and 8 choices of 60, a full delivery form and 30 group members, in the widest characters: about 101,500 bytes). */
-export const ORDER_BODY_MAX_BYTES = 104 * 1024;
+ * and 8 choices of 60, a full delivery form and 30 group members, in the widest characters, and 30 friends' gifts: about 107,500 bytes). */
+export const ORDER_BODY_MAX_BYTES = 110 * 1024;
 /** A line's name or choice. The page cuts these by characters (pager-request.js), so an emoji counts as one here too,
  * although it is two of a string's units. */
 const lineText = (max: number) => z.string().trim().min(1).max(max * 2).refine((value) => [...value].length <= max);
@@ -92,13 +92,12 @@ const schema = z.object({
   expectTotalMinor: z.number().int().min(0).max(1e9).optional(),
   // A delivery or pickup for a later time: the café's clock, "YYYY-MM-DDTHH:MM" (domain/order-later.ts). Without it, as soon as possible.
   at: z.string().regex(/^\d{4}-\d\d-\d\dT\d\d:\d\d$/).optional(),
-  // The loyalty gift the guest uses on this order: the one-time code on their own phone (domain/loyalty-gift-order.ts). Its total above has
-  // the gift in it, so a gift that is gone is answered as changed prices, with the reason.
-  gift: z.string().regex(WIN_CODE).optional(),
-  // A shared cart with a gift: how many units of each line are the sender's own, the only ones it works on (domain/gift-pricing.ts). Without it, all.
-  own: z.array(z.number().int().min(0).max(99)).max(40).optional(),
+  // The loyalty gifts used on this order, the sender's and, in a shared cart, friends' (domain/loyalty-gift-order.ts). The total above has
+  // them in it, so a gift that is gone is answered as changed prices, with which and the reason.
+  ...giftFields,
 }).strict().superRefine((order, ctx) => {
   if (!ownFits(order)) ctx.addIssue({ code: "custom", path: ["own"], message: "not_the_lines" });
+  if (order.friendGifts?.length && order.expectTotalMinor === undefined) ctx.addIssue({ code: "custom", path: ["expectTotalMinor"], message: "required" });
   if (order.at && order.mode === "dine_in") ctx.addIssue({ code: "custom", path: ["at"], message: "not_for_tables" });
   if (order.mode === "dine_in" && !order.tableNumber) ctx.addIssue({ code: "custom", path: ["tableNumber"], message: "required" });
   if (order.mode !== "delivery" && !order.customerName) ctx.addIssue({ code: "custom", path: ["customerName"], message: "required" });
@@ -192,9 +191,8 @@ router.post("/api/pager/:slug", async (c) => {
   if (picked) order.details = cafeTimeWords(picked, timeZone, language);
   const served = menuMoment(later?.due ?? picked, now.getTime());
   const place = { db: c.env.DB, books: (pageId: string) => orderBook(c.env, pageId), secret: () => loyaltyCardSecret(c.env), businessId: page.businessId, enabled: page.loyaltyOn === 1 };
-  const price = (gift: GiftForPricing | null) => source ? priceOrder(source, withOwn(order.items, order.own), { mode: order.mode, now, timeZone, language, gift, served }) : null;
-  const { priced, gift, missed }: GiftedOrder<ReturnType<typeof price>> = source ? await priceWithGift(place, order.gift, orderId, source, language, price, now)
-    : { priced: null, ...(order.gift ? { missed: "cart" } : {}) };
+  const gifted = await priceWithGifts(place, order, orderId, source, language, (gift) => source ? priceOrder(source, order.items, { mode: order.mode, now, timeZone, language, gift, served }) : null, now);
+  const { priced, gift } = gifted, missed = gifted.missed ?? gifted.friendGifts;
   // The same order again after its gift was used or its hold ended is not a new one: the book has it, so it is answered as received.
   const already = async () => missed ? received() : null;
   let published: unknown;
@@ -224,7 +222,7 @@ router.post("/api/pager/:slug", async (c) => {
     const soldOut = soldOutWords(priced.lines, order.items, said);
     if (soldOut) return c.json({ error: "not_orderable", message: soldOut }, 429);
     if (first && priced.lines.every((line) => line.problem)) return c.json({ error: "not_orderable", message: notOrderable(first, said) }, 429);
-    return await already() ?? c.json({ error: "prices_changed", lines: priced.lines, totals, ...(missed ? { gift: missed } : {}) }, 409);
+    return await already() ?? c.json({ error: "prices_changed", lines: priced.lines, totals, ...missedGifts(gifted) }, 409);
   }
   const push = c.env.VAPID_PUBLIC_KEY && c.env.VAPID_PRIVATE_KEY && c.env.VAPID_SUBJECT
     ? { publicKey: c.env.VAPID_PUBLIC_KEY, privateKey: c.env.VAPID_PRIVATE_KEY, subject: c.env.VAPID_SUBJECT } : null;
@@ -234,11 +232,13 @@ router.post("/api/pager/:slug", async (c) => {
     if (!c.env.ORDER_BOOK) return c.json({ error: "staff_unavailable" }, 503);
   }
   const orders = orderBook(c.env, page.pageId);
-  // The gift is this order's before the order is written, so two phones that send at once give one use (domain/loyalty-gift-hold.ts).
-  if (gift && !await holdForOrder(place, gift, { id: orderId, pageId: page.pageId, where: remote ? order.mode : order.tableNumber!, name: order.customerName, at: later?.due ?? Number(c.req.query("at") ?? 0) }, now.getTime())) {
+  // The gifts are this order's before the order is written, so two phones that send at once give one use (domain/loyalty-gift-hold.ts).
+  const gone = gift ? await holdForOrder(place, gift, { id: orderId, pageId: page.pageId, where: remote ? order.mode : order.tableNumber!, name: order.customerName, at: later?.due ?? Number(c.req.query("at") ?? 0) }, now.getTime()) : [];
+  if (gone.length) {
     if (await orders.state(orderId)) return again();
-    const plain = price(null)!;
-    return c.json({ error: "prices_changed", lines: plain.lines, totals: totalsOf(plain), gift: "held" }, 409);
+    if (gift!.more) await settleRefused(c.env.DB, orderId, gift);
+    const left = gifted.without!(gone);
+    return c.json({ error: "prices_changed", lines: left.priced!.lines, totals: totalsOf(left.priced!), ...missedGifts(left) }, 409);
   }
   // One order per phone every few minutes and a cap on waiting orders per table, both the owner's per-business settings
   // (default 2 minutes and 3 orders; domain/order-limits.ts, domain/pager-order-guard.ts). The phone is known by a random
@@ -249,13 +249,13 @@ router.post("/api/pager/:slug", async (c) => {
   const keepPhone = () => setCookie(c, deviceCookie, phoneId, { path: "/api", httpOnly: true, secure: true, sameSite: "Strict", maxAge: GUEST_COOKIE_SECONDS });
   if (newDevice) keepPhone();   // an old phone's is set again once its order is accepted (its path was /api/pager, which `use` never saw)
   const guardTable = remote ? await remoteKey(order.mode as "delivery" | "pickup", page.pageId, phone!) : order.tableNumber!;
+  // An order its gift makes free earns no stamp, and with friends' gifts on it none for the friends: a gift would otherwise earn part of the next one.
+  const earns = page.loyaltyOn === 1 && !(gift && stampTotalMinor(priced!) <= 0);
   // A group order's guests who added a number, when the owner chose "members": their claims ride on the order's own row.
-  const members = order.members?.length && page.loyaltyOn === 1 && page.groupStamps === "members"
+  const members = order.members?.length && (gift?.more ? earns : page.loyaltyOn === 1) && page.groupStamps === "members"
     ? await groupClaims(c.env, { businessId: page.businessId, owner: phone, members: order.members, items: order.items, codes: c.req.header("x-nextap-friends")?.split(",") }) : [];
   // With a number and loyalty on, the order's claim (for the one-tap stamp) rides on the order's own row and the guest's
   // phone gets its private card token (domain/loyalty-guest.ts). Without the loyalty secret the order still goes, without stamps.
-  // An order its gift makes free earns no stamp: a gift would otherwise earn part of the next one.
-  const earns = page.loyaltyOn === 1 && !(gift && stampTotalMinor(priced!) <= 0);
   const claim = phone && earns ? await orderClaim(c.env, { businessId: page.businessId, phone, name: order.customerName ?? "" }) : null;
   // For staff: how that customer's card stands before this order, free items taken included (owner, 2026-12-26). One row
   // read; when it fails the order goes without it.
@@ -322,6 +322,8 @@ router.post("/api/pager/:slug", async (c) => {
  * rings. Anyone else's copy of the id, an order still on its way, or one that never went through answers 429 as before.
  * Retries count only on their own key ("replay:", 6 a minute per order id), so a flood of one id stays a few reads.
  */
+/** Why gifts are not on the order, for the guest's page: the sender's in `gift`, friends' by their place. */
+const missedGifts = ({ missed, friendGifts }: MissedGifts) => ({ ...(missed ? { gift: missed } : {}), ...(friendGifts ? { friendGifts } : {}) });
 /** The server's totals as the push, the record and the guest's page read them. */
 const totalsOf = ({ subtotalMinor, serviceMinor, taxMinor, deliveryFeeMinor, totalMinor, currency }: PricedOrder) => ({ subtotalMinor, serviceMinor, taxMinor, deliveryFeeMinor, totalMinor, currency });
 

@@ -1,7 +1,7 @@
 // Owns a cashier's request for a customer's gift on an order, on the order's own row (order_book.gift_ask, schema 12): what it
 // says, what the guest's page and the staff's screens are told of it and of a gift staff applied, and its two statements. Excludes
 // who may ask and answer and what an answer does (domain/loyalty-gift-ask.ts), and the gift itself (order-book-gift.ts).
-import { giftFrom, goneFrom, type GiftEnd } from "./order-book-gift";
+import { giftFrom, giftNames, giftsOf, goneFrom, type GiftEnd } from "./order-book-gift";
 import type { OrderSql } from "./order-book-schema";
 
 /** How long the customer has to answer. */
@@ -32,8 +32,8 @@ export type StaffGift = {
   giftAsk?: ReturnType<typeof named> & { by: string; state: "waiting" | "declined" | "expired" | "done" | "refused"; reason?: string };
 };
 export function staffGift(giftText: string | null | undefined, askText: string | null | undefined, now: number, off = false): StaffGift {
-  const gift = giftFrom(giftText), ask = askFrom(askText), gone = goneFrom(gift, off);
-  const on = gift && (gift.k || (off && gone && gift.x.prices)) ? { en: gift.n[0], ar: gift.n[1], currency: gift.x.prices?.currency ?? "", state: gone ?? gift.s ?? "held" as const,
+  const gift = giftFrom(giftText), ask = askFrom(askText), gone = goneFrom(gift, off), [en, ar] = giftNames(giftsOf(gift));
+  const on = gift && (gift.k || (off && gone && gift.x.prices)) ? { en, ar, currency: gift.x.prices?.currency ?? "", state: gone ?? gift.s ?? "held" as const,
     totalMinor: gone ? gift.x.prices?.total ?? gift.k!.t : gift.k!.t, ...(gone && gift.x.prices ? { service: gift.x.prices.service, tax: gift.x.prices.tax } : {}) } : undefined;
   const state = !ask ? undefined : gift?.k || ask.s === "done" ? "done" as const : ask.s === "declined" || ask.s === "refused" ? ask.s
     : now < ask.at + ASK_MS ? "waiting" as const : "expired" as const;

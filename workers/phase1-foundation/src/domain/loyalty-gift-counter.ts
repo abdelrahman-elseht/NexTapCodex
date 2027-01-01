@@ -150,10 +150,11 @@ const changed = async (place: CounterPlace, orderId: string): Promise<GiftApply>
   return { ok: false, error: preview.reason ?? "prices_changed", preview };
 };
 
-const hold = (place: CounterPlace, orderId: string, gift: OrderGift, order: CounterOrder) => {
+const hold = async (place: CounterPlace, orderId: string, gift: OrderGift, order: CounterOrder): Promise<boolean> => {
   const record = readRecord(orderId, order.record);
-  return holdForOrder({ db: place.db, businessId: place.actor.businessId }, gift, { id: orderId, pageId: place.actor.pageId, where: record?.sale.mode ?? record?.sale.table ?? "",
+  const gone = await holdForOrder({ db: place.db, businessId: place.actor.businessId }, gift, { id: orderId, pageId: place.actor.pageId, where: record?.sale.mode ?? record?.sale.table ?? "",
     name: record?.who?.name, at: order.dueAt }, place.now.getTime());
+  return !gone.length;
 };
 
 /** For the gift now on the order's row: an order already confirmed spends it. `already`: put by an earlier call, which may have stopped

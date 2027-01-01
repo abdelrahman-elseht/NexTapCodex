@@ -27,11 +27,11 @@ import { askedMarks, cancelAnswer, checkAnswer, laterAnswer, markAnswer, readyAn
 import { claimOrderByPhone, MAX_GROUP_MEMBERS, stampGroupLater } from "../domain/loyalty-guest";
 import { cardLink, confirmAnswer, confirmStampInput, stampGroupInput, stampRequest, undoStampInput } from "./owner-loyalty";
 import { orderStampKey, undoOrderStamp } from "../domain/loyalty-confirm";
-import { ownFits, withOwn } from "../domain/gift-pricing";
-import { holdForOrder, priceWithGift, type GiftedOrder } from "../domain/loyalty-gift-order";
+import { ownFits } from "../domain/gift-pricing";
+import { giftFields, holdForOrder, priceWithGifts, type GiftedOrder } from "../domain/loyalty-gift-order";
 import { settleRefused } from "../domain/loyalty-gift-settle";
 import { redeemReward } from "../domain/loyalty-redeem";
-import { usedMark, WIN_CODE, winCodeCard } from "../domain/loyalty-win";
+import { usedMark, winCodeCard } from "../domain/loyalty-win";
 import { getLateMinutes } from "../domain/late-order-settings";
 import { pageAddress } from "../domain/public-page-url";
 import { orderCodeProblem } from "../domain/order-code-age";
@@ -211,9 +211,8 @@ const scannedOrder = z.object({
   preview: z.literal(true).optional(),
   confirmFlagged: z.literal(true).optional(),
   expectTotalMinor: z.number().int().min(0).max(1e9).optional(),
-  // the loyalty gift the guest uses, as in routes/pager.ts: the one-time code of their own phone, in the order code
-  gift: z.string().regex(WIN_CODE).optional(),
-  own: z.array(z.number().int().min(0).max(99)).max(MAX_CODE_LINES).optional(),
+  // the loyalty gifts used on it, as in routes/pager.ts, in the order code
+  ...giftFields,
 }).strict().refine(ownFits);
 router.post(counter + "/orders/scan", async (context) => {
   const denied = await requireCounter(context, "phone");
@@ -247,11 +246,11 @@ router.post(counter + "/orders/scan", async (context) => {
   const orderId = order.orderId.toLowerCase(), orders = orderBook(env, lock.pageId);
   const place = { db: env.DB, books: (pageId: string) => orderBook(env, pageId), secret: () => loyaltyCardSecret(env), businessId: lock.businessId,
     enabled: page.loyaltyOn === 1 && tierHasFeature(context.get("counterPlanTier"), "loyalty") };
-  const { priced, gift, missed }: GiftedOrder<ScannedPricedOrder | null> = source ? await priceWithGift(place, order.gift, orderId, source, when.language, (on) => priceOrderCode(source, withOwn(order.items, order.own), { ...when, gift: on }), when.now)
-    : { priced: null, ...(order.gift ? { missed: "cart" } : {}) };
-  const totals = priced ? { subtotalMinor: priced.subtotalMinor, serviceMinor: priced.serviceMinor, taxMinor: priced.taxMinor,
-    deliveryFeeMinor: priced.deliveryFeeMinor, totalMinor: priced.totalMinor, currency: priced.currency } : null;
-  const view = priced && totals ? { lines: priced.lines, totals, offers: priced.offers.map(({ label, minor }) => ({ label, minor })), ...(missed ? { giftMissed: missed } : {}) } : {};
+  const gifted = await priceWithGifts(place, order, orderId, source, when.language, (gift) => source ? priceOrderCode(source, order.items, { ...when, gift }) : null, when.now);
+  const viewOf = ({ priced, missed, friendGifts }: GiftedOrder<ScannedPricedOrder | null>) => priced ? { lines: priced.lines, totals: { subtotalMinor: priced.subtotalMinor, serviceMinor: priced.serviceMinor,
+    taxMinor: priced.taxMinor, deliveryFeeMinor: priced.deliveryFeeMinor, totalMinor: priced.totalMinor, currency: priced.currency },
+    offers: priced.offers.map(({ label, minor }) => ({ label, minor })), ...(missed ? { giftMissed: missed } : {}), ...(friendGifts ? { friendGifts } : {}) } : null;
+  const { priced, gift } = gifted, missed = gifted.missed ?? gifted.friendGifts, view = viewOf(gifted) ?? {}, totals = viewOf(gifted)?.totals;
   if (order.preview) return context.json(view);
   if (priced && priced.lines.some((line) => line.problem) && !order.confirmFlagged) return context.json({ error: "order_flagged", ...view }, 409);
   if (priced && order.expectTotalMinor !== undefined && priced.totalMinor !== order.expectTotalMinor) return context.json({ error: "prices_changed", ...view }, 409);
@@ -260,9 +259,11 @@ router.post(counter + "/orders/scan", async (context) => {
   // With a number and loyalty on, the order's claim for the one-tap stamp goes on the order's own row.
   const earns = page.loyaltyOn === 1 && !(gift && stampTotalMinor(priced!) <= 0);
   const stamp = phone && earns ? await orderClaim(env, { businessId: lock.businessId, phone, name: order.customerName ?? "" }) : null;
-  if (gift && !await holdForOrder(place, gift, { id: orderId, pageId: lock.pageId, where: order.tableNumber, name: order.customerName }, when.now.getTime())) {
-    // the code was read twice at once: the first copy has it (below); else someone else was first, and the card is read again
-    if (!await orders.state(orderId)) return context.json({ error: "prices_changed", ...view, giftMissed: "held" }, 409);
+  const gone = gift ? await holdForOrder(place, gift, { id: orderId, pageId: lock.pageId, where: order.tableNumber, name: order.customerName }, when.now.getTime()) : [];
+  // the code was read twice at once: the first copy has it (below); else someone else was first, and the card is read again
+  if (gone.length && !await orders.state(orderId)) {
+    if (gift!.more) await settleRefused(env.DB, orderId, gift);
+    return context.json({ error: "prices_changed", ...viewOf(gifted.without!(gone)) }, 409);
   }
   // the guest's countdown after a confirm, as on an order the guest sent
   const readyIn = readyInMinutes(source ? orderPrepMinutes(source, codeItemIds(source, order.items, when)) : null, page.readyBuffer, page.defaultReady);

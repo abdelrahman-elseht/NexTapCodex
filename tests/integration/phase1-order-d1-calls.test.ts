@@ -175,3 +175,18 @@ describe("the signed page cookie", () => {
     }
   });
 });
+
+it("friends' gifts cost one read a card and one hold for all of them", async () => {
+  await shop.program({ gift: { kind: "deal", deal: { kind: "order_off", pct: 50 } } });
+  await shop.signIn();
+  const gifts = await Promise.all(["01099999111", "01099999222", "01099999333"].map(async (phone) => { await shop.stamps(3, phone); return shop.code(phone); }));
+  const items = [{ id: "latte-a", name: "Latte", quantity: 3 }], [gift, ...friends] = gifts, costs: number[] = [];
+  for (const change of [{ expectTotalMinor: 16500 }, { gift, own: [1], expectTotalMinor: 13750 }, { gift, own: [1], friendGifts: friends.map((code) => ({ code, own: [1] })), expectTotalMinor: 8250 }]) {
+    cold();
+    const sent = await send({ items, ...change });
+    expect(sent.status).toBe(202);
+    costs.push(beforeWrite().length);
+    await shop.staff(`branch-a/pager/orders/${(await json(sent)).orderId}`, { action: "ignore" });
+  }
+  expect(costs.map((cost) => cost - costs[0]!)).toEqual([0, 2, 4]);
+});

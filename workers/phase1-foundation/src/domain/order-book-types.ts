@@ -49,6 +49,6 @@ export type ConfirmResult = { mark: MarkResult; taken: TakeClaimResult | { refus
  * there is no count to show; an order that had one and has neither lost it (Undo, a staff cancel). `due`: the later time the guest asked
  * for (ms); while `booked`, nobody started on it, and there is no `made` or `in`. Once started, `made` counts from the start. */
 export type GuestOrderView = { state: GuestOrderState; due?: number; booked?: true; soon?: true; note?: StampNote; made?: number; in?: number; ready?: number; by?: "staff"; held?: true;
-  /** What became of the order's loyalty gift; `total`, only when it was gone by the confirm: what the guest pays, in minor units. */ gift?: gifts.GiftEnd; total?: number;
+  /** What became of the order's loyalty gift; `total`, only when it, or a friend's on the same order, was gone by the confirm: what the guest pays, in minor units. */ gift?: gifts.GiftEnd; total?: number;
   /** A gift staff applied to the order after it was sent: the new total (minor units) and the gift's name. */ applied?: gifts.AppliedGift;
   /** A cashier asks to put the card's gift on the order: only the phone that sent it is told, until it answers or `until` passes. */ giftAsk?: GuestAsk };

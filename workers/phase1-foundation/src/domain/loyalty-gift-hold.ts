@@ -12,7 +12,7 @@ import { givenGift, returnedGift } from "./loyalty-gift-list";
 import { cardTarget, cardTargetSql } from "./loyalty-target";
 import { cardCode, usedMark, winCodeParts, winCodeSigned, type StampNote } from "./loyalty-win";
 import type { OrderBookApi } from "./order-book";
-import type { OrderGift } from "./order-book-gift";
+import { giftsOf, type GiftPart, type OrderGift } from "./order-book-gift";
 
 /** An order nobody answers keeps the gift this long, as long as it stays on the guest's phone; a chosen later time adds to it. */
 export const HOLD_MS = 3_600_000;
@@ -35,8 +35,9 @@ export const freeSql = (now: string, orderId?: string): string => `(gift_hold_or
 
 const NEEDED = "(SELECT stamps_needed FROM loyalty_programs WHERE business_id=loyalty_cards.business_id)";
 const OWN = cardTargetSql(NEEDED);
-/** The event key of an order's gift: one use whatever is repeated. */
-export const orderGiftKey = (orderId: string) => `gift-${orderId}`;
+/** The event key of an order's gift: one use whatever is repeated. A friend's gift on the same order has its card in it,
+ * cut to the 64 characters a key may have. */
+export const orderGiftKey = (orderId: string, gift?: Pick<GiftPart, "c" | "f">) => `gift-${orderId}${gift?.f ? `-${gift.c.replaceAll("-", "").slice(0, 22)}` : ""}`;
 
 /** invalid: no such code here, or its stamp was undone; used: given or used already; held: another waiting order has it; off: loyalty is off;
  * words: a gift with no effect on an order, or one that this menu does not have. */
@@ -63,26 +64,27 @@ export async function giftOfCode(db: D1Database, books: BookOf, secret: string, 
   return row && row.gift.kind !== "text" ? { cardId: parts.cardId, used: parts.used, row } : { problem: "words" };
 }
 
-/** Holds the card's gift for this order. False when it is no longer free: used, given, held by another order or changed. */
-export async function holdGift(db: D1Database, businessId: string, gift: Pick<OrderGift, "c" | "g" | "u">, orderId: string, ref: HoldRef, until: number, now: number): Promise<boolean> {
-  const result = await db.prepare(`UPDATE loyalty_cards SET gift_hold_order=?1,gift_hold_until=?2,gift_hold_ref=?3 WHERE id=?4 AND business_id=?5
+/** Holds every gift of this order, each on its own card, in one call. The answer is those no longer free: used, given, held by another
+ * order or changed; the caller then frees the rest (freeGift). */
+export async function holdGifts(db: D1Database, businessId: string, gifts: readonly GiftPart[], orderId: string, ref: HoldRef, until: number, now: number): Promise<GiftPart[]> {
+  const results = await db.batch(gifts.map((gift) => db.prepare(`UPDATE loyalty_cards SET gift_hold_order=?1,gift_hold_until=?2,gift_hold_ref=?3 WHERE id=?4 AND business_id=?5
     AND (rewards_redeemed&65535)=?6 AND stamps>=${OWN} AND substr(ready_gifts,1,8)=?7 AND ${freeSql("?8", "?1")}`)
-    .bind(orderId, until, JSON.stringify(ref), gift.c, businessId, gift.u, gift.g, now).run();
-  return (result.meta.changes ?? 0) > 0;
+    .bind(orderId, until, JSON.stringify(ref), gift.c, businessId, gift.u, gift.g, now)));
+  return gifts.filter((_, at) => !results[at]?.meta.changes);
 }
 
 /** The order is not going ahead (cancelled, refused, or it rang no one): the gift is free again. */
-export async function freeGift(db: D1Database, gift: OrderGift | undefined, orderId: string): Promise<void> {
-  if (!gift || gift.s) return;
+export async function freeGift(db: D1Database, gift: GiftPart, orderId: string): Promise<void> {
+  if (gift.s) return;
   await db.prepare("UPDATE loyalty_cards SET gift_hold_order=NULL,gift_hold_until=NULL,gift_hold_ref=NULL WHERE id=? AND gift_hold_order=?").bind(gift.c, orderId).run();
 }
 
 /** Takes the gift off the card for a confirmed order, as the counter's Give does. True when this order used it, now or before. The event
  * stands a millisecond before the order's own stamp, so that stamp can still be undone. */
-export async function useGift(db: D1Database, actor: StampActor, orderId: string, gift: Pick<OrderGift, "c" | "u" | "g" | "k">, now: Date): Promise<boolean> {
+export async function useGift(db: D1Database, actor: StampActor, orderId: string, gift: Pick<OrderGift, "c" | "u" | "g" | "f" | "k">, now: Date): Promise<boolean> {
   // a gift a cashier applied is theirs, whoever's Confirm spends it
   const by = gift.k ? { cashierId: gift.k.i, cashierName: gift.k.n } : actor;
-  const at = new Date(now.getTime() - 1).toISOString(), key = orderGiftKey(orderId), eventId = crypto.randomUUID();
+  const at = new Date(now.getTime() - 1).toISOString(), key = orderGiftKey(orderId, gift), eventId = crypto.randomUUID();
   const day = localDay(now, await pageTimezone(db, actor.pageId));
   const results = await db.batch([
     db.prepare(`UPDATE loyalty_cards SET stamps=stamps-${OWN},round_marks=${keepNewest("round_marks", `stamps-${OWN}`)},${givenGift(NEEDED)},rewards_redeemed=rewards_redeemed+1,updated_at=?1,
@@ -101,9 +103,9 @@ export async function useGift(db: D1Database, actor: StampActor, orderId: string
   return Boolean(results[4]?.results?.length);
 }
 
-/** Puts a used gift back on its card after staff cancelled the order: the card, the day's totals and the claim as before it. False when this order used none. */
-export async function returnGift(db: D1Database, businessId: string, orderId: string, now: Date): Promise<boolean> {
-  const event = await db.prepare("SELECT id,card_id AS card FROM loyalty_events WHERE business_id=? AND idempotency_key=? AND undone_at IS NULL").bind(businessId, orderGiftKey(orderId)).first<{ id: string; card: string }>();
+/** Puts a used gift back on its card after staff cancelled the order: the card, the day's totals and the claim as before it. False when this order used none. `gift`: which of several. */
+export async function returnGift(db: D1Database, businessId: string, orderId: string, now: Date, gift?: Pick<GiftPart, "c" | "f">): Promise<boolean> {
+  const event = await db.prepare("SELECT id,card_id AS card FROM loyalty_events WHERE business_id=? AND idempotency_key=? AND undone_at IS NULL").bind(businessId, orderGiftKey(orderId, gift)).first<{ id: string; card: string }>();
   if (!event) return false;
   // the event is marked last: of two returns at once, even in the same millisecond, the second finds it marked and changes nothing
   const at = now.toISOString(), stands = "EXISTS (SELECT 1 FROM loyalty_events WHERE id=?1 AND undone_at IS NULL)";
@@ -127,12 +129,13 @@ export async function settleLapsed(db: D1Database, books: BookOf, businessId: st
   const hold = holdOf(row);
   if (!hold || Number(row.gift_hold_until) > now.getTime()) return false;
   const found = hold.ref.p ? await books(hold.ref.p).gift(hold.orderId) : null;
-  if (found?.confirmed && !found.gift.s && found.gift.c === cardId) {
-    const used = await useGift(db, { businessId, pageId: hold.ref.p, cashierId: null, cashierName: "Order" }, hold.orderId, found.gift, now);
-    if (!await books(hold.ref.p).settleGift(hold.orderId, used ? "used" : "lost", null)) {
+  const gift = giftsOf(found?.gift).find((part) => part.c === cardId);
+  if (found?.confirmed && gift && !gift.s) {
+    const used = await useGift(db, { businessId, pageId: hold.ref.p, cashierId: null, cashierName: "Order" }, hold.orderId, gift, now);
+    if (!await books(hold.ref.p).settleGift(hold.orderId, used ? "used" : "lost", null, cardId)) {
       // cancelled while the card was being written
-      await returnGift(db, businessId, hold.orderId, now);
-      await books(hold.ref.p).settleGift(hold.orderId, "back", null);
+      await returnGift(db, businessId, hold.orderId, now, gift);
+      await books(hold.ref.p).settleGift(hold.orderId, "back", null, cardId);
     }
     return true;
   }

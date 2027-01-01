@@ -4,7 +4,7 @@
 import { readFileSync } from "node:fs";
 import { createContext, runInContext } from "node:vm";
 import { describe, expect, it } from "vitest";
-import { withGift, type GiftLine } from "../../workers/phase1-foundation/src/domain/gift-pricing";
+import { withGift, withGifts, type GiftLine, type PersonGift } from "../../workers/phase1-foundation/src/domain/gift-pricing";
 import { giftOnMenu, validateGift, type MenuGift, type SavedGift } from "../../workers/phase1-foundation/src/domain/loyalty-gift";
 import { minAfterOffersLast, type OrderDeal, type OrderDealMode } from "../../workers/phase1-foundation/src/domain/order-deals";
 import { orderAmounts, type PricingSource } from "../../workers/phase1-foundation/src/domain/order-pricing";
@@ -117,6 +117,35 @@ describe("in a shared cart, the sender's own items only", () => {
   });
 });
 
+const several = (lines: GiftLine[], people: PersonGift[], mode: OrderDealMode = "pickup", deals: OrderDeal[] = [], best = false) => {
+  const source = { charges, deals, best } as unknown as PricingSource;
+  return withGifts(lines, people, mode, (counted, offers) => orderAmounts(counted, offers ? source : { ...source, deals: [] }, mode, () => true));
+};
+
+describe("several people's gifts on one order", () => {
+  const off = (change: Partial<OrderDeal>, more: object = {}) => ({ deal: deal({ kind: "order_off", ...change }), ...more }) as MenuGift;
+  const half = off({ pct: 50 }), latte = { deal: deal({ productIds: ["latte"], buy: 0, get: 1 }) } as MenuGift, free = { deal: deal({ kind: "free_delivery" }) } as MenuGift;
+  const ten = deal({ id: "ten", kind: "order_off", pct: 10 }), over200 = deal({ id: "over", kind: "order_off", amountMinor: 5000, minSubtotalMinor: 20000 });
+  // Ahmed's 200, Sara's 100 and, where it is there, Omar's 50 with no gift
+  const ahmed = line("kebab", 20000), sara = line("fatta", 10000), omar = line("tea", 5000);
+  it.each<[string, GiftLine[], PersonGift[], OrderDealMode, OrderDeal[], number[], number]>([
+    ["two halves of 200 and 100 come to 150, never to nothing", [ahmed, sara], [{ gift: half, own: [1, 0] }, { gift: half, own: [0, 1] }], "pickup", [], [10000, 5000], 15000],
+    // 350 less 10% is 315, their parts 180 and 90: 90 and 45 off leave 180, then 12% and 14%
+    ["offers first, then service and tax once", [ahmed, sara, omar], [{ gift: half, own: [1, 0, 0] }, { gift: half, own: [0, 1, 0] }], "dine_in", [ten], [9000, 4500], 22982],
+    ["a free item costs what its person pays for it after the offers", [line("latte", 10000, 3)], [{ gift: latte, own: [2] }, { gift: latte, own: [1] }], "pickup", [ten], [9000, 9000], 9000],
+    // 50 off 250: 80 each and 40. Without both lattes the cart is under 200, but the offer stays and nobody pays for it
+    ["one person's free item does not take the offer from the others", [line("latte", 10000, 2), omar], [{ gift: latte, own: [1, 0] }, { gift: latte, own: [1, 0] }], "pickup", [over200], [8000, 8000], 4000],
+    // his 30% of 200 is 60, less the 20 of the offer he gives up; Sara and Omar keep their 10%
+    ["a gift not used with offers replaces its own person's share of them only", [ahmed, sara, omar], [{ gift: off({ pct: 30 }, { alone: true }), own: [1, 0, 0] }, { gift: half, own: [0, 1, 0] }], "pickup", [ten], [4000, 4500], 23000],
+    ["and is not used when that share is more", [ahmed, sara], [{ gift: off({ pct: 5 }, { alone: true }), own: [1, 0] }, { gift: half, own: [0, 1] }], "pickup", [ten], [0, 4500], 22500],
+    // 170 + 14% tax + 25, less Ahmed's two thirds of the fee
+    ["a share of the delivery fee beside half off", [ahmed, sara], [{ gift: free, own: [1, 0] }, { gift: half, own: [0, 1] }], "delivery", [], [1666, 5000], 25000 + 3500 + 2500 - 1666],
+  ])("%s", (_, lines, people, mode, deals, minors, total) => {
+    const there = several(lines, people, mode, deals);
+    expect(there && [there.minors, there.amounts.totalMinor]).toEqual([minors, total]);
+  });
+});
+
 describe("the guest's cart and the server", () => {
   // a fixed sequence, so a failure can be read again
   let seed = 20261228;
@@ -165,6 +194,31 @@ describe("the guest's cart and the server", () => {
       if (!shared) expect(server(lines.map((one) => ({ ...one, own: one.qty })), gift, mode, deals, best), say).toEqual(here);
     }
     expect(withOne).toBeGreaterThan(1000);
+  });
+
+  it("several gifts: their order changes nothing, each stays in its person's part, and who has none pays theirs in full, over 5,000 carts", () => {
+    let used = 0;
+    for (let n = 0; n < 5000; n += 1) {
+      const count = 2 + next(2), owns: number[][] = Array.from({ length: count }, () => []), rest: number[] = [];
+      const lines = Array.from({ length: 1 + next(4) }, () => {
+        const qty = 1 + next(5), units = [...owns.map(() => 0), 0];
+        for (let unit = 0; unit < qty; unit += 1) { const who = next(units.length); units[who] = units[who]! + 1; }
+        owns.forEach((own, at) => own.push(units[at]!));
+        rest.push(units[count]!);
+        return line(some(ids), next(4) === 0 ? (1 + next(30000)) / qty : 100 + next(12000), qty);
+      });
+      const deals = Array.from({ length: next(4) }, (_, at) => anyDeal(`o${at}`)), best = next(2) === 0, mode = some(["dine_in", "delivery", "pickup"] as const);
+      const people = owns.map((own, at): PersonGift => ({ own, gift: { deal: { ...anyDeal(`g${at}`), minAfterOffers: undefined }, ...(next(3) === 0 ? { alone: true } : {}), ...(next(4) === 0 ? { maxMinor: 1 + next(5000) } : {}) } as unknown as MenuGift }));
+      const here = several(lines, people, mode, deals, best), back = several(lines, [...people].reverse(), mode, deals, best), say = JSON.stringify({ n, lines, people, deals, best, mode });
+      expect(back && [back.minors.reverse(), back.amounts.totalMinor], say).toEqual(here && [here.minors, here.amounts.totalMinor]);
+      if (!here || here.minors.filter((minor) => minor).length < 2) continue;
+      used += 1;
+      const owed = friendsPay(lines.map((one, at) => ({ ...one, own: one.qty - rest[at]! })), deals, best, mode);
+      expect(here.amounts.totalMinor, say).toBeLessThan(here.without.totalMinor);
+      expect(here.amounts.totalMinor, say).toBeGreaterThanOrEqual(Math.max(0, owed - 2));
+      expect(here.amounts.subtotalMinor, say).toBeGreaterThanOrEqual(0);
+    }
+    expect(used).toBeGreaterThan(700);
   });
 
   it("says why a gift is not on the order, in both languages", () => {
