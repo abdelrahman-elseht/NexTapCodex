@@ -71,7 +71,8 @@ export type ClosedBefore = { by: string; guestCancelled: boolean; staffCancelled
 export type MarkResult = { ok: true; gift?: OrderGift } | { ok: true; already: ClosedBefore; gift?: OrderGift } | { ok: false };
 
 /** The page a public slug names (the guest's status and cancel calls carry the slug), or null. One D1 read the first
- * time this Worker isolate finds it, none after (order-page-memory.ts). */
+ * time this Worker isolate finds it, none after (order-page-memory.ts). A guest whose order was accepted names it in a
+ * signed cookie instead (routes/guest-page-cookie.ts). */
 export async function pageOfSlug(db: D1Database, slug: string): Promise<string | null> {
   const known = rememberedPage(slug);
   if (known) return known;

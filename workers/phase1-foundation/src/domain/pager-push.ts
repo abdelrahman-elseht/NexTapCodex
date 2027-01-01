@@ -69,18 +69,35 @@ const cache = new Map<string, { expires: number; rows: Subscription[]; silent: S
 export const pagerRetryDelayMs = 300;
 /** A 429 asking to wait longer than this is not retried: the ring would come too late to help. */
 export const pagerRetryAfterCapMs = 3000;
-/** The page's connected phones, kept 60 s: `rows` the plan rings, `silent` the others. */
-export async function pagerPhones(db: D1Database, pageId: string) {
-  let entry = cache.get(pageId);
-  if (!entry || entry.expires <= Date.now()) {
-    const result = await db.prepare(`SELECT s.id,s.endpoint,s.p256dh,s.auth,s.tables,s.created_at AS createdAt,s.counter_lock_id AS counterLockId,
+/** The page's connected phones, without those of a revoked counter sign-in. `page`: the SQL that names the page id. */
+const phonesSql = (page: string) => `SELECT s.id,s.endpoint,s.p256dh,s.auth,s.tables,s.created_at AS createdAt,s.counter_lock_id AS counterLockId,
       (SELECT b.plan_tier FROM business_pages p JOIN businesses b ON b.id=p.business_id WHERE p.id=s.page_id) AS planTier
       FROM pager_push_subscriptions s LEFT JOIN counter_locks l ON l.id=s.counter_lock_id
-      WHERE s.page_id=? AND (s.counter_lock_id IS NULL OR l.revoked_at IS NULL) ORDER BY s.id`).bind(pageId).all<Subscription>();
-    const all = result.results ?? [], rows = phonesForTier(all);
-    entry = { rows, silent: all.filter((one) => !rows.some((row) => row.id === one.id)), expires: Date.now() + 60_000 }; cache.set(pageId, entry);
-  }
+      WHERE s.page_id=${page} AND (s.counter_lock_id IS NULL OR l.revoked_at IS NULL) ORDER BY s.id`;
+/** Lists cleared so far (pagerPublicKeyCacheBust). A list asked for before a clear may still show what was removed, so it
+ * serves only who asked for it and is not held. */
+let busts = 0;
+function phoneList(pageId: string, all: Subscription[], asked: number) {
+  const rows = phonesForTier(all);
+  const entry = { rows, silent: all.filter((one) => !rows.some((row) => row.id === one.id)), expires: Date.now() + 60_000 };
+  if (asked === busts) cache.set(pageId, entry);
   return entry;
+}
+/** The page's connected phones, kept 60 s: `rows` the plan rings, `silent` the others. */
+export async function pagerPhones(db: D1Database, pageId: string) {
+  const entry = cache.get(pageId);
+  if (entry && entry.expires > Date.now()) return entry;
+  const asked = busts;
+  const result = await db.prepare(phonesSql("?")).bind(pageId).all<Subscription>();
+  return phoneList(pageId, result.results ?? [], asked);
+}
+export const holdsPagerPhones = (pageId: string): boolean => (cache.get(pageId)?.expires ?? 0) > Date.now();
+/** The same list read by the page's slug, to go in one D1 batch with the read that names the page (order-page-read.ts).
+ * `hold` keeps what the batch answered for `statement`, for pagerPhones to serve. */
+export function pagerPhonesBySlug(db: D1Database, slug: string) {
+  const asked = busts;
+  return { statement: db.prepare(phonesSql("(SELECT page_id FROM slug_registry WHERE slug=?)")).bind(slug),
+    hold: (pageId: string, rows: unknown[]): void => { phoneList(pageId, rows as Subscription[], asked); } };
 }
 /** Rings the page's phones. `table` picks the waiter section (see pager-tables.ts); a test ring passes null and rings
  * every phone. When no phone of the section takes the ring, the other phones are rung so the order is not missed.
@@ -184,4 +201,4 @@ async function settle(round: Round, retry: Round["retry"], send: (attempts: Atte
 export function pagerBackground(executionCtx: () => { waitUntil(work: Promise<unknown>): void }): PagerBackground | undefined {
   try { const ctx = executionCtx(); return (work) => ctx.waitUntil(work); } catch { return undefined; }
 }
-export function pagerPublicKeyCacheBust(pageId?: string): void { if (pageId) cache.delete(pageId); else cache.clear(); }
+export function pagerPublicKeyCacheBust(pageId?: string): void { busts += 1; if (pageId) cache.delete(pageId); else cache.clear(); }

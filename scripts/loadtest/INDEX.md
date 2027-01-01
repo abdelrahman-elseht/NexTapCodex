@@ -141,7 +141,7 @@ load test), with a line that says where it differs from `report.json`.
 times · `net.mjs` pooled requests, counted sockets · `setup.mjs` local and hosted copy · `lab-entry.ts` Worker entry ·
 `lab-why.ts` why a 5xx happened ·
 `lab-cost.ts`, `cost.mjs` what each D1 statement cost, and the report's table of the dearest ·
-`why.mjs` the drivers' 5xx and the 10 s lines · `sink/` push receiver · `push.mjs` push decryption · `cashier.mjs`, `guest.mjs` the two ends · `driver.mjs` one driver's
+`why.mjs` the drivers' 5xx and the 10 s lines · `sink/` push receiver · `push.mjs` push decryption · `cashier.mjs`, `guest.mjs` the two ends · `cookies.mjs` a fake guest's cookies, kept and sent as a browser does · `driver.mjs` one driver's
 run · `merge.mjs` all drivers together, the verdicts · `screens.mjs`, `screens-page.mjs` the real cashier pages ·
 `screens-report.mjs` the pages' judgement · `cafes.mjs` which cafes get one · `guard.mjs` cost guard · `recount.mjs` second count from the raw orders · `record.mjs`
 reconciliation · `report.mjs` JSON and markdown · `meters.mjs` usage and cost · `run.mjs` hosted entry · `local.mjs`,

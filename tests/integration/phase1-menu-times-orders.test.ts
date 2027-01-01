@@ -131,6 +131,7 @@ describe("orders outside a menu time", () => {
   it("asks the database as often with menu times as without", async () => {
     const cost = async () => { calls = 0; expect((await send({}, [["latte", 1], ["cake", 1]])).status).toBe(202); return calls; };
     await cost(); // the first order of all makes what later ones find
+    forgetOrderPages(); // as publish() below does: both are counted from the same empty isolate memory
     const withTimes = await cost();
     await publish(false);
     expect(withTimes).toBe(await cost());

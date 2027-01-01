@@ -1,15 +1,19 @@
-// Owns the one D1 read an order starts with (routes/pager.ts): the page its slug names, its live settings, and what the
-// published snapshot says about prices and order times. The snapshot's part is held per Worker isolate
-// (order-page-memory.ts), so the menu is only opened in D1 when another publication went live. Excludes the plan checks
-// and everything done with these values.
+// Owns the one D1 call an order starts with (routes/pager.ts): the page its slug names, its live settings, and what the
+// published snapshot says about prices and order times, and in the same batch the page's staff phones (pager-push.ts holds
+// them for the ring and the push). The snapshot's part is held per Worker isolate (order-page-memory.ts), so the menu is
+// only opened in D1 when another publication went live. Excludes the plan checks and everything done with these values.
 import type { D1Database } from "@cloudflare/workers-types";
 import { operatingPageCondition } from "./operating-pages";
-import { heldSnapshot, holdSnapshot, type SnapshotValues } from "./order-page-memory";
+import { heldSnapshot, holdSnapshot, rememberedPage, rememberPage, type SnapshotValues } from "./order-page-memory";
 import { PRICING_PATHS } from "./order-pricing";
+import { holdsPagerPhones, pagerPhonesBySlug } from "./pager-push";
 
 /** `demoPage`: the local demo's own page, which takes orders before it is published and reads its draft's offers.
  * `offers`: the order names checkout offers. `wantsPrice`: every line has its item id. */
 export type OrderPageAsk = { demoPage: boolean; offers: boolean; wantsPrice: boolean };
+
+type PageRow = SnapshotValues & { pageId: string; publicationId: string | null; businessId: string; planTier: string | null; tableCount: number | null; ringRemote: number | null; loyaltyOn: number | null; groupStamps: string | null; stampsNeeded: number | null;
+  tableWaitingMax: number | null; phoneGapMinutes: number | null; readyBuffer: number | null; defaultReady: number | null; timezone: string | null; language: string | null; stops: string | null };
 
 /** The page as an order reads it, or null when the slug names none that takes orders. */
 export async function readOrderPage(db: D1Database, slug: string, asked: OrderPageAsk) {
@@ -24,7 +28,7 @@ export async function readOrderPage(db: D1Database, slug: string, asked: OrderPa
   // Everything else is read live on every order. On a miss every snapshot value is asked, whatever this order needs, so
   // what is held serves any later order. The demo page is never held.
   const kept = demoPage ? undefined : heldSnapshot(slug);
-  const row = await db.prepare(`SELECT p.id AS pageId,p.published_publication_id AS publicationId,p.business_id AS businessId,b.plan_tier AS planTier,ps.table_count AS tableCount,cs.ring_remote AS ringRemote,lp.enabled AS loyaltyOn,lp.group_stamps AS groupStamps,lp.stamps_needed AS stampsNeeded,
+  const read = db.prepare(`SELECT p.id AS pageId,p.published_publication_id AS publicationId,p.business_id AS businessId,b.plan_tier AS planTier,ps.table_count AS tableCount,cs.ring_remote AS ringRemote,lp.enabled AS loyaltyOn,lp.group_stamps AS groupStamps,lp.stamps_needed AS stampsNeeded,
       bcs.table_waiting_max AS tableWaitingMax,bcs.phone_gap_minutes AS phoneGapMinutes,bcs.ready_buffer_minutes AS readyBuffer,bcs.default_ready_minutes AS defaultReady,p.timezone AS timezone,p.language AS language,
       os.stops_json AS stops,
       CASE WHEN p.published_publication_id IS NOT ?4 THEN json_extract(pp.snapshot_json,${PRICING_PATHS.map((path) => `'${path}'`).join(",")}) END AS pricing,
@@ -41,9 +45,18 @@ export async function readOrderPage(db: D1Database, slug: string, asked: OrderPa
     LEFT JOIN loyalty_programs lp ON lp.business_id=p.business_id LEFT JOIN business_counter_settings bcs ON bcs.business_id=p.business_id
     LEFT JOIN page_publications pp ON pp.id=p.published_publication_id LEFT JOIN page_order_stops os ON os.page_id=p.id
     WHERE s.slug=?1 AND ${operatingPageCondition("p")} AND (p.published_publication_id IS NOT NULL OR ?2=1) AND p.deleted_at IS NULL
-      AND p.availability_state='available' AND b.status='active'`).bind(slug, demoPage ? 1 : 0, asked.offers ? 1 : 0, kept?.publicationId ?? null).first<SnapshotValues & { pageId: string; publicationId: string | null; businessId: string; planTier: string | null; tableCount: number | null; ringRemote: number | null; loyaltyOn: number | null; groupStamps: string | null; stampsNeeded: number | null;
-      tableWaitingMax: number | null; phoneGapMinutes: number | null; readyBuffer: number | null; defaultReady: number | null; timezone: string | null; language: string | null; stops: string | null }>();
+      AND p.availability_state='available' AND b.status='active'`).bind(slug, demoPage ? 1 : 0, asked.offers ? 1 : 0, kept?.publicationId ?? null);
+  // The phones come with the page unless this isolate already holds a fresh list of them.
+  const known = rememberedPage(slug);
+  const phones = known && holdsPagerPhones(known) ? null : pagerPhonesBySlug(db, slug);
+  let row: PageRow | null;
+  if (phones) {
+    const [pages, listed] = await db.batch<unknown>([read, phones.statement]);
+    row = (pages!.results[0] ?? null) as PageRow | null;
+    if (row) phones.hold(row.pageId, listed!.results);
+  } else row = await read.first<PageRow>();
   if (!row) return null;
+  rememberPage(slug, row.pageId);
   const same = kept !== undefined && kept.publicationId === row.publicationId;
   if (!same && !demoPage && row.publicationId) holdSnapshot(slug, row.publicationId, row);
   const snapshot = same ? kept.values : row;
