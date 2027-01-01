@@ -4,6 +4,7 @@
 import type { Env } from "../env";
 import type { BotDeps } from "./conversation";
 import { makeCommandHandler } from "./commands";
+import { orderBook } from "../domain/order-book";
 import { botModels, usageLogMeter } from "./model-config";
 import type { UsageMeter } from "./openrouter";
 import { publishPageNow, queuePublisher } from "./publish-queue";
@@ -16,6 +17,7 @@ export function buildBotDeps(env: Env, options: { telegram?: TelegramClient; met
   const usage = options.meter ?? usageLogMeter();
   const models = botModels(env, usage);
   const handle = makeCommandHandler({ db: env.DB, telegram, publisher: queuePublisher(env, now), decision: models.decision, text: models.text, now,
+    orders: (pageId) => orderBook(env, pageId),
     publishNow: (person) => publishPageNow(env, { businessId: person.businessId, pageId: person.pageId, actorId: person.actor.identityId, now: now() }) });
   return { db: env.DB, telegram, now, handleCommand: (person, event) => { usage.businessId = person.businessId; return handle(person, event); } };
 }

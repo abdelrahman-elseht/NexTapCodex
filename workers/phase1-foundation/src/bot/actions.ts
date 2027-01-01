@@ -14,6 +14,7 @@ import { PUBLISH_NOW, RETRY_PUBLISH, hasOtherUnpublishedEdits, markBotRevision }
 import { newNonce, type RequestDraft, type SessionState } from "./session";
 import { optionPriceTargets } from "./questions";
 import { botText } from "./texts";
+import { answerWithoutModel, offerReports } from "./report-replies";
 
 export interface ActionContext {
   db: D1Database;
@@ -23,7 +24,7 @@ export interface ActionContext {
   now: Date;
 }
 
-const NOT_IN_BOT_YET = new Set(["new_offer", "end_offer", "hours", "closed_today", "announcement", "loyalty", "analytics"]);
+const NOT_IN_BOT_YET = new Set(["new_offer", "end_offer", "hours", "closed_today", "announcement", "loyalty"]);
 
 export function money(minor: number | null | undefined): string {
   if (minor === null || minor === undefined) return "-";
@@ -58,6 +59,8 @@ export async function advance(ctx: ActionContext, state: SessionState): Promise<
   const done: SessionState = { ...state, draft: undefined, awaiting: undefined, nonce: undefined, choices: undefined };
   if (draft.intent === "help") { await reply(ctx, botText.help); return done; }
   if (NOT_IN_BOT_YET.has(draft.intent)) { await reply(ctx, botText.notInBotYet); return done; }
+  // Numbers asked by the intent button or a voice note: a wish for a new offer is still the app's, else the report buttons.
+  if (draft.intent === "analytics") { if (!await answerWithoutModel(ctx, draft.text ?? "")) await offerReports(ctx); return done; }
   if (draft.intent === "unclear" || draft.intent === "multiple") { await reply(ctx, botText.notUnderstood); return done; }
 
   const entitlements = await getBusinessEntitlements(ctx.db, ctx.person.businessId);

@@ -22,11 +22,28 @@ const intentLabels: Record<Intent, string> = {
   sold_out: "an item is sold out / finished today", back: "an item is available again", price: "change an item's price",
   new_offer: "start a discount or offer", end_offer: "end or stop an offer", hours: "change opening hours",
   closed_today: "closed today", announcement: "post an announcement on the page", loyalty: "change the loyalty programme",
-  new_item: "add a new menu item", hide_item: "hide or remove an item from the menu", analytics: "ask for numbers or a report",
+  new_item: "add a new menu item", hide_item: "hide or remove an item from the menu", analytics: "a question about sales, orders, best sellers, busy hours or the offers there are now",
   undo: "undo the last change", help: "asks what the bot can do", multiple: "more than one request in one message", unclear: "unclear",
 };
 export const intentQuestion: ClosedQuestion = { id: "intent", prompt: "What does the café owner want?",
   options: INTENTS.map((id) => ({ id, label: intentLabels[id] })) };
+
+/** Which numbers a question asks for, and for which days (report-ask.ts). Read only; neither names an item or an offer. */
+export const reportQuestion: ClosedQuestion = { id: "report", prompt: "What does the café owner want to know?", options: [
+  { id: "sales", label: "how many orders, or how much money we made" },
+  { id: "items", label: "which items sold most" },
+  { id: "unsold", label: "which items did not sell" },
+  { id: "hours", label: "which hours are busiest" },
+  { id: "quiet", label: "which hours had no orders" },
+  { id: "offers", label: "which offers are running now" },
+  { id: "best", label: "which offers were used most or did best" },
+  { id: "one_item", label: "how much one particular item or offer sold" },
+  { id: "other", label: "some other number or report, or advice" },
+] };
+export const periodQuestion: ClosedQuestion = { id: "period", prompt: "Which days does the message ask about?", options: [
+  { id: "today", label: "today" }, { id: "yesterday", label: "yesterday" }, { id: "7", label: "the last 7 days or this week" },
+  { id: "30", label: "the last 30 days or this month" }, { id: "none", label: "no day or period is said" }, { id: "other", label: "another day or period" },
+] };
 
 export const ITEM_NONE = "none";
 export const ITEM_SEVERAL = "several";

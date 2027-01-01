@@ -21,7 +21,9 @@ import { botText } from "./texts";
 import { undoBotChange } from "./undo";
 import { PUBLISH_NOW, RETRY_PUBLISH } from "./publish-queue";
 import { botMay } from "./links";
-
+import { answerByModel, answerQuestion, answerWithoutModel, offerReports, sendReport } from "./report-replies";
+import { looksLikeReport, reportFromData } from "./report-ask";
+import type { Orders } from "./report-numbers";
 
 export interface CommandDeps {
   db: D1Database;
@@ -32,6 +34,8 @@ export interface CommandDeps {
   decision: DecisionModel;
   text: TextModel;
   now: () => Date;
+  /** The pages' order books, for the questions about sales (report-numbers.ts). */
+  orders: Orders;
   /** Voice notes on or off; default `VOICE_NOTES_ENABLED` (voice.ts), which is off. */
   voiceNotes?: boolean;
 }
@@ -81,11 +85,15 @@ async function handle(deps: CommandDeps, ctx: ActionContext, state: SessionState
   if (event.kind === "button") {
     if (/^u:[A-Za-z0-9-]{1,60}$/.test(event.data)) { await undoBotChange(ctx, event.data.slice(2)); return state; }
     if (event.data === PUBLISH_NOW || event.data === RETRY_PUBLISH) { await publishNowFor(deps, ctx); return state; }
+    const asked = reportFromData(event.data);
+    if (asked) { await sendReport(deps, ctx, asked); return state; }
     const choice = buttonChoice(state, event.data);
     return choice ? applyChoice(ctx, state, choice) : state;
   }
   if (event.kind === "voice") return understandVoice(deps.decision, ctx, state, event, deps.voiceNotes ?? VOICE_NOTES_ENABLED);
   const text = event.text.trim().slice(0, 1000);
+  // A question about the numbers is answered and changes nothing, so an open request stays as it is.
+  if (state.draft && await answerQuestion(deps, ctx, text)) return state;
   if (state.draft && (state.awaiting === "confirm" || state.awaiting === "choice")) {
     if (YES.test(text)) {
       // A typed yes answers only a question that has a yes: "yes", or the publish-everything button of a dirty-menu confirm.
@@ -182,6 +190,7 @@ async function continueDraft(ctx: ActionContext, state: SessionState): Promise<S
 }
 
 async function understandText(deps: CommandDeps, ctx: ActionContext, state: SessionState, text: string): Promise<SessionState> {
+  if (await answerQuestion(deps, ctx, text)) return state;
   const menu = await loadMenu(ctx);
   const items = [...menu.items];
   // L0: a known verb, one exact item and (for a price) one clear number: no model at all.
@@ -203,6 +212,7 @@ async function understandText(deps: CommandDeps, ctx: ActionContext, state: Sess
     // Model down: buttons and patterns only.
     if (intent && ITEM_INTENTS.has(intent)) return continueDraft(ctx, { ...state, draft: { intent, text, ...(onePriceMinor(text) !== null && intent === "price" ? { priceMinor: onePriceMinor(text)! } : {}) } });
     if (intent === "new_item") return advance(ctx, { ...state, draft: { intent, text, newItem: {} } });
+    if (await answerWithoutModel(ctx, text)) return state;
     await ctx.telegram.sendMessage(ctx.person.chatId, botText.notUnderstood);
     return state;
   }
@@ -219,7 +229,10 @@ async function understandText(deps: CommandDeps, ctx: ActionContext, state: Sess
   }
   const decidedIntent = intentAnswer.optionId as Intent;
   if (!INTENTS.includes(decidedIntent)) { await ctx.telegram.sendMessage(ctx.person.chatId, botText.notUnderstood); return state; }
+  // Only questions, several of them: the buttons, so the text model is never used for the numbers.
+  if (decidedIntent === "multiple" && !intent && !exact.length && looksLikeReport(text)) { await offerReports(ctx); return state; }
   if (decidedIntent === "multiple") return splitAndQueue(deps, ctx, state, text);
+  if (decidedIntent === "analytics") { await answerByModel(deps, ctx, text, exact.length > 0); return state; }
   if (decidedIntent === "undo") { await undoBotChange(ctx, "latest"); return state; }
   if (decidedIntent === "new_item") return newItemFromText(deps, ctx, state, text);
   const draft: RequestDraft = { intent: decidedIntent, text };
