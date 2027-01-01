@@ -11,14 +11,15 @@ const message = z.object({ message_id: z.number().int(), from: user.optional(), 
 }).passthrough();
 const update = z.object({ update_id: z.number().int().nonnegative(), message: message.optional(),
   callback_query: z.object({ id: z.string().min(1).max(100), from: user, data: z.string().max(64).optional(),
-    message: z.object({ chat }).passthrough().optional() }).passthrough().optional(),
+    message: z.object({ chat, message_id: z.number().int().optional() }).passthrough().optional() }).passthrough().optional(),
 }).passthrough();
 
 export type BotEvent =
   | { kind: "text"; userId: string; chatId: string; text: string }
   | { kind: "voice"; userId: string; chatId: string; fileId: string; durationSeconds: number }
   | { kind: "photo"; userId: string; chatId: string; fileId: string }
-  | { kind: "button"; userId: string; chatId: string; callbackId: string; data: string };
+  | { kind: "button"; userId: string; chatId: string; callbackId: string; data: string;
+    /** The message the button is on, to change it in place. */ messageId?: number | undefined };
 
 /** The update's id and the one event the bot handles, or null for anything else (groups, channels, bots, edits, stickers). */
 export function parseUpdate(body: unknown): { updateId: number; event: BotEvent | null } | null {
@@ -34,7 +35,7 @@ export function parseUpdate(body: unknown): { updateId: number; event: BotEvent 
   }
   if (callback && !callback.from.is_bot && callback.data && callback.message?.chat.type === "private") {
     return { updateId, event: { kind: "button", userId: String(callback.from.id), chatId: String(callback.message.chat.id),
-      callbackId: callback.id, data: callback.data } };
+      callbackId: callback.id, data: callback.data, messageId: callback.message.message_id } };
   }
   return { updateId, event: null };
 }

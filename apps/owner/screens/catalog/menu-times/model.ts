@@ -1,6 +1,7 @@
 // Owns what an owner's press does to the menu draft's times (add or change a time, tick a section, delete a time, undo)
 // and the ready-made times a new one starts from. Pure; the server's own checks are domain/menu-times.ts.
 import type { MenuTime } from "@/workers/phase1-foundation/src/domain/menu-times";
+import { nextOccasion } from "@/workers/phase1-foundation/src/domain/occasion-dates";
 import type { CatalogCategory, CatalogDraft, CatalogProduct, Localized } from "../catalog-model";
 
 export const newTimeId = (): string => `t-${crypto.randomUUID().replaceAll("-", "").slice(0, 20)}`;
@@ -21,20 +22,7 @@ export function cafeDate(timeZone: string, at = new Date()): string {
 }
 
 /** The next Ramadan (or the rest of this one) on the Umm al-Qura calendar, to fill in the dates; null where the phone lacks it. */
-export function nextRamadan(today: string): { from: string; to: string } | null {
-  try {
-    const month = new Intl.DateTimeFormat("en-u-ca-islamic-umalqura-nu-latn", { timeZone: "UTC", month: "numeric" });
-    if (month.resolvedOptions().calendar !== "islamic-umalqura") return null;
-    let from = "", to = "";
-    for (let day = 0; day < 420; day += 1) {
-      const date = new Date(Date.parse(today) + day * 86_400_000);
-      const iso = date.toISOString().slice(0, 10);
-      if (Number.parseInt(month.formatToParts(date).find((part) => part.type === "month")!.value, 10) === 9) { from ||= iso; to = iso; }
-      else if (from) break;
-    }
-    return from ? { from, to } : null;
-  } catch { return null; }
-}
+export const nextRamadan = (today: string) => nextOccasion("ramadan", today);
 
 /** The time added at the end, or put in place of the one with its id. */
 export function withTime<D extends CatalogDraft>(draft: D, time: MenuTime): D {

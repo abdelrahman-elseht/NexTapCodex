@@ -3,6 +3,8 @@
 // money and orders, the days before, items sold and not sold, busy and quiet hours, and the offers used.
 // Excludes who may ask and every word of the replies (report-replies.ts) and the offers running now (report-offers.ts).
 import type { D1Database } from "@cloudflare/workers-types";
+import { BUSINESS_DAY_START_HOUR } from "../domain/catalog-sold-out";
+import { localDay } from "../domain/loyalty";
 import { operatingPageCondition } from "../domain/operating-pages";
 import { readSales, type SalesDay } from "../domain/order-sales";
 import type { OrderBookApi } from "../domain/order-book";
@@ -25,21 +27,39 @@ const parse = <T>(text: string | null, otherwise: T): T => {
   try { return text ? JSON.parse(text) as T : otherwise; } catch { return otherwise; }
 };
 
+/** A part of the page guests see, of the business_pages row `p`. */
+const published = (path: string) => `(SELECT json_extract(pp.snapshot_json,'${path}') FROM page_publications pp WHERE pp.id=p.published_publication_id)`;
+type HoursRow = { openingHours: string | null; openingWeek: string | null; exceptions: string | null };
+const HOURS_SQL = `${published("$.profile.openingHours")} AS openingHours, ${published("$.profile.openingWeek")} AS openingWeek, ${published("$.profile.openingExceptions")} AS exceptions`;
+function hoursOf(row: HoursRow): Hours {
+  const week = parse<Hours["openingWeek"] | null>(row.openingWeek, null), exceptions = parse<Hours["openingExceptions"] | null>(row.exceptions, null);
+  return { openingHours: parse<Hours["openingHours"]>(row.openingHours, []), ...(week ? { openingWeek: week } : {}), ...(exceptions ? { openingExceptions: exceptions } : {}) };
+}
+/** The café's week and special dates, as the phone reads them. */
+const openOn = (hours: Hours, day: string) => openingParts({ ...hours, openingHours: hours.openingHours ?? [] } as BusinessProfileViewModel, new Date(`${day}T12:00:00Z`));
+
+/** The café's date now, and the minute its day starts on: the earliest it opens in the week, so a night past midnight still belongs to the day
+ *  before; without usable hours, the start of the business day. */
+export async function readCafeDay(db: D1Database, person: BotPerson, now: Date): Promise<{ today: string; opens: number }> {
+  const page = await db.prepare(`SELECT p.timezone AS timezone, ${HOURS_SQL} FROM business_pages p WHERE p.id=? AND p.business_id=?`).bind(person.pageId, person.businessId)
+    .first<HoursRow & { timezone: string | null }>();
+  const today = localDay(now, page?.timezone || "Africa/Cairo"), week = page ? openOn(hoursOf(page), today).week : null;
+  return { today, opens: week?.length ? Math.min(...week.map(([, start]) => start)) : BUSINESS_DAY_START_HOUR * 60 };
+}
+
 /** The linked page's sales as the Sales page reads them, on the café's days; null when the page takes no orders (the main
  *  page of a business with branches), which has no Sales page either. */
 export async function readPageSales(db: D1Database, orders: Orders, person: BotPerson, now: Date): Promise<PageSales | null> {
-  const published = (path: string) => `(SELECT json_extract(pp.snapshot_json,'${path}') FROM page_publications pp WHERE pp.id=p.published_publication_id)`;
   const page = await db.prepare(`SELECT p.timezone AS timezone, ${published("$.catalog.products")} AS products,
-      ${published("$.profile.openingHours")} AS openingHours, ${published("$.profile.openingWeek")} AS openingWeek, ${published("$.profile.openingExceptions")} AS exceptions,
+      ${HOURS_SQL},
       (SELECT MIN(d.day) FROM page_order_days d WHERE d.page_id=p.id AND d.sales_json IS NOT NULL) AS since
     FROM business_pages p WHERE p.id=? AND p.business_id=? AND ${operatingPageCondition("p")}`).bind(person.pageId, person.businessId)
-    .first<{ timezone: string | null; products: string | null; openingHours: string | null; openingWeek: string | null; exceptions: string | null; since: string | null }>();
+    .first<HoursRow & { timezone: string | null; products: string | null; since: string | null }>();
   if (!page) return null;
   const sales = await readSales(db, orders(person.pageId), person.pageId, { timeZone: page.timezone || "Africa/Cairo", now: now.getTime() });
-  const week = parse<Hours["openingWeek"] | null>(page.openingWeek, null), exceptions = parse<Hours["openingExceptions"] | null>(page.exceptions, null);
   return { today: sales.today, hour: sales.hour, days: sales.days, since: page.since ?? sales.days.find((day) => day.sales)?.day ?? null,
     menu: publishedMenuNames(page.products),
-    hours: { openingHours: parse<Hours["openingHours"]>(page.openingHours, []), ...(week ? { openingWeek: week } : {}), ...(exceptions ? { openingExceptions: exceptions } : {}) } };
+    hours: hoursOf(page) };
 }
 
 /** The first and last café day of a period; "7" and "30" end today. */
@@ -133,7 +153,7 @@ const weekdayOf = (day: string) => new Date(`${day}T00:00:00Z`).getUTCDay();
 export function quietHours(sales: PageSales, period: Period): { by: "hours" | "orders"; open: number; quiet: number[] } {
   const [from, to] = periodRange(sales.today, period);
   const counts = ordersByHour(periodDays(sales, period));
-  const { week, x } = openingParts({ ...sales.hours, openingHours: sales.hours.openingHours ?? [] } as BusinessProfileViewModel, new Date(`${from}T12:00:00Z`));
+  const { week, x } = openOn(sales.hours, from);
   if (week && (week.length || x.length)) {
     const open = new Set<number>();
     for (let day = from; day <= to; day = shiftDay(day, 1)) {

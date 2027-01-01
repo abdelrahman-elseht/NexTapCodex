@@ -6,6 +6,8 @@ export interface TelegramButton { text: string; callbackData: string }
 
 export interface TelegramClient {
   sendMessage(chatId: string, text: string, buttons?: TelegramButton[][]): Promise<void>;
+  /** Changes a message in place (ticks); false when Telegram would not. A client without it gets a new message (chat.ts askRows). */
+  editMessage?(chatId: string, messageId: number, text: string, buttons: TelegramButton[][]): Promise<boolean>;
   answerCallback(callbackQueryId: string, text?: string): Promise<void>;
   /** A voice note's bytes (ogg/opus); null when Telegram has no file for that id. */
   downloadFile(fileId: string): Promise<ArrayBuffer | null>;
@@ -27,11 +29,14 @@ export function telegramClient(env: Pick<Env, "TELEGRAM_BOT_TOKEN" | "TELEGRAM_A
     if (!response.ok) throw new Error(`telegram_${method}_failed_${response.status}`);
     return response.json();
   };
+  const message = (chatId: string, text: string, buttons: TelegramButton[][] | undefined) => ({ chat_id: chatId, text: text.slice(0, 4096),
+    ...(buttons?.length ? { reply_markup: { inline_keyboard: buttons.map((row) => row.map((button) => ({
+      text: button.text.slice(0, 64), callback_data: button.callbackData.slice(0, CALLBACK_DATA_MAX) }))) } } : {}) });
   return {
-    async sendMessage(chatId, text, buttons) {
-      await call("sendMessage", { chat_id: chatId, text: text.slice(0, 4096),
-        ...(buttons?.length ? { reply_markup: { inline_keyboard: buttons.map((row) => row.map((button) => ({
-          text: button.text.slice(0, 64), callback_data: button.callbackData.slice(0, CALLBACK_DATA_MAX) }))) } } : {}) });
+    async sendMessage(chatId, text, buttons) { await call("sendMessage", message(chatId, text, buttons)); },
+    async editMessage(chatId, messageId, text, buttons) {
+      // too old to edit, or deleted by the person: both are a refusal, and the caller sends it again
+      try { return await call("editMessageText", { ...message(chatId, text, buttons), message_id: messageId }) !== null; } catch { return false; }
     },
     async answerCallback(callbackQueryId, text) {
       await call("answerCallbackQuery", { callback_query_id: callbackQueryId, ...(text ? { text: text.slice(0, 200) } : {}) });

@@ -2,7 +2,7 @@
 // name with a known verb and a clear number), L1 the decision model's closed questions in one call (guard, intent and
 // the item: the menu section, plus the nearest items as the fallback), then one more call for the item inside the chosen
 // section (item-choice.ts) when the menu is too big for one list, L2 a closed list of values when the number is not clear, L3 open wording (GLM only, after
-// the guard). Then actions.ts asks, confirms or runs. Excludes linking (conversation.ts) and publishing (publisher.ts).
+// the guard; new-item-text.ts). Then actions.ts asks, confirms or runs. Excludes linking (conversation.ts) and publishing (publisher.ts).
 import type { D1Database } from "@cloudflare/workers-types";
 import type { BotEvent } from "./updates";
 import type { TelegramClient } from "./telegram-api";
@@ -20,7 +20,9 @@ import { advance, itemName, publishNowFor } from "./actions";
 import { ask, dropPending, NO, YES, type ActionContext } from "./chat";
 import { answerLoyalty, chooseLoyalty, startLoyalty, understandLoyalty } from "./loyalty";
 import { isLoyaltyWish } from "./loyalty-read";
+import { newItemFromText } from "./new-item-text";
 import { answerOffer, chooseOffer, startOffer, understandOffer } from "./offers";
+import { answerSpecialMenu, chooseSpecialMenu, startSpecialMenu, understandSpecialMenu } from "./special-menu";
 import { botText } from "./texts";
 import { undoBotChange } from "./undo";
 import { PUBLISH_NOW, RETRY_PUBLISH } from "./publish-queue";
@@ -46,7 +48,7 @@ export interface CommandDeps {
 const ITEM_INTENTS = new Set<Intent>(["sold_out", "back", "price", "hide_item"]);
 const intentNames: Partial<Record<Intent, string>> = { sold_out: "صنف خلص", back: "صنف رجع", price: "تغيير سعر", hide_item: "إخفاء صنف",
   new_item: "صنف جديد", new_offer: "عرض جديد", end_offer: "إنهاء عرض", hours: "المواعيد", closed_today: "قافلين النهارده",
-  announcement: "إعلان", loyalty: "اللويالتي", analytics: "الأرقام", undo: "تراجع", help: "مساعدة" };
+  announcement: "إعلان", loyalty: "اللويالتي", special_menu: "منيو خاص", analytics: "الأرقام", undo: "تراجع", help: "مساعدة" };
 
 /** Verb families for the no-model path; a message that hits more than one family goes to the model. */
 const KEYWORDS: Array<[Intent, RegExp]> = [
@@ -69,7 +71,7 @@ function keywordIntent(text: string): Intent | null {
 export function makeCommandHandler(deps: CommandDeps): (person: BotPerson, event: BotEvent) => Promise<void> {
   return async (person, event) => {
     const now = deps.now();
-    const ctx: ActionContext = { db: deps.db, telegram: deps.telegram, publisher: deps.publisher, person, now };
+    const ctx: ActionContext = { db: deps.db, telegram: deps.telegram, publisher: deps.publisher, person, now, ...(event.kind === "button" ? { pressedOn: event.messageId } : {}) };
     let state = await loadSession(deps.db, person.businessId, now);
     state = await handle(deps, ctx, state, event);
     for (let turns = 0; !state.draft && state.queue?.length && turns < 5; turns += 1) {
@@ -119,6 +121,7 @@ async function applyChoice(ctx: ActionContext, state: SessionState, choice: stri
     await ctx.telegram.sendMessage(ctx.person.chatId, botText.cancelled);
     return dropped;
   }
+  if (draft.special) return chooseSpecialMenu(ctx, state, choice);
   const cleared = { ...state, nonce: undefined, choices: undefined };
   if (choice === "yes") return advance(ctx, cleared);
   if (choice === "publish_all" || choice === "draft_only") {
@@ -143,6 +146,7 @@ async function answerTyped(deps: CommandDeps, ctx: ActionContext, state: Session
   const draft = state.draft!;
   if (state.awaiting === "offer") return keywordIntent(text) ? null : answerOffer(ctx, state, text);
   if (state.awaiting === "loyalty") return answerLoyalty(ctx, state, text);
+  if (state.awaiting === "special") return draft.special?.step !== "name" && keywordIntent(text) ? null : answerSpecialMenu(deps.decision, ctx, state, text);
   if (state.awaiting === "price_number") {
     const price = onePriceMinor(text);
     if (price === null) return null;
@@ -181,6 +185,7 @@ async function askItem(ctx: ActionContext, state: SessionState, candidates: Sear
 /** After the item is known: for a price, which size when the message named one; then actions.ts. */
 async function continueDraft(ctx: ActionContext, state: SessionState): Promise<SessionState> {
   const draft = state.draft!;
+  if (draft.intent === "special_menu") return understandSpecialMenu(null, ctx, state, draft.text ?? "");
   if (ITEM_INTENTS.has(draft.intent) && !draft.itemId) return askItem(ctx, state, nearestItems(draft.text ?? "", await menuItems(ctx), 3));
   if (draft.intent === "price" && !draft.target && draft.itemId) {
     const item = (await menuItems(ctx)).find((candidate) => candidate.id === draft.itemId);
@@ -196,7 +201,7 @@ async function continueDraft(ctx: ActionContext, state: SessionState): Promise<S
 
 async function understandText(deps: CommandDeps, ctx: ActionContext, state: SessionState, text: string): Promise<SessionState> {
   if (await answerQuestion(deps, ctx, text)) return state;
-  const started = await startLoyalty(ctx, state, text) ?? await startOffer(deps.decision, ctx, state, text);
+  const started = await startLoyalty(ctx, state, text) ?? await startSpecialMenu(ctx, state, text) ?? await startOffer(deps.decision, ctx, state, text);
   if (started) return started;
   const menu = await loadMenu(ctx);
   const items = [...menu.items];
@@ -220,6 +225,8 @@ async function understandText(deps: CommandDeps, ctx: ActionContext, state: Sess
     if (intent && ITEM_INTENTS.has(intent)) return continueDraft(ctx, { ...state, draft: { intent, text, ...(onePriceMinor(text) !== null && intent === "price" ? { priceMinor: onePriceMinor(text)! } : {}) } });
     if (intent === "new_item") return advance(ctx, { ...state, draft: { intent, text, newItem: {} } });
     if (await answerWithoutModel(ctx, text)) return state;
+    const special = await startSpecialMenu(ctx, state, text, true);
+    if (special) return special;
     await ctx.telegram.sendMessage(ctx.person.chatId, botText.notUnderstood);
     return state;
   }
@@ -243,8 +250,9 @@ async function understandText(deps: CommandDeps, ctx: ActionContext, state: Sess
   if (decidedIntent === "multiple") return splitAndQueue(deps, ctx, state, text);
   if (decidedIntent === "analytics") { await answerByModel(deps, ctx, text, exact.length > 0); return state; }
   if (decidedIntent === "undo") { await undoBotChange(ctx, "latest"); return state; }
+  if (decidedIntent === "special_menu") return understandSpecialMenu(deps.decision, ctx, state, text);
   if (decidedIntent === "new_offer") return understandOffer(deps.decision, ctx, state, text);
-  if (decidedIntent === "new_item") return newItemFromText(deps, ctx, state, text);
+  if (decidedIntent === "new_item") return advance(ctx, { ...state, draft: { intent: decidedIntent, newItem: await newItemFromText(deps.text, text) } });
   const draft: RequestDraft = { intent: decidedIntent, text };
   if (ITEM_INTENTS.has(decidedIntent)) {
     if (exact.length === 1) draft.itemId = exact[0]!.id;
@@ -271,28 +279,4 @@ async function splitAndQueue(deps: CommandDeps, ctx: ActionContext, state: Sessi
   if (parts.length < 2) { await ctx.telegram.sendMessage(ctx.person.chatId, botText.sendOneByOne); return state; }
   await ctx.telegram.sendMessage(ctx.person.chatId, botText.severalFound(parts.length));
   return { ...state, queue: [...parts, ...(state.queue ?? [])].slice(0, 5) };
-}
-
-/** L3: the name and price of a new item from free text, by the text model, after the guard already passed. */
-async function newItemFromText(deps: CommandDeps, ctx: ActionContext, state: SessionState, text: string): Promise<SessionState> {
-  let extracted = null;
-  try { extracted = await deps.text.extractNewItem(text); } catch (error) {
-    if (!(error instanceof ModelUnavailableError)) throw error;
-  }
-  const clean = (value: string | undefined) => value?.replace(/\s+/g, " ").trim().slice(0, 120) || undefined;
-  const newItem = { ...(clean(extracted?.nameAr) ? { nameAr: clean(extracted?.nameAr)! } : {}), ...(clean(extracted?.nameEn) ? { nameEn: clean(extracted?.nameEn)! } : {}),
-    ...(extracted?.priceMinor !== undefined && Number.isSafeInteger(extracted.priceMinor) && extracted.priceMinor > 0 ? { priceMinor: extracted.priceMinor } : {}) };
-  // The price written in the text wins over the model's reading of it.
-  const typed = onePriceMinor(text);
-  if (typed !== null) newItem.priceMinor = typed;
-  const missing = newItem.nameAr ? "en" : newItem.nameEn ? "ar" : null;
-  if (missing) {
-    try {
-      const translated = clean(await deps.text.translateName((newItem.nameAr ?? newItem.nameEn)!, missing) ?? undefined);
-      if (translated) Object.assign(newItem, missing === "ar" ? { nameAr: translated } : { nameEn: translated });
-    } catch (error) {
-      if (!(error instanceof ModelUnavailableError)) throw error;
-    }
-  }
-  return advance(ctx, { ...state, draft: { intent: "new_item", newItem } });
 }

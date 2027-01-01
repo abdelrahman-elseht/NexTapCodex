@@ -3,6 +3,7 @@
 import type { D1Database } from "@cloudflare/workers-types";
 import type { Intent } from "./questions";
 import type { NewItemDraft } from "./models";
+import type { SpecialDraft } from "./special-menu-draft";
 
 export const SESSION_IDLE_MS = 60 * 60_000;
 
@@ -61,6 +62,7 @@ export interface RequestDraft {
   newItem?: NewItemDraft | undefined;
   offer?: OfferDraft | undefined;
   loyalty?: LoyaltyDraft | undefined;
+  special?: SpecialDraft | undefined;
   /** The text the request came from (typed messages only), kept until the request ends, for the steps that read it. */
   text?: string | undefined;
   /** Set once the owner chose what happens with other unpublished app edits. */
@@ -69,7 +71,7 @@ export interface RequestDraft {
   bigChangeConfirmed?: boolean | undefined;
 }
 
-export type Awaiting = "item_name" | "price_number" | "new_item_name" | "confirm" | "choice" | "offer" | "loyalty";
+export type Awaiting = "item_name" | "price_number" | "new_item_name" | "confirm" | "choice" | "offer" | "loyalty" | "special";
 
 export interface SessionState {
   draft?: RequestDraft | undefined;

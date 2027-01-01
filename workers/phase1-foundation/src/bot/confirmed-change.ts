@@ -32,7 +32,8 @@ async function permitted<T>(ctx: ActionContext, change: Write<T>): Promise<T | n
   }
 }
 
-async function record(ctx: ActionContext, operation: string, entityType: string, entityId: string, metadata: Record<string, unknown>): Promise<string> {
+/** The audit row of a change the bot made; returns its id, which the Undo button carries. */
+export async function recordChange(ctx: ActionContext, operation: string, entityType: string, entityId: string, metadata: Record<string, unknown>): Promise<string> {
   const id = crypto.randomUUID();
   await ctx.db.prepare(`INSERT INTO audit_events (id,actor_id,operation,business_id,entity_type,entity_id,outcome,metadata_json,created_at)
     VALUES (?,?,?,?,?,?,'succeeded',?,?)`)
@@ -50,12 +51,12 @@ async function goLive(ctx: ActionContext, { capabilities = PAGE_CHANGE, done }: 
 export async function runLiveChange(ctx: ActionContext, change: LiveChange): Promise<void> {
   const written = await permitted(ctx, change);
   if (!written) return;
-  const auditId = await record(ctx, change.operation, change.entityType, written.entityId, written.recorded);
+  const auditId = await recordChange(ctx, change.operation, change.entityType, written.entityId, written.recorded);
   await ctx.telegram.sendMessage(ctx.person.chatId, await goLive(ctx, change), [[{ text: botText.buttons.undo, callbackData: `u:${auditId}` }]]);
 }
 
 export async function undoLiveChange(ctx: ActionContext, auditId: string, change: Write<unknown>): Promise<void> {
   if (await permitted(ctx, { ...change, write: async () => { await change.write(); return true; } }) === null) return;
-  await record(ctx, LIVE_CHANGE_UNDO, "telegram_live_change", auditId, {});
+  await recordChange(ctx, LIVE_CHANGE_UNDO, "telegram_live_change", auditId, {});
   await reply(ctx, await goLive(ctx, change));
 }

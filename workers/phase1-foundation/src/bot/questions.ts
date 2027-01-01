@@ -15,13 +15,14 @@ export const guardQuestion: ClosedQuestion = { id: "guard", prompt:
     { id: "unclear", label: "unclear" },
   ] };
 
-export const INTENTS = ["sold_out", "back", "price", "new_offer", "end_offer", "hours", "closed_today", "announcement", "loyalty",
+export const INTENTS = ["sold_out", "back", "price", "new_offer", "end_offer", "hours", "closed_today", "announcement", "loyalty", "special_menu",
   "new_item", "hide_item", "analytics", "undo", "help", "multiple", "unclear"] as const;
 export type Intent = typeof INTENTS[number];
 const intentLabels: Record<Intent, string> = {
   sold_out: "an item is sold out / finished today", back: "an item is available again", price: "change an item's price",
   new_offer: "start a discount or offer", end_offer: "end or stop an offer", hours: "change opening hours",
   closed_today: "closed today", announcement: "post an announcement on the page", loyalty: "see or change the loyalty stamps settings",
+  special_menu: "a special menu for some week days, dates or an occasion such as Ramadan, Eid or Christmas",
   new_item: "add a new menu item", hide_item: "hide or remove an item from the menu", analytics: "a question about sales, orders, best sellers, busy hours or the offers there are now",
   undo: "undo the last change", help: "asks what the bot can do", multiple: "more than one request in one message", unclear: "unclear",
 };
@@ -68,6 +69,19 @@ export const loyaltyQuestion: ClosedQuestion = { id: "loyalty", prompt: "What do
   { id: "switch", label: "turn the loyalty programme on or off" },
   { id: "customer", label: "the stamps or card of one particular customer" },
   { id: "other", label: "something else" },
+] };
+
+/** What a special menu is for; its dates are the calendar's or the owner's (`special-menu.ts`). */
+export const occasionQuestion: ClosedQuestion = { id: "occasion", prompt: "What is the special menu for?", options: [
+  { id: "weekend", label: "every weekend, or the coming one" },
+  { id: "days", label: "other days of the week" },
+  { id: "ramadan", label: "Ramadan" },
+  { id: "last_ten", label: "the last ten days of Ramadan" },
+  { id: "fitr", label: "Eid al-Fitr, the small Eid" },
+  { id: "adha", label: "Eid al-Adha, the big Eid" },
+  { id: "christmas", label: "Christmas" },
+  { id: "dates", label: "a date, or from one date to another" },
+  { id: "other", label: "it is not said, or something else" },
 ] };
 
 export const ITEM_NONE = "none";

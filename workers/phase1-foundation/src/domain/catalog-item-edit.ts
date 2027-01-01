@@ -3,7 +3,7 @@
 // before and after, with who and from where (owner app or bot). Excludes publishing (catalog-publication.ts and the bot's
 // publish queue) and the bot's choice of what to change.
 import type { D1Database } from "@cloudflare/workers-types";
-import { getCatalog, getEffectiveCatalogPageId, saveCatalog, type Catalog, type CatalogProduct, type CatalogProductInput } from "./catalog";
+import { getCatalog, getEffectiveCatalogPageId, saveCatalog, type Catalog, type CatalogCategoryInput, type CatalogProduct, type CatalogProductInput } from "./catalog";
 import { MAX_PRICE_MINOR } from "./catalog-limits";
 import { DomainError } from "./errors";
 
@@ -91,7 +91,13 @@ function toInput(product: CatalogProduct): CatalogProductInput {
   return input;
 }
 
-async function loadEditableCatalog(db: D1Database, scope: { businessId: string; pageId: string }): Promise<Catalog> {
+/** A menu as saveCatalog takes it, unchanged: its times are left out of the sections, which keeps the stored ones. */
+export const catalogInput = (catalog: Catalog): { categories: CatalogCategoryInput[]; products: CatalogProductInput[] } => ({
+  categories: catalog.categories.map((category) => ({ id: category.id, title: category.title, ...(category.imageAssetId ? { imageAssetId: category.imageAssetId } : {}) })),
+  products: catalog.products.map(toInput) });
+
+/** The page's draft; linked_catalog_is_read_only when it shows another page's menu. */
+export async function loadEditableCatalog(db: D1Database, scope: { businessId: string; pageId: string }): Promise<Catalog> {
   if (await getEffectiveCatalogPageId(db, scope.businessId, scope.pageId) !== scope.pageId) throw new DomainError("linked_catalog_is_read_only", 409);
   const catalog = await getCatalog(db, scope);
   if (!catalog) throw new DomainError("page_not_found", 404);
@@ -142,12 +148,12 @@ export async function addCatalogItem(db: D1Database, input: { businessId: string
 
 async function save(db: D1Database, input: { businessId: string; pageId: string; actorId: string; source: ChangeSource; now: Date },
   catalog: Catalog, productId: string, before: ItemFields | null, changed: CatalogProductInput, operation: string): Promise<ItemEditResult> {
-  const products = catalog.products.map((product) => product.id === productId ? changed : toInput(product));
+  const { categories, products: current } = catalogInput(catalog);
+  const products = current.map((product) => product.id === productId ? changed : product);
   if (!before) products.push(changed);
   const at = input.now.toISOString();
   const saved = await saveCatalog(db, { businessId: input.businessId, pageId: input.pageId, expectedRevision: catalog.revision,
-    categories: catalog.categories.map((category) => ({ id: category.id, title: category.title, ...(category.imageAssetId ? { imageAssetId: category.imageAssetId } : {}) })),
-    products, updatedAt: at });
+    categories, products, updatedAt: at });
   const after = fieldsOf(saved.products.find((product) => product.id === productId) ?? changed);
   const auditId = crypto.randomUUID();
   await auditStatement(db, { id: auditId, actorId: input.actorId, businessId: input.businessId, productId, operation,

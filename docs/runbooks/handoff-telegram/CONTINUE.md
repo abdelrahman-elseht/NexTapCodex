@@ -41,6 +41,7 @@ Mostly code and the decision model; the text model (LLM) only where new words mu
 - **Job 3a is built for checkout offers** (buy N get M free, a percent off the order): made and ended by message, shown in full before yes, with Undo. Files `bot/offer-*.ts`, `bot/offers.ts`; `bot/confirmed-change.ts` is the shared write, publish and Undo for the next jobs. Still to do: offers on one item or a meal, and days, hours or an end date (the bot says to use the app). Not tried on the live decision model.
 - `bot/commands.ts` has about 292 lines; over 300 it needs an entry in the file budget. Put new work in new files.
 - The AI onboarding is on staging with its latest changes (checked in git on 2027-01-01; not run live that day, and whether the AI key is set there is not checked).
+- Job 4, special menus, on 2027-01-01: the rule (`domain/menu-times.ts`, `only`) and making one by message (`bot/special-menu*.ts`) are built. Left: show the schedule, end one, use it again, change one day; then the owner app (`time-sheet.tsx` loses `only` on an edit and refuses equal hours, `served-view.ts` ignores `USUAL`: fix before any release), then the onboarding line. The live decision model has not tried the new `special_menu` intent.
 
 ## Jobs, in order
 
@@ -180,6 +181,7 @@ The next session measures this: the bot already logs the tokens and cost of ever
 
 ## Job 7 notes: connecting Telegram
 
+- Messages and taps of one business must be handled one at a time, in order. The chat state is read and then written whole (`bot/session.ts`), so two quick ticks of items handled together would lose one. Test it with ten quick taps.
 - On staging `POST /telegram/webhook` answers 405: `/telegram/*` is not in `run_worker_first` (`WORKER_FIRST` in `scripts/build-demo-hosted.mjs`, used by `scripts/build-staging-hosted.mjs`). Telegram must call the owner Worker, as the staff one is behind Cloudflare Access.
 - Keys: the user makes the bot with @BotFather and adds one GitHub `staging` environment secret, `STAGING_TELEGRAM_BOT_TOKEN`, never in the chat. The deploy should store it, make `TELEGRAM_WEBHOOK_SECRET`, read the username and register the webhook. A kept secret can't be read back, so the stored one and the webhook must never disagree. The token is part of Telegram's address: errors must never print it. Not built.
 - Screen: `git apply docs/runbooks/handoff-telegram/connect-screen.patch`. Unfinished and never run.

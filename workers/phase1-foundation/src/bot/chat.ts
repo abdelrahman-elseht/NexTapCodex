@@ -12,6 +12,8 @@ export interface ActionContext {
   publisher: Publisher;
   person: BotPerson;
   now: Date;
+  /** The message whose button was pressed, when Telegram said which. */
+  pressedOn?: number | undefined;
 }
 
 export const YES = /^(تمام|اه|آه|ايوه|أيوه|نعم|اوك|ok|okay|yes|نفذ|نفّذ)$/i;
@@ -28,16 +30,22 @@ export async function dropPending(ctx: ActionContext, state: SessionState): Prom
   return next;
 }
 
+export interface Choice { label: string; value: string }
+
 /** Shows buttons tied to a fresh nonce; each button's meaning is kept by index in the session. */
-export async function ask(ctx: ActionContext, state: SessionState, text: string, choices: Array<{ label: string; value: string }>, perRow = 2): Promise<SessionState> {
-  const nonce = newNonce();
-  const buttons: TelegramButton[][] = [];
-  choices.forEach((choice, index) => {
-    if (index % perRow === 0) buttons.push([]);
-    buttons.at(-1)!.push({ text: choice.label, callbackData: `p:${nonce}:${index}` });
-  });
-  await ctx.telegram.sendMessage(ctx.person.chatId, text, buttons);
-  return { ...state, nonce, choices: choices.map((choice) => choice.value) };
+export async function ask(ctx: ActionContext, state: SessionState, text: string, choices: Choice[], perRow = 2): Promise<SessionState> {
+  return askRows(ctx, state, text, Array.from({ length: Math.ceil(choices.length / perRow) }, (_, row) => choices.slice(row * perRow, (row + 1) * perRow)));
+}
+
+/** The same with its rows given. "redraw" changes the message whose button was pressed, when there is one and Telegram lets it. "tick" also
+ *  keeps the nonce: the buttons mean what they meant, so a second tap sent before the message changed still counts. */
+export async function askRows(ctx: ActionContext, state: SessionState, text: string, rows: Choice[][], how: "send" | "redraw" | "tick" = "send"): Promise<SessionState> {
+  const nonce = how === "tick" && state.nonce ? state.nonce : newNonce();
+  let index = 0;
+  const buttons: TelegramButton[][] = rows.map((row) => row.map(({ label }) => ({ text: label, callbackData: `p:${nonce}:${index++}` })));
+  const changed = how !== "send" && ctx.pressedOn !== undefined && await ctx.telegram.editMessage?.(ctx.person.chatId, ctx.pressedOn, text, buttons);
+  if (!changed) await ctx.telegram.sendMessage(ctx.person.chatId, text, buttons);
+  return { ...state, nonce, choices: rows.flat().map((choice) => choice.value) };
 }
 
 export async function reply(ctx: ActionContext, text: string): Promise<void> {
