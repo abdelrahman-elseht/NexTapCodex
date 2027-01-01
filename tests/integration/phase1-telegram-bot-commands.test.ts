@@ -81,6 +81,7 @@ describe("Telegram bot commands", () => {
   const publisher: Publisher = {
     publishCatalog: async (_person, urgency) => { publishes.push(urgency); return { status: "published" }; },
     republishLive: async () => { publishes.push("live"); return { status: "published" }; },
+    syncStops: async () => undefined,
   };
   const deps = (model: DecisionModel = decision, voiceNotes = true) => {
     const telegram = { sendMessage: async (_chat: string, text: string, buttons?: TelegramButton[][]) => { sent.push({ text, ...(buttons ? { buttons } : {}) }); },

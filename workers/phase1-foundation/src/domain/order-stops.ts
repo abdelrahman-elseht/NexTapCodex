@@ -6,12 +6,15 @@
 // (domain/order-closed.ts).
 //
 // Map: ORDER_STOP_TYPES, STOP_DURATIONS, ORDER_PLAN_ON_PATH, activeStops, stopsLine, stopsAfterStop, stopsAfterResume,
-// readOrderStops, writeOrderStops, clearOrderStops.
+// readOrderStops, writeOrderStops, clearOrderStops, restoreOrderStops.
 import type { D1Database, D1PreparedStatement } from "@cloudflare/workers-types";
 import { siteCartSettings } from "../profile-ui/site/site-cart-settings";
 import type { BusinessProfileViewModel } from "../profile-ui/profile-view-model";
 import { soldOutResetAt } from "./catalog-sold-out";
 import { DomainError } from "./errors";
+
+/** The history rows of a change. */
+export const STOPPED = "page.order_stops.stop", RESUMED = "page.order_stops.resume";
 
 /** The order types as the guest's cart names them. */
 export const ORDER_STOP_TYPES = ["dine_in", "delivery", "pickup"] as const;
@@ -99,18 +102,28 @@ export interface StopChangeInput {
   businessId: string; pageId: string; type: OrderStopType | "all"; now: Date;
   /** Who did it, for the history row: a cashier's id or the owner's identity id, and their facts. */
   actor: { id: string; details: Record<string, string | null> };
+  /** The history row's id, for a caller that undoes from it (the bot). */
+  auditId?: string | undefined;
   /** The caller's statements committed with the change (the static page's queue row). */
   also: D1PreparedStatement[];
 }
 
 export function writeOrderStops(db: D1Database,
   input: StopChangeInput & { duration: StopDuration; timezone: string; offered: readonly OrderStopType[] }): Promise<OrderStops> {
-  return save(db, input, "page.order_stops.stop", { duration: input.duration },
+  return save(db, input, STOPPED, { duration: input.duration },
     (stops) => stopsAfterStop(stops, input.type, input.duration, input.now, input.timezone, input.offered));
 }
 
 export function clearOrderStops(db: D1Database, input: StopChangeInput): Promise<OrderStops> {
-  return save(db, input, "page.order_stops.resume", {}, (stops) => stopsAfterResume(stops, input.type));
+  return save(db, input, RESUMED, {}, (stops) => stopsAfterResume(stops, input.type));
+}
+
+/** Puts the stops back as they were (`before`), while they still are as the undone change left them; the ones that ended meanwhile stay ended. */
+export function restoreOrderStops(db: D1Database, input: Omit<StopChangeInput, "type"> & { before: string; after: string; undone: "stop" | "resume" }): Promise<OrderStops> {
+  return save(db, { ...input, type: "all" }, input.undone === "stop" ? RESUMED : STOPPED, {}, (stops) => {
+    if (JSON.stringify(stops) !== input.after) throw new DomainError("order_stops_changed", 409);
+    return activeStops(input.before, input.now.getTime());
+  });
 }
 
 /** Writes over the exact row it read, so the owner and a cashier stopping at once cannot undo each other. */
@@ -127,7 +140,7 @@ async function save(db: D1Database, input: StopChangeInput, operation: string, d
     // changes() is the write just above: a lost race records nothing and is tried again.
     const history = db.prepare(`INSERT INTO audit_events (id,actor_id,operation,business_id,entity_type,entity_id,outcome,metadata_json,created_at)
       SELECT ?,?,?,?,'page',?,'succeeded',?,? WHERE changes()=1`)
-      .bind(crypto.randomUUID(), input.actor.id, operation, input.businessId, input.pageId,
+      .bind(input.auditId ?? crypto.randomUUID(), input.actor.id, operation, input.businessId, input.pageId,
         JSON.stringify({ ...input.actor.details, type: input.type, ...details }), at);
     const [written] = await db.batch([write, history, ...input.also]);
     if (written?.meta.changes === 1) return next;

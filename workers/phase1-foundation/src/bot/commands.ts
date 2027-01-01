@@ -18,6 +18,7 @@ import { onePriceMinor } from "./numbers";
 import { loadSession, saveSession, buttonChoice, type RequestDraft, type SessionState } from "./session";
 import { advance, itemName, publishNowFor } from "./actions";
 import { ask, dropPending, NO, YES, type ActionContext } from "./chat";
+import { answerHours, chooseHours, startHours } from "./hours";
 import { answerLoyalty, chooseLoyalty, startLoyalty, understandLoyalty } from "./loyalty";
 import { isLoyaltyWish } from "./loyalty-read";
 import { newItemFromText } from "./new-item-text";
@@ -138,6 +139,7 @@ async function applyChoice(ctx: ActionContext, state: SessionState, choice: stri
   else if (choice.startsWith("price:")) next.priceMinor = Number(choice.slice(6));
   else if (choice.startsWith("offer:")) next.offer = chooseOffer(draft.offer, choice);
   else if (choice.startsWith("loyalty:")) next.loyalty = chooseLoyalty(draft.loyalty, choice);
+  else if (choice.startsWith("hours:")) next.hours = chooseHours(draft.hours, choice);
   else if (choice.startsWith("intent:")) next.intent = choice.slice(7) as Intent;
   return continueDraft(ctx, { ...cleared, awaiting: undefined, draft: next });
 }
@@ -146,6 +148,7 @@ async function applyChoice(ctx: ActionContext, state: SessionState, choice: stri
 async function answerTyped(deps: CommandDeps, ctx: ActionContext, state: SessionState, text: string): Promise<SessionState | null> {
   const draft = state.draft!;
   if (state.awaiting === "offer") return keywordIntent(text) ? null : answerOffer(ctx, state, text);
+  if (state.awaiting === "hours") return keywordIntent(text) ? null : answerHours(ctx, state, text);
   if (state.awaiting === "loyalty") return answerLoyalty(ctx, state, text);
   if (state.awaiting === "special") return draft.special?.step !== "name" && keywordIntent(text) ? null : answerSpecialMenu(deps.decision, ctx, state, text);
   if (state.awaiting === "price_number") {
@@ -202,7 +205,7 @@ async function continueDraft(ctx: ActionContext, state: SessionState): Promise<S
 
 async function understandText(deps: CommandDeps, ctx: ActionContext, state: SessionState, text: string): Promise<SessionState> {
   if (await answerQuestion(deps, ctx, text)) return state;
-  const started = await startLoyalty(ctx, state, text) ?? await startMenus(ctx, state, text) ?? await startOffer(deps.decision, ctx, state, text);
+  const started = await startHours(ctx, state, text) ?? await startLoyalty(ctx, state, text) ?? await startMenus(ctx, state, text) ?? await startOffer(deps.decision, ctx, state, text);
   if (started) return started;
   const menu = await loadMenu(ctx);
   const items = [...menu.items];

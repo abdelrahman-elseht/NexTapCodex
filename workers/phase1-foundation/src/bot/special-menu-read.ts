@@ -1,6 +1,6 @@
 // Owns reading a wish for a special menu with patterns only, in Egyptian Arabic and English: that it asks for one, its occasion, week days,
 // dates, and typed hours. `strict` is a message whose every word is known, which needs no model; what is not clearly said is asked
-// (special-menu.ts). Pure. Excludes the calendar (domain/occasion-dates.ts) and item names (item-search.ts).
+// (special-menu.ts). Its days, dates and times are the opening hours reader's too (hours-read.ts). Pure. Excludes the calendar (domain/occasion-dates.ts) and item names (item-search.ts).
 import { nextYearly } from "../domain/occasion-dates";
 import { normaliseName } from "./item-search";
 import { westernDigits } from "./numbers";
@@ -44,7 +44,7 @@ const real = (year: number, month: number, day: number): string | null => {
   return iso === `${year}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}` ? iso : null;
 };
 /** The dates in the text, each replaced by "zdate": one day, or a first and a last one; null when they make no sense or are over. */
-function readDates(text: string, today: string): { rest: string; span?: { from: string; to: string } | null } {
+export function readDates(text: string, today: string): { rest: string; span?: { from: string; to: string } | null } {
   const found: Found[] = [];
   const keep = (year: string | undefined, month: number, day: string) => { found.push({ year: year ? Number(year.length === 2 ? `20${year}` : year) : undefined, month, day: Number(day) }); return " zdate "; };
   const numbered = (iso: string) => keep(iso.slice(0, 4), Number(iso.slice(5, 7)), iso.slice(8));
@@ -64,7 +64,7 @@ function readDates(text: string, today: string): { rest: string; span?: { from: 
 }
 
 /** The week days named, "from ... to" filled in, and the words that were not about days. */
-function readDays(text: string): { days: number[]; weekly?: boolean; left: string[] } {
+export function readDays(text: string): { days: number[]; weekly?: boolean; left: string[] } {
   const tokens = text.trim().split(/\s+/), days = new Set<number>(), left: string[] = [];
   let weekly: boolean | undefined, last: number | null = null, joins = false;
   tokens.forEach((token, at) => {
@@ -115,8 +115,9 @@ export function readSpecial(text: string, today: string): SpecialRead {
 const WHOLE_DAY = word("طول اليوم|اليوم كله|كل اليوم|all day|whole day");
 const NIGHT = "بالليل|باليل|بليل|الليل|ليلا|at night|night", HALF_DAYS = `ص|صباحا|الصبح|الفجر|am|م|مساء|الضهر|الظهر|العصر|المغرب|العشا|pm|${NIGHT}`;
 
-/** The times of day in the text in minutes, null for one that is not clear (no morning or evening said), and the text without them. */
-export function readTimes(text: string): { minutes: Array<number | null>; rest: string } {
+/** The times of day in the text in minutes, null for one that is not clear (no morning or evening said; `unsaid` has it as a morning one), and
+ *  the text without them. */
+export function readTimes(text: string): { minutes: Array<number | null>; unsaid: Array<number | null>; rest: string } {
   const words = plainDates(text).replace(/(\d)(am|pm|ص|م) /g, "$1 $2 ");
   const pattern = new RegExp(`(?<=[ ])(\\d{1,2})(?:c(\\d{2}))?(?: (${HALF_DAYS}))?(?= )`, "g"), found = [...words.matchAll(pattern)];
   const clock24 = found.some(([, hour, , half]) => !half && (Number(hour) > 12 || Number(hour) === 0));
@@ -128,7 +129,8 @@ export function readTimes(text: string): { minutes: Array<number | null>; rest: 
     const night = new RegExp(`^(?:${NIGHT})$`).test(half), morning = /^(?:ص|صباحا|الصبح|الفجر|am)$/.test(half) || (night && (early < 6)) || (/^ال[ضظ]هر$/.test(half) && h === 11);
     return (morning ? early : noon) * 60 + Number(past);
   });
-  return { minutes, rest: words.replace(pattern, " ") };
+  const unsaid = found.map(([, hour, past = "0", half], at) => minutes[at] === null && !half && Number(hour) >= 1 && Number(hour) <= 12 && Number(past) < 60 ? Number(hour) % 12 * 60 + Number(past) : null);
+  return { minutes, unsaid, rest: words.replace(pattern, " ") };
 }
 
 /** One pair of hours, "day" for the whole day, or null when it is not clear. */

@@ -20,8 +20,8 @@ export const INTENTS = ["sold_out", "back", "price", "new_offer", "end_offer", "
 export type Intent = typeof INTENTS[number];
 const intentLabels: Record<Intent, string> = {
   sold_out: "an item is sold out / finished today", back: "an item is available again", price: "change an item's price",
-  new_offer: "start a discount or offer", end_offer: "end or stop an offer", hours: "change opening hours",
-  closed_today: "closed today", announcement: "post an announcement on the page", loyalty: "see or change the loyalty stamps settings",
+  new_offer: "start a discount or offer", end_offer: "end or stop an offer", hours: "see or change opening hours",
+  closed_today: "closed today, stop taking orders for now, or open again", announcement: "post an announcement on the page", loyalty: "see or change the loyalty stamps settings",
   special_menu: "a special menu for some week days, dates or an occasion such as Ramadan, Eid or Christmas",
   new_item: "add a new menu item", hide_item: "hide or remove an item from the menu", analytics: "a question about sales, orders, best sellers, busy hours or the offers there are now",
   undo: "undo the last change", help: "asks what the bot can do", multiple: "more than one request in one message", unclear: "unclear",

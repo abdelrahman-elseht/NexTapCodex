@@ -8,6 +8,7 @@ import { getBusinessEntitlements } from "../domain/entitlements";
 import { DomainError } from "../domain/errors";
 import type { TelegramButton } from "./telegram-api";
 import { ask, cleared, reply, type ActionContext } from "./chat";
+import { advanceHours } from "./hours";
 import { botMay, type BotPerson } from "./links";
 import { advanceLoyalty } from "./loyalty";
 import { advanceEndOffer, advanceNewOffer } from "./offers";
@@ -18,8 +19,6 @@ import { optionPriceTargets } from "./questions";
 import { specialText } from "./special-menu-texts";
 import { botText } from "./texts";
 import { answerWithoutModel, offerReports } from "./report-replies";
-
-const NOT_IN_BOT_YET = new Set(["hours", "closed_today", "announcement"]);
 
 export function money(minor: number | null | undefined): string {
   if (minor === null || minor === undefined) return "-";
@@ -42,7 +41,8 @@ export async function advance(ctx: ActionContext, state: SessionState): Promise<
   if (draft.intent === "loyalty") return advanceLoyalty(ctx, state);
   // commands.ts starts one from its words; only a voice note comes here
   if (draft.intent === "special_menu") { await reply(ctx, specialText.typeIt); return done; }
-  if (NOT_IN_BOT_YET.has(draft.intent)) { await reply(ctx, botText.notInBotYet); return done; }
+  if (draft.intent === "hours" || draft.intent === "closed_today") return advanceHours(ctx, state);
+  if (draft.intent === "announcement") { await reply(ctx, botText.notInBotYet); return done; }
   // Numbers asked by the intent button or a voice note: a wish for a new offer is still the app's, else the report buttons.
   if (draft.intent === "analytics") { if (!await answerWithoutModel(ctx, draft.text ?? "")) await offerReports(ctx); return done; }
   if (draft.intent === "unclear" || draft.intent === "multiple") { await reply(ctx, botText.notUnderstood); return done; }

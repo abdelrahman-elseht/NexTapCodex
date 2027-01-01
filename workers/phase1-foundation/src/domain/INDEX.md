@@ -10,6 +10,8 @@ Important files: `page-behind.ts` (the one rule for changes customers do not see
 
 `order-deal-edit.ts` adds or switches one checkout offer in the draft and the live content together (for the bot, without publishing other draft edits), and lists the live offers and the menu guests see.
 
+`opening-hours-edit.ts` changes some week days' opening hours, or one date's, in the same fields the hours screen saves, and puts such a change back exactly; `page-contents.ts` reads and writes a page's draft and live content together, refusing when either changed meanwhile (used by both edit files, for the bot).
+
 `profile-vodafone-cash.ts` validates the optional Egyptian Vodafone Cash wallet stored in the `profile-view` draft section.
 
 `profile-contacts.ts` owns the page's numbers and links (`contactEntries` in the profile JSON: every kind, where each shows, the older fields it mirrors, the save checks); `profile-contact-icons.ts` holds their drawings and `profile-tracking-platform.ts` the platform a link counts as.

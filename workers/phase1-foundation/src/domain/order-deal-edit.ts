@@ -1,19 +1,14 @@
 // Owns adding one checkout offer ("buy N get M free", or a percent off the order) and switching one off or back on
-// without the client sending the page: the change goes into the page's draft (through updateSection, so the owner app's
-// validation and plan check apply) and into its live content, so a live republish shows it without publishing the owner's
-// other draft edits. Also lists the live offers and the menu guests see. Ending switches an offer off, as the owner app's
+// without the client sending the page: the change goes into the page's draft and its live content (page-contents.ts). Also lists the live offers and the menu guests see. Ending switches an offer off, as the owner app's
 // switch does, and keeps it. Excludes permission and publishing (the caller's), and the scheduled item and meal offers
 // (schedules.ts).
 import type { D1Database } from "@cloudflare/workers-types";
-import { updateSection } from "./drafts";
 import { DomainError } from "./errors";
 import { validateOrderDeals, type OrderDeal } from "./order-deals";
 import { PRICING_PATHS, pricingSource, type Product } from "./order-pricing";
+import { readContents, writeContents, type PageActor as Actor, type PageContents as Page, type PageScope as Scope } from "./page-contents";
 
-type Scope = { businessId: string; pageId: string };
-type Actor = Scope & { actorId: string };
 type Content = Record<string, unknown> & { orderDeals?: OrderDeal[] };
-type Page = { draft: string; live: string | null; revision: number };
 /** A new list, or null when this content is left as it is. */
 type Change = (deals: OrderDeal[]) => OrderDeal[] | null;
 
@@ -93,16 +88,6 @@ export async function shownItems(db: D1Database, scope: Scope): Promise<Product[
 
 const dealsOf = (json: string): OrderDeal[] => (JSON.parse(json) as Content).orderDeals ?? [];
 
-async function readContents(db: D1Database, scope: Scope): Promise<Page> {
-  const row = await db.prepare(`SELECT s.content_json AS draft, s.published_content_json AS live, p.draft_revision AS revision
-    FROM page_sections s JOIN business_pages p ON p.id=s.page_id
-    WHERE s.page_id=? AND p.business_id=? AND p.deleted_at IS NULL AND s.section_kind='profile-view'`)
-    .bind(scope.pageId, scope.businessId).first<Page>();
-  if (!row) throw new DomainError("page_not_found", 404);
-  return row;
-}
-
-/** Both writes are fenced on what was read, so a save or Publish in between is never written over (revision_conflict). */
 async function writeDeals(db: D1Database, input: Actor, page: Page, change: { draft?: Change; live?: Change }): Promise<void> {
   const changed = (json: string | null, apply: Change | undefined): Content | null => {
     const deals = json === null || !apply ? null : apply(dealsOf(json));
@@ -112,10 +97,5 @@ async function writeDeals(db: D1Database, input: Actor, page: Page, change: { dr
   };
   // both are checked before either is written
   const draft = changed(page.draft, change.draft), live = changed(page.live, change.live);
-  if (draft) await updateSection(db, { businessId: input.businessId, pageId: input.pageId, sectionKind: "profile-view", content: draft,
-    expectedRevision: page.revision, actorId: input.actorId });
-  if (!live) return;
-  const written = await db.prepare(`UPDATE page_sections SET published_content_json=? WHERE page_id=? AND section_kind='profile-view' AND published_content_json=?`)
-    .bind(JSON.stringify(live), input.pageId, page.live).run();
-  if (written.meta.changes !== 1) throw new DomainError("revision_conflict", 409);
+  await writeContents(db, input, page, { draft, live });
 }

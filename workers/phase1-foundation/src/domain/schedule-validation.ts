@@ -46,7 +46,8 @@ function validateOverride(draft: unknown): void {
   if (state !== "open" && state !== "closed") throw new DomainError("invalid_availability_override", 400);
 }
 
-function validateWeeklyHours(value: unknown, allDay: boolean): void {
+/** Also the hours the bot writes (opening-hours-edit.ts). */
+export function validateWeeklyHours(value: unknown, allDay: boolean): void {
   if (!Array.isArray(value) || value.length > 14) throw new DomainError("invalid_weekly_hours", 400);
   const intervals = value.map((entry) => {
     if (!entry || typeof entry !== "object") throw new DomainError("invalid_weekly_hours", 400);

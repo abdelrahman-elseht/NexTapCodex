@@ -5,6 +5,7 @@
 import type { Env } from "../env";
 import { getCatalog } from "../domain/catalog";
 import { publishCatalogArtifact } from "../domain/catalog-publication";
+import { refreshStaticPage } from "../domain/public-static-host";
 import { republishLivePage } from "../domain/schedule-republish";
 import { DomainError } from "../domain/errors";
 import type { TelegramClient } from "./telegram-api";
@@ -117,6 +118,7 @@ export function queuePublisher(env: Env, now: () => Date): Publisher {
         throw error;
       }
     },
+    async syncStops(person) { await refreshStaticPage(env, person.pageId); },
   };
 }
 

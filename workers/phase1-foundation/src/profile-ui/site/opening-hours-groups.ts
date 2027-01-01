@@ -9,6 +9,9 @@ const FULL_EN = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday
 const SHORT_EN = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const FULL_AR = ["الأحد", "الاثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت"];
 
+/** A weekday (0 Sunday) as an hours row names it. */
+export const dayName = (weekday: number, language: string): string => (language === "ar" ? FULL_AR : FULL_EN)[weekday]!;
+
 const DAY_INDEX = new Map<string, number>();
 FULL_EN.forEach((name, index) => DAY_INDEX.set(name.toLowerCase(), index));
 SHORT_EN.forEach((name, index) => DAY_INDEX.set(name.toLowerCase(), index));

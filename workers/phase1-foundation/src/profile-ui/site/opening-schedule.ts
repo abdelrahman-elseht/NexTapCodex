@@ -16,11 +16,13 @@ export interface OpeningScheduleData {
 
 /** Used when hours exist but no time zone was saved with them (hours written before the editor saved one). */
 export const DEFAULT_OPENING_TIMEZONE = "Africa/Cairo";
-const MAX_SPECIAL_DATES = 60;
+export const MAX_SPECIAL_DATES = 60;
 const DAY = 1440;
 const isoDate = /^\d{4}-\d{2}-\d{2}$/;
 const hoursText = /^(\d{1,2}):(\d{2})\s*[–—-]\s*(\d{1,2}):(\d{2})$/;
-const closedText = new Set(["closed", "مغلق"]);
+/** A day's hours row when it is closed. */
+export const CLOSED_ROW = { en: "Closed", ar: "مغلق" } as const;
+const closedText = new Set<string>(Object.values(CLOSED_ROW).map((text) => text.toLowerCase()));
 
 const isMinute = (value: unknown, max = DAY): value is number => Number.isInteger(value) && Number(value) >= 0 && Number(value) <= max;
 

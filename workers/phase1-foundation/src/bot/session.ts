@@ -1,6 +1,7 @@
 // Owns the bot's short conversation state per business: the request being built, the buttons on screen (by index, so
 // callback data stays short and an old button is refused), voice misses in a row and requests waiting their turn.
 import type { D1Database } from "@cloudflare/workers-types";
+import type { OrderStopType, StopDuration } from "../domain/order-stops";
 import type { Intent } from "./questions";
 import type { NewItemDraft } from "./models";
 import type { SpecialDraft } from "./special-menu-draft";
@@ -60,6 +61,29 @@ export interface MenusDraft {
   shown?: string | undefined;
 }
 
+/** What the owner wants with the opening hours, or with taking orders; what is not said is asked. */
+export interface HoursDraft {
+  act?: "show" | "week" | "date" | "today" | "stop" | "open" | undefined;
+  /** Week days, 0 Sunday (a change of every week). */
+  days?: number[] | undefined;
+  /** One date, YYYY-MM-DD. */
+  date?: string | undefined;
+  /** Minutes of the day, opening then closing; `unsaid`: no morning or evening was said, and the minute is the morning's. */
+  times?: Array<{ minute: number; unsaid?: boolean | undefined }> | undefined;
+  /** Only one side was said; the other stays as it is. */
+  only?: "open" | "close" | undefined;
+  allDay?: boolean | undefined;
+  closed?: boolean | undefined;
+  type?: OrderStopType | "all" | undefined;
+  duration?: StopDuration | undefined;
+  /** To open again: the stopped orders, or the café that is closed today. */
+  what?: "orders" | "day" | undefined;
+  /** The message says something here the bot cannot do. */
+  cannot?: "dates" | "duration" | undefined;
+  /** The confirmation as the owner saw it, so a yes never saves another change. */
+  shown?: string | undefined;
+}
+
 /** A request being built from one message, filled step by step (by patterns, the model, buttons or a typed answer). */
 export interface RequestDraft {
   intent: Intent;
@@ -72,6 +96,7 @@ export interface RequestDraft {
   loyalty?: LoyaltyDraft | undefined;
   special?: SpecialDraft | undefined;
   menus?: MenusDraft | undefined;
+  hours?: HoursDraft | undefined;
   /** The text the request came from (typed messages only), kept until the request ends, for the steps that read it. */
   text?: string | undefined;
   /** Set once the owner chose what happens with other unpublished app edits. */
@@ -80,7 +105,7 @@ export interface RequestDraft {
   bigChangeConfirmed?: boolean | undefined;
 }
 
-export type Awaiting = "item_name" | "price_number" | "new_item_name" | "confirm" | "choice" | "offer" | "loyalty" | "special";
+export type Awaiting = "item_name" | "price_number" | "new_item_name" | "confirm" | "choice" | "offer" | "loyalty" | "special" | "hours";
 
 export interface SessionState {
   draft?: RequestDraft | undefined;

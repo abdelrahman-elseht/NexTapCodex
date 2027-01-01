@@ -10,4 +10,6 @@ export interface Publisher {
   publishCatalog(person: BotPerson, urgency: PublishUrgency): Promise<PublishOutcome>;
   /** After a live-state change (sold out today, an offer stopped): republish the live page only, at once. */
   republishLive(person: BotPerson): Promise<PublishOutcome>;
+  /** After order stops changed: the page's static copies only, with no publish (a failure is the cron's to repair). */
+  syncStops(person: BotPerson): Promise<void>;
 }

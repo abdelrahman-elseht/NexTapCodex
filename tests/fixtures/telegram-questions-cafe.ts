@@ -1,6 +1,6 @@
 // The café the bot-question tests talk to: the whole Worker's database with one published café, its linked owner, fake
 // Telegram, models and publisher, and orders written as the order route writes them. Used by
-// phase1-telegram-bot-question*.test.ts, phase1-telegram-bot-offers.test.ts, phase1-telegram-bot-loyalty.test.ts, phase1-telegram-bot-special-menu*.test.ts and phase1-order-deal-edit.test.ts.
+// phase1-telegram-bot-question*.test.ts, phase1-telegram-bot-offers.test.ts, phase1-telegram-bot-loyalty.test.ts, phase1-telegram-bot-hours.test.ts, phase1-telegram-bot-special-menu*.test.ts and phase1-order-deal-edit.test.ts.
 import { readFile, readdir } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { expect } from "vitest";
@@ -10,7 +10,7 @@ import type { Env } from "../../workers/phase1-foundation/src/env";
 import { handleBotEvent } from "../../workers/phase1-foundation/src/bot/conversation";
 import { makeCommandHandler } from "../../workers/phase1-foundation/src/bot/commands";
 import type { ClosedAnswer, DecisionInput, DecisionModel, TextModel } from "../../workers/phase1-foundation/src/bot/models";
-import type { PublishOutcome } from "../../workers/phase1-foundation/src/bot/publisher";
+import type { Publisher, PublishOutcome } from "../../workers/phase1-foundation/src/bot/publisher";
 import type { TelegramButton } from "../../workers/phase1-foundation/src/bot/telegram-api";
 import type { BotEvent } from "../../workers/phase1-foundation/src/bot/updates";
 import { orderBook } from "../../workers/phase1-foundation/src/domain/order-book";
@@ -26,7 +26,7 @@ export const mocha = () => line("Iced mocha", "mocha", 8_000);
 
 export async function questionsCafe() {
   const sent: Sent[] = [], decisionCalls: DecisionInput[] = [];
-  const state = { textCalls: 0, live: { status: "published" } as PublishOutcome, liveRepublishes: 0, /** Catalog publishes asked for. */ catalogPublishes: 0, /** Messages changed in place. */ edits: 0, script: ((): ClosedAnswer[] => { throw new Error("the model should not be asked"); }) as (input: DecisionInput) => ClosedAnswer[] };
+  const state = { textCalls: 0, live: { status: "published" } as PublishOutcome, liveRepublishes: 0, /** Instead of the counting one below: the real publisher, for a test that orders afterwards. */ publisher: undefined as Publisher | undefined, /** Times the stops were sent to the static page. */ stopSyncs: 0, /** Catalog publishes asked for. */ catalogPublishes: 0, /** Messages changed in place. */ edits: 0, script: ((): ClosedAnswer[] => { throw new Error("the model should not be asked"); }) as (input: DecisionInput) => ClosedAnswer[] };
   let orderNumber = 0;
   const miniflare = new Miniflare(convertV4MiniflareOptions({ script: "", modules: true, compatibilityDate: "2026-11-27",
       d1Databases: { DB: "phase1-telegram-bot-questions" }, r2Buckets: ["PUBLIC_OUTPUT", "PRIVATE_MEDIA"], kvNamespaces: ["LOOKUP_CACHE"], cache: false }));
@@ -73,7 +73,7 @@ export async function questionsCafe() {
       editMessage: async (_chat: string, id: number, text: string, buttons: TelegramButton[][]) => { sent[id] = { text, buttons }; state.edits += 1; return true; },
       answerCallback: async () => undefined, downloadFile: async () => null };
     const now = () => new Date();
-    const publisher = { publishCatalog: async () => { state.catalogPublishes += 1; return { status: "published" as const }; }, republishLive: async () => { state.liveRepublishes += 1; return state.live; } };
+    const publisher: Publisher = state.publisher ?? { publishCatalog: async () => { state.catalogPublishes += 1; return { status: "published" as const }; }, republishLive: async () => { state.liveRepublishes += 1; return state.live; }, syncStops: async () => { state.stopSyncs += 1; } };
     return { db: env.DB, telegram, now, handleCommand: makeCommandHandler({ db: env.DB, telegram, publisher, decision, text: textModel, now,
       orders: (pageId) => orderBook(env, pageId), publishNow: async () => ({ status: "published" }) }) };
   };
