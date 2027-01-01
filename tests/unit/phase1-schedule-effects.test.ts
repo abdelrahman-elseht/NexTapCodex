@@ -58,7 +58,7 @@ describe("scheduled availability effects against local D1", () => {
       { day: "Tuesday", hours: "All day" },
     ]);
     expect(snapshot.profile.openStatus).toBe("Closed");
-    expect(snapshot.profile.update).toEqual({ label: "UPDATE", age: "Scheduled", message: "Holiday hours" });
+    expect(snapshot.profile.update).toEqual({ label: "UPDATE", age: "Scheduled", message: "Holiday hours", i18n: { ar: { message: "ساعات العطلة" } } });
     expect(snapshot.catalog?.products.map((product) => product.id)).toEqual(["coffee", "tea"]);
     expect(snapshot.catalog?.products.map((product) => product.offer?.priceMinorAfter)).toEqual([750, 800]);
   });

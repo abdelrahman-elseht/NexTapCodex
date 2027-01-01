@@ -38,7 +38,7 @@ describe("Telegram bot commands", () => {
   beforeEach(async () => {
     sent = []; publishes = []; decisionCalls = []; downloads = 0;
     script = () => { throw new Error("the model should not be asked"); };
-    textModel = { extractNewItem: async () => null, splitCommands: async () => [], translateName: async () => null };
+    textModel = { extractNewItem: async () => null, splitCommands: async () => [], translateName: async () => null, writeAnnouncement: async () => null };
     miniflare = new Miniflare(convertV4MiniflareOptions({ script: "", modules: true, compatibilityDate: "2026-11-27",
       d1Databases: { DB: "phase1-telegram-bot-commands" }, r2Buckets: ["PUBLIC_OUTPUT", "PRIVATE_MEDIA"], kvNamespaces: ["LOOKUP_CACHE"], cache: false }));
     const DB = await miniflare.getD1Database("DB") as unknown as Env["DB"];
@@ -332,7 +332,7 @@ describe("Telegram bot commands", () => {
   it("adds a new item from text through the guard and the text model, with a preview first", async () => {
     script = () => [normal, answer("intent", ["new_item", 0.96]), answer("item", ["none", 0.9])];
     textModel = { extractNewItem: async () => ({ nameAr: "كرواسون زعتر" }), splitCommands: async () => [],
-      translateName: async (_name, to) => to === "en" ? "Zaatar croissant" : null };
+      translateName: async (_name, to) => to === "en" ? "Zaatar croissant" : null, writeAnnouncement: async () => null };
     await say("ضيف كرواسون زعتر بـ 45");
     expect(last()).toContain("صنف جديد: كرواسون زعتر / Zaatar croissant، بسعر 45 جنيه");
     await press(botText.buttons.yes);

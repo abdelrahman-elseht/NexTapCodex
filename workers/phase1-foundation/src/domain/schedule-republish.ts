@@ -30,10 +30,10 @@ export async function republishAfterScheduleCancel(env: PublicationEnv, input: {
 
 /** Republishes a page that is already live so a live-state change (a cancelled schedule, an item sold out today) shows
  *  at once. Null for a page that was never published. `step` keeps each caller's idempotency keys apart. `ownerAsked`
- *  is for Publish products only: it takes every running schedule to the page. */
+ *  is for Publish products only: it takes every running schedule to the page. `changedScheduleId`: one just published that shows at once. */
 export async function republishLivePage(env: PublicationEnv, input: {
   businessId: string; pageId: string; actorId: string; idempotencyKey: string;
-}, step: string, options: { auditOperation?: "publication.activate" | "publication.plan_tier_republish"; ownerAsked?: boolean } = {}): Promise<PublicationResult | null> {
+}, step: string, options: { auditOperation?: "publication.activate" | "publication.plan_tier_republish"; ownerAsked?: boolean; changedScheduleId?: string } = {}): Promise<PublicationResult | null> {
   // read once: publishPage takes the same row
   const page = await readPublishPage(env.DB, input.businessId, input.pageId);
   if (!page) throw new DomainError("page_not_found", 404);

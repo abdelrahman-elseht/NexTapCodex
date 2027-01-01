@@ -35,6 +35,7 @@ const FIXTURES: Record<string, { ok: unknown[]; bad: unknown[] }> = {
   "bot.new_item": { ok: [{}, { nameAr: "لاتيه", nameEn: "Latte", price: 75 }], bad: [{ price: "75" }, { extra: 1 }, []] },
   "bot.split": { ok: [{ parts: ["a", "b"] }, { parts: [] }], bad: [{}, { parts: "a" }, { parts: [1] }] },
   "bot.translate": { ok: [{ name: "لاتيه" }], bad: [{}, { name: 5 }] },
+  "bot.announcement": { ok: [{ text: "ماتش النهارده" }], bad: [{}, { text: 5 }] },
   "profile.read": { ok: [{}, { nameAr: "جريفين", nameEn: "Griffin", area: "Maadi", phone: "0100", whatsapp: "0122", address: "x", hours: "9-5" }], bad: [{ phone: 100 }, { nameEn: ["a"] }] },
   "profile.arabic_name": { ok: [{ name: "جريفين" }], bad: [{}, { name: null }] },
   "menu.read": { ok: [

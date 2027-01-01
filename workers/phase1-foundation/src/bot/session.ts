@@ -84,6 +84,28 @@ export interface HoursDraft {
   shown?: string | undefined;
 }
 
+/** An announcement being posted, or (`id`) the one being removed. */
+export interface AnnouncementDraft {
+  act?: "post" | "show" | "remove" | undefined;
+  /** The owner's words, as written. */
+  words?: string | undefined;
+  /** The guard passed them. */
+  checked?: boolean | undefined;
+  /** The last day it shows (YYYY-MM-DD), or "remove". */
+  until?: string | undefined;
+  /** The words written better by the text model, and how often it was asked. */
+  polished?: string | undefined;
+  rewrites?: number | undefined;
+  rewrite?: boolean | undefined;
+  /** What goes on the page; "" in the language the model could not write. */
+  text?: Record<"ar" | "en", string> | undefined;
+  id?: string | undefined;
+  /** Words that say which one to remove. */
+  named?: string[] | undefined;
+  /** A print of the confirmation the owner saw. */
+  shown?: string | undefined;
+}
+
 /** A request being built from one message, filled step by step (by patterns, the model, buttons or a typed answer). */
 export interface RequestDraft {
   intent: Intent;
@@ -97,6 +119,7 @@ export interface RequestDraft {
   special?: SpecialDraft | undefined;
   menus?: MenusDraft | undefined;
   hours?: HoursDraft | undefined;
+  announcement?: AnnouncementDraft | undefined;
   /** The text the request came from (typed messages only), kept until the request ends, for the steps that read it. */
   text?: string | undefined;
   /** Set once the owner chose what happens with other unpublished app edits. */
@@ -105,7 +128,7 @@ export interface RequestDraft {
   bigChangeConfirmed?: boolean | undefined;
 }
 
-export type Awaiting = "item_name" | "price_number" | "new_item_name" | "confirm" | "choice" | "offer" | "loyalty" | "special" | "hours";
+export type Awaiting = "item_name" | "price_number" | "new_item_name" | "confirm" | "choice" | "offer" | "loyalty" | "special" | "hours" | "announcement";
 
 export interface SessionState {
   draft?: RequestDraft | undefined;

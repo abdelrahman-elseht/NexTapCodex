@@ -9,6 +9,7 @@ import type { BrandCopy, BrandServiceText, RawMenuRow, ToneCopy, VisionTextModel
 import { SCHEMAS, brandCopySchema, otherLanguageSchema } from "./openrouter-schema";
 import { chat, DECISIONS_ENDPOINT, post, TEXT_PROVIDER_ROUTING, type Part } from "./openrouter-call";
 import { addOnsPrompt, ARABIC_NAME_PROMPT, arabicNamed, type ArabicTally, compactLanguageEntry, descriptionsPrompt, fromNumbers, GROUP_ITEMS_LIMITS, GROUP_ITEMS_PROMPT, LOOKALIKE_KEYS_LIMITS, LOOKALIKE_KEYS_PROMPT, MENU_LIMITS, MENU_ROWS_PROMPT, minor, named, OTHER_LANGUAGE_LIMITS, otherLanguagePrompt, parseAddOns, parseArabicName, parseDescriptions, parseMenuRows, parseOtherLanguage, parseProfileFields, parsePhotoChoice, PHOTO_CHOICE_LIMITS, PHOTO_CHOICE_PROMPT, SAME_DISH_LIMITS, SAME_DISH_PROMPT, parseSameDish, PHOTO_DESCRIBE_LIMITS, PHOTO_DESCRIBE_PROMPT, PROFILE_FIELDS_PROMPT, PROFILE_LIMITS, text } from "./openrouter-parse";
+import { announcementPrompt, parseAnnouncement } from "./openrouter-announcement";
 import { D1_MAX_PATCHES, d1ImageTokens, d1Patches, imageSize, isD1ImageType } from "./image-size";
 import { answerCache, answerKey, keepAnswer, readAnswer, type AnswerCacheEnv } from "./openrouter-cache";
 
@@ -187,6 +188,7 @@ export function openRouterTextModel(env: OpenRouterEnv, meter?: UsageMeter, brie
       };
       return to === "ar" ? cleanest("bot.translate", [], write) : write();
     },
+    writeAnnouncement: (words, to, better) => cleanest("bot.announcement", words.match(/\p{Script=Latin}+/gu) ?? [], async (tally) => parseAnnouncement(await ask("bot.announcement", announcementPrompt(to, better), [{ type: "text", text: words }], undefined, undefined, tally.fresh), to, tally)),
     async readProfileFields(source) {
       const part: Part = "image" in source ? { type: "image_url", image_url: { url: `data:${source.image.mimeType};base64,${base64(source.image.bytes)}` } } : { type: "text", text: source.text.slice(0, 2000) };
       return parseProfileFields(await ask("profile.read", PROFILE_FIELDS_PROMPT, [part], PROFILE_LIMITS));

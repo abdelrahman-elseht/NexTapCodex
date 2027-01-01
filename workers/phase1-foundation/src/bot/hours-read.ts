@@ -34,7 +34,8 @@ const KNOWN = new Set(`و ل ب في من ومن على يوم ليوم ايام
   i we is are want to would like can you please the a an our us my are at on for from until till to and then it cafe shop store now today rest of again back as usual only just be will ll re s this day`.split(/\s+/));
 const HALF = "ص|صباحا|الصبح|الفجر|am|م|مساء|الضهر|الظهر|العصر|المغرب|العشا|pm|بالليل|بليل|الليل";
 
-const HOUR_WORDS: Readonly<Record<string, number>> = { ...Object.fromEntries(Object.entries(COUNTS).filter(([name]) => name.length > 2)), عشره: 10, حداشر: 11, اتناشر: 12, ten: 10, eleven: 11, twelve: 12 };
+/** The numbers said as words, two letters or fewer left out ("ست" is also a lady). */
+export const HOUR_WORDS: Readonly<Record<string, number>> = { ...Object.fromEntries(Object.entries(COUNTS).filter(([name]) => name.length > 2)), عشره: 10, حداشر: 11, اتناشر: 12, ten: 10, eleven: 11, twelve: 12 };
 const NAMES = Object.keys(HOUR_WORDS).join("|");
 /** Plain words with the ways of saying a time written as digits: "عشرة ونص" is "10c30", midnight is "12 بالليل". */
 function plainClock(text: string): string {

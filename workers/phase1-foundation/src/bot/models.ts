@@ -29,6 +29,8 @@ export interface TextModel {
   splitCommands(text: string): Promise<string[]>;
   /** The missing language of a name (glossary first, this only for names it lacks). */
   translateName(name: string, to: "ar" | "en"): Promise<string | null>;
+  /** An announcement in that language, `better`: written more clearly in its own. What it may say is checked by announcement-words.ts. */
+  writeAnnouncement(words: string, to: "ar" | "en", better: boolean): Promise<string | null>;
 }
 
 export class ModelUnavailableError extends Error {
@@ -46,6 +48,7 @@ export const unconfiguredTextModel: TextModel = {
   extractNewItem: async () => { throw new ModelUnavailableError("text"); },
   splitCommands: async () => { throw new ModelUnavailableError("text"); },
   translateName: async () => { throw new ModelUnavailableError("text"); },
+  writeAnnouncement: async () => { throw new ModelUnavailableError("text"); },
 };
 
 export const GATE_MIN_CONFIDENCE = 0.85;

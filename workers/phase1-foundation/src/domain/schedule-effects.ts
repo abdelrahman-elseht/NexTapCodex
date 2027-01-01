@@ -185,12 +185,14 @@ function overrideStatus(payload: unknown, language: BusinessProfileViewModel["la
   return language === "ar" ? (state === "open" ? "مفتوح" : "مغلق") : state === "open" ? "Open" : "Closed";
 }
 
-/** The page-language text, or the other language when only that one was written; both editor payload shapes are read. */
+/** The page-language text, or the other language when only that one was written; both editor payload shapes are read. With both, the other
+ *  one goes where the page's own announcement keeps it, for the page in that language. */
 function announcementUpdate(payload: unknown, language: BusinessProfileViewModel["language"]): NonNullable<BusinessProfileViewModel["update"]> {
   const text = announcementText(payload);
   const message = (language === "ar" ? text.ar || text.en : text.en || text.ar);
   if (!message) throw new Error("invalid_announcement");
-  return { label: "UPDATE", age: "Scheduled", message };
+  const other = language === "ar" ? "en" : "ar";
+  return { label: "UPDATE", age: "Scheduled", message, ...(text.ar && text.en ? { i18n: { [other]: { message: text[other] } } } : {}) };
 }
 
 type OfferPayload = { productIds: string[]; discount: { type: "percent" | "fixed" | "price"; value: number }; badge: "hot" | "new" | "limited" | "bestseller" | "discount" | "family" | "combo" | "sticker" | null; title?: string; description?: string; titleAr?: string; descriptionAr?: string; imageAssetId?: string; stickerAssetId?: string; priceMinorBefore?: number; stickerText?: OfferStickerText; details?: CatalogProductDetails; options?: unknown[] };

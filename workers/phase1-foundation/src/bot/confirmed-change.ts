@@ -22,8 +22,10 @@ interface Write<T> {
   /** Order stops: guests read them from the page's version file, so nothing is published. */
   stopsOnly?: true;
 }
+/** A planned schedule the write published, which the republish puts on the page. */
+interface Shows { showSchedule?: string | undefined }
 /** `auditId`: the write recorded its own audit row, and this is its id. */
-export interface LiveChange extends Write<{ entityId: string; recorded: Record<string, unknown>; auditId?: string }> { operation: string; entityType: string }
+export interface LiveChange extends Write<Shows & { entityId: string; recorded: Record<string, unknown>; auditId?: string }> { operation: string; entityType: string }
 
 /** The write's result, or null after telling the owner why nothing was done. */
 async function permitted<T>(ctx: ActionContext, change: Write<T>): Promise<T | null> {
@@ -45,10 +47,10 @@ export async function recordChange(ctx: ActionContext, operation: string, entity
 }
 
 /** A person who may make the change but not publish leaves the page to the next publish, as the owner app does. */
-async function goLive(ctx: ActionContext, { capabilities = PAGE_CHANGE, done, stopsOnly }: Pick<Write<unknown>, "capabilities" | "done" | "stopsOnly">): Promise<string> {
+async function goLive(ctx: ActionContext, { capabilities = PAGE_CHANGE, done, stopsOnly }: Pick<Write<unknown>, "capabilities" | "done" | "stopsOnly">, { showSchedule }: Shows): Promise<string> {
   if (stopsOnly) { await ctx.publisher.syncStops(ctx.person); return done; }
   if (!capabilities.includes("page:publish") && !await botMay(ctx.db, ctx.person, "page:publish")) return `${done} ${botText.savedNotLive}`;
-  const outcome = await ctx.publisher.republishLive(ctx.person);
+  const outcome = await ctx.publisher.republishLive(ctx.person, showSchedule);
   return outcome.status === "failed" ? `${done} ${botText.savedNotLive}` : done;
 }
 
@@ -56,11 +58,12 @@ export async function runLiveChange(ctx: ActionContext, change: LiveChange): Pro
   const written = await permitted(ctx, change);
   if (!written) return;
   const auditId = written.auditId ?? await recordChange(ctx, change.operation, change.entityType, written.entityId, written.recorded);
-  await ctx.telegram.sendMessage(ctx.person.chatId, await goLive(ctx, change), [[{ text: botText.buttons.undo, callbackData: `u:${auditId}` }]]);
+  await ctx.telegram.sendMessage(ctx.person.chatId, await goLive(ctx, change, written), [[{ text: botText.buttons.undo, callbackData: `u:${auditId}` }]]);
 }
 
-export async function undoLiveChange(ctx: ActionContext, auditId: string, change: Write<unknown>): Promise<void> {
-  if (await permitted(ctx, { ...change, write: async () => { await change.write(); return true; } }) === null) return;
+export async function undoLiveChange(ctx: ActionContext, auditId: string, change: Write<Shows | void>): Promise<void> {
+  const undone = await permitted(ctx, { ...change, write: async () => await change.write() ?? {} });
+  if (!undone) return;
   await recordChange(ctx, LIVE_CHANGE_UNDO, "telegram_live_change", auditId, {});
-  await reply(ctx, await goLive(ctx, change));
+  await reply(ctx, await goLive(ctx, change, undone));
 }

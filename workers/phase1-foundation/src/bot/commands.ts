@@ -17,6 +17,7 @@ import { planItemChoice, resolveItem } from "./item-choice";
 import { onePriceMinor } from "./numbers";
 import { loadSession, saveSession, buttonChoice, type RequestDraft, type SessionState } from "./session";
 import { advance, itemName, publishNowFor } from "./actions";
+import { answerAnnouncement, chooseAnnouncement, startAnnouncement } from "./announcement";
 import { ask, dropPending, NO, YES, type ActionContext } from "./chat";
 import { answerHours, chooseHours, startHours } from "./hours";
 import { answerLoyalty, chooseLoyalty, startLoyalty, understandLoyalty } from "./loyalty";
@@ -73,7 +74,7 @@ function keywordIntent(text: string): Intent | null {
 export function makeCommandHandler(deps: CommandDeps): (person: BotPerson, event: BotEvent) => Promise<void> {
   return async (person, event) => {
     const now = deps.now();
-    const ctx: ActionContext = { db: deps.db, telegram: deps.telegram, publisher: deps.publisher, person, now, ...(event.kind === "button" ? { pressedOn: event.messageId } : {}) };
+    const ctx: ActionContext = { db: deps.db, telegram: deps.telegram, publisher: deps.publisher, person, now, models: { decision: deps.decision, text: deps.text }, ...(event.kind === "button" ? { pressedOn: event.messageId } : {}) };
     let state = await loadSession(deps.db, person.businessId, now);
     state = await handle(deps, ctx, state, event);
     for (let turns = 0; !state.draft && state.queue?.length && turns < 5; turns += 1) {
@@ -140,6 +141,7 @@ async function applyChoice(ctx: ActionContext, state: SessionState, choice: stri
   else if (choice.startsWith("offer:")) next.offer = chooseOffer(draft.offer, choice);
   else if (choice.startsWith("loyalty:")) next.loyalty = chooseLoyalty(draft.loyalty, choice);
   else if (choice.startsWith("hours:")) next.hours = chooseHours(draft.hours, choice);
+  else if (choice.startsWith("news:")) next.announcement = chooseAnnouncement(draft.announcement, choice);
   else if (choice.startsWith("intent:")) next.intent = choice.slice(7) as Intent;
   return continueDraft(ctx, { ...cleared, awaiting: undefined, draft: next });
 }
@@ -149,6 +151,7 @@ async function answerTyped(deps: CommandDeps, ctx: ActionContext, state: Session
   const draft = state.draft!;
   if (state.awaiting === "offer") return keywordIntent(text) ? null : answerOffer(ctx, state, text);
   if (state.awaiting === "hours") return keywordIntent(text) ? null : answerHours(ctx, state, text);
+  if (state.awaiting === "announcement") return answerAnnouncement(ctx, state, text);
   if (state.awaiting === "loyalty") return answerLoyalty(ctx, state, text);
   if (state.awaiting === "special") return draft.special?.step !== "name" && keywordIntent(text) ? null : answerSpecialMenu(deps.decision, ctx, state, text);
   if (state.awaiting === "price_number") {
@@ -205,7 +208,7 @@ async function continueDraft(ctx: ActionContext, state: SessionState): Promise<S
 
 async function understandText(deps: CommandDeps, ctx: ActionContext, state: SessionState, text: string): Promise<SessionState> {
   if (await answerQuestion(deps, ctx, text)) return state;
-  const started = await startHours(ctx, state, text) ?? await startLoyalty(ctx, state, text) ?? await startMenus(ctx, state, text) ?? await startOffer(deps.decision, ctx, state, text);
+  const started = await startAnnouncement(ctx, state, text) ?? await startHours(ctx, state, text) ?? await startLoyalty(ctx, state, text) ?? await startMenus(ctx, state, text) ?? await startOffer(deps.decision, ctx, state, text);
   if (started) return started;
   const menu = await loadMenu(ctx);
   const items = [...menu.items];

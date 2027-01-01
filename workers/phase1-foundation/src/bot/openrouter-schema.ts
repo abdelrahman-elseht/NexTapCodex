@@ -42,6 +42,7 @@ export const SCHEMAS: Readonly<Record<string, Schema>> = {
   "bot.new_item": obj({ nameAr: str, nameEn: str, price: num }),
   "bot.split": obj({ parts: list(str) }, ["parts"]),
   "bot.translate": obj({ name: str }, ["name"]),
+  "bot.announcement": obj({ text: str }, ["text"]),
   "profile.read": obj({ nameAr: str, nameEn: str, area: str, phone: str, whatsapp: str, address: str, hours: str }),
   "profile.arabic_name": obj({ name: str }, ["name"]),
   "menu.read": obj({ sections: list(obj({ section: obj({ ar: str, en: str }), rows: list(menuRow) }, ["rows"])) }, ["sections"]),

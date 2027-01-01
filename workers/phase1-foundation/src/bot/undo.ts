@@ -1,7 +1,7 @@
 // Owns the bot's Undo: for 30 minutes, a change the bot made (price, a choice's price, shown or hidden, name, a new
 // item, sold out today) can be put back from its audit row, once, and only while the item still looks the way that
 // change left it. A new item is hidden rather than deleted (deleting stays in the owner app). A change to the live page
-// (a checkout offer made or ended, the loyalty settings, the opening hours, stopped orders) or to its special menus is found here too, so "the last one" is the last of them all, and put back by its own
+// (a checkout offer made or ended, the loyalty settings, the opening hours, stopped orders, an announcement) or to its special menus is found here too, so "the last one" is the last of them all, and put back by its own
 // file (LIVE_UNDO). Excludes recording the change (domain/catalog-item-edit.ts, actions.ts, confirmed-change.ts).
 import { getCatalog } from "../domain/catalog";
 import { editCatalogItem, type ItemFields } from "../domain/catalog-item-edit";
@@ -9,6 +9,7 @@ import { setProductSoldOut } from "../domain/catalog-sold-out";
 import { DomainError } from "../domain/errors";
 import { botMay } from "./links";
 import { finishWithPublish, itemName } from "./actions";
+import { ANNOUNCEMENT_POSTED, ANNOUNCEMENT_REMOVED, undoAnnouncement } from "./announcement-write";
 import type { ActionContext } from "./chat";
 import { LIVE_CHANGE_UNDO } from "./confirmed-change";
 import { HOURS_CHANGED, ORDERS_RESUMED, ORDERS_STOPPED, undoHours, undoStops } from "./hours-write";
@@ -21,7 +22,8 @@ export const UNDO_WINDOW_MS = 30 * 60_000;
 /** Who puts back each change that is not to one item. */
 const LIVE_UNDO: Readonly<Record<string, (ctx: ActionContext, row: AuditRow) => Promise<void>>> = { [OFFER_ADDED]: undoOffer, [OFFER_ENDED]: undoOffer,
   [LOYALTY_CHANGED]: undoLoyalty, [SPECIAL_MENU_ADDED]: undoSpecialMenu, [SPECIAL_MENU_CHANGED]: undoSpecialMenu,
-  [HOURS_CHANGED]: undoHours, [ORDERS_STOPPED]: undoStops, [ORDERS_RESUMED]: undoStops };
+  [HOURS_CHANGED]: undoHours, [ORDERS_STOPPED]: undoStops, [ORDERS_RESUMED]: undoStops,
+  [ANNOUNCEMENT_POSTED]: undoAnnouncement, [ANNOUNCEMENT_REMOVED]: undoAnnouncement };
 const UNDOABLE = ["catalog.product.update", "catalog.product.create", "catalog.product.sold_out", ...Object.keys(LIVE_UNDO)];
 
 interface AuditRow { id: string; operation: string; entity_id: string; metadata_json: string; created_at: string }

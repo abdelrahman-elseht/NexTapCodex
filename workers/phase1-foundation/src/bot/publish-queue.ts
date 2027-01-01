@@ -108,10 +108,10 @@ export function queuePublisher(env: Env, now: () => Date): Publisher {
       if (urgency === "instant") return publishPageNow(env, scope);
       return { status: "scheduled", atUtc: await scheduleBotPublish(env, scope) };
     },
-    async republishLive(person) {
+    async republishLive(person, showSchedule) {
       try {
         const result = await republishLivePage(env, { businessId: person.businessId, pageId: person.pageId, actorId: person.actor.identityId,
-          idempotencyKey: crypto.randomUUID() }, "bot-live-republish");
+          idempotencyKey: crypto.randomUUID() }, "bot-live-republish", showSchedule ? { changedScheduleId: showSchedule } : {});
         return result ? { status: "published" } : { status: "unchanged" };
       } catch (error) {
         if (error instanceof DomainError) return { status: "failed", code: error.code };

@@ -150,7 +150,7 @@ export interface BusinessProfileViewModel {
   catalogEnabled?: boolean;
   /** Search placeholder and label on the catalog tab; omitted, the vocabulary's "Search <catalog>" is used. */
   catalogSearchLabel?: string;
-  update?: { label: string; age: string; message: string };
+  update?: { label: string; age: string; message: string; i18n?: Partial<Record<"en" | "ar", Record<string, string>>> };
   services: ProfileService[];
   testimonials: Array<{ quote: string; author: string; rating?: string; /** Second line under the author, e.g. "Regular since 2022"; max 60 characters. */ note?: string }>;
   /** Heading is optional: when empty the page shows "About <business name>". */

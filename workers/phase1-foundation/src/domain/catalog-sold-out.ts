@@ -20,8 +20,8 @@ function localParts(at: number, timezone: string): { year: number; month: number
 }
 
 /** The UTC moment of a branch-local wall time (two passes settle a daylight-saving change). */
-function zonedTime(year: number, month: number, day: number, hour: number, timezone: string): number {
-  const wall = Date.UTC(year, month - 1, day, hour);
+export function zonedTime(year: number, month: number, day: number, hour: number, timezone: string, minute = 0): number {
+  const wall = Date.UTC(year, month - 1, day, hour, minute);
   let at = wall;
   for (let pass = 0; pass < 2; pass += 1) {
     const local = localParts(at, timezone);

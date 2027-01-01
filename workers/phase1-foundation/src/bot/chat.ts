@@ -2,6 +2,7 @@
 // nonce, the typed words for yes and no, and a state with no open request. Excludes what is asked (the steps' own files).
 import type { D1Database } from "@cloudflare/workers-types";
 import type { BotPerson } from "./links";
+import type { DecisionModel, TextModel } from "./models";
 import type { Publisher } from "./publisher";
 import { newNonce, saveSession, type SessionState } from "./session";
 import type { TelegramButton, TelegramClient } from "./telegram-api";
@@ -12,6 +13,8 @@ export interface ActionContext {
   publisher: Publisher;
   person: BotPerson;
   now: Date;
+  /** For wording and the guard on it (announcement.ts); the other steps are given theirs. */
+  models: { decision: DecisionModel; text: TextModel };
   /** The message whose button was pressed, when Telegram said which. */
   pressedOn?: number | undefined;
 }
