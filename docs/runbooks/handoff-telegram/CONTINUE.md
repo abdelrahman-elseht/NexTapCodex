@@ -32,7 +32,7 @@ Mostly code and the decision model; the text model (LLM) only where new words mu
 
 - Branch `claude/beautiful-cannon-uha1a6`. Pull request 75 (orders and cashier) is merged and on staging. Everything after it is **not** on staging: this file and job 1.
 - **Job 1 is built, reviewed and merged into the branch**: sales, "profit" answered as sales, best sellers, not sold, busy hours, hours without orders, running offers, most used offers; today, yesterday, 7 and 30 days. Files `bot/report-*.ts`; tests `tests/integration/phase1-telegram-bot-questions.test.ts`. The text model is never used. Orders and money are tested equal to the Sales page's; items and hours use its rules but were not compared with it directly.
-- Full check (`npm run check:all`): types, lint and the other static checks passed. **The full test run (`npm test`) had not finished when this was pushed: run it first.** It needs a Playwright browser, or the browser tests fail at launch.
+- Full check (`npm run check:all`): types, lint and the other static checks passed. The full test run (`npm test`) passed on 2027-01-01: 5786 passed, 1 skipped. No need to repeat it before new code. It needs a Playwright browser, or the browser tests fail at launch.
 - **Job 1, still to do:**
   1. Tests for what has none: offers on one item and meal offers, free delivery and buy-get wording, quiet hours past midnight, on special dates and with no opening hours, cancelled and unpriced orders, more than one currency, the main page of a business with branches, Arabic-Indic digits.
   2. A try on the live decision model. The new wording of the `analytics` intent and the second question were only tested with a fake model.
