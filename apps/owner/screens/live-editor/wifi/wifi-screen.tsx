@@ -29,6 +29,8 @@ export type WifiScreenProps = {
   asking: boolean;
   onAsk: () => void;
   onBack?: (() => void) | undefined;
+  /** On the app's own Wi-Fi address: the "?" beside the title. */
+  corner?: React.ReactNode;
   /** Leaves the questions for the Wi-Fi screen. */
   onBackFromAsk: () => void;
   onSaved: () => void;
@@ -71,7 +73,7 @@ function Picture({ ctx, model, shown }: { ctx: EditorContext; model: ProfileMode
     title={pick(locale, "What guests see", "ما يراه العملاء")} maxHeight="max(150px, 36dvh)" />;
 }
 
-function Network({ ctx, onBack, onAsk, wifi, picture }: WifiScreenProps & { wifi: ReturnType<typeof useWifi>; picture: (shown: WifiWindow) => React.ReactNode }) {
+function Network({ ctx, onBack, corner, onAsk, wifi, picture }: WifiScreenProps & { wifi: ReturnType<typeof useWifi>; picture: (shown: WifiWindow) => React.ReactNode }) {
   const { locale } = ctx;
   const t = (en: string, ar: string) => pick(locale, en, ar);
   const form = wifi.form!, network = wifi.network!;
@@ -138,7 +140,7 @@ function Network({ ctx, onBack, onAsk, wifi, picture }: WifiScreenProps & { wifi
 
   return (
     <>
-      <QuestionScreen locale={locale} testId="page-wifi" onBack={onBack ? leave.request : undefined} save={wifi.state} title={t("What is your Wi-Fi?", "ما بيانات الواي فاي عندك؟")}
+      <QuestionScreen locale={locale} testId="page-wifi" onBack={onBack ? leave.request : undefined} corner={corner} save={wifi.state} title={t("What is your Wi-Fi?", "ما بيانات الواي فاي عندك؟")}
         picture={picture({ side: "code", ssid, password: shownPassword, qrSvg: code })}
         onDone={async () => {
           setLeft({ ssid: true, password: true });

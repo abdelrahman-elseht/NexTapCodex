@@ -36,11 +36,11 @@ A person who never saw the app finds their job, sees it in pictures, and does it
 
 **Lesson**: start sheet with the step list; bubble beside the lit control holds the only instruction; the bar holds ticks, the current step's short name, the chevron for the full list and one X. Done sheet says what is true now. The bubble never covers the control, the bar or the field being typed in.
 
-**Page tour**: same design, look only (taps on the page are blocked), Next and Back; the last button is Done. Every side-menu screen has one, of 3 to 7 parts in the order they stand. A part this owner does not have (plan, permission, empty list, setting off) is skipped and the count covers only the parts present, so it can be fewer than 3. A screen that is only a locked card has no header, so no button and no tour (Loyalty and Products on tier 1).
+**Page tour**: same design, look only (taps on the page are blocked), Next and Back; the last button is Done. It is the main help of a page: the header has one help control, "Show me this page" (or a small "?"), and the first and last bubble have "Read the steps instead", to that page's jobs. With fewer than 2 parts on screen the control opens the jobs at once. Every side-menu screen has one, of 3 to 7 parts on screen in the order they stand; a full-screen page inside a route can have its own, from the "?" in its header (one product's page so far). A part this owner does not have (plan, permission, empty list, setting off) is skipped and the count covers only the parts present, so it can be fewer than 3. A screen that is only a locked card has no header, so no button and no tour (Loyalty and Products on tier 1).
 
 **Cashier phone tour**: the "?" in its header lights the page on view (Orders, Stamps, More, Sold out today) one part at a time; the written steps are second ("Read the steps instead" in the first and last bubble). Never offered by itself; an order, Undo or "Time to start" hides it at once. "?" opens Help instead while one of these waits, and the Help pages have no "?". With loyalty off, the Stamps tour only says so.
 
-**Tour offer**: a small card ("New here? See this page in N steps", Show me / No thanks) when a screen is first opened on this phone, at most one per app opening, only with 2 or more parts; never over a lesson or tour, a window, a ringing or unconfirmed order, a save, a failure, loading or typing, nor in the setup wizard or cashier mode; none when storage is off. Afterwards "Show me this page" stays beside "How to do this"; `#tour=<screen>` and `#tour` open it too.
+**Tour offer**: a small card ("New here? See this page in N steps", Show me / No thanks) when a screen is first opened on this phone, at most one per app opening, only with 2 or more parts; never over a lesson or tour, a window, a ringing or unconfirmed order, a save, a failure, loading or typing, nor in the setup wizard or cashier mode; none when storage is off. Afterwards "Show me this page" stays in the header; `#tour=<screen>` and `#tour` open it too.
 
 Words: at most about 12 per step. "Only you see it" and "Guests see it now" are always said. "Guests see it now" appears only after the app confirms publishing. If other saved product changes exist, the publish step says they go live too.
 
@@ -99,7 +99,7 @@ Changed facts found while building are corrected here in the same change.
 | 13 topics of `help/content.ts` | Same facts in the new topics |
 | Cashier / Owner switch | Cashier topics on the cashier phone; owners find them under Orders and cashiers |
 | `#cashier`, `#owner`, `#<topic id>` links | Still open the right place |
-| "How to do this" in page headers | Same place, opens the screen's jobs |
+| "How to do this" in page headers | "Read the steps instead" in the page tour, opens the screen's jobs |
 | Per-phone steps (iPhone, Android, Samsung, computer) | Topic steps, the person's own device first |
 | Optional video per topic | Kept in the data |
 | Topics hidden by plan | `help/visible.ts` |

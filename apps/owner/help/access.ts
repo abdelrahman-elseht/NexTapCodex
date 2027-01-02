@@ -27,7 +27,7 @@ export const LESSON_GRANTS: Readonly<Record<string, readonly string[]>> = {
 /** Lessons on the cashier phone go by the cashier's own rights (counter.ts), not these. */
 export function mayFollow(topic: Topic, access: Access): boolean {
   if (access === null || topic.counter) return true;
-  return topic.steps.every((step) => [step.screen, step.opens].every((screen) => !screen || mayUse(screen, access)))
+  return topic.steps.every((step) => [topic.within ?? step.screen, step.opens].every((screen) => !screen || mayUse(screen, access)))
     && (LESSON_GRANTS[topic.id] ?? []).every((grant) => grant.split("|").some((one) => access.has(one)));
 }
 

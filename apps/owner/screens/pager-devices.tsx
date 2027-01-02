@@ -455,7 +455,7 @@ export default function PagerDevices({ businessId, pageId, locale }: ContextProp
       )}
       {/* Kept mounted under a phone's view, so nothing is read again on the way back. */}
       <div hidden={phone !== null}>
-        <PageHeader title={t.title} description={onePhone ? t.onePhone : t.description} help={{ topic: "pager", locale }} />
+        <PageHeader title={t.title} description={onePhone ? t.onePhone : t.description} />
         <div role="tablist" aria-label={t.tabs} data-help="pager.tabs" onKeyDown={onTabKeys} className="mb-4 grid grid-cols-2 gap-2">
           {tabs.map(({ id, label, help }) => (
             <button key={id} type="button" role="tab" id={`pager-tab-${id}`} aria-selected={tab === id} aria-controls={`pager-panel-${id}`}
@@ -512,7 +512,7 @@ export default function PagerDevices({ businessId, pageId, locale }: ContextProp
           {tables === false && <span className="sr-only" data-help="pager.no-tables" />}
           <div className="border-t empty:hidden">
             <OrderStopsCard locale={locale} source={ownerStopsSource(businessId, pageId)} publishHref={pathFor(businessId, pageId, "pages")}
-              frame={(_title, value, children, note) => <SettingLine id="stops" name={t.stopOrders} value={value} note={note} {...line("stops")}>{children}</SettingLine>} />
+              frame={(_title, value, children, note) => <SettingLine id="stops" name={t.stopOrders} value={value} note={note} data-help="tour.pager.stops" {...line("stops")}>{children}</SettingLine>} />
             {ringOpen && <SettingLine id="counter" name={ringCopy[locale].title} value={ring.wanted ? t.counterOn : t.counterOff} data-help="pager.line-counter" {...line("counter")}>
               <div className="grid gap-4">
                 <CounterRingCard locale={locale} connected={thisConnected} />

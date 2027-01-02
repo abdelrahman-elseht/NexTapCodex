@@ -96,6 +96,10 @@ export interface Topic {
   counter?: true;
   /** A page tour: look only, Back and Next; nothing on the page can be tapped. */
   tour?: boolean;
+  /** A page tour: the Help screen that holds this page's written steps ("Read the steps instead"). */
+  help?: HelpScreen;
+  /** The tour of a full-screen page inside a route (topics/sub-tours.ts): the route segment that page is in. */
+  within?: string;
   steps: readonly Step[];
   /** Done sheet. `published` only after the app confirmed it; `sent` is accepted but not yet live. */
   done?: { published: Ending; sent: Ending; saved: Ending;

@@ -32,7 +32,7 @@ export function deliveryText(status: string, locale: Locale): string {
 
 export const teamWords = {
   en: {
-    title: "Who helps you?", help: "Help", how: "How to do this", loading: "Loading your team",
+    title: "Who helps you?", loading: "Loading your team",
     nobody: "Nobody helps you yet. Invite someone, and after they join you choose what they can do.",
     nothingYet: "Cannot do anything yet. Choose", off: "Access is off",
     seesAll: "Sees orders, money and customers' numbers", seesNone: "No orders or money",
@@ -52,7 +52,7 @@ export const teamWords = {
     ownerOnlyMessage: (email: string | null) => `Hi, I can't invite people in NexTap. Can you help?${email ? ` My email is ${email}.` : ""}`,
   },
   ar: {
-    title: "من يساعدك؟", help: "المساعدة", how: "كيف أفعل هذا", loading: "جارٍ تحميل فريقك",
+    title: "من يساعدك؟", loading: "جارٍ تحميل فريقك",
     nobody: "لا يساعدك أحد بعد. ادعُ شخصًا، وبعد انضمامه تختار ما يمكنه فعله.",
     nothingYet: "لا يمكنه فعل شيء بعد. اختر", off: "الصلاحيات متوقفة",
     seesAll: "يرى الطلبات والمبالغ وأرقام العملاء", seesNone: "لا يرى الطلبات أو المبالغ",

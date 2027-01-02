@@ -6,10 +6,10 @@ import { useNavigate } from "react-router-dom";
 import type { Access } from "../../destinations";
 import { pathFor } from "../../ui";
 import { mayFollow } from "../access";
-import type { Locale } from "../types";
+import type { Locale, Topic } from "../types";
 import { topics as all } from "../topics";
-import { findAnchor, focusControl, HELP_ROOT, reveal, topDialog } from "./dom";
-import { initialState, reduce, view, type Event as EngineEvent, type State } from "./engine";
+import { findAnchor, floorFor, focusControl, HELP_ROOT, readWorld, reveal, subPage, topDialog } from "./dom";
+import { initialState, partsOf, reduce, view, type Event as EngineEvent, type State } from "./engine";
 import { useOwnerActions } from "./listen";
 import { blockers, GAP, holeFor, place, type Area } from "./place";
 import { tappedPart } from "./preview";
@@ -19,7 +19,12 @@ import { usePageWatch } from "./watch";
 import { endingTitle, fill, hostWords, shownValue } from "./words";
 import "./tour.css";
 
-export interface HelpRequest { id: string; tour?: boolean }
+export interface HelpRequest {
+  id: string;
+  tour?: boolean;
+  /** Pressed on the page's own help control: with fewer than two parts to light, its written steps open instead. */
+  pressed?: boolean;
+}
 export interface HostProps {
   businessId: string;
   pageId: string;
@@ -108,12 +113,17 @@ export default function HelpHost({ businessId, pageId, screen, locale, request, 
   useEffect(() => { if (counter && topic?.tour && now?.step.screen !== screen) dispatch({ type: "stop" }); }, [screen]);
 
   const navigate = useNavigate();
+  /** A page's written steps: its jobs in Help, or Help home for a page without any. */
+  const openSteps = (of?: Topic) => navigate(counter ? "/owner/help" : `${pathFor(businessId, pageId, "help")}${of?.help ? `?screen=${of.help}` : ""}`);
   const sent = useRef<{ request: HelpRequest; from: string } | null>(null);
   useEffect(() => {
     if (!request) return;
-    const id = request.id || `tour-${screen}`;
+    const asked = request.id || `tour-${screen}`;
+    const inside = request.tour ? all[asked]?.within : undefined;
+    // A page inside a route has no address of its own: asked for while it is closed, its route's tour runs.
+    const id = inside && asked !== `tour-${subPage(document, window.innerWidth)}` ? `tour-${inside}` : asked;
     // A tour of another screen goes there first; if the app lands somewhere else, the request is dropped.
-    const wanted = request.tour ? topics[id]?.steps[0]?.screen : undefined;
+    const wanted = request.tour ? topics[id]?.within ?? topics[id]?.steps[0]?.screen : undefined;
     // The cashier phone: a tour only starts where and when it was asked for, never later by surprise.
     if (counter && request.tour && (pageAside || tourAside || (wanted ?? screen) !== screen)) { onHandled(); return; }
     if (wanted && wanted !== screen) {
@@ -121,10 +131,15 @@ export default function HelpHost({ businessId, pageId, screen, locale, request, 
       else if (sent.current.from !== screen) onHandled();
       return;
     }
+    if (request.pressed) {
+      const parts = topics[id] ? partsOf(topics[id], readWorld(document, screen, null, window.innerWidth)).length : 0;
+      // One part is still shown on a page that has no written steps.
+      if (parts < 2 && (!parts || all[id]?.help)) { onHandled(); openSteps(all[id]); return; }
+    }
     dispatch({ type: "open", topicId: id });
     if (request.tour) {
       dispatch({ type: "start" });
-      if (topics[id] && !counter) takeTour(screen);
+      if (topics[id] && !counter && !inside) takeTour(screen);
     }
     onHandled();
   }, [request, screen]);
@@ -189,7 +204,9 @@ export default function HelpHost({ businessId, pageId, screen, locale, request, 
   const lift = Math.max(measure.height - measure.viewBottom, 0);
   // The cashier phone's header scrolls away with the page, so it can be above the screen.
   const headerHeight = measure.within === "page" ? Math.max(document.querySelector("header")?.getBoundingClientRect().bottom ?? 0, 0) : 0;
-  const area: Area = { top: measure.viewTop + headerHeight, bottom: measure.viewBottom - size.bar, width: measure.width };
+  const end = measure.viewBottom - size.bar;
+  const behindBars = topic?.tour && !counter && measure.within === "page" && element.current;
+  const area: Area = { top: measure.viewTop + headerHeight, bottom: behindBars ? floorFor(behindBars, end) : end, width: measure.width };
   // Beside a bar of buttons the bubble clears the whole bar, without an arrow: it would point at the button in between.
   const keep = target ? measure.keep : undefined;
   const beside = target && size.bubble ? place(keep ?? target, { width: size.width, height: size.bubble }, area, above) : null;
@@ -251,7 +268,7 @@ export default function HelpHost({ businessId, pageId, screen, locale, request, 
     onNext={now.next ? () => dispatch({ type: "next" }) : undefined}
     onLater={now.later ? later : undefined}
     tour={topic.tour ? { first: current === 0, last: current === total - 1, onBack: () => dispatch({ type: "back" }), onNext: () => dispatch({ type: "next" }),
-      onSteps: counter && (current === 0 || current === total - 1) ? () => { stop(); navigate("/owner/help"); } : undefined } : undefined} />;
+      onSteps: (counter || topic.help) && (current === 0 || current === total - 1) ? () => { stop(); openSteps(topic); } : undefined } : undefined} />;
   const { lack } = state;
   const offered = lack?.offer ? topics[lack.offer] : undefined;
   const further = offered ? () => dispatch({ type: "accept" })

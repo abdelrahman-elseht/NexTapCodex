@@ -46,7 +46,7 @@ export function OrderLimitsChoice({ locale, businessId, pageId, line }: { locale
   };
   const value = locale === "ar" ? `${saved.tableWaitingMax} لكل طاولة` : `${saved.tableWaitingMax} per table`;
   return (
-    <SettingLine id="limits" name={t.limitsTitle} value={value} {...line}>
+    <SettingLine id="limits" name={t.limitsTitle} value={value} data-help="tour.pager.limits" {...line}>
     <form className="grid gap-3 text-sm" data-testid="order-limits-choice" data-help="pager.limits" data-busy={unchanged ? undefined : ""} onSubmit={(event) => { event.preventDefault(); void save(); }}>
       <div className="grid gap-2">
         <label htmlFor="table-waiting-max" className="font-medium">{t.tableWaitingTitle}</label>

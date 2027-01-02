@@ -5,7 +5,7 @@ import { ArrowLeft, ArrowRight, Plus } from "lucide-react";
 import { ErrorState, LoadingState } from "@/apps/shared/data-state";
 import { Button } from "@/apps/shared/components/ui/button";
 import { ownerBusinessRequest, ownerGet, ownerPost, ownerPut } from "../../api";
-import { asError, labels } from "../../ui";
+import { asError, labels, TourButton } from "../../ui";
 import { FeatureGate, lockedTier, usePlanFeatures } from "../../plan-features";
 import { ownerErrorText } from "../../error-text";
 import { CATALOG_PRODUCT_LIMIT } from "@/workers/phase1-foundation/src/domain/catalog-limits";
@@ -474,7 +474,10 @@ function CatalogEditor({ businessId, pageId, locale, mayPublish = true }: Contex
   return <PhotoRoom.Provider value={photoRoom}><div data-testid="owner-main" data-page="owner-catalog">
     <LeaveGuard locale={locale} unsaved={unsaved} />
     {onList ? <ProductsHeader locale={locale} title={labels[locale].catalog} onAdd={catalog && !loading && !error ? () => add(tab === "all" ? null : tab) : null} />
-      : <Button type="button" variant="ghost" size="touch" className="mb-2 -ms-3 font-semibold" data-help="catalog.back" onClick={view.close}><Back aria-hidden="true" />{labels[locale].catalog}</Button>}
+      : <div className="mb-2 flex items-center justify-between gap-2">
+        <Button type="button" variant="ghost" size="touch" className="-ms-3 font-semibold" data-help="catalog.back" onClick={view.close}><Back aria-hidden="true" />{labels[locale].catalog}</Button>
+        {openProduct && <TourButton sub="catalog-product" />}
+      </div>}
     {/* What a lesson is told by controls that are gone by the time the answer comes. */}
     <span hidden data-help-report={listed.of} data-help-state={listed.state} />
     {listed.of === "catalog.product.delete.confirm" && listed.state === "undone" && <span className="sr-only m-0" data-help="catalog.product.delete.undone" />}

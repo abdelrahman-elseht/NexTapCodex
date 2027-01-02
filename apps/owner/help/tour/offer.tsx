@@ -34,7 +34,7 @@ export function offerParts(root: Document, screen: string, width: number): numbe
   if (!tour || tourTaken(screen) || root.querySelector(TAKEN) || topDialog(root, width) || root.location.hash.startsWith("#order=")) return 0;
   if (root.activeElement?.matches("input,textarea,select")) return 0;
   const world = readWorld(root, screen, null, width);
-  return world.preview === "loading" ? 0 : partsOf(tour, world).length;
+  return world.preview === "loading" || world.sub ? 0 : partsOf(tour, world).length;
 }
 
 const words = {

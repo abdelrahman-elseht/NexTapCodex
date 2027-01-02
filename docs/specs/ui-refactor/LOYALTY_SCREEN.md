@@ -149,7 +149,7 @@ Stamps off: a card cannot be shown, so it cannot be moved (same as fixing the co
 | Cashier mode on this phone, other phones | Staff tab |
 | Last 14 days, per cashier, stamps to check | Customers tab, under Find; stamps to check show there |
 | Fix a customer's stamps, remove a customer | Customers tab, behind Find |
-| "How to do this", "Show me this page" | "?" |
+| "How to do this", "Show me this page" | "?" (the tour, which leads to the written steps) |
 | Plan below tier 4: cashier part only, "Choose what to keep" | Only the cashier part; the card stays on top. Not drawn yet |
 | Plan lock for tiers 1 and 2 | Unchanged. Not drawn |
 | "Your page changes when you publish" | With the Saved message |

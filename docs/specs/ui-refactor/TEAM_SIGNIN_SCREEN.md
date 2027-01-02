@@ -77,7 +77,7 @@ The owner then asked for it to be clearer, and accepted this on 2026-12-25:
 
 As built (2026-12-25), beyond the choices above:
 
-- "?" at the title opens "How to do this" and "Show me this page". "Invite someone" opens a sheet with the email box.
+- "?" at the title shows the page's tour, which leads to the written steps. "Invite someone" opens a sheet with the email box.
 - A person with orders reads "Sees orders, money and customers' numbers"; with Wi-Fi sign-ups only, "Sees Wi-Fi sign-ups. No orders or money".
 - A role reads as turned off up to 3 switches for Admin and 2 for Menu; beyond that it is "Custom", naming what is on.
 - Save keeps the person's page open and says "Saved". Leaving with a moved switch asks first.

@@ -76,7 +76,8 @@ export async function startApp(root, { build, locale }) {
   let log = "";
 
   const run = (args) => {
-    const result = spawnSync(process.execPath, [wrangler, ...args, "--config", config], { cwd: work, env, encoding: "utf8" });
+    // The list of applied migrations alone is longer than spawnSync's 1 MB default.
+    const result = spawnSync(process.execPath, [wrangler, ...args, "--config", config], { cwd: work, env, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
     if (result.status !== 0) throw new Error(`help-shots: wrangler ${args.slice(0, 3).join(" ")} failed:\n${result.stdout}\n${result.stderr}`);
   };
 

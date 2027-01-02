@@ -3,36 +3,26 @@
 // "New category". "Add here" asks for a new item or one from the menu (add-from-menu.tsx). An item in several categories
 // shows under each: the full row under the one it was put in first, a short row under the others. The rows are
 // product-row.tsx.
-import { useState, type ReactNode } from "react";
-import { Link } from "react-router-dom";
-import { ChevronLeft, ChevronRight, CircleHelp, Plus, Search } from "lucide-react";
+import type { ReactNode } from "react";
+import { ChevronLeft, ChevronRight, Plus, Search } from "lucide-react";
 import { EmptyState } from "@/apps/shared/data-state";
 import { Button } from "@/apps/shared/components/ui/button";
 import { Input } from "@/apps/shared/components/ui/input";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/apps/shared/components/ui/dropdown-menu";
 import { cn } from "@/apps/shared/utils";
 import { plainDigits } from "@/apps/owner/number-text";
-import { ShowPage, textLink } from "../../ui";
+import { TourButton } from "../../ui";
 import type { CatalogCategory, CatalogProduct, Locale } from "./catalog-model";
 
 const text = (locale: Locale, en: string, ar: string) => locale === "en" ? en : ar;
 
 export function ProductsHeader({ locale, title, onAdd }: { locale: Locale; title: string; onAdd: (() => void) | null }) {
-  const [help, setHelp] = useState(false);
-  return <div className="mb-3 grid gap-1">
-    <div className="flex items-center gap-2">
-      <h1 className="min-w-0 flex-1 text-xl font-semibold tracking-tight">{title}</h1>
-      <Button type="button" variant="secondary" size="touch-icon" data-help="tour.how" aria-expanded={help} aria-label={text(locale, "Help", "المساعدة")} onClick={() => setHelp(!help)}>
-        <CircleHelp aria-hidden="true" className="size-5" />
-      </Button>
-      {onAdd && <Button type="button" variant="secondary" size="touch" data-help="catalog.add" data-quick-action="add-product" onClick={onAdd}>
-        <Plus aria-hidden="true" />{text(locale, "Add", "إضافة")}
-      </Button>}
-    </div>
-    {help && <div className="flex flex-wrap gap-x-4">
-      <Link to="../help?for=sold-out" relative="path" className={textLink}>{text(locale, "How to do this", "كيف أفعل هذا")}</Link>
-      <ShowPage />
-    </div>}
+  return <div className="mb-3 flex items-center gap-2">
+    <h1 className="min-w-0 flex-1 text-xl font-semibold tracking-tight">{title}</h1>
+    <TourButton />
+    {onAdd && <Button type="button" variant="secondary" size="touch" data-help="catalog.add" data-quick-action="add-product" onClick={onAdd}>
+      <Plus aria-hidden="true" />{text(locale, "Add", "إضافة")}
+    </Button>}
   </div>;
 }
 

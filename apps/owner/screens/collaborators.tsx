@@ -1,14 +1,14 @@
 // Owns the People & access route ("Who helps you?"): the team read, its requests, and which of the list or one helper's page
 // shows. The rules are team/model.ts, the views team/team-list.tsx and team/person-view.tsx. Owner only (the Worker refuses others).
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { Link, useLocation, useNavigate } from "react-router-dom";
-import { CircleHelp, X } from "lucide-react";
+import { useLocation, useNavigate } from "react-router-dom";
+import { X } from "lucide-react";
 import { LoadingState, ErrorState } from "@/apps/shared/data-state";
 import { Button } from "@/apps/shared/components/ui/button";
 import { Input } from "@/apps/shared/components/ui/input";
 import { SheetTitle } from "@/apps/shared/components/ui/sheet";
 import { expectedBusinessGrantRevision, OwnerAccessError, ownerBusinessRequest } from "../api";
-import { asError, ShowPage, textLink } from "../ui";
+import { asError, TourButton } from "../ui";
 import { LeaveGuard } from "../leave-guard";
 import type { ContextProps } from "../types";
 import { BottomSheet } from "./catalog/sheet-parts";
@@ -34,7 +34,6 @@ export default function Collaborators({ businessId, pageId, locale }: ContextPro
   const [data, setData] = useState<Team | null>(null);
   const [error, setError] = useState<Error | null>(null);
   const [busy, setBusy] = useState(false);
-  const [help, setHelp] = useState(false);
   const [inviting, setInviting] = useState(false);
   const [email, setEmail] = useState("");
   const [inviteError, setInviteError] = useState("");
@@ -188,17 +187,9 @@ export default function Collaborators({ businessId, pageId, locale }: ContextPro
       )}
       {/* Kept mounted under a person's page, so nothing is read again on the way back. */}
       <div hidden={person !== null} className="mx-auto grid w-full max-w-lg gap-3">
-        <div className="grid gap-1">
-          <div className="flex items-center gap-2">
-            <h1 className="min-w-0 flex-1 text-2xl font-semibold tracking-tight">{t.title}</h1>
-            <Button type="button" variant="secondary" size="touch-icon" data-help="tour.how" aria-expanded={help} aria-label={t.help} onClick={() => setHelp(!help)}>
-              <CircleHelp aria-hidden="true" className="size-5" />
-            </Button>
-          </div>
-          {help && <div className="flex flex-wrap gap-x-4">
-            <Link to="../help?for=people" relative="path" className={textLink}>{t.how}</Link>
-            <ShowPage />
-          </div>}
+        <div className="flex items-center gap-2">
+          <h1 className="min-w-0 flex-1 text-2xl font-semibold tracking-tight">{t.title}</h1>
+          <TourButton />
         </div>
         {error && <ErrorState error={{ code: "collaborators_unavailable", message: error.message }} onRetry={() => void load()} />}
         {!data ? !error && <LoadingState label={t.loading} /> : (

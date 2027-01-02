@@ -1,4 +1,4 @@
-// Where an old address goes now (spec section 6): #<topic id>, #cashier, #owner, and a page header's "How to do this"
+// Where an old address goes now (spec section 6): #<topic id>, #cashier, #owner, and what page headers linked to before
 // (?for=<topic id>, which opens that topic's screen). Null when the address is already a current one.
 import type { HelpDoc } from "../../help/types";
 

@@ -3,11 +3,12 @@ import { Alert, AlertDescription, AlertTitle } from "@/apps/shared/components/ui
 import type {
   ReactNode
 } from "react";
-import { Link } from "react-router-dom";
 import { CircleHelp, Focus } from "lucide-react";
+import { Button } from "@/apps/shared/components/ui/button";
 import { useLocale } from "@/apps/shared/locale";
 import type { Anchor } from "./help/anchors";
-import { startTour } from "./help/launcher";
+import { showPage } from "./help/launcher";
+import type { SubPage } from "./help/topics/sub-tours";
 import {
   Card,
   CardContent,
@@ -109,27 +110,33 @@ export function pathFor(businessId: string, pageId: string, route: string) {
 
 export const textLink = "inline-flex min-h-11 w-fit items-center gap-1 text-sm font-medium text-primary";
 
-/** The permanent way back to a screen's page tour (help/). */
+const showWords = { en: "Show me this page", ar: "اعرض لي هذه الصفحة" };
+
+/** A page's one help control: its page tour (help/), whose first and last bubble lead to the written steps. */
 export function ShowPage() {
-  const en = useLocale() === "en";
-  return <button type="button" className={textLink} onClick={() => startTour()}>
+  return <button type="button" className={textLink} onClick={() => showPage()}>
     <Focus aria-hidden="true" className="size-4" />
-    {en ? "Show me this page" : "اعرض لي هذه الصفحة"}
+    {showWords[useLocale()]}
   </button>;
+}
+
+/** The same as a small "?" in a header. `sub`: the full-screen page inside a route this header belongs to, which has its
+ *  own tour (help/topics/sub-tours.ts); the tour ends when this button is gone. */
+export function TourButton({ sub }: { sub?: SubPage }) {
+  return <Button type="button" variant="secondary" size="touch-icon" data-help-sub={sub} aria-label={showWords[useLocale()]} onClick={() => showPage(sub)}>
+    <CircleHelp aria-hidden="true" className="size-5" />
+  </Button>;
 }
 export function PageHeader({
   title,
   description,
   actions,
-  help,
   "data-help": mark,
 }: {
   "data-help"?: Anchor | undefined;
   title: string;
   description: string;
   actions?: ReactNode;
-  /** A How to use topic id: shows a "How to do this" link that opens Help at the jobs of that topic's screen. */
-  help?: { topic: string; locale: "en" | "ar" };
 }) {
   return (
     <div className="mb-6 flex flex-wrap items-start justify-between gap-3">
@@ -139,15 +146,7 @@ export function PageHeader({
           <p className="text-sm text-muted-foreground">{description}</p>
         </div>
         {/* A locked or still loading screen has no description, and no tour button. */}
-        {description && <div className="flex flex-wrap gap-x-4">
-          {help && (
-            <Link to={`../help?for=${help.topic}`} relative="path" data-help="tour.how" className={textLink}>
-              <CircleHelp aria-hidden="true" className="size-4" />
-              {help.locale === "en" ? "How to do this" : "كيف أفعل هذا"}
-            </Link>
-          )}
-          <ShowPage />
-        </div>}
+        {description && <ShowPage />}
       </div>
       {actions && <div className="flex flex-wrap gap-2">{actions}</div>}
     </div>

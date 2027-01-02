@@ -1,10 +1,15 @@
 // The page tours (help/topics/tours.ts): one for every screen in the side menu, short parts in both languages, and only
-// the parts this owner has are shown and counted (plan, permission, empty list, setting off). And the cashier phone's own
-// (help/topics/counter-tours.ts).
+// the parts this owner has are shown and counted (plan, permission, empty list, setting off). The same for the full-screen
+// pages inside a route (help/topics/sub-tours.ts) and the cashier phone (help/topics/counter-tours.ts).
+import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { initialState, reduce, view, type Event, type State, type World } from "@/apps/owner/help/tour/engine";
 import { topics } from "@/apps/owner/help/topics";
 import { counterTours } from "@/apps/owner/help/topics/counter-tours";
+import { subTours } from "@/apps/owner/help/topics/sub-tours";
+import { mayFollow } from "@/apps/owner/help/access";
+import type { Topic } from "@/apps/owner/help/types";
 import { tours } from "@/apps/owner/help/topics/tours";
 import { navGroups } from "@/apps/owner/workspace";
 
@@ -13,20 +18,83 @@ const seen = (screen: string, present: string[]): Event => ({ type: "world", wor
 const parts = (state: State) => view(state, topics)!.parts.map((index) => view(state, topics)!.topic.steps[index]!.anchor);
 const begin = (present: string[]) => run(initialState, seen("loyalty", present), { type: "open", topicId: "tour-loyalty" }, { type: "start" });
 
+/** The parts each state of a screen with tabs can show at once, beside `all`, which are always there. */
+const TABS: Record<string, { all: string[]; tabs: Record<string, string[]> }> = {
+  "tour-loyalty": { all: ["tour.loyalty.tabs"], tabs: {
+    customers: ["tour.loyalty.fix", "tour.loyalty.summary"],
+    "customers, stamps off": ["loyalty.customers-off", "tour.loyalty.turn-on", "tour.loyalty.summary"],
+    card: ["loyalty.on", "loyalty.change", "loyalty.rule-wait"],
+    staff: ["loyalty.staff", "loyalty.add-open", "loyalty.counter-mode"],
+  } },
+  "tour-pager-devices": { all: ["pager.tabs"], tabs: {
+    phones: ["tour.pager.devices", "pager.test", "pager.connect"],
+    settings: ["tour.pager.stops", "pager.line-counter", "pager.line-tables", "tour.pager.limits"],
+  } },
+};
+
+/** 3 to 7 parts on screen, at least 2 of them about the open tab, each said in at most 12 words, and look only. */
+function checkParts(tour: Topic) {
+  const anchors = tour.steps.map((step) => step.anchor as string);
+  const { all, tabs } = TABS[tour.id] ?? { all: [], tabs: { page: anchors } };
+  // every part belongs to a tab, and every tab names real parts
+  expect([...new Set([...all, ...Object.values(tabs).flat()])].sort(), tour.id).toEqual([...anchors].sort());
+  for (const [tab, own] of Object.entries(tabs)) {
+    expect(own.length, `${tour.id} ${tab}`).toBeGreaterThanOrEqual(2);
+    expect(all.length + own.length, `${tour.id} ${tab}`).toBeGreaterThanOrEqual(3);
+    expect(all.length + own.length, `${tour.id} ${tab}`).toBeLessThanOrEqual(7);
+  }
+  for (const step of tour.steps) {
+    expect(step.kind).toBe("read");
+    expect(step.screen, tour.id).toBe(tour.id.slice("tour-".length));
+    expect(step.say.en.split(" ").length, step.say.en).toBeLessThanOrEqual(12);
+    expect(step.say.ar.split(" ").length, step.say.ar).toBeLessThanOrEqual(12);
+  }
+}
+
+function sources(dir: string): string {
+  return readdirSync(dir, { withFileTypes: true }).map((entry) => entry.isDirectory() ? entry.name === "node_modules" ? "" : sources(join(dir, entry.name))
+    : entry.name.endsWith(".tsx") ? readFileSync(join(dir, entry.name), "utf8") : "").join("\n");
+}
+
 describe("page tours", () => {
-  it("has one for every screen in the side menu, of 3 to 7 parts with about 12 words each", () => {
+  it("has one for every screen in the side menu, of 3 to 7 parts on screen with about 12 words each", () => {
     // a page that takes orders has no "Page presses" entry (it is a part of Sales), so both menus are read
     const menu = [...new Set([true, false].flatMap((store) => navGroups("b", "p", "en", store).flatMap((group) => group.items.map((item) => `tour-${item.id}`))))];
     expect(tours.map((tour) => tour.id).sort()).toEqual(menu.sort());
-    for (const tour of tours) {
-      expect(tour.steps.length, tour.id).toBeGreaterThanOrEqual(3);
-      expect(tour.steps.length, tour.id).toBeLessThanOrEqual(7);
-      for (const step of tour.steps) {
-        expect(step.screen, tour.id).toBe(tour.id.slice("tour-".length));
-        expect(step.say.en.split(" ").length, step.say.en).toBeLessThanOrEqual(12);
-        expect(step.say.ar.split(" ").length, step.say.ar).toBeLessThanOrEqual(12);
-      }
+    tours.forEach(checkParts);
+  });
+
+  it("has one for every page inside a route that shows a \"?\", by the same rules, and no other", () => {
+    const shown = [...sources("apps/owner").matchAll(/<TourButton sub="([\w-]+)"/g)].map(([, page]) => `tour-${page}`);
+    expect(subTours.map((tour) => tour.id).sort()).toEqual(shown.sort());
+    for (const tour of subTours) {
+      checkParts(tour);
+      expect(tours.map((one) => one.id), tour.id).toContain(`tour-${tour.within}`);
+      expect(tours.map((one) => one.id), tour.id).not.toContain(tour.id);
+      expect(topics[tour.id]).toBe(tour);
     }
+  });
+
+  it("leads to the written steps from every page but Help itself", () => {
+    expect([...tours, ...subTours].filter((tour) => !tour.help).map((tour) => tour.id)).toEqual(["tour-help"]);
+  });
+
+  it("gives a team member the tour of a product's page with the Products screen, and not without it", () => {
+    const tour = topics["tour-catalog-product"]!;
+    expect(mayFollow(tour, new Set(["catalog:products_edit"]))).toBe(true);
+    expect(mayFollow(tour, new Set(["media:upload"]))).toBe(false);
+  });
+
+  it("keeps a product's page and the list around it apart, though both have an offer and a sold out switch", () => {
+    const both = ["catalog.product", "catalog.product.offer", "catalog.product.sold-out"];
+    const at = (sub?: string): Event => ({ type: "world", world: { screen: "catalog", ...(sub ? { sub } : {}), present: both, states: {}, item: null } });
+    const open = (id: string, first: Event) => run(initialState, first, { type: "open", topicId: id }, { type: "start" });
+    const product = open("tour-catalog-product", at("catalog-product"));
+    expect(parts(product)).toEqual(["catalog.product.offer", "catalog.product.sold-out"]);
+    expect(run(product, at()).status).toBe("idle");
+    const list = open("tour-catalog", at());
+    expect(parts(list)).toEqual(["catalog.product"]);
+    expect(run(list, at("catalog-product")).status).toBe("idle");
   });
 
   it("keeps the owner's tours off the cashier phone and the cashier's off the owner app", () => {
@@ -37,24 +105,24 @@ describe("page tours", () => {
   });
 
   it("shows and counts only the parts on this owner's screen, such as loyalty without stamps in the plan", () => {
-    let state = begin(["tour.how", "loyalty.cashiers", "loyalty.counter-mode"]);
-    expect(parts(state)).toEqual(["tour.how", "loyalty.cashiers", "loyalty.counter-mode"]);
+    let state = begin(["loyalty.staff", "loyalty.add-open", "loyalty.counter-mode"]);
+    expect(parts(state)).toEqual(["loyalty.staff", "loyalty.add-open", "loyalty.counter-mode"]);
     state = run(state, { type: "next" });
-    expect(view(state, topics)!.anchor).toBe("loyalty.cashiers");
+    expect(view(state, topics)!.anchor).toBe("loyalty.add-open");
     state = run(state, { type: "back" });
-    expect(view(state, topics)!.anchor).toBe("tour.how");
+    expect(view(state, topics)!.anchor).toBe("loyalty.staff");
     state = run(state, { type: "next" }, { type: "next" });
     expect(view(state, topics)!.anchor).toBe("loyalty.counter-mode");
     expect(run(state, { type: "next" }).status).toBe("idle");
   });
 
   it("starts from the first part that is there, also when it loads late, until the owner moves", () => {
-    let state = begin(["loyalty.cashiers"]);
-    expect(view(state, topics)!.anchor).toBe("loyalty.cashiers");
-    state = run(state, seen("loyalty", ["loyalty.on", "loyalty.cashiers"]));
+    let state = begin(["loyalty.change"]);
+    expect(view(state, topics)!.anchor).toBe("loyalty.change");
+    state = run(state, seen("loyalty", ["loyalty.on", "loyalty.change"]));
     expect(view(state, topics)!.anchor).toBe("loyalty.on");
-    state = run(state, { type: "next" }, seen("loyalty", ["tour.how", "loyalty.on", "loyalty.cashiers"]));
-    expect(view(state, topics)!.anchor).toBe("loyalty.cashiers");
+    state = run(state, { type: "next" }, seen("loyalty", ["tour.loyalty.tabs", "loyalty.on", "loyalty.change"]));
+    expect(view(state, topics)!.anchor).toBe("loyalty.change");
   });
 
   it("ends when its screen is left", () => {

@@ -68,7 +68,7 @@ export function Bubble({ text, place, bubbleRef, locale, onGoTo, onNext, onLater
   /** "Not yet" on a publish step. */
   onLater?: (() => void) | undefined;
   /** A page tour's Back and Next (Done on the last part). */
-  tour?: { first: boolean; last: boolean; onBack: () => void; onNext: () => void; /** "Read the steps instead" (the cashier phone). */ onSteps?: (() => void) | undefined } | undefined;
+  tour?: { first: boolean; last: boolean; onBack: () => void; onNext: () => void; /** "Read the steps instead", on a page that has them. */ onSteps?: (() => void) | undefined } | undefined;
 }) {
   return <div ref={bubbleRef} className="nx-help-bubble" tabIndex={-1} role="group" aria-label={text.say}
     data-arrow={place?.arrow ?? undefined}

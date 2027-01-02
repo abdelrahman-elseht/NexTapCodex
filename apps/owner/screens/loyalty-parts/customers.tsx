@@ -218,7 +218,7 @@ export function Customers({ businessId, pageId, locale, program, summary, view, 
             : ar ? `${arCount(summary.cards, ["عميل واحد لديه", "عميلان لديهما", "عملاء لديهم", "عميلًا لديهم"])} بطاقة. أختامهم محفوظة حتى تشغّل الأختام من جديد.`
               : `${summary.cards} ${summary.cards === 1 ? "customer has" : "customers have"} a card. Their stamps are kept for when you turn stamps on again.`}</p>
         </div>
-        <Button type="button" size="touch-lg" className="w-full text-base" onClick={turnOn}>{tr("Turn stamps on", "تشغيل الأختام")}</Button>
+        <Button type="button" size="touch-lg" className="w-full text-base" data-help="tour.loyalty.turn-on" onClick={turnOn}>{tr("Turn stamps on", "تشغيل الأختام")}</Button>
         <div className="border-t"><Line name={tr("Delete a customer's card", "حذف بطاقة عميل")} onClick={() => { setTyped(""); clear(); openView("delete"); }} /></div>
         {lastDays}
       </div>

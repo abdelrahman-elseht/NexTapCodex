@@ -68,7 +68,7 @@ export function BottomBar({ businessId, pageId, screen, locale, runsPager, acces
         {shown.map((tab) => {
           const active = tab.screen === current;
           return (
-            <li key={tab.screen} className="min-w-0 flex-1">
+            <li key={tab.screen} data-help={tab.screen === "more" ? "tour.home.more" : undefined} className="min-w-0 flex-1">
               <Link to={pathFor(businessId, pageId, tab.screen)} data-help={tab.screen === "more" ? "nav.menu" : `nav.${tab.screen}`}
                 aria-current={active ? "page" : undefined}
                 className={cn("grid min-h-13 place-content-center justify-items-center gap-0.5 rounded-xl px-0.5 text-center text-xs leading-tight font-medium transition-transform select-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring active:scale-[0.97] motion-reduce:transform-none",

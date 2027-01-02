@@ -21,12 +21,14 @@ export type SaveState = {
 /** False for a helper without "Publish changes": their save must not promise that they publish it. */
 export const MayPublish = createContext(true);
 
-export function QuestionScreen({ locale, testId, name, onBack, picture, title, sub, children, foot, action, onDone, save, trouble }: {
+export function QuestionScreen({ locale, testId, name, onBack, corner, picture, title, sub, children, foot, action, onDone, save, trouble }: {
   locale: Locale;
   testId: string;
   /** The screen's name beside the way back. */
   name?: string | undefined;
   onBack?: (() => void) | undefined;
+  /** Beside the title, on a screen that is a page of its own: its "?" (TourButton in ui.tsx). */
+  corner?: ReactNode;
   /** What the guest sees, or the bill, above the question. */
   picture?: ReactNode;
   title: string;
@@ -69,7 +71,10 @@ export function QuestionScreen({ locale, testId, name, onBack, picture, title, s
         <div className="mx-auto flex min-h-full w-full max-w-[430px] flex-col gap-3 px-4 py-3">
           {picture}
           <div className="grid gap-1">
-            <h1 ref={heading} tabIndex={-1} className="text-2xl leading-tight font-bold tracking-tight outline-none">{title}</h1>
+            <div className="flex items-center gap-2">
+              <h1 ref={heading} tabIndex={-1} className="min-w-0 flex-1 text-2xl leading-tight font-bold tracking-tight outline-none">{title}</h1>
+              {corner}
+            </div>
             {sub && <p className="text-sm text-muted-foreground">{sub}</p>}
           </div>
           {children}

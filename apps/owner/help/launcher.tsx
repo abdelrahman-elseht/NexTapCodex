@@ -13,6 +13,8 @@ const ask = (request: HelpRequest) => { if (listener) listener(request); else as
 export const startLesson = (topicId: string) => ask({ id: topicId });
 /** The tour of `screenId`, or of the screen on view. */
 export const startTour = (screenId?: string) => ask({ id: screenId ? `tour-${screenId}` : "", tour: true });
+/** The same from the page's own help control, which is its only one: with too little to light, the written steps open. */
+export const showPage = (subPage?: string) => ask({ id: subPage ? `tour-${subPage}` : "", tour: true, pressed: true });
 
 function addressRequest(): HelpRequest | null {
   const found = /^#(lesson=|tour=?)([\w-]*)$/.exec(window.location.hash);

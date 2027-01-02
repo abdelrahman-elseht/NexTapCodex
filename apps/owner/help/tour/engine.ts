@@ -10,6 +10,8 @@ export type Topics = Readonly<Record<string, Topic>>;
 export interface World {
   /** Route segment: overview, catalog, … */
   screen: string;
+  /** The full-screen page open inside that route, when it has a tour of its own (topics/sub-tours.ts). */
+  sub?: string;
   /** Markers that are on screen now. */
   present: readonly string[];
   /** `data-help-state` of the markers that carry one. */
@@ -163,10 +165,13 @@ function advance(state: State, topic: Topic): State {
  *  setting leave theirs out, and the count shows only these. */
 export const partsOf = (topic: Topic, world: World) => topic.steps.flatMap((step, index) => (has(world, step.anchor) ? [index] : []));
 
+/** The page a tour is about: the one open inside the route, or the route's own. */
+const tourPage = (world: World) => world.sub ?? world.screen;
+
 /** A tour stands on the first part there is until the owner moves, and leaves a part that went away. */
 function settleTour(state: State, topic: Topic): State {
   const screen = topic.steps[state.step]!.screen;
-  const parts = screen && state.world.screen !== screen ? [] : partsOf(topic, state.world);
+  const parts = screen && tourPage(state.world) !== screen ? [] : partsOf(topic, state.world);
   if (!parts.length || (state.moved && parts.includes(state.step))) return state;
   const step = state.moved ? parts.find((index) => index > state.step) ?? parts[parts.length - 1]! : parts[0]!;
   return step === state.step ? state : at(state, topic, step);
@@ -242,7 +247,7 @@ export function reduce(state: State, event: Event, topics: Topics): State {
   switch (event.type) {
     case "world":
       // Leaving its screen ends a tour: it has nothing to keep.
-      if (topic?.tour && step?.screen && event.world.screen !== step.screen) return { ...initialState, world: event.world };
+      if (topic?.tour && step?.screen && tourPage(event.world) !== step.screen) return { ...initialState, world: event.world };
       return settle({ ...state, world: event.world }, topics);
     case "open":
       return topics[event.topicId] ? { ...initialState, world: state.world, status: "ready", topicId: event.topicId } : state;

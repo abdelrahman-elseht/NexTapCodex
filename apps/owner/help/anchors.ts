@@ -49,7 +49,7 @@ export const ANCHORS = [
   "catalog.product.duplicate", "catalog.product.delete", "catalog.product.delete.confirm", "catalog.product.delete.held", "catalog.product.delete.undone",
   /** `catalog.categories`: the headings on the list. `catalog.category.sheet`: the window of one category.
    *  `.none`: only while there is no category. */
-  "catalog.categories", "catalog.category.edit", "catalog.category.sheet", "catalog.category.none",
+  "catalog.categories", "catalog.category.heading", "catalog.category.edit", "catalog.category.sheet", "catalog.category.none",
   "catalog.category.new.en", "catalog.category.new.ar", "catalog.category.place",
   "catalog.category.delete", "catalog.category.delete.dialog", "catalog.category.delete.yes",
   /** Both name boxes of a new product and of a category's window. */
@@ -143,9 +143,9 @@ export const ANCHORS = [
   "collaborators.open", "collaborators.email", "collaborators.people", "collaborators.access", "collaborators.access-save", "collaborators.invites",
   "collaborators.nobody", "collaborators.no-invites",
   // Parts that only a page tour names (help/topics/tours.ts).
-  "tour.how", "tour.quick", "tour.home.status", "tour.home.today", "tour.home.orders", "tour.home.copy", "tour.home.jobs",
+  "tour.quick", "tour.home.status", "tour.home.today", "tour.home.orders", "tour.home.copy", "tour.home.jobs", "tour.home.more",
   "tour.orders.save", "tour.orders.clear", "tour.orders.range", "tour.orders.list", "tour.orders.view",
-  "tour.loyalty.summary", "tour.loyalty.fix", "tour.pager.tables", "tour.pager.devices",
+  "tour.loyalty.tabs", "tour.loyalty.summary", "tour.loyalty.fix", "tour.loyalty.turn-on", "tour.pager.stops", "tour.pager.limits", "tour.pager.tables", "tour.pager.devices",
   "tour.share.branches", "tour.share.link",
   "tour.help.search", "tour.help.screens", "tour.help.jobs", "tour.help.questions", "tour.help.contact",
   "tour.schedules.about", "tour.schedules.list", "tour.media.about", "tour.media.library", "tour.media.delete",

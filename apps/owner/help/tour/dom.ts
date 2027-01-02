@@ -51,6 +51,10 @@ export function locate(root: ParentNode, anchor: string, item: string | null, vi
   return element ? { element, frame: preview.frame } : null;
 }
 
+/** The page open inside the route, by the mark on its "?" (TourButton in ui.tsx): the top one when two are. */
+export const subPage = (root: ParentNode, viewportWidth: number): string | null =>
+  Array.from(root.querySelectorAll("[data-help-sub]")).filter((button) => isShown(button, viewportWidth)).pop()?.getAttribute("data-help-sub") ?? null;
+
 export function readWorld(root: ParentNode, screen: string, item: string | null, viewportWidth: number, wrong: HTMLElement | null = null): World {
   const present = new Set<string>();
   const items: Record<string, string[]> = {};
@@ -78,10 +82,11 @@ export function readWorld(root: ParentNode, screen: string, item: string | null,
   for (const element of Array.from(root.querySelectorAll("[data-help-report]"))) {
     states[element.getAttribute("data-help-report")!] = element.getAttribute("data-help-state") ?? "idle";
   }
+  const sub = subPage(root, viewportWidth);
   const preview = readPreview(root, (frame) => isShown(frame, viewportWidth));
   if (preview?.doc) previewPresent(preview.doc).forEach((anchor) => present.add(anchor));
   return {
-    screen, present: [...present].sort(), states, item: opened, items, ...(off.length ? { off } : {}),
+    screen, ...(sub ? { sub } : {}), present: [...present].sort(), states, item: opened, items, ...(off.length ? { off } : {}),
     ...(wrong ? { wrong: { number: /^(numeric|decimal)$/.test(wrong.getAttribute("inputmode") ?? "") || wrong.getAttribute("type") === "number" } } : {}),
     ...(Object.keys(labels).length ? { labels } : {}),
     ...(preview ? { preview: preview.state } : {}), ...(preview?.panel ? { panel: preview.panel } : {}),
@@ -117,6 +122,18 @@ export function placeOf(element: Element, frame: HTMLIFrameElement | null): { fu
   const scroller = element.closest("dialog, [role='dialog']") ? scrollerOf(element) : null;
   const visible = scroller ? scroller.getBoundingClientRect() : null;
   return { full: { top: rect.top, left: rect.left, width: rect.width, height: rect.height }, visible, scale: 1 };
+}
+
+/** The bars do not touch: a few pixels of page show between them. */
+const BAR_GAP = 8;
+
+/** Where the screen ends for a control on the page: above the owner app's own bars that rest at the bottom (Save and
+ *  Publish, then the tabs), which would cover it. A bar the control is in does not count, nor one still in the page's flow. */
+export function floorFor(element: Element, bottom: number): number {
+  return ["[data-owner-bar]", "[data-pinned-bar]", "[data-editor-footer]"].reduce((floor, bar) => {
+    const box = Array.from(document.querySelectorAll(bar)).find((one) => !one.contains(element) && isShown(one, window.innerWidth))?.getBoundingClientRect();
+    return box && box.top < floor && box.bottom >= floor - BAR_GAP ? box.top : floor;
+  }, bottom);
 }
 
 const PILL_AIR = 10;

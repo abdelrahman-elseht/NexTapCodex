@@ -3,7 +3,8 @@
 Parent: [Help](../INDEX.md). One topic's steps are the single source for its document, live lesson and pictures.
 
 - `index.ts`: every lesson by id (a page tour's id is `tour-<screen>`); the lesson host loads only this. A lesson file exports lessons only.
-- `tours.ts`: one page tour per side-menu screen, 3 to 7 parts in the order they stand, one short sentence each on what the part is for. A new screen in the side menu needs a tour here (`tests/unit/help-tours.test.ts`).
+- `tours.ts`: one page tour per side-menu screen, 3 to 7 parts on screen in the order they stand, one short sentence each on what the control does and when to use it, with the Help screen of its written steps (`help`). A screen with tabs also lists each tab's parts in the test. A new screen in the side menu needs a tour here (`tests/unit/help-tours.test.ts`).
+- `sub-tours.ts`: the tours of full-screen pages inside a route (one product's page), below.
 - `counter-tours.ts`: the cashier phone's page tours (`counter: true`, id `tour-counter-<page>`): Orders, Stamps, More and Sold out today, each listing the parts of every state its page can be in; kept out of `tours.ts`, which the owner's offer loads.
 - `steps.ts`: the steps and endings the lessons share (go to a screen, save, close, publish, planned changes, "nothing to work on"). `from-lesson.ts`: a document's steps from its lesson, plus extra lines, tips or per-phone rows. `needs.ts`: shared needs.
 - Products: `menu.ts` (`change-price`), `menu-items.ts` (one item: add, words, photo, hide, sold out, delete, move, copy, order), `menu-details.ts` (facts and tags, choices, one choice sold out), `menu-categories.ts` (add, rename, order, delete, publish products). Offers: `offers.ts` (make, change, end, plan).
@@ -25,6 +26,11 @@ Pictures: each lesson step promises one, shared by steps that look the same (`sh
 Cashier-phone lessons have no pictures yet (the picture script walks the owner app).
 
 A bubble's `note` gets the crossed-out eye only with `unseen`. A lesson that saves nothing ends with its `done.saved` title.
+
+A sub-page's tour (a full-screen page inside a route; copy `catalog-product`):
+1. Add its key to `pages` in `sub-tours.ts`: `within` (the route), `help` (the Help screen), a title and 3 to 7 parts. Reuse the page's `data-help` markers; a new one goes in `../anchors.ts`.
+2. Put `<TourButton sub="<key>" />` (`apps/owner/ui.tsx`) in that page's own header, drawn only while the page is open. Its mark tells Help which page is on screen, also inside a native `<dialog>`; when it is gone, the tour ends.
+3. Light one control or row, never a list taller than the phone. Walk it at 320x640 in Arabic.
 
 Words: about 12 per step at most; button names exactly as the app shows them in that language; Arabic formal and simple (owner, 2026-12-25; a doc's search `words` stay as people type them), customers «العملاء», waiter «النادل» / «النُدُل», «الرابط» and «الرمز».
 

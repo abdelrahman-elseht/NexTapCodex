@@ -120,7 +120,7 @@ export default function OrderHistory({ presses = true, ...props }: ContextProps 
   };
   return (
     <div data-testid="owner-main" data-page="owner-order-history">
-      <PageHeader title={t.title} description={t.description} help={{ topic: sales ? "sales" : "history", locale: props.locale }} />
+      <PageHeader title={t.title} description={t.description} />
       {!hash.startsWith("#sales/") && (
         <div className="mb-3 grid grid-cols-2 gap-2" role="group" aria-label={t.view} data-help="tour.orders.view">
           <Button type="button" className="h-11" variant={sales ? "secondary" : "default"} aria-pressed={!sales} onClick={() => show(false)}>{t.orders}</Button>

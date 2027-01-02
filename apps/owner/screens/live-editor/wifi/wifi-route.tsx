@@ -4,6 +4,7 @@ import { useState } from "react";
 import { ErrorState, LoadingState } from "@/apps/shared/data-state";
 import type { ContextProps } from "@/apps/owner/types";
 import type { Access } from "@/apps/owner/destinations";
+import { TourButton } from "@/apps/owner/ui";
 import { pick } from "../copy";
 import { DoneReport } from "../editors/done-result";
 import type { ProfileModel } from "../profile-model";
@@ -25,7 +26,7 @@ export default function WifiRoute({ businessId, pageId, locale, access = null }:
         <MayPublish.Provider value={!access || access.has("page:publish")}>
         <WifiScreen ctx={{ businessId, pageId, locale, presetId: draft.draft?.businessTypePresetId ?? null }} model={draft.model as ProfileModel}
           writes={wifiWrites(draft, () => draft.model)} asking={asking} onAsk={() => setAsking(true)} onBackFromAsk={() => setAsking(false)}
-          onSaved={() => undefined} />
+          onSaved={() => undefined} corner={<TourButton />} />
         </MayPublish.Provider>
       )}
       <DoneReport />

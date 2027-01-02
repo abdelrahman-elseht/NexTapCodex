@@ -3,15 +3,14 @@
 // which part a plan gets (tier 2: only staff and cashier mode, with the "Choose what to keep" card when over the plan). The tabs are in ./loyalty-parts/;
 // requests go to routes/owner-loyalty.ts and rules live in the Worker. Spec: docs/specs/ui-refactor/LOYALTY_SCREEN.md.
 import { useEffect, useState, type KeyboardEvent } from "react";
-import { Link, useLocation, useNavigate } from "react-router-dom";
-import { CircleHelp } from "lucide-react";
+import { useLocation, useNavigate } from "react-router-dom";
 import { Button } from "@/apps/shared/components/ui/button";
 import { cn } from "@/apps/shared/utils";
 import { ownerGet } from "../api";
 import { KeepWithinPlan } from "../keep-within-plan";
 import { FeatureGateView, lockedTier, usePlanFeatures, type PlanFeatureState } from "../plan-features";
 import type { ContextProps } from "../types";
-import { PageHeader, ShowPage, textLink } from "../ui";
+import { PageHeader, TourButton } from "../ui";
 import type { Program } from "./counter/counter-api";
 import { SavedBar, type LoyaltyView, type Saved } from "./loyalty-parts/bits";
 import { Customers } from "./loyalty-parts/customers";
@@ -61,7 +60,6 @@ function LoyaltyEditor({ businessId, pageId, locale, cashierOnly, extras }: Cont
   // Another screen can open a tab here (the phones list sends the owner to Staff for the cashier phones).
   const [chosen, setChosen] = useState<Tab | null>((location.state as { tab?: Tab } | null)?.tab ?? null);
   const [saved, setSaved] = useState<Saved | null>(null);
-  const [help, setHelp] = useState(false);
 
   const loadSummary = () => (cashierOnly ? Promise.resolve() : ownerGet<Summary>(businessId, pageId, "/loyalty/summary?days=14").then(setSummary));
   const load = async () => {
@@ -97,7 +95,7 @@ function LoyaltyEditor({ businessId, pageId, locale, cashierOnly, extras }: Cont
   if (cashierOnly) {
     return (
       <div data-testid="owner-main" data-page="owner-loyalty" data-help="loyalty.screen" className={cn("mx-auto grid w-full max-w-lg content-start gap-4", saved && "pb-28")}>
-        {!view && <PageHeader title={title} help={{ topic: "cashiers", locale }}
+        {!view && <PageHeader title={title}
           description={tr("One counter phone where your cashier signs in with a PIN and gets the order alerts, apart from your own account. Loyalty stamps come with tier 3.",
             "هاتف واحد على الكاونتر يسجّل فيه الكاشير برقم سري ويستلم تنبيهات الطلبات، بعيدًا عن حسابك. أختام الولاء متوفرة في الباقة ٣.")} />}
         {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
@@ -130,20 +128,12 @@ function LoyaltyEditor({ businessId, pageId, locale, cashierOnly, extras }: Cont
   return (
     <div data-testid="owner-main" data-page="owner-loyalty" data-help="loyalty.screen" className={cn("mx-auto grid w-full max-w-lg content-start gap-4", saved && "pb-28")}>
       {!view && <>
-        <div className="grid gap-1">
-          <div className="flex items-center gap-2">
-            <h1 className="min-w-0 flex-1 text-2xl font-semibold tracking-tight">{title}</h1>
-            <Button type="button" variant="secondary" size="touch-icon" data-help="tour.how" aria-expanded={help} aria-label={tr("Help", "المساعدة")} onClick={() => setHelp(!help)}>
-              <CircleHelp aria-hidden="true" className="size-5" />
-            </Button>
-          </div>
-          {help && <div className="flex flex-wrap gap-x-4">
-            <Link to="../help?for=cashiers" relative="path" className={textLink}>{tr("How to do this", "كيف أفعل هذا")}</Link>
-            <ShowPage />
-          </div>}
+        <div className="flex items-center gap-2">
+          <h1 className="min-w-0 flex-1 text-2xl font-semibold tracking-tight">{title}</h1>
+          <TourButton />
         </div>
         {locked}
-        <div role="tablist" aria-label={title} onKeyDown={onTabKeys} className="grid grid-cols-3 gap-2">
+        <div role="tablist" aria-label={title} data-help="tour.loyalty.tabs" onKeyDown={onTabKeys} className="grid grid-cols-3 gap-2">
           {tabs.map(({ id, label, help: mark }) => (
             <button key={id} type="button" role="tab" id={`loyalty-tab-${id}`} aria-selected={tab === id} aria-controls={`loyalty-panel-${id}`}
               tabIndex={tab === id ? 0 : -1} data-help={mark} onClick={() => pick(id)}
