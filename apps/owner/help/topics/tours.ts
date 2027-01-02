@@ -119,6 +119,13 @@ export const tours: readonly Topic[] = [
     part("tour.team.people", w("Your team", "فريقك"), w("Tap a person to choose what they can do.", "اضغط على شخص لتحدد ما يمكنه فعله.")),
     part("tour.team.invites", w("Invitations", "الدعوات"), w("Who you invited. Send again or cancel here.", "من دعوتهم. يمكنك إعادة الإرسال أو الإلغاء هنا.")),
   ]),
+  tour("telegram", w("Telegram bot", "بوت تيليجرام"), [
+    part("tour.telegram.page", w("Page", "الصفحة"), w("The bot works on the page you choose here.", "يعمل البوت على الصفحة التي تختارها هنا.")),
+    part("tour.telegram.who", w("Who uses it", "من يستخدمه"), w("You, or one helper who can see this page.", "أنت، أو مساعد واحد يمكنه رؤية هذه الصفحة.")),
+    part("tour.telegram.connect", w("Connect Telegram", "ربط تيليجرام"), w("Makes a link that works once. Open it and press Start.", "ينشئ رابطًا يعمل مرة واحدة. افتحه واضغط Start.")),
+    part("tour.telegram.link", w("Your link", "الرابط"), w("Whoever opens it and presses Start is connected.", "من يفتحه ويضغط Start يتم ربطه.")),
+    part("tour.telegram.connected", w("Who is connected", "من المتصل"), w("The bot answers this person only.", "يرد البوت على هذا الشخص فقط.")),
+  ]),
   tour("usage", w("Plan & usage", "الخطة والاستخدام"), [
     part("tour.usage.contact", w("Change plan", "تغيير الخطة"), w("Only NexTap changes your plan. Message them here.", "NexTap وحدها تغيّر خطتك. راسلها من هنا.")),
     part("tour.usage.plan", w("Your plan", "خطتك"), w("Your tier, Pro on or off, and the photos and items used.", "باقتك، وهل Pro مفعّل، وعدد الصور والأصناف المستخدمة.")),

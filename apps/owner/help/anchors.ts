@@ -2,7 +2,7 @@
 // same job; the guard test (tests/unit/help-topics.test.ts) fails when a topic names a marker no source carries.
 export const SCREEN_ANCHORS = [
   "nav.overview", "nav.share", "nav.help", "nav.pages", "nav.catalog", "nav.schedules", "nav.media", "nav.analytics",
-  "nav.leads", "nav.wifi", "nav.requests", "nav.collaborators", "nav.usage", "nav.order-history", "nav.loyalty",
+  "nav.leads", "nav.wifi", "nav.requests", "nav.collaborators", "nav.telegram", "nav.usage", "nav.order-history", "nav.loyalty",
   "nav.pager-devices",
 ] as const;
 
@@ -151,6 +151,7 @@ export const ANCHORS = [
   "tour.schedules.about", "tour.schedules.list", "tour.media.about", "tour.media.library", "tour.media.delete",
   "tour.stats.about", "tour.stats.locked", "tour.stats.taps", "tour.sales.presses", "tour.leads.filters", "tour.leads.list",
   "tour.requests.name", "tour.requests.status", "tour.team.people", "tour.team.invites",
+  "tour.telegram.page", "tour.telegram.who", "tour.telegram.connect", "tour.telegram.link", "tour.telegram.connected",
   "tour.usage.contact", "tour.usage.plan", "tour.usage.features",
   /** The cashier phone's Orders page (help/topics/counter-tours.ts). `empty-new`: New with nothing in it, on a phone new
    *  orders reach. `empty`: any other tab with nothing in it. */

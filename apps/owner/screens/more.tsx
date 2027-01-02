@@ -12,7 +12,7 @@ const groups: Array<{ en: string; ar: string; screens: ScreenId[] }> = [
   { en: "", ar: "", screens: ["share", "schedules"] },
   { en: "Orders", ar: "الطلبات", screens: ["loyalty", "pager-devices"] },
   { en: "Customers", ar: "العملاء", screens: ["analytics", "leads"] },
-  { en: "Settings", ar: "الإعدادات", screens: ["media", "wifi", "requests", "collaborators", "usage", "help"] },
+  { en: "Settings", ar: "الإعدادات", screens: ["media", "wifi", "requests", "collaborators", "telegram", "usage", "help"] },
 ];
 
 export const moreScreens = (runsPager: boolean, access: Access) =>

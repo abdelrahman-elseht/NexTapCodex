@@ -94,6 +94,8 @@ const known: Record<string, Words> = {
   invalid_phone: { en: "Enter a valid phone number.", ar: "أدخل رقم هاتف صحيحًا." },
   ...each("counter_locked counter_required cashier_sign_in_required", "This phone is set up for the counter. Sign in as a cashier.", "هذا الهاتف مُعد للكاشير. سجّل الدخول كموظف كاشير."),
   telegram_not_configured: { en: "Telegram isn't set up yet.", ar: "تيليجرام غير مُعد بعد." },
+  telegram_link_target_no_page_access: { en: "This person can't see that page. Allow it in People & access first.", ar: "هذا الشخص لا يرى هذه الصفحة. اسمح له من «الأشخاص والصلاحيات» أولًا." },
+  telegram_link_target_not_found: { en: "That person or page is no longer there. Reload and try again.", ar: "هذا الشخص أو الصفحة لم يعد موجودًا. أعد التحميل وحاول مرة أخرى." },
   push_endpoint_not_allowed: { en: "This browser can't receive order alerts. Try another browser.", ar: "هذا المتصفح لا يستقبل تنبيهات الطلبات. جرّب متصفحًا آخر." },
   order_flagged: { en: "Some items need checking. Review the order.", ar: "بعض العناصر تحتاج إلى مراجعة. راجع الطلب." },
   prices_changed: { en: "Prices changed. Review the order and try again.", ar: "تغيّرت الأسعار. راجع الطلب وحاول مرة أخرى." },

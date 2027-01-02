@@ -61,6 +61,7 @@ const OrderHistory = lazy(() => import("./screens/order-history"));
 const ExportReminder = lazy(() => import("./order-history/export-reminder"));
 const UrlRequests = lazy(() => import("./screens/url-requests"));
 const Collaborators = lazy(() => import("./screens/collaborators"));
+const TelegramBot = lazy(() => import("./screens/telegram"));
 const Help = lazy(() => import("./screens/help"));
 // Counter mode (looping ring for new orders, counter-ring/) loads only on a phone that turned it on.
 const CounterRingHost = latePart(() => import("./counter-ring/counter-ring-host"));
@@ -108,7 +109,7 @@ export function navGroups(
     [text.groups[0], ["overview", "share", "help"]],
     [text.groups[1], ["pages", "catalog", "schedules", "media"]],
     [text.groups[2], ["analytics", "leads", "wifi"]],
-    [text.groups[3], ["requests", "collaborators", "usage"]],
+    [text.groups[3], ["requests", "collaborators", "telegram", "usage"]],
   ];
   return groups
     .map(([label, screens]) => [label, screens.filter((screen) => offered(screen, showPagerDevices, access))] as const)
@@ -483,6 +484,20 @@ function OwnerWorkspace({
               businessId={businessId}
               pageId={pageId}
               locale={locale}
+            /></Suspense>
+          }
+        />
+        <Route
+          path="telegram"
+          element={
+            // Waits for the page list: a team member never sees it first, and the screen offers the business's pages.
+            !listRead && !discoveryError ? <LoadingState />
+              : !mayUse("telegram", access) ? <NoAccessNote locale={locale} /> : <Suspense fallback={<LoadingState />}><TelegramBot
+              businessId={businessId}
+              pageId={pageId}
+              locale={locale}
+              pages={activeBusiness?.pages ?? []}
+              cafe={discovery.length > 1 ? activeBusiness?.name : undefined}
             /></Suspense>
           }
         />

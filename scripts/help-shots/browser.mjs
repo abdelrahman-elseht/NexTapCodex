@@ -81,7 +81,7 @@ export async function openPhone(browser, { origin, locale, style, unchosen = fal
       window.localStorage.setItem("nextap.owner.locale", language);
       // Every screen's tour was offered already, so no offer card ever stands in a picture (help/tour/storage.ts).
       window.localStorage.setItem("nextap.help.v1.tours-offered", JSON.stringify(["overview", "share", "pages", "catalog", "schedules", "media",
-        "analytics", "leads", "wifi", "requests", "collaborators", "usage", "order-history", "loyalty", "pager-devices", "help"]));
+        "analytics", "leads", "wifi", "requests", "collaborators", "telegram", "usage", "order-history", "loyalty", "pager-devices", "help"]));
     } catch { /* a frame without storage */ }
     if (window !== window.top) return;
     // A phone that has not been asked yet: the headless browser would otherwise say notifications are blocked.
