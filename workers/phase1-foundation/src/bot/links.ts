@@ -60,54 +60,76 @@ export async function createLinkCode(db: D1Database, input: { businessId: string
   return { code, expiresAt };
 }
 
-export type ConsumeLinkResult = { ok: true; businessId: string; pageId: string; membershipKind: "owner" | "staff"; replaced: boolean }
+/** `cafe`: the business's name. `lostChatId`: the chat of another Telegram account that had the link until now. */
+export type ConsumeLinkResult = { ok: true; businessId: string; pageId: string; membershipKind: "owner" | "staff"; replaced: boolean; cafe: string; lostChatId: string | null }
   | { ok: false; reason: "invalid_code" | "linked_elsewhere" };
 
 /** Links the Telegram account that sent /start <code>. A code works once and only until it expires; the link replaces
- *  any earlier person for that business. An account already linked to another business is refused (it unlinks first). */
+ *  any earlier person for that business, and nothing of the earlier chat is left to them. What createLinkCode checked is checked
+ *  again now. An account already linked to another business is refused (it unlinks first) and the code stays usable. */
 export async function consumeLinkCode(db: D1Database, input: { code: string; telegramUserId: string; chatId: string; now: Date }): Promise<ConsumeLinkResult> {
   if (!LINK_CODE_PATTERN.test(input.code)) return { ok: false, reason: "invalid_code" };
   const codeHash = await digestInvitationToken(input.code);
   const at = input.now.toISOString();
-  const row = await db.prepare(`SELECT c.business_id, c.membership_id, c.page_id, m.identity_id, m.membership_kind
-    FROM telegram_link_codes c
+  const row = await db.prepare(`SELECT c.business_id, c.membership_id, c.page_id, m.identity_id, m.membership_kind, b.name AS cafe
+    FROM telegram_link_codes c JOIN businesses b ON b.id=c.business_id
     JOIN owner_memberships m ON m.id=c.membership_id AND m.business_id=c.business_id AND m.active=1
     JOIN owner_identities i ON i.id=m.identity_id AND i.active=1
-    WHERE c.code_hash=? AND c.used_at IS NULL AND c.expires_at>?`)
-    .bind(codeHash, at).first<{ business_id: string; membership_id: string; page_id: string; identity_id: string; membership_kind: "owner" | "staff" }>();
+    JOIN business_pages p ON p.id=c.page_id AND p.business_id=c.business_id AND p.deleted_at IS NULL AND p.archived_at IS NULL
+    WHERE c.code_hash=? AND c.used_at IS NULL AND c.expires_at>?
+      AND (m.membership_kind='owner' OR EXISTS (SELECT 1 FROM owner_page_grants g
+        WHERE g.membership_id=m.id AND g.page_id=p.id AND g.capability='page:read' AND g.active=1))
+      AND EXISTS (SELECT 1 FROM owner_memberships o JOIN owner_identities oi ON oi.id=o.identity_id AND oi.active=1
+        WHERE o.identity_id=c.created_by AND o.business_id=c.business_id AND o.membership_kind='owner' AND o.active=1)`)
+    .bind(codeHash, at).first<{ business_id: string; membership_id: string; page_id: string; identity_id: string; membership_kind: "owner" | "staff"; cafe: string }>();
   if (!row) return { ok: false, reason: "invalid_code" };
-  const elsewhere = await db.prepare("SELECT business_id FROM telegram_bot_links WHERE telegram_user_id=? AND business_id<>?")
-    .bind(input.telegramUserId, row.business_id).first<{ business_id: string }>();
-  if (elsewhere) return { ok: false, reason: "linked_elsewhere" };
+  const linkedElsewhere = async () => await db.prepare("SELECT business_id FROM telegram_bot_links WHERE telegram_user_id=? AND business_id<>?")
+    .bind(input.telegramUserId, row.business_id).first() !== null;
+  if (await linkedElsewhere()) return { ok: false, reason: "linked_elsewhere" };
   // Claim the code first, so two /start messages with the same code cannot both link.
   const claim = await db.prepare("UPDATE telegram_link_codes SET used_at=? WHERE code_hash=? AND used_at IS NULL AND expires_at>?")
     .bind(at, codeHash, at).run();
   if (claim.meta.changes !== 1) return { ok: false, reason: "invalid_code" };
-  const previous = await db.prepare("SELECT membership_id FROM telegram_bot_links WHERE business_id=?").bind(row.business_id).first<{ membership_id: string }>();
-  await db.batch([
+  const previous = await db.prepare("SELECT membership_id, telegram_user_id, telegram_chat_id FROM telegram_bot_links WHERE business_id=?")
+    .bind(row.business_id).first<{ membership_id: string; telegram_user_id: string; telegram_chat_id: string }>();
+  const link = [
     db.prepare("DELETE FROM telegram_bot_links WHERE business_id=?").bind(row.business_id),
+    db.prepare("DELETE FROM telegram_bot_sessions WHERE business_id=?").bind(row.business_id),
     db.prepare(`INSERT INTO telegram_bot_links (business_id,membership_id,identity_id,page_id,telegram_user_id,telegram_chat_id,linked_by,linked_at)
       VALUES (?,?,?,?,?,?,?,?)`).bind(row.business_id, row.membership_id, row.identity_id, row.page_id, input.telegramUserId,
       input.chatId, row.identity_id, at),
     ...await startDue(db, { businessId: row.business_id, pageId: row.page_id, now: input.now }),
     audit(db, { actorId: row.identity_id, operation: "telegram.link", businessId: row.business_id, entityId: row.membership_id,
       metadata: { pageId: row.page_id, membershipKind: row.membership_kind, replacedMembershipId: previous?.membership_id ?? null }, at }),
-  ]);
-  return { ok: true, businessId: row.business_id, pageId: row.page_id, membershipKind: row.membership_kind, replaced: Boolean(previous) };
+  ];
+  try { await db.batch(link); } catch (error) {
+    // Another business's code won this Telegram account since the check above (it is unique): nothing was linked here.
+    if (!await linkedElsewhere()) throw error;
+    await db.prepare("UPDATE telegram_link_codes SET used_at=NULL WHERE code_hash=? AND used_at=?").bind(codeHash, at).run();
+    return { ok: false, reason: "linked_elsewhere" };
+  }
+  return { ok: true, businessId: row.business_id, pageId: row.page_id, membershipKind: row.membership_kind, replaced: Boolean(previous), cafe: row.cafe,
+    lostChatId: previous && previous.telegram_user_id !== input.telegramUserId ? previous.telegram_chat_id : null };
 }
 
-/** Closes the business's bot link (the owner app's Disconnect, the person's /revoke, or a membership that ended). */
-export async function closeLink(db: D1Database, input: { businessId: string; actorId: string; reason: "owner_revoked" | "person_revoked" | "membership_inactive"; now: Date }): Promise<boolean> {
+/** Closes the business's bot link (the owner app's Disconnect, the person's /revoke, or a membership that ended) and forgets
+ *  its chat; returns the chat that had it, null when nothing was closed. Disconnect also ends the codes nobody used yet.
+ *  `telegramUserId`: only that account's link, so a late /revoke never closes the link of the person who came next. */
+export async function closeLink(db: D1Database, input: { businessId: string; actorId: string; reason: "owner_revoked" | "person_revoked" | "membership_inactive"; telegramUserId?: string; now: Date }): Promise<{ chatId: string } | null> {
   const at = input.now.toISOString();
-  const link = await db.prepare("SELECT membership_id FROM telegram_bot_links WHERE business_id=?").bind(input.businessId).first<{ membership_id: string }>();
-  if (!link) return false;
-  await db.batch([
-    db.prepare("DELETE FROM telegram_bot_links WHERE business_id=? AND membership_id=?").bind(input.businessId, link.membership_id),
+  if (input.reason === "owner_revoked") await db.prepare("DELETE FROM telegram_link_codes WHERE business_id=? AND used_at IS NULL").bind(input.businessId).run();
+  const link = await db.prepare("SELECT membership_id, telegram_user_id, telegram_chat_id FROM telegram_bot_links WHERE business_id=?1 AND (?2 IS NULL OR telegram_user_id=?2)")
+    .bind(input.businessId, input.telegramUserId ?? null).first<{ membership_id: string; telegram_user_id: string; telegram_chat_id: string }>();
+  if (!link) return null;
+  const [closed] = await db.batch([
+    db.prepare("DELETE FROM telegram_bot_links WHERE business_id=? AND telegram_user_id=?").bind(input.businessId, link.telegram_user_id),
+    // This and stopNotices leave everything as it is when somebody else was linked in between.
+    db.prepare("DELETE FROM telegram_bot_sessions WHERE business_id=?1 AND NOT EXISTS (SELECT 1 FROM telegram_bot_links WHERE business_id=?1)").bind(input.businessId),
     stopNotices(db, input.businessId, input.now),
     audit(db, { actorId: input.actorId, operation: "telegram.unlink", businessId: input.businessId, entityId: link.membership_id,
       metadata: { reason: input.reason }, at }),
   ]);
-  return true;
+  return closed?.meta.changes === 1 ? { chatId: link.telegram_chat_id } : null;
 }
 
 /** The person behind a Telegram account. A link whose membership, identity or owner service is no longer active is
@@ -155,10 +177,10 @@ export async function botMay(db: D1Database, person: BotPerson, capability: stri
   return result.allowed;
 }
 
-/** What the owner app shows: whether the bot is linked, to whom and for which page. */
-export async function botLinkStatus(db: D1Database, businessId: string): Promise<{ email: string; membershipId: string; membershipKind: string; pageId: string; linkedAt: string } | null> {
+/** What the owner app shows: whether the bot is linked, to whom and for which page. `chatId` is for the server alone. */
+export async function botLinkStatus(db: D1Database, businessId: string): Promise<{ email: string; membershipId: string; membershipKind: string; pageId: string; linkedAt: string; chatId: string } | null> {
   return db.prepare(`SELECT i.verified_email AS email, l.membership_id AS membershipId, m.membership_kind AS membershipKind,
-      l.page_id AS pageId, l.linked_at AS linkedAt
+      l.page_id AS pageId, l.linked_at AS linkedAt, l.telegram_chat_id AS chatId
     FROM telegram_bot_links l JOIN owner_memberships m ON m.id=l.membership_id JOIN owner_identities i ON i.id=l.identity_id
     WHERE l.business_id=?`).bind(businessId).first();
 }

@@ -94,9 +94,10 @@ export async function startDue(db: D1Database, input: { businessId: string; page
     saveStatement(db, businessId, "offer_ending", ending, ending.enabled ? nextEnding(usableZone(zone), now) : null, now), orderStopAlertDue(db, businessId, now)];
 }
 
-/** For the batch that closes a link: nothing is due any more, and the settings stay for the next link. */
+/** For the batch that closes a link, after it: nothing is due while nobody is linked, and the settings stay for the next link. */
 export const stopNotices = (db: D1Database, businessId: string, now: Date) =>
-  db.prepare("UPDATE telegram_notices SET due_at=NULL, attempts=0, updated_at=? WHERE business_id=? AND due_at IS NOT NULL").bind(now.toISOString(), businessId);
+  db.prepare(`UPDATE telegram_notices SET due_at=NULL, attempts=0, updated_at=?1 WHERE business_id=?2 AND due_at IS NOT NULL
+    AND NOT EXISTS (SELECT 1 FROM telegram_bot_links WHERE business_id=?2)`).bind(now.toISOString(), businessId);
 
 /** `userId` and `pageId` are null when nobody is linked any more. */
 export type DueNotice = { businessId: string; kind: NoticeKind; settings: NoticeSettings; dueAt: string; attempts: number; lastDay: string | null; userId: string | null; pageId: string | null; timeZone: string };

@@ -1,8 +1,10 @@
-// Owns the calls the bot makes to the Telegram Bot API (send a message, answer a button, read a file's details).
+// Owns the calls the bot makes to the Telegram Bot API (send a message, answer a button, read a file's details, who a chat is with).
 // Excludes what to say and when: that is the bot's conversation code. The token never leaves this module or the logs.
 import type { Env } from "../env";
 
 export interface TelegramButton { text: string; callbackData: string }
+
+export interface TelegramAccount { name: string; username: string | null }
 
 export interface TelegramClient {
   sendMessage(chatId: string, text: string, buttons?: TelegramButton[][]): Promise<void>;
@@ -11,6 +13,8 @@ export interface TelegramClient {
   answerCallback(callbackQueryId: string, text?: string): Promise<void>;
   /** A voice note's bytes (ogg/opus); null when Telegram has no file for that id. */
   downloadFile(fileId: string): Promise<ArrayBuffer | null>;
+  /** Who a private chat is with; null when Telegram gives no name. */
+  getChat?(chatId: string): Promise<TelegramAccount | null>;
 }
 
 /** Telegram answered no (a 4xx), so nothing was sent. Any other failure may have come after the message arrived. */
@@ -50,6 +54,11 @@ export function telegramClient(env: Pick<Env, "TELEGRAM_BOT_TOKEN" | "TELEGRAM_A
       if (!token || !path || !/^[A-Za-z0-9._/-]{1,200}$/.test(path)) return null;
       const file = await send(`https://api.telegram.org/file/bot${token}/${path}`);
       return file.ok ? file.arrayBuffer() : null;
+    },
+    async getChat(chatId) {
+      const chat = (await call("getChat", { chat_id: chatId }) as { result?: Record<string, unknown> } | null)?.result;
+      const name = [chat?.first_name, chat?.last_name].filter((part) => typeof part === "string").join(" ").trim().slice(0, 130);
+      return name ? { name, username: typeof chat?.username === "string" && /^\w{1,64}$/.test(chat.username) ? chat.username : null } : null;
     },
   };
 }

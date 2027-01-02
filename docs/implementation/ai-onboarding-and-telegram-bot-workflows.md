@@ -196,6 +196,12 @@ The owner app's AI-first onboarding wizard (owner decisions 2026-12-20). Steps (
 
 Owner side: `routes/owner-telegram.ts`. Link logic: `bot/links.ts`.
 
+`GET /owner/businesses/:businessId/telegram` returns:
+
+- `configured`: true only with a valid `TELEGRAM_BOT_USERNAME`, a `TELEGRAM_BOT_TOKEN` and a `TELEGRAM_WEBHOOK_SECRET` of at least 32 characters. Without all three, `link-code` answers 503 `telegram_not_configured`.
+- `link`: the linked membership, or null.
+- `account`: `{ name, username }` of the Telegram account that is really connected, so the owner sees when the wrong person pressed Start. Asked from Telegram's `getChat` at that moment (`bot/linked-account.ts`), never stored or logged; null when Telegram does not answer within 3 seconds.
+
 1. The owner calls `POST /owner/businesses/:businessId/telegram/link-code`, which calls `createLinkCode`.
    - The target membership must be active and the page must exist.
    - A staff member needs a `page:read` grant on the page.
@@ -206,16 +212,21 @@ Owner side: `routes/owner-telegram.ts`. Link logic: `bot/links.ts`.
 3. The owner app shows the link `t.me/<bot>?start=<code>`.
 4. The person opens the link. Telegram sends `/start <code>`, which `handleBotEvent` (`bot/conversation.ts`) passes to `linkAccount`, then to `consumeLinkCode`.
    - The code is claimed once, using `used_at`. An expired or used code fails.
-   - One link is allowed per business and per Telegram user.
+   - Checked again at that moment, else `invalidCode`: the target membership is active, the page is still this business's and not deleted or archived, a staff member still has `page:read` on it, and the person who made the code is still an active owner of the business.
+   - One link is allowed per business and per Telegram user. An account linked to another business gets `linkedElsewhere` and the code stays usable.
+   - The chat state (`telegram_bot_sessions`) is deleted in the same batch, so the new person never confirms the earlier person's request.
+   - The reply names the café. Another Telegram account that had the link gets `unlinkedFromApp`.
    - The result is recorded in `telegram_bot_links`. An audit row `telegram.link` is written.
    - Failure texts: `invalidCode`, or `linkedElsewhere`.
 5. Schema: migration `infra/cloudflare/d1/migrations/0052_telegram_bot.sql` (tables `telegram_link_codes`, `telegram_bot_links`).
 
 Ending a link:
 
-1. Owner: `DELETE .../telegram/link` calls `closeLink` with reason `owner_revoked`.
+1. Owner: `DELETE .../telegram/link` calls `closeLink` with reason `owner_revoked`. It also deletes the business's unused codes, even when nobody is linked, and the person gets `unlinkedFromApp`. A failed send does not fail the request.
 2. Person: the `/revoke` command calls `closeLink` with reason `person_revoked`.
 3. Lost access: `findBotPerson` returns `closed`. The bot calls `closeLink` with reason `membership_inactive` and sends `accessEnded`.
+
+2 and 3 close only the link of the Telegram account that asked. Every way deletes the chat state.
 
 A Telegram user with no link gets no reply, apart from the `/start` answer.
 
@@ -230,6 +241,9 @@ A Telegram user with no link gets no reply, apart from the `/start` answer.
    - `photo`: the largest size of the photo.
    - `button`: a callback query, with data up to 64 characters.
 3. Each `update_id` runs once. The webhook inserts it into `telegram_updates` with `INSERT OR IGNORE`. A duplicate stops here. Rows older than 2 days are pruned (`pruneTelegramState`, `bot/links.ts`).
+   - One person's updates run one at a time, in Telegram's order among those that have arrived (`bot/turns.ts`). Only `/start` and a linked account take turns; a stranger's message stops here.
+   - The mark is in `received_at`, after the time: ` w<user>` waiting, ` r<user>` running, nothing when done. A mark older than 120 seconds no longer counts.
+   - An update waits at most 45 seconds. After that it is not run and the person gets `somethingWrong`.
 4. Handler errors are logged as `telegram.update_failed`. Telegram always gets 200 once the secret matches. A linked person whose update crashed gets one fixed line (`botText.somethingWrong`, `replyAfterFailure` in `bot/conversation.ts`) with no error details; a stranger or a closed link gets nothing, and a failing apology is only logged (`telegram.failure_reply_failed`).
 5. `handleBotEvent` (`bot/conversation.ts`) runs in this order:
    1. Answer a button callback, so the spinner stops.
