@@ -17,10 +17,10 @@ test.beforeEach(() => { test.skip(!isPhoneProject(test.info()), "Journeys run on
 const SARAS: Record<Lang, string> = { en: "Espresso", ar: "إسبريسو" };   // 100; Ahmed's is ITEM, 200
 const WORDS = {
   en: { sara: "Sara", ahmed: "Ahmed", goes: "Your gift will be used on your own items.", no: "Not this time", stays: "Your gift stays saved.", use: "Use it now", mine: "Your gift: Half price order", hers: "⁨Sara⁩'s gift: Half price order",
-    used: "⁨Sara⁩'s gift was already used.", changed: "Prices or items changed. The new total is 200.00 EGP.", details: "Details", cancel: "Cancel order", yes: "Yes, cancel order", cancelled: "Order cancelled",
+    used: "⁨Sara⁩'s gift was already used.", changed: "Prices or items changed. The new total is 200.00 EGP.", cancel: "Cancel order", yes: "Yes, cancel order", cancelled: "Order cancelled",
     gone: "Gift already used", lostTill: "The gift was already used, so it does not count on this order.", lost: "A friend's gift was already used. The total is now" },
   ar: { sara: "سارة", ahmed: "أحمد", goes: "هديتك ستُستخدم على أصنافك أنت.", no: "ليس هذه المرة", stays: "هديتك تبقى محفوظة لك.", use: "استخدمها الآن", mine: "هديتك: طلب بنصف السعر", hers: "هدية ⁨سارة⁩: طلب بنصف السعر",
-    used: "هدية ⁨سارة⁩ استُخدمت من قبل.", changed: "200.00", details: "التفاصيل", cancel: "إلغاء الطلب", yes: "نعم، إلغاء الطلب", cancelled: "تم إلغاء الطلب",
+    used: "هدية ⁨سارة⁩ استُخدمت من قبل.", changed: "200.00", cancel: "إلغاء الطلب", yes: "نعم، إلغاء الطلب", cancelled: "تم إلغاء الطلب",
     gone: "هدية استُخدمت من قبل", lostTill: "الهدية استُخدمت من قبل، فلا تُحسب في هذا الطلب.", lost: "هدية أحد أصدقائك استُخدمت من قبل. الإجمالي الآن" },
 };
 
@@ -166,7 +166,7 @@ for (const lang of ["ar", "en"] as const) {
       expect(await stored(), "gone with the order").not.toContain(sara.code);
       const card = ahmed.page.locator("#cart-orders");
       await confirmAtTill(till.page, shop, order, "4");
-      await openOrder(till.page).getByRole("button", { name: words.details }).click();
+      await openOrder(till.page).getByTestId("order-details").click();
       await expect.poll(async () => amounts(await openOrder(till.page).innerText())).toEqual(expect.arrayContaining([100, 50, 150]));
       await picture(till.page, `till-${lang}`);
       await expect.poll(() => readCard(shop, sara)).toEqual(USED);
@@ -258,7 +258,7 @@ test("J15.2 to 5 her gift kept out, both back after a cancel, hers used elsewher
       await confirmAtTill(till.page, shop, order, "6");
       await expect.poll(async () => latin(await till.page.locator("body").innerText()), "what staff charge").toContain(words.lostTill);
       await picture(till.page, "lost-till-ar");
-      await openOrder(till.page).getByRole("button", { name: words.details }).click();
+      await openOrder(till.page).getByTestId("order-details").click();
       // what to charge, his gift alone off and the total; in Details the two items, the subtotal, the total and his gift
       await expect.poll(async () => amounts(await openOrder(till.page).innerText())).toEqual([200, 100, 200, 200, 100, 300, 200, 100]);
       await closeFilm(ahmed.page, 10_000);

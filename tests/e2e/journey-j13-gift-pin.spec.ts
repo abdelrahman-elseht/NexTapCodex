@@ -20,10 +20,10 @@ test.beforeAll(() => { evidenceDir(SPEC); });
 const WORDS = {
   en: { saved: "Saved. The café will ask for it", title: "The café asks to use your gift", wrong: "Wrong PIN", done: "Done. Your new total is", took: "The café took the request back", expired: "The request timed out",
     no: "The customer said no. Nothing was used.", late: "No answer in time. Nothing was used.", cancel: "Cancel order", yes: "Yes, cancel order", cancelled: "Order cancelled", off: "The café cancelled this order",
-    gift: "Half price order", got: "Done. Close this", code: "Show my code", free: "Use my free item", have: "Have a gift? Get it with your number and PIN", ready: "Your free item is ready", use: "Use it now", on: "Your gift is on the bill", close: "Close", details: "Details" },
+    gift: "Half price order", got: "Done. Close this", code: "Show my code", free: "Use my free item", have: "Have a gift? Get it with your number and PIN", ready: "Your free item is ready", use: "Use it now", on: "Your gift is on the bill", close: "Close" },
   ar: { saved: "تم الحفظ. سيطلبه المقهى", title: "المقهى يطلب استخدام هديتك", wrong: "الرقم السري غير صحيح", done: "تم. الإجمالي الجديد", took: "سحب المقهى الطلب", expired: "انتهى وقت الطلب",
     no: "رفض العميل. لم تُستخدم الهدية.", late: "انتهى الوقت دون رد. لم تُستخدم الهدية.", cancel: "إلغاء الطلب", yes: "نعم، إلغاء الطلب", cancelled: "تم إلغاء الطلب", off: "ألغى المقهى هذا الطلب",
-    gift: "طلب بنصف السعر", got: "تم. أغلق النافذة", code: "اعرض الكود", free: "استخدم هديتي", have: "لديك هدية؟ احصل عليها برقمك والرقم السري", ready: "هديتك جاهزة", use: "استخدمها الآن", on: "هديتك في الفاتورة", close: "إغلاق", details: "التفاصيل" },
+    gift: "طلب بنصف السعر", got: "تم. أغلق النافذة", code: "اعرض الكود", free: "استخدم هديتي", have: "لديك هدية؟ احصل عليها برقمك والرقم السري", ready: "هديتك جاهزة", use: "استخدمها الآن", on: "هديتك في الفاتورة", close: "إغلاق" },
 };
 const languages: Lang[] = ["en", "ar"];
 const said = (locator: Locator) => expect.poll(async () => latin((await locator.allTextContents()).join(" ")), { timeout: 20_000 });
@@ -362,7 +362,7 @@ for (const language of languages) {
       await expect(till.page.getByRole("alertdialog")).toBeHidden();
       await expect.poll(async () => { const card = await cardNow(shop, phone); return [card.rewardsReady, card.rewardsRedeemed]; }, { timeout: 20_000 }).toEqual([0, 1]);
       await orderTab(till.page, "making").click();
-      await openOrder(till.page).getByRole("button", { name: words.details }).click();
+      await openOrder(till.page).getByTestId("order-details").click();
       await said(openOrder(till.page)).toContain(less.toFixed(2));
       // the order already has its gift, so the cashier is not offered one for it
       await expect(till.page.getByTestId("use-gift")).toHaveCount(0);
