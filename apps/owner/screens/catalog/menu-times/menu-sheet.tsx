@@ -70,7 +70,7 @@ export function MenuSheet({ businessId, pageId, locale, pageLanguage, draft, tod
     if (found || meets) { setAsked((count) => count + 1); return; }
     setOnItems(true);
   }
-  const wrong = rival && !form.winner ? say(locale, `${timeName(rival, "en")} runs on the same days. Choose which one guests see.`, `«${timeName(rival, "ar")}» في الأيام نفسها. اختر أيهما يظهر للضيوف.`)
+  const wrong = rival && !form.winner ? say(locale, `${timeName(rival, "en")} runs on the same days. Choose which one guests see.`, `«${timeName(rival, "ar")}» في الأيام نفسها. اختر أيهما يظهر للعملاء.`)
     : problem && { name: say(locale, "Give it a name.", "اكتب اسمًا لها."), hours: say(locale, "Choose From and To.", "اختر وقت البداية والنهاية."), days: say(locale, "Choose at least one day.", "اختر يومًا واحدًا على الأقل."),
       dates: say(locale, "Choose the first and last day, from today on.", "اختر أول يوم وآخر يوم، من اليوم فصاعدًا.") }[problem.box];
   const title = time ? timeName(time, locale) : form[locale] || form.en || form.ar;
@@ -87,7 +87,7 @@ export function MenuSheet({ businessId, pageId, locale, pageLanguage, draft, tod
         {chosen ? say(locale, `Save with ${count}`, `احفظ: ${countAr}`) : say(locale, "Tick its items", "علّم على منتجاتها")}</Button>
       : <>
         {wrong && <p role="alert" className="text-sm text-destructive">{wrong}</p>}
-        {rival && either(say(locale, "Which one guests see on those days", "أيهما يظهر للضيوف في تلك الأيام"), [["new", say(locale, "This menu", "هذه القائمة")], ["old", timeName(rival, locale)]], form.winner ?? "", (pick) => change({ winner: pick as "new" | "old" }))}
+        {rival && either(say(locale, "Which one guests see on those days", "أيهما يظهر للعملاء في تلك الأيام"), [["new", say(locale, "This menu", "هذه القائمة")], ["old", timeName(rival, locale)]], form.winner ?? "", (pick) => change({ winner: pick as "new" | "old" }))}
         <Button type="button" size="touch-lg" data-testid="menu-next" className="w-full text-base font-semibold" onClick={next}>{say(locale, "Next: its items", "التالي: منتجاتها")}</Button>
       </>}>
       {onItems ? <>
@@ -121,8 +121,8 @@ export function MenuSheet({ businessId, pageId, locale, pageLanguage, draft, tod
         {!form.whole && form.hours.map(([from, to], at) => <RangeFields key={at} locale={locale} from={from} to={to}
           onChange={(nextFrom, nextTo) => moved({ hours: form.hours.map((pair, index) => index === at ? [nextFrom, nextTo] : pair) })} />)}
         <div className="grid gap-1.5">
-          {canAdd && either(say(locale, "What guests can order then", "ما يطلبه الضيوف وقتها"), [["only", modeWords(true, locale)], ["added", modeWords(false, locale)]], form.only ? "only" : "added", (pick) => moved({ only: pick === "only" }))}
-          <p className="text-sm text-muted-foreground">{form.only ? say(locale, "Guests can order only its items. The rest of your menu waits until it ends.", "يطلب الضيوف منتجاتها فقط، وتنتظر بقية قائمتك حتى تنتهي.")
+          {canAdd && either(say(locale, "What guests can order then", "ما يمكن للعملاء طلبه وقتها"), [["only", modeWords(true, locale)], ["added", modeWords(false, locale)]], form.only ? "only" : "added", (pick) => moved({ only: pick === "only" }))}
+          <p className="text-sm text-muted-foreground">{form.only ? say(locale, "Guests can order only its items. The rest of your menu waits until it ends.", "يطلب العملاء منتجاتها فقط، وتنتظر بقية قائمتك حتى تنتهي.")
             : say(locale, "Its items join your usual menu.", "تنضم منتجاتها إلى قائمتك المعتادة.")}</p>
         </div>
         {([language, language === "en" ? "ar" : "en"] as const).map((lang) => <label key={lang} className="grid gap-1 text-sm font-medium">

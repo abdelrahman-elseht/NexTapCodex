@@ -1,7 +1,7 @@
 // The open order's items, each with a button that copies its menu name alone, the customer's note, then the money: one
-// discount to copy and the total. The bill with each price is in Details (open-parts.tsx).
+// discount to copy and the total (where the exact discount is not known, each offer with its amount instead). The bill with each price is in Details (open-parts.tsx).
 import { ItemOption, orderLineWords, OrderOffers } from "../../order-lines";
-import { orderMoney, plainAmount, takenOff } from "../../order-money";
+import { orderMoney, plainAmount, posDiscount } from "../../order-money";
 import type { PagerOrder } from "../../pager-order";
 import { cashierLines, useWholeOrder } from "../../whole-order";
 import { CopyButton } from "./copy";
@@ -32,7 +32,7 @@ export function Items({ order, locale, base }: { order: PagerOrder; locale: Loca
 
 /** `order`: as read with a gift staff put on it (../../../order-gift/store.ts). */
 export function OrderTotals({ order, locale }: { order: PagerOrder; locale: Locale }) {
-  const prices = order.prices, off = takenOff(prices), t = orderLineWords(locale), ar = locale === "ar";
+  const prices = order.prices, off = posDiscount(order), t = orderLineWords(locale), ar = locale === "ar";
   const money = (minor: number) => orderMoney(minor, prices!.currency, locale, true);
   if (!prices || !off) return <>
     {order.offers?.length ? <div className="text-sm"><OrderOffers order={order} locale={locale} western /></div> : null}

@@ -4,8 +4,10 @@
 import { chromium, expect as expectBrowser, type Browser, type Page } from "@playwright/test";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { posNote } from "@/apps/owner/screens/counter/orders/copy-text";
-import { orderMoney, plainAmount, takenOff } from "@/apps/owner/screens/order-money";
+import { giftedOrder } from "@/apps/owner/order-gift/store";
+import { orderMoney, plainAmount, posDiscount } from "@/apps/owner/screens/order-money";
 import type { PagerOrder } from "@/apps/owner/screens/pager-order";
+import { priceLines } from "@/workers/phase1-foundation/src/domain/order-pricing";
 import { buildGiftHarness, ID } from "./cashier-gift-page";
 import type { Mount, Reply } from "./cashier-gift-harness";
 
@@ -36,12 +38,46 @@ describe("what the copy buttons write", () => {
   });
 });
 
-describe("the discount", () => {
-  it("is everything taken off: the lines and charges less the total", () => {
-    expect(takenOff(prices(30600))).toBe(3400);
-    // 10% off and free delivery, with service and tax on top
-    expect(takenOff(prices(33660, { service: 3060, delivery: 2500 }))).toBe(5900);
-    expect([takenOff(prices(34000)), takenOff(prices(35000)), takenOff(undefined)]).toEqual([0, 0, 0]);
+describe("the discount typed into a POS, before service 12% and tax 14%", () => {
+  // two lattes at 100.00 and a cake at 50.00
+  const lines = [{ productId: "latte", priceMinor: 10000, qty: 2 }, { productId: "cake", priceMinor: 5000, qty: 1 }];
+  const tenOff = { id: "o1", on: true, kind: "order_off" as const, pct: 10 }, freeDelivery = { id: "o2", on: true, kind: "free_delivery" as const };
+  const all = { servicePercent: 12, taxPercent: 14 };
+  const priced = ({ deals = [], gift = [], charges = all, mode = "dine_in" }: { deals?: object[]; gift?: object[]; charges?: object; mode?: "dine_in" | "delivery" }) => {
+    const source = { products: [], categories: [], deals, currency: "EGP", charges: { onsite: charges, delivery: charges } } as unknown as Parameters<typeof priceLines>[1];
+    const sum = priceLines(lines, source, { mode, now: new Date(), timeZone: "UTC", language: "en", gift: gift as never });
+    return order({ offers: sum.offers.map((one) => one.label), offerMinors: sum.offers.map((one) => one.minor),
+      prices: { subtotal: sum.subtotalMinor, service: sum.serviceMinor, tax: sum.taxMinor, delivery: sum.deliveryFeeMinor, total: sum.totalMinor, currency: "EGP" } });
+  };
+  const money = (amountMinor: number, own?: number[]) => ({ name: "Money off", on: { deal: { kind: "order_off", amountMinor } }, ...(own ? { own } : {}) });
+  /** The order as it was sent, with a gift staff put on it since: only the new total is known. */
+  const staffGift = (more: Parameters<typeof priced>[0] = {}) => giftedOrder(priced(more), { en: "Money off", ar: "", currency: "EGP", state: "held", totalMinor: priced({ ...more, gift: [money(3000)] }).prices!.total });
+
+  it("offers only: 10% of 250.00 is 25.00", () => {
+    const one = priced({ deals: [tenOff] });
+    // 225.00 + 27.00 service + 35.28 tax
+    expect(one.prices!.total).toBe(28728);
+    expect(posDiscount(one)).toBe(2500);
+  });
+  it("the guest's own gift: 30.00", () => { expect(posDiscount(priced({ gift: [money(3000)] }))).toBe(3000); });
+  it("an offer and a gift: 25.00, then 30.00", () => { expect(posDiscount(priced({ deals: [tenOff], gift: [money(3000)] }))).toBe(5500); });
+  it("friends' gifts: 10.00 and 20.00", () => { expect(posDiscount(priced({ gift: [money(1000, [1, 0]), money(2000, [1, 1])] }))).toBe(3000); });
+  it("a gift staff put on it: not known with service or tax in the drop, 30.00 without", () => {
+    // 319.20 becomes 280.90: the 38.30 between them has service and tax in it, and must never be copied
+    expect(staffGift().gifted?.off).toBe(3830);
+    expect(posDiscount(staffGift())).toBeNull();
+    expect(posDiscount(staffGift({ charges: {} }))).toBe(3000);
+  });
+  it("free delivery comes off the fee, so an order with it gives no figure, and one with another offer does", () => {
+    const charges = { ...all, deliveryFeeMinor: 4000 };
+    expect(posDiscount(priced({ deals: [tenOff, freeDelivery], charges, mode: "delivery" }))).toBeNull();
+    expect(posDiscount(priced({ deals: [tenOff], charges, mode: "delivery" }))).toBe(2500);
+    expect(posDiscount(priced({ gift: [{ name: "Delivery", on: { deal: { kind: "free_delivery" } }, own: [1, 0] }], charges, mode: "delivery" }))).toBeNull();
+  });
+  it("is nothing with nothing off, and not known without prices or when the amounts do not add up", () => {
+    expect(posDiscount(priced({}))).toBe(0);
+    expect(posDiscount({})).toBeNull();
+    expect(posDiscount({ ...priced({ gift: [money(3000)] }), offers: [], offerMinors: [] })).toBeNull();
   });
 
   it("copies as a plain number, and shows in Western digits in Arabic", () => {
@@ -87,6 +123,13 @@ describe("the open order on the cashier's phone", () => {
     await expectBrowser(page.getByTestId("order-discount")).toContainText(/Discount.*34\.00.*Discount 10%/);
     expect(await copied("copy-discount")).toBe("34");
     await expectBrowser(page.getByTestId("order-total")).toContainText("306.00");
+  });
+
+  it("has no discount to copy when free delivery is among the offers, and shows each offer with its amount", async () => {
+    await show(delivery({ prices: prices(30600, { delivery: 2500 }), offers: ["Discount 10%", "Free delivery"], offerMinors: [3400, 2500] }));
+    await expectBrowser(open()).toContainText(/Discount 10%.*34\.00.*Free delivery.*25\.00/);
+    await expectBrowser(page.getByTestId("order-total")).toContainText("306.00");
+    await expectBrowser(page.getByTestId("copy-discount")).toHaveCount(0);
   });
 
   it("says plainly when the phone refuses to copy", async () => {

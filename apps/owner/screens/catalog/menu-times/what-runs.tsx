@@ -11,8 +11,8 @@ export function WhatRuns({ locale, times, date }: { locale: Locale; times: reado
   const lines = [{ key: "today", when: say(locale, "Today", "اليوم"), what: runsWords(menusOf(times, date), locale) },
     ...daysAhead(times, date, (menus) => runsWords(menus, locale)).map((run) => ({ key: run.from, when: spanWords(run, locale), what: run.what })),
     ...laterMenus(times, date).map((time) => ({ key: time.id, when: whenWords(time, locale), what: timeName(time, locale) }))];
-  return <section data-testid="what-runs" aria-label={say(locale, "What guests see", "ما يراه الضيوف")} className="grid gap-2 rounded-lg bg-muted p-3">
-    <h2 className="text-sm font-semibold">{say(locale, "What guests see", "ما يراه الضيوف")}</h2>
+  return <section data-testid="what-runs" aria-label={say(locale, "What guests see", "ما يراه العملاء")} className="grid gap-2 rounded-lg bg-muted p-3">
+    <h2 className="text-sm font-semibold">{say(locale, "What guests see", "ما يراه العملاء")}</h2>
     <dl className="grid gap-1.5 text-sm">
       {lines.map(({ key, when, what }) => <div key={key} className="grid grid-cols-2 gap-3"><dt className="min-w-0 break-words text-muted-foreground">{when}</dt><dd className="min-w-0 break-words font-medium">{what}</dd></div>)}
     </dl>
