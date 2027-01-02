@@ -12,7 +12,12 @@ export const REPORT_DAYS = 14;
 export type LateOrder = { at: number; hour: number; seconds: number; table: string; mode?: "delivery" | "pickup"; total?: number; currency?: string };
 /** `late`: late orders of each local hour; `lost`: cancelled and never answered orders of each local hour (today's still
  *  waiting ones are not lost); `list`: the late orders, the longest wait first, at most 20. */
-export type TimesDay = { day: string; late: Record<string, number>; lost: Record<string, number>; list: LateOrder[] };
+export type TimesDay = { day: string; late: Record<string, number>; lost: Record<string, number>; list: LateOrder[];
+  /** Gifts used on the day's confirmed orders, and the money they took off. Absent when none. */
+  gifts?: { orders: number; offMinor: number; currency: string } };
+/** What the coming day holds: today's date before noon, tomorrow's from noon on. `booked`: orders guests asked for on that day and nobody
+ *  has made yet, `first` the local hour of the earliest. `ending`: checkout offers, item offers and special menus whose last day it is. */
+export type NextDay = { day: string; booked: { orders: number; money: Money; first: number } | null; ending: Array<{ kind: "offer" | "menu"; en: string; ar: string }> };
 export type Quiet = { by: "hours" | "orders"; open: number; quiet: number[] };
 export type DayTotals = { orders: number; money: Money };
 /** The same weekday a week before; of today both are counted up to `hour`. */
@@ -29,5 +34,8 @@ export type ReportPageAnswer = {
   /** Hours with no order, as the bot answers them: one entry for each of the last REPORT_DAYS days, and the two longer ranges. */
   quiet: { days: Record<string, Quiet>; "7": Quiet; "30": Quiet };
   week: Record<string, WeekBefore | null>;
+  next: NextDay;
+  /** Menu item ids sold out on that day and the day before it: today and yesterday only. */
+  soldOut: Record<string, string[]>;
   failed?: string[];
 };
