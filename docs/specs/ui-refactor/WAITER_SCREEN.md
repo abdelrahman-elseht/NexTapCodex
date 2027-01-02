@@ -28,6 +28,7 @@ Not drawn, and need their place in the build: the bill's lines (deals, service, 
 - A new scan, or a code scanned again, becomes the open order. Done rows open the same window, with the code, the bill, "Reopen" and "Remove".
 - The open order also shows the guest's phone number. A row says "Check this order" when an item is sold out or not on the menu.
 - The status line after a scan sits above "Scan order code".
+- Help lights the page's controls one at a time (2027-01-02, `waiter-help.js`), and each window has a help button: beside Close, or "?" beside ✕.
 - "Remove" (O-52) takes the card off this phone only, and asks first, since there is no other copy.
 - Fixed on the way: the code for the cashier was cut off on phones with a screen ratio above 1. Checked in a browser with a code reader, not with a real camera.
 - The cashier's code on the template's own colours is a deep gold (#76551D to #8a6524), a separate commit on 2026-12-24 decided by the coordinating session. The library's pale gold on white read 0 of 24 modelled camera frames with the cashier app's reader worker, the deep gold 14 to 20. Cafés keep their own colours, which read 11 to 21 of 24. Fewer frames read as the order gets longer. A model of a camera, not a real one; Android's built-in reader was not tried.

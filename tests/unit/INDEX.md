@@ -34,7 +34,7 @@ Important files: `gift-ask-live.test.ts` (what the live connections are told of 
 
 `help-content.test.ts` covers Help's documents (both languages, real needs and lessons), who sees what by tier, role, store and settings (and when nothing could be read), no line naming a feature the tier lacks, search with Arabic spelling and typos, old addresses and the contact link. `help-engine.test.ts` covers the lesson and page-tour state machine (every step kind, skipping what is done, pausing, failure, a missing item, resume, "Not yet" on a publish step). `help-topics.test.ts` guards the lessons: every marker they name is on the owner app, both languages with the same placeholders, button names as the app shows them. `help-pictures.test.ts`: every promised picture is on disk in both languages at its recorded size, nothing else is, and a step without one shows no box.
 
-`site-waiter-help.test.ts` runs the waiter page's `waiter.js` and `waiter-help.js`: Help is fetched only on its tap, has the same topics in both languages with the page's own button names, and never opens over the scan window.
+`site-waiter-help.test.ts` runs the waiter page's `waiter.js` and `waiter-help.js`: Help is fetched only on its tap, has the same topics in both languages with the page's own button names, and never opens over the scan window. The tour's sentences are checked there too (at most 12 words, both languages, real button names); the tour on a real page is in `tests/ui/public/waiter-tour.test.ts`.
 
 Navigation: Parent [tests index](../INDEX.md).
 

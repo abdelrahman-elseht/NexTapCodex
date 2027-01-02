@@ -19,7 +19,8 @@
    change or a sold-out mark (Job 8). The priced checkpoint is the cashier's scan of the code (routes/owner-counter.ts
    POST counter/orders/scan): the server prices it from the published menu, shows the cashier its prices and flags before
    Send, and staff get the server's total. A code over 40 lines is refused with its count, never cut (Job 8 item 4).
-   Help is waiter-help.js, fetched only when the waiter taps the header's Help button. */
+   Help is waiter-help.js, fetched only when the waiter taps Help: in the header, or in a window (the scan, the code for the
+   cashier, Remove, the cashier's number), where it explains that window. */
 (() => {
   const ar = document.documentElement.lang === 'ar';
   const W = ar ? {
@@ -275,8 +276,8 @@ ${note(entry)}${warnings(view)}
   let stream = null, timer = 0, reader = null, qr = null;
   const stop = () => { clearTimeout(timer); stream?.getTracks().forEach((t) => t.stop()); stream = null; reader?.end(); reader = null; qr?.destroy?.(); qr = null; };
   dialog.addEventListener('close', stop);
-  // close: false for the order's window, which has its own ✕ at the top
-  const open = (html, close = true) => { stop(); dialog.innerHTML = `${html}${close ? `<button type="button" data-w="close">${esc(W.close)}</button>` : ''}`; if (!dialog.open) dialog.showModal(); };
+  // close: false for the order's window, which has its own ✕ and help at the top
+  const open = (html, close = true) => { stop(); dialog.innerHTML = `${html}${close ? `<div class="wp-pair"><button type="button" data-w="close">${esc(W.close)}</button><button type="button" data-w="help">${esc(W.help)}</button></div>` : ''}`; if (!dialog.open) dialog.showModal(); };
 
   const QR_WORKER = '/profile-assets/site/assets/vendor/qr-reader-worker.js';
   // max: the frame's longest side for the QR reader worker (a photo needs more pixels than a live frame)
@@ -349,7 +350,7 @@ ${note(entry)}${warnings(view)}
     tick();
   };
   // "To cashier": the table and total, the bill behind them, the code for the cashier, WhatsApp, Done (or Reopen) and Remove
-  const top = (heading) => `<div class="wp-top"><p class="wp-title">${heading}</p><button class="wp-x" type="button" data-w="close" aria-label="${esc(W.close)}">✕</button></div>`;
+  const top = (heading) => `<div class="wp-top"><p class="wp-title">${heading}</p><button class="wp-x wp-q" type="button" data-w="help" aria-label="${esc(W.help)}"><span>?</span></button><button class="wp-x" type="button" data-w="close" aria-label="${esc(W.close)}" autofocus>✕</button></div>`;
   const bill = (entry, { lines, sums }) => {
     const rows = sums ? [
       ...sums.rows.deals.map((deal) => [order.dealLabel(deal, words), `-${money(deal.minor)}`]),
@@ -433,15 +434,23 @@ ${bill(entry, view)}${warnings(view)}
   };
 
   // ---- Help ----
-  let helpLoading = false;
+  // helpFrom: the button pressed last, as the file can arrive after another window opened
+  let helpLoading = false, helpFrom = null;
+  const noHelp = (text) => {
+    document.querySelector('[data-w-nohelp]')?.remove();
+    // the page's own line is behind an open window, so the window says it
+    if (text && dialog.open) dialog.insertAdjacentHTML('beforeend', `<p class="wp-miss" role="alert" data-w-nohelp>${esc(text)}</p>`);
+    else if (text || status.textContent === W.noHelp) say(text);
+  };
   const help = (button) => {
+    helpFrom = button;
     if (globalThis.SiteWaiterHelp) return SiteWaiterHelp(button, W);
     if (helpLoading) return;
     helpLoading = true;
     const script = document.createElement('script');
     script.src = '/profile-assets/waiter-help.js';
-    script.onload = () => { helpLoading = false; SiteWaiterHelp(button, W); };
-    script.onerror = () => { helpLoading = false; script.remove(); say(W.noHelp); };
+    script.onload = () => { helpLoading = false; noHelp(''); SiteWaiterHelp(helpFrom, W); };
+    script.onerror = () => { helpLoading = false; script.remove(); noHelp(W.noHelp); };
     document.head.append(script);
   };
 
@@ -511,8 +520,9 @@ main .gap{margin:16px auto 24px;width:auto;border:0;background:none;color:#5b555
 dialog[data-w-dialog]{box-sizing:border-box;width:100%;max-width:560px;max-height:94dvh;margin:auto auto 0;padding:14px 20px calc(16px + env(safe-area-inset-bottom));border-radius:24px 24px 0 0;overflow:auto;overscroll-behavior:contain}
 dialog[data-w-dialog][open]{animation:wp-up .22s ease-out}
 .wp-top{display:flex;align-items:center;justify-content:space-between;gap:12px;text-align:start}
-.wp-title{margin:0;font-size:20px;font-weight:700;min-width:0;overflow-wrap:anywhere}
+.wp-title{flex:1;margin:0;font-size:20px;font-weight:700;min-width:0;overflow-wrap:anywhere}
 dialog[data-w-dialog] .wp-x{flex:none;width:48px;margin:0;border:0;background:none;color:#141211;font-size:20px;padding:0}
+.wp-q span{display:inline-grid;place-items:center;width:22px;height:22px;border:2px solid #5b5552;border-radius:50%;color:#5b5552;font-size:14px;line-height:1}
 .wp-bill{text-align:start;font-size:15px}
 .wp-bill summary{min-height:44px;line-height:44px;cursor:pointer;font-weight:600;color:var(--primary)}
 .wp-bill ul{list-style:none;margin:6px 0;padding:0}

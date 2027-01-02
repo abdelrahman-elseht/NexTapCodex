@@ -46,7 +46,7 @@ function page(lang: "en" | "ar") {
   const tapHelp = () => click({ target: { closest: () => ({ dataset: { w: "help" }, focus() {} }) } } as Press);
   const arrive = () => { runInContext(source("waiter-help.js"), context); fetched.at(-1)!.onload(); };
   const help = () => windows[0] as unknown as { innerHTML: string; press(dataset: Record<string, string>): void };
-  return { fetched, windows, scanWindow, status, tapHelp, arrive, help, names };
+  return { context, fetched, windows, scanWindow, status, tapHelp, arrive, help, names };
 }
 
 /** Every screen of the Help window: the list, each topic's steps, and for the camera each phone's steps. */
@@ -105,6 +105,27 @@ describe("waiter page Help", () => {
     });
     expect(shapes[0]).toEqual(shapes[1]);
     expect(shapes[0]).toHaveLength(5);
+  });
+
+  it("says each part of the tour in at most 12 words, in both languages, with the button names the page shows", () => {
+    type Words = { SiteWaiterHelp: { words(b: unknown): Array<[string, string]> } };
+    const said = (["en", "ar"] as const).map((lang) => {
+      const view = page(lang);
+      view.tapHelp();
+      view.arrive();
+      const names = new Proxy({ scan: view.names.scan, doneName: view.names.done } as Record<string, string>, { get: (known, key) => known[String(key)] ?? "x" });
+      return (view.context as unknown as Words).SiteWaiterHelp.words(names);
+    });
+    expect(said[0]!.length).toBeGreaterThan(30);
+    expect(said[0]!.length).toBe(said[1]!.length);
+    for (const [, sentence] of said.flat()) {
+      expect(sentence.split(/\s+/).length, sentence).toBeLessThanOrEqual(12);
+      expect(sentence).not.toMatch(/[\u2014\u2013]|\bPOS\b|undefined/);
+    }
+    for (const [, sentence] of said[1]!) expect(sentence).toMatch(/[\u0600-\u06FF]/);
+    // a button named in a sentence is one waiter.js draws
+    const drawn = source("waiter.js");
+    for (const name of said[1]!.flatMap(([, sentence]) => [...sentence.matchAll(/«([^»]+)»/g)].map((match) => match[1]!))) expect(drawn, name).toContain(`'${name}'`);
   });
 
   it("never opens over the scan window: an order comes first", () => {

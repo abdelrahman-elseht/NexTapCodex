@@ -281,7 +281,7 @@ describe("waiter scan page: one order open, the rest a line each", () => {
   it("moves an order to Done and back, on this phone, keeping its window's actions", async () => {
     const view = await three();
     const inside = cashierWindow(view, id(3));
-    expect([...inside.matchAll(/data-w="(\w+)"/g)].map((match) => match[1])).toEqual(["close", "whatsapp", "toggle", "remove"]);
+    expect([...inside.matchAll(/data-w="(\w+)"/g)].map((match) => match[1])).toEqual(["help", "close", "whatsapp", "toggle", "remove"]);
     view.press("toggle", id(3));
     expect(view.dialog.open).toBe(false);
     expect(saved(view).find((entry) => entry.i === id(3))!.done).toBe(true);

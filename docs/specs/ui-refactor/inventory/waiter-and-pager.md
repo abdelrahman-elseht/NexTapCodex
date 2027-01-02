@@ -36,7 +36,7 @@ Important facts first:
 | Header: café name + logo | Shows which café | none | always | main |
 | Title "Table orders" / "طلبات الطاولات" | Heading | none | always | main |
 | Text "For staff. Scan the order code on a guest's phone to see the order and its total." | Explains the page | none | always | second |
-| Help button | Opens the Help window (W-E) | fetches `waiter-help.js` on tap | always | second |
+| Help button | Starts the page tour, with the Help window (W-E) behind "Read the steps instead" | fetches `waiter-help.js` on tap | always | second |
 | "Scan order code" button | Opens the scan window (W-B) | none | always | main |
 | Status line `[data-w-status]` | Says "Order added.", "Order is already in your list." etc. | none | after an action | second |
 | "Open" list | Open orders, newest on top | localStorage | always (shows empty line if none) | main |
