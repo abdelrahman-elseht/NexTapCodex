@@ -16,7 +16,7 @@ Everything below is pushed to the branch and **not on staging**. Since 2027-01-0
 | The cashier's open order (job 8) | Built, see below |
 | Connect Telegram (job 7) | Built, see "Job 7" |
 | Offers on one item or a meal, with days, hours or an end; offers the bot suggests with their reason | Built, see "Offers" |
-| The report page | In work in another thread; its server part is in |
+| The report page | Built, see "The report page, as built" |
 | The customer's order code button; on-page lessons on every page; owner screens check | In work in other threads |
 
 **Left, in this order:**
@@ -36,6 +36,13 @@ Known limits: one network gets 15 card reads a minute, past that a friend's used
 - A condition the bot cannot keep, or a word it does not know, never makes a wider offer or a lasting price change (`bot/offer-guard.ts`).
 - An old button after an idle hour gets one line, not silence (`loadSession` returns `forgotten`).
 - Not checked: in the browser the offers were saved through the owner routes, not by the bot.
+
+### The report page, as built (job 6)
+
+- Page `apps/owner/report/` at `/report/`; server `routes/telegram-report.ts` and `bot/report-page.ts`. A summary, then Sales, Lost, Late, Busy and Customers, for one of 14 days, 7 or 30 days, in both languages. Its numbers are the Sales page's and the bot's. No customer's name or number leaves the server. An opening makes 16 database reads; no migration.
+- Night ideas (`bot/report-idea*.ts`): after the daily reports of a run, one text call for a cafe and day words up to 3 ideas from counted facts; code checks them, writes the money and keeps them in LOOKUP_CACHE. Ready-made advice is the fallback. $0.00004 to $0.00007 a call, measured on made-up days. Only when the models are on.
+- At release, `/report/` goes out together with the bot's button, and both Workers need `OWNER_INVITATION_URL_TEMPLATE`.
+- Not checked: the real Telegram, a real phone, Telegram Web's frame, a deployed Worker, the app screens behind the page's buttons (only their addresses).
 
 ### The cashier's open order (job 8)
 
@@ -102,7 +109,7 @@ Mostly code and the decision model; the text model (LLM) only where new words mu
 | 3b | Offers the bot suggests, each with its reason from the sales, made only after yes | Medium | `domain/order-advice.ts`, `apps/owner/order-history/advice/` |
 | 4 | Menu times and one-day menus | Medium | `domain/menu-times.ts`, `domain/catalog-menu-times.ts`, `public/profile-assets/site/menu-times.js` |
 | 5 | Opening hours, closed today, announcements | Medium | `domain/schedules.ts`, `domain/order-stops.ts` |
-| 6 | Report and alerts built; the report page in work | Large | `bot/notice*.ts`, `bot/daily-report*.ts`, `bot/alerts.ts` |
+| 6 | Report, alerts and the report page: built | Large | `bot/notice*.ts`, `bot/daily-report*.ts`, `bot/alerts.ts` |
 | 7 | Connect Telegram: built | Medium | "Job 7" below |
 
 Paths in `domain/`, `routes/` and `public/` are under `workers/phase1-foundation/` (`src/` for the first two).
