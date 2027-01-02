@@ -168,7 +168,7 @@ export default function MenuTimesPage({ businessId, pageId, locale, pageLanguage
     {!readOnly && open === "new" && !full && <TimeSheet locale={locale} pageLanguage={pageLanguage} today={today} times={listed} time={null} typed={typed} onDirty={onDirty} onClose={onClose}
       onSave={(time) => { setOpenId(null); apply((current) => withTime(current, time), saved(time)); }} />}
     {!readOnly && open === NEW_MENU && !full && (starting || kept ? <MenuSheet {...sheet} time={null} first={newMenu(starting ?? "dates", today)} /> : <MenuStarts locale={locale} onStart={setStarting} onClose={onClose} />)}
-    {!readOnly && editingMenu && <MenuSheet key={editingMenu.id} {...sheet} time={editingMenu} first={over.includes(editingMenu) ? menuAgain(draft, editingMenu, today) : menuForm(draft, editingMenu)} />}
+    {!readOnly && editingMenu && <MenuSheet key={editingMenu.id} {...sheet} time={editingMenu} again={over.includes(editingMenu)} first={over.includes(editingMenu) ? menuAgain(draft, editingMenu, today) : menuForm(draft, editingMenu)} />}
     {!readOnly && editingTime && <TimeSheet key={editingTime.id} locale={locale} pageLanguage={pageLanguage} today={today} times={listed} time={editingTime} typed={typed} onDirty={onDirty} onClose={onClose}
       onSave={(time) => apply((current) => withTime(current, time), saved(time))} />}
     {!readOnly && deletingTime && <DeleteTime locale={locale} time={deletingTime} others={listed.filter((time) => time.id !== deletingTime.id && !over.includes(time))} {...onlyAt(draft, deletingTime.id)}

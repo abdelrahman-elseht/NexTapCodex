@@ -28,6 +28,16 @@ describe("an order's choices on its page", () => {
     for (const price of ["310.00", "95.00", "70.00", "475.00"]) expect(html).toContain(price);
   });
 
+  it("keeps the name of the customer's ready gift, and reads an order without one as before", () => {
+    const id = "0d4b7c1e-2f3a-4b5c-8d6e-7f8091a2b3c4", card = { stamps: 3, needed: 8, ready: 1, taken: 2 }, gift = { en: "A free latte", ar: "لاتيه مجاني" };
+    const read = (raw: Record<string, unknown>) => readPagerOrder(pagerOrderHash(cleanPagerOrder({ id, table: "4", items: [], card: raw })))?.card;
+    expect(read({ ...card, gift })).toEqual({ ...card, gift });
+    expect(read(card)).toEqual(card);
+    for (const broken of [{ ...card, gift: { en: "A free latte" } }, { ...card, gift: "latte" }]) expect(read(broken)).toEqual(card);
+    expect(read({ ...card, ready: 0, gift })).toEqual({ ...card, ready: 0 });
+    expect(read({ ...card, gift: { en: "x".repeat(90), ar: "ع" } })?.gift?.en.length).toBeLessThanOrEqual(60);
+  });
+
   it("opens the largest order history can hand it, far bigger than a notification", () => {
     const long = (length: number) => "ق".repeat(length);
     const order = cleanPagerOrder({ table: "4", items: Array.from({ length: 40 }, () => ({ n: long(80), q: 2, o: Array.from({ length: 8 }, () => long(60)), p: 100 })), note: long(100) });

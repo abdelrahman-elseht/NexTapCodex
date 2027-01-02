@@ -33,10 +33,11 @@ type Props = {
   draft: CatalogDraft; today: string; /** The minute a whole day starts on. */ opens: number;
   /** Null: a new one. */
   time: MenuTime | null; /** The answers it opens with. */ first: MenuForm;
+  /** One that ended, used again: saved as it opens too, which runs it again. */ again?: boolean;
   onSave: (time: MenuTime, form: MenuForm) => void; onClose: () => void; onDirty?: ((dirty: boolean) => void) | undefined; typed: RefObject<Typed | null>;
 };
 
-export function MenuSheet({ businessId, pageId, locale, pageLanguage, draft, today, opens, time, first, onSave, onClose, onDirty, typed }: Props) {
+export function MenuSheet({ businessId, pageId, locale, pageLanguage, draft, today, opens, time, first, again, onSave, onClose, onDirty, typed }: Props) {
   const [left] = useState(() => typed.current && "menu" in typed.current && typed.current.id === (time?.id ?? null) ? typed.current : null);
   const [form, setForm] = useState<MenuForm>(left?.menu ?? first);
   const [start] = useState(() => left?.start ?? JSON.stringify(first));
@@ -82,7 +83,7 @@ export function MenuSheet({ businessId, pageId, locale, pageLanguage, draft, tod
   const count = enCount(chosen, "item"), countAr = arCount(chosen, ["منتج واحد", "منتجان", "منتجات", "منتجًا"]);
   return <BottomSheet locale={locale} onClose={close}>
     <SheetFrame locale={locale} title={title} onClose={close} footer={onItems
-      ? <Button type="button" size="touch-lg" data-testid="menu-save" className="w-full text-base font-semibold" disabled={!chosen} onClick={() => { if (!time || dirty) onSave(made(), form); done(); }}>
+      ? <Button type="button" size="touch-lg" data-testid="menu-save" className="w-full text-base font-semibold" disabled={!chosen} onClick={() => { if (!time || again || dirty) onSave(made(), form); done(); }}>
         {chosen ? say(locale, `Save with ${count}`, `احفظ: ${countAr}`) : say(locale, "Tick its items", "علّم على منتجاتها")}</Button>
       : <>
         {wrong && <p role="alert" className="text-sm text-destructive">{wrong}</p>}

@@ -7,7 +7,7 @@ The owner's page of menu times (types and limits: `workers/phase1-foundation/src
 - `time-row.tsx`: one time's row; opened: hours, days, sections, name and dates, Delete.
 - `time-sheet.tsx`: the New time window (ready-made times, then the form), also used to change a name and dates. It returns a time and saves nothing.
 - Special menus (a time that is the only menu while it runs, a whole day, or one usual items are on too: `menus.ts` `isMenu`), through the bot's own functions (`workers/phase1-foundation/src/domain/special-menu-*.ts`), so both make the same menu:
-  - `menu-sheet.tsx`: the occasions the Special menu button opens, then the window in two steps (when it runs, then its items); also to change one or use one again. `menu-form.ts`: its answers, and the menu they become.
+  - `menu-sheet.tsx`: the occasions the Special menu button opens, then the window in two steps (when it runs, then its items); also to change one or use one again (saved even with nothing changed: a weekly one runs again from now, one of an occasion on its next dates, and any other asks for new dates). `menu-form.ts`: its answers, and the menu they become.
   - `menu-row.tsx`: a menu's row (Change or Use again, leave out its next time, End now, Delete) and the line of a date left out, with Bring it back. `menus.ts`: what each of those does.
   - `what-runs.tsx`: what guests see today and in the next two weeks. `menu-words.ts`: the words of all of it.
   - A `skip-` time (`isSkip`) is never listed: the menu it stops says the dates.

@@ -193,7 +193,7 @@ describe("a screen that connects", () => {
     const till = await cafe();
     const orderId = crypto.randomUUID();
     const content = { tableNumber: "4", customerName: "Sara", phone: "+201000000000", note: "no sugar", stamp: true, stampByPhone: true, groupStamps: 2,
-      card: { stamps: 2, needed: 5, ready: 1, taken: 3 }, gift: "used" as const, offers: ["Two for one"], offerMinors: [-500], readyInMinutes: 15,
+      card: { stamps: 2, needed: 5, ready: 1, taken: 3, gift: { en: "A free latte", ar: "لاتيه مجاني" } }, gift: "used" as const, offers: ["Two for one"], offerMinors: [-500], readyInMinutes: 15,
       prices: { subtotalMinor: 5000, serviceMinor: 100, taxMinor: 200, deliveryFeeMinor: 0, totalMinor: 4800, currency: "EGP" },
       items: [{ name: "Latte", quantity: 2, options: ["Oat"], minor: 5000, offer: true }, { name: "Tea", quantity: 1, problem: "unchecked" as const }] };
     const message = { businessId: "business", pageId: "page", orderId, counterQuiet: true, ...content };

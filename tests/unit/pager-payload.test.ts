@@ -55,6 +55,19 @@ describe("pager push payload", () => {
     const value = JSON.parse(new TextDecoder().decode(formatPagerPayload({ tableNumber: "4", card: { stamps: 3, needed: 8, ready: 1, taken: 2 }, items: [] }))) as { lc?: number[] };
     expect(value.lc).toEqual([3, 8, 1, 2]);
   });
+  it("names the card's ready gift beside it, and leaves the name out before any line of a long order", () => {
+    const card = { stamps: 0, needed: 8, ready: 1, taken: 2 }, gift = { en: "x".repeat(60), ar: "ع".repeat(60) };
+    const read = (count: number, named: boolean) => {
+      const bytes = formatPagerPayload({ tableNumber: "4", card: named ? { ...card, gift } : card, items: Array.from({ length: count }, () => ({ name: "ممتاز ".repeat(8), quantity: 1 })) });
+      expect(bytes.byteLength + 103).toBeLessThanOrEqual(4096);
+      return { ...JSON.parse(new TextDecoder().decode(bytes)) as Record<string, unknown>, at: 0 };
+    };
+    expect(read(1, true)).toEqual({ ...read(1, false), lg: [gift.en, gift.ar] });
+    expect(read(1, false)).not.toHaveProperty("lg");
+    // the longest order that fits without the name, and one that is cut anyway
+    const most = Array.from({ length: 40 }, (_, at) => 40 - at).find((count) => !("truncated" in read(count, false)))!;
+    for (const count of [most, 40]) expect(read(count, true)).toEqual(read(count, false));
+  });
   it("truncates whole lines and counts omitted items", () => {
     const payload = formatPagerPayload({ tableNumber: "12", customerName: "ع".repeat(40), items: Array.from({ length: 40 }, (_, i) => ({ name: `طبق ${i} ${"ممتاز ".repeat(8)}`, quantity: 1 })) });
     const value = JSON.parse(new TextDecoder().decode(payload)) as { items: Array<{ n: string }>; truncated?: number };

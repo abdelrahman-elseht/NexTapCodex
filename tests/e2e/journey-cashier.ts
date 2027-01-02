@@ -139,7 +139,8 @@ export function ringMessage(cafe: Cafe, push: PushOrder["payload"], receivedAt =
     ...(push.s === 1 ? { stamp: true } : {}), ...(!mode && push.l === 1 ? { stampByPhone: true } : {}),
     ...(push.gf === 1 || push.gf === 2 ? { gift: push.gf === 1 ? "used" : "missed" } : {}),
     ...(Array.isArray(push.of) ? { offers: push.of, offerMinors: push.om } : {}),
-    ...(Array.isArray(push.lc) ? { card: { stamps: push.lc[0], needed: push.lc[1], ready: push.lc[2], taken: push.lc[3] } } : {}) };
+    ...(Array.isArray(push.lc) ? { card: { stamps: push.lc[0], needed: push.lc[1], ready: push.lc[2], taken: push.lc[3],
+      ...(Array.isArray(push.lg) ? { gift: { en: push.lg[0], ar: push.lg[1] } } : {}) } } : {}) };
   const bytes = Buffer.from(JSON.stringify(order), "utf8").toString("base64url");
   const url = `/owner/businesses/${cafe.businessId}/pages/${cafe.pageId}/pager-devices#order=${bytes}`;
   const where = mode ? (mode === "delivery" ? "Delivery" : "Pickup") : `Table ${table}`;

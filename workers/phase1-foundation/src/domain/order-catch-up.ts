@@ -9,9 +9,9 @@ import { formatPagerPayload, type PagerMessage } from "./pager-push";
 import type { RingRule, StaffRing } from "./staff-ring";
 
 /** What the push says and the record does not. `i`: the order it belongs to (an older Worker takes a row over without clearing
- * the column); `r`: which screens ring; `b`, `p`: business and page; `c`: the customer's card before the order; `g`: the gift
+ * the column); `r`: which screens ring; `b`, `p`: business and page; `c`: the customer's card before the order, `n` its ready gift's name; `g`: the gift
  * used (1) or missed (2); `q`: an open app lists it without ringing. */
-type Kept = { i: string; r: RingRule; b?: string; p?: string; c?: [number, number, number, number]; g?: 1 | 2; q?: 1 };
+type Kept = { i: string; r: RingRule; b?: string; p?: string; c?: [number, number, number, number]; n?: [en: string, ar: string]; g?: 1 | 2; q?: 1 };
 type Row = { id: string; at: number; ring: string };
 export type WaitingOrder = { id: string; at: number; rule: RingRule };
 export type CaughtUp = WaitingOrder & { order: unknown };
@@ -22,7 +22,7 @@ export function ringColumn(id: string, ring: StaffRing | undefined): string | nu
   const { message, ...rule } = ring;
   const card = message.card;
   return JSON.stringify({ i: id, r: rule, ...(message.businessId ? { b: message.businessId } : {}), ...(message.pageId ? { p: message.pageId } : {}),
-    ...(card ? { c: [card.stamps, card.needed, card.ready, card.taken] } : {}), ...(message.gift ? { g: message.gift === "used" ? 1 : 2 } : {}),
+    ...(card ? { c: [card.stamps, card.needed, card.ready, card.taken], ...(card.gift ? { n: [card.gift.en, card.gift.ar] } : {}) } : {}), ...(message.gift ? { g: message.gift === "used" ? 1 : 2 } : {}),
     ...(message.counterQuiet ? { q: 1 } : {}) } satisfies Kept);
 }
 
@@ -61,7 +61,7 @@ function messageOf(id: string, record: OrderRecord, kept: Kept): PagerMessage {
     ...(sale.offerMinors ? { offerMinors: sale.offerMinors } : {}),
     ...(prices ? { prices: { subtotalMinor: prices.subtotal, serviceMinor: prices.service, taxMinor: prices.tax, deliveryFeeMinor: prices.delivery,
       totalMinor: prices.total, currency: prices.currency } } : {}),
-    ...(kept.c ? { card: { stamps: kept.c[0], needed: kept.c[1], ready: kept.c[2], taken: kept.c[3] } } : {}),
+    ...(kept.c ? { card: { stamps: kept.c[0], needed: kept.c[1], ready: kept.c[2], taken: kept.c[3], ...(kept.n ? { gift: { en: kept.n[0], ar: kept.n[1] } } : {}) } } : {}),
     ...(kept.g ? { gift: kept.g === 1 ? "used" : "missed" } : {}), ...(kept.q ? { counterQuiet: true } : {}),
     items: sale.items.map((line) => ({ name: line.n, quantity: line.q, ...(line.o ? { options: line.o } : {}), ...(line.p !== undefined ? { minor: line.p } : {}),
       ...(line.x ? { problem: line.x as NonNullable<NonNullable<PagerMessage["items"]>[number]["problem"]> } : {}), ...(line.d ? { offer: true } : {}) })),

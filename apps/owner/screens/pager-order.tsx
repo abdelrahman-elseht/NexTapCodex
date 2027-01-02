@@ -11,7 +11,8 @@ import type { ConfirmOutcome, StampOutcome } from "./order-stamp";
 /** A priced order's line (routes/pager.ts): `p` its price for the quantity in minor units, or `x` why the page no longer offers it; `d` sold at an
  * offer price. */
 export type PagerOrderItem = { n: string; q: number; o?: string[]; p?: number; x?: "gone" | "sold_out" | "off_time" | "option" | "not_on_menu" | "unchecked"; d?: 1 };
-export type CardStanding = { stamps: number; needed: number; ready: number; taken: number };
+/** `gift`: the name of the ready gift used next (`lg`); none when no gift is ready, on an older order, or on one too long to carry it. */
+export type CardStanding = { stamps: number; needed: number; ready: number; taken: number; gift?: { en: string; ar: string } };
 /** A priced order's totals in minor units, from the published menu (`pr` in the push): staff charge `total`. */
 export type PagerOrderPrices = { subtotal: number; service: number; tax: number; delivery: number; total: number; currency: string };
 export type PagerOrder = { table: string; name: string; items: PagerOrderItem[]; note: string; truncated: number; receivedAt: number;
@@ -93,8 +94,9 @@ export function cleanPagerOrder(raw: Record<string, unknown>): PagerOrder {
   const building = mode === "delivery" ? text(raw.building, 100) : "";
   const instructions = mode === "delivery" ? text(raw.instructions, 100) : "";
   const stood = raw.card && typeof raw.card === "object" ? raw.card as Record<string, unknown> : null;
+  const named = stood?.gift && typeof stood.gift === "object" ? stood.gift as Record<string, unknown> : {}, gift = { en: text(named.en, 60), ar: text(named.ar, 60) };
   const card = stood && ["stamps", "needed", "ready", "taken"].every((key) => minor(stood[key])) && (stood.needed as number) > 0
-    ? { stamps: stood.stamps as number, needed: stood.needed as number, ready: stood.ready as number, taken: stood.taken as number } : null;
+    ? { stamps: stood.stamps as number, needed: stood.needed as number, ready: stood.ready as number, taken: stood.taken as number, ...((stood.ready as number) > 0 && gift.en && gift.ar ? { gift } : {}) } : null;
   return { table: text(raw.table, 12), name: text(raw.name, 40), items, note: text(raw.note, 100), truncated: Math.max(0, Math.min(40, Number(raw.truncated) || 0)), receivedAt: Number.isFinite(receivedAt) ? receivedAt : Date.now(),
     ...(id ? { id } : {}), ...(raw.flagged === true ? { flagged: true } : {}), ...(raw.repeat === true ? { repeat: true } : {}),
     ...(mode ? { mode } : {}), ...(phone ? { phone } : {}), ...(details ? { details } : {}), ...(building ? { building } : {}), ...(instructions ? { instructions } : {}), ...(phone && id && raw.stamp === true ? { stamp: true } : {}), ...(offers.length ? { offers } : {}), ...(card && id ? { card } : {}),

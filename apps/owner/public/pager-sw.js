@@ -134,8 +134,9 @@ function readOrder(payload) {
   const minor = (value) => Number.isSafeInteger(value) && value >= 0 && value < 1e9;
   const offerMinors = offers.length === offerList.length && Array.isArray(payload.om) && payload.om.slice(0, 6).length === offerList.length && payload.om.slice(0, 6).every(minor) ? payload.om.slice(0, 6) : null;
   const pr = payload.pr && typeof payload.pr === "object" ? payload.pr : null;
-  // `lc`: the customer's loyalty card before this order: stamps, stamps needed, free items ready, free items taken
+  // `lc`: the customer's loyalty card before this order: stamps, stamps needed, free items ready, free items taken; `lg`: the ready one's name [en, ar]
   const lc = Array.isArray(payload.lc) && payload.lc.length === 4 && payload.lc.every(minor) && payload.lc[1] > 0 ? payload.lc : null;
+  const lg = lc && lc[2] > 0 && Array.isArray(payload.lg) && payload.lg.length === 2 && payload.lg.every((one) => typeof one === "string" && one) ? payload.lg.map((one) => clipWords(one, 60)) : null;
   const prices = pr && minor(pr.s) && minor(pr.t) && ["sv", "tx", "df"].every((key) => pr[key] === undefined || minor(pr[key])) && typeof pr.c === "string" && /^[A-Z]{3}$/.test(pr.c)
     ? { subtotal: pr.s, service: pr.sv || 0, tax: pr.tx || 0, delivery: pr.df || 0, total: pr.t, currency: pr.c } : null;
   const orderId = typeof payload.o === "string" && /^[0-9a-f-]{36}$/.test(payload.o) ? payload.o : "";
@@ -144,7 +145,7 @@ function readOrder(payload) {
     ...(offerMinors ? { offerMinors } : {}), ...(prices ? { prices } : {}),
     ...(mode ? { mode } : {}), ...(phone ? { phone } : {}), ...(typeof payload.ad === "string" && payload.ad ? { details: payload.ad } : {}),
     ...(mode === "delivery" && typeof payload.bu === "string" && payload.bu ? { building: clipWords(payload.bu, 100) } : {}),
-    ...(mode === "delivery" && typeof payload.di === "string" && payload.di ? { instructions: payload.di } : {}), ...(payload.s === 1 ? { stamp: true } : {}), ...(lc ? { card: { stamps: lc[0], needed: lc[1], ready: lc[2], taken: lc[3] } } : {}), ...(!mode && payload.l === 1 ? { stampByPhone: true } : {}),
+    ...(mode === "delivery" && typeof payload.di === "string" && payload.di ? { instructions: payload.di } : {}), ...(payload.s === 1 ? { stamp: true } : {}), ...(lc ? { card: { stamps: lc[0], needed: lc[1], ready: lc[2], taken: lc[3], ...(lg ? { gift: { en: lg[0], ar: lg[1] } } : {}) } } : {}), ...(!mode && payload.l === 1 ? { stampByPhone: true } : {}),
     // `g`: a group order; its stamp also stamps this many other guests' cards (their names never come to staff)
     ...(!mode && Number.isInteger(payload.g) && payload.g > 0 && payload.g <= 30 ? { groupStamps: payload.g } : {}),
     // `gf`: the guest's loyalty gift: 1 is on the order (the first of the offers), 2 was asked for and not available

@@ -227,6 +227,10 @@ describe("pager service worker and counter mode", () => {
     const id = "0d4b7c1e-2f3a-4b5c-8d6e-7f8091a2b3c4";
     const shown = await loadWorker([]).push({ ...payload, o: id, lc: [3, 8, 1, 2] });
     expect((shown.options.data as { order: Record<string, unknown> }).order.card).toEqual({ stamps: 3, needed: 8, ready: 1, taken: 2 });
+    const cardOf = async (more: Record<string, unknown>) => ((await loadWorker([]).push({ ...payload, o: id, ...more })).options.data as { order: { card: unknown } }).order.card;
+    expect(await cardOf({ lc: [3, 8, 1, 2], lg: ["Free latte", "لاتيه مجاني"] })).toEqual({ stamps: 3, needed: 8, ready: 1, taken: 2, gift: { en: "Free latte", ar: "لاتيه مجاني" } });
+    // no gift ready, or a name that does not read: the card without one
+    for (const more of [{ lc: [3, 8, 0, 2], lg: ["Free latte", "لاتيه"] }, { lc: [3, 8, 1, 2], lg: ["Free latte"] }, { lc: [3, 8, 1, 2], lg: ["Free latte", 4] }]) expect(await cardOf(more)).not.toHaveProperty("gift");
     const broken = await loadWorker([]).push({ ...payload, o: id, lc: [3, 0, 1, 2] });
     expect((broken.options.data as { order: Record<string, unknown> }).order.card).toBeUndefined();
   });

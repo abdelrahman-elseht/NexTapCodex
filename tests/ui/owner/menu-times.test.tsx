@@ -59,7 +59,7 @@ import type { MenuTime } from "@/workers/phase1-foundation/src/domain/menu-times
 
 type Element = ReactElement<Record<string, unknown>>;
 const OWN = new Set(["CatalogEditor", "ProductList", "ProductRow", "PublishBar", "MenuTimesLine", "MenuTimesPage", "TimeRow", "TimeSheet", "RangeFields", "DayChips", "TickChips",
-  "DayBar", "DeleteTime", "NewButtons", "MenuStarts", "MenuSheet", "Warning", "SheetFrame", "QuietLine", "FeatureLock", "ProLock", "Locked", "ServedSheet", "Choice"]);
+  "DayBar", "DeleteTime", "NewButtons", "MenuStarts", "MenuSheet", "MenuRow", "Warning", "SheetFrame", "QuietLine", "FeatureLock", "ProLock", "Locked", "ServedSheet", "Choice"]);
 
 const time = (id: string, en: string, hours: Array<[number, number]>, more: Partial<MenuTime> = {}): MenuTime => ({ id, name: { en, ar: `ع ${en}` }, hours, ...more });
 const BREAKFAST = time("b", "Breakfast", [[480, 720]]);
@@ -209,6 +209,62 @@ describe("the Special menu button", () => {
     nav.back();
     expect(byId("menu-times")).toBeDefined();
     expect(byId("menu-next")).toBeUndefined();
+  });
+});
+
+describe("Use again on a special menu that ended", () => {
+  const over = (id: string, more: Partial<MenuTime>) => time(id, "Night menu", [[480, 480]], { only: true, ...more });
+  const again = async (ended: MenuTime) => {
+    await openTimes({ menuTimes: [ended], products: [product("omelette", { times: [ended.id] }), product("tea", { categoryIds: ["drinks"] })] });
+    expect(page()).toContain("Ended");
+    pressId("menu-head");
+    expect(words(byId("menu-edit"))).toBe("Use again");
+    pressId("menu-edit");
+  };
+  const kept = () => (sent.at(-1)?.menuTimes as MenuTime[] | undefined)?.[0];
+  const date = (key: "from" | "to", value: string) => (all((props) => props["data-date"] === key)[0]!.props.onChange as (event: unknown) => void)({ target: { value } });
+
+  it("runs a weekly one every week again, saved with no other change, and Publish waits", async () => {
+    const weekly = over("w", { days: [5], to: "2026-12-20" });
+    await again(weekly);
+    pressId("menu-next");
+    pressId("menu-save");
+    await settle();
+    expect(kept()).toEqual({ id: "w", name: weekly.name, hours: weekly.hours, days: [5], only: true });
+    expect(page()).not.toContain("Ended");
+    expect(toast()).toContain("Saved. Only you see it until you publish.");
+  });
+
+  it("asks for new dates, and never saves the past ones", async () => {
+    await again(over("x", { from: "2026-12-01", to: "2026-12-20" }));
+    const ask = "Choose the first and last day, from today on.";
+    expect(toast()).not.toContain(ask);
+    pressId("menu-next");
+    expect(toast()).toContain(ask);
+    date("from", "2026-12-01"); date("to", "2026-12-20");
+    pressId("menu-next");
+    expect(toast()).toContain(ask);
+    expect([byId("menu-save"), sent]).toEqual([undefined, []]);
+    date("from", "2027-01-05"); date("to", "2027-01-06");
+    pressId("menu-next");
+    pressId("menu-save");
+    await settle();
+    expect(kept()).toMatchObject({ from: "2027-01-05", to: "2027-01-06" });
+  });
+
+  it("proposes the next Ramadan, saved with no other change", async () => {
+    await again({ ...over("r", { from: "2026-02-18", to: "2026-03-19" }), name: { en: "Ramadan menu", ar: "منيو رمضان" } });
+    pressId("menu-next");
+    pressId("menu-save");
+    await settle();
+    expect(kept()).toMatchObject({ from: "2027-02-08", to: "2027-03-08" });
+  });
+
+  it("still saves nothing when a menu that runs is opened and not changed", async () => {
+    await openTimes({ menuTimes: [over("w", { days: [5] })], products: [product("omelette", { times: ["w"] })] });
+    pressId("menu-head"); pressId("menu-edit"); pressId("menu-next"); pressId("menu-save");
+    await settle();
+    expect(sent).toEqual([]);
   });
 });
 

@@ -3,6 +3,7 @@ import type { D1Database } from "@cloudflare/workers-types";
 import { encryptPush, vapidAuthorization } from "./pager-crypto";
 import { pagerRecipients } from "./pager-tables";
 import { tierHasFeature } from "./entitlements";
+import type { CardStanding } from "./loyalty-standing";
 // A priced order (domain/order-pricing.ts) gives each line its price for the quantity (`p`, in minor units) or, for a line
 // the page no longer offers, why (`x`: gone, sold_out, off_time, option or not_on_menu); unpriced orders (an old guest page) carry neither. `d: 1`: the line is at an offer price.
 export type PagerItem = { name: string; quantity: number; options?: string[]; minor?: number; problem?: "gone" | "sold_out" | "off_time" | "option" | "not_on_menu" | "unchecked"; offer?: boolean };
@@ -26,14 +27,15 @@ export type PagerPrices = { subtotalMinor: number; serviceMinor: number; taxMino
 // later (`lt`, `ls`): a booked order's due time and when to start on it (ms). kind "start": it is time to start on booked order `o` (order-book-object.ts).
 export type PagerMessage = { kind?: "pager" | "test" | "cancel" | "start"; later?: { due: number; start: number }; businessId?: string; pageId?: string; orderId?: string; flagged?: boolean; tableNumber?: string; customerName?: string; note?: string; offers?: string[]; offerMinors?: number[]; prices?: PagerPrices; items?: PagerItem[];
   mode?: "delivery" | "pickup"; phone?: string; details?: string; building?: string; instructions?: string; stamp?: boolean; stampByPhone?: boolean; counterQuiet?: boolean; repeat?: boolean; groupStamps?: number; readyInMinutes?: number;
-  /** How the customer's loyalty card stood before this order, sent as `lc` [stamps, needed, ready, taken]. */
-  card?: { stamps: number; needed: number; ready: number; taken: number };
+  /** How the customer's loyalty card stood before this order, sent as `lc` [stamps, needed, ready, taken], and the name of its ready gift as `lg` [en, ar],
+   * left out of an order too long to carry it whole. */
+  card?: CardStanding;
   /** The guest's loyalty gift, sent as `gf`: 1, it is on the order (the first of the offers); 2, the guest asked for it and it could not be used. */
   gift?: "used" | "missed" };
 const pageRef = (message: PagerMessage) => message.businessId && message.pageId ? { b: message.businessId, p: message.pageId } : {};
 const orderRef = (message: PagerMessage) => ({ ...(message.orderId ? { o: message.orderId } : {}), ...(message.flagged ? { f: 1 } : {}),
   ...(message.mode ? { m: message.mode } : {}), ...(message.phone ? { ph: message.phone } : {}), ...(message.details ? { ad: message.details } : {}),
-  ...(message.building ? { bu: message.building } : {}), ...(message.instructions ? { di: message.instructions } : {}), ...(message.stamp ? { s: 1 } : {}), ...(message.card ? { lc: [message.card.stamps, message.card.needed, message.card.ready, message.card.taken] } : {}), ...(message.gift ? { gf: message.gift === "used" ? 1 : 2 } : {}), ...(message.stampByPhone ? { l: 1 } : {}), ...(message.counterQuiet ? { q: 1 } : {}),
+  ...(message.building ? { bu: message.building } : {}), ...(message.instructions ? { di: message.instructions } : {}), ...(message.stamp ? { s: 1 } : {}), ...(message.card ? { lc: [message.card.stamps, message.card.needed, message.card.ready, message.card.taken], ...(message.card.gift ? { lg: [message.card.gift.en, message.card.gift.ar] } : {}) } : {}), ...(message.gift ? { gf: message.gift === "used" ? 1 : 2 } : {}), ...(message.stampByPhone ? { l: 1 } : {}), ...(message.counterQuiet ? { q: 1 } : {}),
   ...(message.later ? { lt: message.later.due, ls: message.later.start } : {}), ...(message.repeat ? { r: 1 } : {}), ...(message.groupStamps ? { g: message.groupStamps } : {}), ...(message.readyInMinutes ? { ri: message.readyInMinutes } : {}), ...(message.offers?.length ? { of: message.offers } : {}),
   ...(message.offers?.length && message.offerMinors?.length === message.offers.length ? { om: message.offerMinors } : {}),
   ...(message.prices ? { pr: { s: message.prices.subtotalMinor, ...(message.prices.serviceMinor ? { sv: message.prices.serviceMinor } : {}),
@@ -55,6 +57,8 @@ export function formatPagerPayload(message: PagerMessage): Uint8Array {
     const candidate = { ...base, items: visible, ...(remain ? { truncated: remain } : {}) };
     const encoded = new TextEncoder().encode(JSON.stringify(candidate));
     if (encoded.length <= 3993) return encoded;
+    // the gift's name goes before any line of the order does: without it the payload is what it was before it was carried
+    if (message.card?.gift) { const { stamps, needed, ready, taken } = message.card; return formatPagerPayload({ ...message, card: { stamps, needed, ready, taken } }); }
   }
   return new TextEncoder().encode(JSON.stringify({ v: 1, kind: "pager", ...pageRef(message), ...orderRef(message), at: Date.now(), table: message.tableNumber, ...(message.customerName ? { name: message.customerName } : {}), items: [], ...(message.note ? { note: message.note } : {}) }));
 }

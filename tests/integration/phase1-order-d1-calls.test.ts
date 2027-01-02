@@ -12,6 +12,8 @@ let shop: GiftShop;
 let raw: GiftShop["env"]["DB"];
 /** Every call made to D1, as the SQL it ran ("batch of 2: …" for a batch), and "book" where the order was handed to its order book. */
 let calls: string[] = [];
+/** The card on the last order handed to its order book, as its ring carries it. */
+let rungCard: unknown;
 let afterBatch: (() => Promise<void>) | null = null;
 let table = 0;
 
@@ -53,7 +55,7 @@ beforeAll(async () => {
   book = fakeOrderBook(counted(raw), { TELEGRAM_BOT_TOKEN: "1:test" });
   const namespace = { idFromName: book.namespace.idFromName, get: (id: string) => new Proxy(book.namespace.get(id), { get: (stub, name) => {
     const value = (stub as unknown as Record<string | symbol, unknown>)[name];
-    return typeof value === "function" ? (...args: unknown[]) => { if (name === "guard") calls.push("book"); return (value as (...all: unknown[]) => unknown)(...args); } : value;
+    return typeof value === "function" ? (...args: unknown[]) => { if (name === "guard") { calls.push("book"); rungCard = (args[1] as { ring?: { message: { card?: unknown } } }).ring?.message.card; } return (value as (...all: unknown[]) => unknown)(...args); } : value;
   } }) };
   shop.env.DB = counted(raw);
   shop.env.ORDER_BOOK = namespace as unknown as NonNullable<GiftShop["env"]["ORDER_BOOK"]>;
@@ -106,6 +108,31 @@ describe("D1 calls before an order is written", () => {
     cold();
     expect((await send({ phone: "01012345678" })).status).toBe(202);
     expect(beforeWrite()).toEqual([expect.stringContaining("batch of 2:"), expect.stringContaining("loyalty_cards")]);
+    await shop.reset();
+  });
+
+  it("is the same two with a gift ready, which the card then names: the oldest, whatever the cafe gives now", async () => {
+    await shop.program();
+    if (!shop.cookie) await shop.signIn();
+    const phone = "01012345678", ordered = async () => {
+      cold();
+      expect((await send({ phone })).status).toBe(202);
+      expect(beforeWrite()).toEqual([expect.stringContaining("batch of 2:"), expect.stringContaining("loyalty_cards")]);
+      return rungCard;
+    };
+    await shop.stamps(2, phone);
+    expect(await ordered()).toEqual({ stamps: 2, needed: 3, ready: 0, taken: 0 });
+    await shop.stamps(1, phone);
+    const latte = { en: "A free latte", ar: "لاتيه مجاني" };
+    expect(await ordered()).toEqual({ stamps: 0, needed: 3, ready: 1, taken: 0, gift: latte });
+    const half = { en: "50% off your order", ar: "خصم 50% على طلبك" };
+    expect((await shop.program({ rewardEn: half.en, rewardAr: half.ar, gift: { kind: "deal", deal: { kind: "order_off", pct: 50 } } })).status).toBe(200);
+    await shop.stamps(3, phone);
+    expect(await ordered()).toEqual({ stamps: 0, needed: 3, ready: 2, taken: 0, gift: latte });
+    await shop.stamps(3, "01099999444");
+    cold();
+    await send({ phone: "01099999444" });
+    expect(rungCard).toMatchObject({ ready: 1, gift: half });
     await shop.reset();
   });
 
@@ -194,7 +221,7 @@ describe("the signed page cookie", () => {
 
 it("friends' gifts cost one read a card and one hold for all of them", async () => {
   await shop.program({ gift: { kind: "deal", deal: { kind: "order_off", pct: 50 } } });
-  await shop.signIn();
+  if (!shop.cookie) await shop.signIn();
   const gifts = await Promise.all(["01099999111", "01099999222", "01099999333"].map(async (phone) => { await shop.stamps(3, phone); return shop.code(phone); }));
   const items = [{ id: "latte-a", name: "Latte", quantity: 3 }], [gift, ...friends] = gifts, costs: number[] = [];
   for (const change of [{ expectTotalMinor: 16500 }, { gift, own: [1], expectTotalMinor: 13750 }, { gift, own: [1], friendGifts: friends.map((code) => ({ code, own: [1] })), expectTotalMinor: 8250 }]) {
