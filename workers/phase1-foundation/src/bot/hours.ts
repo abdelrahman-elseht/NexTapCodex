@@ -5,7 +5,8 @@
 import { shiftDay, weekdayOf } from "../domain/cafe-day";
 import { localDay } from "../domain/loyalty";
 import { hoursOn } from "../domain/opening-hours-edit";
-import { ask, cleared, reply, type ActionContext, type Choice } from "./chat";
+import { ORDER_STOP_TYPES, type OrderStopType } from "../domain/order-stops";
+import { ask, cleared, dropPending, reply, type ActionContext, type Choice } from "./chat";
 import { readHoursPage, type HoursPage } from "./hours-page";
 import { hoursList, hoursRefusal, planHours, type HoursPlan } from "./hours-preview";
 import { mayBeHours, readHoursWish } from "./hours-read";
@@ -31,6 +32,16 @@ export async function startHours(ctx: ActionContext, state: SessionState, text: 
   if (!mayBeHours(text)) return null;
   const page = await readHoursPage(ctx), { wish, strict } = readHoursWish(text, todayOf(ctx, page));
   return strict ? step(ctx, { ...state, draft: { intent: "hours", text, hours: wish } }, wish, page) : null;
+}
+
+/** The button under "orders are still stopped" (alerts.ts): what it opens again. */
+export const openOrdersData = (type: OrderStopType | "all"): string => `o:open:${type}`;
+export const openOrdersFromData = (data: string) => (["all", ...ORDER_STOP_TYPES] as const).find((type) => data === openOrdersData(type)) ?? null;
+/** As if the person wrote it: a yes is asked first. The same one pressed twice asks once. */
+export async function pressOpenOrders(ctx: ActionContext, state: SessionState, type: OrderStopType | "all"): Promise<SessionState> {
+  const open = state.draft?.hours;
+  if (state.awaiting === "confirm" && open?.act === "open" && open.what === "orders" && open.type === type) return state;
+  return advanceHours(ctx, { ...await dropPending(ctx, state), draft: { intent: "hours", hours: { act: "open", what: "orders", type } } });
 }
 
 /** The next step of a request: one that came from the model or an intent button is read from its words first. */

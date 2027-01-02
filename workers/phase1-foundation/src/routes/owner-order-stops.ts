@@ -8,6 +8,7 @@ import { Hono } from "hono";
 import { z } from "zod";
 import type { AppVariables, Env } from "../env";
 import { featureMinimumTier, requireFeature, tierHasFeature } from "../domain/entitlements";
+import { orderStopAlertDue } from "../bot/notices";
 import { clearOrderStops, ORDER_STOP_TYPES, readOrderStops, STOP_DURATIONS, writeOrderStops, type StopChangeInput } from "../domain/order-stops";
 import { queueStaticPageStatement, refreshStaticPage } from "../domain/public-static-host";
 import { requireCounter } from "./owner-counter";
@@ -35,7 +36,7 @@ async function answer(context: OwnerContext, planTier: string | null) {
 async function apply(context: OwnerContext, body: z.infer<typeof change>, actor: StopChangeInput["actor"], planTier: string | null) {
   const db = context.env.DB, businessId = context.req.param("businessId") ?? "", pageId = context.req.param("pageId") ?? "", now = new Date();
   const state = await readOrderStops(db, businessId, pageId, now);
-  const target = { businessId, pageId, type: body.type, now, actor, also: [queueStaticPageStatement(db, pageId, now.toISOString())] };
+  const target = { businessId, pageId, type: body.type, now, actor, also: [queueStaticPageStatement(db, pageId, now.toISOString()), orderStopAlertDue(db, businessId, now)] };
   const stops = body.action === "stop"
     ? await writeOrderStops(db, { ...target, duration: body.duration, timezone: state.timezone, offered: state.orderTypes })
     : await clearOrderStops(db, target);

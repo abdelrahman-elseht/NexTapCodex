@@ -1,9 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import app from "../../workers/phase1-foundation/src/index";
 import type { Env } from "../../workers/phase1-foundation/src/env";
-import { runDueReports } from "../../workers/phase1-foundation/src/bot/daily-report";
 import { closeLink, consumeLinkCode, createLinkCode } from "../../workers/phase1-foundation/src/bot/links";
 import { DEFAULT_REPORT, nextDue, readNotice, saveNotice, type NoticeSettings } from "../../workers/phase1-foundation/src/bot/notices";
+import { runDueNotices } from "../../workers/phase1-foundation/src/bot/notice-run";
 import { telegramClient } from "../../workers/phase1-foundation/src/bot/telegram-api";
 import { BOT_PUBLISH_CRON } from "../../workers/phase1-foundation/src/cron-schedules";
 import { setProductSoldOut } from "../../workers/phase1-foundation/src/domain/catalog-sold-out";
@@ -209,9 +209,9 @@ describe("Telegram bot daily report", () => {
 
     const queries: string[] = [];
     const DB = { prepare: (sql: string) => { queries.push(sql); return env.DB.prepare(sql); } } as unknown as Env["DB"];
-    await runDueReports({ ...env, DB }, new Date(MIDNIGHT), telegramClient(env));
+    await runDueNotices({ ...env, DB }, new Date(MIDNIGHT), telegramClient(env));
     expect(queries).toHaveLength(1);
-    const plan = await env.DB.prepare(`EXPLAIN QUERY PLAN ${queries[0]}`).bind("daily_report", iso(MIDNIGHT), 20).all<{ detail: string }>();
+    const plan = await env.DB.prepare(`EXPLAIN QUERY PLAN ${queries[0]}`).bind(iso(MIDNIGHT), 20).all<{ detail: string }>();
     expect(plan.results[0]!.detail).toContain("telegram_notices_due_idx");
     expect(JSON.stringify(plan.results)).not.toMatch(/TEMP B-TREE|SCAN/);
   });

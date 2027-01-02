@@ -12,6 +12,7 @@ import { runLiveChange, undoLiveChange } from "./confirmed-change";
 import type { HoursPage } from "./hours-page";
 import { hoursRefusals } from "./hours-preview";
 import { hoursText } from "./hours-texts";
+import { orderStopAlertDue } from "./notices";
 
 export const HOURS_CHANGED = "telegram.hours.change", ORDERS_STOPPED = STOPPED, ORDERS_RESUMED = RESUMED;
 /** What the owner app's stop route asks for. */
@@ -37,7 +38,7 @@ async function mayStop(ctx: ActionContext, stopping: boolean): Promise<void> {
 }
 const stopRefusals = { feature_not_entitled: hoursText.notInPlan, page_not_operating: hoursText.notOperating };
 const stopInput = (ctx: ActionContext, details: Record<string, string | null>) => ({ businessId: ctx.person.businessId, pageId: ctx.person.pageId, now: ctx.now,
-  actor: { id: ctx.person.actor.identityId, details: { by: "telegram", ...details } }, also: [queueStaticPageStatement(ctx.db, ctx.person.pageId, ctx.now.toISOString())] });
+  actor: { id: ctx.person.actor.identityId, details: { by: "telegram", ...details } }, also: [queueStaticPageStatement(ctx.db, ctx.person.pageId, ctx.now.toISOString()), orderStopAlertDue(ctx.db, ctx.person.businessId, ctx.now)] });
 
 /** `after` is what the owner was shown: the stops must still be `state.stops`, or nothing is written. */
 export const saveStops = (ctx: ActionContext, state: OrderStopsState, type: OrderStopType | "all", duration: StopDuration | null, after: OrderStops, done: string) => runLiveChange(ctx, {

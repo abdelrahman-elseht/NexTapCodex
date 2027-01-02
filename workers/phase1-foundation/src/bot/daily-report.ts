@@ -1,4 +1,4 @@
-// Owns the daily report: which café day it covers, the message, and the once-a-minute run that sends the due ones, each once.
+// Owns the daily report: which café day it covers, the message, and sending a due one once (the run is notice-run.ts).
 // The figures are the Sales page's (report-numbers.ts) and no model is used. The link, the plan and the Sales page's
 // permission are checked before any figure is read. Excludes due times and settings (notices.ts).
 import type { Env } from "../env";
@@ -6,7 +6,7 @@ import { shiftDay, weekdayOf } from "../domain/cafe-day";
 import { dayIn, hourIn, orderBook } from "../domain/order-book";
 import { dailyText } from "./daily-report-texts";
 import { inTime, noticePerson } from "./notice-send";
-import { claimNotice, dueNotices, retryNotice, type DueNotice } from "./notices";
+import { claimNotice, retryNotice, type DueNotice } from "./notices";
 import { dayMonth, plainName } from "./offer-words";
 import type { Period, Report } from "./report-ask";
 import { change, notSold, readPageSales, soldItems, totals, weekBefore, type PageSales } from "./report-numbers";
@@ -15,7 +15,6 @@ import { soldOutTwoDays } from "./sold-out-days";
 import { TelegramRefusedError, type TelegramButton, type TelegramClient } from "./telegram-api";
 import { reportText as words } from "./texts";
 
-export const REPORTS_PER_RUN = 20;
 export const TOO_LATE_MS = 6 * 60 * 60_000;
 const TOP = 3;
 const NAMED = 5;
@@ -57,7 +56,7 @@ async function prepare(env: Env, notice: DueNotice, day: string, now: Date) {
 const failed = (reason: string, businessId: string) => console.error(JSON.stringify({ code: "daily_report_failed", reason, businessId }));
 
 /** True when the report was sent. */
-async function sendOne(env: Env, notice: DueNotice, now: Date, telegram: TelegramClient): Promise<boolean> {
+export async function sendDueReport(env: Env, notice: DueNotice, now: Date, telegram: TelegramClient): Promise<boolean> {
   const late = now.getTime() - Date.parse(notice.dueAt) > TOO_LATE_MS, day = coveredDay(notice);
   const { mine, next } = await claimNotice(env.DB, notice, late || notice.userId === null ? null : day, now);
   if (!mine || late || notice.userId === null) return false;
@@ -76,13 +75,4 @@ async function sendOne(env: Env, notice: DueNotice, now: Date, telegram: Telegra
     return false;
   }
   return true;
-}
-
-/** The once-a-minute cron: the due reports, oldest first, one after another. One query when nothing is due. */
-export async function runDueReports(env: Env, now: Date, telegram: TelegramClient): Promise<number> {
-  let sent = 0;
-  for (const notice of await dueNotices(env.DB, "daily_report", now, REPORTS_PER_RUN)) {
-    try { if (await sendOne(env, notice, now, telegram)) sent += 1; } catch { failed("run", notice.businessId); }
-  }
-  return sent;
 }

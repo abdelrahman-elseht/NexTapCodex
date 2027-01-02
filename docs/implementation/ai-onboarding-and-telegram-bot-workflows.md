@@ -323,7 +323,8 @@ If the owner lacks `catalog:products_edit`, the bot replies `notAllowed` and cha
 4. **Cron.** `BOT_PUBLISH_CRON = "* * * * *"` (`src/cron-schedules.ts`). `processScheduledWork` calls `runDueBotPublishes`, which handles up to 10 due batches per run.
    - If the app's catalog revision differs from the bot's last revision, app edits came after the bot's change. The batch is paused (`due_at` cleared). The linked person gets a message with a "publish all" button, and decides.
    - A failed publish is retried. After `MAX_ATTEMPTS` (3) failures, the person gets one message with a "try again" button (`r:pub`). `notified_at` prevents repeats.
-   - The same cron then sends the due daily reports (`bot/daily-report.ts` `runDueReports`, at most 20 per run, each claimed in `telegram_notices` before it is sent).
+   - The same cron then sends the due daily reports and alerts (`bot/notice-run.ts` `runDueNotices`: one query for every kind, at most 20 per run, each claimed in `telegram_notices` before it is sent).
+   - Alerts (`bot/alerts.ts`), one message a day for a café, from 10:00 to 22:00 its time. Orders stopped "until turned on" for 3 hours are told once that day and once each next day from 10:00 while they stay stopped, with a button that opens them after a yes. At 18:00 come the offers and special menus whose last day is tomorrow (`bot/ending-soon.ts`), never one of a day or less. When the stopped orders are told earlier in the day, that message takes the day's ending offers along.
    - Not the cron: orders nobody confirmed for 5 minutes are told from the alarm of the page's order book object (`order-book-waiting-alert.ts`, `bot/order-waiting.ts`), one message for all of them and at most one in 15 minutes.
 5. **Undo** works for 30 minutes (`UNDO_WINDOW_MS`, `bot/undo.ts`).
 

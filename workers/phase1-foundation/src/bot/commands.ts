@@ -19,7 +19,7 @@ import { loadSession, saveSession, buttonChoice, type RequestDraft, type Session
 import { advance, itemName, publishNowFor } from "./actions";
 import { answerAnnouncement, chooseAnnouncement, startAnnouncement } from "./announcement";
 import { ask, dropPending, NO, YES, type ActionContext } from "./chat";
-import { answerHours, chooseHours, startHours } from "./hours";
+import { answerHours, chooseHours, openOrdersFromData, pressOpenOrders, startHours } from "./hours";
 import { answerLoyalty, chooseLoyalty, startLoyalty, understandLoyalty } from "./loyalty";
 import { isLoyaltyWish } from "./loyalty-read";
 import { answerNotices, chooseNotices, pressNotice, startNotices } from "./notice-settings";
@@ -96,6 +96,8 @@ async function handle(deps: CommandDeps, ctx: ActionContext, state: SessionState
     if (asked) { await sendReport(deps, ctx, asked); return state; }
     const notice = noticeFromData(event.data);
     if (notice) return pressNotice(ctx, state, notice);
+    const open = openOrdersFromData(event.data);
+    if (open) return pressOpenOrders(ctx, state, open);
     const choice = buttonChoice(state, event.data);
     return choice ? applyChoice(ctx, state, choice) : state;
   }

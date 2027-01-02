@@ -100,6 +100,15 @@ export async function questionsCafe() {
     await env.DB.prepare(`UPDATE page_publications SET snapshot_json=json_set(snapshot_json,?,json(?))
       WHERE id=(SELECT published_publication_id FROM business_pages WHERE id='np')`).bind(path, JSON.stringify(value)).run();
   };
-  return { miniflare, env, sent, decisionCalls, state, say, press, last, sell, setPublished };
+  /** Stops or resumes orders through the owner app's own route. */
+  const orderStopsInApp = async (body: Record<string, string>) => {
+    for (const row of ["owner_business_grant_state (business_id,revision,updated_at) VALUES ('nb',3,'now')", "owner_service_settings (business_id,enabled,grant_revision,updated_at) VALUES ('nb',1,1,'now')",
+      "owner_page_assignment_state (page_id,revision,updated_at) VALUES ('np',1,'now')", "owner_page_module_assignments (page_id,module_id,assigned,revision,updated_at) VALUES ('np','profile',1,1,'now')"]) await env.DB.prepare(`INSERT OR REPLACE INTO ${row}`).run();
+    const response = await app.request("/owner/businesses/nb/pages/np/order-stops", { method: "PUT", headers: { "content-type": "application/json", "x-local-test-owner": "owner-subject",
+      "x-local-test-owner-email": "owner@example.test", "x-owner-grant-revision": "3", "x-owner-service-revision": "1", "x-owner-assignment-revision": "1", "x-owner-module-revision": "1", "x-owner-page-grant-revision": "0" },
+      body: JSON.stringify(body) }, env);
+    expect(response.status).toBe(200);
+  };
+  return { miniflare, env, sent, decisionCalls, state, say, press, last, sell, setPublished, orderStopsInApp };
 }
 export type QuestionsCafe = Awaited<ReturnType<typeof questionsCafe>>;
