@@ -21,7 +21,7 @@ export function Items({ order, locale, base }: { order: PagerOrder; locale: Loca
             {item.x && <p className="text-sm font-semibold text-amber-700">⚠ {t[item.x]}</p>}
             {item.o?.length ? <ul className="ps-5 text-base leading-6">{item.o.map((option, at) => <li key={at} dir="auto" className="text-start"><ItemOption text={option} /></li>)}</ul> : null}
           </div>
-          <CopyButton ar={ar} name={item.n} text={item.n} testid="copy-item" />
+          <CopyButton ar={ar} name={ar ? "اسم الصنف" : "the item's name"} text={item.n} testid="copy-item" />
         </li>
       ))}
     </ul> : <p className="text-muted-foreground">{t.none}</p>}

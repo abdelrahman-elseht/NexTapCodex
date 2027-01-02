@@ -124,7 +124,7 @@ describe("loyalty for guest orders and the guest's own card", () => {
     expect((await call(`${counter}/orders/${await orderIdOf()}/stamp`, { body: { idempotencyKey: "order-0001" }, cookie })).status).toBe(201);
     await DB.prepare("UPDATE loyalty_cards SET stamps=7, rewards_redeemed=2").run();
     expect((await order({ tableNumber: "5", customerName: "Ali", phone })).status).toBe(202);
-    expect(told()).toEqual({ stamps: 1, needed: 3, ready: 2, taken: 2 });
+    expect(told()).toEqual({ stamps: 1, needed: 3, ready: 2, taken: 2, gift: { en: "A free drink", ar: "مشروب مجاني" } });
     expect((await order({ tableNumber: "6", customerName: "Guest" })).status).toBe(202);
     expect(told()).toBeUndefined();
   });

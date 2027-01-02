@@ -1,5 +1,5 @@
 // What the open order of every tab shows the same way: its heading (the place and name, with a button that copies them for the
-// POS, then the time or lateness), and the "Details" that stay folded: when it came, the customer's stamps, the bill and a
+// café's own system, then the time or lateness), and the "Details" that stay folded: when it came, the customer's stamps, the bill and a
 // table order's number. Also the mark of an order the customer says they have, for the rows too. Items and money are
 // items.tsx, the customer contact.tsx.
 import type { ReactNode } from "react";
@@ -9,25 +9,25 @@ import { CardLine, OrderBill, OrderOffers, orderHeading } from "../../order-line
 import type { PagerOrder } from "../../pager-order";
 import { cashierLines, useWholeOrder } from "../../whole-order";
 import { Reach } from "./contact";
-import { CopyButton, useCopy } from "./copy";
+import { CopyButton, pasteWords, useCopy } from "./copy";
 import { posNote } from "./copy-text";
 import { clock, pickedUpMark, type Locale } from "./words";
 
 export const headingId = (key: string) => `order-${key.replace(/[^\w-]/g, "")}`;
 
 export function OrderHead({ order, title, locale, at, due, mark, children }: { order: PagerOrder | null; /** For an order with no lines. */ title: string; locale: Locale; at: string;
-  /** When a booked order is wanted. */ due?: ReactNode; /** Beside the time: "Late". */ mark?: ReactNode; /** The time line: for two seconds after a copy it says what was copied. */ children?: ReactNode }) {
-  const ar = locale === "ar", copying = useCopy();
+  /** When a booked order is wanted. */ due?: ReactNode; /** Beside the time: "Late". */ mark?: ReactNode; /** The time line: for a few seconds after a copy it says what was copied and where to paste it. */ children?: ReactNode }) {
+  const ar = locale === "ar", copying = useCopy(true), [before, after] = pasteWords(ar);
   const note = order && posNote(order, locale);
   return (
     <div className="min-w-0">
       <div className="flex items-start gap-2.5">
         <h2 id={at} tabIndex={-1} data-order-heading className="min-w-0 flex-1 pt-1.5 text-2xl leading-8 font-bold break-words outline-none">{order ? orderHeading(order, locale) : title}</h2>
-        {note && <CopyButton ar={ar} name={note} text={note} testid="copy-heading" copying={copying} />}
+        {note && <CopyButton ar={ar} name={ar ? "بيانات الطلب" : "the order's details"} text={note} testid="copy-heading" copying={copying} />}
       </div>
       {due}
       {(children || mark || copying.said === "copied") && <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
-        {mark}{copying.said === "copied" ? <span className="flex min-w-0 items-center gap-1.5 text-success-foreground" aria-hidden="true"><Check className="size-3.5 shrink-0" /><bdi className="min-w-0 break-words">{note}</bdi></span> : children}</div>}
+        {mark}{copying.said === "copied" ? <span className="flex min-w-0 items-start gap-1.5 text-success-foreground" aria-hidden="true"><Check className="mt-0.75 size-3.5 shrink-0" /><span className="min-w-0 break-words">{before}<bdi>{note}</bdi>{after}</span></span> : children}</div>}
     </div>
   );
 }

@@ -150,6 +150,22 @@ describe("the open order on the cashier's phone", () => {
     await expectBrowser(page.getByTestId("copy-discount")).toHaveCount(0);
   });
 
+  it("says what was copied and where to paste it, in both languages, with nothing added before a tap and never \"POS\"", async () => {
+    const say = { en: 'Copied "Ahmed, Table 5". Paste it in your system.', ar: "تم نسخ «Ahmed، طاولة 5». الصقه في السيستم عندك." };
+    for (const ar of [false, true]) {
+      await show(order(), { ar });
+      await expectBrowser(open()).not.toContainText(/your system|السيستم/);
+      await expectBrowser(page.getByTestId("copy-item").first()).toHaveAccessibleName(ar ? "انسخ اسم الصنف للسيستم عندك: Spanish latte" : "Copy the item's name for your system: Spanish latte");
+      await page.getByTestId("copy-heading").click();
+      await expectBrowser(open().getByText(ar ? say.ar : say.en).filter({ visible: true }).first()).toBeVisible();
+      await page.getByTestId("copy-discount").click();
+      await expectBrowser(open().locator("[aria-live]", { hasText: ar ? "تم نسخ «34». الصقه في السيستم عندك." : 'Copied "34". Paste it in your system.' })).toBeAttached();
+      expect(await open().evaluate((one) => one.outerHTML)).not.toMatch(/\bPOS\b|نقاط البيع/);
+    }
+    await show(pickup());
+    await expectBrowser(page.getByTestId("copy-phone")).toHaveAccessibleName(/^Copy for your system: Phone\s*01001234567$/);
+  });
+
   it("says plainly when the phone refuses to copy", async () => {
     await show(order());
     await page.evaluate(() => { (window as unknown as { refuse: boolean }).refuse = true; });
@@ -161,9 +177,9 @@ describe("the open order on the cashier's phone", () => {
     await show(delivery());
     const top = await page.getByTestId("contact-details").boundingBox(), item = await page.getByTestId("copy-item").first().boundingBox();
     expect(top!.y).toBeLessThan(item!.y);
-    for (const [row, text] of [["copy-name", "Mona"], ["copy-phone", "01001234567"], ["copy-address", "12 Tahrir St"], ["copy-building", "Flat 5"], ["copy-instructions", "Call first"]] as const) expect(await copied(row)).toBe(text);
     // said once, above the items
     expect((await open().innerText()).split("12 Tahrir St")).toHaveLength(2);
+    for (const [row, text] of [["copy-name", "Mona"], ["copy-phone", "01001234567"], ["copy-address", "12 Tahrir St"], ["copy-building", "Flat 5"], ["copy-instructions", "Call first"]] as const) expect(await copied(row)).toBe(text);
   });
 
   it("does the same for a pickup in Arabic, and shows none for a table, whose number stays in Details", async () => {
