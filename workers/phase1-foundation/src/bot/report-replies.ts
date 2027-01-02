@@ -14,9 +14,11 @@ import { before, busyHours, change, notSold, periodDays, periodRange, quietHours
 import { showIdeas } from "./offer-ideas-chat";
 import type { Awaiting, SessionState } from "./session";
 import { dayMonth, dealLine, plainName as name } from "./offer-words";
+import { reportRow } from "./report-link";
 import { readRunningOffers, type RunningOffers } from "./report-offers";
 
-export interface ReportDeps { decision: DecisionModel; orders: Orders }
+/** `reportOrigin`: where the report page opens (report-link.ts); no button without it. */
+export interface ReportDeps { decision: DecisionModel; orders: Orders; reportOrigin?: string | null }
 
 const TOP = 5;
 const LISTED = 10;
@@ -48,6 +50,9 @@ export async function sendReport(deps: ReportDeps, ctx: ActionContext, asked: As
   if (!sales) return void await send(ctx, words.notOperating);
   const buttons = rows(periodButtons(report, period), 3);
   if (report === "best") buttons.push([button(words.reports.offers, { report: "offers", period: "today" })]);
+  if ((report === "sales" || report === "profit") && totals(periodDays(sales, period), sales.today).orders) {
+    buttons.unshift(...reportRow(deps.reportOrigin, period === "7" || period === "30" ? { range: period } : { day: periodRange(sales.today, period)[0] }));
+  }
   await send(ctx, body(sales, report, period), buttons);
 }
 

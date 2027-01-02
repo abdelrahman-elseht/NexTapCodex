@@ -1,0 +1,33 @@
+// Owns the shape of the report page that opens inside Telegram: what POST /telegram/report answers and the page draws.
+// Every figure comes from the Sales page's read or the bot's own sums, so the page, Sales and the bot always agree.
+// Excludes who may ask (routes/telegram-report.ts), the sums (bot/report-page.ts) and the drawing (apps/owner/report/).
+import type { AdviceAnswer } from "./order-advice";
+import type { Money } from "./order-day-summary";
+import type { SalesDay } from "./order-sales";
+
+/** How many café days can be opened one by one, today included. */
+export const REPORT_DAYS = 14;
+
+/** An order confirmed after more than the café's late minutes. No name, no phone number. */
+export type LateOrder = { at: number; hour: number; seconds: number; table: string; mode?: "delivery" | "pickup"; total?: number; currency?: string };
+/** `late`: late orders of each local hour; `lost`: cancelled and never answered orders of each local hour (today's still
+ *  waiting ones are not lost); `list`: the late orders, the longest wait first, at most 20. */
+export type TimesDay = { day: string; late: Record<string, number>; lost: Record<string, number>; list: LateOrder[] };
+export type Quiet = { by: "hours" | "orders"; open: number; quiet: number[] };
+export type DayTotals = { orders: number; money: Money };
+/** The same weekday a week before; of today both are counted up to `hour`. */
+export type WeekBefore = { now: DayTotals; was: DayTotals; hour: number | null };
+
+export type ReportPageAnswer = {
+  businessId: string; pageId: string;
+  cafe: { en: string; ar: string };
+  sales: { today: string; hour: number; since: string | null; days: SalesDay[]; menu: Array<[id: string, en: string, ar: string, hidden?: 1]> };
+  /** Without any guest's name or phone number. */
+  advice: AdviceAnswer;
+  /** `minutes`: the café's own late setting. `days`: the kept days of the last 30, oldest first. */
+  times: { minutes: number; days: TimesDay[] };
+  /** Hours with no order, as the bot answers them: one entry for each of the last REPORT_DAYS days, and the two longer ranges. */
+  quiet: { days: Record<string, Quiet>; "7": Quiet; "30": Quiet };
+  week: Record<string, WeekBefore | null>;
+  failed?: string[];
+};

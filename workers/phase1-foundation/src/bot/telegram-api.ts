@@ -2,7 +2,8 @@
 // Excludes what to say and when: that is the bot's conversation code. The token never leaves this module or the logs.
 import type { Env } from "../env";
 
-export interface TelegramButton { text: string; callbackData: string }
+/** `webApp`: an https page the button opens inside Telegram; `callbackData` is then not sent. */
+export interface TelegramButton { text: string; callbackData: string; webApp?: string }
 
 export interface TelegramAccount { name: string; username: string | null }
 
@@ -36,9 +37,11 @@ export function telegramClient(env: Pick<Env, "TELEGRAM_BOT_TOKEN" | "TELEGRAM_A
     if (!response.ok) throw new (response.status >= 400 && response.status < 500 ? TelegramRefusedError : Error)(`telegram_${method}_failed_${response.status}`);
     return response.json();
   };
+  const sendable = (button: TelegramButton) => button.webApp === undefined || button.webApp.startsWith("https://");   // Telegram refuses the whole message for any other address
+  const keyboard = (buttons: TelegramButton[][]) => buttons.map((row) => row.filter(sendable).map((button) => ({ text: button.text.slice(0, 64),
+    ...(button.webApp === undefined ? { callback_data: button.callbackData.slice(0, CALLBACK_DATA_MAX) } : { web_app: { url: button.webApp } }) }))).filter((row) => row.length);
   const message = (chatId: string, text: string, buttons: TelegramButton[][] | undefined) => ({ chat_id: chatId, text: text.slice(0, 4096),
-    ...(buttons?.length ? { reply_markup: { inline_keyboard: buttons.map((row) => row.map((button) => ({
-      text: button.text.slice(0, 64), callback_data: button.callbackData.slice(0, CALLBACK_DATA_MAX) }))) } } : {}) });
+    ...(buttons?.length ? { reply_markup: { inline_keyboard: keyboard(buttons) } } : {}) });
   return {
     async sendMessage(chatId, text, buttons) { await call("sendMessage", message(chatId, text, buttons)); },
     async editMessage(chatId, messageId, text, buttons) {

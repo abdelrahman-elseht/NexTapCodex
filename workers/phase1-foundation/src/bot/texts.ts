@@ -60,6 +60,7 @@ export const reportText = {
   periods: { today: "النهارده", yesterday: "امبارح", "7": "آخر 7 أيام", "30": "آخر 30 يوم" },
   reports: { sales: "المبيعات", profit: "المبيعات", items: "الأكتر مبيعًا", unsold: "اللي ما اتباعش", hours: "ساعات الزحمة",
     quiet: "ساعات من غير طلبات", offers: "العروض الشغالة", best: "أحسن العروض" },
+  openReport: "افتح التقرير",
   soFar: "النهارده لحد دلوقتي",
   range: (from: string, to: string) => `من ${from} لـ ${to}`,
   until: (date: string) => `لحد ${date}`,

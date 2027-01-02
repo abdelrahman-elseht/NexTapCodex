@@ -12,6 +12,7 @@ import { busiestHours } from "../domain/order-hours";
 import { shiftDay } from "../domain/order-records";
 import type { DayItem, Money } from "../domain/order-day-summary";
 import { itemsNotSold, publishedMenuNames, topItems } from "../domain/plan-sales-view";
+import type { Quiet } from "../domain/report-page";
 import { openingParts } from "../profile-ui/site/opening-schedule";
 import type { BusinessProfileViewModel } from "../profile-ui/profile-view-model";
 import type { BotPerson } from "./links";
@@ -21,6 +22,7 @@ import type { Period } from "./report-ask";
 export type Orders = (pageId: string) => Pick<OrderBookApi, "history">;
 
 type Hours = Pick<BusinessProfileViewModel, "openingHours" | "openingWeek" | "openingExceptions">;
+export type CafeName = { en: string; ar: string };
 export type PageSales = { today: string; hour: number; since: string | null; days: SalesDay[]; menu: ReturnType<typeof publishedMenuNames>; hours: Hours };
 
 const parse = <T>(text: string | null, otherwise: T): T => {
@@ -52,17 +54,22 @@ export async function readCafeDay(db: D1Database, person: BotPerson, now: Date):
 
 /** The linked page's sales as the Sales page reads them, on the café's days; null when the page takes no orders (the main
  *  page of a business with branches), which has no Sales page either. */
-export async function readPageSales(db: D1Database, orders: Orders, person: BotPerson, now: Date): Promise<PageSales | null> {
+export async function readPageSales(db: D1Database, orders: Orders, person: BotPerson, now: Date): Promise<(PageSales & { cafe: CafeName }) | null> {
   const page = await db.prepare(`SELECT p.timezone AS timezone, ${published("$.catalog.products")} AS products,
-      ${HOURS_SQL},
+      ${HOURS_SQL}, ${published("$.profile.language")} AS language,
+      COALESCE(${published("$.profile.businessName")}, (SELECT b.name FROM businesses b WHERE b.id=p.business_id)) AS name,
+      ${published("$.profile.i18n.en.businessName")} AS nameEn, ${published("$.profile.i18n.ar.businessName")} AS nameAr,
       (SELECT MIN(d.day) FROM page_order_days d WHERE d.page_id=p.id AND d.sales_json IS NOT NULL) AS since
     FROM business_pages p WHERE p.id=? AND p.business_id=? AND ${operatingPageCondition("p")}`).bind(person.pageId, person.businessId)
-    .first<HoursRow & { timezone: string | null; products: string | null; since: string | null }>();
+    .first<HoursRow & { timezone: string | null; products: string | null; since: string | null; language: string | null; name: string | null; nameEn: string | null; nameAr: string | null }>();
   if (!page) return null;
+  const name = page.name ?? "";
   const sales = await readSales(db, orders(person.pageId), person.pageId, { timeZone: page.timezone || "Africa/Cairo", now: now.getTime() });
   return { today: sales.today, hour: sales.hour, days: sales.days, since: page.since ?? sales.days.find((day) => day.sales)?.day ?? null,
     menu: publishedMenuNames(page.products),
-    hours: hoursOf(page) };
+    hours: hoursOf(page),
+    // the page's own language has the name as written; the other one its translation, when there is one
+    cafe: { en: page.language === "en" ? name : page.nameEn || name, ar: page.language === "ar" ? name : page.nameAr || name } };
 }
 
 /** The first and last café day of a period; "7" and "30" end today. */
@@ -157,7 +164,7 @@ const weekdayOf = (day: string) => new Date(`${day}T00:00:00Z`).getUTCDay();
  *  between the first and last that had orders (`by: "orders"`). `open`: how many hours were looked at. */
 export const quietHours = (sales: PageSales, period: Period) => quietHoursIn(sales, ...periodRange(sales.today, period));
 /** The same for any days, the first and the last included. */
-export function quietHoursIn(sales: PageSales, from: string, to: string): { by: "hours" | "orders"; open: number; quiet: number[] } {
+export function quietHoursIn(sales: PageSales, from: string, to: string): Quiet {
   const counts = ordersByHour(sales.days.filter((day) => day.day >= from && day.day <= to));
   const { week, x } = openOn(sales.hours, from);
   if (week && (week.length || x.length)) {

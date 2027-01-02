@@ -10,6 +10,7 @@ import type { BotPerson } from "./links";
 import { botModels, usageLogMeter } from "./model-config";
 import { openRouterEnabled, type UsageMeter } from "./openrouter";
 import { publishPageNow, queuePublisher } from "./publish-queue";
+import { reportOrigin } from "./report-link";
 import { telegramClient, type TelegramClient } from "./telegram-api";
 
 /** `meter` learns the business before any model call (the bot's models run only for a linked person's message). Each message gets its own
@@ -20,7 +21,7 @@ export function buildBotDeps(env: Env, options: { telegram?: TelegramClient; met
   const usage = options.meter ?? usageLogMeter();
   const models = botModels(env, usage);
   const commands = { db: env.DB, telegram, publisher: queuePublisher(env, now), now,
-    orders: (pageId: string) => orderBook(env, pageId),
+    orders: (pageId: string) => orderBook(env, pageId), reportOrigin: reportOrigin(env),
     publishNow: (person: BotPerson) => publishPageNow(env, { businessId: person.businessId, pageId: person.pageId, actorId: person.actor.identityId, now: now() }) };
   return { db: env.DB, telegram, now, handleCommand: (person, event) => {
     usage.businessId = person.businessId;

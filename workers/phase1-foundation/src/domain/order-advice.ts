@@ -182,12 +182,14 @@ function onceOf(orders: ReadonlyArray<SavedOrder & { day: string }>, today: stri
     .map(([phone, person]) => ({ name: person.name, phone, lastDay: person.lastDay })) };
 }
 
-/** `guestsFromTier`: set when the plan has no guest lists. They are then neither worked out nor in the answer. */
-export async function readAdvice(db: D1Database, book: { history(): Promise<SavedOrder[]> }, pageId: string, input: { timeZone: string; now?: number; deals?: readonly OrderDeal[]; guestsFromTier?: number | undefined }): Promise<AdviceAnswer> {
+export type KeptOrders = Awaited<ReturnType<typeof keptOrders>>;
+
+/** `kept`: the full orders when the caller has already read them (from `oldestKeptDay` on, on the same zone). `guestsFromTier`: set when the plan has no guest lists. They are then neither worked out nor in the answer. */
+export async function readAdvice(db: D1Database, book: { history(): Promise<SavedOrder[]> }, pageId: string, input: { timeZone: string; now?: number; deals?: readonly OrderDeal[]; guestsFromTier?: number | undefined; kept?: KeptOrders }): Promise<AdviceAnswer> {
   const now = input.now ?? Date.now(), zone = input.timeZone;
   const dayOf = (at: number) => dayIn(at, zone);
   const today = dayOf(now);
-  const { days, broken } = await keptOrders(db, book, pageId, oldestKeptDay(today), dayOf, today);
+  const { days, broken } = input.kept ?? await keptOrders(db, book, pageId, oldestKeptDay(today), dayOf, today);
   const orders = [...days].sort(([a], [b]) => a.localeCompare(b)).flatMap(([day, list]) => [...list].sort((a, b) => a.at - b.at).map((order) => ({ ...order, day })));
   const from = shiftDay(today, -ADVICE_DAYS);
   // today is not over: an order waiting now is not missed yet

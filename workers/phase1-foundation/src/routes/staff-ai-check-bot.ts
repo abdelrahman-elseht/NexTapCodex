@@ -77,11 +77,11 @@ function capturingTelegram(sent: Sent[]): TelegramClient {
     answerCallback: async () => undefined, downloadFile: async () => null };
 }
 
-/** Bot replies as escaped HTML; buttons carry their callback data and are sent back through the same path when tapped. */
+/** Bot replies as escaped HTML; buttons carry their callback data and are sent back through the same path when tapped. One that opens a page inside Telegram is left out. */
 export function renderReplies(sent: readonly Sent[], usage: readonly UsageEntry[]): string {
   const cost = usage.filter((entry) => entry.costUsd !== null).reduce((sum, entry) => sum + entry.costUsd!, 0);
   const replies = sent.map((message) => `<div dir="auto" style="white-space:pre-wrap;margin:2px 0">${esc(message.text)}</div>`
-    + (message.buttons ?? []).map((row) => `<div style="display:flex;flex-wrap:wrap;gap:6px;margin:4px 0">${row.map((button) =>
+    + (message.buttons ?? []).map((row) => `<div style="display:flex;flex-wrap:wrap;gap:6px;margin:4px 0">${row.filter((button) => !button.webApp).map((button) =>
       `<button type="button" data-cb="${esc(button.callbackData)}" style="font-size:15px;padding:6px 12px;border-radius:8px;border:1px solid #888;background:#f4f4f4">${esc(button.text)}</button>`).join("")}</div>`).join(""))
     .join('<hr style="border:0;border-top:1px solid #eee">');
   return (replies || `<i>(البوت مردش)</i>`) + (usage.length ? `<div dir="ltr" style="color:#777;font-size:12px;margin-top:4px">${usage.length} model call(s), $${cost.toFixed(6)}</div>` : "");

@@ -29,8 +29,11 @@ function userIdOf(text: string | undefined): string | null {
   } catch { return null; }
 }
 
-/** The Telegram user id Telegram signed for this bot within the last hour; null for anything else. */
-export async function checkInitData(initData: string, botToken: string, now: Date): Promise<string | null> {
+/** `expired`: Telegram signed it for this bot, but more than an hour ago, so the person only has to open the page again. */
+export type Launch = { userId: string } | { expired: true };
+
+/** Who Telegram signed this for, or that it is too old; null for anything else. */
+export async function checkInitData(initData: string, botToken: string, now: Date): Promise<Launch | null> {
   if (!botToken || !initData || initData.length > INIT_DATA_MAX_BYTES || encoder.encode(initData).length > INIT_DATA_MAX_BYTES) return null;
   const fields = fieldsOf(initData), hash = fields?.get("hash");
   if (!fields || !hash || !/^[0-9a-f]{64}$/.test(hash)) return null;
@@ -41,6 +44,7 @@ export async function checkInitData(initData: string, botToken: string, now: Dat
   if (!await crypto.subtle.verify("HMAC", await hmacKey(secret, "verify"), given, encoder.encode(signed))) return null;
   const opened = fields.get("auth_date") ?? "";
   if (!/^\d{1,12}$/.test(opened)) return null;
-  const age = now.getTime() - Number(opened) * 1_000;
-  return age > INIT_DATA_MAX_AGE_MS || age < -CLOCK_SKEW_MS ? null : userIdOf(fields.get("user"));
+  const age = now.getTime() - Number(opened) * 1_000, userId = userIdOf(fields.get("user"));
+  if (!userId || age < -CLOCK_SKEW_MS) return null;
+  return age > INIT_DATA_MAX_AGE_MS ? { expired: true } : { userId };
 }

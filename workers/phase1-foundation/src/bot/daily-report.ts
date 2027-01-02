@@ -10,6 +10,7 @@ import { claimNotice, retryNotice, type DueNotice } from "./notices";
 import { dayMonth, plainName } from "./offer-words";
 import type { Period, Report } from "./report-ask";
 import { change, notSold, readPageSales, soldItems, totals, weekBefore, type PageSales } from "./report-numbers";
+import { reportOrigin, reportRow } from "./report-link";
 import { earlierLines, reportButtons, sumLines } from "./report-replies";
 import { soldOutTwoDays } from "./sold-out-days";
 import { TelegramRefusedError, type TelegramButton, type TelegramClient } from "./telegram-api";
@@ -28,8 +29,8 @@ export function coveredDay(notice: Pick<DueNotice, "dueAt" | "timeZone" | "attem
 
 const few = (names: string[]) => names.slice(0, NAMED).map(plainName).join("، ") + (names.length > NAMED ? ` ${words.more(names.length - NAMED)}` : "");
 
-/** The message about one café day. `soldOut`: ids of the items sold out that day and the day before. */
-export function dailyReport(sales: PageSales, day: string, soldOut: ReadonlySet<string>): { text: string; buttons: TelegramButton[][] } {
+/** The message about one café day. `soldOut`: ids of the items sold out that day and the day before; `origin`: where the report page opens, no button without it. */
+export function dailyReport(sales: PageSales, day: string, soldOut: ReadonlySet<string>, origin: string | null = null): { text: string; buttons: TelegramButton[][] } {
   const days = sales.days.filter((entry) => entry.day === day), sum = totals(days, sales.today);
   const name = dailyText.day(weekdayOf(day), dayMonth(day)), when = day === sales.today ? dailyText.soFar(name) : name, that = day === sales.today ? words.periods.today : dailyText.thatDay;
   const gone = sales.menu.filter(([id, , , hidden]) => !hidden && soldOut.has(id)).map(([, , ar]) => ar);
@@ -41,7 +42,7 @@ export function dailyReport(sales: PageSales, day: string, soldOut: ReadonlySet<
     "", words.items(that), ...soldItems(days, sales, TOP).map((item, index) => `${index + 1}. ${plainName(item.ar)}: ${item.quantity}`),
     ...(missed.length ? ["", words.unsold(that, missed.length), few(missed)] : []), ...goneLines];
   const period: Period = day === sales.today ? "today" : "yesterday", reports: Report[] = missed.length ? ["items", "unsold", "hours"] : ["items", "hours"];
-  return { text: lines.join("\n"), buttons: reportButtons(reports, period) };
+  return { text: lines.join("\n"), buttons: [...reportRow(origin, { day }), ...reportButtons(reports, period)] };
 }
 
 /** What to send and where; null when this person or page gets no report. */
@@ -50,7 +51,7 @@ async function prepare(env: Env, notice: DueNotice, day: string, now: Date) {
   if (!person) return null;
   const sales = await readPageSales(env.DB, (pageId) => orderBook(env, pageId), person, now);
   if (!sales) return null;
-  return { chatId: person.chatId, ...dailyReport(sales, day, await soldOutTwoDays(env, person.pageId, day, notice.timeZone, now)) };
+  return { chatId: person.chatId, ...dailyReport(sales, day, await soldOutTwoDays(env, person.pageId, day, notice.timeZone, now), reportOrigin(env)) };
 }
 
 const failed = (reason: string, businessId: string) => console.error(JSON.stringify({ code: "daily_report_failed", reason, businessId }));

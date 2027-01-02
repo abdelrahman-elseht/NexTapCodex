@@ -51,8 +51,8 @@ export interface CommandDeps {
   /** One message's view of the day's limit on those models (ai-limit.ts). */
   limit?: AiLimit;
   now: () => Date;
-  /** The pages' order books, for the questions about sales (report-numbers.ts). */
-  orders: Orders;
+  /** The pages' order books, for the questions about sales (report-numbers.ts), and where the report page opens (report-link.ts; no button without it). */
+  orders: Orders; reportOrigin?: string | null;
   /** Voice notes on or off; default `VOICE_NOTES_ENABLED` (voice.ts), which is off. */
   voiceNotes?: boolean;
 }

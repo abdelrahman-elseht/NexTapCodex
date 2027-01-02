@@ -259,7 +259,7 @@ A Telegram user with no link gets no reply, apart from the `/start` answer.
 
 ### The report page's figures
 
-`POST /telegram/report` (`routes/telegram-report.ts`) is not a Telegram update: the page opened inside Telegram sends `{ initData, day? }`. `bot/init-data.ts` checks Telegram's signature with the bot's token (at most 1 hour old, 4 KB); the signed user id then passes the same link, plan and `page:edit` check as a message the bot sends (`allowedBotPerson`). At most 15 requests a minute for one person (`PAGER_IP_LIMITER`, 429). Every refusal is the same 403. The answer (`bot/report-page.ts`) names no customer, writes nothing and uses no model. With no `day` it is the last daily report's day, else yesterday; only the 45 kept days are answered.
+`POST /telegram/report` (`routes/telegram-report.ts`) is not a Telegram update: the page opened inside Telegram sends `{ initData }`. `bot/init-data.ts` checks Telegram's signature with the bot's token (at most 1 hour old, 4 KB); the signed user id then passes the same link, plan and `page:edit` check as a message the bot sends (`allowedBotPerson`). At most 15 requests a minute for one person (`PAGER_IP_LIMITER`, 429). Every refusal is the same 403, except a signed launch over an hour old (401 `launch_expired`) and a page that takes no orders (409 `not_operating`). The answer (`bot/report-page.ts`) names no customer, writes nothing and uses no model. It holds every day of the last two weeks and the 7 and 30 day ranges at once (`domain/report-page.ts`), so the page asks once.
 
 ## 4. Branching by message type (`handle`, `bot/commands.ts`)
 
