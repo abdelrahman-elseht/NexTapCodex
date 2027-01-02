@@ -6,6 +6,8 @@ import app from "../../workers/phase1-foundation/src/index";
 import type { Env } from "../../workers/phase1-foundation/src/env";
 import { botMay, closeLink, consumeLinkCode, createLinkCode, findBotPerson } from "../../workers/phase1-foundation/src/bot/links";
 import { botDepsFactory } from "../../workers/phase1-foundation/src/routes/telegram-webhook";
+import { noticeText } from "../../workers/phase1-foundation/src/bot/notice-texts";
+import { DEFAULT_REPORT } from "../../workers/phase1-foundation/src/bot/notices";
 import { botText } from "../../workers/phase1-foundation/src/bot/texts";
 import { getCatalog, saveCatalog } from "../../workers/phase1-foundation/src/domain/catalog";
 // Covers linking the Telegram bot to one person per business through the Worker: the owner's link code, /start, the
@@ -101,7 +103,7 @@ describe("Telegram bot link", () => {
     expect(sent).toHaveLength(0); // a stranger gets no answer
 
     await text(555, `/start ${codeOf(code.body.url)}`, 500);
-    expect(lastText()).toBe(botText.linked("New business"));
+    expect(lastText()).toBe(`${botText.linked("New business")}\nوهبعتلك التقرير اليومي كل يوم الساعة 12 نص الليل. تقدر تغيّر الميعاد أو توقفه برسالة.`);
     await text(555, `/start ${codeOf(code.body.url)}`, 500); // the same update redelivered: nothing runs
     expect(sent.filter((call) => call.method === "sendMessage")).toHaveLength(1);
 
@@ -178,6 +180,8 @@ describe("Telegram bot link", () => {
   const open = (userId: number, url?: string) => text(userId, `/start ${codeOf(url)}`);
   const count = async (table: string) => (await env.DB.prepare(`SELECT COUNT(*) AS n FROM ${table}`).first<{ n: number }>())!.n;
 
+  const withReport = (linked: string) => `${linked}\n${noticeText.promise(DEFAULT_REPORT)}`;
+
   it("is the café's owner's alone, for the café's own page", async () => {
     await secondCafe();
     for (const who of [other, collaboratorHeaders]) {
@@ -227,7 +231,7 @@ describe("Telegram bot link", () => {
     expect(lastText()).toBe(botText.linkedElsewhere);
     await text(555, "/revoke");
     await text(555, `/start ${code}`);
-    expect(lastText()).toBe(botText.linked(`Café Two ${"x".repeat(71)}`));
+    expect(lastText()).toBe(withReport(botText.linked(`Café Two ${"x".repeat(71)}`)));
     expect(await findBotPerson(env.DB, "555")).toMatchObject({ person: { businessId: "b2" } });
   });
 
@@ -270,11 +274,48 @@ describe("Telegram bot link", () => {
     await open(555, (await linkCode()).body.url);
     sent.length = 0;
     await open(555, (await linkCode()).body.url);
-    expect(messages()).toEqual([["555", botText.linked("New business")]]);
+    expect(messages()).toEqual([["555", withReport(botText.linked("New business"))]]);
     vi.spyOn(console, "error").mockImplementation(() => undefined);
     env.TELEGRAM_API = { fetch: async () => { throw new Error("telegram down"); } } as unknown as NonNullable<Env["TELEGRAM_API"]>;
     expect(await (await bot("DELETE", ownerHeaders, "/link")).json()).toEqual({ closed: true });
     vi.restoreAllMocks();
+  });
+
+  it("leaves the next person nothing of a command that ends after the link passed on", async () => {
+    await saveCatalog(env.DB, { businessId: "nb", pageId: "np", expectedRevision: 1, updatedAt: new Date().toISOString(),
+      products: [{ id: "latte", productCode: "latte", title: { en: "Latte", ar: "لاتيه" }, options: [], priceMinor: 7_500, visible: true, priceVisible: true }] });
+    const price = async () => (await getCatalog(env.DB, { businessId: "nb", pageId: "np" }))!.products[0]!.priceMinor;
+    const saved = () => env.DB.prepare("SELECT state_json FROM telegram_bot_sessions").first<string>("state_json");
+    await open(555, (await linkCode()).body.url);
+    const helper = (await linkCode(ownerHeaders, { pageId: "np", membershipId: "hm" })).body.url;
+    // The link passes on while the owner's own confirmation is on its way, so the owner's state is saved after it.
+    const api = env.TELEGRAM_API!;
+    let passed = false;
+    env.TELEGRAM_API = { fetch: async (url: string, init?: RequestInit) => {
+      if (!passed) { passed = true; await open(888, helper); }
+      return api.fetch(url, init as never);
+    } } as unknown as typeof api;
+    await text(555, "سعر اللاتيه 300");
+    expect(await saved()).toContain('"awaiting":"confirm"');
+    await text(888, "تمام");
+    expect(await price()).toBe(7_500);
+    // The new person's own request still works, and a state from before owners were kept is read.
+    await text(888, "سعر اللاتيه 300");
+    await env.DB.prepare("UPDATE telegram_bot_sessions SET state_json=json_remove(state_json,'$.owner')").run();
+    await text(888, "تمام");
+    expect(await price()).toBe(30_000);
+  });
+
+  it("says when the report comes only to who will get it", async () => {
+    await env.DB.prepare("INSERT INTO telegram_notices (business_id,kind,enabled,at_minute,weekdays,updated_at) VALUES ('nb','daily_report',0,540,127,'now')").run();
+    await open(555, (await linkCode()).body.url);
+    expect(lastText()).toBe(botText.linked("New business"));
+    await env.DB.prepare("UPDATE telegram_notices SET enabled=1, weekdays=95 WHERE kind='daily_report'").run();
+    await open(555, (await linkCode()).body.url);
+    expect(lastText()).toBe(`${botText.linked("New business")}\nوهبعتلك التقرير اليومي كل يوم ما عدا الجمعة الساعة 9 ص. تقدر تغيّر الميعاد أو توقفه برسالة.`);
+    const helper = { pageId: "np", membershipId: "hm" };
+    await open(888, (await linkCode(ownerHeaders, helper)).body.url); // may not edit the page
+    expect(lastText()).toBe(botText.linked("New business"));
   });
 
   it("closes only the link of the account that asked", async () => {

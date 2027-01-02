@@ -4,7 +4,7 @@ import type { D1Database } from "@cloudflare/workers-types";
 import type { BotEvent } from "./updates";
 import type { TelegramClient } from "./telegram-api";
 import { closeLink, consumeLinkCode, findBotPerson, type BotPerson } from "./links";
-import { tellUnlinked } from "./linked-account";
+import { reportPromise, tellUnlinked } from "./linked-account";
 import { botText } from "./texts";
 import { planHasProFeature } from "../domain/entitlements";
 
@@ -62,7 +62,8 @@ async function linkAccount(deps: BotDeps, event: BotEvent, code: string): Promis
     return;
   }
   if (result.lostChatId) await tellUnlinked(deps.telegram, result.lostChatId);
-  await deps.telegram.sendMessage(event.chatId, botText.linked(nameInLine(result.cafe)));
+  const linked = botText.linked(nameInLine(result.cafe)), report = await reportPromise(deps.db, event.userId);
+  await deps.telegram.sendMessage(event.chatId, report ? `${linked}\n${report}` : linked);
 }
 
 /**

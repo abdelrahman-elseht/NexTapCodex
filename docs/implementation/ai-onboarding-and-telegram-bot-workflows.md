@@ -214,8 +214,8 @@ Owner side: `routes/owner-telegram.ts`. Link logic: `bot/links.ts`.
    - The code is claimed once, using `used_at`. An expired or used code fails.
    - Checked again at that moment, else `invalidCode`: the target membership is active, the page is still this business's and not deleted or archived, a staff member still has `page:read` on it, and the person who made the code is still an active owner of the business.
    - One link is allowed per business and per Telegram user. An account linked to another business gets `linkedElsewhere` and the code stays usable.
-   - The chat state (`telegram_bot_sessions`) is deleted in the same batch, so the new person never confirms the earlier person's request.
-   - The reply names the café. Another Telegram account that had the link gets `unlinkedFromApp`.
+   - The chat state (`telegram_bot_sessions`) is deleted in the same batch, so the new person never confirms the earlier person's request. The saved state also names its owner (membership and chat, `bot/session.ts`), so a command of the earlier person that ends later leaves nothing the new one can confirm.
+   - The reply names the café, and says when the daily report comes if it is on and this person may get it (`reportPromise`). Another Telegram account that had the link gets `unlinkedFromApp`.
    - The result is recorded in `telegram_bot_links`. An audit row `telegram.link` is written.
    - Failure texts: `invalidCode`, or `linkedElsewhere`.
 5. Schema: migration `infra/cloudflare/d1/migrations/0052_telegram_bot.sql` (tables `telegram_link_codes`, `telegram_bot_links`).

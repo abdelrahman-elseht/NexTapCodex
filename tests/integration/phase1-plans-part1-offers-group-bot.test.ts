@@ -169,7 +169,7 @@ describe("the Telegram bot is Tier 3 with Pro", () => {
     const code = await linkCode();
     expect(code.status).toBe(201);
     await text(`/start ${new URL((await code.json() as { url: string }).url).searchParams.get("start")}`);
-    expect(lastText()).toBe(botText.linked("Plans"));
+    expect(lastText()).toContain(botText.linked("Plans"));
   };
   const links = async () => (await env.DB.prepare("SELECT COUNT(*) AS n FROM telegram_bot_links WHERE business_id='nb'").first<{ n: number }>())!.n;
 

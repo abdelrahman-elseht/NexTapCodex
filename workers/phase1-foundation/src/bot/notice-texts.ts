@@ -23,6 +23,8 @@ const status = (kind: NoticeKind, settings: NoticeSettings) => !settings.enabled
 
 export const noticeText = {
   at,
+  /** After linking (linked-account.ts). */
+  promise: (report: NoticeSettings) => `وهبعتلك ${names.daily_report} ${schedule(report)}. تقدر تغيّر الميعاد أو توقفه برسالة.`,
   listTitle: "اللي ببعتهولك من غير ما تطلب:",
   entry: (kind: NoticeKind, settings: NoticeSettings) => `• ${names[kind]}: ${kind !== "daily_report" ? status(kind, settings) : settings.enabled ? `شغال، ${schedule(settings)}` : `واقف (كان ${schedule(settings)})`}`,
   listHint: "عايز التقرير في أيام معينة؟ ابعت مثلاً: \"التقرير كل يوم ما عدا الجمعة\".",

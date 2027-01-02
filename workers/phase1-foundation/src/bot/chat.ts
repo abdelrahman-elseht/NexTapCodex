@@ -33,7 +33,7 @@ export const cleared = (state: SessionState): SessionState => ({ ...state, draft
 /** Ends the open request and saves that at once, so its buttons are dead even when a later step of this message fails. */
 export async function dropPending(ctx: ActionContext, state: SessionState): Promise<SessionState> {
   const next = cleared(state);
-  if (state.draft) await saveSession(ctx.db, ctx.person.businessId, next, ctx.now);
+  if (state.draft) await saveSession(ctx.db, ctx.person, next, ctx.now);
   return next;
 }
 

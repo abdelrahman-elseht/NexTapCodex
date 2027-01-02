@@ -82,13 +82,13 @@ export function makeCommandHandler(deps: CommandDeps): (person: BotPerson, event
   return async (person, event) => {
     const now = deps.now();
     const ctx: ActionContext = { db: deps.db, telegram: deps.telegram, publisher: deps.publisher, person, now, models: { decision: deps.decision, text: deps.text }, limit: deps.limit, ...(event.kind === "button" ? { pressedOn: event.messageId } : {}) };
-    let state = await loadSession(deps.db, person.businessId, now);
+    let state = await loadSession(deps.db, person, now);
     state = await handle(deps, ctx, state, event);
     for (let turns = 0; !state.draft && state.queue?.length && turns < 5; turns += 1) {
       const [next, ...rest] = state.queue;
       state = await understandText(deps, ctx, { ...state, queue: rest }, next!);
     }
-    await saveSession(deps.db, person.businessId, state, now);
+    await saveSession(deps.db, person, state, now);
   };
 }
 
