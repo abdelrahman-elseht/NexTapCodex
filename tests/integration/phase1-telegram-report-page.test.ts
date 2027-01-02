@@ -223,7 +223,7 @@ describe("Telegram report page", () => {
     expect(book).toHaveLength(2);
     expect(book.filter((sql) => /due_at>/.test(sql))).toHaveLength(1);
     expect(d1.filter((sql) => !/^\s*SELECT/i.test(sql))).toEqual([]);
-    expect(d1).toHaveLength(13);   // one for what ends, and one for each of today's and yesterday's sold-out items
+    expect(d1).toHaveLength(16);   // one for what ends, three for the stamp card, and one for each of today's and yesterday's sold-out items
     expect(d1.filter((sql) => /page_order_records/.test(sql))).toHaveLength(2);   // the Sales read's own days, then the full orders once
   });
 

@@ -29,4 +29,6 @@ The plans of 2026-12-30 (three tiers and Pro): `phase1-plans-part1-matrix.test.t
 
 `phase1-telegram-report-ideas.test.ts` covers the report's night ideas with a made-up model: one call a night after the report is sent, no guest in it, a report that goes out whatever fails, and what the page then answers.
 
+`phase1-telegram-report-page-customers.test.ts` covers that answer's customers: who came back, stamps and gifts by day, cards one stamp from a gift, and a part that cannot be read.
+
 `phase1-telegram-report-page.test.ts` covers `POST /telegram/report`: who is refused, the Sales page's own figures, the bot's own answers, late and lost orders, no names or phones, each person's own café, what one opening reads, and the button that opens the page.

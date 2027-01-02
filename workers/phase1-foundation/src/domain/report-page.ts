@@ -32,6 +32,13 @@ export type DayTotals = { orders: number; money: Money };
 /** The same weekday a week before; of today both are counted up to `hour`. */
 export type WeekBefore = { now: DayTotals; was: DayTotals; hour: number | null };
 
+/** The people with a phone number on a confirmed order of a day or range (returning-customers.ts). `back`: of them, those with a confirmed order on an
+ *  earlier day too; `second` and `more`: of those, at their second order and at three or more by then; `money`: what they paid in the day or range.
+ *  `looked`: how many days were looked at, the last one included; absent when some of those days could not be read. */
+export type CustomerCount = { left: number; back: number; second: number; more: number; money: Money; looked?: number };
+/** `days`: stamps given and gifts used on this page; `near`: cards of the business whose next stamp gives a gift, now. A part that was not read is absent. */
+export type StampCard = { on: boolean; days?: Record<string, [stamps: number, gifts: number]>; near?: number };
+
 export type ReportPageAnswer = {
   businessId: string; pageId: string;
   cafe: { en: string; ar: string };
@@ -48,5 +55,8 @@ export type ReportPageAnswer = {
   soldOut: Record<string, string[]>;
   /** The night's ideas by café day, at most one for each area; a day without them shows the ready-made advice. */
   ideas?: Record<string, ReportIdea[]>;
+  /** Who came back, by café day, "7" and "30"; a day without its full orders has none. `stamps` is absent when it could not be read. Counts only.
+   *  Absent in an answer of an older server, and for a plan without the lists of past guests. */
+  customers?: { counts: Record<string, CustomerCount>; stamps?: StampCard };
   failed?: string[];
 };

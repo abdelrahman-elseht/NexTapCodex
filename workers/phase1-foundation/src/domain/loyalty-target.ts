@@ -20,6 +20,10 @@ export function stampCountSet(needed: string): string {
     stamps_target=${needed}`;
 }
 
+/** SQL, 1 or 0: this card's next real stamp gives a gift. The stamps toward it are counted on the card's own number, and that stamp moves the
+ * card to the current one (stampCountSet), so the gift comes when they reach `needed`. */
+export const nextStampGivesGift = (needed: string) => `(stamps%${cardTargetSql(needed)}+1>=${needed})`;
+
 /** The number a card row reads against in TypeScript. */
 export const cardTarget = (card: { stamps_target?: number | null }, programNeeded: number) =>
   card.stamps_target && card.stamps_target >= 2 ? card.stamps_target : programNeeded;
