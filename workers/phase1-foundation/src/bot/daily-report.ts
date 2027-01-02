@@ -4,12 +4,14 @@
 import type { Env } from "../env";
 import { shiftDay, weekdayOf } from "../domain/cafe-day";
 import { dayIn, hourIn, orderBook } from "../domain/order-book";
+import type { SavedOrder } from "../domain/order-records";
 import { dailyText } from "./daily-report-texts";
 import { inTime, noticePerson } from "./notice-send";
 import { claimNotice, retryNotice, type DueNotice } from "./notices";
 import { dayMonth, plainName } from "./offer-words";
 import type { Period, Report } from "./report-ask";
 import { change, notSold, readPageSales, soldItems, totals, weekBefore, type PageSales } from "./report-numbers";
+import type { SentReport } from "./report-ideas";
 import { reportOrigin, reportRow } from "./report-link";
 import { earlierLines, reportButtons, sumLines } from "./report-replies";
 import { soldOutTwoDays } from "./sold-out-days";
@@ -49,31 +51,33 @@ export function dailyReport(sales: PageSales, day: string, soldOut: ReadonlySet<
 async function prepare(env: Env, notice: DueNotice, day: string, now: Date) {
   const person = await noticePerson(env.DB, notice.userId!, notice.businessId);
   if (!person) return null;
-  const sales = await readPageSales(env.DB, (pageId) => orderBook(env, pageId), person, now);
+  let rows: SavedOrder[] = [];
+  const sales = await readPageSales(env.DB, (pageId) => ({ history: async () => rows = await orderBook(env, pageId).history() }), person, now);
   if (!sales) return null;
-  return { chatId: person.chatId, ...dailyReport(sales, day, await soldOutTwoDays(env, person.pageId, day, notice.timeZone, now), reportOrigin(env)) };
+  const soldOut = await soldOutTwoDays(env, person.pageId, day, notice.timeZone, now), made: SentReport = { person, day, sales, soldOut, rows };
+  return { chatId: person.chatId, ...dailyReport(sales, day, soldOut, reportOrigin(env)), made };
 }
 
 const failed = (reason: string, businessId: string) => console.error(JSON.stringify({ code: "daily_report_failed", reason, businessId }));
 
-/** True when the report was sent. */
-export async function sendDueReport(env: Env, notice: DueNotice, now: Date, telegram: TelegramClient): Promise<boolean> {
+/** What the sent report was made of, for the night's ideas (report-ideas.ts); null when none was sent. */
+export async function sendDueReport(env: Env, notice: DueNotice, now: Date, telegram: TelegramClient): Promise<SentReport | null> {
   const late = now.getTime() - Date.parse(notice.dueAt) > TOO_LATE_MS, day = coveredDay(notice);
   const { mine, next } = await claimNotice(env.DB, notice, late || notice.userId === null ? null : day, now);
-  if (!mine || late || notice.userId === null) return false;
+  if (!mine || late || notice.userId === null) return null;
   let message: Awaited<ReturnType<typeof prepare>>;
   try { message = await prepare(env, notice, day, now); } catch {
     failed("not_read", notice.businessId);
     await retryNotice(env.DB, notice, next, now);
-    return false;
+    return null;
   }
-  if (!message) return false;
+  if (!message) return null;
   try { await inTime(telegram.sendMessage(message.chatId, message.text, message.buttons)); } catch (error) {
     // only a clear no is tried again: after anything else it may have arrived
     const refused = error instanceof TelegramRefusedError;
     failed(refused ? "refused" : "unknown", notice.businessId);
     if (refused) await retryNotice(env.DB, notice, next, now);
-    return false;
+    return null;
   }
-  return true;
+  return message.made;
 }

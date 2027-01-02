@@ -58,6 +58,8 @@ Navigation: Parent [tests index](../INDEX.md).
 
 `late-lost-times.test.ts` covers the lost orders listed for each kept day of the report page: cancelled and never answered ones, oldest first, without their guest.
 
+`report-ideas.test.ts` covers the report's night ideas without a model: the facts of a day, their "why" in both languages, and everything the check refuses.
+
 `report-page.test.ts` covers the report page in Telegram: what it counts and says for a day, 7 days and 30, what to do first, the days its address opens, and where each advice button goes in the owner app.
 
 `order-sales.test.ts` covers the Sales page's numbers: what a day keeps, the sales read (midnight, late cancel, renamed item, days with no money, branches, very busy day), regular customers and the app's adding up.

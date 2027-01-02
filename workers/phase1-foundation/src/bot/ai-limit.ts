@@ -28,22 +28,25 @@ async function countCall({ db, businessId, timeZone, now }: AiBudget, kind: Kind
   return counts;
 }
 
+/** Takes one call from the café's day before it is made; throws ModelUnavailableError with none left. */
+export async function takeCall(budget: AiBudget, kind: Kind): Promise<void> {
+  let counts: Record<Kind, number>;
+  try { counts = await countCall(budget, kind); } catch (error) {
+    // The bot must not stop because its counter did.
+    console.error(JSON.stringify({ event: "telegram.ai_count_failed", businessId: budget.businessId, errorName: error instanceof Error ? error.name : "unknown" }));
+    return;
+  }
+  const other: Kind = kind === "decision" ? "text" : "decision";
+  // Only one call gets this number, so the line is written once a day, for whichever limit is reached first.
+  if (counts[kind] === DAILY_AI_CALLS[kind] && counts[other] < DAILY_AI_CALLS[other]) console.warn(JSON.stringify({ event: "telegram.ai_limit_reached", businessId: budget.businessId }));
+  if (counts[kind] > DAILY_AI_CALLS[kind]) throw new ModelUnavailableError(kind);
+}
+
 /** The models for one message of one café, each call taken from the café's day first. */
 export function limitedModels(models: { decision: DecisionModel; text: TextModel }, budget: AiBudget): { decision: DecisionModel; text: TextModel; limit: AiLimit } {
   const limit: AiLimit = { reached: false, told: false };
   const take = async (kind: Kind): Promise<void> => {
-    let counts: Record<Kind, number>;
-    try { counts = await countCall(budget, kind); } catch (error) {
-      // The bot must not stop because its counter did.
-      console.error(JSON.stringify({ event: "telegram.ai_count_failed", businessId: budget.businessId, errorName: error instanceof Error ? error.name : "unknown" }));
-      return;
-    }
-    const other: Kind = kind === "decision" ? "text" : "decision";
-    // Only one call gets this number, so the line is written once a day, for whichever limit is reached first.
-    if (counts[kind] === DAILY_AI_CALLS[kind] && counts[other] < DAILY_AI_CALLS[other]) console.warn(JSON.stringify({ event: "telegram.ai_limit_reached", businessId: budget.businessId }));
-    if (counts[kind] <= DAILY_AI_CALLS[kind]) return;
-    if (kind === "decision") limit.reached = true;
-    throw new ModelUnavailableError(kind);
+    try { await takeCall(budget, kind); } catch (error) { if (kind === "decision") limit.reached = true; throw error; }
   };
   const { decision, text } = models;
   return { limit,
