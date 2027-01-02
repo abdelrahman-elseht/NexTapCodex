@@ -10,11 +10,20 @@ export const REPORT_DAYS = 14;
 
 /** An order confirmed after more than the café's late minutes. No name, no phone number. */
 export type LateOrder = { at: number; hour: number; seconds: number; table: string; mode?: "delivery" | "pickup"; total?: number; currency?: string };
+/** A lost order: cancelled, or never answered on a day before today. No name, no phone number. */
+export type LostOrder = { at: number; hour: number; reason: "cancelled" | "unanswered"; total?: number; currency?: string };
+/** The part of the report an idea belongs to. */
+export type ReportArea = "sales" | "lost" | "late" | "hours";
+/** One idea of the night: the model words only `en` and `ar`, code checks them, writes `why` from the day's figures and picks where the button leads. */
+export type ReportIdea = { area: ReportArea; en: string; ar: string; why: { en: string; ar: string };
+  action: { kind: "add_phone" } | { kind: "offer"; items: string[] } | { kind: "item"; id: string } | { kind: "none" } };
 /** `late`: late orders of each local hour; `lost`: cancelled and never answered orders of each local hour (today's still
  *  waiting ones are not lost); `list`: the late orders, the longest wait first, at most 20. */
 export type TimesDay = { day: string; late: Record<string, number>; lost: Record<string, number>; list: LateOrder[];
   /** Gifts used on the day's confirmed orders, and the money they took off. Absent when none. */
-  gifts?: { orders: number; offMinor: number; currency: string } };
+  gifts?: { orders: number; offMinor: number; currency: string };
+  /** The lost orders, oldest first, at most 20. Absent in an answer of an older server. */
+  lostList?: LostOrder[]; };
 /** What the coming day holds: today's date before noon, tomorrow's from noon on. `booked`: orders guests asked for on that day and nobody
  *  has made yet, `first` the local hour of the earliest. `ending`: checkout offers, item offers and special menus whose last day it is. */
 export type NextDay = { day: string; booked: { orders: number; money: Money; first: number } | null; ending: Array<{ kind: "offer" | "menu"; en: string; ar: string }> };
@@ -37,5 +46,7 @@ export type ReportPageAnswer = {
   next: NextDay;
   /** Menu item ids sold out on that day and the day before it: today and yesterday only. */
   soldOut: Record<string, string[]>;
+  /** The night's ideas by café day, at most one for each area; a day without them shows the ready-made advice. */
+  ideas?: Record<string, ReportIdea[]>;
   failed?: string[];
 };

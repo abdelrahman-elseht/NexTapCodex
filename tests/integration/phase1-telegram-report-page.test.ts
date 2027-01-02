@@ -94,7 +94,8 @@ describe("Telegram report page", () => {
     expect([page.week[DAY], page.week["2026-12-29"]]).toEqual([{ now: { orders: 3, money: { EGP: 31_000 } }, was: { orders: 1, money: { EGP: 7_500 } }, hour: null }, null]);
     expect(page.times.minutes).toBe(5);
     expect(page.times.days.at(-1)).toEqual({ day: DAY, late: { 21: 2 }, lost: { 22: 1, 23: 1 }, list: [
-      { at: at(30, 21, 30), hour: 21, seconds: 1_200, table: "4", total: 8_000, currency: "EGP" }, { at: at(30, 21), hour: 21, seconds: 360, table: "4", total: 8_000, currency: "EGP" }] });
+      { at: at(30, 21, 30), hour: 21, seconds: 1_200, table: "4", total: 8_000, currency: "EGP" }, { at: at(30, 21), hour: 21, seconds: 360, table: "4", total: 8_000, currency: "EGP" }],
+      lostList: [{ at: at(30, 22), hour: 22, reason: "cancelled", total: 7_500, currency: "EGP" }, { at: at(30, 23), hour: 23, reason: "unanswered", total: 8_000, currency: "EGP" }] });
   });
 
   it("counts late by the café's own minutes, and lost as the Sales page does, for saved days and today", async () => {
