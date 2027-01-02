@@ -5,6 +5,7 @@ import { ChevronLeft, ChevronRight, Plus } from "lucide-react";
 import { Button } from "@/apps/shared/components/ui/button";
 import { Input } from "@/apps/shared/components/ui/input";
 import { MAX_MENU_TIME_NAME, type MenuTime } from "@/workers/phase1-foundation/src/domain/menu-times";
+import { TourButton } from "@/apps/owner/ui";
 import type { Locale } from "../catalog-model";
 import { BottomSheet, DiscardQuestion, QuietLine, SheetFrame, useFocusWrong } from "../sheet-parts";
 import { newTimeId, nextRamadan, PRESETS, type Preset } from "./model";
@@ -96,14 +97,14 @@ export function TimeSheet({ locale, pageLanguage, today, times, time, onSave, on
 
   const language = pageLanguage ?? locale;
   return <BottomSheet locale={locale} onClose={close}>
-    <SheetFrame locale={locale} title={title} onClose={close}
+    <SheetFrame locale={locale} title={title} onClose={close} tour={<TourButton sub="catalog-menu-time" />}
       footer={form && <>
         {problem?.words && <p role="alert" className="text-sm text-destructive">{problem.words}</p>}
-        <Button type="button" size="touch-lg" data-testid="time-save" className="w-full text-base font-semibold" onClick={save}>{say(locale, "Save", "حفظ")}</Button>
+        <Button type="button" size="touch-lg" data-testid="time-save" data-help="tour.time.save" className="w-full text-base font-semibold" onClick={save}>{say(locale, "Save", "حفظ")}</Button>
       </>}>
       {!form ? <div className="grid">
         <p className="pb-2 text-sm text-muted-foreground">{say(locale, "Pick one, then change anything.", "اختر واحدًا ثم غيّر ما تريد.")}</p>
-        {PRESETS.map((preset) => <button key={preset.key} type="button" data-preset={preset.key} onClick={() => pick(preset)}
+        {PRESETS.map((preset) => <button key={preset.key} type="button" data-preset={preset.key} data-help={preset.key === "breakfast" ? "tour.time.preset" : preset.key === "iftar" ? "tour.time.dated" : undefined} onClick={() => pick(preset)}
           className="flex min-h-12 items-center gap-3 border-b py-2 text-start outline-none focus-visible:ring-3 focus-visible:ring-ring/50">
           <span className="grid min-w-0 flex-1">
             <span className="text-sm font-semibold">{preset.name[locale]}</span>
@@ -111,23 +112,23 @@ export function TimeSheet({ locale, pageLanguage, today, times, time, onSave, on
           </span>
           <Next aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
         </button>)}
-        <button type="button" data-preset="own" onClick={() => pick(null)} className="flex min-h-12 items-center gap-3 border-b py-2 text-start outline-none focus-visible:ring-3 focus-visible:ring-ring/50">
+        <button type="button" data-preset="own" data-help="tour.time.own" onClick={() => pick(null)} className="flex min-h-12 items-center gap-3 border-b py-2 text-start outline-none focus-visible:ring-3 focus-visible:ring-ring/50">
           <span className="min-w-0 flex-1 text-sm font-semibold">{say(locale, "Your own", "وقت من اختيارك")}</span>
           <Plus aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
         </button>
       </div> : <div ref={boxes} className="grid grid-cols-[minmax(0,1fr)] gap-4">
-        {([language, language === "en" ? "ar" : "en"] as const).map((lang) => <label key={lang} className="grid gap-1 text-sm font-medium">
+        <div data-help="tour.time.name" className="grid gap-4">{([language, language === "en" ? "ar" : "en"] as const).map((lang) => <label key={lang} className="grid gap-1 text-sm font-medium">
           {lang === "en" ? say(locale, "Name in English", "الاسم بالإنجليزية") : say(locale, "Name in Arabic", "الاسم بالعربية")}
           <Input dir={lang === "ar" ? "rtl" : "ltr"} lang={lang} data-name={lang} maxLength={MAX_MENU_TIME_NAME} value={form[lang]} className="h-11"
             aria-invalid={problem?.box === "name" && lang === language ? true : undefined} onChange={(event) => change({ [lang]: event.target.value })} />
-        </label>)}
-        {form.hours.map(([from, to], at) => <RangeFields key={at} locale={locale} from={from} to={to}
-          onChange={(nextFrom, nextTo) => change({ hours: form.hours.map((pair, index) => index === at ? [nextFrom, nextTo] : pair) })} />)}
-        <div className="grid gap-1.5">
+        </label>)}</div>
+        <div data-help="tour.time.hours" className="grid gap-4">{form.hours.map(([from, to], at) => <RangeFields key={at} locale={locale} from={from} to={to}
+          onChange={(nextFrom, nextTo) => change({ hours: form.hours.map((pair, index) => index === at ? [nextFrom, nextTo] : pair) })} />)}</div>
+        <div data-help="tour.time.days" className="grid gap-1.5">
           <span className="text-sm font-medium">{say(locale, "Days", "الأيام")}</span>
           <DayChips locale={locale} days={form.days} onChange={(days) => change({ days })} />
         </div>
-        <QuietLine label={say(locale, "Only between two dates", "بين تاريخين فقط")} value={datesWords(form.from, form.to, locale) || say(locale, "No", "لا")}
+        <QuietLine help="tour.time.dates" label={say(locale, "Only between two dates", "بين تاريخين فقط")} value={datesWords(form.from, form.to, locale) || say(locale, "No", "لا")}
           open={datesOpen} onToggle={() => setDatesOpen(!datesOpen)} bad={problem?.box === "dates"}>
           <div className="grid grid-cols-[minmax(0,1fr)] gap-3">
             <div className="grid grid-cols-2 gap-2">
@@ -138,7 +139,7 @@ export function TimeSheet({ locale, pageLanguage, today, times, time, onSave, on
               </label>)}
             </div>
             {(form.from || form.to) && <Button type="button" variant="ghost" size="touch" className="justify-self-start" onClick={() => change({ from: "", to: "" })}>{say(locale, "Clear the dates", "امسح التاريخين")}</Button>}
-            {(form.from || form.to) && others.length > 0 && <div className="grid gap-1.5">
+            {(form.from || form.to) && others.length > 0 && <div data-help="tour.time.stops" className="grid gap-1.5">
               <span className="text-sm font-medium">{say(locale, "Stop these on those days", "أوقف هذه في تلك الأيام")}</span>
               <TickChips label={say(locale, "Stop these on those days", "أوقف هذه في تلك الأيام")} items={others.map((one) => ({ id: one.id, name: timeName(one, locale) }))} ticked={form.stops}
                 onToggle={(id) => change({ stops: form.stops.includes(id) ? form.stops.filter((one) => one !== id) : [...form.stops, id] })} />

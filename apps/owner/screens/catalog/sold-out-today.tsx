@@ -5,7 +5,7 @@ import { useState } from "react";
 import { ChevronLeft, ChevronRight, Loader2 } from "lucide-react";
 import { Button } from "@/apps/shared/components/ui/button";
 import { SheetDescription } from "@/apps/shared/components/ui/sheet";
-import { asError } from "../../ui";
+import { asError, TourButton } from "../../ui";
 import { isSoldOutNow, sellAllAgain, setSoldOut, soldOutNote, type SoldOutResult } from "../live-editor/editors/sold-out-switch";
 import type { CatalogProduct, Locale } from "./catalog-model";
 import { nameOf, ProductThumb } from "./product-row";
@@ -62,15 +62,15 @@ export function SoldOutToday({ businessId, pageId, locale, products, onSelling, 
       <span className="flex items-center gap-1 text-muted-foreground">{text(locale, "See all", "عرض الكل")}<Next aria-hidden="true" className="size-4" /></span>
     </button>
     {open && <BottomSheet locale={locale} onClose={() => setOpen(false)}>
-      <SheetFrame locale={locale} title={text(locale, "Sold out today", "نفد اليوم")} onClose={() => setOpen(false)}
-        footer={soldOut.length > 1 && <Button type="button" size="touch-lg" data-testid="sell-all-again" className="w-full text-base font-semibold" disabled={Boolean(busy)} focusableWhenDisabled={busy === "all"}
+      <SheetFrame locale={locale} title={text(locale, "Sold out today", "نفد اليوم")} onClose={() => setOpen(false)} tour={<TourButton sub="catalog-sold-out" />}
+        footer={soldOut.length > 1 && <Button type="button" size="touch-lg" data-testid="sell-all-again" data-help="tour.sold-out.all" className="w-full text-base font-semibold" disabled={Boolean(busy)} focusableWhenDisabled={busy === "all"}
           aria-label={busy === "all" ? text(locale, "Saving…", "جارٍ الحفظ…") : undefined}
           onClick={() => { const ids = soldOut.map((product) => product.id); void sell("all", ids, () => sellAllAgain(businessId, pageId, ids)); }}>
           {busy === "all" ? <Loader2 aria-hidden="true" className="size-5 motion-safe:animate-spin" /> : sellAllLabel(soldOut.length, locale)}
         </Button>}>
-        <SheetDescription className="text-sm text-muted-foreground">{text(locale, "Customers can’t order these. They come back by themselves at 4 AM.", "لا يمكن للعملاء طلبها. تعود وحدها الساعة 4 صباحًا.")}</SheetDescription>
+        <SheetDescription data-help="tour.sold-out.until" className="text-sm text-muted-foreground">{text(locale, "Customers can’t order these. They come back by themselves at 4 AM.", "لا يمكن للعملاء طلبها. تعود وحدها الساعة 4 صباحًا.")}</SheetDescription>
         <ul className="grid divide-y" data-help="catalog.sold-out.sheet">
-          {soldOut.map((product) => <li key={product.id} className="flex items-center gap-3 py-2">
+          {soldOut.map((product) => <li key={product.id} data-help="tour.sold-out.item" className="flex items-center gap-3 py-2">
             <ProductThumb businessId={businessId} pageId={pageId} locale={locale} product={product} className="size-12" />
             <span className="min-w-0 flex-1 break-words text-sm font-semibold">{nameOf(product, locale)}</span>
             <Button type="button" variant="outline" size="touch" className="shrink-0 font-semibold" data-help="catalog.sold-out.again" disabled={Boolean(busy)} focusableWhenDisabled={busy === product.id}

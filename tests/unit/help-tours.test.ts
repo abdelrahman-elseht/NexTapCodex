@@ -19,7 +19,10 @@ const seen = (screen: string, present: string[]): Event => ({ type: "world", wor
 const parts = (state: State) => view(state, topics)!.parts.map((index) => view(state, topics)!.topic.steps[index]!.anchor);
 const begin = (present: string[]) => run(initialState, seen("loyalty", present), { type: "open", topicId: "tour-loyalty" }, { type: "start" });
 
-/** The parts each state of a screen with tabs can show at once, beside `all`, which are always there. */
+const ticks = ["tour.ticks.search", "tour.ticks.item"];
+const makeTimes = ["tour.times.new", "tour.times.special"];
+
+/** The parts each state of a screen with tabs (or of a window with steps) can show at once, beside `all`, which are always there. */
 const TABS: Record<string, { all: string[]; tabs: Record<string, string[]> }> = {
   "tour-loyalty": { all: ["tour.loyalty.tabs"], tabs: {
     customers: ["tour.loyalty.fix", "tour.loyalty.summary"],
@@ -30,6 +33,36 @@ const TABS: Record<string, { all: string[]; tabs: Record<string, string[]> }> = 
   "tour-pager-devices": { all: ["pager.tabs"], tabs: {
     phones: ["tour.pager.devices", "pager.test", "pager.connect"],
     settings: ["tour.pager.stops", "pager.line-counter", "pager.line-tables", "tour.pager.limits"],
+  } },
+  "tour-catalog-offer": { all: [], tabs: {
+    "no offer": ["tour.offer.item", "tour.offer.mode", "catalog.offer.save"],
+    offer: ["tour.offer.mode", "catalog.offer.amount", "tour.offer.sticker", "catalog.offer.starts", "catalog.offer.ends", "catalog.offer.words", "catalog.offer.save"],
+    "made elsewhere": ["tour.offer.item", "catalog.offer.shared", "tour.offer.open"],
+  } },
+  "tour-catalog-menu-times": { all: [], tabs: {
+    empty: ["tour.times.empty", ...makeTimes],
+    "no row open": ["tour.times.runs", "tour.times.warning", "tour.times.bar", "tour.times.time", "tour.times.menu", ...makeTimes],
+    "only ended menus": ["tour.times.warning", "tour.times.bar", "tour.times.time", "tour.times.ended", ...makeTimes],
+    "to read only": ["tour.times.runs", "tour.times.warning", "tour.times.bar", "tour.times.row"],
+    "a time open": ["tour.times.hours", "tour.times.days", "tour.times.sections", "tour.times.edit", "tour.times.delete", ...makeTimes],
+    "a special menu open": ["tour.times.menu-change", "tour.times.menu-skip", "tour.times.menu-end", "tour.times.menu-delete", ...makeTimes],
+    "an ended menu open": ["tour.times.menu-again", "tour.times.menu-delete", ...makeTimes],
+  } },
+  "tour-catalog-menu-time": { all: [], tabs: {
+    "ready-made": ["tour.time.preset", "tour.time.dated", "tour.time.own"],
+    form: ["tour.time.name", "tour.time.hours", "tour.time.days", "tour.time.dates", "tour.time.stops", "tour.time.save"],
+  } },
+  "tour-catalog-special-menu": { all: [], tabs: {
+    occasions: ["tour.special.start-days", "tour.special.start-ramadan", "tour.special.start-dates"],
+    "some days, once": ["tour.special.days", "tour.special.often", "tour.special.dates", "tour.special.hours", "tour.special.mode", "tour.special.name", "tour.special.next"],
+    "some days, two menus meet": ["tour.special.days", "tour.special.dates", "tour.special.hours", "tour.special.mode", "tour.special.name", "tour.special.rival", "tour.special.next"],
+    christmas: ["tour.special.day", "tour.special.dates", "tour.special.hours", "tour.special.mode", "tour.special.name", "tour.special.rival", "tour.special.next"],
+    items: ["tour.special.back", ...ticks, "tour.special.save"],
+  } },
+  "tour-catalog-options": { all: [], tabs: {
+    ask: ["catalog.option.choice", "catalog.option.extras", "catalog.option.items"],
+    group: ["tour.option.name", "tour.option.required", "tour.option.many", "catalog.option.row", "tour.option.add", "catalog.option.remove", "catalog.option.done"],
+    items: ["tour.option.search", "catalog.option.item", "tour.option.must", "catalog.option.name.show", "catalog.option.items.add"],
   } },
 };
 
@@ -96,6 +129,21 @@ describe("page tours", () => {
     const list = open("tour-catalog", at());
     expect(parts(list)).toEqual(["catalog.product"]);
     expect(run(list, at("catalog-product")).status).toBe("idle");
+  });
+
+  it("explains the open time's row on Menu times, and the page itself once the row is closed", () => {
+    const at = (present: string[]): Event => ({ type: "world", world: { screen: "catalog", sub: "catalog-menu-times", present, states: {}, item: null } });
+    const open = (present: string[]) => parts(run(initialState, at(present), { type: "open", topicId: "tour-catalog-menu-times" }, { type: "start" }));
+    expect(open(["tour.times.new", "tour.times.sections", "tour.times.hours"])).toEqual(["tour.times.hours", "tour.times.sections", "tour.times.new"]);
+    expect(open(["tour.times.new", "tour.times.special", "tour.times.empty"])).toEqual(["tour.times.empty", "tour.times.new", "tour.times.special"]);
+  });
+
+  it("ends a window's tour when the window closes over the same route", () => {
+    const at = (sub?: string): Event => ({ type: "world", world: { screen: "catalog", ...(sub ? { sub } : {}), present: ["catalog.add-product.names", "catalog.add-product.price"], states: {}, item: null } });
+    const adding = run(initialState, at("catalog-add-product"), { type: "open", topicId: "tour-catalog-add-product" }, { type: "start" });
+    expect(parts(adding)).toEqual(["catalog.add-product.names", "catalog.add-product.price"]);
+    expect(run(adding, at()).status).toBe("idle");
+    expect(run(adding, at("catalog-options")).status).toBe("idle");
   });
 
   it("keeps the owner's tours off the cashier phone and the cashier's off the owner app", () => {

@@ -57,6 +57,8 @@ export default function MenuTimesPage({ businessId, pageId, locale, pageLanguage
   useEffect(() => { if (open === null) setStarting(null); }, [open]);
   useEffect(() => { if ((open === "new" || open === NEW_MENU) && full) onClose(); }, [open, full]);
 
+  // A row that is open is what the page's tour explains; else the page itself.
+  const closed = openId === null;
   const heading = <h1 className="text-xl font-semibold tracking-tight">{say(locale, "Menu times", "أوقات القائمة")}</h1>;
   const tier = lockedTier(plan, "menuTimes");
   if (plan === undefined || tier !== null) return <div data-testid="menu-times" className="grid gap-3">{heading}
@@ -110,7 +112,7 @@ export default function MenuTimesPage({ businessId, pageId, locale, pageLanguage
   const back = (time: MenuTime, skip: MenuTime) => apply((current) => bringBack(current, skip.id, time.id), { en: `${timeName(time, "en")} is back`, ar: `عادت ${timeName(time, "ar")}` });
   const menuRow = (time: MenuTime) => {
     const next = all.length < MAX_MENU_TIMES ? nextDates(all, time, cafe) : null;
-    return <MenuRow key={time.id} locale={locale} time={time} items={catalog.products.filter((product) => product.visible && onMenu(catalog, product, time.id)).length} over={over.includes(time)}
+    return <MenuRow key={time.id} marked={closed && (!coming.length || !over.includes(time))} locale={locale} time={time} items={catalog.products.filter((product) => product.visible && onMenu(catalog, product, time.id)).length} over={over.includes(time)}
       open={openId === time.id} readOnly={readOnly} skips={skipsOf(all, time.id, cafe.date)} next={next} onToggle={() => setOpenId(openId === time.id ? null : time.id)} onEdit={() => onOpen(time.id)}
       onSkip={() => apply((current) => skipNext(current, time, cafe) ?? current, { en: `${timeName(time, "en")} left out ${spanWords(next!, "en")}`, ar: `توقفت ${timeName(time, "ar")} ${spanWords(next!, "ar")}` })}
       onBack={(skip) => back(time, skip)} onEnd={() => apply((current) => endMenu(current, time, cafe), { en: `${timeName(time, "en")} ended`, ar: `انتهت ${timeName(time, "ar")}` })} onDelete={() => setDeleting(time.id)} />;
@@ -124,8 +126,8 @@ export default function MenuTimesPage({ businessId, pageId, locale, pageLanguage
   return <div data-testid="menu-times" className="grid grid-cols-[minmax(0,1fr)] gap-3">
     {heading}
     {readOnly && (lockedByPro(plan, "menuTimesEdit") ? <ProLock feature="menuTimes" locale={locale} /> : <FeatureLock feature="menuTimesEdit" tier={editTier} locale={locale} />)}
-    <WhatRuns locale={locale} times={all} date={cafe.date} />
-    {empty && <Warning testid="empty-hours" title={empty.title(locale)} body={empty.body(locale)} />}
+    <WhatRuns locale={locale} times={all} date={cafe.date} on={closed} />
+    {empty && <Warning on={closed} testid="empty-hours" title={empty.title(locale)} body={empty.body(locale)} />}
     {firstOutside && (() => {
       const found = warnings.get(firstOutside.id)!;
       const name = timeName(firstOutside, locale);
@@ -136,7 +138,7 @@ export default function MenuTimesPage({ businessId, pageId, locale, pageLanguage
         : found.kind === "after" ? say(locale, `${name} ends after you close`, `${name} ينتهي بعد أن تغلق`)
           : found.kind === "during" ? say(locale, `${name} runs while you are closed`, `${name} يستمر وأنت مغلق`)
             : say(locale, `${name} is outside your opening hours`, `${name} خارج مواعيد العمل`);
-      return <Warning testid="outside-hours" title={title} body={`${at}${fix}`} />;
+      return <Warning on={closed} testid="outside-hours" title={title} body={`${at}${fix}`} />;
     })()}
     {views.length > 1 && <div role="group" aria-label={say(locale, "Which days", "أي أيام")} className="flex gap-1 overflow-x-auto rounded-xl bg-muted p-1">
       {views.map((one) => <button key={one.key} type="button" data-view={one.key} aria-pressed={one.key === view.key} onClick={() => setChosen(one.key)}
@@ -144,14 +146,14 @@ export default function MenuTimesPage({ businessId, pageId, locale, pageLanguage
         {one.key === "normal" ? say(locale, "Normal days", "الأيام العادية") : datesWords(one.from, one.to, locale)}</button>)}
     </div>}
     {week && <p data-testid="open-line" className="text-sm text-muted-foreground">{openWords(week, locale)}</p>}
-    {running.length > 0 && <DayBar locale={locale} axis={axis} closed={week ? closedOn(week, axis) : []}
+    {running.length > 0 && <div data-help={closed ? "tour.times.bar" : undefined}><DayBar locale={locale} axis={axis} closed={week ? closedOn(week, axis) : []}
       gaps={gapHere ? merge(gapHere.ranges.flatMap((range) => onAxis(range, axis))) : []}
       label={`${say(locale, "The day", "اليوم")}: ${running.map((time) => `${timeName(time, locale)} ${stopped.has(time.id) ? say(locale, "paused", "متوقف") : hoursWords(time, locale)}`).join(say(locale, "; ", "؛ "))}`}
       rows={running.map((time) => ({ id: time.id, name: timeName(time, locale), pieces: stretches(time).flatMap((range) => onAxis(range, axis)), paused: stopped.has(time.id),
-        dim: Boolean(openId && openId !== time.id && running.some((one) => one.id === openId)) }))} />}
-    {!listed.length && <p className="py-2 text-sm text-muted-foreground">{say(locale, "No menu times yet. Everything is served all day.", "لا توجد أوقات بعد. كل شيء يُقدَّم طوال اليوم.")}</p>}
+        dim: Boolean(openId && openId !== time.id && running.some((one) => one.id === openId)) }))} /></div>}
+    {!listed.length && <p data-help="tour.times.empty" className="py-2 text-sm text-muted-foreground">{say(locale, "No menu times yet. Everything is served all day.", "لا توجد أوقات بعد. كل شيء يُقدَّم طوال اليوم.")}</p>}
     {times.length > 0 && <div className="border-b">
-      {rows.map((time) => <Fragment key={time.id}><TimeRow locale={locale} time={time} categories={draft.categories} items={served(time)} readOnly={readOnly}
+      {rows.map((time) => <Fragment key={time.id}><TimeRow marked={closed} locale={locale} time={time} categories={draft.categories} items={served(time)} readOnly={readOnly}
         paused={views.filter((one) => one.key !== "normal" && runsIn(time, one, today) && stoppedIn(times, one, today).has(time.id))
           .map((one) => say(locale, `Paused ${datesWords(one.from, one.to, "en")}`, `متوقف ${datesWords(one.from, one.to, "ar")}`))}
         warning={warnings.has(time.id) ? outsideWords[warnings.get(time.id)!.kind] : ""}
@@ -180,8 +182,8 @@ export default function MenuTimesPage({ businessId, pageId, locale, pageLanguage
   </div>;
 }
 
-function Warning({ testid, title, body }: { testid: string; title: string; body: string }) {
-  return <div role="status" data-testid={testid} className="flex gap-3 rounded-lg bg-muted p-3 text-sm">
+function Warning({ on, testid, title, body }: { /** Its tour part. */ on: boolean; testid: string; title: string; body: string }) {
+  return <div role="status" data-testid={testid} data-help={on ? "tour.times.warning" : undefined} className="flex gap-3 rounded-lg bg-muted p-3 text-sm">
     <TriangleAlert aria-hidden="true" className="size-5 shrink-0 text-destructive" />
     <div className="grid min-w-0 gap-0.5 break-words"><p className="font-semibold">{title}</p><p className="text-muted-foreground">{body}</p></div>
   </div>;

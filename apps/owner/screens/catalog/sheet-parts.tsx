@@ -31,8 +31,8 @@ export function BottomSheet({ locale, onClose, children }: { locale: Locale; onC
   </Sheet>;
 }
 
-/** `inline`: no window of its own, so `onClose` is a back arrow beside the title instead of Close. */
-export function SheetFrame({ locale, title, onClose, footer, help, inline, children }: { locale: Locale; title: string; onClose: () => void; footer?: ReactNode; help?: string; inline?: boolean; children: ReactNode }) {
+/** `inline`: no window of its own, so `onClose` is a back arrow beside the title instead of Close. `tour`: the window's "?" (TourButton). */
+export function SheetFrame({ locale, title, onClose, footer, help, tour, inline, children }: { locale: Locale; title: string; onClose: () => void; footer?: ReactNode; help?: string; tour?: ReactNode; inline?: boolean; children: ReactNode }) {
   const Back = locale === "ar" ? ChevronRight : ChevronLeft;
   return <div data-help={help} className={cn("flex min-h-0 flex-col", inline ? "flex-1" : "max-h-[92dvh]")}>
     {inline ? <div className="flex items-center gap-1 px-2 pt-2 pb-1">
@@ -40,7 +40,7 @@ export function SheetFrame({ locale, title, onClose, footer, help, inline, child
       <h3 className="min-w-0 flex-1 break-words text-lg font-semibold">{title}</h3>
     </div> : <div className="flex items-center gap-3 px-4 pt-4 pb-3">
       <SheetTitle className="min-w-0 flex-1 break-words text-lg font-semibold">{title}</SheetTitle>
-      <Button type="button" variant="secondary" size="touch-icon" data-help="catalog.sheet.close" aria-label={text(locale, "Close", "إغلاق")} onClick={onClose}><X aria-hidden="true" className="size-5" /></Button>
+      <div className="flex shrink-0 gap-1">{tour}<Button type="button" variant="secondary" size="touch-icon" data-help="catalog.sheet.close" aria-label={text(locale, "Close", "إغلاق")} onClick={onClose}><X aria-hidden="true" className="size-5" /></Button></div>
     </div>}
     <div className="grid min-h-0 grid-cols-[minmax(0,1fr)] content-start gap-4 overflow-y-auto overscroll-contain px-4 pb-4">{children}</div>
     {footer && <div data-help-keep className="grid gap-2 border-t px-4 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))]">{footer}</div>}

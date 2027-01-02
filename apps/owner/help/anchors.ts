@@ -153,6 +153,26 @@ export const ANCHORS = [
   "tour.requests.name", "tour.requests.status", "tour.team.people", "tour.team.invites",
   "tour.telegram.page", "tour.telegram.who", "tour.telegram.connect", "tour.telegram.link", "tour.telegram.connected",
   "tour.usage.contact", "tour.usage.plan", "tour.usage.features",
+  // Parts that only the tours of the Products windows and its Menu times page name (help/topics/sub-tours.ts).
+  /** `tour.photo.tile`: a photo picker's square alone, where `photo.<slot>` also holds the boxes beside it. */
+  "catalog.add-product.options", "catalog.add-product.next", "tour.photo.tile",
+  "catalog.option.choice", "catalog.option.extras", "catalog.option.items", "catalog.option.row", "catalog.option.item", "catalog.option.name.show", "catalog.option.items.add",
+  "tour.option.name", "tour.option.required", "tour.option.many", "tour.option.add", "catalog.option.remove", "tour.option.search", "tour.option.must",
+  /** The offer window: `item` only while no offer is chosen, or for one made elsewhere (`open` leads to it). */
+  "tour.offer.item", "tour.offer.mode", "tour.offer.sticker", "tour.offer.open",
+  "tour.sold-out.until", "tour.sold-out.item", "tour.sold-out.all",
+  /** Menu times. `runs` to `menu`: no row is open (`row`: to read only; `ended`: no other special menu is there). The
+   *  rest, but for the two buttons, are an open row's. */
+  "tour.times.runs", "tour.times.warning", "tour.times.bar", "tour.times.empty", "tour.times.row", "tour.times.time", "tour.times.menu", "tour.times.ended",
+  "tour.times.hours", "tour.times.days", "tour.times.sections", "tour.times.edit", "tour.times.delete",
+  "tour.times.menu-change", "tour.times.menu-again", "tour.times.menu-skip", "tour.times.menu-end", "tour.times.menu-delete", "tour.times.new", "tour.times.special",
+  /** One time: the ready-made ones, then the form. `stops`: once it has dates. */
+  "tour.time.preset", "tour.time.dated", "tour.time.own", "tour.time.name", "tour.time.hours", "tour.time.days", "tour.time.dates", "tour.time.stops", "tour.time.save",
+  /** One special menu: its occasions, when it runs, then its items (`tour.ticks.*`, the menu to tick). `rival`: another
+   *  one is on the same days; `often` then gives way to it. */
+  "tour.special.start-days", "tour.special.start-ramadan", "tour.special.start-dates", "tour.special.days", "tour.special.often", "tour.special.day", "tour.special.dates",
+  "tour.special.hours", "tour.special.mode", "tour.special.name", "tour.special.rival", "tour.special.next", "tour.special.back", "tour.ticks.search", "tour.ticks.item", "tour.special.save",
+  "tour.served.same", "tour.served.all-day", "tour.served.time", "tour.served.special", "tour.served.new", "tour.served.save",
   /** The cashier phone's Orders page (help/topics/counter-tours.ts). `empty-new`: New with nothing in it, on a phone new
    *  orders reach. `empty`: any other tab with nothing in it. */
   "tour.counter.tabs", "tour.counter.scan", "tour.counter.list", "tour.counter.empty-new", "tour.counter.empty", "tour.counter.ring", "tour.counter.help",

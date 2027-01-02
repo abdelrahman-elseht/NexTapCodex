@@ -5,6 +5,7 @@ import { useEffect, useState, type ReactNode, type RefObject } from "react";
 import { Check, Plus } from "lucide-react";
 import { Button } from "@/apps/shared/components/ui/button";
 import { cn } from "@/apps/shared/utils";
+import { TourButton } from "@/apps/owner/ui";
 import { FeatureLock, lockedByPro, lockedTier, ProLock, type PlanFeatureState } from "@/apps/owner/plan-features";
 import { USUAL, type MenuTime } from "@/workers/phase1-foundation/src/domain/menu-times";
 import { isSkip } from "@/workers/phase1-foundation/src/domain/special-menu-change";
@@ -59,8 +60,8 @@ export default function ServedSheet({ businessId, pageId, locale, pageLanguage, 
   const save = () => { if (dirty) onSave(now); else onClose(); };
 
   return <BottomSheet locale={locale} onClose={onClose}>
-    <SheetFrame locale={locale} title={say(locale, "When is this served?", "متى يُقدَّم هذا؟")} onClose={onClose}
-      footer={!readOnly && <Button type="button" size="touch-lg" data-testid="served-save" className="w-full text-base font-semibold" onClick={save}>{say(locale, "Save", "حفظ")}</Button>}>
+    <SheetFrame locale={locale} title={say(locale, "When is this served?", "متى يُقدَّم هذا؟")} onClose={onClose} tour={<TourButton sub="catalog-served" />}
+      footer={!readOnly && <Button type="button" size="touch-lg" data-testid="served-save" data-help="tour.served.save" className="w-full text-base font-semibold" onClick={save}>{say(locale, "Save", "حفظ")}</Button>}>
       <div className="flex items-center gap-3">
         <ProductThumb businessId={businessId} pageId={pageId} locale={locale} product={product} className="size-11" />
         <div className="grid min-w-0 flex-1">
@@ -70,15 +71,17 @@ export default function ServedSheet({ businessId, pageId, locale, pageLanguage, 
       </div>
       {readOnly && (lockedByPro(plan, "menuTimesEdit") ? <ProLock feature="menuTimes" locale={locale} /> : <FeatureLock feature="menuTimesEdit" tier={editTier} locale={locale} />)}
       <div role="group" aria-label={say(locale, "When is this served?", "متى يُقدَّم هذا؟")} className="grid">
-        <Choice value="same" round on={usual} disabled={readOnly} title={same} more={sameMore} onPress={() => { if (!usual) setPicked(asUsual(own, times)); }} />
-        <Choice value="all-day" round on={now !== null && !now.length} disabled={readOnly} title={say(locale, "All day", "طوال اليوم")} onPress={() => setPicked([])} />
-        {times.map((time) => <Choice key={time.id} value={time.id} on={shown.includes(time.id)} disabled={readOnly} title={timeName(time, locale)} more={hoursWords(time, locale)} onPress={() => setPicked(ticked(now, time, times))} />)}
+        <Choice help="tour.served.same" value="same" round on={usual} disabled={readOnly} title={same} more={sameMore} onPress={() => { if (!usual) setPicked(asUsual(own, times)); }} />
+        <Choice help="tour.served.all-day" value="all-day" round on={now !== null && !now.length} disabled={readOnly} title={say(locale, "All day", "طوال اليوم")} onPress={() => setPicked([])} />
+        {times.map((time) => <Choice key={time.id} {...(time.only ? TICK.special : TICK.time)} value={time.id} on={shown.includes(time.id)} disabled={readOnly} title={timeName(time, locale)} more={hoursWords(time, locale)} onPress={() => setPicked(ticked(now, time, times))} />)}
       </div>
-      {!times.length && !readOnly && <Button type="button" variant="outline" data-testid="served-new-time" className={addButton} onClick={onNewTime}><Plus aria-hidden="true" />{say(locale, "New time", "وقت جديد")}</Button>}
+      {!times.length && !readOnly && <Button type="button" variant="outline" data-testid="served-new-time" data-help="tour.served.new" className={addButton} onClick={onNewTime}><Plus aria-hidden="true" />{say(locale, "New time", "وقت جديد")}</Button>}
     </SheetFrame>
   </BottomSheet>;
 }
 
+/** Written out so the guard test finds the markers the tour names. */
+const TICK = { time: { help: "tour.served.time" }, special: { help: "tour.served.special" } };
 const inOrder = (ids: readonly string[], times: readonly MenuTime[]) => [USUAL, ...times.map((time) => time.id)].filter((id) => ids.includes(id));
 /** Served as its sections are, and still on the special menus it is on. */
 function asUsual(ids: readonly string[], times: readonly MenuTime[]): string[] | null {
@@ -98,8 +101,8 @@ function ticked(now: readonly string[] | null, time: MenuTime, times: readonly M
 }
 
 /** One line to choose: `round` for the two answers that stand alone, else a box to tick. */
-function Choice({ value, round, on, disabled, title, more, onPress }: { value: string; round?: boolean; on: boolean; disabled: boolean; title: string; more?: ReactNode; onPress: () => void }) {
-  return <button type="button" role={round ? "radio" : "checkbox"} aria-checked={on} disabled={disabled} data-choice={value} onClick={onPress}
+function Choice({ help, value, round, on, disabled, title, more, onPress }: { help: string; value: string; round?: boolean; on: boolean; disabled: boolean; title: string; more?: ReactNode; onPress: () => void }) {
+  return <button type="button" role={round ? "radio" : "checkbox"} aria-checked={on} disabled={disabled} data-help={help} data-choice={value} onClick={onPress}
     className="flex min-h-12 items-center gap-3 border-b py-2 text-start outline-none focus-visible:ring-3 focus-visible:ring-ring/50 disabled:opacity-60">
     <span aria-hidden="true" className={cn("flex size-6 shrink-0 items-center justify-center border", round ? "rounded-full" : "rounded-md", on && "border-foreground bg-foreground text-background")}>{on && <Check className="size-4" />}</span>
     <span className="grid min-w-0 flex-1">

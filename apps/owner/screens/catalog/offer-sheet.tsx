@@ -9,7 +9,7 @@ import { Sheet, SheetContent, SheetTitle } from "@/apps/shared/components/ui/she
 import { plainBox } from "@/apps/owner/number-text";
 import { clockTime, zoneWords } from "@/apps/shared/clock";
 import { localInputToUtc } from "@/apps/shared/schedule-time";
-import { pathFor } from "../../ui";
+import { pathFor, TourButton } from "../../ui";
 import { Field, Segmented } from "../live-editor/editors/controls";
 import { offerAmountProblem, type OfferChoice } from "../live-editor/editors/offer-fields";
 import type { OfferSchedule } from "../live-editor/editors/offers-api";
@@ -57,10 +57,11 @@ export function OfferSheet({ businessId, pageId, locale, currency, timeZone, pro
       <div data-help="catalog.offer" className="grid gap-4 overflow-y-auto p-4 pb-[calc(1rem+env(safe-area-inset-bottom))]">
         <div className="flex items-center gap-3">
           <ProductThumb businessId={businessId} pageId={pageId} locale={locale} product={product} />
-          <div className="min-w-0 flex-1">
+          <div data-help={shared || choice.mode === "none" ? "tour.offer.item" : undefined} className="min-w-0 flex-1">
             <SheetTitle className="break-words text-base font-semibold">{nameOf(product, locale)}</SheetTitle>
             <p className="text-sm text-muted-foreground">{product.priceMinor === null ? text(locale, "No price", "بلا سعر") : `${money(product.priceMinor)} ${currency}`}</p>
           </div>
+          <TourButton sub="catalog-offer" />
           <Button type="button" variant="secondary" size="touch" disabled={busy} onClick={onClose}>{text(locale, "Close", "إغلاق")}</Button>
         </div>
         {shared ? <div data-help="catalog.offer.shared" className="grid gap-2 text-sm">
@@ -68,13 +69,13 @@ export function OfferSheet({ businessId, pageId, locale, currency, timeZone, pro
             ? text(locale, `This product is in an offer with other products: ${offer.draft.productIds.filter((id) => id !== product.id).map(productName).join(", ")}.`, `هذا المنتج في عرض مع منتجات أخرى: ${offer.draft.productIds.filter((id) => id !== product.id).map(productName).join("، ")}.`)
             : text(locale, "This offer was made in the Offers editor and holds more than this sheet can.", "هذا العرض أُنشئ من محرر العروض ويحمل أكثر مما تعرضه هذه النافذة.")}</p>
           <p className="text-muted-foreground">{text(locale, "Change it on Your page, in Offers.", "غيّره من «صفحتك»، في «العروض».")}</p>
-          <Link to={`${pathFor(businessId, pageId, "pages")}#offers`} className="inline-flex min-h-11 w-fit items-center font-medium underline underline-offset-4">{text(locale, "Open Offers", "افتح العروض")}</Link>
+          <Link to={`${pathFor(businessId, pageId, "pages")}#offers`} data-help="tour.offer.open" className="inline-flex min-h-11 w-fit items-center font-medium underline underline-offset-4">{text(locale, "Open Offers", "افتح العروض")}</Link>
         </div> : <>
-          <Segmented label={text(locale, "Offer", "العرض")} value={choice.mode} onChange={(mode) => set({ mode })} options={[
+          <div data-help="tour.offer.mode"><Segmented label={text(locale, "Offer", "العرض")} value={choice.mode} onChange={(mode) => set({ mode })} options={[
             { value: "none", label: text(locale, "No offer", "بلا عرض") },
             { value: "percent", label: text(locale, "% off", "خصم %") },
             { value: "price" as const, label: text(locale, "New price", "سعر جديد") },
-          ]} />
+          ]} /></div>
           {choice.mode !== "none" && <>
             <Field id="offer-amount" label={amountLabel} {...(problem ? { error: problem } : {})}>
               <div className="flex items-center gap-2">

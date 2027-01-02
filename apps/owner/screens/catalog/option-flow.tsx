@@ -9,6 +9,7 @@ import { Checkbox } from "@/apps/shared/components/ui/checkbox";
 import { Input } from "@/apps/shared/components/ui/input";
 import { cn } from "@/apps/shared/utils";
 import { plainBox } from "@/apps/owner/number-text";
+import { TourButton } from "@/apps/owner/ui";
 import { ownerErrorText } from "@/apps/owner/error-text";
 import { usePlanFeatures } from "@/apps/owner/plan-features";
 import { Segmented, SwitchRow } from "../live-editor/editors/controls";
@@ -41,12 +42,14 @@ export type OptionFlowProps = {
   held?: GroupHeld | undefined;
   /** Hears what is typed and not done, so that it can be kept through a reload; null when there is nothing to keep. */
   onHold?: ((held: GroupHeld | null) => void) | undefined;
+  /** On the Products screen: the window has a "?" with its own tour. The setup and the offer card have none. */
+  tour?: boolean;
 };
 
 type Step = "ask" | "group" | "items" | "pick";
 export type GroupHeld = { draft: GroupDraft; step: Exclude<Step, "ask"> };
 
-export function OptionFlow({ businessId, pageId, locale, pageLanguage, currency, itemId, itemName, products, options, groupId, onChange, onClose, onDirty, bundle, held, onHold }: OptionFlowProps) {
+export function OptionFlow({ businessId, pageId, locale, pageLanguage, currency, itemId, itemName, products, options, groupId, onChange, onClose, onDirty, bundle, held, onHold, tour }: OptionFlowProps) {
   const language = pageLanguage ?? locale;
   const editing = options.find((option) => option.id === groupId);
   const [draft, setDraft] = useState<GroupDraft | null>(() => held?.draft ?? (editing ? draftFromOption(editing) : null));
@@ -110,8 +113,9 @@ export function OptionFlow({ businessId, pageId, locale, pageLanguage, currency,
   </>;
 
   const inline = Boolean(bundle);
+  const help = tour && <TourButton sub="catalog-options" />;
   const steps = <>
-    {step === "ask" ? <SheetFrame locale={locale} inline={inline} title={text(locale, "What are you adding?", "ماذا تريد أن تضيف؟")} onClose={close} help="catalog.option.ask">
+    {step === "ask" ? <SheetFrame locale={locale} inline={inline} title={text(locale, "What are you adding?", "ماذا تريد أن تضيف؟")} onClose={close} help="catalog.option.ask" tour={help}>
       {noRoom && <p role="status" className="text-sm text-destructive">{ownerErrorText("plan_choice_limit", "", locale)}</p>}
       <AskButton locale={locale} help="catalog.option.choice" onClick={() => begin("choice")} icon={<CircleDot className="size-6" />}
         title={text(locale, "A choice they must make", "اختيار لا بد منه")} words={bundle ? text(locale, "Like a pastry with the coffee. They pick one.", "مثل مخبوز مع القهوة. يختار واحدًا.") : text(locale, "Like size. They pick one before ordering.", "مثل الحجم. يختار واحدًا قبل الطلب.")} />
@@ -126,16 +130,16 @@ export function OptionFlow({ businessId, pageId, locale, pageLanguage, currency,
         businessId={businessId} pageId={pageId} locale={locale} currency={currency} items={items} draft={draft} alone={step === "items"} itemName={itemName} bundle={inline}
         onDraft={(next) => { setRefused(""); setDraft(next); }} onClose={step === "pick" ? () => setStep("group") : close}
         onDone={(next) => { if (step === "pick") { setDraft(next); setStep("group"); } else done(next); }}
-        notes={notes} />
-    : draft && <SheetFrame locale={locale} inline={inline} title={(locale === "ar" ? draft.ar || draft.en : draft.en || draft.ar) || text(locale, "New choice", "اختيار جديد")} onClose={close} help="catalog.option.group"
+        notes={notes} tour={help} />
+    : draft && <SheetFrame locale={locale} inline={inline} title={(locale === "ar" ? draft.ar || draft.en : draft.en || draft.ar) || text(locale, "New choice", "اختيار جديد")} onClose={close} help="catalog.option.group" tour={help}
         footer={<>{notes}<Button type="button" size="touch-lg" data-help="catalog.option.done" className="w-full text-base font-semibold" onClick={() => done(draft)}>{text(locale, "Done", "تم")}</Button></>}>
       <NameBoxes locale={locale} first={language} draft={draft} bad={Boolean(problems?.name)} onChange={set} />
-      <div className="grid gap-1.5">
+      <div data-help="tour.option.required" className="grid gap-1.5">
         <span className="text-sm font-medium">{text(locale, "Must the customer pick?", "هل يجب على العميل الاختيار؟")}</span>
         <Segmented label={text(locale, "Must the customer pick?", "هل يجب على العميل الاختيار؟")} value={draft.required ? "yes" : "no"} onChange={(value) => set({ required: value === "yes" })}
           options={[{ value: "no", label: text(locale, "No, they can skip", "لا، يمكنه التخطي") }, { value: "yes", label: text(locale, "Yes", "نعم") }]} />
       </div>
-      <div className="grid gap-1.5">
+      <div data-help="tour.option.many" className="grid gap-1.5">
         <span className="text-sm font-medium">{text(locale, "How many can they pick?", "كم يمكنه أن يختار؟")}</span>
         <Segmented label={text(locale, "How many can they pick?", "كم يمكنه أن يختار؟")} value={draft.multi ? "many" : "one"} onChange={(value) => set({ multi: value === "many", max: Math.max(2, draft.max) })}
           options={[{ value: "one", label: text(locale, "Only one", "واحد فقط") }, { value: "many", label: text(locale, "More than one", "أكثر من واحد") }]} />
@@ -143,7 +147,7 @@ export function OptionFlow({ businessId, pageId, locale, pageLanguage, currency,
       {draft.multi && <Stepper locale={locale} label={text(locale, "Up to", "حتى")} value={fittedMax(draft.max, Math.max(draft.rows.filter((row) => !emptyRow(row)).length, draft.max))} min={1} max={PICK_MAX} onChange={(max) => set({ max })} />}
       <ChoiceRows businessId={businessId} pageId={pageId} locale={locale} first={language} currency={currency} products={products} draft={draft} problems={problems?.row ?? {}} unnamed={problems?.unnamed ?? []} onRow={setRow} bundle={inline}
         onRemove={(key) => set({ rows: draft.rows.filter((row) => row.key !== key) })} onAdd={() => set({ rows: [...draft.rows, newRow()] })} />
-      {draft.rows.length < CHOICES_MAX && <div className={cn("grid gap-2", items.length > 0 && "grid-cols-2")}>
+      {draft.rows.length < CHOICES_MAX && <div data-help="tour.option.add" className={cn("grid gap-2", items.length > 0 && "grid-cols-2")}>
         <Button type="button" variant="outline" data-help="catalog.option.type" className={addButton} onClick={() => set({ rows: [...draft.rows, newRow()] })}><Plus aria-hidden="true" />{text(locale, "Type a choice", "اكتب اختيارًا")}</Button>
         {items.length > 0 && <Button type="button" variant="outline" data-help="catalog.option.from-menu" className={addButton} onClick={() => setStep("pick")}><Plus aria-hidden="true" />{text(locale, "From your menu", "من قائمتك")}</Button>}
       </div>}
@@ -187,7 +191,7 @@ function AskButton({ locale, icon, title, words, help, onClick }: { locale: Loca
 /** The group's name in both languages, the page's first. */
 function NameBoxes({ locale, title, first, draft, bad, focus, onChange }: { locale: Locale; title?: string; first: Locale; draft: GroupDraft; bad: boolean; focus?: boolean; onChange: (patch: Partial<GroupDraft>) => void }) {
   const label = title ?? text(locale, "Group name", "اسم المجموعة");
-  return <div className="grid gap-1.5">
+  return <div data-help="tour.option.name" className="grid gap-1.5">
     <span className="text-sm font-medium">{label}</span>
     {([first, first === "en" ? "ar" : "en"] as const).map((lang) => <Input key={lang} autoFocus={focus && lang === first} dir={lang === "ar" ? "rtl" : "ltr"} data-help={`catalog.option.name.${lang}`} maxLength={200} value={draft[lang]}
       aria-label={lang === "en" ? text(locale, `${label} in English`, `${label} بالإنجليزية`) : text(locale, `${label} in Arabic`, `${label} بالعربية`)}
@@ -248,11 +252,11 @@ function ChoiceRows({ businessId, pageId, locale, first, currency, products, dra
 type PickerProps = {
   businessId: string; pageId: string; locale: Locale; currency: string; items: CatalogProduct[]; draft: GroupDraft;
   /** A new group made of menu items: it also asks whether one must be picked, how many, and the group's name. */
-  alone: boolean; itemName: string; notes: ReactNode; bundle: boolean; first: Locale; badName: boolean;
+  alone: boolean; itemName: string; notes: ReactNode; tour: ReactNode; bundle: boolean; first: Locale; badName: boolean;
   onDraft: (draft: GroupDraft) => void; onDone: (draft: GroupDraft) => void; onClose: () => void;
 };
 
-function ItemPicker({ businessId, pageId, locale, currency, items, draft, alone, itemName, notes, bundle, first, badName, onDraft, onDone, onClose }: PickerProps) {
+function ItemPicker({ businessId, pageId, locale, currency, items, draft, alone, itemName, notes, tour, bundle, first, badName, onDraft, onDone, onClose }: PickerProps) {
   const [query, setQuery] = useState("");
   // The group's name stays in sight above the button (the list is long): a line with its value, opened to change it.
   const [naming, setNaming] = useState(false);
@@ -271,7 +275,7 @@ function ItemPicker({ businessId, pageId, locale, currency, items, draft, alone,
   const other = first === "en" ? "ar" : "en";
   const nameShown = naming || badName || !draft[first].trim();
 
-  return <SheetFrame locale={locale} inline={bundle} title={text(locale, "Items from your menu", "منتجات من قائمتك")} onClose={onClose} help="catalog.option.picker"
+  return <SheetFrame locale={locale} inline={bundle} title={text(locale, "Items from your menu", "منتجات من قائمتك")} onClose={onClose} help="catalog.option.picker" tour={tour}
     footer={<>{notes}{alone && picked > 0 && (nameShown
       ? <NameBoxes locale={locale} title={text(locale, "Title guests see", "العنوان الذي يراه العملاء")} first={first} draft={draft} bad={badName} focus={naming}
         onChange={(patch) => { setNaming(true); onDraft({ ...draft, ...patch }); }} />
@@ -285,7 +289,7 @@ function ItemPicker({ businessId, pageId, locale, currency, items, draft, alone,
       </button>)}<Button type="button" size="touch-lg" data-help="catalog.option.items.add" className="h-auto min-h-12 w-full whitespace-normal text-base font-semibold" disabled={!picked} onClick={finish}>
       {!alone ? text(locale, "Add to the group", "أضف إلى المجموعة") : bundle ? text(locale, "Add to this offer", "أضف إلى هذا العرض")
         : text(locale, `Add to ${itemName || "this item"}`, `أضف إلى ${itemName || "هذا الصنف"}`)}</Button></>}>
-    <label className="relative block">
+    <label data-help="tour.option.search" className="relative block">
       <Search aria-hidden="true" className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
       <Input type="search" value={query} onChange={(event) => setQuery(event.target.value)} aria-label={text(locale, "Search your menu", "ابحث في قائمتك")} placeholder={text(locale, "Search your menu", "ابحث في قائمتك")} className="h-11 ps-10" />
     </label>
@@ -311,7 +315,7 @@ function ItemPicker({ businessId, pageId, locale, currency, items, draft, alone,
     </ul>
     {!shown.length && <p className="text-sm text-muted-foreground">{query.trim() ? text(locale, "No product matches this search.", "لا يوجد منتج يطابق البحث.") : text(locale, "Every item is in this group already.", "كل المنتجات في هذه المجموعة بالفعل.")}</p>}
     {alone && picked > 0 && <>
-      <SwitchRow label={text(locale, "Customer must pick one", "لا بد أن يختار العميل واحدًا")} checked={draft.required} onCheckedChange={(required) => onDraft({ ...draft, required })} />
+      <div data-help="tour.option.must"><SwitchRow label={text(locale, "Customer must pick one", "لا بد أن يختار العميل واحدًا")} checked={draft.required} onCheckedChange={(required) => onDraft({ ...draft, required })} /></div>
       {picked > 1 && <Stepper locale={locale} label={text(locale, "Up to", "حتى")} value={fittedMax(draft.max, picked)} min={1} max={Math.min(picked, PICK_MAX)} onChange={(max) => onDraft({ ...draft, max })} />}
     </>}
   </SheetFrame>;

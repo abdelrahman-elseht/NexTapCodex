@@ -14,7 +14,7 @@ export const mayMake = (plan: PlanFeatureState | null | undefined): boolean => B
 
 export function NewButtons({ locale, onOpen }: { locale: Locale; onOpen: (id: string) => void }) {
   return <div className="grid grid-cols-2 gap-2">
-    <Button type="button" variant="outline" data-testid="new-time" className={addButton} onClick={() => onOpen("new")}><Plus aria-hidden="true" />{say(locale, "New time", "وقت جديد")}</Button>
-    <Button type="button" variant="outline" data-testid="new-menu" className={addButton} onClick={() => onOpen(NEW_MENU)}><Plus aria-hidden="true" />{say(locale, "Special menu", "قائمة خاصة")}</Button>
+    <Button type="button" variant="outline" data-testid="new-time" data-help="tour.times.new" className={addButton} onClick={() => onOpen("new")}><Plus aria-hidden="true" />{say(locale, "New time", "وقت جديد")}</Button>
+    <Button type="button" variant="outline" data-testid="new-menu" data-help="tour.times.special" className={addButton} onClick={() => onOpen(NEW_MENU)}><Plus aria-hidden="true" />{say(locale, "Special menu", "قائمة خاصة")}</Button>
   </div>;
 }

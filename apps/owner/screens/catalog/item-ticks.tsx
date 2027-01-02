@@ -24,7 +24,7 @@ export function ItemTicks({ businessId, pageId, locale, categories, products, ti
     .map((group) => ({ ...group, rows: found.filter((product) => headingOf(product, [...categories]) === group.id) })).filter((group) => group.rows.length);
 
   return <>
-    <div className="relative">
+    <div data-help="tour.ticks.search" className="relative">
       <Search aria-hidden="true" className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
       <Input type="search" value={query} onChange={(event) => setQuery(event.target.value)} aria-label={text(locale, "Search your menu", "ابحث في قائمتك")}
         placeholder={text(locale, "Search your menu", "ابحث في قائمتك")} className="h-12 border-0 bg-muted ps-10 pe-12 text-base [&::-webkit-search-cancel-button]:hidden" />
@@ -35,7 +35,7 @@ export function ItemTicks({ businessId, pageId, locale, categories, products, ti
       <h3 className="text-xs font-semibold text-muted-foreground">{group.name}</h3>
       {group.rows.map((product) => {
         const held = fixed(product), on = held ? held.on : ticked.includes(product.id);
-        return <button key={product.id} type="button" role="checkbox" aria-checked={on} disabled={Boolean(held)} data-tick={product.id} onClick={() => onToggle(product.id)}
+        return <button key={product.id} type="button" role="checkbox" aria-checked={on} disabled={Boolean(held)} data-help={held ? undefined : "tour.ticks.item"} data-tick={product.id} onClick={() => onToggle(product.id)}
           className={cn("flex min-h-12 items-center gap-3 border-b py-1.5 text-start outline-none focus-visible:ring-3 focus-visible:ring-ring/50", held && "text-muted-foreground")}>
           <span aria-hidden="true" className={cn("flex size-6 shrink-0 items-center justify-center rounded-md border", on && (held ? "bg-muted" : "border-foreground bg-foreground text-background"))}>{on && <Check className="size-4" />}</span>
           <ProductThumb businessId={businessId} pageId={pageId} locale={locale} product={product} className={cn("size-9", held && "opacity-50")} />

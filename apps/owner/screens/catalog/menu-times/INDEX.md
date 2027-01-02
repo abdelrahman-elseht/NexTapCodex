@@ -1,6 +1,6 @@
 # Menu times
 
-The owner's page of menu times (types and limits: `workers/phase1-foundation/src/domain/menu-times.ts`; the one on/off rule is `public/profile-assets/site/menu-times.js`, never a second one). Read-only without Pro, a locked note below tier 3.
+The owner's page of menu times (types and limits: `workers/phase1-foundation/src/domain/menu-times.ts`; the one on/off rule is `public/profile-assets/site/menu-times.js`, never a second one). Read-only without Pro, a locked note below tier 3. The page and each window have a "?" with their own tour (`../../../help/topics/sub-tours.ts`); with a row open the page's tour explains that row.
 
 - `page.tsx` (loaded through `lazy.tsx`): what guests see, the warnings, the "Normal days / dated days" switch, the bar, the rows and the windows.
 - `served-sheet.tsx` (loaded through `lazy.tsx`): an item's "When is this served?" window on the Products list: the same as its categories, all day or its own times, and New time when there are none. It saves nothing itself.

@@ -476,7 +476,7 @@ function CatalogEditor({ businessId, pageId, locale, mayPublish = true }: Contex
     {onList ? <ProductsHeader locale={locale} title={labels[locale].catalog} onAdd={catalog && !loading && !error ? () => add(tab === "all" ? null : tab) : null} />
       : <div className="mb-2 flex items-center justify-between gap-2">
         <Button type="button" variant="ghost" size="touch" className="-ms-3 font-semibold" data-help="catalog.back" onClick={view.close}><Back aria-hidden="true" />{labels[locale].catalog}</Button>
-        {openProduct && <TourButton sub="catalog-product" />}
+        {openProduct ? <TourButton sub="catalog-product" /> : plan !== undefined && servedLock === null && <TourButton sub="catalog-menu-times" />}
       </div>}
     {/* What a lesson is told by controls that are gone by the time the answer comes. */}
     <span hidden data-help-report={listed.of} data-help-state={listed.state} />
@@ -537,7 +537,7 @@ function CatalogEditor({ businessId, pageId, locale, mayPublish = true }: Contex
       </Suspense>}
       {categoryOpen && <CategorySheet businessId={businessId} pageId={pageId} locale={locale} pageLanguage={pageLanguage} categories={catalog.categories} products={products}
         category={catalog.categories.find((category) => category.id === categoryOpen.id) ?? null} saving={saving} onSave={saveCategories} onClose={() => setCategoryOpen(null)} onDirty={(dirty) => { windowTyped.current = dirty; }} />}
-      {flow && openProduct?.id === flow.productId && <OptionFlow businessId={businessId} pageId={pageId} locale={locale} pageLanguage={pageLanguage} currency={unit}
+      {flow && openProduct?.id === flow.productId && <OptionFlow tour businessId={businessId} pageId={pageId} locale={locale} pageLanguage={pageLanguage} currency={unit}
         itemId={openProduct.id} itemName={nameOf(openProduct, locale)} products={products} options={openProduct.options} groupId={flow.groupId}
         onChange={(options) => { edited(openProduct.id); changeProduct({ ...openProduct, options }); }} onClose={() => setFlow(null)} onDirty={(dirty) => { windowTyped.current = dirty; }} />}
       <PublishBar locale={locale} mayPublish={mayPublish} statusShown={publishing || publishOutcome !== null}

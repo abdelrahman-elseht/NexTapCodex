@@ -9,6 +9,7 @@ import { cn } from "@/apps/shared/utils";
 import { arCount } from "@/apps/shared/plural";
 import { CategoryPhotoField } from "../live-editor/editors/category-photo-field";
 import { subscribeUploads, uploadsInFlight } from "../live-editor/fresh-uploads";
+import { TourButton } from "../../ui";
 import type { CatalogCategory, CatalogProduct, Locale } from "./catalog-model";
 import { BottomSheet, DiscardQuestion, SheetFrame, useFocusWrong } from "./sheet-parts";
 
@@ -92,7 +93,7 @@ export function CategorySheet({ businessId, pageId, locale, pageLanguage, catego
   }
 
   return <BottomSheet locale={locale} onClose={close}>
-    <SheetFrame locale={locale} title={category ? nameOfCategory(category) : text(locale, "New category", "فئة جديدة")} onClose={close} help="catalog.category.sheet"
+    <SheetFrame locale={locale} title={category ? nameOfCategory(category) : text(locale, "New category", "فئة جديدة")} onClose={close} help="catalog.category.sheet" tour={<TourButton sub="catalog-category" />}
       footer={<>
         {error && <p id="category-problem" role="alert" className="text-sm text-destructive">{error}</p>}
         {uploads > 0 && <p role="status" className="text-sm text-muted-foreground">{text(locale, "Wait for the photo to finish uploading.", "انتظر حتى ينتهي رفع الصورة.")}</p>}

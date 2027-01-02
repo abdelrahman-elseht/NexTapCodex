@@ -295,7 +295,7 @@ export function PhotoPicker({ ctx, label, image, alt, slot, onChange, libraryLab
         {said && <p role="status" className="text-sm text-muted-foreground">{said}</p>}
         <span className="text-sm text-muted-foreground">{pick(locale, "Your photos", "صورك")}</span>
         {library("grid-cols-4")}
-      </div> : look === "tile" ? <div className="flex items-start gap-3"><div className="grid shrink-0 justify-items-center"><button ref={chooseButton} type="button" aria-expanded={open} aria-label={chooseWords} onClick={press}
+      </div> : look === "tile" ? <div className="flex items-start gap-3"><div data-help="tour.photo.tile" className="grid shrink-0 justify-items-center"><button ref={chooseButton} type="button" aria-expanded={open} aria-label={chooseWords} onClick={press}
         className={cn("flex size-24 shrink-0 flex-col items-center justify-center gap-1 overflow-hidden rounded-xl bg-muted text-xs font-medium outline-none focus-visible:ring-3 focus-visible:ring-ring/50", !url && !pendingUrl && "border border-dashed border-input bg-transparent")}>
         {url || pendingUrl ? picture : <>{picture}<span>{pick(locale, "Add photo", "أضف صورة")}</span></>}
       </button>{caption && <Button type="button" variant="link" className="min-h-11 px-0 font-semibold text-foreground underline" tabIndex={-1} aria-hidden="true" onClick={press}>{chooseWords}</Button>}</div><div className="grid min-w-0 flex-1 gap-2">{beside}</div></div>

@@ -17,11 +17,11 @@ type Props = {
   items: number;
   /** "Paused 8 Feb to 9 Mar", and what the opening hours say against it. */
   paused: string[]; warning: string;
-  open: boolean; readOnly: boolean; onToggle: () => void;
+  open: boolean; readOnly: boolean; /** The closed row is a part of the page's tour. */ marked: boolean; onToggle: () => void;
   onChange: (time: MenuTime) => void; onSection: (categoryId: string) => void; onEdit: () => void; onDelete: () => void;
 };
 
-export function TimeRow({ locale, time, categories, items, paused, warning, open, readOnly, onToggle, onChange, onSection, onEdit, onDelete }: Props) {
+export function TimeRow({ locale, time, categories, items, paused, warning, open, readOnly, marked, onToggle, onChange, onSection, onEdit, onDelete }: Props) {
   const [daysOpen, setDaysOpen] = useState(false);
   // A From and To picked the same: shown with why, and not saved.
   const [refused, setRefused] = useState<{ at: number; from: number; to: number } | null>(null);
@@ -41,37 +41,37 @@ export function TimeRow({ locale, time, categories, items, paused, warning, open
     {warning && <span className="text-sm text-destructive">{warning}</span>}
   </span>;
 
-  if (readOnly) return <div data-time={time.id} className="flex border-t py-3">{words}</div>;
+  if (readOnly) return <div data-time={time.id} data-help={marked ? "tour.times.row" : undefined} className="flex border-t py-3">{words}</div>;
   return <div data-time={time.id} className="border-t">
-    <button type="button" aria-expanded={open} data-testid="time-head" onClick={onToggle} className="flex min-h-11 w-full items-center gap-3 py-3 text-start outline-none focus-visible:ring-3 focus-visible:ring-ring/50">
+    <button type="button" aria-expanded={open} data-testid="time-head" data-help={marked ? "tour.times.time" : undefined} onClick={onToggle} className="flex min-h-11 w-full items-center gap-3 py-3 text-start outline-none focus-visible:ring-3 focus-visible:ring-ring/50">
       {words}<Chevron aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
     </button>
     {open && <div className="grid grid-cols-[minmax(0,1fr)] gap-3 pb-3">
-      {time.hours.map(([from, to], at) => <RangeFields key={at} locale={locale} from={refused?.at === at ? refused.from : from} to={refused?.at === at ? refused.to : to}
+      <div data-help="tour.times.hours" className="grid gap-3">{time.hours.map(([from, to], at) => <RangeFields key={at} locale={locale} from={refused?.at === at ? refused.from : from} to={refused?.at === at ? refused.to : to}
         onChange={(nextFrom, nextTo) => {
           if (nextFrom === null || nextTo === null) return;
           if (nextFrom === nextTo) return setRefused({ at, from: nextFrom, to: nextTo });
           setRefused(null);
           onChange({ ...time, hours: time.hours.map((pair, index) => index === at ? [nextFrom, nextTo] : pair) });
-        }} />)}
-      <QuietLine label={say(locale, "Days", "الأيام")} value={daysWords(time.days, locale)} open={daysOpen} onToggle={() => setDaysOpen(!daysOpen)}>
+        }} />)}</div>
+      <QuietLine help="tour.times.days" label={say(locale, "Days", "الأيام")} value={daysWords(time.days, locale)} open={daysOpen} onToggle={() => setDaysOpen(!daysOpen)}>
         <DayChips locale={locale} days={time.days ?? ALL_DAYS} onChange={(days) => {
           const next = { ...time };
           if (days.length < 7) next.days = days; else delete next.days;
           onChange(next);
         }} />
       </QuietLine>
-      <div className="grid gap-1.5">
+      <div data-help="tour.times.sections" className="grid gap-1.5">
         <span className="text-sm font-medium">{say(locale, "Sections", "الأقسام")}</span>
         {categories.length ? <TickChips label={say(locale, `Sections served at ${name}`, `الأقسام التي تُقدَّم في ${name}`)} items={categories.map((category) => ({ id: category.id, name: sectionName(category) }))}
           ticked={served.map((category) => category.id)} onToggle={onSection} />
           : <p className="text-sm text-muted-foreground">{say(locale, "Add a category on Products first.", "أضف فئة في «المنتجات» أولًا.")}</p>}
       </div>
-      <button type="button" data-testid="time-edit" onClick={onEdit} className="flex min-h-11 w-full items-center justify-between gap-3 border-t text-start outline-none focus-visible:ring-3 focus-visible:ring-ring/50">
+      <button type="button" data-testid="time-edit" data-help="tour.times.edit" onClick={onEdit} className="flex min-h-11 w-full items-center justify-between gap-3 border-t text-start outline-none focus-visible:ring-3 focus-visible:ring-ring/50">
         <span className="shrink-0 text-sm font-medium">{say(locale, "Name and dates", "الاسم والتاريخان")}</span>
         <span className="flex min-w-0 items-center gap-1 text-sm text-muted-foreground"><span className="truncate">{dates}</span><Next aria-hidden="true" className="size-4 shrink-0" /></span>
       </button>
-      <Button type="button" variant="ghost" size="touch" data-testid="time-delete" className="h-auto min-h-11 max-w-full justify-self-start whitespace-normal text-start text-destructive hover:text-destructive" onClick={onDelete}>
+      <Button type="button" variant="ghost" size="touch" data-testid="time-delete" data-help="tour.times.delete" className="h-auto min-h-11 max-w-full justify-self-start whitespace-normal text-start text-destructive hover:text-destructive" onClick={onDelete}>
         {say(locale, `Delete ${name}`, `احذف ${name}`)}</Button>
     </div>}
   </div>;

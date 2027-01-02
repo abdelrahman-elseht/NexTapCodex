@@ -117,7 +117,7 @@ The product data has no separate allergen field: allergens are tags or facts, as
 
 ## Choices made while building
 
-- "?" shows the page's tour, which leads to the written steps; a product's page has its own "?".
+- "?" shows the page's tour, which leads to the written steps; a product's page, the Menu times page and each window (add, category, offer, sold out today, menu times, served, choices) have their own "?".
 - An offer that holds other products, or was built in the Offers editor, is only shown on the product, with a way to Pages.
 - A new offer that starts now reaches customers with the next "Publish changes"; one with a later start begins by itself.
 - Deleting a product ends its own offer.

@@ -6,6 +6,7 @@ import { Button } from "@/apps/shared/components/ui/button";
 import { Input } from "@/apps/shared/components/ui/input";
 import { cn } from "@/apps/shared/utils";
 import { plainBox, priceProblem } from "@/apps/owner/number-text";
+import { TourButton } from "../../ui";
 import { PhotoPicker } from "../live-editor/editors/photo-picker";
 import { subscribeUploads, uploadsInFlight } from "../live-editor/fresh-uploads";
 import type { CatalogCategory, CatalogOption, CatalogProduct, Locale } from "./catalog-model";
@@ -61,7 +62,7 @@ export function AddProductWindow({ businessId, pageId, locale, pageLanguage, cur
   const chip = (on: boolean) => cn("min-h-11 rounded-lg border px-4 text-sm font-medium outline-none focus-visible:ring-3 focus-visible:ring-ring/50", on ? "border-foreground bg-foreground text-background" : "hover:bg-muted");
 
   return <BottomSheet locale={locale} onClose={onClose}>
-    <SheetFrame locale={locale} title={text(locale, "New product", "منتج جديد")} onClose={onClose} help="catalog.add-product"
+    <SheetFrame locale={locale} title={text(locale, "New product", "منتج جديد")} onClose={onClose} help="catalog.add-product" tour={<TourButton sub="catalog-add-product" />}
       footer={<>
         {uploads > 0 && <p role="status" className="text-sm text-muted-foreground">{text(locale, "Wait for the photo to finish uploading.", "انتظر حتى ينتهي رفع الصورة.")}</p>}
         {message && <p id="add-product-message" role="status" data-help="catalog.add-product.message" className={cn("text-center text-sm", problem ? "text-destructive" : "text-muted-foreground")}>{message}</p>}
@@ -104,7 +105,7 @@ export function AddProductWindow({ businessId, pageId, locale, pageLanguage, cur
       </div>
       </div>
     </SheetFrame>
-    {flow && <OptionFlow businessId={businessId} pageId={pageId} locale={locale} pageLanguage={pageLanguage} currency={currency} itemId="" itemName={name} products={products}
+    {flow && <OptionFlow tour businessId={businessId} pageId={pageId} locale={locale} pageLanguage={pageLanguage} currency={currency} itemId="" itemName={name} products={products}
       options={value.options} groupId={flow.groupId} onChange={(options) => set({ options })} onClose={() => setFlow(null)} onDirty={onDirty} />}
   </BottomSheet>;
 }

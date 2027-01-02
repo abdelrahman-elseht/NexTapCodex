@@ -51,7 +51,7 @@ export function StickerPicker({ locale, badge, words, percent, onBadge, onWords 
   return <div data-help="catalog.offer.sticker" className="grid gap-2">
     <span className="text-sm font-medium">{title}</span>
     <div role="group" aria-label={title} className="grid grid-cols-3 gap-2 min-[400px]:grid-cols-4">
-      {STICKERS.map((entry) => <button key={entry.badge} type="button" aria-pressed={badge === entry.badge} onClick={() => onBadge(entry.badge)}
+      {STICKERS.map((entry) => <button key={entry.badge} type="button" data-help={badge === entry.badge ? "tour.offer.sticker" : undefined} aria-pressed={badge === entry.badge} onClick={() => onBadge(entry.badge)}
         className={cn("grid min-h-20 grid-rows-[1fr_auto] justify-items-center gap-1 rounded-xl border-2 p-1.5 outline-none focus-visible:ring-3 focus-visible:ring-ring/50", badge === entry.badge ? "border-foreground bg-muted" : "border-transparent bg-muted/60")}>
         <span aria-hidden="true" className="flex items-center justify-center"><Sticker badge={entry.badge} words={words} percent={percent} locale={locale} small /></span>
         <span className="text-center text-xs leading-4">{entry[locale]}</span>

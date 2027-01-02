@@ -29,7 +29,7 @@ export function swallowTaps(ms = SWALLOW_MS): void {
 }
 
 export function useOwnerActions({ active, item, dispatch, onEscape, remeasure }: {
-  active: boolean; item: { current: string | null }; dispatch: (event: EngineEvent) => void; onEscape: () => void; remeasure: () => void;
+  active: boolean; item: { current: string | null }; dispatch: (event: EngineEvent) => void; onEscape: (event: KeyboardEvent) => void; remeasure: () => void;
 }) {
   const field = useRef<{ element: Field; before: string; visited: true } | null>(null);
   const latest = useRef({ dispatch, onEscape, remeasure });
@@ -69,7 +69,7 @@ export function useOwnerActions({ active, item, dispatch, onEscape, remeasure }:
       }, 0);
     };
     const key = (event: KeyboardEvent) => {
-      if (event.key === "Escape" && !event.defaultPrevented) latest.current.onEscape();
+      if (event.key === "Escape" && !event.defaultPrevented) latest.current.onEscape(event);
       if (event.key === "Enter" && field.current?.element === event.target && field.current.element.tagName === "INPUT") {
         // Left after the key has done its own work: a box in a form (the name on "Your page") submits with it first.
         const box = field.current.element;

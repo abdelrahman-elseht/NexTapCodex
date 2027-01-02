@@ -103,13 +103,20 @@ export default function HelpHost({ businessId, pageId, screen, locale, request, 
     back?.focus({ preventScroll: true });
   };
   // Escape belongs to the page's own dialog or menu while one is open.
-  const escape = () => {
+  const escape = (event: KeyboardEvent) => {
+    // A page tour inside a window ends alone: the window stays open, with what is typed in it.
+    if (running && topic?.tour && !aside && measure.dialog && !measure.aside) {
+      event.preventDefault();
+      event.stopPropagation();
+      stop();
+      return;
+    }
     if (aside || state.status === "paused" || topDialog(document, window.innerWidth)) return;
     if (expanded) setExpanded(false);
     else if (state.status === "done") finish();
     else stop();
   };
-  onKey.current = (event) => { if (event.key === "Escape" && !event.defaultPrevented) escape(); };
+  onKey.current = (event) => { if (event.key === "Escape" && !event.defaultPrevented) escape(event); };
   const finishField = useOwnerActions({ active: state.status !== "idle", item, dispatch, remeasure, onEscape: escape });
 
   // The cashier phone's hidden tour does not see the page change. Before the request below, which may open another one.

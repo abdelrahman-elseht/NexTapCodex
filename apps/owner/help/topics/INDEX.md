@@ -4,7 +4,7 @@ Parent: [Help](../INDEX.md). One topic's steps are the single source for its doc
 
 - `index.ts`: every lesson by id (a page tour's id is `tour-<screen>`); the lesson host loads only this. A lesson file exports lessons only.
 - `tours.ts`: one page tour per side-menu screen, 3 to 7 parts on screen in the order they stand, one short sentence each on what the control does and when to use it, with the Help screen of its written steps (`help`). A screen with tabs also lists each tab's parts in the test. A new screen in the side menu needs a tour here (`tests/unit/help-tours.test.ts`).
-- `sub-tours.ts`: the tours of full-screen pages inside a route (one product's page), below.
+- `sub-tours.ts`: the tours of full-screen pages inside a route (one product's page; adding a product, a category, an item's offer, Sold out today, menu times and special menus, when an item is served, choices and extras), below.
 - `counter-tours.ts`: the cashier phone's page tours (`counter: true`, id `tour-counter-<page>`): Orders, Stamps, More and Sold out today, each listing the parts of every state its page can be in; kept out of `tours.ts`, which the owner's offer loads.
 - `example-tours.ts`: one tour for each example order of the cashier phone (`example: true`, id `tour-counter-example-<case>`), 2 to 6 parts that each say what a button does and when to press it. A new case needs its words here and its order in `../../screens/counter/examples/cases.ts`. Staff read "your system", never "POS".
 - `steps.ts`: the steps and endings the lessons share (go to a screen, save, close, publish, planned changes, "nothing to work on"). `from-lesson.ts`: a document's steps from its lesson, plus extra lines, tips or per-phone rows. `needs.ts`: shared needs.
@@ -30,8 +30,10 @@ A bubble's `note` gets the crossed-out eye only with `unseen`. A lesson that sav
 
 A sub-page's tour (a full-screen page inside a route; copy `catalog-product`):
 1. Add its key to `pages` in `sub-tours.ts`: `within` (the route), `help` (the Help screen), a title and 3 to 7 parts. Reuse the page's `data-help` markers; a new one goes in `../anchors.ts`.
-2. Put `<TourButton sub="<key>" />` (`apps/owner/ui.tsx`) in that page's own header, drawn only while the page is open. Its mark tells Help which page is on screen, also inside a native `<dialog>`; when it is gone, the tour ends.
+2. Put `<TourButton sub="<key>" />` (`apps/owner/ui.tsx`) in that page's own header, drawn only while the page is open. A `SheetFrame` window takes it as `tour={…}`. Write the key out once in the source, in one constant when the page has several steps; a window another route also opens shows it only there (`tour` of `OptionFlow`). Its mark tells Help which page is on screen, also inside a native `<dialog>`; when it is gone, the tour ends.
 3. Light one control or row, never a list taller than the phone. Walk it at 320x640 in Arabic.
+4. A page with several states (empty, a form, an open row) lists all their parts in one tour, and its `TABS` entry in the test says which show together: 3 to 7. A marker that depends on the state is set only in it.
+5. Nothing typed is lost: "Read the steps instead" goes through the screen's `LeaveGuard`, so the screen must report what is typed (`onDirty`); Escape ends the tour and leaves the window open.
 
 Words: about 12 per step at most; button names exactly as the app shows them in that language; Arabic formal and simple (owner, 2026-12-25; a doc's search `words` stay as people type them), customers «العملاء», waiter «النادل» / «النُدُل», «الرابط» and «الرمز».
 
