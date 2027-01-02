@@ -2,39 +2,57 @@
 
 Written 2027-01-01. Paste this into a new cloud session on this repository, or tell it to read this file.
 
-## Continue here (2027-01-01)
+## Continue here (2027-01-02)
 
-Pushed and checked, not on staging: sales questions, loyalty, checkout offers, special menus (rule, bot, owner app), opening hours and closed today, the sender's gift on their own items, and the server side of friends' gifts. The jobs table and the notes below describe each.
+Everything below is pushed to the branch and **not on staging**. Since 2027-01-02 the work is split into threads on this one branch; each works in its own copy, rebases and reruns its own tests before a push, and never force pushes.
 
-Also pushed: announcements, and the phone side of friends' gifts with its browser journey (`tests/e2e/journey-j15-friends-gifts.spec.ts`: two gifts, kept out, used elsewhere, lost before the confirm, cancelled; the till, the guest's paper and the day's Sales agree).
-
-**Waiting for the user's yes:** `site/paper.js` is 6156 bytes with a limit of 6064, so `check:customer-view` fails on that one line. With the yes, set it in `scripts/customer-view-baseline.json`; with a no, make the file smaller.
-
-Known limit: one network gets 15 card reads a minute; past that, a friend's used gift may show only when the order is sent.
+| Part | State |
+|---|---|
+| Sales questions, loyalty, checkout offers, special menus, hours, closed today, announcements, gifts in a shared cart | Built and checked (State below) |
+| Daily report at midnight, changed or stopped by message | Built; the figures match hand sums |
+| Three alerts, each with its own switch: an order waiting 5 minutes, orders still stopped, what ends tomorrow (with a button to extend) | Built |
+| A daily limit of AI calls for each cafe: 300 decision, 40 text; buttons and fixed patterns still work after it | Built (`bot/ai-limit.ts`) |
+| Special menus: own button, help topic, onboarding line; "Use again" revives an ended one | Built; "Use again" not tried in a browser |
+| The cashier's open order (job 8) | Built, see below |
+| Connect Telegram (job 7) | Built, see "Job 7" |
+| Offers on one item or a meal, with days, hours or an end; offers the bot suggests with their reason | Built, see "Offers" |
+| The report page | In work in another thread; its server part is in |
+| The customer's order code button; on-page lessons on every page; owner screens check | In work in other threads |
 
 **Left, in this order:**
-1. Medium. The daily report (job 6), by message: 12 at night by default, for the day that just ended; the owner changes the hour, picks days or stops it by message. It also names items sold out for 2 days or more.
-2. Medium. Three alerts, approved by the user, each with its own switch: an order not confirmed for 5 minutes; orders still stopped, perhaps forgotten; an offer or a special menu that ends tomorrow, with a button to extend it. Not wanted: "no orders for 2 hours".
-3. Large, split it. The report page (job 6).
-4. Medium. Offers the bot suggests with their reason (3b), and offers on one item or a meal, with days, hours or an end (rest of 3a).
-5. Small. Special menus: their own button on the owner's menu times page, in place of the end of the "New time" list; the help topic; one optional line in onboarding. Open question to the user: "منيو" or "قائمة" in the owner app.
-6. Small. A limit of AI calls a day for each cafe.
-7. Small, costs a little, **ask first**: one run of real Egyptian messages on the live decision and text models, for all jobs together. Include "كام واحد كسب هدية النهارده", which must not be read as a settings request.
-8. Medium. Connect Telegram (job 7).
-9. Medium. The cashier's open order (job 8): pictures to the user before building.
-10. One complete check: `npm run check:all`, the full tests once, the browser journeys, the production build.
-11. **Ask first:** merge, staging, then the test cafe with a short list of things to try. Back the cafe up before. The staff Worker and the owner app go out before the guest pages. Pictures of the special menu screens were sent to the user on 2027-01-01.
+1. The parts above still in work.
+2. One complete check, once, after every part is pushed: `npm run check:all`, the full tests, **every** browser journey, the production build. On a cloud machine set `PLAYWRIGHT_BROWSERS_PATH` for the unit tests too, or the ones that open a browser fail at launch.
+3. **Ask first**, costs a little: one run of real Egyptian messages on the live decision and text models, for all jobs together. Include "كام واحد كسب هدية النهارده", which must not be read as a settings request, plain price messages, and "نعمل عرض على اللاتيه".
+4. **Ask first:** merge, staging, then the test cafe with a short list of things to try. Back the cafe up before. Migrations 0065 and 0066 go first, then the staff Worker and the owner app, then the guest pages. The staff Worker needs the bot's token too: its clock and the order book send the report and the alerts.
 
-Still to check on the way: a real phone scanning the larger shared cart code.
+Visible choices, to tell the user: orders stopped for 3 hours are mentioned from 10:00 and what ends tomorrow at 18:00, one alert message a day besides the report and waiting orders; a booked order never starts the 5-minute alert; "يوم الجمعة" for a weekly offer means every Friday; "yesterday" under an old report answers for the day of the tap.
+
+Known limits: one network gets 15 card reads a minute, past that a friend's used gift may show only when the order is sent. The AI calls of onboarding have no count limit. "منيو" or "قائمة" in the owner app is still the user's choice. Still to check: a real phone scanning the larger shared cart code.
+
+### Offers (jobs 3a and 3b)
+
+- One item (a percent or a new price) or a meal, with days, hours or an end; any offer is ended from one list. One stretch of time is a `page_schedules` row; repeating days or hours are a checkout offer (buy 0, get 0), in the cart only.
+- Suggestions come with reasons from the sales (`domain/offer-ideas.ts`), a button each, made only after yes, with Undo.
+- A condition the bot cannot keep, or a word it does not know, never makes a wider offer or a lasting price change (`bot/offer-guard.ts`).
+- An old button after an idle hour gets one line, not silence (`loadSession` returns `forgotten`).
+- Not checked: in the browser the offers were saved through the owner routes, not by the bot.
+
+### The cashier's open order (job 8)
+
+Chosen by the user on 2027-01-02. Code: `apps/owner/screens/counter/orders/` (its `INDEX.md` lists the order of the parts).
+- NexTap orders have **no number**: a second numbering beside the cafe's own confuses staff. The heading copies "Ahmed, Table 5", "Pickup, Ahmed 482" (last digits of the phone), or a delivery's name, phone and address.
+- A delivery's or pickup's details stand above the items. They, each item and the one discount have a copy button. The discount is before service and tax; where it is not exactly known there is no button.
+- One black button in each state, none in Later. The gift row shows only when the customer has a gift, and names it. WhatsApp shows once in Ready.
+- Staff never read "POS": "your system", «السيستم عندك». The line after copying says what was copied and where to paste it.
 
 ## Goal
 
-The Telegram bot becomes an assistant, so a cafe owner can run the day without opening the website: ask about sales, make and suggest offers, change loyalty, menu times, opening hours, close for today and post announcements. Finish the main functions first. Connecting Telegram comes last.
+The Telegram bot becomes an assistant, so a cafe owner can run the day without opening the website: ask about sales, make and suggest offers, change loyalty, menu times, opening hours, close for today and post announcements. Finish the main functions first. Connecting Telegram came last.
 
 ## How to work
 
 - **You are the orchestrator and verifier. You write no code.** You give each agent one exact goal, then check its evidence against that goal, against regression and against drift. Builder: Opus 5.6, medium effort (the user's change on 2027-01-01; it was Sonnet, high). Tests, reading and browser use: Haiku, high effort, never edits code.
-- One job for each agent, on average 30 minutes and never over 45, then a new agent; a small job may continue with the same one. Split a large job first, so that no agent reaches context compaction. One or two agents at once. No test run twice without a reason.
+- One job for each agent, on average 30 minutes and never over 45, then a new agent; a small job may continue with the same one. Split a large job first, so that no agent reaches context compaction. Up to three builders at once on separate parts, each in its own copy, with tests in parallel (the user, 2027-01-02). No test run twice without a reason.
 - Save tokens: an agent reads only the files its brief names; the same agent continues a small follow-up; only the tests around a change, once; the full suite once, at the end; reports under 200 words.
 - Agents never commit. Check each job alone in a clean copy (`git worktree` in the scratchpad, `node_modules` linked, only that job's files copied): types, lint, architecture, file-budget, docs, encoding, customer-view and the related tests. Commit there, then push. This keeps two jobs in one folder apart. Read the code that writes money or saved data yourself.
 - A job is done when it was tried the way its user meets it: a bot job by messages through the bot, a guest or owner screen in a browser. Say plainly what was not checked.
@@ -67,10 +85,10 @@ Mostly code and the decision model; the text model (LLM) only where new words mu
   2. Not done, and it costs a little money, so ask first: a try on the live decision model. The new wording of the `analytics` intent and the second question were only tested with a fake model.
   3. Known limits: no figure for one item or one offer; offers on a single item are not counted as used; a message that mixes a change and a question still goes to the text model's splitter.
 - **Job 2 is built**: the loyalty settings (friends' stamps, stamps needed, a percent prize, the wait between stamps, the smallest order) seen and changed by message, several as one change, shown old then new before yes, with Undo. Files `bot/loyalty*.ts`; tests `tests/integration/phase1-telegram-bot-loyalty.test.ts`. In the app only: other prizes, turning loyalty on or off, one customer's stamps. The closed question and the new wording of the `loyalty` intent were not tried on the live decision model.
-- **Job 3a is built for checkout offers** (buy N get M free, a percent off the order): made and ended by message, shown in full before yes, with Undo. Files `bot/offer-*.ts`, `bot/offers.ts`; `bot/confirmed-change.ts` is the shared write, publish and Undo for the next jobs. Still to do: offers on one item or a meal, and days, hours or an end date (the bot says to use the app). Not tried on the live decision model.
-- `bot/commands.ts` has about 286 lines; over 300 it needs an entry in the file budget. Put new work in new files.
+- **Job 3a is built for checkout offers** (buy N get M free, a percent off the order): made and ended by message, shown in full before yes, with Undo. Files `bot/offer-*.ts`, `bot/offers.ts`; `bot/confirmed-change.ts` is the shared write, publish and Undo for the next jobs. Offers on one item or a meal, and days, hours or an end: "Offers" at the top. Not tried on the live decision model.
+- `bot/commands.ts` has about 298 lines; over 300 it needs an entry in the file budget. Put new work in new files.
 - The AI onboarding is on staging with its latest changes (checked in git on 2027-01-01; not run live that day, and whether the AI key is set there is not checked).
-- Job 4, special menus, on 2027-01-01: the rule (`domain/menu-times.ts`, `only`) and making, seeing, ending, using again and changing one by message (`bot/special-menu*.ts`) are built, with Undo; deleting for good is the app's. An ended menu is a last date in the past (one cancelled before it started loses its dates); a weekly one skipped once is a `skip-` time that `stops` it. The owner app (`apps/owner/screens/catalog/menu-times/menu*.ts*`, `what-runs.tsx`) makes, shows, changes, ends, leaves out, brings back and uses again the same menus through the same `domain/special-menu-*.ts` functions; the user has not seen its screens yet, so show pictures before a release. Left: the app's help topic, then the onboarding line. The live decision model has not tried the `special_menu` intent or the `menus` and `which_menu` questions.
+- Job 4, special menus, on 2027-01-01: the rule (`domain/menu-times.ts`, `only`) and making, seeing, ending, using again and changing one by message (`bot/special-menu*.ts`) are built, with Undo; deleting for good is the app's. An ended menu is a last date in the past (one cancelled before it started loses its dates); a weekly one skipped once is a `skip-` time that `stops` it. The owner app (`apps/owner/screens/catalog/menu-times/menu*.ts*`, `what-runs.tsx`) makes, shows, changes, ends, leaves out, brings back and uses again the same menus through the same `domain/special-menu-*.ts` functions. The user was sent pictures of its screens on 2027-01-01. The live decision model has not tried the `special_menu` intent or the `menus` and `which_menu` questions.
 - **Job 5 is built.** Opening hours and closed today: the hours seen and changed by message for some week days or one date, closed for today only, orders stopped for 30 minutes, today or until turned on, and opened again, all shown before yes, with Undo. Files `bot/hours*.ts`, `bot/order-stop-chat.ts`, `domain/opening-hours-edit.ts`; tests `tests/integration/phase1-telegram-bot-hours.test.ts`. Hours are the fields the app's hours screen saves, changed in the draft and the live copy, with one publish; stops are read live, with none. Left to the app: a range of special dates, timed schedules, one order type's own times. Not tried on the live decision model (the `hours` and `closed_today` intent lines changed).
 - **Announcements (job 5) are built**: posted, seen and removed by message, with an end or until removed, shown in both languages before yes, with Undo. Files `bot/announcement*.ts`, `bot/openrouter-announcement.ts`, `domain/page-announcement.ts`; tests `tests/integration/phase1-telegram-bot-announcement.test.ts` and `tests/unit/telegram-announcement-read.test.ts`. First use of the text model for wording: its text is dropped when it holds a number, price, offer or day the owner did not say. A planned announcement with both languages now shows each page its own (`domain/schedule-effects.ts`). Left to the app: one that starts later. Not tried on the live models (the guard question and the `announcement` intent line changed, and the `bot.announcement` prompt is new).
 
@@ -84,8 +102,8 @@ Mostly code and the decision model; the text model (LLM) only where new words mu
 | 3b | Offers the bot suggests, each with its reason from the sales, made only after yes | Medium | `domain/order-advice.ts`, `apps/owner/order-history/advice/` |
 | 4 | Menu times and one-day menus | Medium | `domain/menu-times.ts`, `domain/catalog-menu-times.ts`, `public/profile-assets/site/menu-times.js` |
 | 5 | Opening hours, closed today, announcements | Medium | `domain/schedules.ts`, `domain/order-stops.ts` |
-| 6 | Reports at an hour the owner picks, the report page, and a few messages the bot sends first | Large: split it into the message, the page, the alerts | The questions of job 1; the once-a-minute cron in `scheduled-work.ts` (the staff Worker runs it) |
-| 7 | Connect Telegram | Medium | `connect-screen.patch` and the notes below |
+| 6 | Report and alerts built; the report page in work | Large | `bot/notice*.ts`, `bot/daily-report*.ts`, `bot/alerts.ts` |
+| 7 | Connect Telegram: built | Medium | "Job 7" below |
 
 Paths in `domain/`, `routes/` and `public/` are under `workers/phase1-foundation/` (`src/` for the first two).
 
@@ -214,16 +232,14 @@ Decision model: $0.042 for a million input tokens, output free. Assumed: a typed
 | One cafe, 30 typed messages a day, a month | About $0.15 |
 | 500 such cafes, a month | About $75; about $25 at 10 messages a day |
 
-The next session measures this: the bot already logs the tokens and cost of every call (`ai.usage`). Report real figures after the first live test. Give each cafe a daily limit of model calls, so that nobody can run up the bill; after it, buttons and fixed patterns still work. This limit is not built.
+The next session measures this: the bot already logs the tokens and cost of every call (`ai.usage`). Report real figures after the first live test. Give each cafe a daily limit of model calls, so that nobody can run up the bill; after it, buttons and fixed patterns still work. Built: `bot/ai-limit.ts`.
 
-## Job 7 notes: connecting Telegram
+## Job 7: connecting Telegram
 
-- Messages and taps of one business must be handled one at a time, in order. The chat state is read and then written whole (`bot/session.ts`), so two quick ticks of items handled together would lose one. Test it with ten quick taps.
-- On staging `POST /telegram/webhook` answers 405 until the next deploy: `/telegram/*` was not in `run_worker_first` and now is (`WORKER_FIRST` in `scripts/build-demo-hosted.mjs`, used by `scripts/build-staging-hosted.mjs`). Telegram must call the owner Worker, as the staff one is behind Cloudflare Access.
-- Keys: the user makes the bot with @BotFather and adds one GitHub `staging` environment secret, `STAGING_TELEGRAM_BOT_TOKEN`, never in the chat. The deploy should store it, make `TELEGRAM_WEBHOOK_SECRET`, read the username and register the webhook. A kept secret can't be read back, so the stored one and the webhook must never disagree. The token is part of Telegram's address: errors must never print it. Not built.
-- Screen: `git apply docs/runbooks/handoff-telegram/connect-screen.patch`. Unfinished and never run.
-- Until then, an administrator can try the bot on staging at `/admin/ai-check` on the staff site. It really changes the chosen cafe's menu.
-- Production was not checked.
+- Built, not on staging. The owner connects from More > Telegram bot (the owner only). Server: `bot/links.ts`, `bot/linked-account.ts`, `bot/turns.ts`; journey `tests/e2e/journey-j16*`.
+- Messages and taps of one business are handled one at a time, in order, through `telegram_updates`. `loadSession` and `saveSession` take the person.
+- `scripts/ops/staging-telegram.mjs` is the last step of the staging deploy. It does nothing until the GitHub `staging` environment has the secret `STAGING_TELEGRAM_BOT_TOKEN`; the user says it is saved (2027-01-02), not verified. In the deploy's log, "is connected to staging" means it worked; "no Telegram bot token" means the secret's name or place is wrong, and the step still passes. Guide: `infra/cloudflare/STAGING.md`, "Telegram bot".
+- Not checked: the real Telegram, and the deploy step. Production was not checked.
 
 ## Also open, not part of this work
 
