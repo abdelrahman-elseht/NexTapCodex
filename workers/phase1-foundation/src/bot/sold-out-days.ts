@@ -39,10 +39,11 @@ async function archivedIds(env: Pick<Env, "PRIVATE_MEDIA">, marker: string, unti
   } catch (error) { if (error instanceof DomainError) return []; throw error; }
 }
 
-/** Ids of the items sold out on `day` and on the day before it. */
-export async function soldOutTwoDays(env: Pick<Env, "DB" | "PRIVATE_MEDIA">, pageId: string, day: string, timeZone: string, now: Date): Promise<Set<string>> {
-  const last = await soldOutUntil(env, pageId, endOf(day, timeZone), now);
+/** Ids of the items sold out on `day` and on the day before it. `read`: what was read already, for a caller that asks about two days in a row. */
+export async function soldOutTwoDays(env: Pick<Env, "DB" | "PRIVATE_MEDIA">, pageId: string, day: string, timeZone: string, now: Date, read = new Map<string, Promise<Set<string>>>()): Promise<Set<string>> {
+  const on = (date: string) => { let ids = read.get(date); if (!ids) read.set(date, ids = soldOutUntil(env, pageId, endOf(date, timeZone), now)); return ids; };
+  const last = await on(day);
   if (!last.size) return last;
-  const before = await soldOutUntil(env, pageId, endOf(shiftDay(day, -1), timeZone), now);
+  const before = await on(shiftDay(day, -1));
   return new Set([...last].filter((id) => before.has(id)));
 }

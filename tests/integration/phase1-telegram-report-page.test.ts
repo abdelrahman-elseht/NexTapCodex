@@ -217,11 +217,12 @@ describe("Telegram report page", () => {
       return typeof value === "function" ? (value as (...args: unknown[]) => unknown).bind(db) : value;
     } });
     expect((await post({ initData: good() }, { ...env, DB } as Env)).status).toBe(200);
-    // without the page's object the order book is a D1 table: live, its one read is the one object call
+    // without the page's object the order book is a D1 table: live, its two reads (the orders, the booked ones) are two object calls
     const book = asked.filter((sql) => /FROM order_book /.test(sql)), d1 = asked.filter((sql) => !/order_book/.test(sql));
-    expect(book).toHaveLength(1);
+    expect(book).toHaveLength(2);
+    expect(book.filter((sql) => /due_at>/.test(sql))).toHaveLength(1);
     expect(d1.filter((sql) => !/^\s*SELECT/i.test(sql))).toEqual([]);
-    expect(d1).toHaveLength(10);
+    expect(d1).toHaveLength(13);   // one for what ends, and one for each of today's and yesterday's sold-out items
     expect(d1.filter((sql) => /page_order_records/.test(sql))).toHaveLength(2);   // the Sales read's own days, then the full orders once
   });
 

@@ -1,18 +1,20 @@
 // Owns building what the report page inside Telegram shows (domain/report-page.ts) from the reads and sums that exist: the
 // Sales page's own answer, the bot's sums (report-numbers.ts), the advice (domain/page-advice.ts) and the late and lost orders
-// (domain/late-lost-times.ts). The order book is read once and so are the full orders. Nobody is named: the advice keeps how
+// (domain/late-lost-times.ts), what ends soon (ending-soon.ts) and what is sold out (sold-out-days.ts). The order book's history is read once and so are the full orders; its booked orders are one more read. Nobody is named: the advice keeps how
 // many people and their money. Read only, no model. Excludes who may ask (routes/telegram-report.ts).
 import type { Env } from "../env";
 import { getLateMinutes } from "../domain/late-order-settings";
 import { orderTimes } from "../domain/late-lost-times";
 import type { AdviceAnswer } from "../domain/order-advice";
 import { dayIn, hourIn, orderBook } from "../domain/order-book";
-import { oldestKeptDay, shiftDay, type SavedOrder } from "../domain/order-records";
+import { oldestKeptDay, pricesOf, shiftDay, type SavedOrder } from "../domain/order-records";
 import { keptOrders } from "../domain/order-sales";
 import { readPageAdvice } from "../domain/page-advice";
-import { REPORT_DAYS, type DayTotals, type ReportPageAnswer } from "../domain/report-page";
+import { REPORT_DAYS, type DayTotals, type NextDay, type ReportPageAnswer } from "../domain/report-page";
+import { endingTomorrow } from "./ending-soon";
 import type { BotPerson } from "./links";
 import { quietHours, quietHoursIn, readPageSales, weekBefore, type Totals } from "./report-numbers";
+import { soldOutTwoDays } from "./sold-out-days";
 
 /** The advice with nobody in it, still in the shape the app's suggestions take: a regular who stopped keeps only what they
  *  paid a month, people who ordered once are a number, and the orders never confirmed are not listed. */
@@ -23,6 +25,20 @@ export function withoutPeople(advice: AdviceAnswer): AdviceAnswer {
 }
 const short = ({ orders, money }: Totals): DayTotals => ({ orders, money });
 
+/** A part the report can do without: when its read fails the rest still shows. */
+async function part<T>(name: string, read: () => Promise<T>, without: T): Promise<T> {
+  try { return await read(); } catch { console.error(JSON.stringify({ code: "report_part_not_read", part: name })); return without; }
+}
+
+/** The orders guests asked for on `day` that nobody has started on, waiting or confirmed. */
+async function bookedOn(env: Env, pageId: string, day: string, timeZone: string, now: Date): Promise<NextDay["booked"]> {
+  const orders = (await orderBook(env, pageId).booked(now.getTime())).orders.filter((order) => order.started === undefined && order.readyAt === undefined && dayIn(order.due, timeZone) === day);
+  if (!orders.length) return null;
+  const money: DayTotals["money"] = {};
+  for (const { sale } of orders) { const prices = pricesOf(sale); if (prices) money[prices.currency] = (money[prices.currency] ?? 0) + prices.total; }
+  return { orders: orders.length, money, first: hourIn(Math.min(...orders.map((order) => order.due)), timeZone) };
+}
+
 /** Null for a page that takes no orders. The caller has checked the person, the plan and the permission. */
 export async function readReportPage(env: Env, person: BotPerson, now: Date): Promise<ReportPageAnswer | null> {
   const { pageId, businessId } = person, timeZone = person.timeZone || "Africa/Cairo", dayOf = (at: number) => dayIn(at, timeZone);
@@ -32,7 +48,10 @@ export async function readReportPage(env: Env, person: BotPerson, now: Date): Pr
   const read = await readPageSales(env.DB, () => once, person, now);
   if (!read) return null;
   const { today, hour, since, days: salesDays, menu, cafe } = read;
-  const [kept, minutes] = await Promise.all([keptOrders(env.DB, once, pageId, oldestKeptDay(today), dayOf, today), getLateMinutes(env.DB, businessId)]);
+  const coming = hour < 12 ? today : shiftDay(today, 1), shown = new Set(menu.filter(([, , , hidden]) => !hidden).map(([id]) => id)), marks = new Map<string, Promise<Set<string>>>();
+  const gone = (day: string) => part("sold_out", async () => [...await soldOutTwoDays(env, pageId, day, timeZone, now, marks)].filter((id) => shown.has(id)), []);
+  const [kept, minutes, booked, ending, ...soldOut] = await Promise.all([keptOrders(env.DB, once, pageId, oldestKeptDay(today), dayOf, today), getLateMinutes(env.DB, businessId),
+    part("booked", () => bookedOn(env, pageId, coming, timeZone, now), null), part("ending", () => endingTomorrow(env.DB, pageId, timeZone, now, coming), []), gone(today), gone(shiftDay(today, -1))]);
   const advice = withoutPeople(await readPageAdvice(env.DB, once, pageId, { now: now.getTime(), kept }));
   const days = Array.from({ length: REPORT_DAYS }, (_, index) => shiftDay(today, index + 1 - REPORT_DAYS));
   const week = (day: string) => { const found = weekBefore(read, day); return found && { now: short(found.now), was: short(found.was), hour: found.hour }; };
@@ -40,5 +59,7 @@ export async function readReportPage(env: Env, person: BotPerson, now: Date): Pr
     times: { minutes, days: orderTimes(kept, { today, minutes, hourOf: (at) => hourIn(at, timeZone) }) },
     quiet: { days: Object.fromEntries(days.map((day) => [day, quietHoursIn(read, day, day)])), "7": quietHours(read, "7"), "30": quietHours(read, "30") },
     week: Object.fromEntries(days.map((day) => [day, week(day)])),
+    next: { day: coming, booked, ending: ending.map(({ kind, en, name }) => ({ kind: kind === "menu" ? "menu" : "offer", en, ar: name })) },
+    soldOut: { [today]: soldOut[0], [shiftDay(today, -1)]: soldOut[1] },
     ...(advice.failed ? { failed: advice.failed } : {}) };
 }
