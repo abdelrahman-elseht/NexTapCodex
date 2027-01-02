@@ -19,6 +19,8 @@ Guest page template specs (S6; read the header of each file before running): `si
 
 `journey-j15-friends-gifts.spec.ts`: two friends' loyalty gifts in one shared cart, each on its own person's items, on both guests' phones, the cashier's phone and the day's Sales (Arabic and English); then in Arabic a friend who keeps the gift out, a staff cancel that gives both back, a gift used elsewhere before the send and one lost before the confirm.
 
+`journey-j16-telegram-connect.spec.ts`: the owner app's "Telegram bot" screen against the Worker's real routes and webhook: the owner's link, Start, a price and a sold-out item changed from the chat and seen on Products, the used link refused to another account, Disconnect, a helper's link with what the helper may not change and does not see, a cancelled link, and the connected screen in Arabic. `journey-telegram.ts` plays Telegram on port 8791; `start-local-worker.mjs` gives every local run a made-up bot whose calls go through `fake-telegram-worker.mjs` (a service binding in a throwaway config), never to Telegram.
+
 GitHub run (j10 branches, owner's choice 2026-12-17): `.github/workflows/e2e-j10.yml` runs every spec file, one at a time, on a push to a `j10-*` branch whose commit message holds `[e2e]` or `[e2e:<pattern>]` (`[vitest:<pattern>]` runs the Vitest files that need a browser); `ci-summary.mjs` turns the per-file JSON reports into the "E2E results" check run.
 
 Navigation: Parent [tests index](../INDEX.md); synthetic browser data is in [Phase 2 fixtures](../fixtures/phase2/INDEX.md).

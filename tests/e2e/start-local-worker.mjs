@@ -4,6 +4,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { fileURLToPath, URL } from "node:url";
 import process from "node:process";
+import { experimental_readRawConfig } from "wrangler";
 import { pagerKeyPair } from "../../scripts/local-pager-keys.mjs";
 
 const root = resolve(fileURLToPath(new URL("../../", import.meta.url)));
@@ -60,11 +61,25 @@ mkdirSync(stateRoot, { recursive: true });
 writeFileSync(resolve(stateRoot, "current-persist-dir.txt"), persistTo);
 const vapid = await pagerKeyPair();
 
+// The bot's calls go to a second local Worker instead of Telegram (fake-telegram-worker.mjs). Only a service binding can say
+// so, and only this throwaway copy of the local config has it: no deployed config does, and no variable holds an address.
+const { rawConfig } = experimental_readRawConfig({ config: resolve(root, "wrangler.jsonc") });
+const workerConfig = resolve(persistTo, "wrangler.e2e.json"), telegramConfig = resolve(persistTo, "wrangler.fake-telegram.json");
+mkdirSync(persistTo, { recursive: true });
+writeFileSync(telegramConfig, JSON.stringify({ name: "nextap-e2e-fake-telegram", main: resolve(root, "tests/e2e/fake-telegram-worker.mjs"), compatibility_date: rawConfig.compatibility_date }));
+writeFileSync(workerConfig, JSON.stringify({ ...rawConfig, main: resolve(root, rawConfig.main), assets: { ...rawConfig.assets, directory: resolve(root, rawConfig.assets.directory) },
+  d1_databases: rawConfig.d1_databases.map((one) => ({ ...one, migrations_dir: resolve(root, one.migrations_dir) })),
+  services: [{ binding: "TELEGRAM_API", service: "nextap-e2e-fake-telegram" }] }));
+
 const worker = spawn(
   process.execPath,
   [
     wrangler,
     "dev",
+    "--config",
+    workerConfig,
+    "--config",
+    telegramConfig,
     "--local",
     "--ip",
     "127.0.0.1",
@@ -90,6 +105,13 @@ const worker = spawn(
     "OWNER_INVITATION_URL_TEMPLATE:https://owner.localhost/owner/invitations/{{token}}",
     "--var",
     "INVITATION_TOKEN_ENCRYPTION_KEY:local-only-invitation-key",
+    // The bot, played by journey-telegram.ts: made-up values, of use nowhere else.
+    "--var",
+    "TELEGRAM_BOT_USERNAME:nextap_local_bot",
+    "--var",
+    "TELEGRAM_BOT_TOKEN:1:local-only",
+    "--var",
+    "TELEGRAM_WEBHOOK_SECRET:local-only-telegram-webhook-secret-00001",
   ],
   { cwd: root, stdio: "inherit", windowsHide: true },
 );
