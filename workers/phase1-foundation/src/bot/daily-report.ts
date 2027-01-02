@@ -3,10 +3,9 @@
 // permission are checked before any figure is read. Excludes due times and settings (notices.ts).
 import type { Env } from "../env";
 import { shiftDay, weekdayOf } from "../domain/cafe-day";
-import { planHasProFeature } from "../domain/entitlements";
 import { dayIn, hourIn, orderBook } from "../domain/order-book";
 import { dailyText } from "./daily-report-texts";
-import { botMay, findBotPerson } from "./links";
+import { inTime, noticePerson } from "./notice-send";
 import { claimNotice, dueNotices, retryNotice, type DueNotice } from "./notices";
 import { dayMonth, plainName } from "./offer-words";
 import type { Period, Report } from "./report-ask";
@@ -18,7 +17,6 @@ import { reportText as words } from "./texts";
 
 export const REPORTS_PER_RUN = 20;
 export const TOO_LATE_MS = 6 * 60 * 60_000;
-const SEND_TIMEOUT_MS = 20_000;
 const TOP = 3;
 const NAMED = 5;
 
@@ -49,22 +47,11 @@ export function dailyReport(sales: PageSales, day: string, soldOut: ReadonlySet<
 
 /** What to send and where; null when this person or page gets no report. */
 async function prepare(env: Env, notice: DueNotice, day: string, now: Date) {
-  const found = await findBotPerson(env.DB, notice.userId!);
-  if (found.status !== "active" || found.person.businessId !== notice.businessId) return null;
-  const { person } = found;
-  const plan = await env.DB.prepare("SELECT plan_tier,plan_pro FROM businesses WHERE id=?").bind(person.businessId).first<{ plan_tier: string | null; plan_pro: number }>();
-  if (!planHasProFeature(plan?.plan_tier, plan?.plan_pro ?? 0, "telegramBot") || !await botMay(env.DB, person, "page:edit")) return null;
+  const person = await noticePerson(env.DB, notice.userId!, notice.businessId);
+  if (!person) return null;
   const sales = await readPageSales(env.DB, (pageId) => orderBook(env, pageId), person, now);
   if (!sales) return null;
   return { chatId: person.chatId, ...dailyReport(sales, day, await soldOutTwoDays(env, person.pageId, day, notice.timeZone, now)) };
-}
-
-/** A send with no answer in time counts as unknown, and the other cafés do not wait for it. */
-async function inTime(send: Promise<void>): Promise<void> {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  try {
-    await Promise.race([send, new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error("telegram_send_timeout")), SEND_TIMEOUT_MS); })]);
-  } finally { clearTimeout(timer); }
 }
 
 const failed = (reason: string, businessId: string) => console.error(JSON.stringify({ code: "daily_report_failed", reason, businessId }));

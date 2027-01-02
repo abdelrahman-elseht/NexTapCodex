@@ -19,6 +19,7 @@ import app from "${src}/index.ts";
 export { OrderBookObject } from "${src}/order-book-object.ts";
 import { DurableObject } from "cloudflare:workers";
 import { OrderBook, migrateOrderBook } from "${src}/domain/order-book.ts";
+import { keepWaitingTold, nextWaiting, waitingTold, waitingTooLong } from "${src}/domain/order-book-waiting.ts";
 // the order book over real storage, with the rows each call writes, as Cloudflare counts them
 export class Meter extends DurableObject {
   async rows(calls) {
@@ -29,6 +30,20 @@ export class Meter extends DurableObject {
     const book = new OrderBook(sql, "p"), out = [];
     for (const [method, ...args] of calls) { written = 0; await (method === "nightly" ? book.nightly({ batch: async () => [], prepare: () => ({ bind: () => ({ all: async () => ({ results: [] }) }) }) }, ...args) : book[method](...args)); out.push(written); }
     return { out, left: exec("SELECT * FROM order_book ORDER BY k", []).rows };
+  }
+}
+// the statements of the alert for orders nobody confirmed (order-book-waiting-alert.ts), over real storage
+export class WaitingMeter extends DurableObject {
+  async run(now) {
+    const exec = (query, args) => this.ctx.storage.sql.exec(query, ...args.map((value) => value ?? null));
+    const sql = { all: async (query, ...args) => exec(query, args).toArray(), run: async (query, ...args) => { const cursor = exec(query, args); cursor.toArray(); return cursor.rowsWritten; } };
+    await migrateOrderBook(sql);
+    const book = new OrderBook(sql, "p");
+    for (let n = 1; n <= 5; n += 1) await book.guard({ table: String(n), device: "d" + n, orderId: "w" + n, now: now - (n === 5 ? 1 : 6) * 60000 + n });
+    await book.mark("w1", "done", "Mona", now);
+    const told = await waitingTold(sql), found = await waitingTooLong(sql, told, now), next = await nextWaiting(sql, told, now);
+    await keepWaitingTold(sql, now);
+    return { told, found, next, kept: await waitingTold(sql), after: await waitingTooLong(sql, now, now), later: await nextWaiting(sql, now, now) };
   }
 }
 export default app;`;
@@ -42,7 +57,7 @@ beforeAll(async () => {
     conditions: ["workerd", "worker", "browser"], external: ["cloudflare:*", "node:*"], target: "es2022", logLevel: "error" });
   miniflare = new Miniflare(convertV4MiniflareOptions({ script: bundle.outputFiles[0]!.text, modules: true, compatibilityDate: "2026-11-27", compatibilityFlags: ["nodejs_compat"],
     d1Databases: { DB: "order-book-runtime" }, r2Buckets: ["PUBLIC_OUTPUT", "PRIVATE_MEDIA"], kvNamespaces: ["LOOKUP_CACHE"], cache: false,
-    durableObjects: { ORDER_BOOK: { className: "OrderBookObject", useSQLite: true }, METER: { className: "Meter", useSQLite: true } },
+    durableObjects: { ORDER_BOOK: { className: "OrderBookObject", useSQLite: true }, METER: { className: "Meter", useSQLite: true }, WAITING: { className: "WaitingMeter", useSQLite: true } },
     ratelimits: Object.fromEntries(["PAGER_IP_LIMITER", "PAGER_PAGE_LIMITER", "PAGER_DEDUPE_LIMITER", "PAGER_PHONE_LIMITER", "PAGER_ORDER_IP_LIMITER", "PAGER_ORDER_PAGE_LIMITER"]
       .map((name, index) => [name, { namespace_id: String(index + 1), simple: { limit: 1000, period: 60 } }])),
     bindings: { APP_ENV: "local", LOCAL_TEST_AUTH: "true", SUPABASE_ENABLED: "false", DIAGNOSTICS_ENABLED: "false", OWNER_ACCESS_ISSUER: "https://owner.cloudflareaccess.com", OWNER_ACCESS_AUD: "owner-audience",
@@ -647,5 +662,14 @@ describe("the staff's live connection for an order that rang no phone", () => {
     expect((await post(`${base}/counter/sign-out`, {}, { ...owner, ...cashier })).status).toBeLessThan(300);
     expect(await status(`${base}/counter/live`, asCashier())).toBe(401);
     expect((await miniflare.dispatchFetch(`http://cafe.test${base}/counter/live`, { headers: asCashier() })).status).toBe(401);
+  });
+});
+
+describe("the alert for orders nobody confirmed, on real storage", () => {
+  it("finds those that waited 5 minutes once, and when to look next", async () => {
+    const namespace = await miniflare.getDurableObjectNamespace("WAITING") as unknown as { idFromName(name: string): unknown; get(id: unknown): { run(now: number): Promise<unknown> } };
+    const now = Date.UTC(2026, 11, 28, 10), table = (n: number) => ({ at: now - 6 * 60_000 + n, kind: "dine_in", table: String(n) });
+    expect(await namespace.get(namespace.idFromName("p")).run(now)).toEqual({ told: 0, found: { count: 3, first: [table(2), table(3), table(4)] }, next: now - 60_000 + 2,
+      kept: now, after: { count: 0, first: [] }, later: now + 15 * 60_000 });
   });
 });

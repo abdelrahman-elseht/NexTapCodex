@@ -324,6 +324,7 @@ If the owner lacks `catalog:products_edit`, the bot replies `notAllowed` and cha
    - If the app's catalog revision differs from the bot's last revision, app edits came after the bot's change. The batch is paused (`due_at` cleared). The linked person gets a message with a "publish all" button, and decides.
    - A failed publish is retried. After `MAX_ATTEMPTS` (3) failures, the person gets one message with a "try again" button (`r:pub`). `notified_at` prevents repeats.
    - The same cron then sends the due daily reports (`bot/daily-report.ts` `runDueReports`, at most 20 per run, each claimed in `telegram_notices` before it is sent).
+   - Not the cron: orders nobody confirmed for 5 minutes are told from the alarm of the page's order book object (`order-book-waiting-alert.ts`, `bot/order-waiting.ts`), one message for all of them and at most one in 15 minutes.
 5. **Undo** works for 30 minutes (`UNDO_WINDOW_MS`, `bot/undo.ts`).
 
 ## 9. Open gaps (not bugs)

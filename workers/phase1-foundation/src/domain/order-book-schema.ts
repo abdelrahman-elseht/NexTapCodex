@@ -22,6 +22,9 @@ export function d1OrderSql(db: D1Database): OrderSql {
  * The schema, one list of statements per version. The object keeps its version in order_book_meta and applies what is
  * missing when it starts (inside blockConcurrencyWhile, order-book-object.ts), so a new column ships as a new entry here
  * and a Worker rolled back to an older release still reads the rows (entries only add).
+ * order_book_meta also holds single values that need no version, as any release reads past a name it does not know: "page", "zone:",
+ * "rolled_up:", "full_run_at" (order-book-later.ts) and "waiting_told" (order-book-waiting.ts: when the owner was last told of orders
+ * nobody confirmed).
  * k: the time-ordered key (order time in ms * 1000 + a counter), the table's rowid, so rows sit in time order and only the
  * order id needs a second index (an insert writes 2 rows, a state change 1).
  */

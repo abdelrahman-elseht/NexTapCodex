@@ -34,6 +34,10 @@ export type FakeOrderBook = {
   /** The alarm time each object set, by page id. */
   alarms: Map<string, number>;
   objects: Map<string, OrderBookObject>;
+  /** Waits for what the objects handed to ctx.waitUntil. */
+  settled(): Promise<void>;
+  /** A page's object starts again with its storage and alarm kept, as after an eviction or a deploy; `env` is the new Worker's. */
+  restart(id: string, env?: Record<string, unknown>): void;
 };
 
 /** The runtime's ping and pong pair, which the object sets when it starts; Node has none. */
@@ -47,6 +51,7 @@ export function fakeOrderBook(db: D1Database, env: Record<string, unknown> = {})
   const starting = new Map<string, Promise<unknown>>();
   const stubs = new Map<string, OrderBookObject>();
   const files = new Map<string, DatabaseSync>();
+  const background: Array<Promise<unknown>> = [];
   const namespace = {
     idFromName: (name: string) => name,
     get(id: string) {
@@ -54,7 +59,7 @@ export function fakeOrderBook(db: D1Database, env: Record<string, unknown> = {})
       if (known) return known;
       let object = objects.get(id);
       if (!object) {
-        const file = new DatabaseSync(":memory:");
+        const file = files.get(id) ?? new DatabaseSync(":memory:");
         files.set(id, file);
         const ctx = {
           storage: {
@@ -64,7 +69,7 @@ export function fakeOrderBook(db: D1Database, env: Record<string, unknown> = {})
             deleteAlarm: async () => { alarms.delete(id); },
           },
           blockConcurrencyWhile: <T>(work: () => Promise<T>) => { const running = work(); starting.set(id, running); return running; },
-          waitUntil: (work: Promise<unknown>) => { void work; },
+          waitUntil: (work: Promise<unknown>) => { background.push(work); },
           // live connections: none here (phase1-order-book-runtime.test.ts opens real ones in workerd)
           setWebSocketAutoResponse: () => undefined, getWebSockets: () => [],
         };
@@ -81,7 +86,9 @@ export function fakeOrderBook(db: D1Database, env: Record<string, unknown> = {})
       return stub;
     },
   };
-  return { namespace, written, alarms, objects, ready: async (id) => { await starting.get(id); },
+  return { namespace, written, alarms, objects, settled: async () => { await Promise.all(background.splice(0)); },
+    restart: (id, next) => { stubs.delete(id); objects.delete(id); env = next ?? env; },
+    ready: async (id) => { await starting.get(id); },
     query: <T>(id: string, sql: string, ...args: unknown[]) => {
       const statement = files.get(id)!.prepare(sql);
       return (statement.columns().length > 0 ? statement.all(...(args as never[])) : (statement.run(...(args as never[])), [])) as T[];

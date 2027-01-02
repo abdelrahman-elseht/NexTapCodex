@@ -15,6 +15,7 @@
 // iPhone's connection stays open for a while with nobody looking at it.
 // Friends in a group order wait here for their stamp, over connections of their own (order-book-friend-sockets.ts).
 // A booked order's reminders wake the object too (order-book-reminders.ts), before the nightly run or after it.
+// Orders nobody confirmed for 5 minutes wake it too, to tell the owner on Telegram (order-book-waiting-alert.ts).
 // An order that rang no phone is also held here, and a staff screen that connects is caught up on the orders still waiting,
 // over their own connections (order-book-unrung.ts).
 import { DurableObject } from "cloudflare:workers";
@@ -29,6 +30,7 @@ import { remindStaff } from "./order-book-reminders";
 import { FriendPhones, isFriendSocket } from "./order-book-friend-sockets";
 import { answerCall, callEnv, isCall, signInOf, type AppFetch } from "./order-book-staff-calls";
 import { isStaffSocket, UnrungOrders, type StaffRole, type StaffSocket } from "./order-book-unrung";
+import { WaitingAlert } from "./order-book-waiting-alert";
 
 type ObjectEnv = { DB: D1Database } & Partial<Env>;
 const NIGHTLY_RETRY_MS = 3_600_000;
@@ -65,12 +67,14 @@ export class OrderBookObject extends DurableObject<ObjectEnv> {
   private booking: boolean | null = null;
   private readonly unrung: UnrungOrders;
   private readonly friends: FriendPhones;
+  private readonly waiting: WaitingAlert;
 
   constructor(ctx: DurableObjectState, env: ObjectEnv) {
     super(ctx, env);
     this.sql = storageSql(ctx.storage.sql);
     this.unrung = new UnrungOrders(ctx, this.sql);
     this.friends = new FriendPhones(ctx, this.sql);
+    this.waiting = new WaitingAlert(ctx, this.sql, env);
     void ctx.blockConcurrencyWhile(async () => { await migrateOrderBook(this.sql); });
     ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair("ping", "pong"));
   }
@@ -174,6 +178,7 @@ export class OrderBookObject extends DurableObject<ObjectEnv> {
     if (result.ok && args[0].ring) await this.unrung.ring(args[0].ring, result);
     await this.wake(book);
     if (result.ok && args[0].later) await this.remindAt(book, result.orderId, args[0].later.remind);
+    else if (result.ok) await this.waiting.came(book);
     if (!result.ok && result.reason === "known" && args[0].orderId && await this.unrung.has(args[0].orderId)) return { ...result, unrung: true };
     return result;
   }
@@ -208,15 +213,17 @@ export class OrderBookObject extends DurableObject<ObjectEnv> {
     const book = await this.of(pageId), now = Date.now();
     if (!await this.unrung.add(orderId, content, now)) return false;
     await this.wake(book);
-    const alarm = await this.ctx.storage.getAlarm();
-    if (alarm === null || alarm > now + HELD_FOR_MS) await this.ctx.storage.setAlarm(now + HELD_FOR_MS);
+    const alarm = await this.ctx.storage.getAlarm(), full = await fullRunAt(this.sql), expiry = now + HELD_FOR_MS;
+    // the full run drops the content, also when an earlier alarm comes before it
+    if (full !== null && full > expiry) await keepFullRun(this.sql, expiry);
+    if (alarm === null || alarm > expiry) await this.ctx.storage.setAlarm(expiry);
     return true;
   }
   async takeScanned(pageId: string, ...args: Parameters<OrderBookApi["takeScanned"]>) {
     const book = await this.of(pageId);
     const result = await book.takeScanned(...args);
     if (result === "taken" && args[0].ring) await this.unrung.ring(args[0].ring, args[0]);
-    if (result === "taken") await this.wake(book);
+    if (result === "taken") { await this.wake(book); await this.waiting.came(book); }
     return result;
   }
   async release(pageId: string, ...args: Parameters<OrderBookApi["release"]>) {
@@ -347,10 +354,11 @@ export class OrderBookObject extends DurableObject<ObjectEnv> {
       // after the next alarm is set: a push service that is slow or down never costs the page its next reminder
       this.ctx.waitUntil(remindStaff(this.env, pageId, reminders));
     }
-    // a reminder's alarm, with the nightly run still ahead
+    await this.waiting.run(book, now);
+    // a reminder's alarm, or one for waiting orders, with the nightly run still ahead
     const full = await fullRunAt(this.sql);
     if (full !== null && now < full) {
-      await this.ctx.storage.setAlarm(Math.min(full, await book.nextReminder() ?? Infinity));
+      await this.ctx.storage.setAlarm(Math.min(full, await this.sooner(book)));
       this.alarmSet = true;
       return;
     }
@@ -372,10 +380,14 @@ export class OrderBookObject extends DurableObject<ObjectEnv> {
     await this.nextAlarm(book, Math.min(nightly ?? Infinity, expiry ?? Infinity));
     this.alarmSet = true;
   }
-  /** Sets the alarm for the next full run, or for a reminder that comes before it. */
+  /** The next alarm that is not a full run: a reminder, or orders that will have waited too long. */
+  private async sooner(book: OrderBook): Promise<number> {
+    return Math.min(await book.nextReminder() ?? Infinity, await this.waiting.next() ?? Infinity);
+  }
+  /** Sets the alarm for the next full run, or for what comes before it. An order that came during the run may have kept a time. */
   private async nextAlarm(book: OrderBook, full: number): Promise<void> {
-    const reminder = await book.nextReminder();
-    if (reminder !== null && reminder < full) await keepFullRun(this.sql, full);
-    await this.ctx.storage.setAlarm(Math.min(full, reminder ?? Infinity));
+    const sooner = await this.sooner(book);
+    await keepFullRun(this.sql, sooner < full ? full : null);
+    await this.ctx.storage.setAlarm(Math.min(full, sooner));
   }
 }

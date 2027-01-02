@@ -77,7 +77,7 @@ export async function nextReminder(sql: OrderSql, pageId: string): Promise<numbe
 
 const FULL_RUN = "full_run_at";
 /** The object has one alarm. When a reminder comes before the nightly work, the time that work was set for is kept here, so a reminder
- * does not run it early. Written for booked orders only. */
+ * does not run it early. Also kept while an order's 5 minutes without a confirm come first (order-book-waiting-alert.ts). */
 export async function fullRunAt(sql: OrderSql): Promise<number | null> {
   const row = (await sql.all<{ value: string }>("SELECT value FROM order_book_meta WHERE name=?", FULL_RUN))[0];
   return row ? Number(row.value) : null;

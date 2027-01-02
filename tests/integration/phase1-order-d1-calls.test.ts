@@ -49,7 +49,8 @@ const cold = () => { forgetOrderPages(); pagerPublicKeyCacheBust(); calls = []; 
 beforeAll(async () => {
   shop = await GiftShop.open("order-d1-calls");
   raw = shop.env.DB;
-  book = fakeOrderBook(raw);
+  // with a bot token, so the alert about orders nobody confirmed is on, and what the object itself asks of D1 is counted too
+  book = fakeOrderBook(counted(raw), { TELEGRAM_BOT_TOKEN: "1:test" });
   const namespace = { idFromName: book.namespace.idFromName, get: (id: string) => new Proxy(book.namespace.get(id), { get: (stub, name) => {
     const value = (stub as unknown as Record<string | symbol, unknown>)[name];
     return typeof value === "function" ? (...args: unknown[]) => { if (name === "guard") calls.push("book"); return (value as (...all: unknown[]) => unknown)(...args); } : value;
@@ -83,6 +84,21 @@ describe("D1 calls before an order is written", () => {
     expect(beforeWrite()).toEqual([expect.stringMatching(/^batch of 2: SELECT p\.id AS pageId.*pager_push_subscriptions/s)]);
     expect(calls.slice(calls.indexOf("book") + 1)).toEqual([]);
     expect(push()).toEqual(["https://push.example.test/a"]);
+  });
+
+  it("is the same for the order that sets the alert for an order nobody confirmed, and its confirm and refresh ask for nothing", async () => {
+    const page = [...book.objects.keys()][0]!;
+    book.restart(page);
+    book.alarms.set(page, Date.now() + 3_600_000);
+    const { orderId, device } = await accepted();
+    expect(calls).toHaveLength(2);
+    expect(book.alarms.get(page)! - Date.now()).toBeLessThanOrEqual(5 * 60_000);
+    calls = [];
+    const object = book.namespace.get(page);
+    expect(await object.confirm(page, orderId, "Mona", 0, "now")).toMatchObject({ mark: { ok: true } });
+    expect(await object.guestView(page, orderId, device)).toMatchObject({ state: "confirmed" });
+    await object.marks(page, 0);
+    expect(calls).toEqual([]);
   });
 
   it("is two with a number: the page, then the customer's card", async () => {
