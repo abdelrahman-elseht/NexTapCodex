@@ -12,6 +12,10 @@ export type NoticeKind = "daily_report" | "order_waiting" | "orders_stopped" | "
 export interface NoticeSettings { enabled: boolean; minute: number; weekdays: number }
 export const EVERY_DAY = 127;
 export const DEFAULT_REPORT: NoticeSettings = { enabled: true, minute: 0, weekdays: EVERY_DAY };
+/** An alert has no hour or days of its own. */
+const DEFAULT_ALERT: NoticeSettings = { enabled: true, minute: 0, weekdays: EVERY_DAY };
+/** What applies while nothing is saved. */
+export const defaultNotice = (kind: NoticeKind): NoticeSettings => kind === "daily_report" ? DEFAULT_REPORT : DEFAULT_ALERT;
 export const MAX_TRIES = 3;
 export const RETRY_AFTER_MS = 3 * 60_000;
 
@@ -51,9 +55,9 @@ const saveStatement = (db: D1Database, businessId: string, kind: NoticeKind, set
       due_at=excluded.due_at, attempts=0, updated_at=excluded.updated_at`)
     .bind(businessId, kind, settings.enabled ? 1 : 0, settings.minute, settings.weekdays, dueAt, now.toISOString());
 
-/** Saves the linked person's settings; returns the next due time, null when off. */
+/** Saves the linked person's settings; returns the next due time, null when off and for an alert, which waits for what it is about. */
 export async function saveNotice(db: D1Database, input: { businessId: string; kind: NoticeKind; settings: NoticeSettings; timeZone: string; now: Date }): Promise<string | null> {
-  const dueAt = nextDue(input.settings, input.timeZone, input.now);
+  const dueAt = input.kind === "daily_report" ? nextDue(input.settings, input.timeZone, input.now) : null;
   await saveStatement(db, input.businessId, input.kind, input.settings, dueAt, input.now).run();
   return dueAt;
 }

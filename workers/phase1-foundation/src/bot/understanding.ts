@@ -26,7 +26,7 @@ export async function refuse(ctx: ActionContext, kind: "text" | "voice", reason:
 /** The guard's answer in a call that asked it: ok, refused (a bad option passed the gate: reason is its id) or unsure. */
 export const guardOf = (answers: ClosedAnswer[]): GuardVerdict => guardVerdict(guardQuestion, answers.find((answer) => answer.questionId === guardQuestion.id), GUARD_NORMAL);
 
-const ACTION_INTENTS = new Set<Intent>(["sold_out", "back", "price", "hide_item", "new_item", "new_offer", "end_offer", "loyalty", "special_menu", "hours", "closed_today", "announcement", "multiple", "undo", "help"]);
+const ACTION_INTENTS = new Set<Intent>(["sold_out", "back", "price", "hide_item", "new_item", "new_offer", "end_offer", "loyalty", "special_menu", "hours", "closed_today", "announcement", "bot_messages", "multiple", "undo", "help"]);
 
 /** Whether a bot text or voice message goes on: the guard is ok, or it is unsure while the same call's intent question is
  *  decided as a real action intent (not unclear, not an intent the bot does not do yet), or is undecided with real action

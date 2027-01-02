@@ -12,6 +12,7 @@ import { advanceAnnouncement } from "./announcement";
 import { advanceHours } from "./hours";
 import { botMay, type BotPerson } from "./links";
 import { advanceLoyalty } from "./loyalty";
+import { advanceNotices } from "./notice-settings";
 import { advanceEndOffer, advanceNewOffer } from "./offers";
 import type { PublishOutcome } from "./publisher";
 import { PUBLISH_NOW, RETRY_PUBLISH, hasOtherUnpublishedEdits, markBotRevision } from "./publish-queue";
@@ -44,6 +45,7 @@ export async function advance(ctx: ActionContext, state: SessionState): Promise<
   if (draft.intent === "special_menu") { await reply(ctx, specialText.typeIt); return done; }
   if (draft.intent === "hours" || draft.intent === "closed_today") return advanceHours(ctx, state);
   if (draft.intent === "announcement") return advanceAnnouncement(ctx, state);
+  if (draft.intent === "bot_messages") return advanceNotices(ctx, state);
   // Numbers asked by the intent button or a voice note: a wish for a new offer is still the app's, else the report buttons.
   if (draft.intent === "analytics") { if (!await answerWithoutModel(ctx, draft.text ?? "")) await offerReports(ctx); return done; }
   if (draft.intent === "unclear" || draft.intent === "multiple") { await reply(ctx, botText.notUnderstood); return done; }

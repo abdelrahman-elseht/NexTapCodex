@@ -4,6 +4,7 @@ import type { D1Database } from "@cloudflare/workers-types";
 import type { OrderStopType, StopDuration } from "../domain/order-stops";
 import type { Intent } from "./questions";
 import type { NewItemDraft } from "./models";
+import type { NoticeKind } from "./notices";
 import type { SpecialDraft } from "./special-menu-draft";
 
 export const SESSION_IDLE_MS = 60 * 60_000;
@@ -84,6 +85,22 @@ export interface HoursDraft {
   shown?: string | undefined;
 }
 
+/** What the owner wants with the messages the bot sends by itself. */
+export interface NoticeDraft {
+  /** "hour": choose the report's hour; "type": it will be typed. */
+  act?: "show" | "change" | "hour" | "type" | undefined;
+  kinds?: NoticeKind[] | undefined;
+  on?: boolean | undefined;
+  /** The report's minute of the day; `unsaid`: no morning or evening was said, and the minute is the morning's. */
+  minute?: number | undefined;
+  unsaid?: boolean | undefined;
+  /** The report's days, a bit for each (notices.ts), or the days it should no longer come. */
+  weekdays?: number | undefined;
+  without?: number | undefined;
+  /** The confirmation as the owner saw it, so a yes never saves another change. */
+  shown?: string | undefined;
+}
+
 /** An announcement being posted, or (`id`) the one being removed. */
 export interface AnnouncementDraft {
   act?: "post" | "show" | "remove" | undefined;
@@ -120,6 +137,7 @@ export interface RequestDraft {
   menus?: MenusDraft | undefined;
   hours?: HoursDraft | undefined;
   announcement?: AnnouncementDraft | undefined;
+  notices?: NoticeDraft | undefined;
   /** The text the request came from (typed messages only), kept until the request ends, for the steps that read it. */
   text?: string | undefined;
   /** Set once the owner chose what happens with other unpublished app edits. */
@@ -128,7 +146,7 @@ export interface RequestDraft {
   bigChangeConfirmed?: boolean | undefined;
 }
 
-export type Awaiting = "item_name" | "price_number" | "new_item_name" | "confirm" | "choice" | "offer" | "loyalty" | "special" | "hours" | "announcement";
+export type Awaiting = "item_name" | "price_number" | "new_item_name" | "confirm" | "choice" | "offer" | "loyalty" | "special" | "hours" | "announcement" | "notices";
 
 export interface SessionState {
   draft?: RequestDraft | undefined;

@@ -22,6 +22,8 @@ import { ask, dropPending, NO, YES, type ActionContext } from "./chat";
 import { answerHours, chooseHours, startHours } from "./hours";
 import { answerLoyalty, chooseLoyalty, startLoyalty, understandLoyalty } from "./loyalty";
 import { isLoyaltyWish } from "./loyalty-read";
+import { answerNotices, chooseNotices, pressNotice, startNotices } from "./notice-settings";
+import { asksFigures, noticeFromData } from "./notice-read";
 import { newItemFromText } from "./new-item-text";
 import { answerOffer, chooseOffer, startOffer, understandOffer } from "./offers";
 import { answerSpecialMenu } from "./special-menu";
@@ -51,7 +53,7 @@ export interface CommandDeps {
 const ITEM_INTENTS = new Set<Intent>(["sold_out", "back", "price", "hide_item"]);
 const intentNames: Partial<Record<Intent, string>> = { sold_out: "صنف خلص", back: "صنف رجع", price: "تغيير سعر", hide_item: "إخفاء صنف",
   new_item: "صنف جديد", new_offer: "عرض جديد", end_offer: "إنهاء عرض", hours: "المواعيد", closed_today: "قافلين النهارده",
-  announcement: "إعلان", loyalty: "اللويالتي", special_menu: "منيو خاص", analytics: "الأرقام", undo: "تراجع", help: "مساعدة" };
+  announcement: "إعلان", loyalty: "اللويالتي", special_menu: "منيو خاص", analytics: "الأرقام", bot_messages: "التقرير والتنبيهات", undo: "تراجع", help: "مساعدة" };
 
 /** Verb families for the no-model path; a message that hits more than one family goes to the model. */
 const KEYWORDS: Array<[Intent, RegExp]> = [
@@ -92,6 +94,8 @@ async function handle(deps: CommandDeps, ctx: ActionContext, state: SessionState
     if (event.data === PUBLISH_NOW || event.data === RETRY_PUBLISH) { await publishNowFor(ctx, deps.publishNow); return state; }
     const asked = reportFromData(event.data);
     if (asked) { await sendReport(deps, ctx, asked); return state; }
+    const notice = noticeFromData(event.data);
+    if (notice) return pressNotice(ctx, state, notice);
     const choice = buttonChoice(state, event.data);
     return choice ? applyChoice(ctx, state, choice) : state;
   }
@@ -142,6 +146,7 @@ async function applyChoice(ctx: ActionContext, state: SessionState, choice: stri
   else if (choice.startsWith("loyalty:")) next.loyalty = chooseLoyalty(draft.loyalty, choice);
   else if (choice.startsWith("hours:")) next.hours = chooseHours(draft.hours, choice);
   else if (choice.startsWith("news:")) next.announcement = chooseAnnouncement(draft.announcement, choice);
+  else if (choice.startsWith("notice:")) next.notices = chooseNotices(draft.notices, choice);
   else if (choice.startsWith("intent:")) next.intent = choice.slice(7) as Intent;
   return continueDraft(ctx, { ...cleared, awaiting: undefined, draft: next });
 }
@@ -152,6 +157,7 @@ async function answerTyped(deps: CommandDeps, ctx: ActionContext, state: Session
   if (state.awaiting === "offer") return keywordIntent(text) ? null : answerOffer(ctx, state, text);
   if (state.awaiting === "hours") return keywordIntent(text) ? null : answerHours(ctx, state, text);
   if (state.awaiting === "announcement") return answerAnnouncement(ctx, state, text);
+  if (state.awaiting === "notices") return answerNotices(ctx, state, text);
   if (state.awaiting === "loyalty") return answerLoyalty(ctx, state, text);
   if (state.awaiting === "special") return draft.special?.step !== "name" && keywordIntent(text) ? null : answerSpecialMenu(deps.decision, ctx, state, text);
   if (state.awaiting === "price_number") {
@@ -208,7 +214,7 @@ async function continueDraft(ctx: ActionContext, state: SessionState): Promise<S
 
 async function understandText(deps: CommandDeps, ctx: ActionContext, state: SessionState, text: string): Promise<SessionState> {
   if (await answerQuestion(deps, ctx, text)) return state;
-  const started = await startAnnouncement(ctx, state, text) ?? await startHours(ctx, state, text) ?? await startLoyalty(ctx, state, text) ?? await startMenus(ctx, state, text) ?? await startOffer(deps.decision, ctx, state, text);
+  const started = await startNotices(ctx, state, text) ?? await startAnnouncement(ctx, state, text) ?? await startHours(ctx, state, text) ?? await startLoyalty(ctx, state, text) ?? await startMenus(ctx, state, text) ?? await startOffer(deps.decision, ctx, state, text);
   if (started) return started;
   const menu = await loadMenu(ctx);
   const items = [...menu.items];
@@ -255,7 +261,7 @@ async function understandText(deps: CommandDeps, ctx: ActionContext, state: Sess
   // Several loyalty wishes are one change; with another request in the message it is still split.
   if (decidedIntent === "loyalty" || (decidedIntent === "multiple" && !exact.length && isLoyaltyWish(text))) return understandLoyalty(deps.decision, ctx, state, text);
   if (decidedIntent === "multiple") return splitAndQueue(deps, ctx, state, text);
-  if (decidedIntent === "analytics") { await answerByModel(deps, ctx, text, exact.length > 0); return state; }
+  if (decidedIntent === "analytics" || (decidedIntent === "bot_messages" && asksFigures(text))) { await answerByModel(deps, ctx, text, exact.length > 0); return state; }
   if (decidedIntent === "undo") { await undoBotChange(ctx, "latest"); return state; }
   if (decidedIntent === "special_menu") return understandMenus(deps.decision, ctx, state, text);
   if (decidedIntent === "new_offer") return understandOffer(deps.decision, ctx, state, text);

@@ -23,8 +23,8 @@ const HALF_HOUR = word("(?:لمده )?(?:نص|نصف) ساعه|(?:لمده )?(?:
 const UNTIL_ON = word("لحد ما (?:ا|ن)?(?:فتح|شغل|رجع)(?:ها|هم|ه)?(?: (?:بنفسي|انا|تاني))?|until (?:i|we) (?:open|turn|say|start)(?: (?:it|them|on|again|back))*");
 const OTHER_DURATION = word("(?:لمده )?(?:\\d+ )?(?:دقيقه|دقايق|ساعه|ساعتين|ساعات)|(?:for )?(?:\\d+|an|one|two) (?:min(?:ute)?s?|hours?)");
 const ALL_DAY = word("24 ساعه|طول اليوم|24 hours|all day|24 7");
-const EVERY_DAY = word("كل (?:يوم|الايام)|كل ايام (?:ال)?اسبوع|طول (?:ال)?اسبوع|يوميا|every ?day|daily|all week|each day");
-const EXCEPT = word("ما ?عدا|ماعدا|الا|except(?: for)?|but");
+export const EVERY_DAY = word("كل (?:يوم|الايام)|كل ايام (?:ال)?اسبوع|طول (?:ال)?اسبوع|يوميا|every ?day|daily|all week|each day");
+export const EXCEPT = word("ما ?عدا|ماعدا|الا|except(?: for)?|but");
 const ASKS = word("ايه|امتي|لامتي|كام|وريني|ورينا|قولي|هل|what|when|show|tell me|how late");
 const CHANGE = word("غير|غيرلي|عدل|عدلي|ظبط|خلي|خليها|خلينا|change|set|make|update|edit");
 const THIS = word("(?:ال)?(?:جمعه|سبت|حد|احد|اتنين|اثنين|تلات|ثلاثاء|اربع|اربعاء|خميس) دي|this [a-z]+day");
@@ -38,7 +38,7 @@ const HALF = "ص|صباحا|الصبح|الفجر|am|م|مساء|الضهر|ال
 export const HOUR_WORDS: Readonly<Record<string, number>> = { ...Object.fromEntries(Object.entries(COUNTS).filter(([name]) => name.length > 2)), عشره: 10, حداشر: 11, اتناشر: 12, ten: 10, eleven: 11, twelve: 12 };
 const NAMES = Object.keys(HOUR_WORDS).join("|");
 /** Plain words with the ways of saying a time written as digits: "عشرة ونص" is "10c30", midnight is "12 بالليل". */
-function plainClock(text: string): string {
+export function plainClock(text: string): string {
   const past = (hour: string, minute: number) => `${hour}c${String(minute).padStart(2, "0")}`, before = (hour: string, minute: number) => past(String((Number(hour) + 10) % 12 + 1), minute);
   return plainDates(text.replace(/\b([ap])\.m\.?/gi, "$1m"))
     .replace(/(?<= )(ل)?(?:نص|منتصف) (?:ال)?ليل(?= )/g, "$1 12 بالليل").replace(/(?<= )midnight(?= )/g, "12 am").replace(/(?<= )noon(?= )/g, "12 pm")
