@@ -1,7 +1,7 @@
 // An example café for the report page in Telegram (apps/owner/report/): 61 days of made-up orders of a small café in Cairo, added
 // up the way the Worker does. The same every time. The day that just ended is a Friday with 46 confirmed orders, 3 lost, 6 late
 // ones, one fake and two quiet hours, and the day after it has booked orders. Used by the page in dev and by its tests; never in a build.
-import type { LateOrder, LostOrder, Quiet, ReportIdea, ReportPageAnswer, TimesDay } from "../../workers/phase1-foundation/src/domain/report-page";
+import type { CustomerCount, LateOrder, LostOrder, Quiet, ReportIdea, ReportPageAnswer, TimesDay } from "../../workers/phase1-foundation/src/domain/report-page";
 
 type Day = ReportPageAnswer["sales"]["days"][number];
 type Sold = Day["items"][number];
@@ -111,9 +111,23 @@ const IDEAS: ReportIdea[] = [
   { area: "hours", en: "Try an offer from 3 to 5 only.", ar: "جرّب عرضًا من 3 إلى 5 فقط.", action: { kind: "offer", items: [] }, why: { en: "No order came in these two hours. Check the result after two weeks.", ar: "لم يصل أي طلب في هاتين الساعتين. راجع النتيجة بعد أسبوعين." } },
 ];
 
+/** Who came back: 7 of 18 on the Friday; the other days and the ranges follow from their confirmed orders. */
+function customersOf(days: readonly Day[]): NonNullable<ReportPageAnswer["customers"]> {
+  const back = (day: string) => Math.round((Date.parse(`${TODAY}T00:00:00Z`) - Date.parse(`${day}T00:00:00Z`)) / DAY_MS);
+  const count = (confirmed: number, looked: number): CustomerCount => {
+    const left = Math.round(confirmed * 0.4), came = Math.round(left * 0.4), second = Math.round(came * 0.45);
+    return { left, back: came, second, more: came - second, money: came ? { EGP: came * 17_500 } : {}, looked };
+  };
+  const lately = (size: number) => days.filter((day) => back(day.day) < size), all = (some: readonly Day[]) => some.reduce((sum, day) => sum + day.confirmed, 0);
+  return { counts: { ...Object.fromEntries(lately(14).map((day) => [day.day, count(day.confirmed, 45 - back(day.day))])), "7": count(all(lately(7)) * 0.8, 45), "30": count(all(lately(30)) * 0.6, 45),
+    [FRIDAY]: { left: 18, back: 7, second: 3, more: 4, money: { EGP: 124_000 }, looked: 44 } },
+    stamps: { on: true, days: { ...Object.fromEntries(lately(30).map((day) => [day.day, [Math.round(day.confirmed * 0.3), day.confirmed % 4] as [number, number]])), [FRIDAY]: [15, 3] }, near: 5 } };
+}
+
 /** `state` changes the café: on the Friday "empty" had no orders, "dayoff" was a day off, "fine" had nothing lost or late, "worse" sold less
  *  than the Friday before, "old" kept no prices and no times. "today" is Saturday 3 PM with 2 orders waiting, "new" has no order yet.
- *  "ideas" has the night's own ideas for the Friday, and "older" is an answer without the list of lost orders. */
+ *  "ideas" has the night's own ideas for the Friday, "older" is an answer without the list of lost orders and without customers,
+ *  "nonumber" had nobody leave a number on the Friday, and "nocard" has no stamp card. */
 export function reportPageCafe(state = ""): ReportPageAnswer {
   const next = random(20_261_113), hour = state === "today" ? 15 : 0;
   const made = Array.from({ length: EARLIER }, (_, index) => makeDay(shift(TODAY, index - EARLIER), next, { confirmed: state === "worse" ? 29 : 46 }));
@@ -129,7 +143,7 @@ export function reportPageCafe(state = ""): ReportPageAnswer {
     sales: { today: TODAY, hour, since: days[0]!.day, days, menu: MENU.map(([id, en, ar]) => [id, en, ar]) },
     advice: { today: TODAY, confirmed: sumOf((day) => day.confirmed),
       waiting: { orders: unanswered, money: { EGP: sumOf((day) => day.sales!.lost.waiting[1].EGP ?? 0) }, peak: { hour: 20, orders: Math.ceil(unanswered * 0.6) }, list: [] },
-      stopped: [], together: { item: { id: "turkish", name: "Turkish coffee" }, orders: 118, partner: { id: "cookie", name: "Chocolate cookie", minor: 4_500, currency: "EGP" } },
+      stopped: [32_000, 25_000, 18_000, 15_000].map((minor) => ({ name: "", phone: "", orders: 0, lastDay: "", monthly: { EGP: minor } })), together: { item: { id: "turkish", name: "Turkish coffee" }, orders: 118, partner: { id: "cookie", name: "Chocolate cookie", minor: 4_500, currency: "EGP" } },
       slow: { hour: 20, minutes: 6, cancelled: monthTimes.reduce((sum, day) => sum + (day.lost["20"] ?? 0) + (day.lost["21"] ?? 0), 0) - Math.ceil(unanswered * 0.6), money: { EGP: 92_500 } },
       once: { people: 0, money: {}, list: [] }, offers: [{ id: OFFER.key, kind: "order_off", on: true, name: OFFER.en, i18n: { ar: { name: OFFER.ar } }, to: TODAY, pct: 10 }] },
     times: { minutes: 5, days: times.slice(-30) },
@@ -138,6 +152,7 @@ export function reportPageCafe(state = ""): ReportPageAnswer {
       : { day: shift(TODAY, 1), booked: { orders: 2, money: { EGP: 41_000 }, first: 17 }, ending: [] },
     soldOut: { [FRIDAY]: ["lemon-mint"], [TODAY]: [] },
     week: Object.fromEntries(whole.slice(-13).map((day) => { const was = days.find((each) => each.day === shift(day.day, -7)); return [day.day, was ? { now: totals(day), was: totals(was), hour: null } : null]; })),
+    customers: customersOf(days),
   };
   const friday = whole[whole.length - 1]!, kept = answer.times.days;
   if (state === "today") {
@@ -148,16 +163,19 @@ export function reportPageCafe(state = ""): ReportPageAnswer {
   if (state === "empty" || state === "dayoff") { days.pop(); kept.pop(); answer.week[FRIDAY] = null; answer.soldOut = {}; }
   if (state === "dayoff") answer.quiet.days[FRIDAY] = { by: "hours", open: 0, quiet: [] };
   if (state === "ideas") answer.ideas = { [FRIDAY]: IDEAS };
-  if (state === "older") for (const day of kept) delete day.lostList;
+  if (state === "older") { for (const day of kept) delete day.lostList; delete answer.customers; }
+  if (state === "nonumber") answer.customers!.counts[FRIDAY] = { left: 0, back: 0, second: 0, more: 0, money: {}, looked: 44 };
+  if (state === "nocard") answer.customers!.stamps = { on: false };
   if (state === "fine") {
     friday.cancelled = 0; friday.orders = friday.confirmed + friday.ignored; friday.sales!.lost = { ...friday.sales!.lost, cancelled: [0, {}], waiting: [0, {}] };
     kept[kept.length - 1] = { day: FRIDAY, late: {}, lost: {}, list: [], lostList: [] };
   }
-  if (state === "old") { friday.sales = null; friday.items = []; kept.pop(); answer.week[FRIDAY] = null; }
+  if (state === "old") { friday.sales = null; friday.items = []; kept.pop(); answer.week[FRIDAY] = null; delete answer.customers!.counts[FRIDAY]; }
   if (state === "new") {
     answer.sales.since = null; days.length = 0; kept.length = 0; answer.week = {}; answer.soldOut = {}; answer.next = { day: TODAY, booked: null, ending: [] };
     const none = { orders: 0, money: {} };
-    answer.advice = { ...answer.advice, confirmed: 0, waiting: { ...none, peak: null, list: [] }, together: null, slow: null, offers: [] };
+    answer.customers = { counts: {}, stamps: { on: false } };
+    answer.advice = { ...answer.advice, stopped: [], confirmed: 0, waiting: { ...none, peak: null, list: [] }, together: null, slow: null, offers: [] };
     answer.quiet = { days: {}, "7": { by: "orders", open: 0, quiet: [] }, "30": { by: "orders", open: 0, quiet: [] } };
   }
   return answer;

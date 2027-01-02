@@ -5,6 +5,7 @@ import { matchPath } from "react-router-dom";
 import { describe, expect, it } from "vitest";
 import { answerOf } from "../../apps/owner/report/areas";
 import { between, glued, hourWords, reportCopy, sums, timeWords } from "../../apps/owner/report/copy";
+import { customersCopy } from "../../apps/owner/report/customers-copy";
 import { ideasOf, pathTo, sameAsLost, type Target } from "../../apps/owner/report/ideas";
 import { ideasCopy } from "../../apps/owner/report/ideas-copy";
 import { dayList, emptyOf, firstPeriod, stretches, together, tooOld, viewOf } from "../../apps/owner/report/numbers";
@@ -208,15 +209,16 @@ describe("its one suggestion for each area", () => {
     for (const locale of LOCALES) {
       const ideas = of("", FRIDAY, locale);
       expect([ideas.lost!.id, ideas.late!.id, ideas.hours!.id]).toEqual(["waiting", "slow", "quiet"]);
-      for (const idea of Object.values(ideas)) expect(idea!.why).toMatch(/last (30 days|4 weeks)|آخر (30 يومًا|4 أسابيع)/);
+      for (const idea of [ideas.sales, ideas.lost, ideas.late, ideas.hours]) expect(idea!.why).toMatch(/last (30 days|4 weeks)|آخر (30 يومًا|4 أسابيع)/);
     }
     const { lost } = of("");
     expect([plain(lost!.say), plain(lost!.why)]).toEqual(["Take orders on two phones from 8 to 10 PM.", "In the last 30 days, nobody answered 13 orders, worth EGP 1,745. 8 of them came at this time."]);
   });
 
   it("says every kind of ready-made advice without the vague words", () => {
-    const answer = reportPageCafe(), view = viewOf(answer, FRIDAY, "ar"), calm = { ...answer.advice, together: null };
-    const first = (advice: typeof answer.advice) => ideasOf({ ...answer, advice }, view, "ar").sales!;
+    const answer = reportPageCafe(), view = viewOf(answer, FRIDAY, "ar"), calm = { ...answer.advice, together: null, stopped: [] };
+    // without Customers, as from an older server, Sales has the regulars who stopped
+    const first = (advice: typeof answer.advice) => ideasOf({ ...answer, advice }, { ...view, customers: null }, "ar").sales!;
     const person = { name: "", phone: "", orders: 5, lastDay: "2026-10-20", monthly: { EGP: 900_000 } };
     const found = [first(answer.advice), first({ ...calm, stopped: [person, person] }), first({ ...calm, once: { people: 3, money: { EGP: 900_000 }, list: [] } })];
     expect(found.map(({ id }) => id).slice(1)).toEqual(["stopped", "once"]);
@@ -234,12 +236,62 @@ describe("its one suggestion for each area", () => {
 
   it("takes the night's ideas for their own day only, and leaves Late to Lost when both ask the same", () => {
     const night = of("ideas");
-    expect(Object.values(night).map((idea) => idea!.id)).toEqual(["night-sales", "night-lost", "night-late", "night-hours"]);
+    expect(Object.values(night).map((idea) => idea!.id)).toEqual(["night-sales", "night-lost", "night-late", "night-hours", "stopped"]);
     expect(readOfferHash(new URL(night.sales!.button!.path, "https://owner.test").hash)).toEqual({ start: { kind: "combo", items: [{ id: "turkish", name: "Turkish coffee" }, { id: "cookie", name: "Chocolate cookie" }] } });
     expect(of("ideas", "7").lost!.id).toBe("waiting");
     expect([sameAsLost(night), sameAsLost(of("")), sameAsLost({ ...night, lost: null }), sameAsLost({ ...night, late: night.hours })]).toEqual([true, true, false, false]);
     const none = reportPageCafe("ideas"); none.ideas![FRIDAY]!.forEach((idea) => { idea.action = { kind: "none" }; });
     expect(ideasOf(none, viewOf(none, FRIDAY, "en"), "en").lost!.button).toBeNull();
+  });
+});
+
+describe("its customers", () => {
+  const seen = (state: string, period = FRIDAY) => viewOf(reportPageCafe(state), period, "en").customers;
+
+  it("adds up the stamps of the days shown, and says who is near a gift only for today and yesterday", () => {
+    expect(seen("")).toMatchObject({ count: { left: 18, back: 7, second: 3, more: 4 }, stamps: { on: true, used: [15, 3], near: 5 } });
+    const { stamps } = cafe.customers!, week = Object.entries(stamps!.days!).filter(([day]) => day >= "2026-11-08");
+    expect(seen("", "7")!.stamps).toEqual({ on: true, used: [add(week.map(([, [given]]) => given)), add(week.map(([, [, gifts]]) => gifts))], near: null });
+    expect([seen("", TODAY)!.stamps!.near, seen("", "2026-11-12")!.stamps!.near, seen("", "30")!.stamps!.near]).toEqual([5, null, null]);
+    // a day with no row had no stamps; days that were not read are not zero
+    expect(seen("", TODAY)!.stamps!.used).toEqual([0, 0]);
+    expect(viewOf({ ...cafe, customers: { counts: {}, stamps: { on: true } } }, FRIDAY, "en").customers).toEqual({ count: null, stamps: { on: true, used: null, near: null } });
+    expect([seen("older"), seen("old")!.count]).toEqual([null, null]);
+  });
+
+  it("suggests the regulars who stopped, with the list of the Sales page, and only there", () => {
+    const of = (answer: typeof cafe, locale: "en" | "ar" = "en") => ideasOf(answer, viewOf(answer, FRIDAY, locale), locale);
+    expect([plain(of(cafe).customers!.say), of(cafe).customers!.button!.path]).toEqual(["Message 4 regulars who stopped ordering.", pathTo(cafe, { go: "message" })]);
+    expect(plain(of(cafe, "ar").customers!.why)).toBe("كانوا يدفعون معًا نحو 900 ج.م. في الشهر، ولم يطلبوا منذ أسبوعين أو أكثر.");
+    expect(of(cafe).sales!.id).not.toBe("stopped");
+    for (const answer of [{ ...cafe, advice: { ...cafe.advice, stopped: [] } }, reportPageCafe("nonumber"), reportPageCafe("older")]) expect(of(answer).customers).toBeNull();
+  });
+
+  it("says how many left a number and came back, for one, two, a few and many", () => {
+    const { ar, en } = customersCopy, each = (say: typeof ar.left, span: "day" | "7", pairs: Array<[number, number]>) => pairs.map(([left, back]) => plain(say(left, back, span)));
+    expect(each(ar.left, "day", [[1, 0], [1, 1], [2, 0], [2, 1], [2, 2], [3, 1], [3, 3], [5, 2], [18, 7]])).toEqual([
+      "ترك عميل واحد رقمه، ولم نجد له طلبًا سابقًا.", "ترك عميل واحد رقمه، وطلب منك من قبل.", "ترك عميلان رقمهما، ولم نجد لهما طلبًا سابقًا.", "ترك عميلان رقمهما، وواحد منهما طلب منك من قبل.",
+      "ترك عميلان رقمهما، وكلاهما طلب منك من قبل.", "ترك 3 عملاء رقمهم، وواحد منهم طلب منك من قبل.", "ترك 3 عملاء رقمهم، وكلهم طلبوا منك من قبل.", "ترك 5 عملاء رقمهم، واثنان منهم طلبا منك من قبل.",
+      "ترك 18 عميلًا رقمهم، و7 منهم طلبوا منك من قبل."]);
+    expect(each(ar.left, "7", [[1, 1], [2, 2], [3, 2], [18, 7], [4, 4]])).toEqual(["ترك عميل واحد رقمه في آخر 7 أيام، وعاد.", "ترك عميلان رقمهما في آخر 7 أيام، وعاد كلاهما.", "ترك 3 عملاء رقمهم في آخر 7 أيام، وعاد اثنان منهم.",
+      "ترك 18 عميلًا رقمهم في آخر 7 أيام، وعاد 7 منهم.", "ترك 4 عملاء رقمهم في آخر 7 أيام، وعادوا كلهم."]);
+    expect(each(en.left, "day", [[1, 1], [2, 2], [18, 7], [3, 3], [3, 0]])).toEqual(["1 customer left their number, and had ordered before.", "2 customers left their number, and both of them had ordered before.",
+      "18 customers left their number, and 7 of them had ordered before.", "3 customers left their number, and all of them had ordered before.", "3 customers left their number, and we found no earlier order from them."]);
+    expect(each(en.left, "7", [[1, 1], [2, 2], [18, 7]])).toEqual(["1 customer left their number in 7 days, and came back.", "2 customers left their number in 7 days, and both came back.", "18 customers left their number in 7 days, and 7 came back."]);
+    expect([0, 1, 2, 3, 11].map(ar.cameBack)).toEqual(["لم يعد أحد", "عاد واحد", "عاد اثنان", "3 عادوا", "11 عادوا"]);
+    expect([1, 2, 3].map(ar.ofLeft)).toEqual(["من عميل واحد ترك رقم هاتفه", "من عميلين تركا رقم هاتفهما", "من 3 تركوا رقم هاتفهم"]);
+    expect([1, 2, 4, 11].map((n) => plain(ar.message(n)))).toEqual(["راسل عميلًا دائمًا واحدًا توقف عن الطلب.", "راسل عميلين دائمين توقفا عن الطلب.", "راسل 4 عملاء دائمين توقفوا عن الطلب.", "راسل 11 عميلًا دائمًا توقفوا عن الطلب."]);
+    expect([ar.grey(44), ar.grey(undefined), en.grey(32)]).toEqual(["الرمادي: أول طلب لهم خلال 44 يومًا.", "الرمادي: لم نجد لهم طلبًا سابقًا.", "Grey: first order in 32 days."]);
+  });
+
+  it("names the days in each row, and never yesterday for another day", () => {
+    for (const locale of LOCALES) {
+      const t = customersCopy[locale], said = (span: "today" | "yesterday" | "day" | "7" | "30") => [t.paid(span), t.stamps(span), t.gifts(span), t.nobody(span)];
+      for (const text of said("yesterday")) expect(text).toMatch(/yesterday|أمس/);
+      for (const text of said("today")) expect(text).toMatch(/so far today|اليوم حتى الآن/);
+      for (const span of ["today", "day", "7", "30"] as const) for (const text of said(span)) expect(text).not.toMatch(/yesterday|أمس/);
+      for (const text of said("30")) expect(text).toContain("30");
+    }
   });
 });
 

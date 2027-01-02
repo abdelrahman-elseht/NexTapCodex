@@ -1,6 +1,6 @@
 // Owns what the report page counts for one day, 7 days or 30: the Sales page's own sums (../order-history/sales.ts), the late and
 // lost orders of each hour and one by one, gifts, orders waiting now, and the hours in the order a café's day runs. Pure; the places draw it.
-import type { LateOrder, LostOrder, NextDay, Quiet, ReportPageAnswer, WeekBefore } from "@/workers/phase1-foundation/src/domain/report-page";
+import type { CustomerCount, LateOrder, LostOrder, NextDay, Quiet, ReportPageAnswer, WeekBefore } from "@/workers/phase1-foundation/src/domain/report-page";
 import { activeSteps, addDays, arabicNames, daysIn, neverSold, summarise, summaryBefore, type Money, type SalesData, type ServerSalesDay, type Summary } from "../order-history/sales";
 import type { Locale } from "../order-history/sales-copy";
 
@@ -53,6 +53,9 @@ export type View = {
   soldOut: string[];
   /** What the coming day holds, for the newest finished day and for today; null when it holds nothing. */
   next: NextDay | null;
+  /** Who came back, and the stamp card; null when the answer has nothing on customers, and then the page has no such place. `count`: null when
+   *  these days' orders were not kept. `used`: stamps given and gifts used in these days. `near` is of now, so only today and yesterday have it. */
+  customers: { count: CustomerCount | null; stamps: { on: boolean; used: [stamps: number, gifts: number] | null; near: number | null } | null } | null;
   /** The hours to draw, in the café's order, the quiet ones included. */
   hours: number[];
 };
@@ -92,7 +95,7 @@ export function viewOf(answer: ReportPageAnswer, period: Period, locale: Locale)
     best: [...sum.items.values()].sort((a, b) => b.quantity - a.quantity || b.minor - a.minor || a.name.localeCompare(b.name)),
     // sold out says why, so it is not said twice
     unsold: sum.items.size ? neverSold(data.menu, sum, locale).filter((name) => !soldOut.includes(name)) : [],
-    soldOut, gifts, next: coming && (coming.booked || coming.ending.length) ? coming : null,
+    customers: customersOf(answer, period), soldOut, gifts, next: coming && (coming.booked || coming.ending.length) ? coming : null,
     pending: { orders: open ? Math.max(0, open.orders - open.confirmed - open.cancelled - open.ignored) : 0, money: open?.sales?.lost.waiting[1] ?? {} },
     lost: { orders: sum.lost.cancelled.orders + sum.lost.waiting.orders, cancelled: sum.lost.cancelled.orders, waiting: sum.lost.waiting.orders, money: lostMoney, byHour: lost,
       list: times.flatMap((day) => (day.lostList ?? []).map((order) => ({ ...order, day: day.day }))).sort((a, b) => range ? b.at - a.at : a.at - b.at) },
@@ -100,6 +103,14 @@ export function viewOf(answer: ReportPageAnswer, period: Period, locale: Locale)
       list: times.flatMap((day) => day.list.map((order) => ({ ...order, day: day.day }))).sort((a, b) => b.seconds - a.seconds) },
     hours: activeSteps(sum.byHour.map((count, hour) => count + lost[hour]! + late[hour]! + (shut.has(hour) ? 1 : 0))),
   };
+}
+
+function customersOf({ customers, sales: { today } }: ReportPageAnswer, period: Period): View["customers"] {
+  if (!customers) return null;
+  const { counts, stamps } = customers, from = isRange(period) ? addDays(today, 1 - Number(period)) : period, to = isRange(period) ? today : period;
+  const used = stamps?.days && Object.entries(stamps.days).reduce<[number, number]>((sum, [day, [given, gifts]]) => day >= from && day <= to ? [sum[0] + given, sum[1] + gifts] : sum, [0, 0]);
+  const now = period === today || period === addDays(today, -1);
+  return { count: counts[period] ?? null, stamps: stamps ? { on: stamps.on, used: used ?? null, near: now ? stamps.near ?? null : null } : null };
 }
 
 /** How a sentence names the days: a whole day, today so far, or a range. */

@@ -60,6 +60,8 @@ Navigation: Parent [tests index](../INDEX.md).
 
 `report-ideas.test.ts` covers the report's night ideas without a model: the facts of a day, their "why" in both languages, and everything the check refuses.
 
+`returning-customers.test.ts` covers who came back for the report page: an earlier day, the same day twice, ranges, the 45 kept days and unread days.
+
 `report-page.test.ts` covers the report page in Telegram: what it counts and says for a day, 7 days and 30, the one suggestion of each area, the days its address opens, and where each button goes in the owner app.
 
 `order-sales.test.ts` covers the Sales page's numbers: what a day keeps, the sales read (midnight, late cancel, renamed item, days with no money, branches, very busy day), regular customers and the app's adding up.

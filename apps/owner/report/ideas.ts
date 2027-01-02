@@ -8,11 +8,14 @@ import { arabicNames } from "../order-history/sales";
 import type { Locale } from "../order-history/sales-copy";
 import { offerHash, type OfferStart } from "../screens/live-editor/editors/offer-start";
 import { between, cash, glued, sums } from "./copy";
+import { customersCopy } from "./customers-copy";
 import { ideasCopy } from "./ideas-copy";
 import { isRange, type View } from "./numbers";
 
-export type Idea = { id: string; say: string; why: string; button: { name: string; path: string } | null; /** What the Late link calls it. */ short: string };
-export type Ideas = Record<ReportArea, Idea | null>;
+export type Idea = { id: string; say: string; why: string; button: { name: string; path: string } | null; /** What the Late link calls it. */ short: string; /** A quiet line under the button. */ note?: string };
+/** The places that can have a suggestion: the night's areas, and Customers, which the night has no idea for. */
+export type IdeaPlace = ReportArea | "customers";
+export type Ideas = Record<IdeaPlace, Idea | null>;
 
 const pageOf = (answer: ReportPageAnswer) => `/owner/businesses/${encodeURIComponent(answer.businessId)}/pages/${encodeURIComponent(answer.pageId)}`;
 /** Today's orders in the owner app. */
@@ -27,7 +30,7 @@ export function pathTo(answer: ReportPageAnswer, target: Target): string {
 
 // getting ready for a rush is no answer to a problem, so `busy` has no area here
 const AREA: Record<string, ReportArea | null> = { waiting: "lost", slow: "late", quiet: "hours", busy: null };
-const areaOf = (advice: Advice) => advice.id in AREA ? AREA[advice.id]! : "sales";
+const areaOf = (advice: Advice): ReportArea | null => advice.id in AREA ? AREA[advice.id]! : "sales";
 
 /** Without a lost or late order there is nothing to put right; ready-made advice on quiet hours also needs an empty hour that day. */
 const troubled = (view: View, area: ReportArea) => area === "lost" ? view.lost.orders > 0 : area === "late" ? view.late.orders > 0 : true;
@@ -35,12 +38,15 @@ const emptyHours = (view: View) => isRange(view.period) || (view.quiet?.quiet.le
 
 export function ideasOf(answer: ReportPageAnswer, view: View, locale: Locale): Ideas {
   const ready = readyMade(answer, view.currency, locale), night = isRange(view.period) ? [] : answer.ideas?.[view.period] ?? [];
+  // the regulars who stopped are suggested in Customers; in Sales only when the page has no Customers
+  const stopped = view.customers ? ready.find((each) => each.id === "stopped") : undefined;
   const of = (area: ReportArea): Idea | null => {
     if (!troubled(view, area)) return null;
-    const idea = night.find((each) => each.area === area), advice = ready.find((each) => areaOf(each) === area);
+    const idea = night.find((each) => each.area === area), advice = ready.find((each) => each !== stopped && areaOf(each) === area);
     return idea ? nightIdea(answer, idea, locale) : advice && (area !== "hours" || emptyHours(view)) ? readyIdea(answer, advice, view.currency, locale) : null;
   };
-  return { sales: of("sales"), lost: of("lost"), late: of("late"), hours: of("hours") };
+  return { sales: of("sales"), lost: of("lost"), late: of("late"), hours: of("hours"),
+    customers: stopped && view.customers?.count?.left ? messageIdea(answer, stopped, view.currency, locale) : null };
 }
 
 /** Late asks for what Lost already does: it then only points there. */
@@ -54,6 +60,12 @@ function nightIdea(answer: ReportPageAnswer, { area, action, ...idea }: ReportId
     : action.kind === "item" ? { name: t.openItem, path: pathTo(answer, { go: "item", key: `i:${action.id}` }) } : null;
   const say = glued(idea[locale]);
   return { id: `night-${area}`, say, why: glued(idea.why[locale]), button, short: action.kind === "add_phone" ? t.anyPhone : say };
+}
+
+/** It opens the same list as Sales "What to do", where the owner sends each message. */
+function messageIdea(answer: ReportPageAnswer, advice: Advice, currency: string, locale: Locale): Idea {
+  const t = customersCopy[locale], people = answer.advice.stopped.length, say = glued(t.message(people));
+  return { id: advice.id, say, why: glued(t.messageWhy(people, advice.amount ? cash(advice.amount, currency, locale) : "")), button: { name: t.see(people), path: pathTo(answer, advice) }, short: say, note: t.yourself };
 }
 
 const DAY_MS = 86_400_000;

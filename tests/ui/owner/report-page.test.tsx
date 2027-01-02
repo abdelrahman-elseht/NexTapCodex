@@ -19,7 +19,7 @@ const words = {
   ar: { friday: "أمس، الجمعة 13 نوفمبر", thursday: "الخميس 12 نوفمبر", today: "اليوم، السبت 14 نوفمبر", before: /^اليوم السابق/, after: /^اليوم التالي/, last7: "آخر 7 أيام", last30: "آخر 30 يومًا",
     money: "مبيعات أمس", money7: "مبيعات آخر 7 أيام", phone: "أضف الهاتف الثاني", retry: "أعد المحاولة" },
 };
-const PLACES = ["summary", "sales", "lost", "late", "hours"] as const, PAGE = "http://owner.test/owner/businesses/bayt-el-bon/pages/main-branch";
+const PLACES = ["summary", "sales", "lost", "late", "hours", "customers"] as const, PAGE = "http://owner.test/owner/businesses/bayt-el-bon/pages/main-branch";
 
 describe("the report page in Telegram", () => {
   let browser: Browser, page: Page, files = new Map<string, string | Buffer>(), reply: { status: number; body: unknown }, sent: unknown[] = [], inTelegram = true, errors: string[] = [];
@@ -80,12 +80,12 @@ describe("the report page in Telegram", () => {
     // the summary: the money, a row for each area, the coming day, no suggestion, and all of it on one screen
     await expectBrowser(answer()).toHaveText(t.money);
     await expectBrowser(page.locator("[data-report-money]")).toContainText("6,754");
-    await expectBrowser(page.locator("[data-report-row]")).toHaveCount(4);
+    await expectBrowser(page.locator("[data-report-row]")).toHaveCount(5);
     await expectBrowser(page.locator("[data-report-next]")).toContainText(locale === "ar" ? "3 طلبات محجوزة" : "3 orders booked");
     await expectBrowser(page.locator("[data-report-idea]")).toHaveCount(0);
     expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBeLessThanOrEqual(844);
     // each row opens its area, from its start, and Telegram's Back returns
-    for (const [area, has, suggestion] of [["sales", "[data-report-attention]", "night-sales"], ["lost", "[data-report-lost=orders] li", "night-lost"], ["hours", "[data-report-empty-hours='2']", "night-hours"]] as const) {
+    for (const [area, has, suggestion] of [["sales", "[data-report-attention]", "night-sales"], ["lost", "[data-report-lost=orders] li", "night-lost"], ["hours", "[data-report-empty-hours='2']", "night-hours"], ["customers", "[data-report-people='18'] svg", "stopped"]] as const) {
       await page.locator(`[data-report-row=${area}]`).click();
       await expectBrowser(page.getByRole("tab", { selected: true })).toHaveAttribute("id", `tab-${area}`);
       await expectBrowser(page.getByRole("tabpanel")).toBeFocused();
@@ -135,7 +135,7 @@ describe("the report page in Telegram", () => {
     await page.keyboard.press("Escape");
     await expectBrowser(page.locator("#report-days")).toHaveCount(0);
     // the place stays when the days change; a day's bar opens that day
-    await expectBrowser(tab("hours")).toHaveAttribute("aria-selected", "true");
+    await expectBrowser(tab("customers")).toHaveAttribute("aria-selected", "true");
     await open(locale);
     await tab("sales").click();
     await page.locator("[data-report-bars=day] button").nth(12).click();
@@ -229,6 +229,64 @@ describe("the report page in Telegram", () => {
     }
   });
 
+  it.each(["ar", "en"] as const)("says in %s who came back, the stamps, and who to write to", async (locale) => {
+    const ar = locale === "ar", has = (selector: string, text: string) => expectBrowser(page.locator(selector)).toContainText(text);
+    await open(locale);
+    await has("[data-report-row=customers]", ar ? "7 عادوا" : "7 came back");
+    await has("[data-report-row=customers]", ar ? "من 18 تركوا رقم هاتفهم" : "Of 18 who left their phone number");
+    await tab("customers").click();
+    await expectBrowser(answer()).toHaveText(ar ? "ترك 18 عميلًا رقمهم، و7 منهم طلبوا منك من قبل." : "18 customers left their number, and 7 of them had ordered before.");
+    await has("[data-report-people]", ar ? "الأسود: عادوا. الرمادي: أول طلب لهم خلال 44 يومًا." : "Black: came back. Grey: first order in 44 days.");
+    await expectBrowser(page.locator("[data-report-people] svg")).toHaveCount(18);
+    await expectBrowser(page.locator("[data-report-people] svg.fill-primary")).toHaveCount(7);
+    await expectBrowser(page.locator("[data-report-back] li")).toHaveText(ar ? [/أكثر4$/, /الثانية3$/, /دفعوا أمس.*1,240/] : ["Ordered 3 times or more4", "Ordered for the second time3", /Paid yesterday.*1,240/]);
+    await expectBrowser(page.locator("[data-report-stamps] li")).toHaveText(ar ? [/أمس15$/, /أمس3$/, /الآن5$/] : ["Stamps given yesterday15", "Gifts used yesterday3", "Customers one stamp away from a gift now5"]);
+    await has("[data-report-idea=stopped]", ar ? "أنت ترسلها بنفسك من واتساب." : "You send it yourself on WhatsApp.");
+    await press(ar ? "شاهدهم وأرسل الرسالة" : "See them and send the message");
+    expect(await opened()).toEqual([`${PAGE}/order-history#sales/todo/message`]);
+    // all six tabs fit
+    expect(await page.getByRole("tablist").evaluate((strip) => strip.scrollWidth - strip.clientWidth)).toBe(0);
+    await open(locale, "&range=7");
+    await tab("customers").click();
+    await expectBrowser(page.locator("[data-report-people=bar] svg")).toHaveCount(0);
+    await expectBrowser(page.locator("[data-report-stamps] li")).toHaveCount(2);
+  });
+
+  it("says when nobody left a number, there is no stamp card, nothing was confirmed, or the orders were not kept", async () => {
+    const show = async (body: unknown) => { reply = { status: 200, body }; await open("en"); await tab("customers").click(); };
+    await show(reportPageCafe("nonumber"));
+    await expectBrowser(answer()).toHaveText("Nobody left their number with an order yesterday.");
+    await expectBrowser(page.getByRole("tabpanel")).toContainText("We know who came back only by their phone number.");
+    await expectBrowser(page.locator("[data-report-people], [data-report-back], [data-report-idea]")).toHaveCount(0);
+    await expectBrowser(page.locator("[data-report-stamps=on]")).toBeVisible();
+    await show(reportPageCafe("nocard"));
+    await expectBrowser(page.locator("[data-report-stamps]")).toHaveText("There is no stamp card on your page.");
+    const none = reportPageCafe("nonumber"), friday = none.sales.days.at(-1)!;
+    friday.confirmed = 0; friday.byHour = friday.byHour.map(() => 0); friday.items = []; friday.sales!.total = {}; friday.sales!.count = {};
+    await show(none);
+    await expectBrowser(answer()).toHaveText("No order was confirmed.");
+    await show(reportPageCafe("old"));
+    await expectBrowser(answer()).toHaveText("The customers of these orders were not saved.");
+  });
+
+  it("has no Customers for an answer of an older server", async () => {
+    reply = { status: 200, body: reportPageCafe("older") };
+    await open("en");
+    await expectBrowser(page.getByRole("tab")).toHaveCount(5);
+    await expectBrowser(page.locator("[data-report-row=customers]")).toHaveCount(0);
+    await tab("summary").focus();
+    await page.keyboard.press("End");
+    await expectBrowser(tab("hours")).toBeFocused();
+  });
+
+  it("brings a tab outside a narrow phone into its strip", async () => {
+    await open("en", "", 320);
+    await expectBrowser(tab("customers")).not.toBeInViewport({ ratio: 0.9 });
+    await page.locator("[data-report-row=customers]").click();
+    await expectBrowser(tab("customers")).toBeInViewport({ ratio: 0.98 });
+    expect(await sideways()).toBe(0);
+  });
+
   it("says an old day by its number of orders, as its money and times were not saved", async () => {
     reply = { status: 200, body: reportPageCafe("old") };
     await open("en");
@@ -275,7 +333,7 @@ describe("the report page in Telegram", () => {
     await open(locale);
     const along = locale === "ar" ? "ArrowLeft" : "ArrowRight", back = locale === "ar" ? "ArrowRight" : "ArrowLeft";
     await tab("summary").focus();
-    for (const [key, place] of [[along, "sales"], [along, "lost"], [back, "sales"], ["End", "hours"], [along, "summary"], [back, "hours"], ["Home", "summary"], [along, "sales"], [along, "lost"]] as const) {
+    for (const [key, place] of [[along, "sales"], [along, "lost"], [back, "sales"], ["End", "customers"], [along, "summary"], [back, "customers"], ["Home", "summary"], [along, "sales"], [along, "lost"]] as const) {
       await page.keyboard.press(key);
       await expectBrowser(tab(place)).toBeFocused();
       await expectBrowser(tab(place)).toHaveAttribute("aria-selected", "true");

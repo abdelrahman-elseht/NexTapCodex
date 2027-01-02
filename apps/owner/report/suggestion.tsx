@@ -14,6 +14,7 @@ export function Suggestion({ idea, locale }: { idea: Idea; locale: Locale }) {
       <p className={`${heading} text-balance`}>{idea.say}</p>
       <p className="mt-2">{idea.why}</p>
       {button && <Press className="mt-4.5" onClick={() => openOwnerApp(button.path)}>{button.name}</Press>}
+      {idea.note && <p className={`mt-3 text-center ${quiet}`}>{idea.note}</p>}
     </section>
   );
 }

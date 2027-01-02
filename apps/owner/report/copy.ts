@@ -1,6 +1,6 @@
 // Owns the report page's own words in English and formal Arabic, and how it writes numbers, hours and days: always 1 2 3, in
 // Arabic too. Every sentence says which days it is about, so it stays true for today so far, a day, 7 days and 30. Words it
-// shares with Sales come from ../order-history/sales-copy.ts; the suggestions' words are ideas-copy.ts.
+// shares with Sales come from ../order-history/sales-copy.ts; the suggestions' words are ideas-copy.ts, and those of Customers customers-copy.ts.
 import { hourName } from "@/apps/shared/clock";
 import { arCount, enCount as counted } from "@/apps/shared/plural";
 import { addDays, weekdayOf } from "../order-history/sales";
@@ -49,6 +49,7 @@ const enCount = (...words: Parameters<typeof counted>) => counted(...words).repl
 const minutesOf = (seconds: number) => Math.max(1, Math.floor(seconds / 60));
 type Near = { all: boolean; at: string };
 
+/** The days at the end of a sentence; a whole day needs no words, as the page is about it. */
 const enIn: Record<Span, string> = { today: " so far today", yesterday: "", day: "", "7": " in the last 7\u00a0days", "30": " in the last 30\u00a0days" };
 const en = {
   title: "Report", oneDay: "One day", last: { "7": "Last 7 days", "30": "Last 30 days" }, which: "Which days", before: "The day before", after: "The day after", toToday: (from: string) => `${from} to today`,
@@ -171,4 +172,5 @@ const ar: ReportCopy = {
   busy: "فتحت التقرير مرات كثيرة.", busyHelp: "حاول مرة أخرى بعد دقيقة.",
   outside: "افتح هذه الصفحة من البوت في تيليجرام.", outsideHelp: "تقريرك يظهر هناك فقط.",
 };
+export const spanWords: Record<Locale, Record<Span, string>> = { en: enIn, ar: arIn };
 export const reportCopy: Record<Locale, ReportCopy> = { en, ar };

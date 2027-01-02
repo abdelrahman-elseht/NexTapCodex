@@ -1,5 +1,5 @@
 // Owns the report page a café owner opens from Telegram: it reads once, says what happened when it cannot, and shows the chosen
-// days: the summary and four areas (places.tsx), or a clear sentence when they have nothing to show. Numbers: numbers.ts.
+// days: the summary and its areas (places.tsx), or a clear sentence when they have nothing to show. Numbers: numbers.ts.
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { adviceCopy } from "../order-history/advice/copy";
 import type { Locale } from "../order-history/sales-copy";
