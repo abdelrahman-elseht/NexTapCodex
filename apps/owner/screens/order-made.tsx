@@ -110,7 +110,7 @@ export function ReadyStep({ ar, order, ready, readyAt, gotAt, cashier, guestPage
     <div className="grid gap-2" aria-live="polite">
       {got ? <p className="text-sm font-medium">{ar ? "استلمه العميل." : "Picked up by customer."}</p> : done ? <p className="text-sm font-medium">{readyText(done, ar, order)}</p>
         : readyAt ? <p className="text-sm font-medium">{ar ? "جاهز، لم يُستلم بعد." : "Ready, not collected yet."}</p>
-        : cashier ? <Button type="button" size="touch-lg" className="w-full text-base" data-testid="cashier-ready" disabled={busy} onClick={() => void press()}>{ar ? "جاهز، أخبر العميل" : "Ready, tell the customer"}</Button>
+        : cashier ? <Button type="button" size="touch-lg" className="h-auto min-h-14 w-full py-3 text-lg whitespace-normal" data-testid="cashier-ready" disabled={busy} onClick={() => void press()}>{ar ? "جاهز، أخبر العميل" : "Ready, tell the customer"}</Button>
         : <Button type="button" className="justify-self-start" disabled={busy} onClick={() => void press()}>{ar ? "جاهز، نبّه العميل" : "Ready, tell the guest"}</Button>}
       {chat && <a className={cn(buttonVariants({ size: "sm", variant: done && !done.open && !done.told ? "default" : "outline", className: "justify-self-start" }))} href={chat} target="_blank" rel="noreferrer">
         {ar ? "إرسال \"طلبك جاهز\" على واتساب" : "Send \"your order is ready\" on WhatsApp"}</a>}

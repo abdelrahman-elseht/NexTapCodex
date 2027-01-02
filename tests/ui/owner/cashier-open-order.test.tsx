@@ -1,0 +1,170 @@
+// The cashier's open order as staff read and copy it (apps/owner/screens/counter/orders/): what each copy button writes, the
+// customer's details above a delivery's or pickup's items, one discount, one main button per tab, the gift line only with a
+// gift ready, and WhatsApp offered once. The real page in a browser over a fake Worker (cashier-gift-harness.tsx).
+import { chromium, expect as expectBrowser, type Browser, type Page } from "@playwright/test";
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { posNote } from "@/apps/owner/screens/counter/orders/copy-text";
+import { orderMoney, plainAmount, takenOff } from "@/apps/owner/screens/order-money";
+import type { PagerOrder } from "@/apps/owner/screens/pager-order";
+import { buildGiftHarness, ID } from "./cashier-gift-page";
+import type { Mount, Reply } from "./cashier-gift-harness";
+
+const MIN = 60_000;
+const prices = (total: number, more: Partial<NonNullable<PagerOrder["prices"]>> = {}) => ({ subtotal: 34000, service: 0, tax: 0, delivery: 0, total, currency: "EGP", ...more });
+const order = (more: Partial<PagerOrder> = {}): PagerOrder => ({ id: ID, table: "5", name: "Ahmed", items: [{ n: "Spanish latte", q: 2, o: ["Size: Medium"], p: 28000 }, { n: "V60", q: 1, p: 6000 }], note: "No sugar",
+  truncated: 0, receivedAt: Date.now() - 2 * MIN, prices: prices(30600), offers: ["Discount 10%"], offerMinors: [3400], ...more });
+const delivery = (more: Partial<PagerOrder> = {}) => order({ mode: "delivery", table: "", name: "Mona", phone: "01001234567", details: "12 Tahrir St", building: "Flat 5", instructions: "Call first", ...more });
+const pickup = (more: Partial<PagerOrder> = {}) => order({ mode: "pickup", table: "", name: "Sara", phone: "01001234567", ...more });
+const card = (ready: number, gift?: { en: string; ar: string }) => ({ stamps: 2, needed: 8, ready, taken: 0, ...(gift ? { gift } : {}) });
+
+describe("what the copy buttons write", () => {
+  it("names a table order by customer and table, and one with no name by its table", () => {
+    expect(posNote(order(), "en")).toBe("Ahmed, Table 5");
+    expect(posNote(order({ name: "أحمد" }), "ar")).toBe("أحمد، طاولة 5");
+    expect(posNote(order({ name: "" }), "en")).toBe("Table 5");
+  });
+
+  it("ends a pickup with the phone's last 3 digits, in Western digits, and a pickup with no phone with the name", () => {
+    expect(posNote(pickup({ name: "Ahmed", phone: "01000000482" }), "en")).toBe("Pickup, Ahmed 482");
+    expect(posNote(pickup({ name: "سارة", phone: "٠١٠٠١٢٣٤٥٦٧" }), "ar")).toBe("استلام، سارة 567");
+    expect(posNote({ ...pickup(), phone: undefined as never }, "en")).toBe("Pickup, Sara");
+  });
+
+  it("gives a delivery's name, phone and whole address", () => {
+    expect(posNote(delivery(), "en")).toBe("Mona, 01001234567, 12 Tahrir St, Flat 5");
+    expect(posNote({ mode: "delivery", name: "", table: "", items: [], note: "", truncated: 0, receivedAt: 0 }, "en")).toBe("Delivery");
+  });
+});
+
+describe("the discount", () => {
+  it("is everything taken off: the lines and charges less the total", () => {
+    expect(takenOff(prices(30600))).toBe(3400);
+    // 10% off and free delivery, with service and tax on top
+    expect(takenOff(prices(33660, { service: 3060, delivery: 2500 }))).toBe(5900);
+    expect([takenOff(prices(34000)), takenOff(prices(35000)), takenOff(undefined)]).toEqual([0, 0, 0]);
+  });
+
+  it("copies as a plain number, and shows in Western digits in Arabic", () => {
+    expect([3400, 3450, 3405, 100000].map(plainAmount)).toEqual(["34", "34.50", "34.05", "1000"]);
+    expect(orderMoney(3450, "EGP", "ar", true)).toContain("34.50");
+  });
+});
+
+describe("the open order on the cashier's phone", () => {
+  let browser: Browser, page: Page, script = "";
+  beforeAll(async () => { script = await buildGiftHarness(); browser = await chromium.launch(); });
+  afterAll(async () => { await browser.close(); });
+  beforeEach(async () => {
+    await page?.context().close();
+    page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+    await page.route("https://owner.test/**", (route) => route.fulfill({ contentType: "text/html",
+      body: `<!doctype html><meta charset="utf-8"><div id="root"></div><script>${script.replaceAll("</script", "<\\/script")}</script>` }));
+    await page.goto("https://owner.test/");
+    await page.evaluate(() => Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: (text: string) => {
+      const fake = window as unknown as { refuse?: boolean; copied?: string };
+      if (fake.refuse) return Promise.reject(new Error("no"));
+      fake.copied = text;
+      return Promise.resolve();
+    } } }));
+  });
+
+  const answers = (value: Record<string, Reply[]>) => page.evaluate((next) => { Object.assign((window as unknown as { answers: object }).answers, next); }, value);
+  const show = (value: PagerOrder, more: Partial<Mount> = {}) => page.evaluate((next) => (window as unknown as { mount: (mount: Mount) => void }).mount(next), { screen: "orders" as const, order: value, ...more });
+  const open = () => page.getByTestId("open-order");
+  const copied = async (press: string, at = 0) => { await page.getByTestId(press).nth(at).click(); return page.evaluate(() => (window as unknown as { copied?: string }).copied); };
+  const making = () => ({ state: "done", doneAt: Date.now() - MIN });
+  const ready = () => ({ ...making(), readyAt: Date.now() - MIN });
+
+  it("copies the heading, one item's name alone and the discount, and says so for two seconds", async () => {
+    await show(order());
+    expect(await copied("copy-heading")).toBe("Ahmed, Table 5");
+    expect(await copied("copy-item")).toBe("Spanish latte");
+    const button = page.getByTestId("copy-item").first();
+    await expectBrowser(button).toHaveText("Copied");
+    await expectBrowser(open().locator("[aria-live]", { hasText: "Copied" }).first()).toBeAttached();
+    await expectBrowser(button).toHaveText("", { timeout: 4_000 });
+    expect(await copied("copy-item", 1)).toBe("V60");
+    await expectBrowser(page.getByTestId("order-discount")).toContainText(/Discount.*34\.00.*Discount 10%/);
+    expect(await copied("copy-discount")).toBe("34");
+    await expectBrowser(page.getByTestId("order-total")).toContainText("306.00");
+  });
+
+  it("says plainly when the phone refuses to copy", async () => {
+    await show(order());
+    await page.evaluate(() => { (window as unknown as { refuse: boolean }).refuse = true; });
+    await page.getByTestId("copy-item").first().click();
+    await expectBrowser(page.getByTestId("copy-item").first()).toHaveText("Not copied. Try again.");
+  });
+
+  it("puts a delivery's details above its items, each copied by its own row", async () => {
+    await show(delivery());
+    const top = await page.getByTestId("contact-details").boundingBox(), item = await page.getByTestId("copy-item").first().boundingBox();
+    expect(top!.y).toBeLessThan(item!.y);
+    for (const [row, text] of [["copy-name", "Mona"], ["copy-phone", "01001234567"], ["copy-address", "12 Tahrir St"], ["copy-building", "Flat 5"], ["copy-instructions", "Call first"]] as const) expect(await copied(row)).toBe(text);
+    // said once, above the items
+    expect((await open().innerText()).split("12 Tahrir St")).toHaveLength(2);
+  });
+
+  it("does the same for a pickup in Arabic, and shows none for a table, whose number stays in Details", async () => {
+    await show(pickup({ details: "8:00 PM" }), { ar: true });
+    await expectBrowser(page.getByTestId("contact-details")).toContainText("رقم الهاتف");
+    expect(await copied("copy-address")).toBe("8:00 PM");
+    await expectBrowser(page.getByTestId("copy-address")).toContainText("تم النسخ");
+    await expectBrowser(page.getByTestId("order-total")).toContainText("306.00");
+    await show(order({ phone: "01001234567" }));
+    await expectBrowser(open()).toContainText("Table 5 · Ahmed");
+    await expectBrowser(page.getByTestId("contact-details")).toHaveCount(0);
+    await expectBrowser(open()).not.toContainText("01001234567");
+    await page.getByTestId("order-details").click();
+    await expectBrowser(open()).toContainText("01001234567");
+  });
+
+  it("shows the gift line only with a gift ready, by its name when the order has it, and opens the gift panel", async () => {
+    await answers({ "gift/preview": [{ body: { usable: false, reason: "no_gift" } }] });
+    await show(order({ card: card(1, { en: "Free cookie", ar: "كوكيز مجانية" }) }));
+    await expectBrowser(page.getByTestId("has-gift")).toContainText("Has a gift: Free cookie");
+    await page.getByTestId("use-gift").click();
+    await expectBrowser(page.getByTestId("gift-panel")).toBeVisible();
+    await show(order({ card: card(1) }));
+    await expectBrowser(page.getByTestId("has-gift").locator("p")).toHaveText("Has a gift");
+    for (const none of [order({ card: card(0) }), order(), order({ card: card(1), gift: "used" })]) {
+      await show(none);
+      await expectBrowser(page.getByTestId("order-total")).toBeVisible();
+      await expectBrowser(page.getByTestId("use-gift")).toHaveCount(0);
+      await expectBrowser(page.getByTestId("has-gift")).toHaveCount(0);
+    }
+  });
+
+  it("offers WhatsApp once: in Making the plain button, in Ready the ready message, with Call in both", async () => {
+    const chats = open().locator('a[href^="https://wa.me/"]');
+    await show(pickup(), { marks: making() });
+    await expectBrowser(chats).toHaveText(["WhatsApp"]);
+    await show(pickup(), { marks: ready() });
+    await page.getByRole("tab", { name: /^Ready/ }).click();
+    await expectBrowser(chats).toHaveText(['Send "your order is ready" on WhatsApp']);
+    await expectBrowser(open().getByRole("link", { name: "Call" })).toBeVisible();
+  });
+
+  it("has one main button in New, Making and Ready, and none in Later", async () => {
+    const main = open().locator("button.bg-primary");
+    await show(order());
+    await expectBrowser(main).toHaveText(["Confirm order"]);
+    await show(order(), { marks: making() });
+    await expectBrowser(main).toHaveText(["Ready, tell the customer"]);
+    await show(order(), { marks: ready() });
+    await page.getByRole("tab", { name: /^Ready/ }).click();
+    await expectBrowser(main).toHaveText(["Picked up"]);
+    await show(order({ due: Date.now() + 120 * MIN, start: Date.now() + 45 * MIN }), { marks: making() });
+    await page.getByRole("tab", { name: /^Later/ }).click();
+    await expectBrowser(page.getByTestId("start-now")).toHaveText("Start making it now");
+    await expectBrowser(open()).toContainText("Starts in 45 min. We remind you when it is time.");
+    await expectBrowser(main).toHaveCount(0);
+  });
+
+  it("keeps the stamps and the bill in Details", async () => {
+    await show(order({ card: card(0) }));
+    await expectBrowser(open()).not.toContainText("Stamps 2 of 8");
+    await page.getByTestId("order-details").click();
+    for (const part of ["Stamps 2 of 8", "Received at", "Subtotal", "280.00"]) await expectBrowser(open()).toContainText(part);
+  });
+});

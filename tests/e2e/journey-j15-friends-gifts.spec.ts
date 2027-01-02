@@ -259,8 +259,8 @@ test("J15.2 to 5 her gift kept out, both back after a cancel, hers used elsewher
       await expect.poll(async () => latin(await till.page.locator("body").innerText()), "what staff charge").toContain(words.lostTill);
       await picture(till.page, "lost-till-ar");
       await openOrder(till.page).getByRole("button", { name: words.details }).click();
-      // the two items, his gift alone, the subtotal and the total, then what to charge
-      await expect.poll(async () => amounts(await openOrder(till.page).innerText())).toEqual([200, 100, 100, 300, 200, 200]);
+      // what to charge, his gift alone off and the total; in Details the two items, the subtotal, the total and his gift
+      await expect.poll(async () => amounts(await openOrder(till.page).innerText())).toEqual([200, 100, 200, 200, 100, 300, 200, 100]);
       await closeFilm(ahmed.page, 10_000);
       const card = ahmed.page.locator("#cart-orders");
       await expect(card).toContainText(words.lost);

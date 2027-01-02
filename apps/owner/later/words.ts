@@ -17,8 +17,8 @@ export function dayTime(at: number, now: number, locale: Locale, low = false, zo
   const night = hourOf(at, zone) < NIGHT_ENDS, sinceNoon = hourOf(now, zone) >= NIGHT_ENDS;
   const name = days === 0 ? (ar ? "اليوم" : "Today") : days === 1 && night && sinceNoon ? (ar ? "الليلة" : "Tonight") : days === 1 ? (ar ? "غدًا" : "Tomorrow") : null;
   if (name) return `${low ? name.toLowerCase() : name}${ar ? "، " : ", "}${time}`;
-  const day = new Intl.DateTimeFormat(ar ? "ar-EG" : "en-GB", { weekday: ar ? "long" : "short", ...(zone ? { timeZone: zone } : {}) }).format(at);
-  const date = new Intl.DateTimeFormat(ar ? "ar-EG" : "en-GB", { day: "numeric", ...(Math.abs(days) > 6 ? { month: "short" } : {}), ...(zone ? { timeZone: zone } : {}) }).format(at);
+  const day = new Intl.DateTimeFormat(ar ? "ar-EG-u-nu-latn" : "en-GB", { weekday: ar ? "long" : "short", ...(zone ? { timeZone: zone } : {}) }).format(at);
+  const date = new Intl.DateTimeFormat(ar ? "ar-EG-u-nu-latn" : "en-GB", { day: "numeric", ...(Math.abs(days) > 6 ? { month: "short" } : {}), ...(zone ? { timeZone: zone } : {}) }).format(at);
   return `${day} ${date}${ar ? "، " : ", "}${time}`;
 }
 
@@ -39,9 +39,9 @@ export const lateLine = (start: number, now: number, locale: Locale) => {
 };
 
 export const laterWords = (ar: boolean) => (ar ? {
-  title: "حان وقت التحضير", start: "ابدأ التحضير", startNow: "ابدأ التحضير الآن", onTime: "ابدأ الآن ليصل في موعده", readyOnTime: "ابدأ الآن ليجهز في موعده",
+  title: "حان وقت التحضير", start: "ابدأ التحضير", startNow: "ابدأ التحضير الآن", remind: "سنذكّرك عندما يحين الوقت.", onTime: "ابدأ الآن ليصل في موعده", readyOnTime: "ابدأ الآن ليجهز في موعده",
   notSaved: "لم يُحفظ. حاول مرة أخرى.", gone: "لم يعد هذا الطلب في انتظار البدء.", booked: "محجوز",
 } : {
-  title: "Time to start", start: "Start making", startNow: "Start making it now", onTime: "Start now to have it there on time", readyOnTime: "Start now to have it ready on time",
+  title: "Time to start", start: "Start making", startNow: "Start making it now", remind: "We remind you when it is time.", onTime: "Start now to have it there on time", readyOnTime: "Start now to have it ready on time",
   notSaved: "Not saved. Try again.", gone: "This order no longer waits to be started.", booked: "Booked",
 });

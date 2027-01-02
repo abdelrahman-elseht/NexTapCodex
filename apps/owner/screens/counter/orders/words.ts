@@ -17,6 +17,9 @@ const ago = (n: number, ar: boolean) => ar ? `منذ ${by(n, ar)}` : `${n} min a
 export const pickedUpHeading: Record<Locale, string> = { en: "Picked up by customer", ar: "استلمها العميل" };
 export const pickedUpMark: Record<Locale, string> = { en: "Picked up by customer", ar: "استلمه العميل" };
 
+/** Ready with the customer's page closed, above the button that sends them a WhatsApp. */
+export const closedText: Record<Locale, string> = { en: "The customer's page is closed, so no alert reached them.", ar: "صفحة العميل مغلقة، فلم يصله تنبيه." };
+
 /** Whole minutes until such an order leaves the list (tabs.ts RECEIVED_MS). */
 export function leavesText(gotAt: number, now: number, ar: boolean): string {
   const left = gotAt + RECEIVED_MS - now;

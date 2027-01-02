@@ -48,8 +48,8 @@ describe("the cashier's Orders page", () => {
   it("shows what needs a person before Confirm without Details, and keeps the money and number under it", () => {
     const value = order(1, { repeat: true, flagged: true, stamp: true, phone: "01012345678", prices: { subtotal: 19000, service: 0, tax: 0, delivery: 0, total: 19000, currency: "EGP" }, items: [{ n: "Latte", q: 2, p: 19000 }] });
     const html = page(orders([kept(value)]));
-    for (const part of ["Possible repeat", "Check before you make it", "Also adds 1 stamp to", "010•••678", "Confirm order", "Details"]) expect(html).toContain(part);
-    expect(html).toMatch(/Confirm order[^]*EGP[^]*190\.00/);
+    for (const part of ["Possible repeat", "Check before you make it", "Also adds 1 stamp to", "010•••678", "Confirm order", "Details", "Total"]) expect(html).toContain(part);
+    expect(html).toMatch(/EGP[^]*190\.00[^]*Confirm order<\/button>/);
     expect(html).not.toContain("01012345678");
     const typed = page(orders([kept(order(2, { stampByPhone: true, groupStamps: 2 }))]));
     expect(typed).toContain('id="stamp-guest-phone"');

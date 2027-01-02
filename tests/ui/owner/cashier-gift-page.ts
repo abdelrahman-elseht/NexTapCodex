@@ -7,6 +7,7 @@ export const ID = "00000000-0000-4000-8000-000000000001";
 export const PREVIEW = { usable: true, gift: { en: "Free coffee", ar: "قهوة مجانية" }, totalMinor: 20000, withGiftMinor: 17000, offMinor: 3000, currency: "EGP" };
 
 export const giftOrder = (): PagerOrder => ({ id: ID, table: "4", name: "Mona", items: [{ n: "Latte", q: 2, p: 20000 }], note: "", truncated: 0, receivedAt: Date.now() - 60_000,
+  card: { stamps: 0, needed: 8, ready: 1, taken: 0 },
   prices: { subtotal: 20000, service: 0, tax: 0, delivery: 0, total: 20000, currency: "EGP" } });
 
 export async function buildGiftHarness(): Promise<string> {

@@ -1,17 +1,17 @@
-// How the owner and cashier screens print a time people read: 12 hours with AM and PM, ص and م in Arabic. Not for stored
+// How the owner and cashier screens print a time people read: 12 hours with AM and PM, ص and م in Arabic with the digits 0 to 9. Not for stored
 // values, exports a program reads or time inputs, which stay 24 hours.
 export type ClockLocale = "en" | "ar";
 type At = number | string | Date;
 
 /** "8:05 PM". `timeZone` when the time belongs to a place other than the device. */
 export function clockTime(at: At, locale: ClockLocale, timeZone?: string): string {
-  return new Intl.DateTimeFormat(locale === "ar" ? "ar-EG" : "en-US", { hour: "numeric", minute: "2-digit", hour12: true, ...(timeZone ? { timeZone } : {}) })
+  return new Intl.DateTimeFormat(locale === "ar" ? "ar-EG-u-nu-latn" : "en-US", { hour: "numeric", minute: "2-digit", hour12: true, ...(timeZone ? { timeZone } : {}) })
     .format(new Date(at));
 }
 
 /** A date written as `date` asks, then the time: "22 Dec, 8:05 PM". */
 export function dateClockTime(at: At, locale: ClockLocale, date: Intl.DateTimeFormatOptions, timeZone?: string): string {
-  const day = new Intl.DateTimeFormat(locale === "ar" ? "ar-EG" : "en-GB", { ...date, ...(timeZone ? { timeZone } : {}) }).format(new Date(at));
+  const day = new Intl.DateTimeFormat(locale === "ar" ? "ar-EG-u-nu-latn" : "en-GB", { ...date, ...(timeZone ? { timeZone } : {}) }).format(new Date(at));
   return `${day}${locale === "ar" ? "،" : ","} ${clockTime(at, locale, timeZone)}`;
 }
 

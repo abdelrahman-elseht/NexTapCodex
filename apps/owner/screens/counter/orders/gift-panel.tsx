@@ -1,15 +1,17 @@
-// "Use customer's gift" on the cashier's open order (routes/owner-counter-gift.ts). The panel first shows the gift and both
+// The customer's gift on the cashier's open order (routes/owner-counter-gift.ts): a quiet "Has a gift: <name>" with "Use", only
+// when their card had one ready as the order was sent. "Use" opens the panel, which first shows the gift and both
 // totals and spends nothing. A cashier then asks the customer (they approve on their own phone) or scans their code; a
 // signed-in manager uses it after a confirm. While a request waits it counts down to `until` and can be taken back. The
 // request and the gift are the Worker's (order-gift/store.ts), so they are still here after the order is closed and opened.
 // A second press while one is on its way does nothing, and a lost answer is checked before anything is sent again; the
 // Worker puts one gift on an order however often it is asked.
 import { useEffect, useRef, useState } from "react";
+import { Gift } from "lucide-react";
 import { Button } from "@/apps/shared/components/ui/button";
 import { giftedOrder, giftMark, setOrderGift, useGiftReread, useOrderGift, type StaffGift } from "../../../order-gift/store";
 import { GiftSummary } from "../../../order-gift/summary";
 import { amount, giftReason, giftWords } from "../../../order-gift/words";
-import type { PagerOrder } from "../../pager-order";
+import type { CardStanding, PagerOrder } from "../../pager-order";
 import { counterCall, type Answer } from "../counter-api";
 import { canScanFreeCodes, FreeCodeScanner } from "../free-code-scan";
 import { checkCalls, forgetCheck } from "./requests";
@@ -21,6 +23,12 @@ export type Step = { at: "closed" } | { at: "loading" } | { at: "offline" } | { 
 type Props = { ar: boolean; base: string; order: PagerOrder & { id: string }; /** A signed-in manager: no customer approval needed. */ manager: boolean;
   /** Nothing new can be put on it: cancelled, or the customer has it. */ closed: boolean; cancelled: boolean; onSignedOut: () => void;
   /** For tests: the step the panel opens on. */ initial?: Step | undefined };
+
+/** The gift ready on the customer's card as the order was sent, with its name where the order carries it (the Worker's `card`). */
+export function readyGift(order: PagerOrder): { en: string; ar: string } | null {
+  const card = order.card as (CardStanding & { gift?: { en: string; ar: string } }) | undefined;
+  return card && card.ready > 0 ? { en: card.gift?.en ?? "", ar: card.gift?.ar ?? "" } : null;
+}
 
 const signedOut = (answer: Answer<unknown>) => !answer.ok && (answer.status === 401 || answer.error === "counter_required");
 const previewOf = (body: Record<string, unknown>): GiftPreview | null => typeof body.usable === "boolean" ? body as unknown as GiftPreview : null;
@@ -106,7 +114,7 @@ export function GiftPanel({ ar, base, order, manager, closed, cancelled, onSigne
     await reread();
   });
 
-  if (gift) return <GiftSummary ar={ar} gift={gift} order={giftedOrder(order, gift, cancelled)} off={cancelled} />;
+  if (gift) return <GiftSummary ar={ar} gift={gift} order={giftedOrder(order, gift, cancelled)} off={cancelled} western />;
   if (closed) return null;
 
   if (waiting) {
@@ -114,7 +122,7 @@ export function GiftPanel({ ar, base, order, manager, closed, cancelled, onSigne
     return (
       <div className="grid gap-2 rounded-md border p-3" data-testid="gift-waiting">
         <p role="status" className="text-base font-medium">{t.waiting}</p>
-        <p className="text-sm break-words">{t.gift((ar ? giftAsk.ar : giftAsk.en) || giftAsk.en)} · <bdi className="tabular-nums">{amount(giftAsk.withGiftMinor, giftAsk.currency, ar)}</bdi></p>
+        <p className="text-sm break-words">{t.gift((ar ? giftAsk.ar : giftAsk.en) || giftAsk.en)} · <bdi className="tabular-nums">{amount(giftAsk.withGiftMinor, giftAsk.currency, ar, true)}</bdi></p>
         <p className="text-sm text-muted-foreground"><span className="tabular-nums">{t.left(`${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`)}</span>{giftAsk.by && <> · {t.askedBy(giftAsk.by)}</>}</p>
         {note && <p role="alert" className="text-sm text-destructive">{note}</p>}
         <Button type="button" variant="outline" size="touch" disabled={busy} data-testid="gift-take-back" onClick={() => void takeBack()}>{t.takeBack}</Button>
@@ -126,10 +134,16 @@ export function GiftPanel({ ar, base, order, manager, closed, cancelled, onSigne
   const last = state === "declined" ? t.declined : state === "expired" ? t.expired : state === "refused" ? t.refused(giftReason(giftAsk?.reason, ar)) : "";
 
   if (step.at === "closed") {
+    const ready = readyGift(order), named = ready ? (ar ? ready.ar : ready.en) || ready.en || ready.ar : "";
+    if (!ready && !last) return null;
     return (
       <div className="grid gap-1.5">
         {last && <p role="status" data-testid="gift-last" className="rounded-md bg-amber-100 p-2 text-sm font-medium text-amber-950">{last}</p>}
-        <Button type="button" variant="outline" size="touch" className="w-full text-base" data-testid="use-gift" disabled={busy} onClick={() => void look()}>{t.use}</Button>
+        {ready && <div className="flex min-h-11 items-center gap-2" data-testid="has-gift">
+          <Gift aria-hidden="true" className="size-4.5 shrink-0" />
+          <p className="min-w-0 flex-1 break-words">{t.has}{named && <>: <bdi className="font-semibold">{named}</bdi></>}</p>
+          <Button type="button" variant="secondary" size="touch" className="px-3.5" data-testid="use-gift" aria-label={t.useNamed(named)} disabled={busy} onClick={() => void look()}>{t.use}</Button>
+        </div>}
       </div>
     );
   }
@@ -148,7 +162,7 @@ export function GiftPanel({ ar, base, order, manager, closed, cancelled, onSigne
 
   const { preview } = step;
   const name = (ar ? preview.gift?.ar : preview.gift?.en) || preview.gift?.en || "";
-  const money = (minor: number | undefined) => minor === undefined ? "" : amount(minor, preview.currency ?? "", ar);
+  const money = (minor: number | undefined) => minor === undefined ? "" : amount(minor, preview.currency ?? "", ar, true);
   if (step.at === "scan") {
     return <FreeCodeScanner ar={ar} byHand={t.orAsk} onCancel={() => setStep({ at: "preview", preview })}
       onCode={(code) => { setStep({ at: "preview", preview }); void apply(preview, code); }} />;

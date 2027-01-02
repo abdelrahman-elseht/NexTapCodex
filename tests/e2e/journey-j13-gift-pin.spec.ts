@@ -366,7 +366,7 @@ for (const language of languages) {
       await said(openOrder(till.page)).toContain(less.toFixed(2));
       // the order already has its gift, so the cashier is not offered one for it
       await expect(till.page.getByTestId("use-gift")).toHaveCount(0);
-      await openOrder(till.page).getByText(language === "ar" ? "الإجمالي" : "Total", { exact: true }).scrollIntoViewIfNeeded();
+      await openOrder(till.page).getByTestId("order-total").scrollIntoViewIfNeeded();
       await shot(till.page, SPEC, `${language}-4f-till-used`);
       shop.watched.check();
     } finally {

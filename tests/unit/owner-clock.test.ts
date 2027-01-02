@@ -11,7 +11,7 @@ describe("times on the owner and cashier screens", () => {
 
   it("use ص and م in Arabic", () => {
     expect(clockTime("2026-12-22T08:00:00Z", "ar", "UTC")).toContain("ص");
-    expect(clockTime("2026-12-22T20:00:00Z", "ar", "UTC")).toContain("م");
+    expect(clockTime("2026-12-22T20:00:00Z", "ar", "UTC")).toBe("8:00 م");
     expect([wallTime("09:00", "ar"), wallTime("21:00", "ar")]).toEqual(["9:00 ص", "9:00 م"]);
   });
 });

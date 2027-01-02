@@ -1,5 +1,5 @@
-// The open order in New: its items, what needs a person before Confirm (warnings, group cards, the loyalty number), one
-// main button, and "Details" and "Ignore" as text. Confirm and Ignore are held for Undo (answers.ts). The same rules as the
+// The open order in New: a delivery's or pickup's details, its items, what needs a person before Confirm (warnings, group
+// cards, the loyalty number), the gift, discount and total, one main button, and "Details" and "Ignore" as text. Confirm and Ignore are held for Undo (answers.ts). The same rules as the
 // owner's order card (order-card-state.ts, order-steps.ts); as it opens it asks the Worker whether another phone answered.
 import { useEffect, useRef, useState } from "react";
 import { Button } from "@/apps/shared/components/ui/button";
@@ -10,12 +10,13 @@ import { markKeptClosed } from "../../../order-history/store";
 import { useGiftedOrder } from "../../../order-gift/store";
 import { useOrderCard } from "../../order-card-state";
 import { GroupStamps, LoyaltyNumberForm, OrderWarnings } from "../../order-card-parts";
-import { orderMoney } from "../../order-lines";
 import { friendsText } from "../../order-stamp";
 import { customerWords } from "../../order-words";
 import { answerOrder, answers } from "./answers";
 import { GiftPanel } from "./gift-panel";
-import { Details, DetailsToggle, headingId, Items, OrderHead, textButton } from "./open-parts";
+import { ContactDetails, Reach } from "./contact";
+import { Items, OrderTotals } from "./items";
+import { Details, DetailsToggle, headingId, mainButton, OrderHead, textButton } from "./open-parts";
 import { dueLine, startsText } from "../../../later/words";
 import { followCheck, orderRequests, type Place } from "./requests";
 import { record, sessionState } from "./session";
@@ -60,25 +61,24 @@ export function NewOrder({ entry, moved, again, place, now, lateMinutes, onAnswe
   const status = entry.marks.state === "cancelled" && !card.status ? cancelledText(entry.marks.byGuest, ar) : card.status;
   const stampTo = card.canStamp && (order?.stamp || card.typed) && !card.stampedBefore ? order?.phone ?? card.typed : "";
   const shown = useGiftedOrder(order, cancelled);
-  const total = shown?.prices ? orderMoney(shown.prices.total, shown.prices.currency, locale) : "";
   return (
     <article aria-labelledby={at} data-testid="open-order" data-order-key={entry.key} className="nx-open grid gap-3 py-2">
-      <OrderHead order={order} title={entry.test ? (ar ? "رنة تجريبية" : "Test ring") : entry.title || (ar ? "طلب جديد" : "New order")} locale={locale} at={at}>
-        {late && <LateBadge locale={locale} />}
+      <OrderHead order={order} title={entry.test ? (ar ? "رنة تجريبية" : "Test ring") : entry.title || (ar ? "طلب جديد" : "New order")} locale={locale} at={at} mark={late && <LateBadge locale={locale} />}
+        due={entry.booked && !cancelled && <p className="grid gap-0.5" data-testid="booked-for"><span className="text-base font-semibold">{dueLine(entry.booked.due, now, locale)}</span>
+          <span className="text-sm text-muted-foreground">{startsText(entry.booked.start, now, locale)}</span></p>}>
         <span>{sinceText(entry.at, now, ar)}</span>
       </OrderHead>
-      {entry.booked && !cancelled && <p className="-mt-1 grid gap-0.5" data-testid="booked-for"><span className="text-base font-semibold">{dueLine(entry.booked.due, now, locale)}</span>
-        <span className="text-sm text-muted-foreground">{startsText(entry.booked.start, now, locale)}</span></p>}
-      {shown ? (!shown.cancelled || shown.items.length > 0) && <Items order={shown} locale={locale} money={details} base={base} />
+      {shown ? (!shown.cancelled || shown.items.length > 0) && <><ContactDetails order={shown} locale={locale} /><Items order={shown} locale={locale} base={base} /></>
         : entry.body && <p className="text-lg break-words whitespace-pre-line">{entry.body}</p>}
       {status && <p role="status" className="rounded-md bg-muted p-2 text-sm font-medium">{customerWords(status)}</p>}
+      {order && !cancelled && <OrderWarnings order={order} ar={ar} western />}
+      {place.loyalty && order?.id && !entry.test && order.gift !== "used" && <GiftPanel key={order.id} ar={ar} base={base} order={{ ...order, id: order.id }} manager={Boolean(place.manager)}
+        closed={cancelled || entry.marks.state === "ignored"} cancelled={cancelled} onSignedOut={place.onSignedOut} />}
+      {shown && (!shown.cancelled || shown.items.length > 0) && <><OrderTotals order={shown} locale={locale} />{shown.mode && <Reach order={shown} ar={ar} />}</>}
       {order && !cancelled && <>
-        <OrderWarnings order={order} ar={ar} />
         <GroupStamps card={card} cashier />
         <LoyaltyNumberForm card={card} cashier onConfirm={() => press("done")} />
       </>}
-      {place.loyalty && order?.id && !entry.test && order.gift !== "used" && <GiftPanel key={order.id} ar={ar} base={base} order={{ ...order, id: order.id }} manager={Boolean(place.manager)}
-        closed={cancelled || entry.marks.state === "ignored"} cancelled={cancelled} onSignedOut={place.onSignedOut} />}
       {entry.hold === "failed" && entry.id && (
         <div role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-destructive/40 p-3">
           <p className="min-w-0 flex-1 text-sm font-medium text-destructive">{problemText(entry.problem ?? "failed", ar)}</p>
@@ -90,12 +90,12 @@ export function NewOrder({ entry, moved, again, place, now, lateMinutes, onAnswe
       {answerable && (
         <div className="grid gap-1.5">
           {stampTo && <p className="text-sm text-muted-foreground">{ar ? "يضيف أيضًا ختمًا إلى " : "Also adds 1 stamp to "}<span dir="ltr">{masked(stampTo)}</span>{friendsText(card.group, ar)}</p>}
-          <Button type="button" size="touch-lg" className="h-auto min-h-14 w-full py-3 text-lg whitespace-normal" data-testid="confirm-order" onClick={() => press("done")}>
-            {card.main === "show-stamp" ? (ar ? "عرض الختم" : "Show the stamp") : <span>{ar ? "تأكيد الطلب" : "Confirm order"}{total && <> · <bdi>{total}</bdi></>}</span>}
+          <Button type="button" size="touch-lg" className={mainButton} data-testid="confirm-order" onClick={() => press("done")}>
+            {card.main === "show-stamp" ? (ar ? "عرض الختم" : "Show the stamp") : ar ? "تأكيد الطلب" : "Confirm order"}
           </Button>
         </div>
       )}
-      <div className="flex flex-wrap items-center justify-between gap-2">
+      <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
         {order ? <DetailsToggle ar={ar} open={details} onToggle={() => setDetails((value) => !value)} /> : <span />}
         {answerable && card.ignore && <Button type="button" variant="link" size="touch" className={textButton} data-testid="ignore-order" aria-describedby={`${at}-ignore`} onClick={() => press("ignore")}>{ar ? "تجاهل" : "Ignore"}</Button>}
         {!answerable && (entry.linked || cancelled || entry.test || !order?.id) && (
@@ -105,7 +105,7 @@ export function NewOrder({ entry, moved, again, place, now, lateMinutes, onAnswe
         )}
       </div>
       {answerable && card.ignore && <p id={`${at}-ignore`} className="-mt-2 text-end text-xs text-muted-foreground">{ar ? "للطلب الوهمي. لا يُحسب في المبيعات." : "For a fake order. Not counted in sales."}</p>}
-      {details && order && <Details order={order} ar={ar} />}
+      {details && shown && <Details order={shown} ar={ar} base={base} />}
     </article>
   );
 }

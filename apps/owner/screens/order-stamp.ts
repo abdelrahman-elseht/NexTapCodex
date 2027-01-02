@@ -31,9 +31,9 @@ export const readConfirm = (reply: ConfirmReply | undefined, ar: boolean, place?
 });
 
 /** What to charge when the gift was gone by the Confirm; "" for a gift that was used. */
-export function lostGiftText(gift: GiftReply | null | undefined, ar: boolean): string {
+export function lostGiftText(gift: GiftReply | null | undefined, ar: boolean, western = false): string {
   if (gift?.state !== "lost") return "";
-  const total = gift.totalMinor !== undefined && gift.currency ? orderMoney(gift.totalMinor, gift.currency, ar ? "ar" : "en") : "";
+  const total = gift.totalMinor !== undefined && gift.currency ? orderMoney(gift.totalMinor, gift.currency, ar ? "ar" : "en", western) : "";
   return ar ? `الهدية استُخدمت من قبل، فلا تُحسب في هذا الطلب.${total ? ` حصّل ${total}.` : ""}` : `The gift was already used, so it does not count on this order.${total ? ` Charge ${total}.` : ""}`;
 }
 

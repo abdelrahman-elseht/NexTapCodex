@@ -1,4 +1,4 @@
-// "Use customer's gift" on the cashier's open order, the manager's parts of the customer's card, and the new total on the
+// "Has a gift" and "Use" on the cashier's open order, the manager's parts of the customer's card, and the new total on the
 // owner's order page and history (apps/owner/order-gift/). The real screens in a browser over a fake Worker
 // (cashier-gift-harness.tsx). The Worker's rules are tested in tests/integration/phase1-loyalty-gift-approval.test.ts.
 import { chromium, expect as expectBrowser, type Browser, type Page } from "@playwright/test";
@@ -42,6 +42,7 @@ describe("a customer's gift on the staff's screens", () => {
   };
   const use = () => page.getByTestId("use-gift").click();
   const confirmButton = () => page.getByTestId("confirm-order");
+  const total = () => page.getByTestId("order-total");
   const panel = () => page.getByTestId("gift-panel");
   const onOrder = () => page.getByTestId("gift-on-order");
 
@@ -55,7 +56,7 @@ describe("a customer's gift on the staff's screens", () => {
     await expectBrowser(page.getByTestId("gift-scan")).toBeVisible();
     await expectBrowser(page.getByTestId("gift-use")).toHaveCount(0);
     expect([await sent("gift"), await sent("gift/ask")]).toEqual([[], []]);
-    await expectBrowser(confirmButton()).toContainText("200.00");
+    await expectBrowser(total()).toContainText("200.00");
   });
 
   it("lets a signed-in manager use it after a confirm, once however often it is pressed, and reads the new total", async () => {
@@ -70,7 +71,7 @@ describe("a customer's gift on the staff's screens", () => {
     await page.evaluate(() => (window as unknown as Fake).release());
     await expectBrowser(onOrder()).toContainText("Gift on this order: Free coffee");
     await expectBrowser(onOrder()).toContainText(/Total.*170\.00.*was.*200\.00/);
-    await expectBrowser(confirmButton()).toContainText("170.00");
+    await expectBrowser(total()).toContainText("170.00");
     await expectBrowser(page.getByTestId("use-gift")).toHaveCount(0);
     expect(await sent("gift")).toEqual([{ expectTotalMinor: 17000 }]);
   });
@@ -108,10 +109,10 @@ describe("a customer's gift on the staff's screens", () => {
     await expectBrowser(page.getByTestId("use-gift")).toBeVisible();
     await live({ gift: applied(), giftAsk: ask("done") });
     await expectBrowser(onOrder()).toContainText("170.00");
-    await expectBrowser(confirmButton()).toContainText("170.00");
+    await expectBrowser(total()).toContainText("170.00");
     await live({ gift: applied("back", 20000), giftAsk: ask("done") });
     await expectBrowser(page.getByTestId("gift-gone")).toContainText(/went back to the customer. Total.*200\.00/);
-    await expectBrowser(confirmButton()).toContainText("200.00");
+    await expectBrowser(total()).toContainText("200.00");
   });
 
   it("asks the card check once when the connection is back, and keeps the new total with no connection", async () => {
@@ -174,7 +175,8 @@ describe("a customer's gift on the staff's screens", () => {
 
   it("is the same in Arabic, right to left", async () => {
     await open({ ar: true });
-    await expectBrowser(page.getByTestId("use-gift")).toHaveText("استخدم هدية العميل");
+    await expectBrowser(page.getByTestId("use-gift")).toHaveText("استخدم");
+    await expectBrowser(page.getByTestId("has-gift")).toContainText("لديه هدية");
     await use();
     for (const part of ["الهدية: قهوة مجانية", "الإجمالي الآن", "مع الهدية", "اطلب موافقة العميل", "امسح كود العميل"]) await expectBrowser(panel()).toContainText(part);
     await live({ giftAsk: ask("waiting") });

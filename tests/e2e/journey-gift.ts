@@ -261,7 +261,7 @@ export async function leaveRing(page: Page): Promise<void> {
 
 export const openOrder = (page: Page) => page.getByTestId("open-order");
 
-/** "Use customer's gift", then both totals the panel shows: now and with the gift. */
+/** "Use" beside "Has a gift", then both totals the panel shows: now and with the gift. */
 export async function lookAtGift(page: Page): Promise<[number, number]> {
   await page.getByTestId("use-gift").click();
   const panel = page.getByTestId("gift-panel");

@@ -2,7 +2,7 @@
 // the customer has a PIN or an email.
 import { orderMoney } from "../screens/order-money";
 
-export const amount = (minor: number, currency: string, ar: boolean) => orderMoney(minor, currency || "EGP", ar ? "ar" : "en");
+export const amount = (minor: number, currency: string, ar: boolean, western = false) => orderMoney(minor, currency || "EGP", ar ? "ar" : "en", western);
 
 /** Why a gift cannot go on an order (the Worker's GiftRefusal and apply errors). */
 const REASONS: Record<string, [string, string]> = {
@@ -35,7 +35,9 @@ export const giftReason = (reason: string | undefined, ar: boolean): string =>
 export function giftWords(ar: boolean) {
   const say = (en: string, arabic: string) => ar ? arabic : en;
   return {
-    use: say("Use customer's gift", "استخدم هدية العميل"),
+    has: say("Has a gift", "لديه هدية"),
+    use: say("Use", "استخدم"),
+    useNamed: (name: string) => say(name ? `Use the gift: ${name}` : "Use the gift", name ? `استخدم الهدية: ${name}` : "استخدم الهدية"),
     checking: say("Checking the gift…", "جارٍ التحقق من الهدية…"),
     gift: (name: string) => say(`Gift: ${name}`, `الهدية: ${name}`),
     now: say("Total now", "الإجمالي الآن"),

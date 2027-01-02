@@ -123,7 +123,7 @@ export const counterStampDocs: HelpDoc[] = [
     title: w("Use a customer's gift on an order", "استخدام هدية العميل في طلب"),
     words: w("gift free item order total off discount approve ask scan pin manager", "هدية طلب خصم الاجمالي موافقة اطلب امسح الرقم السري المدير مجاني"),
     steps: [
-      { title: w("Open the order and tap Use customer's gift", "افتح الطلب واضغط «استخدم هدية العميل»"), line: w("You see the gift and both totals. Nothing is used yet.", "تظهر الهدية والإجماليان، ولا يُستخدم شيء بعد.") },
+      { title: w("Open the order and tap Use beside \"Has a gift\"", "افتح الطلب واضغط «استخدم» بجانب «لديه هدية»"), line: w("You see the gift and both totals. Nothing is used yet.", "تظهر الهدية والإجماليان، ولا يُستخدم شيء بعد.") },
       {
         title: w("Tap Ask the customer, or Scan their code", "اضغط «اطلب موافقة العميل» أو «امسح كود العميل»"),
         line: w("If you ask, they approve on their own phone. You can tap Take back while you wait.", "عند الطلب يوافق العميل من هاتفه، ويمكنك الضغط على «سحب الطلب» أثناء الانتظار."),

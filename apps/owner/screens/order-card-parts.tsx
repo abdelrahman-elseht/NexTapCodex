@@ -15,8 +15,8 @@ const worded = (cashier: boolean | undefined) => cashier ? customerWords : (text
 
 /** "Check before you make it": a flagged order (by the customer's phone, or by the internet address for a phone not seen
  *  before: domain/pager-order-guard.ts), or the same items again. */
-export function OrderWarnings({ order, ar, gift }: { order: PagerOrder; ar: boolean; /** Confirm's answer about the order's loyalty gift. */ gift?: GiftReply | null | undefined }) {
-  const lost = lostGiftText(gift, ar);
+export function OrderWarnings({ order, ar, gift, western }: { /** order-money.ts orderMoney. */ western?: boolean; order: PagerOrder; ar: boolean; /** Confirm's answer about the order's loyalty gift. */ gift?: GiftReply | null | undefined }) {
+  const lost = lostGiftText(gift, ar, western);
   return (<>
     {lost && <p role="alert" data-testid="gift-lost" className="rounded-md bg-amber-100 p-2 text-sm font-semibold text-amber-950">{lost}</p>}
     {order.gift === "missed" && <p role="note" className="rounded-md bg-amber-100 p-2 text-sm text-amber-950">{ar ? "طلب العميل استخدام هديته، لكنها لم تكن متاحة. الإجمالي بدون الهدية." : "The guest asked to use their gift, but it was not available. The total is without it."}</p>}
