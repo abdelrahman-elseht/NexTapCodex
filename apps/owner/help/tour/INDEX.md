@@ -66,4 +66,4 @@ A part on another tab, or behind Customer view, needs no extra step: the bubble 
 - Services, reviews and locations keep their + Add card at the end of a swiped row, where a mouse drag opens a card. Tap the section instead: its list screen opens, with its own Add button: `{ kind: "see", anchor: "editor.add", appears: "editor.fields" }`, then `editor.done`, which goes back to the list (nothing to close).
 - Editor windows: `field.<id>` (the `Field` id), `photo.<slot>`, `editor.done`, `editor.close`.
 
-On the cashier phone (`counter`) the host has only that phone's lessons. While `aside` (an order waiting or open, or the Help pages on screen) it draws nothing, blocks no tap, and the lesson waits where it is.
+On the cashier phone (`counter`) the host has only that phone's lessons and tours. A tour there also gives way to `tourAside` (Undo, an order in New, "Time to start": `screens/counter/cashier-work.tsx`), comes back to the same part, and has "Read the steps instead" in its first and last bubble. While `aside` (an order waiting or open, or the Help pages on screen) it draws nothing, blocks no tap, and the lesson waits where it is.

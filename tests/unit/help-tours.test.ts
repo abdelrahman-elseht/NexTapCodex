@@ -1,8 +1,10 @@
 // The page tours (help/topics/tours.ts): one for every screen in the side menu, short parts in both languages, and only
-// the parts this owner has are shown and counted (plan, permission, empty list, setting off).
+// the parts this owner has are shown and counted (plan, permission, empty list, setting off). And the cashier phone's own
+// (help/topics/counter-tours.ts).
 import { describe, expect, it } from "vitest";
 import { initialState, reduce, view, type Event, type State, type World } from "@/apps/owner/help/tour/engine";
 import { topics } from "@/apps/owner/help/topics";
+import { counterTours } from "@/apps/owner/help/topics/counter-tours";
 import { tours } from "@/apps/owner/help/topics/tours";
 import { navGroups } from "@/apps/owner/workspace";
 
@@ -27,8 +29,11 @@ describe("page tours", () => {
     }
   });
 
-  it("keeps every tour off the cashier phone, which has the lessons marked `counter` only", () => {
-    expect(tours.filter((tour) => tour.counter || tour.id === "tour-counter")).toEqual([]);
+  it("keeps the owner's tours off the cashier phone and the cashier's off the owner app", () => {
+    // the host gives each side only its own (tour/host.tsx), by this mark
+    expect(tours.filter((tour) => tour.counter || tour.id.startsWith("tour-counter"))).toEqual([]);
+    expect(counterTours.filter((tour) => !tour.counter || !tour.tour || !tour.id.startsWith("tour-counter-"))).toEqual([]);
+    for (const tour of [...tours, ...counterTours]) expect(topics[tour.id]).toBe(tour);
   });
 
   it("shows and counts only the parts on this owner's screen, such as loyalty without stamps in the plan", () => {
@@ -54,5 +59,53 @@ describe("page tours", () => {
 
   it("ends when its screen is left", () => {
     expect(run(begin(["loyalty.on"]), seen("catalog", ["catalog.list"])).status).toBe("idle");
+  });
+});
+
+describe("the cashier phone's tour of Orders", () => {
+  const start = (present: string[]) => run(initialState, seen("counter-orders", present), { type: "open", topicId: "tour-counter-orders" }, { type: "start" });
+  const frame = ["tour.counter.tabs", "tour.counter.ring", "counter.nav-stamps", "counter.nav-more", "tour.counter.help"];
+  const emptyNew = [...frame, "tour.counter.empty-new", "tour.counter.scan"];
+
+  it("says each part in at most 12 words, and only looks", () => {
+    for (const tour of counterTours) for (const step of tour.steps) {
+      expect(step.kind).toBe("read");
+      expect(step.screen).toBe(tour.id.slice("tour-".length));
+      expect(step.say.en.split(" ").length, step.say.en).toBeLessThanOrEqual(12);
+      expect(step.say.ar.split(" ").length, step.say.ar).toBeLessThanOrEqual(12);
+    }
+  });
+
+  it("teaches an empty page to the end, and names the list instead when there are orders", () => {
+    let state = start(emptyNew);
+    expect(parts(state)).toEqual(["tour.counter.tabs", "tour.counter.empty-new", "tour.counter.scan", "tour.counter.ring", "counter.nav-stamps", "counter.nav-more", "tour.counter.help"]);
+    for (let n = 0; n < 6; n++) state = run(state, { type: "next" });
+    expect(view(state, topics)!.anchor).toBe("tour.counter.help");
+    expect(run(state, { type: "next" }).status).toBe("idle");
+    expect(parts(start([...frame, "tour.counter.list"]))[1]).toBe("tour.counter.list");
+  });
+
+  it("leaves Stamps out on a plan without loyalty", () => {
+    expect(parts(start(emptyNew.filter((anchor) => anchor !== "counter.nav-stamps")))).not.toContain("counter.nav-stamps");
+  });
+
+  it("goes back to the same part after an order, or to the next one still there", () => {
+    // while the order has the screen the host reports nothing (tour/host.tsx), so this is the page as it is afterwards
+    const scan = run(start(emptyNew), { type: "next" }, { type: "next" });
+    expect(view(scan, topics)!.anchor).toBe("tour.counter.scan");
+    expect(view(run(scan, seen("counter-orders", emptyNew)), topics)!.anchor).toBe("tour.counter.scan");
+    expect(view(run(scan, seen("counter-orders", [...frame, "tour.counter.list"])), topics)!.anchor).toBe("tour.counter.ring");
+  });
+
+  it("ends when another page is opened, and then starts from the first part", () => {
+    const left = run(start(emptyNew), { type: "next" }, seen("counter-more", ["counter.nav-more"]));
+    expect(left.status).toBe("idle");
+    const again = run(left, seen("counter-orders", emptyNew), { type: "open", topicId: "tour-counter-orders" }, { type: "start" });
+    expect(view(again, topics)!.anchor).toBe("tour.counter.tabs");
+  });
+
+  it("does not stop a cashier lesson, which names no screen, when the page changes", () => {
+    const lesson = run(initialState, seen("counter-stamps", ["counter.phone"]), { type: "open", topicId: "counter-stamp" }, { type: "start" });
+    expect(run(lesson, seen("counter-orders", ["counter.nav-stamps"])).status).toBe("running");
   });
 });

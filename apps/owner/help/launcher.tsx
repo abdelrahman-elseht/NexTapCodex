@@ -40,7 +40,7 @@ export function HelpLauncher({ ready = true, ...props }: Omit<HostProps, "reques
   // A link to another screen that ends in #tour changes the screen without a hashchange.
   useEffect(() => fromAddress(), [props.screen]);
   const [Offer, setOffer] = useState<ComponentType<OfferProps> | null>(null);
-  // The tours are the owner's screens: none on the cashier phone, and no offer while an order has the screen.
+  // Nothing is offered on the cashier phone (its "?" opens its tour), nor while an order has the screen.
   const offers = !props.counter && !props.aside;
   useEffect(() => {
     if (!props.counter) void import("./tour/offer").then((module) => setOffer(() => module.default), () => undefined);

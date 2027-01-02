@@ -2,6 +2,7 @@
 import type { Topic } from "../types";
 import * as cashiers from "./cashiers";
 import * as counter from "./counter";
+import { counterTours } from "./counter-tours";
 import * as loyalty from "./loyalty";
 import * as menu from "./menu";
 import * as menuCategories from "./menu-categories";
@@ -22,4 +23,4 @@ import * as wifi from "./wifi";
 const files = [menu, menuItems, menuDetails, menuCategories, offers, pageDetails, pageLists, pageLook, pageOrders, cashiers, loyalty, team, pager,
   planned, sharing, wifi, counter];
 
-export const topics: Readonly<Record<string, Topic>> = Object.fromEntries([...files.flatMap((file) => Object.values<Topic>(file)), ...tours].map((topic) => [topic.id, topic]));
+export const topics: Readonly<Record<string, Topic>> = Object.fromEntries([...files.flatMap((file) => Object.values<Topic>(file)), ...tours, ...counterTours].map((topic) => [topic.id, topic]));

@@ -179,7 +179,7 @@ export function OrderCodeScan({ ar, base, onSignedOut }: { ar: boolean; base: st
   }
   return (
     <div className="grid justify-items-end">
-      <Button type="button" variant="link" size="touch" className="gap-1.5 px-0 text-base" data-testid="scan-order" onClick={() => { setNote(""); setScanning(true); }}>
+      <Button type="button" variant="link" size="touch" className="gap-1.5 px-0 text-base" data-testid="scan-order" data-help="tour.counter.scan" onClick={() => { setNote(""); setScanning(true); }}>
         <ScanLine aria-hidden="true" className="size-4" />{tr("Scan order", "مسح طلب")}</Button>
       {note && <p role="status" className="justify-self-start text-sm text-muted-foreground">{note}</p>}
     </div>

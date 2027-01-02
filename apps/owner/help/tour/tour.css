@@ -22,6 +22,8 @@ html[data-help-bar] [data-page="owner-pages"] div:has(> iframe[data-testid="live
 html[data-help-bar] [data-slot="sheet-content"][data-side="bottom"] { bottom: var(--nx-help-bar); max-height: calc(92dvh - var(--nx-help-bar)) !important; }
 html[data-help-bar] [data-slot="sheet-content"][data-side="bottom"] > * { max-height: calc(92dvh - var(--nx-help-bar)) !important; }
 html[data-help-bar] [data-testid="cashier-bottom"], html[data-help-bar] [data-footer-bar] { bottom: var(--nx-help-bar); }
+/* The cashier phone fills the screen: it ends above the bar, so a short page does not start to scroll under its header. */
+html[data-help-bar] [data-testid="cashier-app"] { min-height: calc(100dvh - var(--nx-help-bar)); }
 /* Inside the editor window (a native modal): it ends above the lesson bar, so Done is never under it. Its own dimmed
    background is already there, so the lesson dims it less. */
 /* `!important`: a full screen window (the page style) sets its padding and height inline. */
@@ -53,6 +55,8 @@ dialog .nx-help-ring { box-shadow: 0 0 0 200vmax rgb(0 0 0 / 0.35); }
 .nx-help-grow { flex: 1; }
 .nx-help-wide { width: 100%; margin-top: 0.5rem; }
 /* A long answer on the bubble's own button wraps instead of running out of it. */
+/* Second to Back and Next: small and quiet. */
+.nx-help-instead { margin-block: 0.125rem -0.5rem; font-size: 0.8125rem; font-weight: 400; color: var(--muted-foreground); text-decoration: underline; text-underline-offset: 3px; }
 .nx-help-later { height: auto; padding-block: 0.25rem; line-height: 1.25; white-space: normal; }
 .nx-help-bar, .nx-help-sheet { position: fixed; z-index: calc(var(--nx-help-z) + 2); left: 0; right: 0; bottom: 0; margin-inline: auto; max-width: 30rem; background: var(--popover); color: var(--popover-foreground); border-top: 1px solid var(--border); box-shadow: 0 -4px 18px rgb(0 0 0 / 0.1); }
 .nx-help-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 0.5rem; padding: 0.5rem 0.5rem calc(0.5rem + env(safe-area-inset-bottom)) 0.75rem; }

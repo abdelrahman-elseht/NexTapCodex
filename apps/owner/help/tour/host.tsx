@@ -32,6 +32,9 @@ export interface HostProps {
   counter?: boolean;
   /** Something more urgent has the screen (an order): nothing of Help is drawn, and the lesson waits where it is. */
   aside?: boolean;
+  /** The same for a page tour only, which blocks every tap: something on the page waits for a press (an Undo, an order to
+   *  start on). */
+  tourAside?: boolean;
   /** A team member's grants on this page: their lessons and tours only (../access.ts). Null or absent: all. */
   access?: Access;
 }
@@ -39,7 +42,7 @@ export interface HostProps {
 const lessonsFor = (counter: boolean) => Object.fromEntries(Object.entries(all).filter(([, topic]) => Boolean(topic.counter) === counter));
 const registries = { owner: lessonsFor(false), counter: lessonsFor(true) };
 
-export default function HelpHost({ businessId, pageId, screen, locale, request, onHandled, counter = false, aside = false, access = null }: HostProps) {
+export default function HelpHost({ businessId, pageId, screen, locale, request, onHandled, counter = false, aside: pageAside = false, tourAside = false, access = null }: HostProps) {
   // A lesson that is not theirs is not there: an address, a lesson left midway or another lesson's offer cannot open it.
   const topics = useMemo(() => counter ? registries.counter
     : Object.fromEntries(Object.entries(registries.owner).filter(([, topic]) => mayFollow(topic, access))), [counter, access]);
@@ -52,6 +55,7 @@ export default function HelpHost({ businessId, pageId, screen, locale, request, 
   const now = view(state, topics);
   const topic = now?.topic;
   const running = state.status === "running";
+  const aside = pageAside || (tourAside && Boolean(topic?.tour));
   const item = useRef<string | null>(null);
   const [expanded, setExpanded] = useState(false);
   const [size, setSize] = useState({ bubble: 0, bar: 0, width: 0 });
@@ -65,7 +69,9 @@ export default function HelpHost({ businessId, pageId, screen, locale, request, 
   });
   const onKey = useRef<(event: KeyboardEvent) => void>(() => undefined);
   const { measure, element, frameOf, modal, remeasure } = usePageWatch({
-    active: state.status !== "idle", screen, anchor: running ? now?.anchor ?? null : null, item,
+    // On the cashier phone a hidden tour does not follow the page: the order that hid it also took the lit part away (an
+    // empty list), and the tour comes back to that part.
+    active: state.status !== "idle" && !(counter && aside && topic?.tour), screen, anchor: running ? now?.anchor ?? null : null, item,
     onWorld: (world) => dispatch({ type: "world", world }),
     onFrameTap: (target) => {
       const wanted = now && running && now.step.kind === "tap" ? now.step.on ?? now.step.anchor : null;
@@ -98,6 +104,9 @@ export default function HelpHost({ businessId, pageId, screen, locale, request, 
   onKey.current = (event) => { if (event.key === "Escape" && !event.defaultPrevented) escape(); };
   const finishField = useOwnerActions({ active: state.status !== "idle", item, dispatch, remeasure, onEscape: escape });
 
+  // The cashier phone's hidden tour does not see the page change. Before the request below, which may open another one.
+  useEffect(() => { if (counter && topic?.tour && now?.step.screen !== screen) dispatch({ type: "stop" }); }, [screen]);
+
   const navigate = useNavigate();
   const sent = useRef<{ request: HelpRequest; from: string } | null>(null);
   useEffect(() => {
@@ -105,6 +114,8 @@ export default function HelpHost({ businessId, pageId, screen, locale, request, 
     const id = request.id || `tour-${screen}`;
     // A tour of another screen goes there first; if the app lands somewhere else, the request is dropped.
     const wanted = request.tour ? topics[id]?.steps[0]?.screen : undefined;
+    // The cashier phone: a tour only starts where and when it was asked for, never later by surprise.
+    if (counter && request.tour && (pageAside || tourAside || (wanted ?? screen) !== screen)) { onHandled(); return; }
     if (wanted && wanted !== screen) {
       if (sent.current?.request !== request) { sent.current = { request, from: screen }; navigate(pathFor(businessId, pageId, wanted)); }
       else if (sent.current.from !== screen) onHandled();
@@ -113,7 +124,7 @@ export default function HelpHost({ businessId, pageId, screen, locale, request, 
     dispatch({ type: "open", topicId: id });
     if (request.tour) {
       dispatch({ type: "start" });
-      if (topics[id]) takeTour(screen);
+      if (topics[id] && !counter) takeTour(screen);
     }
     onHandled();
   }, [request, screen]);
@@ -176,7 +187,8 @@ export default function HelpHost({ businessId, pageId, screen, locale, request, 
   // error line, so the bubble goes under it as usual.
   const above = failed && !now?.wrong;
   const lift = Math.max(measure.height - measure.viewBottom, 0);
-  const headerHeight = measure.within === "page" ? document.querySelector("header")?.getBoundingClientRect().bottom ?? 0 : 0;
+  // The cashier phone's header scrolls away with the page, so it can be above the screen.
+  const headerHeight = measure.within === "page" ? Math.max(document.querySelector("header")?.getBoundingClientRect().bottom ?? 0, 0) : 0;
   const area: Area = { top: measure.viewTop + headerHeight, bottom: measure.viewBottom - size.bar, width: measure.width };
   // Beside a bar of buttons the bubble clears the whole bar, without an arrow: it would point at the button in between.
   const keep = target ? measure.keep : undefined;
@@ -238,7 +250,8 @@ export default function HelpHost({ businessId, pageId, screen, locale, request, 
     onGoTo={() => { bringIntoView(); if (element.current) focusControl(element.current, frameOf.current); }}
     onNext={now.next ? () => dispatch({ type: "next" }) : undefined}
     onLater={now.later ? later : undefined}
-    tour={topic.tour ? { first: current === 0, last: current === total - 1, onBack: () => dispatch({ type: "back" }), onNext: () => dispatch({ type: "next" }) } : undefined} />;
+    tour={topic.tour ? { first: current === 0, last: current === total - 1, onBack: () => dispatch({ type: "back" }), onNext: () => dispatch({ type: "next" }),
+      onSteps: counter && (current === 0 || current === total - 1) ? () => { stop(); navigate("/owner/help"); } : undefined } : undefined} />;
   const { lack } = state;
   const offered = lack?.offer ? topics[lack.offer] : undefined;
   const further = offered ? () => dispatch({ type: "accept" })

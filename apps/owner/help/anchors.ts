@@ -152,6 +152,9 @@ export const ANCHORS = [
   "tour.stats.about", "tour.stats.locked", "tour.stats.taps", "tour.sales.presses", "tour.leads.filters", "tour.leads.list",
   "tour.requests.name", "tour.requests.status", "tour.team.people", "tour.team.invites",
   "tour.usage.contact", "tour.usage.plan", "tour.usage.features",
+  /** The cashier phone's Orders page (help/topics/counter-tours.ts). `empty-new`: New with nothing in it, on a phone new
+   *  orders reach. `empty`: any other tab with nothing in it. */
+  "tour.counter.tabs", "tour.counter.scan", "tour.counter.list", "tour.counter.empty-new", "tour.counter.empty", "tour.counter.ring", "tour.counter.help",
 ] as const;
 
 /** Markers on the rows of a list; each also carries `data-help-item=<id>`, so a step can wait for a new one. */

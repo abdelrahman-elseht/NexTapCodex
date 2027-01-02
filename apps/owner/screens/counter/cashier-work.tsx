@@ -3,7 +3,7 @@
 // sign out (orders/answers.ts). An order opened from its notification (#order=) opens in its tab.
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
-import { HelpLauncher, startLesson } from "../../help/launcher";
+import { HelpLauncher, startLesson, startTour } from "../../help/launcher";
 import { queueOf, useCounterRing } from "../../counter-ring/store";
 import { StartCards } from "../../later/start-cards";
 import { useLater } from "../../later/use-later";
@@ -19,6 +19,7 @@ import { answers } from "./orders/answers";
 import { OrdersPage, type OrdersView } from "./orders/orders-page";
 import { setStaff } from "./orders/session";
 import { onAskToShow } from "./orders/show";
+import { serious } from "./orders/notice-text";
 import { keyOf, shownAsLinked } from "./orders/tabs";
 import { useOrders } from "./orders/use-orders";
 import { SoldOutToast } from "./sold-out-page";
@@ -109,11 +110,19 @@ export function CashierWork({ ar, setLocale, lock, state, help, onSignedOut, onL
   // orders that rang no phone (docs/specs/ui-refactor/UNRUNG_ORDERS.md)
   const unrung = useCashierUnrung({ ar, base, orders, alerts, turnOn, onLater: later.heard, hold: helping || ring.calledOff.length > 0 || (ring.ringing && queueOf(ring.orders).length > 0),
     onAllow: () => go("more", "alerts"), onSee: () => { go("orders"); setView((last) => ({ tab: "new", open: last.open })); } });
+  // an order that rings or waits always wins over Help; a tour, which blocks every tap, also gives way to whatever on the
+  // page waits for a press: Undo, Try again, Show, "Start making"
+  const aside = ring.orders.length > 0 || (ring.wanted && !ring.armed) || helping;
+  const pressing = orders.tabs.new.length > 0 || ring.calledOff.length > 0 || later.due.length > 0 || Boolean(unrung.line) || Boolean(soldOut.toast)
+    || Boolean(orders.holding.held) || orders.holding.failed.length > 0 || orders.session.notices.some(serious);
+  const openHelp = () => navigate("/owner/help");
+  // Stamps and More have no tour yet
+  const showPage = () => { if (page === "orders" && !aside && !pressing) startTour("counter-orders"); else openHelp(); };
 
   return (
     <>
       <style>{"html{scroll-padding-bottom:12rem}"}</style>
-      <CashierHeader ar={ar} name={state.signedIn?.name} place={state.pageTitle} label={state.label} tables={tables} alerts={alerts} onState={() => go("more", "alerts")} />
+      <CashierHeader ar={ar} name={state.signedIn?.name} place={state.pageTitle} label={state.label} tables={tables} alerts={alerts} onState={() => go("more", "alerts")} onHelp={helping ? undefined : showPage} />
       <main className="mx-auto w-full max-w-md px-4 pt-3 pb-6 min-[900px]:max-w-4xl">
         <StartCards due={later.due} now={later.now} ar={ar} onTouch={later.quiet} />
         {helping ? (
@@ -132,7 +141,7 @@ export function CashierWork({ ar, setLocale, lock, state, help, onSignedOut, onL
         ) : (
           <div className="mx-auto max-w-md">
             <MorePage ar={ar} base={base} name={state.signedIn?.name ?? ""} alerts={alerts} turnOn={turnOn} stops={stops} open={section} onOpen={setSection}
-              setLocale={setLocale} onHelp={() => navigate("/owner/help")} onSignOut={signOut} onLeave={onLeave} onSignedOut={onSignedOut} soldOut={soldOut} />
+              setLocale={setLocale} onHelp={openHelp} onSignOut={signOut} onLeave={onLeave} onSignedOut={onSignedOut} soldOut={soldOut} />
           </div>
         )}
       </main>
@@ -140,7 +149,7 @@ export function CashierWork({ ar, setLocale, lock, state, help, onSignedOut, onL
         onScreen={page === "orders" ? openEntry?.key : undefined}
         above={soldOut.toast ? <>{unrung.line}<SoldOutToast ar={ar} soldOut={soldOut} /></> : unrung.line} />}
       {unrung.window}
-      <HelpLauncher businessId="counter" pageId={pageId} screen="counter" locale={locale} counter aside={ring.orders.length > 0 || (ring.wanted && !ring.armed) || helping} />
+      <HelpLauncher businessId="counter" pageId={pageId} screen={`counter-${helping ? "help" : page}`} locale={locale} counter aside={aside} tourAside={pressing} />
     </>
   );
 }

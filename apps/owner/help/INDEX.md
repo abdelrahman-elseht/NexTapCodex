@@ -2,7 +2,7 @@
 
 Parent: [owner app](../INDEX.md). Spec: [HELP_AND_LESSONS_SPEC.md](../../../docs/specs/HELP_AND_LESSONS_SPEC.md). A lesson shows where to tap on the real screens; it never taps, types, saves or publishes.
 
-- `launcher.tsx`: the only part in the app's first download. `startLesson(topicId)`, `startTour(screenId)` (no id: the screen on view), the `#lesson=<id>`, `#tour=<screen>` and `#tour` addresses and a lesson left midway load the host; once the app is up it loads the tour offer (`tour/offer.tsx`), except on the cashier phone.
+- `launcher.tsx`: the only part in the app's first download. `startLesson(topicId)`, `startTour(screenId)` (no id: the screen on view), the `#lesson=<id>`, `#tour=<screen>` and `#tour` addresses and a lesson left midway load the host; once the app is up it loads the tour offer (`tour/offer.tsx`), except on the cashier phone, whose "?" in the header opens its page's tour.
 - `key.ts`: the storage key, shared by the launcher and the host.
 - `anchors.ts`: the typed list of `data-help` markers lessons may use.
 - `types.ts`: the shape of a lesson and its steps (step kinds `tap`, `fill`, `see`, `done`, `read`), and of a topic as a document (`HelpDoc`).

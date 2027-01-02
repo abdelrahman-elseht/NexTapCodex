@@ -126,7 +126,7 @@ export function OrdersPage({ orders, place, view, setView, show, onShown, again,
   return (
     <div className="grid gap-3">
       {notice}
-      <div role="tablist" aria-label={ar ? "الطلبات" : "Orders"} onKeyDown={onKeys} className="grid grid-cols-[repeat(4,auto)] gap-1 rounded-xl bg-muted p-1">
+      <div role="tablist" data-help="tour.counter.tabs" aria-label={ar ? "الطلبات" : "Orders"} onKeyDown={onKeys} className="grid grid-cols-[repeat(4,auto)] gap-1 rounded-xl bg-muted p-1">
         {TABS.map((one) => (
           <button key={one} type="button" role="tab" id={`orders-tab-${one}`} data-tab={one} aria-selected={one === tab} aria-controls="orders-panel" tabIndex={one === tab ? 0 : -1}
             onClick={() => choose(one)} className={cn("min-h-11 rounded-lg px-1 text-[0.8125rem] font-medium whitespace-nowrap min-[400px]:text-base outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
@@ -138,15 +138,16 @@ export function OrdersPage({ orders, place, view, setView, show, onShown, again,
       </div>
       <div role="tabpanel" id="orders-panel" aria-labelledby={`orders-tab-${tab}`} className="grid gap-2">
         {tab === "new" && scan}
-        {!list.length ? <p className="py-8 text-center text-muted-foreground" data-testid="orders-empty">
+        {!list.length ? <p className="py-8 text-center text-muted-foreground" data-testid="orders-empty"
+          data-help={!ready ? undefined : tab === "new" && !noAlerts ? "tour.counter.empty-new" : "tour.counter.empty"}>
           {ready ? (noAlerts && tab === "new" ? emptyNoAlerts[locale] : emptyText[tab][locale]) : ar ? "جارٍ التحميل…" : "Loading…"}</p>
           : wide ? (
-            <div className="grid grid-cols-[minmax(0,2fr)_minmax(0,3fr)] items-start gap-6">
+            <div data-help="tour.counter.list" className="grid grid-cols-[minmax(0,2fr)_minmax(0,3fr)] items-start gap-6">
               <ul className="grid divide-y">{items(row)}</ul>
               <div className="sticky top-3">{openView}</div>
             </div>
           ) : (
-            <ul className="grid divide-y">{items((entry) => entry.key === open?.key ? openView : row(entry))}</ul>
+            <ul data-help="tour.counter.list" className="grid divide-y">{items((entry) => entry.key === open?.key ? openView : row(entry))}</ul>
           )}
       </div>
       {list.length > 0 && <CafeTimes locale={locale} />}
