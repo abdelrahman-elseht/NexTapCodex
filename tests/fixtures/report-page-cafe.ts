@@ -1,7 +1,7 @@
 // An example café for the report page in Telegram (apps/owner/report/): 61 days of made-up orders of a small café in Cairo, added
 // up the way the Worker does. The same every time. The day that just ended is a Friday with 46 confirmed orders, 3 lost, 6 late
 // ones, one fake and two quiet hours, and the day after it has booked orders. Used by the page in dev and by its tests; never in a build.
-import type { LateOrder, Quiet, ReportPageAnswer, TimesDay } from "../../workers/phase1-foundation/src/domain/report-page";
+import type { LateOrder, LostOrder, Quiet, ReportIdea, ReportPageAnswer, TimesDay } from "../../workers/phase1-foundation/src/domain/report-page";
 
 type Day = ReportPageAnswer["sales"]["days"][number];
 type Sold = Day["items"][number];
@@ -94,13 +94,26 @@ function makeDay(day: string, next: () => number, { confirmed = 46, until = 24, 
     : orders.filter((order) => next() < (order.hour === 20 || order.hour === 21 ? 0.22 : 0.03))
       .map((order): Waited => { const minute = Math.floor(next() * 60), minutes = 6 + Math.floor(next() * 7); return order.mode === "dine_in" ? [order.hour, minute, minutes, order.table] : [order.hour, minute, minutes, "", order.mode]; });
   const list = waited.map(([hour, minute, minutes, table, mode]): LateOrder => ({ at: at(day, hour, minute), hour, seconds: minutes * 60 + 20, table, ...(mode ? { mode } : {}), total: 15_500, currency: "EGP" })).sort((a, b) => b.seconds - a.seconds);
+  // today's unanswered ones still wait, so they are not lost
+  const lostList = lost.filter(([, , cancelled]) => cancelled || day !== TODAY).map(([hour, pounds, cancelled], index): LostOrder => ({ at: at(day, hour, 5 + index * 13), hour, reason: cancelled ? "cancelled" : "unanswered", total: pounds * 100, currency: "EGP" })).sort((a, b) => a.at - b.at);
   const perHour = (hours: number[]) => hours.reduce<Record<string, number>>((into, hour) => ({ ...into, [hour]: (into[hour] ?? 0) + 1 }), {});
-  return { sales, times: { day, late: perHour(list.map((order) => order.hour)), lost: perHour(lost.filter(([, , cancelled]) => cancelled || day !== TODAY).map(([hour]) => hour)), list: list.slice(0, 20),
+  return { sales, times: { day, late: perHour(list.map((order) => order.hour)), lost: perHour(lost.filter(([, , cancelled]) => cancelled || day !== TODAY).map(([hour]) => hour)), list: list.slice(0, 20), lostList,
     ...(gift[2] ? { gifts: { orders: gift[2], offMinor: gift[4], currency: "EGP" } } : {}) } };
 }
 
+/** The night's ideas of the Friday, one for each area; Lost and Late ask for the same thing. */
+const IDEAS: ReportIdea[] = [
+  { area: "sales", en: "Offer the cookie with Turkish coffee.", ar: "اعرض الكوكيز مع القهوة التركي.", action: { kind: "offer", items: ["turkish", "cookie"] },
+    why: { en: "In the last 30 days, 118 orders had only Turkish coffee. If 1 in 10 of them added the cookie, you would sell about EGP 530 more a month.", ar: "في آخر 30 يومًا، 118 طلبًا فيها قهوة تركي وحدها. لو أضاف 1 من كل 10 منهم الكوكيز، تزيد مبيعاتك حوالي 530 ج.م. في الشهر." } },
+  { area: "lost", en: "Tonight from 8 to 10, take orders on two phones.", ar: "الليلة من 8 إلى 10، استقبل الطلبات على هاتفين.", action: { kind: "add_phone" },
+    why: { en: "All three orders were lost at this time, and most late replies were then too.", ar: "الطلبات الثلاثة ضاعت في هذا الوقت، ومعظم الردود المتأخرة كانت فيه أيضًا." } },
+  { area: "late", en: "Put a second phone on orders from 8 to 10.", ar: "خصّص هاتفًا ثانيًا للطلبات من 8 إلى 10.", action: { kind: "add_phone" }, why: { en: "5 of the 6 late replies were at this time.", ar: "5 من الردود الستة المتأخرة كانت في هذا الوقت." } },
+  { area: "hours", en: "Try an offer from 3 to 5 only.", ar: "جرّب عرضًا من 3 إلى 5 فقط.", action: { kind: "offer", items: [] }, why: { en: "No order came in these two hours. Check the result after two weeks.", ar: "لم يصل أي طلب في هاتين الساعتين. راجع النتيجة بعد أسبوعين." } },
+];
+
 /** `state` changes the café: on the Friday "empty" had no orders, "dayoff" was a day off, "fine" had nothing lost or late, "worse" sold less
- *  than the Friday before, "old" kept no prices and no times. "today" is Saturday 3 PM with 2 orders waiting, "new" has no order yet. */
+ *  than the Friday before, "old" kept no prices and no times. "today" is Saturday 3 PM with 2 orders waiting, "new" has no order yet.
+ *  "ideas" has the night's own ideas for the Friday, and "older" is an answer without the list of lost orders. */
 export function reportPageCafe(state = ""): ReportPageAnswer {
   const next = random(20_261_113), hour = state === "today" ? 15 : 0;
   const made = Array.from({ length: EARLIER }, (_, index) => makeDay(shift(TODAY, index - EARLIER), next, { confirmed: state === "worse" ? 29 : 46 }));
@@ -134,9 +147,11 @@ export function reportPageCafe(state = ""): ReportPageAnswer {
   } else answer.quiet.days[TODAY] = { by: "hours", open: 0, quiet: [] };
   if (state === "empty" || state === "dayoff") { days.pop(); kept.pop(); answer.week[FRIDAY] = null; answer.soldOut = {}; }
   if (state === "dayoff") answer.quiet.days[FRIDAY] = { by: "hours", open: 0, quiet: [] };
+  if (state === "ideas") answer.ideas = { [FRIDAY]: IDEAS };
+  if (state === "older") for (const day of kept) delete day.lostList;
   if (state === "fine") {
     friday.cancelled = 0; friday.orders = friday.confirmed + friday.ignored; friday.sales!.lost = { ...friday.sales!.lost, cancelled: [0, {}], waiting: [0, {}] };
-    kept[kept.length - 1] = { day: FRIDAY, late: {}, lost: {}, list: [] };
+    kept[kept.length - 1] = { day: FRIDAY, late: {}, lost: {}, list: [], lostList: [] };
   }
   if (state === "old") { friday.sales = null; friday.items = []; kept.pop(); answer.week[FRIDAY] = null; }
   if (state === "new") {
