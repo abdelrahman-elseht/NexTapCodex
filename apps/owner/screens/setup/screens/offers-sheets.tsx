@@ -13,6 +13,7 @@ import { composeOwn, type Condition, type Reward } from "../../live-editor/check
 import { sideWords, WEEK, type Menu } from "../../live-editor/checkout-offers/offer-model";
 import { NumberBox, OpenBox, PercentOrAmount } from "../../live-editor/checkout-offers/parts";
 import { ItemsScreen } from "../../live-editor/checkout-offers/pickers";
+import { Receipt } from "../../live-editor/picture/receipt";
 import type { Locale } from "../../onboarding/types";
 import type { ProfileModel } from "../../live-editor/profile-model";
 import { CheckoutPicture, summaryMarkup, type Summary } from "./checkout-picture";
@@ -23,16 +24,10 @@ import { SetupSheet } from "./setup-sheet";
 
 const chip = (on: boolean) => cn("min-h-11 rounded-full px-3 text-sm font-semibold outline-none focus-visible:ring-3 focus-visible:ring-ring/50", on ? "bg-foreground text-background" : "bg-muted");
 
-/** The bill in plain rows, when the page's own cart cannot be drawn here. */
+/** The bill drawn by hand, when the page's own cart cannot be drawn here. */
 function PlainBill({ summary, locale }: { summary: Summary; locale: Lang }) {
-  return (
-    <div className="grid gap-1 rounded-2xl border p-3 text-sm">
-      {[...(summary.lines ?? []).map((line) => ({ label: `${line.name} ×${line.qty}`, value: line.value })), ...summary.rows].map((item, index) => (
-        <div key={index} className="flex justify-between gap-3"><span className="min-w-0">{item.label}</span><bdi className="shrink-0 tabular-nums">{item.value}</bdi></div>
-      ))}
-      <div className="flex justify-between gap-3 border-t pt-1 font-bold"><span>{say({ en: "Total", ar: "الإجمالي" }, locale)}</span><bdi>{summary.total}</bdi></div>
-    </div>
-  );
+  return <Receipt items={(summary.lines ?? []).map((line) => ({ label: `${line.name} ×${line.qty}`, value: line.value }))}
+    lines={summary.rows.map((row) => ({ label: row.note ? `${row.label} ${row.note}` : row.label, value: row.value }))} total={{ label: say({ en: "Total", ar: "الإجمالي" }, locale), value: summary.total }} />;
 }
 
 export function Bill({ summary, locale }: { summary: Summary; locale: Lang }) {

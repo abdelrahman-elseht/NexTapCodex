@@ -7,6 +7,7 @@ import { plainBox } from "@/apps/owner/number-text";
 import { Button } from "@/apps/shared/components/ui/button";
 import { cn } from "@/apps/shared/utils";
 import { pick, type Locale } from "../copy";
+import { Receipt } from "../picture/receipt";
 import type { Bill } from "./offer-model";
 
 export function Screen({ locale, title, note, onBack, footer, children, testId, help }: {
@@ -63,20 +64,9 @@ export function MainButton({ children, onClick, disabled, busy, quiet, help }: {
 
 /** The guest's bill for one example order, the offer's line lit. */
 export function ExampleBill({ bill }: { bill: Bill }) {
-  const row = (label: string, amount: string, className = "") => (
-    <div className={cn("flex items-baseline justify-between gap-3 px-2 py-1", className)}>
-      <span className="min-w-0">{label}</span>
-      <bdi dir="auto" className="shrink-0 tabular-nums">{amount}</bdi>
-    </div>
-  );
-  return (
-    <div className="rounded-2xl border p-2 text-sm shadow-sm" aria-live="polite">
-      <p className="border-b border-dashed px-2 pb-1.5 text-xs font-semibold text-muted-foreground">{bill.caption}</p>
-      {bill.rows.map(([label, amount], index) => <div key={index}>{row(label, amount)}</div>)}
-      {row(bill.off[0], bill.off[1], "rounded-lg bg-amber-100 font-semibold text-amber-950 dark:bg-amber-400/20 dark:text-amber-100")}
-      <div className="mt-1 border-t border-dashed pt-1">{row(bill.total[0], bill.total[1], "font-bold")}</div>
-    </div>
-  );
+  const [label, value] = bill.off;
+  const line = ([name, amount]: [string, string]) => ({ label: name, value: amount });
+  return <Receipt title={bill.caption} items={bill.rows.map(line)} lines={[...bill.added.map(line), { label, value, lit: true }]} total={line(bill.total)} />;
 }
 
 /** A number the owner types, in a box with a pencil. Arabic digits become 0-9 as they are typed. */

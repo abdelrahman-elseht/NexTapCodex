@@ -4,6 +4,7 @@
 import { pick, type Locale } from "../copy";
 import { cardPriceAmount, currencyLabel, pageCurrency } from "../editors/currency";
 import { listKeyFor } from "../model-updates";
+import { PAGE_PARTS } from "../picture/page-parts";
 import type { PictureCut } from "../picture/picture-html";
 import type { ProfileBranch, ProfileFaq, ProfileImage, ProfileModel, ProfileReview, ProfileService } from "../profile-model";
 
@@ -27,10 +28,10 @@ export const LIST_WORDS: Record<ListView, Words> = {
 };
 
 export const LIST_CUTS: Record<ListView, PictureCut> = {
-  services: { target: "section:has(.flip)", head: false },
-  reviews: { target: "section:has(article.review)", head: false },
-  branches: { target: "section:has(.carousel > .photo-card)", head: false },
-  faq: { target: "#faq-band", head: false },
+  services: { target: PAGE_PARTS.services, head: false },
+  reviews: { target: PAGE_PARTS.reviews, head: false },
+  branches: { target: PAGE_PARTS.branches, head: false },
+  faq: { target: PAGE_PARTS.faq, head: false },
 };
 
 /** A row's picture (or the mark standing for it), its name and one line. */

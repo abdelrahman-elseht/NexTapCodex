@@ -20,7 +20,6 @@ import type { EditorContext } from "../editors/photo-picker";
 import { sectionTitle } from "../editors/section-editor";
 import { useCloseWarning } from "../leave-ask";
 import { PagePicture } from "../picture/page-picture";
-import type { PictureCut } from "../picture/picture-html";
 import type { ProfileModel } from "../profile-model";
 import type { PublishIssue } from "../publish";
 import { ChoiceCard, TextBox, ValueLine, WordsBox } from "../question-screen/answers";
@@ -28,6 +27,7 @@ import { QuestionScreen } from "../question-screen/question-screen";
 import { useProfileSave, type ProfileSaving } from "../question-screen/use-profile-save";
 import { languageName, languagesShown, pageIn } from "../translations/language-view";
 import { useSaveOnPageLeave } from "../use-save-on-page-leave";
+import { newsCut } from "./news-cut";
 import { endNews, readPlanned, showNews } from "./news-api";
 import { addDays, cafeZone, choiceForEnd, closingToday, endOfDay, hasHours, lastNightUntil, newsWords, rangesOn, running, wallNow, withPlannedWeek, type PlannedChange } from "./news-time";
 import { forgetNewsChange, newsChangedAt, noteNewsChange, standingIn, withStanding, type Words } from "./standing";
@@ -48,19 +48,6 @@ const withAll = (model: ProfileModel, words: Words): ProfileModel =>
 function dayName(date: string, locale: "en" | "ar"): string {
   return new Intl.DateTimeFormat(locale === "ar" ? "ar-EG-u-nu-latn" : "en-GB", { timeZone: "UTC", weekday: "long", day: "numeric", month: "long" })
     .format(new Date(`${date}T00:00:00Z`));
-}
-
-function emptyPlace(words: string): (doc: Document) => void {
-  return (doc) => {
-    const bar = doc.querySelector(".update .tape");
-    if (!bar) return;
-    const place = doc.createElement("p");
-    place.setAttribute("style", "border:2px dashed currentColor;border-radius:12px;margin:6px;padding:12px;text-align:center;opacity:.7;font:400 15px/1.4 system-ui,sans-serif");
-    place.textContent = words;
-    bar.replaceChildren(place);
-    bar.setAttribute("style", "height:auto;animation:none");
-    bar.closest<HTMLElement>(".update")?.style.setProperty("height", "auto");
-  };
 }
 
 /** What did not get through: the words under the screen, and what "Try again" repeats (none for a refusal). */
@@ -407,7 +394,7 @@ export function NewsScreen({ ctx, model, saving, trouble, publish, old, access, 
     };
   }, [model, shownLanguage, shownText]);
   const placeWords = t("Your news will show here", "خبرك سيظهر هنا");
-  const cut = useMemo<PictureCut>(() => ({ target: ".update .tape", head: false, ...(shownText ? {} : { adjust: emptyPlace(placeWords) }) }), [shownText, placeWords]);
+  const cut = useMemo(() => newsCut(shownText ? undefined : placeWords), [shownText, placeWords]);
 
   const standing = languages.some((language) => textIn(language).trim());
   const waiting = publish.unpublished || touched;

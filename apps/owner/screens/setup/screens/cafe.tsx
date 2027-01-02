@@ -7,6 +7,7 @@ import { Loader2, MapPin, Star, Type } from "lucide-react";
 import { plainBox } from "@/apps/owner/number-text";
 import { pick } from "../../live-editor/copy";
 import { typedRating } from "../../live-editor/identity/typed-rating";
+import { PAGE_PARTS } from "../../live-editor/picture/page-parts";
 import { PagePicture, type PicturePartSpec } from "../../live-editor/picture/page-picture";
 import { TOP_CUT, type PictureCut } from "../../live-editor/picture/picture-html";
 import { languagesShown, pageIn } from "../../live-editor/translations/language-view";
@@ -27,7 +28,7 @@ const PENCIL = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stro
 const PENCIL_CUT: PictureCut = {
   ...TOP_CUT,
   adjust: (doc) => {
-    const hero = doc.querySelector<HTMLElement>(".site-hero");
+    const hero = doc.querySelector<HTMLElement>(PAGE_PARTS.hero);
     if (!hero) return;
     if (!hero.style.position) hero.style.position = "relative";
     const badge = doc.createElement("span");
@@ -147,12 +148,12 @@ export default function Screen() {
   const shown = useMemo(() => (languagesShown(model).includes(locale) ? pageIn(model, locale) : model), [model, locale]);
   const parts: PicturePartSpec<Part>[] = [
     ...(isRead ? [] : [
-      { part: "cover" as const, selector: ".site-hero", label: t("Change the logo and cover", "تغيير الشعار والغلاف"), inset: true },
-      { part: "logo" as const, selector: ".site-hero-logo", label: t("Change the logo", "تغيير الشعار") },
+      { part: "cover" as const, selector: PAGE_PARTS.hero, label: t("Change the logo and cover", "تغيير الشعار والغلاف"), inset: true },
+      { part: "logo" as const, selector: PAGE_PARTS.heroLogo, label: t("Change the logo", "تغيير الشعار") },
     ]),
-    { part: "name", selector: ".site-hero-name", label: t("Change the name", "تغيير الاسم") },
-    { part: "location", selector: ".site-head .site-place", label: t("Change the place", "تغيير المكان") },
-    { part: "rating", selector: ".site-hero-rating", label: t("Change the rating", "تغيير التقييم") },
+    { part: "name", selector: PAGE_PARTS.heroName, label: t("Change the name", "تغيير الاسم") },
+    { part: "location", selector: PAGE_PARTS.place, label: t("Change the place", "تغيير المكان") },
+    { part: "rating", selector: PAGE_PARTS.heroRating, label: t("Change the rating", "تغيير التقييم") },
   ];
   const pressPart = (part: Part) => {
     const row = ROW_OF[part];

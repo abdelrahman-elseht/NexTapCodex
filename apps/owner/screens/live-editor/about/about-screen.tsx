@@ -9,6 +9,7 @@ import { pick } from "../copy";
 import type { EditorContext } from "../editors/photo-picker";
 import { useCloseWarning } from "../leave-ask";
 import { useSaveOnPageLeave } from "../use-save-on-page-leave";
+import { PAGE_PARTS } from "../picture/page-parts";
 import { PagePicture } from "../picture/page-picture";
 import type { PictureCut } from "../picture/picture-html";
 import type { ProfileModel } from "../profile-model";
@@ -130,7 +131,7 @@ export function AboutScreen({ ctx, model, saving, trouble, onBack, onSaved, onLa
     };
   }, [model, language, shown.title, shown.body]);
   const placeWords = t("Your words will show here", "كلامك سيظهر هنا");
-  const cut = useMemo<PictureCut>(() => ({ target: "section:has(.about-hl)", head: false, ...(empty ? { adjust: emptyPlace(placeWords) } : {}) }), [empty, placeWords]);
+  const cut = useMemo<PictureCut>(() => ({ target: PAGE_PARTS.about, head: false, ...(empty ? { adjust: emptyPlace(placeWords) } : {}) }), [empty, placeWords]);
 
   const ar = language === "ar";
   const other = two ? otherLanguage(language) : null;

@@ -3,6 +3,7 @@
 // Worker), then everything but the piece is hidden and the picture is cut to it. When it cannot be drawn here, no picture
 // is shown. Excludes what goes into the model (each screen).
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { cn } from "@/apps/shared/utils";
 import { stableJson } from "@/apps/owner/autosave";
 import type { ProfileModel } from "@/apps/owner/screens/live-editor/profile-model";
 import { useBrowserPreview } from "../../onboarding/browser-preview";
@@ -70,7 +71,7 @@ type Cut = (doc: Document) => HTMLElement | null;
 /** The piece `prepare` keeps of the drawn page, at the width of its place; `ratio` (height over width) holds the space
  *  until it is drawn. A change of the page or of `prepare` (a card turned over) draws a new frame, shown only once it is
  *  ready, so typing never blinks; a frame is never cut twice (the page's card does not redraw itself when turned late). */
-export function PartPicture({ html, prepare, ratio, label }: { html: string | null; prepare: Cut; ratio: number; label: string }) {
+export function PartPicture({ html, prepare, ratio, label, cut }: { html: string | null; prepare: Cut; ratio: number; label: string; /** The piece has an edge of its own: no rounded box around it. */ cut?: boolean }) {
   const box = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(0);
   useEffect(() => {
@@ -90,7 +91,7 @@ export function PartPicture({ html, prepare, ratio, label }: { html: string | nu
   const keyed = frames.map((item) => ({ ...item, key: kept.current.find((old) => old.html === item.html && old.prepare === item.prepare)?.key ?? ++made.current }));
   kept.current = keyed;
   return (
-    <div ref={box} dir="ltr" data-part-picture role="img" aria-label={label} className="relative w-full overflow-hidden rounded-2xl bg-muted" style={{ height: width * (live?.ratio ?? ratio) }}>
+    <div ref={box} dir="ltr" data-part-picture role="img" aria-label={label} className={cn("relative w-full overflow-hidden", !(cut && live) && "rounded-2xl bg-muted")} style={{ height: width * (live?.ratio ?? ratio) }}>
       {keyed.map((item) => (
         <Frame key={item.key} html={item.html} prepare={item.prepare} width={width} title={label} shown={isLive(item)}
           onReady={(next) => { if (next !== null) setLive({ html: item.html, prepare: item.prepare, ratio: next }); }} />

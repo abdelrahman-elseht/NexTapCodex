@@ -19,6 +19,7 @@ import type { PictureCut } from "@/apps/owner/screens/live-editor/picture/pictur
 import type { ProfileModel } from "@/apps/owner/screens/live-editor/profile-model";
 import { contactEntries, isPaymentKind, withContactEntries, type ContactEntry } from "@/workers/phase1-foundation/src/domain/profile-contacts";
 import { wifiProblem, writeWifi } from "../../onboarding/wifi";
+import { PAGE_PARTS } from "@/apps/owner/screens/live-editor/picture/page-parts";
 import { useSetup, useStepFrame } from "../step";
 import { addEntries, groupsOf, mainBoxes, numberIn, numberWords, spaced, statusesAfter, writeMain, type MainBox, type MainKey, entryProblem, numberToCheck } from "./reach-contacts";
 import { branchMissing, started, unfinishedChanges, useHeld } from "./reach-held";
@@ -26,12 +27,12 @@ import { branchesProblem, NEW_BRANCH, ReachPlace, wifiWords, type PlaceRow } fro
 
 /** The page's rows of buttons alone, on the light block they stand on. */
 const BUTTONS_CUT: PictureCut = {
-  target: "section.quick",
+  target: PAGE_PARTS.buttons,
   head: false,
   adjust: (doc) => {
     // the cut keeps a top bar that carries icon drawings (the language switch), so it is hidden here
-    doc.querySelector<HTMLElement>(".site-head")?.style.setProperty("display", "none");
-    doc.querySelector<HTMLElement>(".home-do")?.style.setProperty("padding-block", "16px");
+    doc.querySelector<HTMLElement>(PAGE_PARTS.bar)?.style.setProperty("display", "none");
+    doc.querySelector<HTMLElement>(PAGE_PARTS.buttonsBlock)?.style.setProperty("padding-block", "16px");
   },
 };
 

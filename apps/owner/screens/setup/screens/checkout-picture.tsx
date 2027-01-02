@@ -41,6 +41,9 @@ export function detailsMarkup(line: string, locale: "en" | "ar"): string {
   return `<div class="bill-in"><div class="bill-ask">${field(t.name, "", t.nameHint)}${field(t.number, 'type="tel"', `01x xxxx xxxx ${t.optional}`, line ? `<p class="pay-note">${esc(line)}</p>` : "")}</div></div>`;
 }
 
+/** The bill starts at the paper's torn edge (site.css `.bill::before`); the name and number boxes are a piece of its middle. */
+const TORN_PAPER = "conic-gradient(from 135deg at 50% 0, var(--paper) 90deg, transparent 0) 50% 0 / 10px 6px repeat-x, linear-gradient(var(--paper), var(--paper)) 0 6px no-repeat";
+
 /** Puts `markup` in the drawn page's cart and keeps only that. */
 export function fillCart(doc: Document, target: "cart-summary" | "cart-details", markup: string): HTMLElement | null {
   const element = doc.getElementById(target);
@@ -51,15 +54,16 @@ export function fillCart(doc: Document, target: "cart-summary" | "cart-details",
   // a page that is not shown is not laid out either (site styles): this one is
   if (page) for (const [name, value] of [["visibility", "visible"], ["opacity", "1"], ["content-visibility", "visible"], ["contain", "none"]] as const) page.style.setProperty(name, value, "important");
   element.closest(".cart-page")?.classList.remove("cart-is-empty");
-  const kept = isolate(doc, `#${target}`);
+  const kept = isolate(doc, `#${target}`), torn = target === "cart-summary";
   if (kept) {
     // on the page these two have no box of their own (their parts are laid out in the bill): here the piece is the bill's own paper
-    for (const [name, value] of [["display", "block"], ["margin", "0"], ["padding", "0 16px"], ["background", "var(--paper)"], ["color", "var(--primary)"]] as const) kept.style.setProperty(name, value, "important");
+    for (const [name, value] of [["display", "block"], ["margin", "0"], ["padding", torn ? "8px 16px 0" : "0 16px"], ["background", torn ? TORN_PAPER : "var(--paper)"], ["color", "var(--primary)"]] as const) kept.style.setProperty(name, value, "important");
     // the site's screen is a fixed stage of the phone's size: around this one piece it is a plain page, in the piece's
     // own colour so a rounded edge never shows another one
     for (let node = kept.parentElement; node && node !== doc.body; node = node.parentElement) {
       for (const [name, value] of [["position", "static"], ["display", "block"], ["overflow", "visible"], ["background", "transparent"]] as const) node.style.setProperty(name, value, "important");
     }
+    if (torn) { for (const node of [doc.documentElement, doc.body]) node.style.setProperty("background", "transparent", "important"); return kept; }
     const colour = doc.defaultView?.getComputedStyle(kept).backgroundColor;
     if (colour) for (const node of [doc.documentElement, doc.body]) node.style.setProperty("background", colour, "important");
   }
@@ -75,5 +79,5 @@ export function CheckoutPicture({ target, markup, ratio, label, fallback }: {
   const quiet = useMemo(() => (html ? html.replace(/<script\b[\s\S]*?<\/script>/gi, "") : null), [html]);
   const prepare = useCallback((doc: Document) => fillCart(doc, target, markup), [target, markup]);
   if (failed) return <>{fallback}</>;
-  return <PartPicture html={quiet} prepare={prepare} ratio={ratio} label={label} />;
+  return <PartPicture html={quiet} prepare={prepare} ratio={ratio} label={label} cut={target === "cart-summary"} />;
 }

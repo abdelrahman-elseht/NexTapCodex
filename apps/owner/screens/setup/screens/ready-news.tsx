@@ -5,15 +5,15 @@ import { useMemo, useState } from "react";
 import type { PageLanguage } from "@/workers/phase1-foundation/src/domain/profile-translations";
 import { Button } from "@/apps/shared/components/ui/button";
 import { pick } from "@/apps/owner/screens/live-editor/copy";
+import { newsCut } from "@/apps/owner/screens/live-editor/news/news-cut";
 import { standingIn, withStanding } from "@/apps/owner/screens/live-editor/news/standing";
 import { PagePicture } from "@/apps/owner/screens/live-editor/picture/page-picture";
-import type { PictureCut } from "@/apps/owner/screens/live-editor/picture/picture-html";
 import { WordsBox } from "@/apps/owner/screens/live-editor/question-screen/answers";
 import { languagesShown, pageIn } from "@/apps/owner/screens/live-editor/translations/language-view";
 import { useSetup } from "../step";
 import { SetupSheet } from "./setup-sheet";
 
-const CUT: PictureCut = { target: ".update .tape", head: false };
+const CUT = newsCut();
 
 export function ReadyNews({ open, onClose }: { open: boolean; onClose: () => void }) {
   const { locale } = useSetup();

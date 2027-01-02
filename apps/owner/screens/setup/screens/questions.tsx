@@ -9,6 +9,7 @@ import { showCard } from "@/apps/owner/screens/live-editor/lists/list-picture";
 import type { ProfileModel } from "@/apps/owner/screens/live-editor/profile-model";
 import { useReading } from "../reading";
 import { useSetup, useStepFrame } from "../step";
+import { PAGE_PARTS } from "@/apps/owner/screens/live-editor/picture/page-parts";
 import { isolate, PartPicture, usePageDrawing } from "./part-picture";
 import { QuestionSheet, type SheetTarget } from "./question-sheet";
 import { ownKey, questionRows, questionsCopy, replacedKey, sameQuestion, suggestedQuestions, type Faq, type QuestionRow } from "./questions-data";
@@ -16,8 +17,8 @@ import { useUnticked } from "./ticks";
 
 /** The questions part cut out of the drawn page, its question open. */
 function faqPart(doc: Document): HTMLElement | null {
-  showCard(doc, { section: "faq", target: "#faq-band", index: 0, turned: false });
-  const band = isolate(doc, "#faq-band");
+  showCard(doc, { section: "faq", target: PAGE_PARTS.faq, index: 0, turned: false });
+  const band = isolate(doc, PAGE_PARTS.faq);
   band?.style.setProperty("height", "auto", "important");
   band?.style.setProperty("min-height", "0", "important");
   return band;

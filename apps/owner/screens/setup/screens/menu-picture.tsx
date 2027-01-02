@@ -5,6 +5,7 @@
 import { useMemo, useState } from "react";
 import { Button } from "@/apps/shared/components/ui/button";
 import { Sheet, SheetContent, SheetTitle } from "@/apps/shared/components/ui/sheet";
+import { OPEN_MENU } from "../../live-editor/picture/page-parts";
 import { useBrowserPreview } from "../../onboarding/browser-preview";
 import { DEMO_SANDBOX, withDemoGuard } from "../../onboarding/demo-guard";
 import { pageSrc, ScaledSiteFrame, SiteFrame } from "../../onboarding/site-frame";
@@ -13,8 +14,6 @@ import { PagePreview } from "../page-preview";
 import { useSetup } from "../step";
 import { PHONE_PAGE_HEIGHT, PhoneFrame } from "./phone-frame";
 
-/** The page builds its menu only when its tab is pressed, so the drawn page presses it until the menu is there. */
-const OPEN_MENU = `<script>(function(){var cover=document.getElementById("preloader");if(cover)cover.remove();document.documentElement.removeAttribute("data-loading");var tries=0,timer=setInterval(function(){var tab=document.querySelector('.tab[data-index="1"]');var there=document.querySelector(".product[data-i]");if(tab&&!there)tab.click();if(there||++tries>40)clearInterval(timer)},200)})()</script>`;
 const onMenu = (html: string) => html.replace("</body>", () => `${OPEN_MENU}</body>`);
 
 export function MenuPicture() {

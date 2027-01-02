@@ -8,6 +8,7 @@ import { renderBrandedQrSvg } from "@/apps/shared/qr/branded-qr";
 import { absoluteProfileUrl } from "@/apps/shared/qr/profile-qr-files";
 import type { QrStyle } from "@/workers/phase1-foundation/src/domain/qr-style";
 import { ownerGet } from "@/apps/owner/api";
+import { OPEN_MENU } from "../../live-editor/picture/page-parts";
 import { useBrowserPreview } from "../../onboarding/browser-preview";
 import { withDemoGuard } from "../../onboarding/demo-guard";
 import { pageSrc, ScaledSiteFrame } from "../../onboarding/site-frame";
@@ -18,8 +19,6 @@ import { useSetup } from "../step";
 
 /** A small picture has no use for the page's opening; on a café with no name it would stand still on its bare count. */
 const NO_OPENING = `<script>(function(){var cover=document.getElementById("preloader");if(cover)cover.remove();document.documentElement.removeAttribute("data-loading")})()</script>`;
-/** The page builds its menu only when its tab is pressed, so the drawn page presses it (as menu-picture.tsx does). */
-const OPEN_MENU = `<script>(function(){var tries=0,timer=setInterval(function(){var tab=document.querySelector('.tab[data-index="1"]');var there=document.querySelector(".product[data-i]");if(tab&&!there)tab.click();if(there||++tries>40)clearInterval(timer)},200)})()</script>`;
 
 /** Each picture is a page 390 wide cut to this height, so it keeps its shape at any width. */
 const HEIGHT = 500;
@@ -63,7 +62,7 @@ export function ReadyPictures({ menu }: { /** The menu holds items to show. */ m
       const page = browser.draw({ viewer: locale });
       return page && withDemoGuard(page).replace("</body>", () => `${scripts}</body>`);
     };
-    return [drawn(NO_OPENING), drawn(NO_OPENING + OPEN_MENU)];
+    return [drawn(NO_OPENING), drawn(OPEN_MENU)];
   }, [browser.ready, browser.draw, locale]);
   const open = () => setLooking(true);
 

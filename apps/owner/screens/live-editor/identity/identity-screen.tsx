@@ -15,6 +15,7 @@ import type { ProfileModel } from "../profile-model";
 import { typedRating } from "./typed-rating";
 import { useCloseWarning } from "../leave-ask";
 import { useSaveOnPageLeave } from "../use-save-on-page-leave";
+import { PAGE_PARTS } from "../picture/page-parts";
 import { PagePicture, type PicturePartSpec } from "../picture/page-picture";
 import { TOP_CUT } from "../picture/picture-html";
 import { LanguageSwitch, languagesShown, pageIn } from "../translations/language-view";
@@ -161,11 +162,11 @@ export function IdentityScreen({ ctx, model, onCommit, onBack, start, bar, unsav
     .flatMap(([slot, selector]) => (thumbs[slot].sending ? [{ selector, url: thumbs[slot].url }] : []));
   // The cover is the whole top and lies under the others.
   const pictureParts: PicturePartSpec<PicturePart>[] = [
-    { part: "cover", selector: ".site-hero", label: t("Change the cover photo", "تغيير صورة الغلاف"), inset: true },
-    { part: "logo", selector: ".site-hero-logo", label: t("Change the logo", "تغيير الشعار") },
-    { part: "name", selector: ".site-hero-name", label: t("Change the name", "تغيير الاسم") },
-    { part: "location", selector: ".site-head .site-place", label: t("Change the location", "تغيير الموقع") },
-    { part: "rating", selector: ".site-hero-rating", label: t("Change the rating", "تغيير التقييم") },
+    { part: "cover", selector: PAGE_PARTS.hero, label: t("Change the cover photo", "تغيير صورة الغلاف"), inset: true },
+    { part: "logo", selector: PAGE_PARTS.heroLogo, label: t("Change the logo", "تغيير الشعار") },
+    { part: "name", selector: PAGE_PARTS.heroName, label: t("Change the name", "تغيير الاسم") },
+    { part: "location", selector: PAGE_PARTS.place, label: t("Change the location", "تغيير الموقع") },
+    { part: "rating", selector: PAGE_PARTS.heroRating, label: t("Change the rating", "تغيير التقييم") },
   ];
   const titles: Record<Row, string> = {
     cover: t("Cover photo", "صورة الغلاف"), logo: t("Logo", "الشعار"), name: t("Name", "الاسم"), location: t("Location", "الموقع"),

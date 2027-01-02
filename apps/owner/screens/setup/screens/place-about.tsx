@@ -11,12 +11,13 @@ import type { ProfileModel } from "@/apps/owner/screens/live-editor/profile-mode
 import { TextBox, WordsBox } from "@/apps/owner/screens/live-editor/question-screen/answers";
 import { LanguageSwitch } from "@/apps/owner/screens/live-editor/translations/language-view";
 import { useSetup } from "../step";
+import { PAGE_PARTS } from "@/apps/owner/screens/live-editor/picture/page-parts";
 import { isolate, PartPicture, usePageDrawing } from "./part-picture";
 import { SetupSheet } from "./setup-sheet";
 
 /** The About part cut out of the drawn page. Its words light up as a guest scrolls; here they are all lit. */
 function aboutPart(doc: Document): HTMLElement | null {
-  const part = isolate(doc, "section:has(.about-hl)");
+  const part = isolate(doc, PAGE_PARTS.about);
   if (!part) return null;
   part.style.setProperty("height", "auto", "important");
   part.style.setProperty("min-height", "0", "important");

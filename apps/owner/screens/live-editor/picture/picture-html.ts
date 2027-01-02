@@ -2,6 +2,8 @@
 // band, with no intro, no window and no script but the one that writes "Open now" from the hours. The guest page itself
 // is not changed. Excludes the frame that shows it (page-picture.tsx).
 
+import { PAGE_PARTS } from "./page-parts";
+
 const KEEP_SCRIPT = /open-status/;
 
 export type PictureCut = {
@@ -15,9 +17,9 @@ export type PictureCut = {
   template?: string;
 };
 
-export const TOP_CUT: PictureCut = { target: ".site-hero", head: true };
-export const GALLERY_CUT: PictureCut = { target: "section:has(.gallery-card)", head: false };
-export const FOOTER_CUT: PictureCut = { target: "#footer-host", head: false, template: "#footer-tpl" };
+export const TOP_CUT: PictureCut = { target: PAGE_PARTS.hero, head: true };
+export const GALLERY_CUT: PictureCut = { target: PAGE_PARTS.gallery, head: false };
+export const FOOTER_CUT: PictureCut = { target: PAGE_PARTS.footer, head: false, template: PAGE_PARTS.footerTemplate };
 
 /** What the part needs from elsewhere in the page: scripts, styles and the icons' drawings its lines point to. */
 const NEEDED = "symbol, style, link, linearGradient";

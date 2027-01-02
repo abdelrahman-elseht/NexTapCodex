@@ -18,18 +18,19 @@ import type { PictureCut } from "@/apps/owner/screens/live-editor/picture/pictur
 import type { ProfileModel } from "@/apps/owner/screens/live-editor/profile-model";
 import { useReading } from "../reading";
 import { openingScheduleData } from "@/workers/phase1-foundation/src/profile-ui/site/opening-schedule";
+import { PAGE_PARTS } from "@/apps/owner/screens/live-editor/picture/page-parts";
 import { useSetup, useStepFrame } from "../step";
 import { firstPick, halfSet, longDayLine, restLine, SATURDAY_FIRST, valueOf, weekLine, writeHours, type DayPick } from "./hours-pick";
 import { SetupRow } from "./setup-row";
 
 /** The page's hours band alone, without the room it keeps on the page. */
 const HOURS_CUT: PictureCut = {
-  target: "section:has(.hours-row)",
+  target: PAGE_PARTS.hours,
   head: false,
   adjust: (doc) => {
     // the cut keeps a top bar that carries icon drawings (the language switch), so it is hidden here
-    doc.querySelector<HTMLElement>(".site-head")?.style.setProperty("display", "none");
-    const band = doc.querySelector<HTMLElement>("section:has(.hours-row)");
+    doc.querySelector<HTMLElement>(PAGE_PARTS.bar)?.style.setProperty("display", "none");
+    const band = doc.querySelector<HTMLElement>(PAGE_PARTS.hours);
     if (band) { band.style.minHeight = "0"; band.style.paddingBottom = "14px"; }
   },
 };

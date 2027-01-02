@@ -4,6 +4,7 @@
 // Worker's validation and "on now" rule (domain/order-deals.ts) and everything drawn.
 import { orderAmounts } from "@/workers/phase1-foundation/src/domain/order-pricing";
 import { dealIsLive, inHours, resolveDealItems, type OrderDeal, type OrderDealMode } from "@/workers/phase1-foundation/src/domain/order-deals";
+import { siteCopy } from "@/workers/phase1-foundation/src/profile-ui/site/site-copy";
 import { wallTime, zoneWords } from "@/apps/shared/clock";
 import { readHundredths, readWhole } from "@/apps/owner/number-text";
 import { pick, type Locale } from "../copy";
@@ -164,7 +165,7 @@ function anyTime(deal: OrderDeal): OrderDeal {
   return plain;
 }
 
-export type Bill = { caption: string; rows: Array<[string, string]>; off: [string, string]; total: [string, string] };
+export type Bill = { caption: string; rows: Array<[string, string]>; /** What the order pays on top, before the offer. */ added: Array<[string, string]>; off: [string, string]; total: [string, string] };
 
 /** A round order, in minor units, that reaches the minimum: an example amount. */
 const orderAbove = (min: number, usual: number) => Math.max(usual, min ? min + 5000 : 0);
@@ -191,12 +192,12 @@ export function exampleBill(draft: DealDraft, menu: Menu, locale: Locale, unit: 
     if ((deal.amountMinor ?? 0) >= amount) amount = deal.amountMinor! * 2;
     const result = total([{ productId: "food", priceMinor: amount, qty: 1 }], [deal], false);
     const label = deal.pct ? say(`${deal.pct}% off`, `خصم ${deal.pct}%`) : say(`${money(deal.amountMinor!, unit)} off`, `خصم ${money(deal.amountMinor!, unit)}`);
-    return { caption: orderCaption(amount), rows: [[food, money(amount, unit)]], off: [label, `−${money(result.discountMinor, unit)}`], total: [totalLabel, money(result.totalMinor, unit)] };
+    return { caption: orderCaption(amount), rows: [[food, money(amount, unit)]], added: [], off: [label, `−${money(result.discountMinor, unit)}`], total: [totalLabel, money(result.totalMinor, unit)] };
   }
   if (deal.kind === "free_delivery") {
     const amount = orderAbove(deal.minSubtotalMinor ?? 0, 25000);
     return { caption: say(`Example: a delivery order of ${amount / 100}`, `مثال: طلب توصيل بمبلغ ${amount / 100}`),
-      rows: [[food, money(amount, unit)], [say("Delivery price", "سعر التوصيل"), money(deliveryFeeMinor, unit)]],
+      rows: [[food, money(amount, unit)]], added: [[siteCopy(locale)("Delivery Fees"), money(deliveryFeeMinor, unit)]],
       off: [say("Free delivery", "توصيل مجاني"), `−${money(deliveryFeeMinor, unit)}`], total: [totalLabel, money(amount, unit)] };
   }
 
@@ -220,7 +221,7 @@ export function exampleBill(draft: DealDraft, menu: Menu, locale: Locale, unit: 
   const caption = gift ? say(`Example: ${lines[0]!.priceMinor / 100} of food and ${nameOf(first, locale)}`, `مثال: منتجات بمبلغ ${lines[0]!.priceMinor / 100} و${nameOf(first, locale)}`)
     : say(`Example: ${lines.map((one) => `${one.qty} × ${itemName(menu, one.productId, locale)}`).join(" and ")}`,
       `مثال: ${lines.map((one) => `${one.qty} × ${itemName(menu, one.productId, locale)}`).join(" و")}`);
-  return { caption, rows, off: [offLabel, `−${money(applied.discountMinor, unit)}`], total: [totalLabel, money(applied.totalMinor, unit)] };
+  return { caption, rows, added: [], off: [offLabel, `−${money(applied.discountMinor, unit)}`], total: [totalLabel, money(applied.totalMinor, unit)] };
 }
 
 /** Two money-off offers on one order, both ways: what the guest pays and how it is worked out. */

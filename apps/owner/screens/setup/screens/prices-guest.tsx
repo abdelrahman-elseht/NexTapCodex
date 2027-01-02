@@ -3,12 +3,13 @@
 // what was just typed. Excludes the drawing itself (browser-preview.ts, the Worker's preview-page.ts).
 import { useEffect, useMemo, useRef, useState } from "react";
 import { LoadingState } from "@/apps/shared/data-state";
+import { PAGE_PARTS } from "../../live-editor/picture/page-parts";
 import { languageSwitchHash, loadPreviewRenderer, useBrowserPreview } from "../../onboarding/browser-preview";
 import { DEMO_SANDBOX, withDemoGuard } from "../../onboarding/demo-guard";
 import { useSetup, useStepFrame } from "../step";
 
 /** What a guest can press in the window without leaving the picture of it. */
-const PRESSABLE = ".sel-row, .sheet-more, #qty-minus, #qty-plus";
+const PRESSABLE = [PAGE_PARTS.itemChoice, PAGE_PARTS.itemMore, PAGE_PARTS.itemNote, PAGE_PARTS.itemFewer, PAGE_PARTS.itemMoreOf].join();
 const PHONE_WIDTH = 375;
 
 export function GuestView({ itemId, onBack, onDone }: { itemId: string; onBack: () => void; onDone: () => void }) {
@@ -53,11 +54,11 @@ export function GuestView({ itemId, onBack, onDone }: { itemId: string; onBack: 
     let tries = 0, asked = false;
     timer.current = window.setInterval(() => {
       tries += 1;
-      const tab = doc.querySelector<HTMLElement>('.tab[data-index="1"]');
+      const tab = doc.querySelector<HTMLElement>(PAGE_PARTS.menuTab);
       if (!asked && tab) { asked = true; tab.click(); }
-      const card = doc.querySelector<HTMLElement>(`.product[data-i="${CSS.escape(itemId)}"]`);
+      const card = [...doc.querySelectorAll<HTMLElement>(PAGE_PARTS.itemCard)].find((one) => one.dataset.i === itemId);
       card?.click();
-      const shownNow = Boolean(doc.querySelector("#item-sheet[open]"));
+      const shownNow = Boolean(doc.querySelector(`${PAGE_PARTS.itemSheet}[open]`));
       if (shownNow || tries > 40) { window.clearInterval(timer.current); setOpened(true); }
     }, 250);
   }

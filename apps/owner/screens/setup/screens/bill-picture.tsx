@@ -5,6 +5,7 @@
 // the bill holds (the page's charges) and the questions under it.
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { DEMO_SANDBOX, demoGuarded } from "../../onboarding/demo-guard";
+import { PAGE_PARTS } from "../../live-editor/picture/page-parts";
 import { isolate } from "./part-picture";
 
 const PHONE_WIDTH = 390;
@@ -43,15 +44,15 @@ function prepare(doc: Document, done: (box: DOMRect | null) => void): () => void
     if (!win || !demoGuarded(doc)) { done(null); return; }
     doc.getElementById("preloader")?.remove();
     doc.documentElement.removeAttribute("data-loading");
-    const tab = doc.querySelector<HTMLElement>('.tab[data-index="2"]');
+    const tab = doc.querySelector<HTMLElement>(PAGE_PARTS.cartTab);
     if (!asked && tab) { asked = true; tab.click(); }
     try {
       if (!filled && win.Cart && win.SiteCatalogData) {
         const pageId = (JSON.parse(doc.getElementById("nextap-site-data")?.textContent ?? "{}") as { catalog?: { pageId?: string } }).catalog?.pageId;
         if (!pageId || !fillCart(win, pageId)) { done(null); return; }
         filled = true;
-      } else if (filled && doc.querySelector(".cart-summary .cart-sum-row")) {
-        const summary = isolate(doc, ".cart-summary");
+      } else if (filled && doc.querySelector(`${PAGE_PARTS.bill} ${PAGE_PARTS.billRow}`)) {
+        const summary = isolate(doc, PAGE_PARTS.bill);
         if (!summary) { done(null); return; }
         const style = doc.createElement("style");
         // the page's own screens are fixed and clip what they hold, which would hide the summary once the rest is gone
