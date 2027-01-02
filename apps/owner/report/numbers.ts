@@ -1,6 +1,6 @@
 // Owns what the report page counts for one day, 7 days or 30: the Sales page's own sums (../order-history/sales.ts), the late and
-// lost orders of each hour, gifts, orders waiting now, and the hours in the order a café's day runs. Pure; the sections draw it.
-import type { LateOrder, NextDay, Quiet, ReportPageAnswer, WeekBefore } from "@/workers/phase1-foundation/src/domain/report-page";
+// lost orders of each hour and one by one, gifts, orders waiting now, and the hours in the order a café's day runs. Pure; the places draw it.
+import type { LateOrder, LostOrder, NextDay, Quiet, ReportPageAnswer, WeekBefore } from "@/workers/phase1-foundation/src/domain/report-page";
 import { activeSteps, addDays, arabicNames, daysIn, neverSold, summarise, summaryBefore, type Money, type SalesData, type ServerSalesDay, type Summary } from "../order-history/sales";
 import type { Locale } from "../order-history/sales-copy";
 
@@ -37,7 +37,9 @@ export type View = {
   /** The range before, for 7 and 30 days. */
   before: Summary | null;
   best: Array<{ key: string; name: string; quantity: number; minor: number }>; unsold: string[];
-  lost: { orders: number; cancelled: number; waiting: number; money: Money; byHour: number[] };
+  lost: { orders: number; cancelled: number; waiting: number; money: Money; byHour: number[];
+    /** One by one: a day's from its start, a range's newest first. Empty when an older server did not send them. */
+    list: Array<LostOrder & { day: string }> };
   late: { orders: number; minutes: number; byHour: number[]; list: Array<LateOrder & { day: string }> };
   /** False when the times of these days were not kept: then nothing is said about late orders. */
   timed: boolean;
@@ -92,11 +94,31 @@ export function viewOf(answer: ReportPageAnswer, period: Period, locale: Locale)
     unsold: sum.items.size ? neverSold(data.menu, sum, locale).filter((name) => !soldOut.includes(name)) : [],
     soldOut, gifts, next: coming && (coming.booked || coming.ending.length) ? coming : null,
     pending: { orders: open ? Math.max(0, open.orders - open.confirmed - open.cancelled - open.ignored) : 0, money: open?.sales?.lost.waiting[1] ?? {} },
-    lost: { orders: sum.lost.cancelled.orders + sum.lost.waiting.orders, cancelled: sum.lost.cancelled.orders, waiting: sum.lost.waiting.orders, money: lostMoney, byHour: lost },
+    lost: { orders: sum.lost.cancelled.orders + sum.lost.waiting.orders, cancelled: sum.lost.cancelled.orders, waiting: sum.lost.waiting.orders, money: lostMoney, byHour: lost,
+      list: times.flatMap((day) => (day.lostList ?? []).map((order) => ({ ...order, day: day.day }))).sort((a, b) => range ? b.at - a.at : a.at - b.at) },
     late: { orders: total(late), minutes: answer.times.minutes, byHour: late,
       list: times.flatMap((day) => day.list.map((order) => ({ ...order, day: day.day }))).sort((a, b) => b.seconds - a.seconds) },
     hours: activeSteps(sum.byHour.map((count, hour) => count + lost[hour]! + late[hour]! + (shut.has(hour) ? 1 : 0))),
   };
+}
+
+/** How a sentence names the days: a whole day, today so far, or a range. */
+export type Span = "today" | "yesterday" | "day" | "7" | "30";
+export const spanOf = ({ period, today }: Pick<View, "period" | "today">): Span =>
+  isRange(period) ? period : period === today ? "today" : period === addDays(today, -1) ? "yesterday" : "day";
+
+/** The hour with most orders; null when none came. */
+export const busiest = ({ sum }: View): number | null => sum.byHour.some(Boolean) ? sum.byHour.indexOf(Math.max(...sum.byHour)) : null;
+
+/** The one or two hours in a row that hold all of these orders, or else most of them; null when they are spread out. */
+export function together(byHour: readonly number[]): { from: number; to: number; all: boolean } | null {
+  const all = total(byHour);
+  for (const size of [1, 2]) {
+    const held = byHour.map((count, hour) => size === 1 ? count : count + byHour[(hour + 1) % 24]!), most = Math.max(...held), from = held.indexOf(most);
+    if (most > 0 && most === all) return { from, to: (from + size) % 24, all: true };
+    if (size === 2 && most > 2 && most * 2 > all) return { from, to: (from + size) % 24, all: false };
+  }
+  return null;
 }
 
 /** Why a day has nothing to show. `new`: no order has ever come. `closed`: its opening hours say so. Null when it has something. */

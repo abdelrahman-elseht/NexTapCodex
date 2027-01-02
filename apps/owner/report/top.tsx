@@ -1,79 +1,52 @@
-// Owns the top of the report page: the café, which days, and the money of those days with its change.
-import { Chip, moneyTone } from "../order-history/change";
-import { change, moneySum, weekdayOf } from "../order-history/sales";
-import { Compared } from "../order-history/sales-compared";
-import { salesCopy, type Locale } from "../order-history/sales-copy";
-import { cash, dayTitle, digits, rangeTitle, reportCopy, sums } from "./copy";
-import { isRange, type Period, type View } from "./numbers";
-import { Arrow, Press, whole } from "./press";
+// Owns the quiet first line of the report page: the café's name and the date control, which opens in place: one day, the last 7
+// or 30 days, and the day before and after. Excludes what the days hold (numbers.ts).
+import { useRef, useState } from "react";
+import { addDays } from "../order-history/sales";
+import type { Locale } from "../order-history/sales-copy";
+import { date, dayLine, dayTitle, reportCopy } from "./copy";
+import { isRange, type Period } from "./numbers";
+import { Arrow, quiet, ring } from "./press";
 
-/** Very large text: no wider than the phone, and the currency may go on a line of its own. */
-const headline = "text-4xl font-semibold tracking-tight @max-3xs:text-[min(2.25rem,15cqi)]";
+const option = `flex min-h-13 w-full items-center justify-between gap-3 text-start ${ring}`;
 
-export function CafeLine({ name, locale, onLocale }: { name: string; locale: Locale; onLocale: () => void }) {
-  const t = reportCopy[locale];
-  return (
-    <header className="flex items-center justify-between gap-3">
-      <h1 className={`min-w-0 text-sm text-muted-foreground ${whole}`} dir="auto">{name}</h1>
-      <button type="button" lang={locale === "ar" ? "en" : "ar"} aria-label={t.otherName} onClick={onLocale} className="min-h-11 shrink-0 text-sm font-medium">{t.other}</button>
-    </header>
-  );
-}
-
-export function Days({ period, days, today, locale, onPeriod }: { period: Period; days: readonly string[]; today: string; locale: Locale; onPeriod: (period: Period) => void }) {
-  const t = reportCopy[locale], range = isRange(period), at = days.indexOf(period);
+export function Top({ name, period, days, today, locale, onPeriod }: { name: string; period: Period | null; days: readonly string[]; today: string; locale: Locale; onPeriod: (period: Period) => void }) {
+  const t = reportCopy[locale], [open, setOpen] = useState(false), control = useRef<HTMLButtonElement>(null);
+  const close = () => { setOpen(false); control.current?.focus({ preventScroll: true }); };
+  const pick = (next: Period) => { onPeriod(next); close(); };
+  const range = period !== null && isRange(period), at = period === null ? -1 : days.indexOf(period);
   // back from a range to the day the report is about
-  const last = days[at] ?? days[days.length - 2]!;
+  const day = days[at] ?? days[days.length - 2]!;
+  const options: Array<[to: Period, name: string, days: string]> = [[day, t.oneDay, dayLine(day, today, locale)],
+    ["7", t.last["7"], t.toToday(date(addDays(today, -6), locale))], ["30", t.last["30"], t.toToday(date(addDays(today, -29), locale))]];
+  const step = (to: string | undefined, back: boolean) => (
+    <button type="button" disabled={!to} aria-label={`${back ? t.before : t.after}${to ? `: ${dayTitle(to, locale)}` : ""}`} onClick={() => to && onPeriod(to)} className={`flex min-h-13 items-center gap-2 disabled:opacity-35 ${ring}`}>
+      {back && <Arrow to="back" />}{back ? t.before : t.after}{!back && <Arrow to="on" />}
+    </button>
+  );
   return (
-    <>
-      <div role="group" aria-label={t.which} className="grid grid-cols-3 gap-2">
-        <Press className="@max-3xs:px-1" strong={!range} aria-pressed={!range} onClick={() => onPeriod(last)}>{t.day}</Press>
-        <Press className="@max-3xs:px-1" strong={period === "7"} aria-pressed={period === "7"} onClick={() => onPeriod("7")}>{t.days7}</Press>
-        <Press className="@max-3xs:px-1" strong={period === "30"} aria-pressed={period === "30"} onClick={() => onPeriod("30")}>{t.days30}</Press>
+    <header>
+      <div className="flex min-h-14 items-center justify-between gap-3 @max-3xs:flex-col @max-3xs:items-start @max-3xs:gap-0">
+        <h1 className="min-w-0 truncate text-foreground/65 @max-3xs:whitespace-normal" dir="auto">{name}</h1>
+        {period !== null && (
+          <button ref={control} type="button" aria-expanded={open} aria-controls="report-days" onClick={() => setOpen(!open)} onKeyDown={(event) => { if (event.key === "Escape") setOpen(false); }} className={`flex min-h-11 shrink-0 items-center gap-1.5 text-start @max-3xs:shrink ${ring}`}>
+            <span aria-live="polite" data-report-days>{range ? t.last[period] : dayLine(period, today, locale)}</span><Arrow to={open ? "up" : "down"} />
+          </button>
+        )}
       </div>
-      <div className="mt-1 flex min-h-11 items-center justify-between">
-        {!range && <button type="button" aria-label={t.before} disabled={at <= 0} onClick={() => onPeriod(days[at - 1]!)} className="-ms-3 grid size-11 place-items-center disabled:opacity-25"><Arrow back /></button>}
-        <h2 className="flex-1 text-center text-base font-semibold" aria-live="polite">{range ? rangeTitle(period, today, locale) : dayTitle(period, today, locale)}</h2>
-        {!range && <button type="button" aria-label={t.after} disabled={at >= days.length - 1} onClick={() => onPeriod(days[at + 1]!)} className="-me-3 grid size-11 place-items-center disabled:opacity-25"><Arrow /></button>}
-      </div>
-    </>
-  );
-}
-
-export function MoneyTop({ view, locale }: { view: View; locale: Locale }) {
-  const t = reportCopy[locale], { sum, currency } = view;
-  // orders with no price on record: their number is the headline, and no money is made up
-  if (sum.orders > 0 && !sum.priced) return (
-    <div className="mt-1">
-      <p className={headline}>{t.orders(sum.orders)}</p>
-      <p className="mt-1 text-sm text-muted-foreground">{t.noPrices}</p>
-    </div>
-  );
-  const each = sum.priced ? sums(Object.fromEntries(Object.entries(sum.money).map(([code, minor]) => [code, Math.round(minor / sum.priced / 100) * 100])), currency, locale) : "";
-  return (
-    <div className="mt-1">
-      <p className={`${headline} tabular-nums`}><bdi>{sums(sum.money, currency, locale).replaceAll("\u00a0", " ")}</bdi></p>
-      <p className="mt-1 text-sm text-muted-foreground">{[salesCopy[locale].confirmed(sum.orders), each ? salesCopy[locale].average(each, sum.unpriced > 0) : ""].filter(Boolean).join(" · ")}</p>
-      {sum.unpriced > 0 && <p className="text-sm text-muted-foreground">{salesCopy[locale].unpriced(sum.unpriced)}</p>}
-      {isRange(view.period) ? view.before && <Compared sum={sum} before={view.before} range={view.period} currency={currency} locale={locale} digits={digits} /> : <WeekChange view={view} locale={locale} />}
-    </div>
-  );
-}
-
-/** Against the same weekday a week before, both up to the same hour when the day is not over. */
-function WeekChange({ view: { week, period }, locale }: { view: View; locale: Locale }) {
-  const t = reportCopy[locale];
-  const percent = week && change(week.now.money, week.was.money);
-  if (!week || percent === null) return null;
-  const tone = moneyTone(percent), code = Object.keys(week.was.money)[0]!, day = weekdayOf(period);
-  return (
-    <p className="mt-2 flex flex-wrap items-center gap-2 text-sm" data-report-week>
-      {tone === "same" ? <Chip tone="same">{t.same(day)}</Chip> : (
-        <>
-          <Chip tone={tone} up={percent > 0}><bdi>{cash(moneySum(week.now.money) - moneySum(week.was.money), code, locale, true)}</bdi> · <bdi>{Math.abs(percent)}%</bdi></Chip>
-          <span className="text-muted-foreground">{t.change(percent > 0, day, week.hour !== null)}</span>
-        </>
+      {open && period !== null && (
+        <div id="report-days" role="group" aria-label={t.which} className="mb-3 rounded-2xl bg-muted px-4 py-1.5" onKeyDown={(event) => { if (event.key === "Escape") close(); }}>
+          {options.map(([to, label, covers]) => {
+            const on = to === period;
+            return (
+              <button key={label} type="button" aria-pressed={on} onClick={() => pick(to)} className={option}>
+                <span><span className={`block ${on ? "font-semibold" : ""}`}>{label}</span><span className={`block ${quiet}`}>{covers}</span></span>
+                {on && <svg viewBox="0 0 20 20" aria-hidden="true" className="size-5 shrink-0 fill-none stroke-current stroke-2"><path d="m4 10.5 4 4 8-9" strokeLinecap="round" strokeLinejoin="round" /></svg>}
+              </button>
+            );
+          })}
+          {!range && <div className="mt-1 flex flex-wrap justify-between gap-x-4 border-t">{step(days[at - 1], true)}{step(days[at + 1], false)}</div>}
+        </div>
       )}
-    </p>
+    </header>
   );
 }

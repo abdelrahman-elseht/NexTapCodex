@@ -1,0 +1,6 @@
+/* The report page's typeface, IBM Plex, from the files the customer pages already serve; the phone's own font until they arrive. */
+@font-face { font-family: "Report Plex"; font-weight: 400; font-display: swap; src: url("../../../workers/phase1-foundation/public/profile-assets/fonts/templates/body-plex-400.5f87c4b7308c9e54.woff2") format("woff2"); }
+@font-face { font-family: "Report Plex"; font-weight: 600; font-display: swap; src: url("../../../workers/phase1-foundation/public/profile-assets/fonts/templates/body-plex-600.ce009036fa03c215.woff2") format("woff2"); }
+@font-face { font-family: "Report Plex Arabic"; font-weight: 400; font-display: swap; src: url("../../../workers/phase1-foundation/public/profile-assets/fonts/templates/body-plex-ar-400.0b86eab60de7ecef.woff2") format("woff2"); }
+@font-face { font-family: "Report Plex Arabic"; font-weight: 600; font-display: swap; src: url("../../../workers/phase1-foundation/public/profile-assets/fonts/templates/body-plex-ar-600.9588ef1ac320f5e3.woff2") format("woff2"); }
+body { font-family: "Report Plex", "Report Plex Arabic", system-ui, sans-serif; }

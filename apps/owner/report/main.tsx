@@ -3,6 +3,7 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import "@/components/styles.css?report"; // the shared styles with this page's classes only (apps/shared/tailwind-sources.ts)
+import "./fonts.css";
 import { ReportApp } from "./app";
 import { telegram } from "./telegram";
 

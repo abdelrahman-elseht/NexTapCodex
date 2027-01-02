@@ -1,14 +1,14 @@
 // Covers the report page that opens inside Telegram (apps/owner/report/): what it counts for a day, 7 days and 30, its words in
-// both languages, what it says to do first, which days its address opens, and where each advice button goes in the owner app.
+// both languages, its one suggestion for each area, which days its address opens, and where each button goes in the owner app.
 import { readFileSync } from "node:fs";
 import { matchPath } from "react-router-dom";
 import { describe, expect, it } from "vitest";
-import { adviceLink, todoOf, topTodo } from "../../apps/owner/report/advice";
-import { reportCopy, sums } from "../../apps/owner/report/copy";
-import { dayList, emptyOf, firstPeriod, stretches, tooOld, viewOf } from "../../apps/owner/report/numbers";
-import { answerOf } from "../../apps/owner/report/sections";
+import { answerOf } from "../../apps/owner/report/areas";
+import { between, glued, hourWords, reportCopy, sums, timeWords } from "../../apps/owner/report/copy";
+import { ideasOf, pathTo, sameAsLost, type Target } from "../../apps/owner/report/ideas";
+import { ideasCopy } from "../../apps/owner/report/ideas-copy";
+import { dayList, emptyOf, firstPeriod, stretches, together, tooOld, viewOf } from "../../apps/owner/report/numbers";
 import { ADVICE_VIEWS } from "../../apps/owner/order-history/advice/page";
-import type { Advice } from "../../apps/owner/order-history/advice/types";
 import { readOfferHash, type OfferStart } from "../../apps/owner/screens/live-editor/editors/offer-start";
 import { pathFor } from "../../apps/owner/ui";
 import { GIFT_OFFER } from "../../workers/phase1-foundation/src/domain/order-pricing";
@@ -17,6 +17,8 @@ import { reportPageCafe } from "../fixtures/report-page-cafe";
 const FRIDAY = "2026-11-13", LOCALES = ["en", "ar"] as const;
 const TODAY = "2026-11-14", TIMED = ["lost", "late", "hours"] as const;
 const cafe = reportPageCafe();
+/** A sentence with plain spaces, as it is read. */
+const plain = (text: string) => text.replaceAll("\u00a0", " ").replaceAll("\u200f", "");
 const add = (counts: readonly number[]) => counts.reduce((sum, count) => sum + count, 0);
 
 describe("the report page's numbers", () => {
@@ -77,8 +79,25 @@ describe("the report page's numbers", () => {
     const today = reportPageCafe("today"), view = viewOf(today, TODAY, "en");
     expect(view.pending).toEqual({ orders: 2, money: { EGP: 31_000 } });
     expect(view.lost).toMatchObject({ orders: 1, waiting: 0 });
-    expect(topTodo(view, todoOf(today, "EGP", "en"))).toBe("pending");
+    expect(view.lost.list).toHaveLength(1);
     expect(viewOf(today, FRIDAY, "en").pending.orders).toBe(0);
+  });
+
+  it("lists a day's lost orders from its start and a range's newest first, and none for an older answer", () => {
+    const day = viewOf(cafe, FRIDAY, "en").lost, month = viewOf(cafe, "30", "en").lost;
+    expect(day.list.map(({ hour, reason, total }) => [hour, reason, total])).toEqual([[20, "cancelled", 14_500], [21, "cancelled", 19_000], [21, "unanswered", 11_500]]);
+    expect(month.list).toHaveLength(month.orders);
+    expect(month.list.map(({ at }) => at)).toEqual(month.list.map(({ at }) => at).sort((a, b) => b - a));
+    expect(viewOf(reportPageCafe("older"), FRIDAY, "en").lost).toMatchObject({ orders: 3, list: [] });
+  });
+
+  it("finds the hours lost orders share", () => {
+    const hours = (counts: Record<number, number>) => Array.from({ length: 24 }, (_, hour) => counts[hour] ?? 0);
+    expect(together(hours({ 20: 1, 21: 2 }))).toEqual({ from: 20, to: 22, all: true });
+    expect(together(hours({ 21: 2 }))).toEqual({ from: 21, to: 22, all: true });
+    expect(together(hours({ 23: 1, 0: 1 }))).toEqual({ from: 23, to: 1, all: true });
+    expect(together(hours({ 9: 1, 20: 2, 21: 1 }))).toEqual({ from: 20, to: 22, all: false });
+    for (const spread of [{}, { 9: 1, 20: 1 }, { 9: 3, 14: 3 }]) expect(together(hours(spread))).toBeNull();
   });
 
   it("knows why a day is empty", () => {
@@ -113,75 +132,121 @@ describe("the days its address opens", () => {
 });
 
 describe("the report page's words", () => {
+  const say = (area: (typeof TIMED)[number], state: string, period: string, locale: "en" | "ar") => plain(answerOf(area, viewOf(reportPageCafe(state), period, locale), locale));
+
   it("says the Friday in both languages, with 1 2 3 digits", () => {
-    const en = viewOf(cafe, FRIDAY, "en"), ar = viewOf(cafe, FRIDAY, "ar");
-    const lost = answerOf("lost", en, "en");
-    expect([lost.text.replace("\u00a0", " "), lost.good]).toEqual(["3 orders lost, worth EGP 450.", false]);
-    expect(answerOf("late", en, "en").text).toBe("6 orders waited more than 5 minutes for an answer.");
-    expect(answerOf("hours", en, "en").text).toBe("No orders 3 PM to 5 PM");
-    expect(answerOf("lost", ar, "ar").text).toMatch(/^3 طلبات ضاعت، بقيمة .*450/);
-    expect(answerOf("hours", ar, "ar").text).toBe("بلا طلبات من 3 م إلى 5 م");
+    expect(TIMED.map((area) => say(area, "", FRIDAY, "en"))).toEqual(["3 orders were lost, worth EGP 450.", "6 orders waited more than 5 minutes for a reply.", "Busiest at 9 PM. No orders from 3 to 5 PM."]);
+    expect(TIMED.map((area) => say(area, "", FRIDAY, "ar"))).toEqual(["ضاعت 3 طلبات، قيمتها 450 ج.م.", "6 طلبات انتظرت الرد أكثر من 5 دقائق.", "أكثر ساعة زحامًا 9 مساءً، ولا طلبات من 3 إلى 5 مساءً."]);
     expect(sums({ EGP: 653_500 }, "EGP", "ar")).toContain("6,535");
   });
 
+  it("says a range as a range, and today as so far", () => {
+    for (const area of TIMED) {
+      expect(say(area, "", "7", "en")).toContain("in the last 7 days");
+      expect(say(area, "", "30", "ar")).toContain("في آخر 30 يومًا");
+      expect(say(area, "today", TODAY, "en")).toContain("so far today");
+      expect(say(area, "today", TODAY, "ar")).toContain("حتى الآن");
+    }
+    // no word of a range or of today is about yesterday
+    for (const locale of LOCALES) for (const span of ["today", "7", "30"] as const) {
+      const t = reportCopy[locale];
+      for (const text of [t.salesOf(span, ""), t.ordersOf(span, ""), t.salesAnswer(3, "x", span), t.noSales(span), t.noneLost(span), t.noneLate(5, span), t.notSold[span]]) expect(text).not.toMatch(/yesterday|أمس/i);
+    }
+  });
+
   it("says a day with nothing wrong, and an old one with no prices", () => {
-    const fine = viewOf(reportPageCafe("fine"), FRIDAY, "en");
-    expect(answerOf("lost", fine, "en")).toEqual({ good: true, text: "No order was lost." });
-    expect(answerOf("late", fine, "en")).toEqual({ good: true, text: "No order waited more than 5 minutes." });
-    const old = viewOf(reportPageCafe("old"), FRIDAY, "en");
-    expect(old.sum).toMatchObject({ orders: 46, priced: 0, unpriced: 46, money: {} });
+    expect(say("lost", "fine", FRIDAY, "en")).toBe("No order was lost.");
+    expect(say("late", "fine", FRIDAY, "en")).toBe("No order waited more than 5 minutes for a reply.");
+    expect(viewOf(reportPageCafe("old"), FRIDAY, "en").sum).toMatchObject({ orders: 46, priced: 0, unpriced: 46, money: {} });
     // its times were not kept, so it never says "no order was late"
-    expect(answerOf("late", old, "en")).toEqual({ good: false, text: "The times of these orders were not kept." });
-    expect(answerOf("lost", old, "en")).toEqual({ good: false, text: "3 orders lost." });
+    expect(say("late", "old", FRIDAY, "en")).toBe("The times of these orders were not saved.");
+    expect(say("lost", "old", FRIDAY, "en")).toBe("3 orders were lost.");
   });
 
   it("counts right in Arabic: one, two, a few and many", () => {
-    const t = reportCopy.ar;
-    expect([1, 2, 3, 11].map((n) => t.booked(n, "1 م", ""))).toEqual(["طلب محجوز واحد الساعة 1 م", "طلبان محجوزان، أولهما الساعة 1 م", "3 طلبات محجوزة، أولها الساعة 1 م", "11 طلبًا محجوزًا، أولها الساعة 1 م"]);
-    expect([1, 2, 3, 11].map((n) => t.pending(n, ""))).toEqual(["طلب واحد ينتظر الرد الآن.", "طلبان ينتظران الرد الآن.", "3 طلبات تنتظر الرد الآن.", "11 طلبًا تنتظر الرد الآن."]);
-    expect([1, 2, 3, 11].map((n) => t.used(n, ""))).toEqual(["مرة واحدة", "مرتان", "3 مرات", "11 مرة"]);
-    expect([30, 60, 120, 200].map((seconds) => t.usual(seconds))).toEqual(["ترد عادةً خلال أقل من دقيقة.", "ترد عادةً خلال دقيقة واحدة.", "ترد عادةً خلال دقيقتين.", "ترد عادةً خلال 3 دقائق."]);
+    const t = reportCopy.ar, each = (words: (n: number) => string) => [1, 2, 3, 11].map((n) => plain(words(n)));
+    expect(each((n) => t.booked(n, "1 ظهرًا"))).toEqual(["طلب محجوز واحد الساعة 1 ظهرًا", "طلبان محجوزان، أولهما 1 ظهرًا", "3 طلبات محجوزة، أولها 1 ظهرًا", "11 طلبًا محجوزًا، أولها 1 ظهرًا"]);
+    expect(each((n) => t.pending(n, ""))).toEqual(["طلب واحد ينتظر الرد الآن.", "طلبان ينتظران الرد الآن.", "3 طلبات تنتظر الرد الآن.", "11 طلبًا تنتظر الرد الآن."]);
+    expect(each((n) => t.used(n, ""))).toEqual(["مرة واحدة", "مرتان", "3 مرات", "11 مرة"]);
+    expect(each((n) => t.salesAnswer(n, "", "day"))).toEqual(["بعت طلبًا واحدًا.", "بعت طلبين.", "بعت 3 طلبات.", "بعت 11 طلبًا."]);
+    expect(each((n) => t.lostAnswer(n, "9", "day"))).toEqual(["ضاع طلب واحد، قيمته 9.", "ضاع طلبان، قيمتهما 9.", "ضاعت 3 طلبات، قيمتها 9.", "ضاع 11 طلبًا، قيمتها 9."]);
+    expect(each((n) => t.wait(n * 60))).toEqual(["دقيقة واحدة", "دقيقتان", "3 دقائق", "11 دقيقة"]);
+    expect([30, 60, 120, 200].map((seconds) => plain(t.usual(seconds)))).toEqual(["ترد عادةً خلال أقل من دقيقة.", "ترد عادةً خلال دقيقة واحدة.", "ترد عادةً خلال دقيقتين.", "ترد عادةً خلال 3 دقائق."]);
+  });
+
+  it("writes hours as people say them", () => {
+    expect([0, 9, 13, 21].map((hour) => plain(hourWords(hour, "ar")))).toEqual(["12 ليلًا", "9 صباحًا", "1 ظهرًا", "9 مساءً"]);
+    expect([[20, 22], [11, 13], [22, 0], [0, 2], [12, 14]].map(([from, to]) => plain(between(from!, to!, "en")))).toEqual(["from 8 to 10 PM", "from 11 AM to 1 PM", "from 10 PM to 12 AM", "from 12 to 2 AM", "from 12 to 2 PM"]);
+    expect([plain(timeWords(21, 5, "en")), plain(timeWords(13, 5, "ar"))]).toEqual(["9:05 PM", "1:05 ظهرًا"]);
+  });
+
+  it("never splits an amount from its currency", () => {
+    expect(glued("تبيع 530 ج.م. أكثر")).toBe("تبيع 530\u00a0ج.م. أكثر");
+    expect(glued("about EGP 530 more")).toBe("about EGP\u00a0530 more");
+    expect(glued("٥٣٠ ج.م.")).toBe("530\u00a0ج.م.");
   });
 
   it("never speaks of profit or loss, as costs are not known", () => {
     const shown = LOCALES.flatMap((locale) => {
-      const t = reportCopy[locale] as unknown as Record<string, unknown>, todo = todoOf(cafe, "EGP", locale);
-      const own = Object.values(t).flatMap((text) => typeof text === "string" ? [text] : typeof text === "object" ? Object.values(text as object).flat() as string[] : []);
-      const said = [FRIDAY, "7", "30"].flatMap((period) => { const view = viewOf(cafe, period, locale); return TIMED.map((section) => answerOf(section, view, locale).text); });
-      return [...own, ...said, ...Object.values(todo.of).flatMap((advice) => advice ? [advice.line, advice.tip, advice.button] : [])];
+      const own = [reportCopy[locale], ideasCopy[locale]].flatMap((copy) => Object.values(copy as unknown as Record<string, unknown>))
+        .flatMap((text) => typeof text === "string" ? [text] : typeof text === "object" ? Object.values(text as object).flat() as unknown[] : []).filter((text) => typeof text === "string");
+      const said = [FRIDAY, "7", "30"].flatMap((period) => {
+        const view = viewOf(cafe, period, locale);
+        return [...TIMED.map((area) => answerOf(area, view, locale)), ...Object.values(ideasOf(cafe, view, locale)).flatMap((idea) => idea ? [idea.say, idea.why, idea.button!.name] : [])];
+      });
+      return [...own, ...said];
     });
     expect(shown.length).toBeGreaterThan(90);
     for (const text of shown) expect(text).not.toMatch(/profit|\bloss\b|ربح|أرباح|خسارة|خسائر/i);
   });
 });
 
-describe("what it says to do", () => {
-  it("starts with what goes wrong, and keeps each advice in its section", () => {
+describe("its one suggestion for each area", () => {
+  const of = (state: string, period = FRIDAY, locale: "en" | "ar" = "en") => { const answer = reportPageCafe(state); return ideasOf(answer, viewOf(answer, period, locale), locale); };
+
+  it("says the ready-made advice as an order with its hours and money, and why with its time", () => {
     for (const locale of LOCALES) {
-      const { first, of } = todoOf(cafe, "EGP", locale);
-      expect(first!.id).toBe("waiting");
-      // a quiet day brings more money than that, and still comes after
-      expect(of.hours!.amount).toBeGreaterThan(first!.amount);
-      expect([of.lost!.id, of.late!.id, of.hours!.id]).toEqual(["waiting", "slow", "quiet"]);
-      expect(["waiting", "slow", "quiet", "busy"]).not.toContain(of.sales!.id);
+      const ideas = of("", FRIDAY, locale);
+      expect([ideas.lost!.id, ideas.late!.id, ideas.hours!.id]).toEqual(["waiting", "slow", "quiet"]);
+      for (const idea of Object.values(ideas)) expect(idea!.why).toMatch(/last (30 days|4 weeks)|آخر (30 يومًا|4 أسابيع)/);
     }
+    const { lost } = of("");
+    expect([plain(lost!.say), plain(lost!.why)]).toEqual(["Take orders on two phones from 8 to 10 PM.", "In the last 30 days, nobody answered 13 orders, worth EGP 1,745. 8 of them came at this time."]);
   });
 
-  it("takes the biggest amount when nothing goes wrong, and says nothing when there is nothing", () => {
-    const calm = reportPageCafe();
-    calm.advice = { ...calm.advice, waiting: { orders: 0, money: {}, peak: null, list: [] }, slow: null };
-    const { first, of } = todoOf(calm, "EGP", "en");
-    expect(of.lost).toBeNull();
-    expect(of.late).toBeNull();
-    expect(first!.tone).not.toBe("bad");
-    expect(first!.amount).toBe(Math.max(...Object.values(of).map((each) => each?.amount ?? 0)));
+  it("says every kind of ready-made advice without the vague words", () => {
+    const answer = reportPageCafe(), view = viewOf(answer, FRIDAY, "ar"), calm = { ...answer.advice, together: null };
+    const first = (advice: typeof answer.advice) => ideasOf({ ...answer, advice }, view, "ar").sales!;
+    const person = { name: "", phone: "", orders: 5, lastDay: "2026-10-20", monthly: { EGP: 900_000 } };
+    const found = [first(answer.advice), first({ ...calm, stopped: [person, person] }), first({ ...calm, once: { people: 3, money: { EGP: 900_000 }, list: [] } })];
+    expect(found.map(({ id }) => id).slice(1)).toEqual(["stopped", "once"]);
+    for (const { say, why } of found) { expect(why).toMatch(/آخر \d+/); expect(`${say} ${why}`).not.toContain("من يستطيع الرد"); }
+    const noPeak = ideasOf({ ...answer, advice: { ...answer.advice, waiting: { ...answer.advice.waiting, peak: null } } }, view, "ar").lost!;
+    expect(noPeak.button!.path).toContain("#sales/todo/orders");
+  });
+
+  it("suggests nothing where the day had no problem", () => {
+    const fine = of("fine");
+    expect([fine.lost, fine.late]).toEqual([null, null]);
+    const full = reportPageCafe(); full.quiet.days[FRIDAY]!.quiet = [];
+    expect(ideasOf(full, viewOf(full, FRIDAY, "en"), "en").hours).toBeNull();
+  });
+
+  it("takes the night's ideas for their own day only, and leaves Late to Lost when both ask the same", () => {
+    const night = of("ideas");
+    expect(Object.values(night).map((idea) => idea!.id)).toEqual(["night-sales", "night-lost", "night-late", "night-hours"]);
+    expect(readOfferHash(new URL(night.sales!.button!.path, "https://owner.test").hash)).toEqual({ start: { kind: "combo", items: [{ id: "turkish", name: "Turkish coffee" }, { id: "cookie", name: "Chocolate cookie" }] } });
+    expect(of("ideas", "7").lost!.id).toBe("waiting");
+    expect([sameAsLost(night), sameAsLost(of("")), sameAsLost({ ...night, lost: null }), sameAsLost({ ...night, late: night.hours })]).toEqual([true, true, false, false]);
+    const none = reportPageCafe("ideas"); none.ideas![FRIDAY]!.forEach((idea) => { idea.action = { kind: "none" }; });
+    expect(ideasOf(none, viewOf(none, FRIDAY, "en"), "en").lost!.button).toBeNull();
   });
 });
 
 describe("where the advice buttons go", () => {
   const screens = [...readFileSync(new URL("../../apps/owner/workspace.tsx", import.meta.url), "utf8").matchAll(/\bpath="([a-z-]+)(?:\/\*)?"/g)].map((found) => found[1]);
-  const to = (go: Partial<Advice> & { go: Advice["go"] }) => {
-    const url = new URL(adviceLink(cafe, go as Advice), "https://owner.test");
+  const to = (target: Target) => {
+    const url = new URL(pathTo(cafe, target), "https://owner.test");
     // the address is the one the app's own links make, on a screen the app has
     const screen = matchPath("/owner/businesses/:businessId/pages/:pageId/:screen", url.pathname)?.params.screen;
     expect(screens).toContain(screen);

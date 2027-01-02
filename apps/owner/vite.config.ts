@@ -26,7 +26,8 @@ export default defineConfig({
     proxy: createLocalWorkerProxy(),
     fs: { allow: [root, fileURLToPath(new URL("../../node_modules", import.meta.url)),
       fileURLToPath(new URL("../../workers/phase1-foundation/src/browser-media", import.meta.url)),
-      // the report page's example café, loaded in dev only
+      // the report page's typeface, and its example café, loaded in dev only
+      fileURLToPath(new URL("../../workers/phase1-foundation/public/profile-assets/fonts/templates", import.meta.url)),
       fileURLToPath(new URL("../../tests/fixtures/report-page-cafe.ts", import.meta.url))] },
   },
   // Pre-bundling moves @jsquash/avif away from its .wasm file, so the AVIF encoder would load HTML instead.
