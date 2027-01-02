@@ -1,11 +1,12 @@
 // Owns who may run a business's Telegram bot: one-use link codes, the one linked person per business (the owner or one
-// collaborator), closing the link, and the per-command permission check that reuses the owner app's authorization.
+// collaborator), closing the link (both start or stop the daily report, notices.ts), and the per-command permission check that reuses the owner app's authorization.
 // Excludes Telegram transport (telegram-api.ts) and conversation (webhook.ts and the bot layers).
 import type { D1Database } from "@cloudflare/workers-types";
 import type { OwnerActor } from "../env";
 import { authorizeOwnerPage, ownerCapabilityModule, pageFenceSql } from "../security/authorization";
 import { digestInvitationToken } from "../security/invitation-tokens";
 import { DomainError } from "../domain/errors";
+import { startReport, stopNotices } from "./notices";
 
 export const LINK_CODE_TTL_MS = 10 * 60_000;
 /** /start payloads are limited to 64 characters of A-Z a-z 0-9 _ -; 16 random bytes in base64url are 22. */
@@ -86,6 +87,7 @@ export async function consumeLinkCode(db: D1Database, input: { code: string; tel
     db.prepare(`INSERT INTO telegram_bot_links (business_id,membership_id,identity_id,page_id,telegram_user_id,telegram_chat_id,linked_by,linked_at)
       VALUES (?,?,?,?,?,?,?,?)`).bind(row.business_id, row.membership_id, row.identity_id, row.page_id, input.telegramUserId,
       input.chatId, row.identity_id, at),
+    await startReport(db, { businessId: row.business_id, pageId: row.page_id, now: input.now }),
     audit(db, { actorId: row.identity_id, operation: "telegram.link", businessId: row.business_id, entityId: row.membership_id,
       metadata: { pageId: row.page_id, membershipKind: row.membership_kind, replacedMembershipId: previous?.membership_id ?? null }, at }),
   ]);
@@ -99,6 +101,7 @@ export async function closeLink(db: D1Database, input: { businessId: string; act
   if (!link) return false;
   await db.batch([
     db.prepare("DELETE FROM telegram_bot_links WHERE business_id=? AND membership_id=?").bind(input.businessId, link.membership_id),
+    stopNotices(db, input.businessId, input.now),
     audit(db, { actorId: input.actorId, operation: "telegram.unlink", businessId: input.businessId, entityId: link.membership_id,
       metadata: { reason: input.reason }, at }),
   ]);

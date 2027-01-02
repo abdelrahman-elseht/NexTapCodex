@@ -10,7 +10,7 @@ import type { DecisionModel } from "./models";
 import { botText, reportText as words } from "./texts";
 import type { TelegramButton } from "./telegram-api";
 import { CHOICES, PERIODS, askReportModel, askedReport, looksLikeReport, readPeriod, reportData, wantsSuggestion, type Asked, type Period, type Report } from "./report-ask";
-import { before, busyHours, change, notSold, periodDays, periodRange, quietHours, readPageSales, soldItems, totals, usedOffers, type Orders, type PageSales } from "./report-numbers";
+import { before, busyHours, change, notSold, periodDays, periodRange, quietHours, readPageSales, soldItems, totals, usedOffers, type Orders, type PageSales, type Totals } from "./report-numbers";
 import { dayMonth, dealLine, plainName as name } from "./offer-words";
 import { readRunningOffers, type RunningOffers } from "./report-offers";
 
@@ -26,7 +26,7 @@ const listed = (lines: string[], limit = LISTED) => lines.length > limit ? [...l
 const button = (label: string, asked: Asked): TelegramButton => ({ text: label, callbackData: reportData(asked) });
 const rows = (buttons: TelegramButton[], perRow: number) => Array.from({ length: Math.ceil(buttons.length / perRow) }, (_, row) => buttons.slice(row * perRow, (row + 1) * perRow));
 const periodButtons = (report: Report, except?: Period) => PERIODS.filter((period) => period !== except).map((period) => button(words.periods[period], { report, period }));
-const reportButtons = (reports: readonly Report[], period: Period) => rows(reports.map((report) => button(words.reports[report], { report, period })), 2);
+export const reportButtons = (reports: readonly Report[], period: Period) => rows(reports.map((report) => button(words.reports[report], { report, period })), 2);
 
 const send = (ctx: ActionContext, text: string, buttons?: TelegramButton[][]) => ctx.telegram.sendMessage(ctx.person.chatId, text, buttons);
 
@@ -78,16 +78,21 @@ function body(sales: PageSales, report: Exclude<Report, "offers">, period: Perio
   return [words.hours(when), ...busyHours(days).map(({ hour, orders }) => `• ${words.hour(hour)}: ${words.orders(orders)}`)].join("\n");
 }
 
+/** Confirmed orders and their money, then what else there was. */
+export const sumLines = (sum: Totals, when: string): string[] => [
+  sum.orders ? [words.confirmed(sum.orders), amounts(sum.money)].filter(Boolean).join(" · ") : words.noOrders(when),
+  ...(["unpriced", "cancelled", "waiting", "unanswered", "fake"] as const).filter((key) => sum[key]).map((key) => words[key](sum[key]))];
+
+/** An earlier period's orders and money, and the change since in percent when there is one. */
+export const earlierLines = (label: string, earlier: Totals, percent: number | null): string[] => [
+  `${label}: ${earlier.orders ? [words.orders(earlier.orders), amounts(earlier.money)].filter(Boolean).join("، ") : words.orders(0)}`,
+  ...(percent === null ? [] : [words.changed(percent)])];
+
 function salesBody(sales: PageSales, report: "sales" | "profit", period: Period, when: string): string {
   const sum = totals(periodDays(sales, period), sales.today);
-  const lines: string[] = [words.sales(when), sum.orders ? [words.confirmed(sum.orders), amounts(sum.money)].filter(Boolean).join(" · ") : words.noOrders(when)];
-  for (const key of ["unpriced", "cancelled", "waiting", "unanswered", "fake"] as const) if (sum[key]) lines.push(words[key](sum[key]));
+  const lines: string[] = [words.sales(when), ...sumLines(sum, when)];
   const earlier = before(sales, period);
-  if (earlier && period !== "today") {
-    const percent = change(sum.money, earlier.money);
-    lines.push(`${words.before[period]}: ${earlier.orders ? [words.orders(earlier.orders), amounts(earlier.money)].filter(Boolean).join("، ") : words.orders(0)}`);
-    if (percent !== null) lines.push(words.changed(percent));
-  }
+  if (earlier && period !== "today") lines.push(...earlierLines(words.before[period], earlier, change(sum.money, earlier.money)));
   if (report === "profit") lines.push(words.notProfit);
   return lines.join("\n");
 }

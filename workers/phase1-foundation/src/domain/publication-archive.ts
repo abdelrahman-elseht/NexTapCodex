@@ -49,8 +49,14 @@ export async function restoreSnapshot(env: ArchiveEnv, publicationId: string): P
     .bind(publicationId, MARKER_MAX).first<{ json: string }>();
   const marker = row ? JSON.parse(row.json) as Partial<Marker> : null;
   if (!marker?.archived) return null;
+  return env.DB.prepare("UPDATE page_publications SET snapshot_json=? WHERE id=?").bind(await readArchivedSnapshot(env, row!.json), publicationId);
+}
+
+/** The whole snapshot a marker (snapshot_json of an archived publication) stands for. */
+export async function readArchivedSnapshot(env: Pick<ArchiveEnv, "PRIVATE_MEDIA">, markerJson: string): Promise<string> {
+  const marker = JSON.parse(markerJson) as Marker;
   const object = await env.PRIVATE_MEDIA.get(marker.archived);
   const bytes = object && new Uint8Array(await object.arrayBuffer());
   if (!bytes || await sha256Hex(bytes) !== marker.sha256) throw new DomainError("publication_artifact_integrity_failed", 502);
-  return env.DB.prepare("UPDATE page_publications SET snapshot_json=? WHERE id=?").bind(await gunzipText(bytes), publicationId);
+  return gunzipText(bytes);
 }

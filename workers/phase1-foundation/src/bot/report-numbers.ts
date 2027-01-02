@@ -116,6 +116,18 @@ export function before(sales: PageSales, period: Period): Totals | null {
   return totals(days, sales.today);
 }
 
+/** One café day and the same weekday a week before, when both have their money and the café's sales reach back that far. Of
+ *  today both are counted up to `hour`, the end of its last full hour. */
+export function weekBefore(sales: PageSales, day: string): { now: Totals; was: Totals; hour: number | null } | null {
+  const from = shiftDay(day, -7), hour = day === sales.today ? sales.hour : null;
+  if (sales.since === null || sales.since > from || hour === 0) return null;
+  const both = sales.days.filter((entry) => entry.day === day || entry.day === from);
+  if (both.some((entry) => !entry.sales && entry.confirmed)) return null;
+  const cut = both.map((entry) => hour === null || !entry.sales ? entry : upTo(entry, hour - 1));
+  const on = (date: string) => totals(cut.filter((entry) => entry.day === date), sales.today);
+  return { now: on(day), was: on(from), hour };
+}
+
 /** The change in whole percent; null when there is nothing to compare with, or in more than one currency. */
 export function change(now: Money, was: Money): number | null {
   const sum = (money: Money) => Object.values(money).reduce((total, minor) => total + minor, 0);

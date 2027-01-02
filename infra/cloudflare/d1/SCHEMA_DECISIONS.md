@@ -292,3 +292,15 @@ Owner decision 2026-12-30: named times (breakfast, lunch, a Ramadan menu) that s
 - They are draft data like prices: guests see them after Publish, from the snapshot, and nothing is written when a time starts or ends. A move below tier 3 deletes nothing; the published page leaves them out.
 
 Deploy order: the migration, then the Workers.
+
+## Migration 0065: what the Telegram bot sends on its own (`telegram_notices`)
+
+Owner decision 2027-01: a daily report at 12 midnight for the day that ended, its hour changeable by message, and three alerts to follow.
+
+- One row per business and kind, not columns on `telegram_bot_links`: a new link replaces that row, and the owner's settings must outlive it. Closing the link only clears `due_at`; the next link works it out again. The three alert kinds are in the `CHECK` already, so adding them rebuilds nothing.
+- `due_at` is the next moment in UTC, worked out from the local minute and the page's time zone each time, so a clock change moves it. A changed time zone counts from the next report on. The partial index `(kind, due_at)` makes the cron's every-minute question one index read when nothing is due.
+- Never twice: a run moves `due_at` on with `WHERE due_at=<the one it read>` before it reads or sends, and only the run that changed the row sends. A report is therefore lost if the Worker dies in between, which is better than two. Only a 4xx from Telegram or figures that could not be read put it back, 3 minutes later and twice at most; `last_day` keeps the day of the first try.
+- `weekdays` is a bit for each day. A time before 04:00 belongs to the night of the day before, as for "Sold out today".
+- Existing links get a row whose `due_at` is long past. A report over 6 hours late is skipped, so the first run only works out the next midnight.
+
+Deploy order: the migration, then the Workers. A Worker rolled back ignores the table; rolled forward again, late reports are skipped.

@@ -13,6 +13,9 @@ export interface TelegramClient {
   downloadFile(fileId: string): Promise<ArrayBuffer | null>;
 }
 
+/** Telegram answered no (a 4xx), so nothing was sent. Any other failure may have come after the message arrived. */
+export class TelegramRefusedError extends Error {}
+
 /** Telegram's limit on callback_data is 64 bytes; ours stay short ASCII. */
 export const CALLBACK_DATA_MAX = 64;
 
@@ -26,7 +29,7 @@ export function telegramClient(env: Pick<Env, "TELEGRAM_BOT_TOKEN" | "TELEGRAM_A
     if (!token) return null;
     const response = await send(`https://api.telegram.org/bot${token}/${method}`, {
       method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
-    if (!response.ok) throw new Error(`telegram_${method}_failed_${response.status}`);
+    if (!response.ok) throw new (response.status >= 400 && response.status < 500 ? TelegramRefusedError : Error)(`telegram_${method}_failed_${response.status}`);
     return response.json();
   };
   const message = (chatId: string, text: string, buttons: TelegramButton[][] | undefined) => ({ chat_id: chatId, text: text.slice(0, 4096),

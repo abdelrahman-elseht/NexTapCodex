@@ -4,12 +4,13 @@
 // (domain/prune-oldest.ts, at most 20 rounds each), and in the 03 UTC run loyalty totals and flags older than 400 days
 // (domain/loyalty-history.ts), full orders past 45 days and the packing of older days' sold items (domain/order-history-store.ts); then old publications' snapshots move to R2
 // (domain/publication-archive.ts, at most 100 a run), then the tap counter's daily totals for every local day that has ended and is not yet
-// rolled up (domain/taps.ts). Each five-minute run counts its subrequests and stops
+// rolled up (domain/taps.ts). Every minute: the Telegram bot's due publishes, then its due daily reports (bot/). Each five-minute run counts its subrequests and stops
 // before Cloudflare's per-invocation limit (domain/subrequest-budget.ts); whatever it did not reach stays queued, and the
 // next run starts with it. Nothing a run stops before is lost or counted as a failed attempt, and nothing is done twice.
 //
 // Map: processScheduledWork, runScheduleTransitions, staleBefore.
 import type { Env } from "./env";
+import { runDueReports } from "./bot/daily-report";
 import { pruneTelegramState } from "./bot/links";
 import { runDueBotPublishes } from "./bot/publish-queue";
 import { telegramClient } from "./bot/telegram-api";
@@ -96,6 +97,12 @@ export async function processScheduledWork(rawEnv: Env, scheduledAt: number, cro
       await runDueBotPublishes(rawEnv, new Date(scheduledAt), telegramClient(rawEnv));
     } catch {
       console.error(JSON.stringify({ code: "bot_publish_failed" }));
+    }
+    // Then its daily reports: due ones only, the same way. Either failing never stops the other.
+    try {
+      await runDueReports(rawEnv, new Date(scheduledAt), telegramClient(rawEnv));
+    } catch {
+      console.error(JSON.stringify({ code: "daily_report_run_failed" }));
     }
     return;
   }

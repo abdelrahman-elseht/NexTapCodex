@@ -321,6 +321,7 @@ If the owner lacks `catalog:products_edit`, the bot replies `notAllowed` and cha
 4. **Cron.** `BOT_PUBLISH_CRON = "* * * * *"` (`src/cron-schedules.ts`). `processScheduledWork` calls `runDueBotPublishes`, which handles up to 10 due batches per run.
    - If the app's catalog revision differs from the bot's last revision, app edits came after the bot's change. The batch is paused (`due_at` cleared). The linked person gets a message with a "publish all" button, and decides.
    - A failed publish is retried. After `MAX_ATTEMPTS` (3) failures, the person gets one message with a "try again" button (`r:pub`). `notified_at` prevents repeats.
+   - The same cron then sends the due daily reports (`bot/daily-report.ts` `runDueReports`, at most 20 per run, each claimed in `telegram_notices` before it is sent).
 5. **Undo** works for 30 minutes (`UNDO_WINDOW_MS`, `bot/undo.ts`).
 
 ## 9. Open gaps (not bugs)
