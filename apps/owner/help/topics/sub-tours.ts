@@ -3,6 +3,7 @@
 // gone. Look only, like tours.ts.
 // Apart from tours.ts, whose offer loads that file alone: a page here is never offered by itself.
 import type { Topic } from "../types";
+import type { SetupPage } from "./setup-tours";
 import { w } from "./steps";
 import { part } from "./tours";
 
@@ -127,9 +128,36 @@ const pages = {
     part("catalog.option.done", w("Done", "تم"), w("Puts these choices on the item. Save the item after it.", "يضع الاختيارات على المنتج. ثم احفظ المنتج بعدها.")),
     part("catalog.option.items.add", w("Add them", "إضافتها"), w("Tick an item first. Then this button adds it.", "علّم على منتج أولًا، ثم يضيفه هذا الزر.")),
   ] },
-} satisfies Record<string, Pick<Topic, "title" | "help"> & { within: string; parts: Topic["steps"] }>;
+  "catalog-from-menu": { within: "catalog", help: "catalog", title: w("Add items from your menu", "إضافة منتجات من قائمتك"), parts: [
+    part("tour.ticks.search", w("Search", "بحث"), w("A long menu? Type part of a name to find it.", "قائمتك طويلة؟ اكتب جزءًا من الاسم للوصول إليه.")),
+    part("tour.ticks.item", w("An item", "منتج"), w("Tick each item that belongs here too. It keeps its other categories.", "علّم على كل منتج يناسب هذه الفئة أيضًا. ويبقى في فئاته الأخرى.")),
+    part("tour.from-menu.add", w("Add", "أضف"), w("Adds the ticked items here. Tick at least one first.", "يضيف المنتجات المختارة هنا. علّم على واحد على الأقل أولًا.")),
+  ] },
+  "catalog-product-words": { within: "catalog", help: "catalog", title: w("Name, price and description", "الاسم والسعر والوصف"), parts: [
+    part("tour.words.name", w("Title", "العنوان"), w("The name customers see. Fill the other language in the next box.", "الاسم الذي يراه العميل. اكتبه باللغة الأخرى في الخانة التالية.")),
+    part("catalog.product.price", w("Price", "السعر"), w("What the customer pays. Without one, customers don't see the product.", "ما يدفعه العميل. بدون سعر لا يرى العملاء المنتج.")),
+    part("tour.words.description", w("Description", "الوصف"), w("A line or two about what is in it. Optional.", "ما يحتويه المنتج في سطر أو سطرين. يمكنك تركه فارغًا.")),
+    part("catalog.product.words.done", w("Done", "تم"), w("Back to the product. Then save, and publish when you are ready.", "يعيدك إلى المنتج. بعدها احفظ، ثم انشر عندما تكون جاهزًا.")),
+  ] },
+  more: { within: "more", title: w("More", "المزيد"), parts: [
+    part("tour.more.account", w("Your account", "حسابك"), w("Your name and sign-in email. Sign out from here too.", "اسمك وبريد الدخول. ويمكنك تسجيل الخروج من هنا أيضًا.")),
+    part("tour.more.page", w("Your page", "صفحتك"), w("Share your link and QR code, or plan a change for later.", "شارك رابطك ورمز QR، أو جهّز تغييرًا لوقت لاحق.")),
+    part("tour.more.orders", w("Orders", "الطلبات"), w("Stamp cards for regulars, and the phones that ring for orders.", "بطاقات الأختام للعملاء الدائمين، والهواتف التي ترن مع الطلبات.")),
+    part("tour.more.customers", w("Customers", "العملاء"), w("See what customers press, and who left their details.", "شاهد ما يضغطه العملاء، ومن ترك بياناته.")),
+    part("tour.more.settings", w("Settings", "الإعدادات"), w("Things you set up once: photos, Wi-Fi, your team, and help.", "ما تضبطه مرة واحدة: الصور والواي فاي وفريقك والمساعدة.")),
+    part("tour.more.copy", w("Copy the editing link", "نسخ رابط التعديل"), w("For your team: it opens this page for someone you invited.", "لفريقك: يفتح هذه الصفحة لمن دعوته.")),
+    part("tour.more.contact", w("Contact NexTap", "تواصل مع NexTap"), w("Stuck, or need something we do for you? Message us here.", "واجهتك مشكلة أو تحتاج شيئًا منا؟ راسلنا من هنا.")),
+  ] },
+  account: { within: "account", title: w("Your account", "حسابك"), parts: [
+    part("tour.account.name", w("Your name", "اسمك"), w("The name your team sees. It saves when you leave the box.", "الاسم الذي يراه فريقك. يُحفظ عند الخروج من الخانة.")),
+    part("tour.account.email", w("Email you sign in with", "البريد الذي تسجّل به الدخول"), w("Your sign-in email. Message us here to change it.", "بريد الدخول. راسلنا من هنا لتغييره.")),
+    part("tour.account.lost", w("Lost a phone?", "فقدت هاتفًا؟"), w("Signs out every other phone. Use it if one is lost.", "يسجّل الخروج من كل الهواتف الأخرى. استخدمه إن فُقد أحدها.")),
+    part("tour.account.out", w("Sign out of this phone", "تسجيل الخروج من هذا الهاتف"), w("Lending this phone or changing it? Sign out first.", "ستعير هذا الهاتف أو تغيّره؟ سجّل الخروج أولًا.")),
+  ] },
+} satisfies Record<string, Pick<Topic, "title"> & { help?: Topic["help"]; within: string; parts: Topic["steps"] }>;
 
-export type SubPage = keyof typeof pages;
+/** What a "?" can name: a page here, or a screen of the new café setup (setup-tours.ts). */
+export type SubPage = keyof typeof pages | SetupPage;
 
 export const subTours: readonly Topic[] = Object.entries(pages).map(([page, { parts, ...topic }]) =>
   ({ ...topic, id: `tour-${page}`, tour: true, steps: parts.map((one) => ({ ...one, screen: page })) }));

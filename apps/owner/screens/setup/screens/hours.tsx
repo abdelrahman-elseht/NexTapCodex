@@ -124,7 +124,7 @@ export default function Screen() {
           <h2 className="text-sm font-semibold">{t("These times are for", "هذه المواعيد لأيام")}</h2>
           {fields.hours === "unsure" && <span className="text-xs text-muted-foreground" data-from-posts>{t("From your posts", "من منشوراتك")}</span>}
         </div>
-        <div role="group" aria-label={t("Days", "الأيام")} className="grid grid-cols-3 gap-1.5 min-[360px]:grid-cols-4">
+        <div role="group" data-help="tour.setup.hours.days" aria-label={t("Days", "الأيام")} className="grid grid-cols-3 gap-1.5 min-[360px]:grid-cols-4">
           {SATURDAY_FIRST.map((day) => (
             <button key={day} type="button" data-day={day} aria-pressed={chosen.days.includes(day)} className={chip(chosen.days.includes(day))} onClick={() => press(day)}>{DAY_NAMES[locale][day]}</button>
           ))}
@@ -135,19 +135,19 @@ export default function Screen() {
 
       {restLine(model, chosen.days, locale) && <p className="text-sm text-muted-foreground" data-rest>{restLine(model, chosen.days, locale)}</p>}
       {!chosen.days.length && <p role="status" className="text-sm text-muted-foreground">{t("Press the days first.", "اختر الأيام أولًا.")}</p>}
-      {chosen.days.length > 0 && chosen.value.open && <TimeBoxes locale={locale} of="" pen say={longDayLine(chosen.value, locale)} start={chosen.value.start} end={chosen.value.end} onChange={retime} />}
+      {chosen.days.length > 0 && chosen.value.open && <div data-help="tour.setup.hours.times"><TimeBoxes locale={locale} of="" pen say={longDayLine(chosen.value, locale)} start={chosen.value.start} end={chosen.value.end} onChange={retime} /></div>}
 
       <div>
         {chosen.days.length > 0 && (
-          <SetupRow icon={Moon} title={t("Closed these days", "مغلق في هذه الأيام")} testId="closed"
+          <SetupRow icon={Moon} title={t("Closed these days", "مغلق في هذه الأيام")} testId="closed" help="tour.setup.hours.closed"
             end={<Switch label={t("Closed these days", "مغلق في هذه الأيام")} checked={!chosen.value.open} onCheckedChange={(closed) => retime({ open: !closed })} />} />
         )}
         <SetupRow icon={CalendarDays} title={t("Your week", "أسبوعك")} sub={weekLine(model, locale)} testId="week" />
-        <SetupRow icon={PartyPopper} title={t("Holiday or special day", "إجازة أو يوم خاص")} testId="special"
+        <SetupRow icon={PartyPopper} title={t("Holiday or special day", "إجازة أو يوم خاص")} testId="special" help="tour.setup.hours.special"
           sub={special.length ? t(`${special.length} added`, `المضاف: ${special.length}`) : t("None", "لا يوجد")} open={open === "special"} onPress={() => setOpen(open === "special" ? null : "special")}>
           <SpecialDates locale={ctx.locale} model={model} timezone={timezone} onChange={(next) => { setHint(""); update(() => next); }} />
         </SetupRow>
-        <SetupRow icon={Globe} title={t("Clock", "التوقيت")} sub={zoneWords(timezone, locale)} testId="clock" open={open === "clock"} onPress={() => { setQuery(""); setOpen(open === "clock" ? null : "clock"); }}>
+        <SetupRow icon={Globe} title={t("Clock", "التوقيت")} sub={zoneWords(timezone, locale)} testId="clock" help="tour.setup.hours.clock" open={open === "clock"} onPress={() => { setQuery(""); setOpen(open === "clock" ? null : "clock"); }}>
           <Input type="search" dir="auto" aria-label={t("Type a city", "اكتب اسم مدينة")} placeholder={t("Type a city", "اكتب اسم مدينة")} value={query} className="h-12 text-base" onChange={(event) => setQuery(event.target.value)} />
           {!zones.length && <p role="status" className="text-center text-sm text-muted-foreground">{t("No city with this name. Try the biggest city near you.", "لا توجد مدينة بهذا الاسم. جرّب أكبر مدينة قريبة منك.")}</p>}
           <ul className="grid max-h-64 grid-cols-1 gap-1 overflow-y-auto">

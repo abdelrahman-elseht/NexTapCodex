@@ -72,24 +72,24 @@ export function ItemView({ menu, product, language, currency, typed, problem, on
         {product.priceMinor === 0 && product.visible && <p data-zero className="text-sm font-medium">{zeroWords(locale, currencyLabel(pageCurrency(model), locale))}</p>}
         <div className="flex items-start justify-between gap-3">
           <p dir="auto" className="min-w-0 text-sm break-words text-muted-foreground">{description || t("No description", "بلا وصف")}</p>
-          <Button type="button" variant="outline" size="touch-icon" data-words aria-label={t("Edit name, price and description", "عدّل الاسم والسعر والوصف")} onClick={() => setOpen("words")}><Pencil aria-hidden="true" /></Button>
+          <Button type="button" variant="outline" size="touch-icon" data-words data-help="tour.setup.prices.words" aria-label={t("Edit name, price and description", "عدّل الاسم والسعر والوصف")} onClick={() => setOpen("words")}><Pencil aria-hidden="true" /></Button>
         </div>
         {unsaved.length > 0 && <p role="alert" className="text-sm text-destructive">{t("Something you typed is not saved yet. Press the pencil or the row to fix it.", "بعض ما كتبته لم يُحفظ بعد. افتحه وصحّحه.")}</p>}
       </div>
 
       {product.options.map((group) => <GroupBox key={group.id} plain businessId={businessId} pageId={pageId} locale={locale} currency={currency} group={group} products={menu.products} onEdit={() => setFlow({ groupId: group.id })} />)}
       {(limit.blocked || limit.warning) && <p role="status" className={limit.blocked ? "text-sm text-destructive" : "text-sm text-muted-foreground"}>{limit.blocked ?? limit.warning}</p>}
-      <Button type="button" variant="outline" size="touch" data-add-to-item className="h-12 w-full rounded-xl border-dashed text-base font-semibold" onClick={() => setFlow({})}>
+      <Button type="button" variant="outline" size="touch" data-add-to-item data-help="tour.setup.prices.extras" className="h-12 w-full rounded-xl border-dashed text-base font-semibold" onClick={() => setFlow({})}>
         <Plus aria-hidden="true" />{t("Add to this item", "أضف إلى هذا الصنف")}
       </Button>
 
       <div>
-        <SetupRow icon={Tag} testId="tags" title={t("Tags and more info", "العلامات ومعلومات أكثر")} sub={tags.join(t(" · ", " · ")) || t("None yet", "لا يوجد بعد")} onPress={() => setOpen("tags")} />
+        <SetupRow icon={Tag} testId="tags" help="tour.setup.prices.tags" title={t("Tags and more info", "العلامات ومعلومات أكثر")} sub={tags.join(t(" · ", " · ")) || t("None yet", "لا يوجد بعد")} onPress={() => setOpen("tags")} />
         <SetupRow icon={Images} testId="photos" title={t("More photos", "صور أكثر")} sub={extras.length ? morePhotosCount(locale, extras.length) : t("None yet", "لا يوجد بعد")}
           end={<Plus aria-hidden="true" className="size-[18px] shrink-0 text-muted-foreground" />} onPress={() => setOpen("photos")} />
-        <SetupRow icon={FolderClosed} testId="place" title={t("Section, visibility, code", "القسم والظهور والرمز")}
+        <SetupRow icon={FolderClosed} testId="place" help="tour.setup.prices.place" title={t("Section, visibility, code", "القسم والظهور والرمز")}
           sub={`${sections || t("No section", "بلا قسم")} · ${!product.visible ? t("hidden from guests", "مخفي عن العملاء") : needsMainPrice(product) ? t("not shown without a main price", "لا يظهر بلا سعر أساسي") : noGuestPrice(product) ? t("not shown without a price", "لا يظهر بلا سعر") : t("shown to guests", "يراه العملاء")}`} onPress={() => setOpen("place")} />
-        <SetupRow icon={Eye} testId="guests" title={t("As guests see it", "كما يراه العميل")} onPress={onGuest} />
+        <SetupRow icon={Eye} testId="guests" help="tour.setup.prices.guests" title={t("As guests see it", "كما يراه العميل")} onPress={onGuest} />
       </div>
 
       {open === "words" && <WordsSheet product={product} language={language} currency={currency} typed={typed} onClose={() => { commit(); setOpen(null); }} />}

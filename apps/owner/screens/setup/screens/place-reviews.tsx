@@ -77,7 +77,7 @@ export function PlaceReviews() {
           </li>
         ))}
       </ul>
-      <Button type="button" variant="secondary" size="touch" data-add-review className="mt-1 h-13 w-full rounded-xl text-base font-semibold" onClick={() => setAt(null)}>
+      <Button type="button" variant="secondary" size="touch" data-add-review data-help="tour.setup.place.review" className="mt-1 h-13 w-full rounded-xl text-base font-semibold" onClick={() => setAt(null)}>
         <Plus aria-hidden="true" />{t("Add a review", "أضف رأي عميل")}
       </Button>
       <SetupSheet open={at !== undefined} locale={locale} title={adding ? t("Add a review", "أضف رأي عميل") : t("Change the review", "عدّل الرأي")} onClose={() => setAt(undefined)}>

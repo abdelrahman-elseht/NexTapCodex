@@ -121,7 +121,7 @@ export default function Screen() {
       {heading}
 
       {first && (
-        <div className="grid gap-1" data-preview>
+        <div className="grid gap-1" data-preview data-help="tour.setup.flavours.preview">
           <p className="text-xs text-muted-foreground"><bdi>{say(first.item.title, language)}</bdi>{t(", as a guest sees it", "، كما يراه العميل")}</p>
           <GroupBox businessId={businessId} pageId={pageId} locale={locale} currency={currency} group={flavourGroup(first.item)!} products={menu.products}
             onEdit={() => setOpen({ kind: "edit", key: first.key })} />
@@ -137,13 +137,13 @@ export default function Screen() {
           return (
             <li key={card.key} data-card={card.key} className={`grid gap-2 rounded-2xl p-3 ${on ? "border-2 border-foreground" : "border"}`}>
               <div className="flex items-center gap-2">
-                <button type="button" role="checkbox" aria-checked={on} data-keep
+                <button type="button" role="checkbox" aria-checked={on} data-keep data-help="tour.setup.flavours.tick"
                   onClick={() => apply(on ? (state) => split(state, card.key, language) : (state) => join(state, card.family!))}
                   className="flex min-h-11 min-w-0 flex-1 items-center gap-3 rounded-md text-start outline-none focus-visible:ring-3 focus-visible:ring-ring/50">
                   <Tick on={on} />
                   <span className="grid min-w-0"><span className="font-semibold break-words"><bdi>{name}</bdi></span><span className="text-sm text-muted-foreground">{lines(card.lines)}</span></span>
                 </button>
-                <Button type="button" variant="ghost" size="touch-icon" data-edit aria-label={t(`Edit ${name}`, `عدّل ${name}`)} onClick={() => setOpen({ kind: "edit", key: card.key })}><Pencil aria-hidden="true" /></Button>
+                <Button type="button" variant="ghost" size="touch-icon" data-edit data-help="tour.setup.flavours.edit" aria-label={t(`Edit ${name}`, `عدّل ${name}`)} onClick={() => setOpen({ kind: "edit", key: card.key })}><Pencil aria-hidden="true" /></Button>
               </div>
               <ul className="flex flex-wrap gap-1.5">
                 {flavoursOf(card.item).map((flavour, index) => (
@@ -157,7 +157,7 @@ export default function Screen() {
         })}
       </ul>
 
-      <AddButton testId="pick" label={t("Join items yourself", "ادمج أصنافًا بنفسك")} onPress={() => setOpen({ kind: "pick" })} />
+      <AddButton testId="pick" help="tour.setup.flavours.own" label={t("Join items yourself", "ادمج أصنافًا بنفسك")} onPress={() => setOpen({ kind: "pick" })} />
 
       {editing && (
         <JoinedSheet key={editing.key} locale={locale} language={language} item={editing.item} onClose={() => setOpen(null)}

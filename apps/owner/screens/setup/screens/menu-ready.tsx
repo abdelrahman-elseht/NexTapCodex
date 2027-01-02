@@ -41,19 +41,19 @@ export default function Screen() {
       {...(empty ? { warning: t("Your menu has no items, so guests will see no items. You can still publish and add them later.", "قائمتك بلا أصناف، فلن يرى العملاء أي صنف. يمكنك النشر الآن وإضافتها لاحقًا.") } : {})}>
       {items.length > 0 && (
         <li className="border-b">
-          <SetupRow icon={LayoutGrid} testId="menu-count" title={t(`${sectionCount}, ${itemCount}`, `${sectionCount}، ${itemCount}`)}
+          <SetupRow icon={LayoutGrid} testId="menu-count" help="tour.setup.ready.menu" title={t(`${sectionCount}, ${itemCount}`, `${sectionCount}، ${itemCount}`)}
             sub={t("Change names, prices, order", "عدّل الأسماء والأسعار والترتيب")} onPress={() => go("prices")} />
         </li>
       )}
       {unpriced > 0 && (
         <li className="border-b">
-          <SetupRow icon={CircleDollarSign} testId="no-price" title={unpricedLine}
+          <SetupRow icon={CircleDollarSign} testId="no-price" help="tour.setup.ready.no-price" title={unpricedLine}
             sub={unpriced === 1 ? t("Guests don’t see it until it has one", `لا يراه العملاء قبل كتابة سعره${main ? " الأساسي" : ""}`) : t("Guests don’t see them until they have one", `لا يظهر للعملاء صنف قبل كتابة سعره${main ? " الأساسي" : ""}`)} onPress={() => { askForUnpriced(); go("prices"); }} />
         </li>
       )}
       {bare > 0 && (
         <li className="border-b">
-          <SetupRow icon={Image} testId="no-photo" title={bareLine} sub={t("Add them any time", "أضف الصور في أي وقت")} onPress={() => go("photos")} />
+          <SetupRow icon={Image} testId="no-photo" help="tour.setup.ready.no-photo" title={bareLine} sub={t("Add them any time", "أضف الصور في أي وقت")} onPress={() => go("photos")} />
         </li>
       )}
     </Checkpoint>

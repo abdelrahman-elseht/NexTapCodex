@@ -29,7 +29,7 @@ export function WhatsappBox({ t, locale, number, unsure, order, messages, unit, 
           <span className="font-semibold">{number ? t.onWhatsapp : t.noWhatsapp}</span>
           {number && <span className="text-sm break-all text-muted-foreground"><bdi dir="ltr">{number}</bdi></span>}
         </span>
-        <Button type="button" variant="outline" size="touch-icon" aria-label={number ? t.changeNumber : t.addNumber} data-change-number onClick={onChange}><Pencil aria-hidden="true" /></Button>
+        <Button type="button" variant="outline" size="touch-icon" aria-label={number ? t.changeNumber : t.addNumber} data-change-number data-help="tour.setup.arrive.number" onClick={onChange}><Pencil aria-hidden="true" /></Button>
       </div>
       {(!number || unsure) && <p role="status" className="text-sm text-destructive">{number ? t.fromPhotos : t.noWhatsappNote}</p>}
       {order && (

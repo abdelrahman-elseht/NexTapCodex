@@ -84,7 +84,7 @@ export function PhotoQuestion({ item, number, total, menu, sections, language, j
       {!current && <div className="h-52 overflow-hidden rounded-2xl bg-muted">{url && <img src={url} alt={t("Your photo", "صورتك")} className="size-full object-cover" />}</div>}
 
       {ids.length > 0 && (
-        <div role="radiogroup" aria-label={t("Items", "الأصناف")} className="grid gap-2">
+        <div role="radiogroup" data-help="tour.setup.photos.which" aria-label={t("Items", "الأصناف")} className="grid gap-2">
           {ids.map((id) => {
             const product = menu.products.find((each) => each.id === id)!;
             const on = id === itemId;
@@ -135,9 +135,9 @@ export function PhotoQuestion({ item, number, total, menu, sections, language, j
 
       {!flavourOnly && (
         <div className="grid">
-          <SetupRow testId="other-item" icon={Search} title={t("Another item", "صنف آخر")} onPress={() => setOpen("other")} />
-          <SetupRow testId="type-item" icon={Type} title={t("Type what it is", "اكتب ما هو")} sub={t("We add it to the menu", "نضيفه إلى القائمة")} onPress={() => setOpen("type")} />
-          <SetupRow testId="not-on-menu" icon={Ban} title={t("Not on the menu", "ليس في القائمة")} sub={t("Keep it for your gallery", "نحتفظ بها في معرض الصور")}
+          <SetupRow testId="other-item" help="tour.setup.photos.other" icon={Search} title={t("Another item", "صنف آخر")} onPress={() => setOpen("other")} />
+          <SetupRow testId="type-item" help="tour.setup.photos.type" icon={Type} title={t("Type what it is", "اكتب ما هو")} sub={t("We add it to the menu", "نضيفه إلى القائمة")} onPress={() => setOpen("type")} />
+          <SetupRow testId="not-on-menu" help="tour.setup.photos.not" icon={Ban} title={t("Not on the menu", "ليس في القائمة")} sub={t("Keep it for your gallery", "نحتفظ بها في معرض الصور")}
             onPress={() => keepForGallery(job, ctx, item, model, update)} />
         </div>
       )}

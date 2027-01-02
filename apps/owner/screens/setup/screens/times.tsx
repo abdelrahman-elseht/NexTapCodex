@@ -107,7 +107,7 @@ export default function Screen() {
             </div>
             <p className="shrink-0 text-lg font-semibold whitespace-nowrap">{minutesText(row.minutes, locale)}</p>
           </div>
-          <div role="radiogroup" aria-label={GROUP_TITLE[row.group][locale]} className="grid grid-cols-6 gap-1">
+          <div role="radiogroup" data-help="tour.setup.times.minutes" aria-label={GROUP_TITLE[row.group][locale]} className="grid grid-cols-6 gap-1">
             {PREP_MINUTES.map((minutes) => (
               <button key={minutes} type="button" role="radio" aria-checked={row.minutes === minutes} aria-label={minutesText(minutes, locale)} onClick={() => pick(row, minutes)} className={chipClass(row.minutes === minutes)}>{minutes}</button>
             ))}
@@ -118,8 +118,8 @@ export default function Screen() {
       {/* these two names wrap on a narrow phone rather than lose their end */}
       {rows.length > 0 && (
         <div className="[&_.truncate]:whitespace-normal">
-          <SetupRow icon={Shuffle} testId="move" title={t("Move a section to another group", "انقل قسمًا إلى مجموعة أخرى")} onPress={() => setOpen("move")} />
-          <SetupRow icon={Timer} testId="longer" title={t("An item that takes longer", "صنف يستغرق وقتًا أطول")} sub={ownLine} onPress={() => setOpen("longer")} />
+          <SetupRow icon={Shuffle} testId="move" help="tour.setup.times.move" title={t("Move a section to another group", "انقل قسمًا إلى مجموعة أخرى")} onPress={() => setOpen("move")} />
+          <SetupRow icon={Timer} testId="longer" help="tour.setup.times.longer" title={t("An item that takes longer", "صنف يستغرق وقتًا أطول")} sub={ownLine} onPress={() => setOpen("longer")} />
         </div>
       )}
 

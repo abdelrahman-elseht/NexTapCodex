@@ -39,7 +39,9 @@ export function Row({ id, icon: Icon, lead, title, sub, warn, open, pencil, stay
 }) {
   return (
     <div className="border-b last:border-b-0" data-row={id}>
-      <button type="button" aria-expanded={open} onClick={onPress} className="flex min-h-14 w-full items-center gap-3 py-1.5 outline-none focus-visible:ring-3 focus-visible:ring-ring/50">
+      <button type="button" aria-expanded={open} onClick={onPress}
+        data-help={id === "name" ? "tour.setup.cafe.name" : id === "place" ? "tour.setup.cafe.place" : id === "photos" ? "tour.setup.cafe.photos" : "tour.setup.cafe.rating"}
+        className="flex min-h-14 w-full items-center gap-3 py-1.5 outline-none focus-visible:ring-3 focus-visible:ring-ring/50">
         {lead ?? (Icon && <span aria-hidden="true" className="grid size-11 shrink-0 place-content-center rounded-xl bg-muted"><Icon className="size-5" /></span>)}
         <span className="grid min-w-0 flex-1 text-start">
           <span className="truncate font-semibold">{title}</span>

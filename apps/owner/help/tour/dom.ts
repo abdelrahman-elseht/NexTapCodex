@@ -130,7 +130,7 @@ const BAR_GAP = 8;
 /** Where the screen ends for a control on the page: above the owner app's own bars that rest at the bottom (Save and
  *  Publish, then the tabs), which would cover it. A bar the control is in does not count, nor one still in the page's flow. */
 export function floorFor(element: Element, bottom: number): number {
-  return ["[data-owner-bar]", "[data-pinned-bar]", "[data-editor-footer]"].reduce((floor, bar) => {
+  return ["[data-owner-bar]", "[data-pinned-bar]", "[data-editor-footer]", "[data-footer-bar]"].reduce((floor, bar) => {
     const box = Array.from(document.querySelectorAll(bar)).find((one) => !one.contains(element) && isShown(one, window.innerWidth))?.getBoundingClientRect();
     return box && box.top < floor && box.bottom >= floor - BAR_GAP ? box.top : floor;
   }, bottom);

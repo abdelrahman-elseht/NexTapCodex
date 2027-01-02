@@ -6,7 +6,10 @@ import { Check, ChevronDown, ChevronRight, Loader2 } from "lucide-react";
 import { Button } from "@/apps/shared/components/ui/button";
 import { Sheet, SheetContent, SheetTitle } from "@/apps/shared/components/ui/sheet";
 import { LoadingState } from "@/apps/shared/data-state";
+import { ErrorBoundary } from "@/apps/shared/screen-error";
 import { cn } from "@/apps/shared/utils";
+import { HelpLauncher } from "../../help/launcher";
+import { TourButton } from "../../ui";
 import type { Locale } from "../onboarding/types";
 import { setupCopy, type SetupCopy } from "./copy";
 import { headerCount, isCheckpoint, partOf, partScreens, partsFor, reachable, type SetupPart, type SetupScreen } from "./flow";
@@ -77,19 +80,23 @@ export function SetupFrame({ setup, onLocale, onLeave }: { setup: SetupState; on
         <StepsContext.Provider value={steps}>
           <div dir={locale === "ar" ? "rtl" : "ltr"} lang={locale} className="mx-auto flex min-h-svh w-full max-w-xl flex-col bg-background" data-page="owner-setup" data-screen={position.at}>
             <header className="grid gap-3 px-4 pt-3">
-              <div className="grid grid-cols-[2.75rem_1fr_auto] items-center gap-2">
+              <div className="grid grid-cols-[2.75rem_1fr_auto] items-center gap-2 max-[359px]:gap-1">
                 {back ? (
                   <button type="button" aria-label={t.back} onClick={() => { keep(); back(); }} className="flex size-11 items-center justify-center rounded-[10px] border transition-transform active:scale-95">
                     <ChevronRight aria-hidden="true" className="size-[18px] ltr:rotate-180" />
                   </button>
                 ) : <span />}
-                <button type="button" onClick={openSteps} aria-haspopup="dialog" aria-label={`${line}. ${t.whereYouAre}`} data-steps className="flex min-h-11 min-w-0 items-center justify-center gap-1 text-sm text-muted-foreground">
+                <button type="button" onClick={openSteps} aria-haspopup="dialog" aria-label={`${line}. ${t.whereYouAre}`} data-steps data-help="tour.setup.steps" className="flex min-h-11 min-w-0 items-center justify-center gap-1 text-sm text-muted-foreground max-[359px]:gap-0 max-[359px]:text-[13px]">
                   <span className="min-w-0 text-center leading-tight" aria-live="polite">{line}</span>
                   <ChevronDown aria-hidden="true" className="size-4 shrink-0" />
                 </button>
-                <button type="button" lang={locale === "ar" ? "en" : "ar"} onClick={() => onLocale(locale === "ar" ? "en" : "ar")} className="min-h-11 rounded-[10px] border px-3 text-sm font-medium">
+                <div className="flex gap-1.5 max-[359px]:gap-1">
+                <button type="button" lang={locale === "ar" ? "en" : "ar"} onClick={() => onLocale(locale === "ar" ? "en" : "ar")} className="min-h-11 rounded-[10px] border px-3 text-sm font-medium max-[359px]:px-2">
                   {locale === "ar" ? "English" : "العربية"}
                 </button>
+                {/* Once the screen is there: until then there is nothing to show. */}
+                {frame && <TourButton sub={`setup-${position.at}`} />}
+                </div>
               </div>
               {!frame?.bare && position.at !== "send" && (
                 <div aria-hidden="true" className="flex gap-1.5">
@@ -105,17 +112,19 @@ export function SetupFrame({ setup, onLocale, onLeave }: { setup: SetupState; on
             {frame && (
               <footer data-footer-bar className="sticky bottom-0 grid gap-1.5 border-t bg-background px-4 pb-4 pt-2.5">
                 {frame.hint && <p role="status" className={cn("text-center text-sm", frame.quietHint ? "text-muted-foreground" : "text-red-800")}>{frame.hint}</p>}
-                <Button type="button" size="touch" data-footer="primary" className="h-[52px] rounded-xl text-base font-semibold transition-transform active:scale-[0.99]"
+                <Button type="button" size="touch" data-footer="primary" data-help={frame.noBack ? "tour.setup.live.next" : frame.bare ? "tour.setup.done" : "tour.setup.next"} className="h-[52px] rounded-xl text-base font-semibold transition-transform active:scale-[0.99]"
                   disabled={frame.disabled || frame.busy || working} aria-busy={frame.busy || working} onClick={() => void primary()}>
                   {(frame.busy || working) && <Loader2 aria-hidden="true" className="motion-safe:animate-spin" />}
                   {frame.primary ?? t.continue}
                 </Button>
                 {frame.secondary && (
-                  <Button type="button" variant="secondary" size="touch" data-footer="secondary" className="h-[52px] rounded-xl text-base font-semibold" disabled={frame.busy || working} onClick={frame.secondary.onPress}>{frame.secondary.label}</Button>
+                  <Button type="button" variant="secondary" size="touch" data-footer="secondary" data-help="tour.setup.keep-going" className="h-[52px] rounded-xl text-base font-semibold" disabled={frame.busy || working} onClick={frame.secondary.onPress}>{frame.secondary.label}</Button>
                 )}
-                {skipLabel && <button type="button" data-footer="skip" onClick={onSkip} className="min-h-12 text-sm text-muted-foreground underline-offset-4 hover:underline">{skipLabel}</button>}
+                {skipLabel && <button type="button" data-footer="skip" data-help={frame.noBack ? undefined : "tour.setup.skip"} onClick={onSkip} className="min-h-12 text-sm text-muted-foreground underline-offset-4 hover:underline">{skipLabel}</button>}
               </footer>
             )}
+            {/* The tour of the "?" in the header; without it the screen stays as it is. */}
+            <ErrorBoundary resetKey={position.at} fallback={null}><HelpLauncher businessId={setup.businessId} pageId={setup.pageId} screen="setup" locale={locale} toursOnly /></ErrorBoundary>
             <StepList setup={setup} t={t} open={listed} onClose={() => setListed(false)} onLeave={() => { setListed(false); onLeave(); }} />
           </div>
         </StepsContext.Provider>

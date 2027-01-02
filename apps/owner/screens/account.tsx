@@ -11,7 +11,7 @@ import { cn } from "@/apps/shared/utils";
 import { ownerRequest, ownerRequestErrorCode } from "../api";
 import { contactUrl } from "../contact";
 import { useSignOut } from "../sign-out/use-sign-out";
-import { pathFor, textLink } from "../ui";
+import { pathFor, textLink, TourButton } from "../ui";
 import type { ContextProps, Me } from "../types";
 import { BottomSheet } from "./catalog/sheet-parts";
 
@@ -86,7 +86,7 @@ function NameBox({ locale, name, onName }: { locale: "en" | "ar"; name: string |
   return (
     <div className="grid gap-2">
       <label htmlFor="account-name" className="text-sm font-semibold">{t.name}</label>
-      <div className="relative">
+      <div data-help="tour.account.name" className="relative">
         <Input id="account-name" dir="auto" autoComplete="name" maxLength={60} value={text} className={cn("h-13 text-base font-semibold", locale === "ar" ? "pl-11 text-right" : "pr-11 text-left")}
           aria-invalid={state.kind === "failed" && state.why === "letters" ? true : undefined}
           onChange={(event) => { setText(event.target.value); setState({ kind: "idle" }); }}
@@ -165,11 +165,12 @@ export default function Account({ businessId, pageId, locale, me, onName, cashie
         <Link to={pathFor(businessId, pageId, "more")} aria-label={t.back} className={buttonVariants({ variant: "secondary", size: "touch-icon" })}>
           <Back aria-hidden="true" className="size-5" />
         </Link>
-        <h1 className="text-2xl font-semibold tracking-tight">{t.title}</h1>
+        <h1 className="min-w-0 flex-1 text-2xl font-semibold tracking-tight">{t.title}</h1>
+        {me && <TourButton sub="account" />}
       </div>
       {!me ? <LoadingState /> : <>
         <NameBox locale={locale} name={me.name} onName={onName} />
-        <div className="grid justify-items-start gap-1">
+        <div data-help="tour.account.email" className="grid justify-items-start gap-1">
           <p className="text-sm font-semibold">{t.email}</p>
           <p className="max-w-full text-base font-semibold [overflow-wrap:anywhere]"><bdi dir="ltr">{me.email}</bdi></p>
           <p className="text-sm text-muted-foreground">{t.another}</p>
@@ -177,13 +178,13 @@ export default function Account({ businessId, pageId, locale, me, onName, cashie
             <MessageCircle aria-hidden="true" className="size-5" />{t.message}
           </a>
         </div>
-        <button type="button" onClick={() => { setSignedOut(false); setAsking(true); }}
+        <button type="button" data-help="tour.account.lost" onClick={() => { setSignedOut(false); setAsking(true); }}
           className="flex min-h-16 w-full items-center justify-between gap-3 border-y py-3 text-start outline-none focus-visible:ring-2 focus-visible:ring-ring active:bg-muted">
           <span><span className="block text-base font-semibold">{t.lost}</span><span className="block text-sm text-muted-foreground">{t.lostHint}</span></span>
           <Forward aria-hidden="true" className="size-5 shrink-0" />
         </button>
         <p aria-live="polite" className={signedOut ? "text-sm font-semibold" : "sr-only"}>{signedOut ? t.done : ""}</p>
-        <Button type="button" variant="secondary" size="touch-lg" className="w-full text-base" disabled={leave.busy} onClick={leave.signOut}>
+        <Button type="button" variant="secondary" size="touch-lg" data-help="tour.account.out" className="w-full text-base" disabled={leave.busy} onClick={leave.signOut}>
           <LogOut aria-hidden="true" className="rtl:rotate-180" />{t.out}
         </Button>
         {leave.sheet}

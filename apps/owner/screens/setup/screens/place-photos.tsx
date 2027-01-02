@@ -98,7 +98,7 @@ export function PlacePhotos() {
         ))}
         {roomFor(gallery, null) > 0 && (
           <li>
-            <button type="button" data-add-photos aria-label={t("Add photos", "إضافة صور")} disabled={busy} onClick={() => choose(null)}
+            <button type="button" data-add-photos data-help="tour.setup.place.photos" aria-label={t("Add photos", "إضافة صور")} disabled={busy} onClick={() => choose(null)}
               className={cn("grid aspect-square w-full place-content-center rounded-xl bg-muted outline-none transition-transform active:scale-95 focus-visible:ring-3 focus-visible:ring-ring/50 motion-reduce:transition-none", busy && "opacity-50")}>
               <Plus aria-hidden="true" className="size-6" />
             </button>

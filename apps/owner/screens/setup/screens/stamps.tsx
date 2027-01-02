@@ -130,7 +130,7 @@ export default function Screen() {
         <p className="text-center text-lg font-bold"><bdi>{offerWords(card.stampsNeeded, card, ar)}</bdi></p>
       </div>
 
-      <div className="flex min-h-14 items-center justify-between gap-3 rounded-2xl border-2 px-3">
+      <div data-help="tour.setup.stamps.needed" className="flex min-h-14 items-center justify-between gap-3 rounded-2xl border-2 px-3">
         <span className="font-semibold">{t("Stamps needed", "عدد الأختام")}</span>
         <span className="flex items-center gap-2">
           <Button type="button" variant="secondary" size="touch-icon" aria-label={t("One stamp less", "ختم أقل")} disabled={card.stampsNeeded <= from} onClick={() => step(-1)}><Minus aria-hidden="true" /></Button>
@@ -141,7 +141,7 @@ export default function Screen() {
 
       <div className="grid gap-1.5">
         <p className="text-sm font-semibold">{t("What is free?", "ما المجاني؟")}</p>
-        <div role="radiogroup" aria-label={t("What is free?", "ما المجاني؟")} className="flex flex-wrap gap-1.5">
+        <div role="radiogroup" data-help="tour.setup.stamps.free" aria-label={t("What is free?", "ما المجاني؟")} className="flex flex-wrap gap-1.5">
           {choices.map((choice) => (
             <button key={choice.id} type="button" role="radio" aria-checked={same(choice.words)} onClick={() => change(choice.words)} className={chip(same(choice.words))}><bdi>{choice.label[locale]}</bdi></button>
           ))}
@@ -158,7 +158,7 @@ export default function Screen() {
           fallback={<p className="rounded-2xl border p-3 text-sm">{line || t("No line", "بدون سطر")}</p>} />
       </div>
 
-      <SetupRow icon={SlidersHorizontal} testId="rules" title={t("Rules", "القواعد")} sub={gap} onPress={() => { setRule(null); setSheet("rules"); }} />
+      <SetupRow icon={SlidersHorizontal} testId="rules" help="tour.setup.stamps.rules" title={t("Rules", "القواعد")} sub={gap} onPress={() => { setRule(null); setSheet("rules"); }} />
 
       <SetupSheet open={sheet === "rules"} locale={locale} title={t("Stamp card rules", "قواعد بطاقة الأختام")} onClose={() => setSheet(null)}>
         {rule

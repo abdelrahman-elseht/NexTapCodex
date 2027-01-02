@@ -277,13 +277,13 @@ export default function Screen() {
           {noManager && (
             <div className="grid gap-2 rounded-2xl bg-muted p-3" data-no-manager>
               <p role="status" className="text-sm">{managerFirst(ar)}</p>
-              <Button type="button" variant="outline" size="touch" data-add-manager className="h-auto justify-self-start bg-background whitespace-normal" onClick={addManager}>
+              <Button type="button" variant="outline" size="touch" data-add-manager data-help="tour.setup.people.manager" className="h-auto justify-self-start bg-background whitespace-normal" onClick={addManager}>
                 <Plus aria-hidden="true" />{addManagerLabel(ar)}
               </Button>
             </div>
           )}
           {staff && (full ? <p className="text-sm text-muted-foreground">{t.full}</p> : (
-            <Button type="button" variant="secondary" size="touch-lg" className="h-auto w-full text-base whitespace-normal" data-add-open onClick={() => { setStaffUndo(null); setOpen({ kind: "add" }); }}>
+            <Button type="button" variant="secondary" size="touch-lg" className="h-auto w-full text-base whitespace-normal" data-add-open data-help="tour.setup.people.add" onClick={() => { setStaffUndo(null); setOpen({ kind: "add" }); }}>
               <Plus aria-hidden="true" />{typed.add?.name.trim() ? t.finishAdding(typed.add.name.trim()) : plan.staffExtras ? t.addWaiter : t.add}
             </Button>
           ))}
@@ -309,7 +309,7 @@ export default function Screen() {
           )}
           <UndoLine undo={helperUndo} label={t.undo} />
           {helpers.team && (
-            <Button type="button" variant="secondary" size="touch-lg" className="w-full text-base" data-invite-open onClick={() => setOpen({ kind: "invite" })}>
+            <Button type="button" variant="secondary" size="touch-lg" className="w-full text-base" data-invite-open data-help="tour.setup.people.invite" onClick={() => setOpen({ kind: "invite" })}>
               <Plus aria-hidden="true" />{t.invite}
             </Button>
           )}

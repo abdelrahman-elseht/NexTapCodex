@@ -59,7 +59,7 @@ export function ReachPlace({ open, setOpen, held, setHeld }: PlaceTyped) {
 
   return (
     <div>
-      <SetupRow icon={MapPin} title={place} sub={t("Map and directions", "الخريطة والاتجاهات")} testId="address" open={open === "address"} onPress={() => toggle("address")}>
+      <SetupRow icon={MapPin} title={place} sub={t("Map and directions", "الخريطة والاتجاهات")} testId="address" help="tour.setup.reach.address" open={open === "address"} onPress={() => toggle("address")}>
         <AddressBox key={typed || directions} start={typed || directions} label={t("Address or Google Maps link", "العنوان أو رابط خرائط Google")}
           onSave={(value) => {
             let saved: ProfileModel = model;
@@ -67,14 +67,14 @@ export function ReachPlace({ open, setOpen, held, setHeld }: PlaceTyped) {
             setFields((now) => statusesAfter(now, saved));
           }} />
       </SetupRow>
-      <SetupRow icon={Store} title={t("Branches", "الفروع")} testId="branches" open={open === "branches"} warn={warn}
+      <SetupRow icon={Store} title={t("Branches", "الفروع")} testId="branches" help="tour.setup.reach.branches" open={open === "branches"} warn={warn}
         onPress={() => { if (open !== "branches" && !branches.length && !branch) setBranch(NEW_BRANCH); toggle("branches"); }}
         sub={branches.length ? branches.map((branch) => branch.name).join(t(", ", "، ")) : model.location ? t(`${model.location} only`, `${model.location} فقط`) : t("This place only", "هذا المكان فقط")}
         end={branches.length ? undefined : <Plus aria-hidden="true" className="size-[18px] shrink-0 text-muted-foreground" />}>
         <Branches held={held} setHeld={setHeld} />
       </SetupRow>
       {(wifiOffered || Boolean(model.wifi) || Boolean(wifi)) && (
-        <SetupRow icon={Wifi} title={t("Wi-Fi for guests", "واي فاي للعملاء")} sub={(wifiWrong && wifi?.ssid) || readWifi(model).ssid || t("Not set", "لم يُضبط")} warn={wifiWarn} testId="wifi" open={open === "wifi"} onPress={() => toggle("wifi")}>
+        <SetupRow icon={Wifi} title={t("Wi-Fi for guests", "واي فاي للعملاء")} sub={(wifiWrong && wifi?.ssid) || readWifi(model).ssid || t("Not set", "لم يُضبط")} warn={wifiWarn} testId="wifi" help="tour.setup.reach.wifi" open={open === "wifi"} onPress={() => toggle("wifi")}>
           <WifiBoxes form={wifi ?? readWifi(model)} setForm={setWifi} />
         </SetupRow>
       )}

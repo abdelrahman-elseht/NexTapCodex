@@ -128,7 +128,7 @@ export default function Screen() {
       <h2 className="text-sm font-semibold">{title}</h2>
       <div className={cn("grid gap-2", columns)}>
         {list.map((entry) => (
-          <button key={entry.id} type="button" data-entry={entry.kind} onClick={() => open(entry)} className="grid min-w-0 content-start gap-0.5 rounded-xl bg-muted p-3 text-start transition-transform active:scale-95 motion-reduce:transition-none">
+          <button key={entry.id} type="button" data-entry={entry.kind} data-help="tour.setup.reach.link" onClick={() => open(entry)} className="grid min-w-0 content-start gap-0.5 rounded-xl bg-muted p-3 text-start transition-transform active:scale-95 motion-reduce:transition-none">
             <span className="flex items-center justify-between gap-2"><KindIcon kind={entry.kind} /><Pencil aria-hidden="true" className="size-3.5 text-muted-foreground" /></span>
             <span className="truncate text-sm font-semibold"><bdi>{entryTitle(entry, locale)}</bdi></span>
             <span dir="auto" className="truncate text-xs text-muted-foreground rtl:text-right">{spaced(entryLine(entry)) || t("Add the number", "أضف الرقم")}</span>
@@ -169,7 +169,7 @@ export default function Screen() {
       {cards(t("Follow you", "للمتابعة"), groups.follow, "grid-cols-2 min-[360px]:grid-cols-3")}
       {cards(t("Pay you", "للدفع"), groups.pay, "grid-cols-2")}
 
-      <Button type="button" variant="secondary" size="touch" data-add className="h-[52px] rounded-xl text-base font-semibold" onClick={() => setSheet({ page: "add" })}>
+      <Button type="button" variant="secondary" size="touch" data-add data-help="tour.setup.reach.add" className="h-[52px] rounded-xl text-base font-semibold" onClick={() => setSheet({ page: "add" })}>
         <Plus aria-hidden="true" />{t("Add a number or link", "أضف رقمًا أو رابطًا")}
       </Button>
 
@@ -208,7 +208,7 @@ function MainNumber({ name, label, saved, typed, placeholder, problem, onType, o
   const [editing, setEditing] = useState(false);
   return (
     <div className="grid gap-1">
-      <label className="flex min-h-[4.25rem] items-center gap-3 rounded-xl border border-foreground px-3 py-1.5 focus-within:ring-3 focus-within:ring-ring/50">
+      <label data-help="tour.setup.reach.number" className="flex min-h-[4.25rem] items-center gap-3 rounded-xl border border-foreground px-3 py-1.5 focus-within:ring-3 focus-within:ring-ring/50">
         <span aria-hidden="true" className="grid size-11 shrink-0 place-content-center rounded-xl bg-muted"><Phone className="size-5" /></span>
         <span className="grid min-w-0 flex-1">
           <span className="text-xs text-muted-foreground">{name}</span>

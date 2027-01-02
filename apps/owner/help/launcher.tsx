@@ -32,7 +32,8 @@ function leftMidway(businessId: string, pageId: string) {
 export function HelpLauncher({ ready = true, ...props }: Omit<HostProps, "request" | "onHandled"> & { ready?: boolean }) {
   const [request, setRequest] = useState<HelpRequest | null>(null);
   const [Host, setHost] = useState<ComponentType<HostProps> | null>(null);
-  const fromAddress = () => { const next = addressRequest(); if (next) setRequest(next); };
+  const fromAddress = () => {
+    if (props.toursOnly) return; const next = addressRequest(); if (next) setRequest(next); };
   useEffect(() => {
     listener = setRequest;
     if (asked) { setRequest(asked); asked = null; }
@@ -43,11 +44,11 @@ export function HelpLauncher({ ready = true, ...props }: Omit<HostProps, "reques
   useEffect(() => fromAddress(), [props.screen]);
   const [Offer, setOffer] = useState<ComponentType<OfferProps> | null>(null);
   // Nothing is offered on the cashier phone (its "?" opens its tour), nor while an order has the screen.
-  const offers = !props.counter && !props.aside;
+  const offers = !props.counter && !props.aside && !props.toursOnly;
   useEffect(() => {
-    if (!props.counter) void import("./tour/offer").then((module) => setOffer(() => module.default), () => undefined);
-  }, [props.counter]);
-  const wanted = ready && (Boolean(request) || leftMidway(props.businessId, props.pageId));
+    if (!props.counter && !props.toursOnly) void import("./tour/offer").then((module) => setOffer(() => module.default), () => undefined);
+  }, [props.counter, props.toursOnly]);
+  const wanted = ready && (Boolean(request) || (!props.toursOnly && leftMidway(props.businessId, props.pageId)));
   useEffect(() => {
     // A failed load (offline, an old cached app) leaves the app as it is.
     if (wanted && !Host) void import("./tour/host").then((module) => setHost(() => module.default), () => undefined);

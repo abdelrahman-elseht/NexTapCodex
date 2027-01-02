@@ -76,7 +76,7 @@ export default function Screen() {
           <Question t={t} name="untimed" title={t.untimed} chips={untimedChips(settings.saved!.untimed)} chipText={t.short} off={{ value: 0, label: t.noCountdown }} settings={settings} />
           {values.red !== undefined && <Question t={t} name="red" title={t.red} chips={RED_CHIPS} chipText={t.short} settings={settings} />}
           {values.table !== undefined && values.gap !== undefined && (
-            <SetupRow icon={Shield} testId="limits" wrap open={false} title={t.limits} sub={t.limitsNow(values.table, values.gap)} onPress={() => setLimits(true)} />
+            <SetupRow icon={Shield} testId="limits" help="tour.setup.ready-time.limits" wrap open={false} title={t.limits} sub={t.limitsNow(values.table, values.gap)} onPress={() => setLimits(true)} />
           )}
           <LimitsSheet t={t} locale={locale} open={limits} settings={settings} onClose={() => setLimits(false)} />
         </>

@@ -7,6 +7,7 @@ import { Button } from "@/apps/shared/components/ui/button";
 import { Input } from "@/apps/shared/components/ui/input";
 import { Textarea } from "@/apps/shared/components/ui/textarea";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/apps/shared/components/ui/alert-dialog";
+import { TourButton } from "@/apps/owner/ui";
 import { cn } from "@/apps/shared/utils";
 import { plainBox } from "@/apps/owner/number-text";
 import { arMinutes } from "@/workers/phase1-foundation/src/domain/arabic-minutes";
@@ -201,9 +202,9 @@ export function ProductPage(props: ProductPageProps) {
     </div>
 
     {words && <BottomSheet locale={locale} onClose={() => setWords(false)}>
-      <SheetFrame locale={locale} title={text(locale, "Name, price and description", "الاسم والسعر والوصف")} onClose={() => setWords(false)} help="catalog.product.words.sheet"
+      <SheetFrame locale={locale} title={text(locale, "Name, price and description", "الاسم والسعر والوصف")} onClose={() => setWords(false)} help="catalog.product.words.sheet" tour={<TourButton sub="catalog-product-words" />}
         footer={<Button type="button" size="touch-lg" data-help="catalog.product.words.done" className="w-full text-base font-semibold" onClick={() => setWords(false)}>{text(locale, "Done", "تم")}</Button>}>
-        {([language, language === "en" ? "ar" : "en"] as const).map((lang) => <label key={lang} className="grid gap-1 text-sm font-medium">{lang === "en" ? text(locale, "English title", "العنوان بالإنجليزية") : text(locale, "Arabic title", "العنوان بالعربية")}
+        {([language, language === "en" ? "ar" : "en"] as const).map((lang) => <label key={lang} data-help="tour.words.name" className="grid gap-1 text-sm font-medium">{lang === "en" ? text(locale, "English title", "العنوان بالإنجليزية") : text(locale, "Arabic title", "العنوان بالعربية")}
           <Input dir={lang === "ar" ? "rtl" : "ltr"} data-help={`catalog.product.title.${lang}`} value={product.title[lang] ?? ""} maxLength={200} className="h-11" aria-invalid={Boolean(errors[`${product.id}:title.${lang}`])} autoFocus={Boolean(errors[`${product.id}:title.${lang}`])} onChange={(event) => set({ title: { ...product.title, [lang]: event.target.value } })} />
           {errors[`${product.id}:title.${lang}`] && <span className="font-normal text-destructive">{errors[`${product.id}:title.${lang}`]}</span>}
         </label>)}
@@ -214,7 +215,7 @@ export function ProductPage(props: ProductPageProps) {
           </span>
           {priceError && <span className="font-normal text-destructive">{priceError}</span>}
         </label>
-        {([language, language === "en" ? "ar" : "en"] as const).map((lang) => <label key={lang} className="grid gap-1 text-sm font-medium">{lang === "en" ? text(locale, "English description", "الوصف بالإنجليزية") : text(locale, "Arabic description", "الوصف بالعربية")}
+        {([language, language === "en" ? "ar" : "en"] as const).map((lang) => <label key={lang} data-help="tour.words.description" className="grid gap-1 text-sm font-medium">{lang === "en" ? text(locale, "English description", "الوصف بالإنجليزية") : text(locale, "Arabic description", "الوصف بالعربية")}
           <Textarea dir={lang === "ar" ? "rtl" : "ltr"} value={product.description?.[lang] ?? ""} maxLength={2000} onChange={(event) => set({ description: { ...product.description, [lang]: event.target.value } })} />
         </label>)}
       </SheetFrame>

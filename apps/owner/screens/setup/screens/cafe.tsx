@@ -185,8 +185,8 @@ export default function Screen() {
       )}
       {typing ? (
         <div className="grid gap-2">
-          {nameBoxes}
-          {placeBoxes}
+          <div data-help="tour.setup.cafe.name" className="grid gap-2">{nameBoxes}</div>
+          <div data-help="tour.setup.cafe.place" className="grid gap-2">{placeBoxes}</div>
           <div className="grid">{photosRow}{ratingRow}</div>
         </div>
       ) : (

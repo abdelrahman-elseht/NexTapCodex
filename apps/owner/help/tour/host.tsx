@@ -35,6 +35,8 @@ export interface HostProps {
   onHandled: () => void;
   /** The cashier phone: its own lessons, and none of the owner's. */
   counter?: boolean;
+  /** The new café setup: page tours opened by its "?" and nothing else. A lesson left midway stays as it is, and no press leads out of setup. */
+  toursOnly?: boolean;
   /** Something more urgent has the screen (an order): nothing of Help is drawn, and the lesson waits where it is. */
   aside?: boolean;
   /** The same for a page tour only, which blocks every tap: something on the page waits for a press (an Undo, an order to
@@ -50,13 +52,13 @@ export interface HostProps {
 const lessonsFor = (counter: boolean) => Object.fromEntries(Object.entries(all).filter(([, topic]) => Boolean(topic.counter) === counter));
 const registries = { owner: lessonsFor(false), counter: lessonsFor(true) };
 
-export default function HelpHost({ businessId, pageId, screen, locale, request, onHandled, counter = false, aside: pageAside = false, tourAside = false, onExamples, onExampleDone, access = null }: HostProps) {
+export default function HelpHost({ businessId, pageId, screen, locale, request, onHandled, counter = false, toursOnly = false, aside: pageAside = false, tourAside = false, onExamples, onExampleDone, access = null }: HostProps) {
   // A lesson that is not theirs is not there: an address, a lesson left midway or another lesson's offer cannot open it.
   const topics = useMemo(() => counter ? registries.counter
     : Object.fromEntries(Object.entries(registries.owner).filter(([, topic]) => mayFollow(topic, access))), [counter, access]);
   const step = (state: State, event: EngineEvent) => reduce(state, event, topics);
   const [state, dispatch] = useReducer(step, null, () => {
-    const resume = readResume(businessId, pageId);
+    const resume = toursOnly ? null : readResume(businessId, pageId);
     return resume ? step(initialState, { type: "restore", ...resume }) : initialState;
   });
   const words = hostWords[locale];
@@ -146,7 +148,7 @@ export default function HelpHost({ businessId, pageId, screen, locale, request, 
     if (request.pressed) {
       const parts = topics[id] ? partsOf(topics[id], readWorld(document, screen, null, window.innerWidth)).length : 0;
       // One part is still shown on a page that has no written steps.
-      if (parts < 2 && (!parts || all[id]?.help)) { onHandled(); openSteps(all[id]); return; }
+      if (parts < 2 && (!parts || all[id]?.help)) { onHandled(); if (!toursOnly) openSteps(all[id]); return; }
     }
     dispatch({ type: "open", topicId: id });
     if (request.tour) {
@@ -157,7 +159,7 @@ export default function HelpHost({ businessId, pageId, screen, locale, request, 
   }, [request, screen]);
 
   useEffect(() => {
-    if (state.status === "ready" || topic?.tour) return;
+    if (toursOnly || state.status === "ready" || topic?.tour) return;
     const gone = state.status === "idle" || state.status === "done" || (state.seen === "saving" && topic?.steps[state.step]?.leaves);
     saveResume(businessId, pageId, gone || !state.topicId ? null : { topicId: state.topicId, step: state.step, checkpoint: state.checkpoint });
   }, [state.status, state.topicId, state.step, state.checkpoint, state.seen]);

@@ -88,7 +88,7 @@ export default function Screen() {
 
   const count = (n: number) => (locale === "en" ? enCount(n, "item") : arCount(n, ["صنف واحد", "صنفان", "أصناف", "صنفًا"]));
   const pages = marks.pages === 1 ? t("your menu page", "صفحة من قائمتك") : t(`your ${marks.pages} menu pages`, arCount(marks.pages, ["صفحة واحدة", "صفحتين", "صفحات", "صفحة"]) + " من قائمتك");
-  const addOwn = <AddButton testId="section" label={t("Add your own section", "أضف قسمًا من عندك")} onPress={() => setOpen({ kind: "section", section: null })} />;
+  const addOwn = <AddButton testId="section" help="tour.setup.sections.own" label={t("Add your own section", "أضف قسمًا من عندك")} onPress={() => setOpen({ kind: "section", section: null })} />;
   const list = menu.categories.length > 0 && (
     <SectionList ctx={ctx} menu={menu} onEdit={(section) => setOpen({ kind: "section", section })}
       onMove={(from, to) => change((draft) => ({ ...draft, categories: move(draft.categories, from, to) }))} />
@@ -133,7 +133,7 @@ export default function Screen() {
             ))}
           </div>
           {addOwn}
-          <SetupRow icon={Keyboard} testId="type-wait" title={t("Type items while you wait", "اكتب أصنافًا أثناء الانتظار")} sub={t("We never change what you typed", "لا نغيّر ما كتبته")}
+          <SetupRow icon={Keyboard} testId="type-wait" help="tour.setup.sections.wait" title={t("Type items while you wait", "اكتب أصنافًا أثناء الانتظار")} sub={t("We never change what you typed", "لا نغيّر ما كتبته")}
             end={<span aria-hidden="true" />} onPress={() => setOpen({ kind: "item" })} />
         </>
       )}
@@ -211,7 +211,7 @@ function Ideas({ menu, draft, onEdit }: { menu: Menu; draft: CatalogDraft; onEdi
       </div>
       {rows.map((row) => (
         <div key={row.id} data-idea={row.id} className="flex min-h-[52px] items-center gap-2 border-b">
-          <button type="button" role="checkbox" aria-checked={row.on} onClick={row.press} className="flex min-h-[52px] min-w-0 flex-1 items-center gap-3 text-start outline-none focus-visible:ring-3 focus-visible:ring-ring/50">
+          <button type="button" role="checkbox" data-help="tour.setup.sections.idea" aria-checked={row.on} onClick={row.press} className="flex min-h-[52px] min-w-0 flex-1 items-center gap-3 text-start outline-none focus-visible:ring-3 focus-visible:ring-ring/50">
             <Tick on={row.on} />
             <span className="grid min-w-0"><span className="font-semibold break-words"><bdi>{row.title}</bdi></span><span className="text-sm break-words text-muted-foreground">{row.note}</span></span>
           </button>

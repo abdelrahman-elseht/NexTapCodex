@@ -74,7 +74,7 @@ export function AddMenu({ locale, menu, onChange, onType, onPaste, onReady, onSe
     )),
   ];
   const tile = (Icon: LucideIcon, title: string, sub: string, press: () => void, testId: string) => (
-    <button type="button" data-tile={testId} onClick={press} className="grid content-start gap-0.5 rounded-2xl bg-muted p-3 text-start outline-none transition-transform focus-visible:ring-3 focus-visible:ring-ring/50 active:scale-[0.98]">
+    <button type="button" data-tile={testId} data-help={testId === "type" ? "tour.setup.sections.type" : "tour.setup.sections.paste"} onClick={press} className="grid content-start gap-0.5 rounded-2xl bg-muted p-3 text-start outline-none transition-transform focus-visible:ring-3 focus-visible:ring-ring/50 active:scale-[0.98]">
       <Icon aria-hidden="true" className="mb-1.5 size-6" />
       <span className="font-semibold">{title}</span>
       <span className="text-sm text-muted-foreground">{sub}</span>
@@ -94,7 +94,7 @@ export function AddMenu({ locale, menu, onChange, onType, onPaste, onReady, onSe
       <ul className="grid">
         {rows.map((row) => (
           <li key={row.key} data-ready={row.key} className="flex items-center gap-2 border-b">
-            <button type="button" role="checkbox" aria-checked={row.on} aria-label={row.title} onClick={row.tick} className="grid size-11 shrink-0 place-content-center rounded-lg outline-none focus-visible:ring-3 focus-visible:ring-ring/50"><Tick on={row.on} /></button>
+            <button type="button" role="checkbox" data-help="tour.setup.sections.tick" aria-checked={row.on} aria-label={row.title} onClick={row.tick} className="grid size-11 shrink-0 place-content-center rounded-lg outline-none focus-visible:ring-3 focus-visible:ring-ring/50"><Tick on={row.on} /></button>
             <button type="button" data-open onClick={row.open} className="flex min-h-14 min-w-0 flex-1 items-center gap-2 py-1 text-start outline-none focus-visible:ring-3 focus-visible:ring-ring/50">
               <span className="grid min-w-0 flex-1"><span className="truncate font-semibold"><bdi>{row.title}</bdi></span><span className="text-sm break-words text-muted-foreground">{row.sub}</span></span>
               <ChevronRight aria-hidden="true" className="size-[18px] shrink-0 text-muted-foreground rtl:-scale-x-100" />

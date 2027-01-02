@@ -93,7 +93,7 @@ export function ItemPhotos({ menu, sections, tabs, chosen, onChoose, job, state 
         const product = menu.products.find((each) => each.id === target.current);
         if (file && product) void putOnItem(job, ctx, product, file);
       }} />
-      <div role="group" aria-label={t("Sections", "الأقسام")} className="-mx-4 flex gap-1.5 overflow-x-auto px-4 py-0.5">
+      <div role="group" data-help="tour.setup.photos.tabs" aria-label={t("Sections", "الأقسام")} className="-mx-4 flex gap-1.5 overflow-x-auto px-4 py-0.5">
         {tabs.map((each) => (
           <button key={each.id} type="button" aria-pressed={each.id === tab.id} data-tab={each.id} onClick={() => onChoose(each.id)}
             ref={each.id === tab.id ? (node) => node?.scrollIntoView?.({ block: "nearest", inline: "nearest" }) : undefined}
@@ -126,10 +126,10 @@ export function ItemPhotos({ menu, sections, tabs, chosen, onChoose, job, state 
               {state.busyItems.includes(product.id) ? (
                 <span role="status" className="flex min-h-11 items-center gap-1.5 text-sm text-muted-foreground"><Loader2 aria-hidden="true" className="size-4 motion-safe:animate-spin" />{t("Saving", "جارٍ الحفظ")}</span>
               ) : product.imageAssetId ? (
-                <button type="button" data-change aria-label={t(`Change the photo of ${name}`, `غيّر صورة «${name}»`)} onClick={() => setChanging(product.id)}
+                <button type="button" data-change data-help="tour.setup.photos.change" aria-label={t(`Change the photo of ${name}`, `غيّر صورة «${name}»`)} onClick={() => setChanging(product.id)}
                   className="min-h-11 shrink-0 rounded-lg px-2 text-sm text-muted-foreground outline-none focus-visible:ring-3 focus-visible:ring-ring/50">{t("Change", "غيّر")}</button>
               ) : (
-                <Button type="button" variant="outline" size="touch-icon" data-add aria-label={t(`Add a photo of ${name}`, `أضف صورة «${name}»`)} onClick={() => pickFile(product.id)}><Plus aria-hidden="true" /></Button>
+                <Button type="button" variant="outline" size="touch-icon" data-add data-help="tour.setup.photos.one" aria-label={t(`Add a photo of ${name}`, `أضف صورة «${name}»`)} onClick={() => pickFile(product.id)}><Plus aria-hidden="true" /></Button>
               )}
             </li>
           );

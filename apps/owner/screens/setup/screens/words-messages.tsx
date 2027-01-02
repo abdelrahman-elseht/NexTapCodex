@@ -93,7 +93,7 @@ export function WordsMessages({ page, languages, write }: { page: ProfileModel; 
         </div>
       )}
       <h2 className="text-sm font-semibold text-muted-foreground">{t.service}</h2>
-      <button type="button" data-service-message aria-label={`${t.change(t.serviceTitle)}: ${bookNowIn(language)}`} onClick={() => setOpen("service")} className={cn(bubble, "text-start")}>
+      <button type="button" data-service-message data-help="tour.setup.words.message" aria-label={`${t.change(t.serviceTitle)}: ${bookNowIn(language)}`} onClick={() => setOpen("service")} className={cn(bubble, "text-start")}>
         <p dir={dir} lang={language} className="min-h-7 break-words whitespace-pre-wrap">{parts}</p>
       </button>
       {plan.cart && (
@@ -105,14 +105,14 @@ export function WordsMessages({ page, languages, write }: { page: ProfileModel; 
                 ? <span key={index} className="underline decoration-dotted decoration-2 underline-offset-4">{words[piece.word]}</span>
                 : <span key={index} className="text-muted-foreground"><bdi>{piece.order}</bdi></span>));
               return wordsIn(line).length
-                ? <button key={line.id} type="button" data-line={line.id} aria-label={t.change(orderLineLabel(line))} onClick={() => setOpen(line)} className="block min-h-9 w-full rounded-lg py-0.5 text-start break-words whitespace-pre-wrap">{inside}</button>
+                ? <button key={line.id} type="button" data-line={line.id} data-help="tour.setup.words.line" aria-label={t.change(orderLineLabel(line))} onClick={() => setOpen(line)} className="block min-h-9 w-full rounded-lg py-0.5 text-start break-words whitespace-pre-wrap">{inside}</button>
                 : <p key={line.id} className="py-0.5 break-words">{inside}</p>;
             })}
           </div>
         </>
       )}
       <p className="text-sm text-muted-foreground">{plan.cart ? t.hint : t.serviceHint}</p>
-      <Button type="button" variant="secondary" size="touch" className="h-12 w-full rounded-xl font-semibold" data-ready={before ? "undo" : "ready"} onClick={before ? undo : ready}>
+      <Button type="button" variant="secondary" size="touch" className="h-12 w-full rounded-xl font-semibold" data-ready={before ? "undo" : "ready"} data-help={before ? undefined : "tour.setup.words.ready"} onClick={before ? undo : ready}>
         {before ? <Undo2 aria-hidden="true" /> : <RotateCcw aria-hidden="true" />}{before ? t.undo : t.ready}
       </Button>
 

@@ -1,6 +1,7 @@
 // Owns the windows of the "sections" screen: one section (both names, photo, place, merge, delete), a new item typed by
 // hand, a pasted list, the common items of a ready section, and a menu page that was not clear. The bottom window and its
 // frame are the Products screen's; the section photo is the page editor's. Excludes saving (the caller's `onChange`).
+import type { Anchor } from "@/apps/owner/help/anchors";
 import { useEffect, useMemo, useRef, useState, type MutableRefObject } from "react";
 import { ArrowDown, ArrowUp, Camera, ChevronRight, ChevronsRight, Keyboard, Merge, Plus, Trash2 } from "lucide-react";
 import { Button } from "@/apps/shared/components/ui/button";
@@ -279,9 +280,9 @@ export function UnclearSheet({ ctx, pages, total, onRetake, onType, onClose }: {
   );
 }
 
-export function AddButton({ label, onPress, testId }: { label: string; onPress: () => void; testId: string }) {
+export function AddButton({ label, onPress, testId, help }: { label: string; onPress: () => void; testId: string; help?: Anchor }) {
   return (
-    <Button type="button" variant="secondary" size="touch" data-add={testId} className="h-12 w-full rounded-xl text-base font-semibold" onClick={onPress}>
+    <Button type="button" variant="secondary" size="touch" data-add={testId} data-help={help} className="h-12 w-full rounded-xl text-base font-semibold" onClick={onPress}>
       <Plus aria-hidden="true" />{label}
     </Button>
   );

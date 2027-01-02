@@ -1,6 +1,7 @@
 // The page tours (help/topics/tours.ts): one for every screen in the side menu, short parts in both languages, and only
 // the parts this owner has are shown and counted (plan, permission, empty list, setting off). The same for the full-screen
-// pages inside a route (help/topics/sub-tours.ts) and the cashier phone (help/topics/counter-tours.ts).
+// pages inside a route (help/topics/sub-tours.ts), the cashier phone (help/topics/counter-tours.ts) and the new café
+// setup (help/topics/setup-tours.ts).
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -8,17 +9,20 @@ import { initialState, reduce, view, type Event, type State, type World } from "
 import { topics } from "@/apps/owner/help/topics";
 import { counterTours } from "@/apps/owner/help/topics/counter-tours";
 import { exampleTours } from "@/apps/owner/help/topics/example-tours";
+import { setupTours } from "@/apps/owner/help/topics/setup-tours";
 import { subTours } from "@/apps/owner/help/topics/sub-tours";
 import { mayFollow } from "@/apps/owner/help/access";
 import type { Topic } from "@/apps/owner/help/types";
 import { tours } from "@/apps/owner/help/topics/tours";
 import { navGroups } from "@/apps/owner/workspace";
+import { SETUP_SCREENS } from "@/workers/phase1-foundation/src/domain/setup-screens";
 
 const run = (state: State, ...events: Event[]) => events.reduce((current, event) => reduce(current, event, topics), state);
 const seen = (screen: string, present: string[]): Event => ({ type: "world", world: { screen, present, states: {}, item: null } satisfies World });
 const parts = (state: State) => view(state, topics)!.parts.map((index) => view(state, topics)!.topic.steps[index]!.anchor);
 const begin = (present: string[]) => run(initialState, seen("loyalty", present), { type: "open", topicId: "tour-loyalty" }, { type: "start" });
 
+const NO_MENU_ENTRY = ["tour-more", "tour-account"];
 const ticks = ["tour.ticks.search", "tour.ticks.item"];
 const makeTimes = ["tour.times.new", "tour.times.special"];
 
@@ -103,14 +107,15 @@ describe("page tours", () => {
     expect(subTours.map((tour) => tour.id).sort()).toEqual(shown.sort());
     for (const tour of subTours) {
       checkParts(tour);
-      expect(tours.map((one) => one.id), tour.id).toContain(`tour-${tour.within}`);
+      // More and Your account are screens of their own, with no side-menu entry and so no tour offered by itself
+      if (!NO_MENU_ENTRY.includes(tour.id)) expect(tours.map((one) => one.id), tour.id).toContain(`tour-${tour.within}`);
       expect(tours.map((one) => one.id), tour.id).not.toContain(tour.id);
       expect(topics[tour.id]).toBe(tour);
     }
   });
 
-  it("leads to the written steps from every page but Help itself and the Telegram bot, which has none yet", () => {
-    expect([...tours, ...subTours].filter((tour) => !tour.help).map((tour) => tour.id)).toEqual(["tour-help", "tour-telegram"]);
+  it("leads to the written steps from every page but Help itself, and the Telegram bot, More and Your account, which have none yet", () => {
+    expect([...tours, ...subTours].filter((tour) => !tour.help).map((tour) => tour.id)).toEqual(["tour-help", "tour-telegram", ...NO_MENU_ENTRY]);
   });
 
   it("gives a team member the tour of a product's page with the Products screen, and not without it", () => {
@@ -247,6 +252,69 @@ describe("the cashier phone's tours", () => {
   it("does not stop a cashier lesson, which names no screen, when the page changes", () => {
     const lesson = run(initialState, seen("counter-stamps", ["counter.phone"]), { type: "open", topicId: "counter-stamp" }, { type: "start" });
     expect(run(lesson, seen("counter-orders", ["counter.nav-stamps"])).status).toBe("running");
+  });
+});
+
+describe("the new café setup's tours", () => {
+  const say = (name: string) => `tour.setup.${name}`;
+  const START = "tour.setup.next";
+  const live = ["live.qr", "live.link", "live.share", "live.next"].map(say);
+  /** What can be on view at once, on the screens that have more than one state. */
+  const STATES: Record<string, string[][]> = {
+    services: [["services.tick", "services.open", "services.idea", "services.own", "next"].map(say),
+      [say("services.sides"), "photo.service", say("services.description"), say("services.other"), say("done")],
+      ["services.sides", "services.points", "services.opens", "services.message", "services.other", "done"].map(say)],
+    words: [["words.tabs", "words.button", "next"], ["words.tabs", "words.title", "words.cart", "next"], ["words.tabs", "words.message", "words.line", "words.ready", "next"],
+      ["words.tabs", "words.big", "words.footer-line", "words.links", "words.logo", "words.contact", "next"]].map((state) => state.map(say)),
+    "page-ready": [["ready.fix", "ready.page", "ready.parts", "ready.news", "ready.again", "next", "keep-going"].map(say), live],
+    sections: [["steps", "sections.move", "sections.edit", "sections.idea", "sections.own", "next"], ["steps", "sections.type", "sections.paste", "sections.tick", "sections.own", "next"],
+      ["steps", "sections.move", "sections.edit", "sections.own", "sections.wait", "next"]].map((state) => state.map(say)),
+    prices: [["prices.tabs", "prices.doubts", "prices.open", "prices.price", "prices.add", "prices.several", "next"].map(say),
+      ["photo.catalog", ...["prices.words", "prices.extras", "prices.tags", "prices.place", "prices.guests", "done"].map(say)],
+      // the item as guests see it: the picture and the way back
+      ["prices.seen", "done"].map(say)],
+    photos: [["photos.check", "photos.add", "photos.open", "photos.split", "photos.tips", "next", "skip"], ["photos.tabs", "photos.one", "photos.change", "next"],
+      ["photos.which", "photos.other", "photos.type", "photos.not", "next", "skip"]].map((state) => state.map(say)),
+    // a stop before closing goes with the opening hours, the chosen times with times of its own
+    ways: [["ways.ways", "ways.tables", "ways.price", "ways.free", "ways.times", "ways.stop", "next"], ["ways.ways", "ways.tables", "ways.price", "ways.free", "ways.times", "ways.chosen", "next"]].map((state) => state.map(say)),
+    "menu-ready": [["ready.fix", "ready.page", "ready.menu", "ready.no-price", "ready.no-photo", "next", "keep-going"].map(say), live],
+    "orders-ready": [["ready.fix", "ready.page", "ready.done", "ready.left", "ready.again", "next", "skip"].map(say), [...live, say("live.lessons"), say("live.special")]],
+  };
+
+  it("has one for every screen of setup, of at most 7 parts on view with at most 12 words each", () => {
+    expect(setupTours.map((tour) => tour.id).sort()).toEqual(SETUP_SCREENS.map((screen) => `tour-setup-${screen}`).sort());
+    for (const tour of setupTours) {
+      const anchors = tour.steps.map((step) => step.anchor as string);
+      const states = STATES[tour.id.slice("tour-setup-".length)] ?? [anchors];
+      expect([...new Set(states.flat())].sort(), tour.id).toEqual([...anchors].sort());
+      for (const state of states) {
+        expect(state.length, tour.id).toBeGreaterThanOrEqual(2);
+        expect(state.length, tour.id).toBeLessThanOrEqual(7);
+      }
+      for (const { kind, screen, say: words } of tour.steps) {
+        expect(kind).toBe("read");
+        expect(`tour-${screen}`).toBe(tour.id);
+        expect(words.en.split(" ").length, words.en).toBeLessThanOrEqual(12);
+        expect(words.ar.split(" ").length, words.ar).toBeLessThanOrEqual(12);
+        expect(`${words.en} ${words.ar}`).not.toMatch(/\bPOS\b|بي او اس|\u2014/i);
+      }
+    }
+  });
+
+  it("never leads out of setup to the written steps", () => {
+    for (const tour of setupTours) {
+      expect(topics[tour.id]).toBe(tour);
+      expect(tour).toMatchObject({ tour: true, within: "setup" });
+      expect(tour.help).toBeUndefined();
+    }
+  });
+
+  it("explains the button under the screen on every one, and ends when the next screen opens", () => {
+    for (const tour of setupTours) expect(tour.steps.map((step) => step.anchor), tour.id).toContain(START);
+    const at = (sub: string): Event => ({ type: "world", world: { screen: "setup", sub, present: [START, say("hours.days")], states: {}, item: null } });
+    const hours = run(initialState, at("setup-hours"), { type: "open", topicId: "tour-setup-hours" }, { type: "start" });
+    expect(parts(hours)).toEqual([say("hours.days"), START]);
+    expect(run(hours, at("setup-reach")).status).toBe("idle");
   });
 });
 

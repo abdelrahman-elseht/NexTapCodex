@@ -121,19 +121,19 @@ export function ServiceView({ open, html, writing, onSide, onDraft, onClose }: {
 
   return (
     <div className="grid gap-3" data-service-view={card.id}>
-      <div role="tablist" className="grid grid-cols-2 gap-1 rounded-xl bg-muted p-1">{tab("front", v.front)}{tab("back", v.back)}</div>
+      <div role="tablist" data-help="tour.setup.services.sides" className="grid grid-cols-2 gap-1 rounded-xl bg-muted p-1">{tab("front", v.front)}{tab("back", v.back)}</div>
       <div className="mx-auto w-[86%]"><PartPicture html={html} prepare={open.side === "back" ? back : front} ratio={CARD_RATIO} label={open.side === "back" ? t.back : t.front} /></div>
       {writing && <p role="status" className="text-sm text-muted-foreground">{t.writing}</p>}
       {open.side === "front" ? (
         <>
           <PhotoPicker ctx={ctx} slot="service" look="tile" caption label={v.photo} image={card.image} alt={title.trim() || v.photo} onChange={(image) => patch({ image })}
             beside={<TextBox id="setup-service-name" label={v.name} value={title} maxLength={TEXT_LIMITS.serviceTitle.max} autoComplete="off" error={asked ? nameError ?? undefined : undefined} onChange={(event) => rename(event.target.value)} />} />
-          <WordsBox id="setup-service-description" label={v.description} value={card.description} maxLength={TEXT_LIMITS.serviceDescription.max} className="min-h-20" onChange={(event) => patch({ description: event.target.value })} />
+          <div data-help="tour.setup.services.description"><WordsBox id="setup-service-description" label={v.description} value={card.description} maxLength={TEXT_LIMITS.serviceDescription.max} className="min-h-20" onChange={(event) => patch({ description: event.target.value })} /></div>
         </>
       ) : (
         <>
           <TextBox id="setup-service-price" label={`${v.price} (${currencyLabel(pageCurrency(model), locale)}) · ${v.shownAs}`} inputMode="decimal" autoComplete="off" value={priceText} error={priceError ?? undefined} onChange={(event) => price(event.target.value)} />
-          <fieldset className="grid gap-1.5">
+          <fieldset data-help="tour.setup.services.points" className="grid gap-1.5">
             <legend className="mb-1.5 text-sm font-semibold text-muted-foreground">{v.points}</legend>
             {points.map((point, at) => (
               <TextBox key={at} id={`setup-service-point-${at + 1}`} label={v.point(at + 1)} value={point} maxLength={TEXT_LIMITS.serviceBullet.max} className="h-11 font-normal" onChange={(event) => setPoint(at, event.target.value)} />
@@ -142,7 +142,7 @@ export function ServiceView({ open, html, writing, onSide, onDraft, onClose }: {
           <div className="grid gap-2">
             <h2 className="text-sm font-semibold text-muted-foreground">{v.button}</h2>
             <TextBox id="setup-service-words" label={v.words} value={action} placeholder={button} maxLength={MAX_CTA_LABEL_LENGTH} autoComplete="off" error={actionError ?? undefined} onChange={(event) => words(event.target.value)} />
-            <div role="radiogroup" aria-label={v.opens} className="grid grid-cols-[1.4fr_1fr_1fr_1fr_1fr] gap-1 rounded-xl bg-muted p-1">
+            <div role="radiogroup" data-help="tour.setup.services.opens" aria-label={v.opens} className="grid grid-cols-[1.4fr_1fr_1fr_1fr_1fr] gap-1 rounded-xl bg-muted p-1">
               {CTA_TARGETS.map((target) => (
                 <button key={target} type="button" role="radio" aria-checked={to === target} onClick={() => { if (target !== to) { setOwn(false); goes(target, ""); } }}
                   className={cn("min-h-11 min-w-0 rounded-[10px] text-xs font-semibold transition-transform active:scale-95", to === target ? "bg-foreground text-background" : "text-foreground")}>
@@ -164,7 +164,7 @@ export function ServiceView({ open, html, writing, onSide, onDraft, onClose }: {
             )}
             {hasMessage(to) && (
               <>
-                <button type="button" aria-expanded={writingMessage} onClick={() => setWritingMessage((value) => !value)} className="flex min-h-14 w-full items-center gap-3 text-start">
+                <button type="button" data-help="tour.setup.services.message" aria-expanded={writingMessage} onClick={() => setWritingMessage((value) => !value)} className="flex min-h-14 w-full items-center gap-3 text-start">
                   <span aria-hidden="true" className="flex size-12 shrink-0 items-center justify-center rounded-xl bg-muted"><MessageCircle className="size-5" /></span>
                   <span className="grid min-w-0 flex-1">
                     <span className="text-base font-semibold">{v.message}</span>
@@ -186,7 +186,7 @@ export function ServiceView({ open, html, writing, onSide, onDraft, onClose }: {
       )}
       {index >= 0 && (
         <div className="border-t">
-          <ValueLine label={v.other(other)} value={text(open.side === "front" ? "title" : "actionLabel") || v.otherNone} open={second} onPress={() => setSecond((value) => !value)} />
+          <div data-help="tour.setup.services.other"><ValueLine label={v.other(other)} value={text(open.side === "front" ? "title" : "actionLabel") || v.otherNone} open={second} onPress={() => setSecond((value) => !value)} /></div>
           {second && (open.side === "front" ? (
             <div className="grid gap-2">
               <TextBox id="setup-service-other-name" label={v.name} dir={dir} lang={other} value={text("title")} maxLength={TEXT_LIMITS.serviceTitle.max} onChange={(event) => translate("title", event.target.value)} />

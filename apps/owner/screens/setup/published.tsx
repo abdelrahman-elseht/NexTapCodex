@@ -70,11 +70,11 @@ export function Published({ part, following }: { part: SetupPart; following: Set
       <p className="text-sm text-muted-foreground">{t.note}</p>
       {share && (
         <>
-          <div role="img" aria-label={t.qr} data-qr className="w-52 overflow-hidden rounded-xl bg-white p-2 [&>svg]:h-auto [&>svg]:w-full" dangerouslySetInnerHTML={{ __html: share.svg }} />
-          <p className="flex max-w-full gap-2 rounded-[10px] border px-3 py-2 text-sm"><span className="shrink-0 text-muted-foreground">{t.link}</span><bdi dir="ltr" data-testid="page-link" className="min-w-0 truncate font-medium">{share.address.replace(/^https?:\/\//, "")}</bdi></p>
+          <div role="img" data-help="tour.setup.live.qr" aria-label={t.qr} data-qr className="w-52 overflow-hidden rounded-xl bg-white p-2 [&>svg]:h-auto [&>svg]:w-full" dangerouslySetInnerHTML={{ __html: share.svg }} />
+          <p data-help="tour.setup.live.link" className="flex max-w-full gap-2 rounded-[10px] border px-3 py-2 text-sm"><span className="shrink-0 text-muted-foreground">{t.link}</span><bdi dir="ltr" data-testid="page-link" className="min-w-0 truncate font-medium">{share.address.replace(/^https?:\/\//, "")}</bdi></p>
         </>
       )}
-      <div className="grid w-full grid-cols-3 gap-2">
+      <div data-help="tour.setup.live.share" className="grid w-full grid-cols-3 gap-2">
         <Button type="button" variant="secondary" className="h-14 flex-col gap-1 text-xs" disabled={!share} onClick={() => void send()}><Share2 aria-hidden="true" />{t.share}</Button>
         <Button type="button" variant="secondary" className="h-14 flex-col gap-1 text-xs" disabled={!share} onClick={() => void copy()}>{copied ? <Check aria-hidden="true" /> : <Copy aria-hidden="true" />}{copied ? t.copied : t.copy}</Button>
         <Button type="button" variant="secondary" className="h-14 flex-col gap-1 text-xs" disabled={!share} onClick={() => share && printQrSheet(share.svg, share.title, share.address, locale === "ar" ? "rtl" : "ltr")}><Printer aria-hidden="true" />{t.print}</Button>

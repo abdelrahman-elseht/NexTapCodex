@@ -143,7 +143,7 @@ export default function SendScreen() {
         <h1 className="text-2xl font-semibold leading-snug">{ai ? t.title : t.plainTitle}</h1>
         <p className="text-sm text-muted-foreground">{ai ? t.sub : t.plainSub}</p>
       </div>
-      <label className="flex min-h-14 items-center gap-2.5 rounded-2xl border px-3 py-2 focus-within:border-foreground">
+      <label data-help="tour.setup.send.name" className="flex min-h-14 items-center gap-2.5 rounded-2xl border px-3 py-2 focus-within:border-foreground">
         <span className="grid min-w-0 flex-1">
           <span className="text-[13px] leading-snug text-muted-foreground">{t.name}</span>
           <input data-owner-name autoComplete="name" maxLength={80} value={owner.name} className="h-6 min-h-6! w-full min-w-0 bg-transparent text-start text-base font-semibold outline-none"

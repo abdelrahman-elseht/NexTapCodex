@@ -59,6 +59,12 @@ function Boxes({ codes, read, onType, label, max, long }: {
   );
 }
 
+/** What the screen's tour lights each row by (help/topics/setup-tours.ts). */
+const MARKS = {
+  word: { help: "tour.setup.words.big" }, line: { help: "tour.setup.words.footer-line" }, links: { help: "tour.setup.words.links" },
+  logo: { help: "tour.setup.words.logo" }, contact: { help: "tour.setup.words.contact" },
+} as const;
+
 export function WordsBottom({ page, languages, write, line }: { page: ProfileModel; languages: Languages; write: Write; line: (id: "footerWord") => Line }) {
   const setup = useSetup();
   const { locale, businessId, pageId, ctx } = setup;
@@ -78,7 +84,7 @@ export function WordsBottom({ page, languages, write, line }: { page: ProfileMod
   const hasHours = Boolean(page.openingHours.length);
   const hasAbout = Boolean(page.about.body.trim());
   const row = (sheet: Sheet, title: string, sub: string, label: string, opens = false) =>
-    <WordsRow testId={sheet} title={title} sub={sub} label={label} opens={opens} onPress={() => setOpen(sheet)} />;
+    <WordsRow {...MARKS[sheet]} testId={sheet} title={title} sub={sub} label={label} opens={opens} onPress={() => setOpen(sheet)} />;
   const done = <Button type="button" size="touch-lg" className="w-full text-base font-semibold" onClick={close}>{t.done}</Button>;
   const titles: Record<Sheet, string> = { word: t.bigWord, line: t.line, links: t.links, logo: t.logo, contact: t.contact };
 

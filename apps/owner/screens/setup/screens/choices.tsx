@@ -258,8 +258,8 @@ export default function Screen() {
   return (
     <div ref={root} className="grid gap-3" data-section={id}>
       {heading}
-      <SectionTabs label={t("Sections", "الأقسام")} chosen={id} onChoose={(next) => { setFull(0); setHint(""); setChosen(next); }}
-        list={sections.map((entry) => ({ id: entry.section.id, name: say(entry.section.title, locale) }))} />
+      <div data-help="tour.setup.choices.tabs" className="min-w-0"><SectionTabs label={t("Sections", "الأقسام")} chosen={id} onChoose={(next) => { setFull(0); setHint(""); setChosen(next); }}
+        list={sections.map((entry) => ({ id: entry.section.id, name: say(entry.section.title, locale) }))} /></div>
 
       {removed?.sectionId === id && (
         <div role="status" data-undo className="flex items-center justify-between gap-3 rounded-xl bg-muted py-1 ps-3 pe-1 text-sm">
@@ -292,12 +292,12 @@ export default function Screen() {
 
       <div className="grid">
         {cards.some((card) => card.origin !== "menu" && !card.only) && (
-          <SetupRow icon={ListChecks} testId="which" onPress={() => setOpen({ kind: "which" })}
+          <SetupRow icon={ListChecks} testId="which" help="tour.setup.choices.which" onPress={() => setOpen({ kind: "which" })}
             title={t(`Goes on ${placedOn.length} of ${enCount(items.length, "item")}`, `تُضاف إلى ${placedOn.length} من ${arCount(items.length, ["صنف واحد", "صنفين", "أصناف", "صنفًا"])}`)}
             sub={left.length ? t(`Not on ${named(left)}`, `ليس على ${named(left)}`) : t(`Every item in ${sectionName}`, `كل أصناف «${sectionName}»`)} />
         )}
       </div>
-      <AddButton testId="choice" label={t("Add your own choice", "أضف اختيارًا من عندك")} onPress={() => setOpen({ kind: "add" })} />
+      <AddButton testId="choice" help="tour.setup.choices.own" label={t("Add your own choice", "أضف اختيارًا من عندك")} onPress={() => setOpen({ kind: "add" })} />
 
       {open?.kind === "edit" && <OptionFlow key={open.card.key} {...flow} options={windowOptions(open.card)} groupId={open.card.group.id} onChange={(next) => edited(open.card, next)} />}
       {open?.kind === "add" && <OptionFlow {...flow} options={windowOptions()} onChange={(next) => added(windowOptions(), next)} />}

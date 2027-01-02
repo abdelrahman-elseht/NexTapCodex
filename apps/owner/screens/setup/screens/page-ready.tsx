@@ -52,11 +52,11 @@ export default function Screen() {
     <>
       <Checkpoint preview={<PhonePicture onPress={() => setOpen("page")} />}>
         <li className="border-b">
-          <SetupRow testId="parts" icon={ArrowUpDown} title={t("Move or hide parts", "رتّب الأجزاء أو أخفِها")}
+          <SetupRow testId="parts" help="tour.setup.ready.parts" icon={ArrowUpDown} title={t("Move or hide parts", "رتّب الأجزاء أو أخفِها")}
             sub={hidden ? t(`${hidden} hidden`, `المخفي: ${hidden}`) : t("All shown", "كلها ظاهرة")} onPress={() => setOpen("parts")} />
         </li>
         <li className="border-b">
-          <SetupRow testId="news" icon={Megaphone} title={t("Today's news", "خبر اليوم")} sub={news || t("Nothing yet", "لا يوجد خبر")} onPress={() => setOpen("news")} />
+          <SetupRow testId="news" help="tour.setup.ready.news" icon={Megaphone} title={t("Today's news", "خبر اليوم")} sub={news || t("Nothing yet", "لا يوجد خبر")} onPress={() => setOpen("news")} />
         </li>
       </Checkpoint>
       <Sheet open={open === "page"} onOpenChange={(next) => { if (!next) setOpen(null); }}>

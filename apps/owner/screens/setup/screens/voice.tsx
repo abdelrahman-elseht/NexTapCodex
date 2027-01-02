@@ -29,7 +29,7 @@ function VoiceCard({ on, name, note, texts, locale, onTick, onPencil, pencilLabe
   ) : null;
   return (
     <li data-voice-on={on} className={cn("flex min-w-0 items-start gap-3 rounded-2xl p-3", on ? "border-2 border-foreground" : "m-px border")}>
-      <Checkbox checked={on} onCheckedChange={onTick} aria-label={name} className="mt-0.5 size-7 rounded-lg [&_svg]:size-5!" />
+      <Checkbox checked={on} data-help="tour.setup.voice.tick" onCheckedChange={onTick} aria-label={name} className="mt-0.5 size-7 rounded-lg [&_svg]:size-5!" />
       <button type="button" tabIndex={-1} aria-hidden="true" onClick={onTick} className="grid min-w-0 flex-1 gap-1 text-start">
         <span className="flex flex-wrap items-baseline justify-between gap-x-2">
           <span className="text-sm font-semibold">{name}</span>
@@ -38,7 +38,7 @@ function VoiceCard({ on, name, note, texts, locale, onTick, onPencil, pencilLabe
         {line(locale, true)}
         {line(otherOf(locale), !texts[locale])}
       </button>
-      <button type="button" aria-label={pencilLabel} onClick={onPencil} className="flex size-11 shrink-0 items-center justify-center rounded-[10px] border transition-transform active:scale-95 motion-reduce:transition-none">
+      <button type="button" data-help="tour.setup.voice.edit" aria-label={pencilLabel} onClick={onPencil} className="flex size-11 shrink-0 items-center justify-center rounded-[10px] border transition-transform active:scale-95 motion-reduce:transition-none">
         <Pencil aria-hidden="true" className="size-4" />
       </button>
     </li>
@@ -141,18 +141,18 @@ export default function Screen() {
         {hasOwn(choice.own) && card("own", t.yourWay, undefined, () => setSheet("own"))}
       </ul>
       {!hasOwn(choice.own) && (
-        <button type="button" data-own onClick={() => setSheet("own-new")} className="flex min-h-16 items-center gap-3 rounded-2xl border border-dashed border-muted-foreground/50 p-2.5 text-start transition-transform active:scale-[0.98] motion-reduce:transition-none">
+        <button type="button" data-own data-help="tour.setup.voice.own" onClick={() => setSheet("own-new")} className="flex min-h-16 items-center gap-3 rounded-2xl border border-dashed border-muted-foreground/50 p-2.5 text-start transition-transform active:scale-[0.98] motion-reduce:transition-none">
           <span aria-hidden="true" className="grid size-11 shrink-0 place-content-center rounded-xl bg-muted"><PencilLine className="size-5" /></span>
           <span className="grid min-w-0 flex-1"><span className="font-semibold">{t.own}</span><span className="text-sm text-muted-foreground">{t.ownSub}</span></span>
           <Plus aria-hidden="true" className="size-5 shrink-0" />
         </button>
       )}
       {spare.length > 0 && (
-        <div role="group" aria-label={t.chips} className="flex flex-wrap gap-2">
+        <div role="group" data-help="tour.setup.voice.more" aria-label={t.chips} className="flex flex-wrap gap-2">
           {spare.map((voice) => <Button key={voice} type="button" variant="secondary" size="touch" className="rounded-xl px-4" onClick={() => add(voice)}>{VOICE_NAMES[voice][locale]}</Button>)}
         </div>
       )}
-      <SetupRow icon={Languages} testId="language" title={both ? t.language(t.languages[first]) : t.only(t.languages[first])} sub={both ? t.other(t.languages[otherOf(first)]) : t.onlySub}
+      <SetupRow icon={Languages} testId="language" help="tour.setup.voice.language" title={both ? t.language(t.languages[first]) : t.only(t.languages[first])} sub={both ? t.other(t.languages[otherOf(first)]) : t.onlySub}
         onPress={() => setSheet("language")} />
 
       <SetupSheet open={open !== null} locale={locale} title={open ? VOICE_NAMES[open][locale] : ""} onClose={() => setSheet(null)}>

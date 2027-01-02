@@ -20,7 +20,7 @@ export function Example({ t, items, countdown }: { t: ReadyCopy; items: TimedIte
   const longest = items.at(-1)?.minutes ?? null;
   const total = countdown && readyInMinutes(longest, countdown.extra, countdown.untimed);
   return (
-    <div className="grid gap-1 rounded-2xl bg-muted px-4 py-3" data-example>
+    <div className="grid gap-1 rounded-2xl bg-muted px-4 py-3" data-example data-help="tour.setup.ready-time.example">
       {items.map((item, index) => (
         <p key={item.name + index} className={cn("flex items-baseline justify-between gap-3 text-[15px]", index === items.length - 1 && "font-semibold")}>
           <span className="min-w-0 break-words"><bdi>{item.name}</bdi></span><span className="shrink-0">{t.minutes(item.minutes)}</span>
@@ -56,7 +56,8 @@ export function Question({ t, name, title, note, chips, chipText, settings, off 
   return (
     <section className="grid gap-1.5" data-question={name}>
       <h2 className="text-sm font-semibold text-muted-foreground" id={`setup-ready-${name}`}>{title}</h2>
-      <div role="group" aria-labelledby={`setup-ready-${name}`} className="flex flex-wrap gap-1.5">
+      <div role="group" aria-labelledby={`setup-ready-${name}`}
+        data-help={name === "extra" ? "tour.setup.ready-time.extra" : name === "untimed" ? "tour.setup.ready-time.untimed" : "tour.setup.ready-time.red"} className="flex flex-wrap gap-1.5">
         {chips.map((n) => <button key={n} type="button" aria-pressed={!other && value === n} data-chip={n} onClick={() => press(n)} className={chip(!other && value === n)}>{chipText(n)}</button>)}
         {off ? <button type="button" aria-pressed={value === off.value} data-chip={off.value} onClick={() => press(off.value)} className={chip(value === off.value)}>{off.label}</button>
           : <button type="button" aria-pressed={other} data-chip="other" onClick={() => setAsked(true)} className={chip(other)}>{t.other}</button>}

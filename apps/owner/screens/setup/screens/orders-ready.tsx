@@ -2,6 +2,7 @@
 // ready". Small pictures of the page, then what is done (press a line to change it) and what is left for any time. The
 // publishing and what follows are the frame's (checkpoint.tsx). Excludes the pictures (orders-ready-pictures.tsx) and the
 // lines' words (orders-ready-model.ts).
+import type { Anchor } from "@/apps/owner/help/anchors";
 import { useEffect, useState, type ComponentProps } from "react";
 import { CircleAlert, CircleCheck, type LucideIcon } from "lucide-react";
 import { cn } from "@/apps/shared/utils";
@@ -83,17 +84,17 @@ export default function Screen() {
     left.push({ key: "phone", title: t("Set up the counter phone", "جهّز هاتف الكاونتر"), sub: t("Until then orders do not ring", "حتى تجهّزه لن يرن مع الطلبات"), to: "arrive" });
   }
 
-  const row = (line: Line, icon: LucideIcon) => (
+  const row = (line: Line, icon: LucideIcon, mark: { help: Anchor }) => (
     <li key={line.key} className="border-b">
-      <SetupRow icon={icon} testId={`ready-${line.key}`} wrap title={line.title} sub={line.sub} onPress={() => go(line.to)} />
+      <SetupRow {...mark} icon={icon} testId={`ready-${line.key}`} wrap title={line.title} sub={line.sub} onPress={() => go(line.to)} />
     </li>
   );
 
   return (
     <Checkpoint preview={<ReadyPictures menu={items.length > 0} />}>
-      {done.map((line) => row(line, Done))}
+      {done.map((line) => row(line, Done, { help: "tour.setup.ready.done" }))}
       {left.length > 0 && <li><h2 className="pt-3 text-sm font-semibold text-muted-foreground">{t("Still to do, any time", "يمكنك عملها في أي وقت")}</h2></li>}
-      {left.map((line) => row(line, Left))}
+      {left.map((line) => row(line, Left, { help: "tour.setup.ready.left" }))}
     </Checkpoint>
   );
 }

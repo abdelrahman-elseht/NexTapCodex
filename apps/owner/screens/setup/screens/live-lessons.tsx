@@ -27,8 +27,8 @@ export function LiveLessons() {
         {lessons.map((lesson) => (
           <li key={lesson.key} className="border-b"><SetupRow icon={lesson.icon} testId={`lesson-${lesson.key}`} wrap title={lesson.title} sub={how} onPress={() => open(lesson.route)} /></li>
         ))}
-        <li className="border-b"><SetupRow icon={CircleHelp} testId="lessons-all" wrap title={setupCopy(locale).live.lessons} onPress={() => open("help")} /></li>
-        {plan.menuTimes && <li className="border-b"><SetupRow icon={CalendarDays} testId="special-menu" wrap title={t("A menu for a day or a season", "قائمة ليوم أو موسم")}
+        <li className="border-b"><SetupRow icon={CircleHelp} testId="lessons-all" help="tour.setup.live.lessons" wrap title={setupCopy(locale).live.lessons} onPress={() => open("help")} /></li>
+        {plan.menuTimes && <li className="border-b"><SetupRow icon={CalendarDays} testId="special-menu" help="tour.setup.live.special" wrap title={t("A menu for a day or a season", "قائمة ليوم أو موسم")}
           sub={t("Optional. Make one in Menu times.", "اختياري. أنشئها من «أوقات القائمة».")} onPress={() => open("catalog?view=times")} /></li>}
       </ul>
     </div>

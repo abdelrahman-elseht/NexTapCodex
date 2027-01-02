@@ -40,7 +40,7 @@ function PhotoTile({ tile, name, wide, working, busy, onAdd, onOpen }: { tile: T
   const done = withPhoto.length;
   const total = tile.items.length;
   const add = (
-    <button type="button" data-add disabled={busy} aria-label={t(`Add photos to ${name}`, `أضف صورًا إلى «${name}»`)} onClick={onAdd}
+    <button type="button" data-add data-help="tour.setup.photos.add" disabled={busy} aria-label={t(`Add photos to ${name}`, `أضف صورًا إلى «${name}»`)} onClick={onAdd}
       className={cn("relative grid size-9 shrink-0 place-content-center rounded-[9px] bg-background outline-none transition-transform after:absolute after:-inset-1 focus-visible:ring-3 focus-visible:ring-ring/50 active:scale-95 disabled:opacity-40", wide && "size-11 rounded-xl")}>
       <Plus aria-hidden="true" className="size-5" />
     </button>
@@ -78,7 +78,7 @@ function PhotoTile({ tile, name, wide, working, busy, onAdd, onOpen }: { tile: T
           {add}
         </div>
         {thumbs}
-        <button type="button" data-open onClick={onOpen} className={cn("grid gap-1", open)}>
+        <button type="button" data-open data-help="tour.setup.photos.open" onClick={onOpen} className={cn("grid gap-1", open)}>
           <span data-waiting className="text-sm break-words">
             {waiting.length ? <>{t("Waiting for photos of: ", "ننتظر صور: ")}<bdi>{someOf(waiting, locale)}</bdi></> : t("Every item has a photo.", "لكل صنف صورة.")}
           </span>
@@ -97,7 +97,7 @@ function PhotoTile({ tile, name, wide, working, busy, onAdd, onOpen }: { tile: T
         {thumbs}
         {add}
       </div>
-      <button type="button" data-open onClick={onOpen} className={cn("grid gap-0.5", open)}>
+      <button type="button" data-open data-help="tour.setup.photos.open" onClick={onOpen} className={cn("grid gap-0.5", open)}>
         <span className="font-semibold break-words"><bdi>{name}</bdi></span>
         {status}
         {bar}
@@ -180,7 +180,7 @@ export function PhotoTiles({ menu, sections, job, state, problem, onOpen, onChec
       <ReportLines state={state} />
       {state.picks.length > 0 && (
         <div className="rounded-2xl border px-3">
-          <SetupRow testId="unsure" icon={CircleHelp} onPress={onCheck}
+          <SetupRow testId="unsure" help="tour.setup.photos.check" icon={CircleHelp} onPress={onCheck}
             title={t(`${enCount(state.picks.length, "photo")} to check`, `${arCount(state.picks.length, ["صورة واحدة", "صورتان", "صور", "صورة"])} للمراجعة`)}
             sub={t("Say which item each one is", "حدّد صنف كل صورة")} />
         </div>
@@ -210,7 +210,7 @@ export function PhotoTiles({ menu, sections, job, state, problem, onOpen, onChec
             </h2>
             {grid(entry.tiles, true)}
             {entry.section.id && (
-              <div aria-busy={switching} data-row="split" className="flex min-h-14 items-center gap-3 border-b py-1.5">
+              <div aria-busy={switching} data-row="split" data-help="tour.setup.photos.split" className="flex min-h-14 items-center gap-3 border-b py-1.5">
                 {/* its own row, not SetupRow: the title must wrap on a narrow phone */}
                 <span aria-hidden="true" className="grid size-11 shrink-0 place-content-center rounded-xl bg-muted"><FolderTree className="size-5" /></span>
                 <span className="grid min-w-0 flex-1">
@@ -226,7 +226,7 @@ export function PhotoTiles({ menu, sections, job, state, problem, onOpen, onChec
         );
       })}
       <div>
-        <SetupRow testId="tips" icon={Camera} title={t("Good photo tips", "نصائح لصورة جيدة")} sub={t(`Up to ${megabytes(MAX_PHOTO_BYTES)} MB each`, `حتى ${megabytes(MAX_PHOTO_BYTES)} ميجابايت للصورة`)} onPress={() => setTips(true)} />
+        <SetupRow testId="tips" help="tour.setup.photos.tips" icon={Camera} title={t("Good photo tips", "نصائح لصورة جيدة")} sub={t(`Up to ${megabytes(MAX_PHOTO_BYTES)} MB each`, `حتى ${megabytes(MAX_PHOTO_BYTES)} ميجابايت للصورة`)} onPress={() => setTips(true)} />
       </div>
 
       <SetupSheet open={tips} locale={locale} title={t("Good photo tips", "نصائح لصورة جيدة")} onClose={() => setTips(false)}>

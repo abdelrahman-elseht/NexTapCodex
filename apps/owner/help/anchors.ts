@@ -191,6 +191,33 @@ export const ANCHORS = [
   "tour.order.details", "tour.order.ignore", "tour.order.sending", "tour.order.undo", "tour.order.ready", "tour.order.stamped", "tour.order.cancel",
   "tour.order.told", "tour.order.tell", "tour.order.picked-up", "tour.order.remove", "tour.order.not-picked-up", "tour.order.start",
   "tour.order.status", "tour.order.close", "tour.order.failed", "tour.order.try-again",
+  /** More, Your account, and two windows of Products: "From your menu" and a product's name, price and description. */
+  "tour.more.account", "tour.more.page", "tour.more.orders", "tour.more.customers", "tour.more.settings", "tour.more.copy", "tour.more.contact",
+  "tour.account.name", "tour.account.email", "tour.account.lost", "tour.account.out", "tour.from-menu.add", "tour.words.name", "tour.words.description",
+  /** The new café setup (screens/setup; help/topics/setup-tours.ts). */
+  "tour.setup.next", "tour.setup.skip", "tour.setup.steps", "tour.setup.ready.fix", "tour.setup.keep-going", "tour.setup.live.qr", "tour.setup.live.link",
+  "tour.setup.live.share", "tour.setup.live.next", "tour.setup.send.name", "tour.setup.send.logo", "tour.setup.send.cover", "tour.setup.send.social", "tour.setup.send.menu",
+  "tour.setup.cafe.name", "tour.setup.cafe.place", "tour.setup.cafe.photos", "tour.setup.cafe.rating", "tour.setup.look.styles", "tour.setup.look.full", "tour.setup.look.own",
+  "tour.setup.look.other", "tour.setup.look.all", "tour.setup.hours.days", "tour.setup.hours.times", "tour.setup.hours.closed", "tour.setup.hours.special", "tour.setup.hours.clock",
+  "tour.setup.reach.number", "tour.setup.reach.address", "tour.setup.reach.branches", "tour.setup.reach.wifi", "tour.setup.reach.link", "tour.setup.reach.add", "tour.setup.voice.tick",
+  "tour.setup.voice.edit", "tour.setup.voice.own", "tour.setup.voice.more", "tour.setup.voice.language", "tour.setup.services.tick", "tour.setup.services.open", "tour.setup.services.idea",
+  "tour.setup.services.own", "tour.setup.services.sides", "tour.setup.services.description", "tour.setup.services.points", "tour.setup.services.opens", "tour.setup.services.message", "tour.setup.services.other",
+  "tour.setup.done", "tour.setup.questions.tick", "tour.setup.questions.edit", "tour.setup.questions.own", "tour.setup.place.about", "tour.setup.place.photos", "tour.setup.place.review",
+  "tour.setup.words.tabs", "tour.setup.words.button", "tour.setup.words.title", "tour.setup.words.cart", "tour.setup.words.message", "tour.setup.words.line", "tour.setup.words.ready",
+  "tour.setup.words.big", "tour.setup.words.footer-line", "tour.setup.words.links", "tour.setup.words.logo", "tour.setup.words.contact", "tour.setup.ready.page", "tour.setup.ready.parts",
+  "tour.setup.ready.news", "tour.setup.ready.again", "tour.setup.sections.move", "tour.setup.sections.edit", "tour.setup.sections.idea", "tour.setup.sections.type", "tour.setup.sections.paste",
+  "tour.setup.sections.tick", "tour.setup.sections.own", "tour.setup.sections.wait", "tour.setup.flavours.preview", "tour.setup.flavours.tick", "tour.setup.flavours.edit", "tour.setup.flavours.own",
+  "tour.setup.prices.tabs", "tour.setup.prices.doubts", "tour.setup.prices.open", "tour.setup.prices.price", "tour.setup.prices.add", "tour.setup.prices.several", "tour.setup.prices.words",
+  "tour.setup.prices.extras", "tour.setup.prices.tags", "tour.setup.prices.place", "tour.setup.prices.guests", "tour.setup.prices.seen", "tour.setup.choices.tabs", "tour.setup.choices.tick",
+  "tour.setup.choices.edit", "tour.setup.choices.price", "tour.setup.choices.which", "tour.setup.choices.own", "tour.setup.photos.check", "tour.setup.photos.add", "tour.setup.photos.open",
+  "tour.setup.photos.split", "tour.setup.photos.tips", "tour.setup.photos.tabs", "tour.setup.photos.one", "tour.setup.photos.change", "tour.setup.photos.which", "tour.setup.photos.other",
+  "tour.setup.photos.type", "tour.setup.photos.not", "tour.setup.times.minutes", "tour.setup.times.move", "tour.setup.times.longer", "tour.setup.ready.menu", "tour.setup.ready.no-price",
+  "tour.setup.ready.no-photo", "tour.setup.ways.ways", "tour.setup.ways.tables", "tour.setup.ways.price", "tour.setup.ways.free", "tour.setup.ways.times", "tour.setup.ways.chosen",
+  "tour.setup.ways.stop", "tour.setup.bill.tax", "tour.setup.bill.service", "tour.setup.bill.taxed", "tour.setup.bill.currency", "tour.setup.arrive.number", "tour.setup.arrive.phone",
+  "tour.setup.arrive.test", "tour.setup.arrive.remote", "tour.setup.arrive.scan", "tour.setup.arrive.waiter", "tour.setup.ready-time.example", "tour.setup.ready-time.extra", "tour.setup.ready-time.untimed",
+  "tour.setup.ready-time.red", "tour.setup.ready-time.limits", "tour.setup.offers.tick", "tour.setup.offers.edit", "tour.setup.offers.own", "tour.setup.offers.both", "tour.setup.offers.bill",
+  "tour.setup.stamps.needed", "tour.setup.stamps.free", "tour.setup.stamps.rules", "tour.setup.people.edit", "tour.setup.people.manager", "tour.setup.people.add", "tour.setup.people.invite",
+  "tour.setup.ready.done", "tour.setup.ready.left", "tour.setup.live.lessons", "tour.setup.live.special",
 ] as const;
 
 /** Markers on the rows of a list; each also carries `data-help-item=<id>`, so a step can wait for a new one. */

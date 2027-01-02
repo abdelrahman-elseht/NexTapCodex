@@ -82,11 +82,11 @@ export function PlaceAbout() {
               <p dir="auto" className="line-clamp-6 text-sm whitespace-pre-line">{own.body}</p>
             </div>
           )}
-          <Button type="button" variant="outline" size="touch-icon" data-about-edit aria-label={t("Change the words about your place", "عدّل الكلام عن مكانك")}
+          <Button type="button" variant="outline" size="touch-icon" data-about-edit data-help="tour.setup.place.about" aria-label={t("Change the words about your place", "عدّل الكلام عن مكانك")}
             className="absolute end-3 top-3 bg-background" onClick={() => setOpen(true)}><Pencil aria-hidden="true" /></Button>
         </div>
       ) : (
-        <button type="button" data-about-edit onClick={() => setOpen(true)}
+        <button type="button" data-about-edit data-help="tour.setup.place.about" onClick={() => setOpen(true)}
           className="grid min-h-28 justify-items-center content-center gap-2 rounded-2xl border-2 border-dashed border-input px-4 text-center text-base font-semibold outline-none focus-visible:ring-3 focus-visible:ring-ring/50">
           <Pencil aria-hidden="true" className="size-5" />
           {t("Write a few words about your place", "اكتب كلمات قليلة عن مكانك")}

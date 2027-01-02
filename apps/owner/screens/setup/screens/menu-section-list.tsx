@@ -36,7 +36,7 @@ export function SectionList({ ctx, menu, onEdit, onMove }: { ctx: EditorContext;
         const dragging = drag !== null && index === drag.to;
         return (
           <li key={section.id} data-section={section.id} className={cn("flex min-h-[58px] items-center gap-2 border-b bg-background", dragging && "relative z-10 rounded-xl shadow-md")}>
-            <button type="button" aria-label={t(`Move ${name}. Use the up and down arrows.`, `حرّك ${name}. استخدم سهمي الأعلى والأسفل.`)} data-grip
+            <button type="button" aria-label={t(`Move ${name}. Use the up and down arrows.`, `حرّك ${name}. استخدم سهمي الأعلى والأسفل.`)} data-grip data-help="tour.setup.sections.move"
               className="grid min-h-11 w-6 shrink-0 cursor-grab touch-none place-content-center text-muted-foreground outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
               onKeyDown={(event) => {
                 const step = event.key === "ArrowUp" ? -1 : event.key === "ArrowDown" ? 1 : 0;
@@ -56,7 +56,7 @@ export function SectionList({ ctx, menu, onEdit, onMove }: { ctx: EditorContext;
                 {second && second !== name && <><bdi>{second}</bdi> · </>}{locale === "en" ? enCount(count, "item") : arCount(count, ["صنف واحد", "صنفان", "أصناف", "صنفًا"])}
               </span>
             </span>
-            <Button type="button" variant="outline" size="touch-icon" aria-label={t(`Edit ${name}`, `عدّل ${name}`)} data-edit onClick={() => onEdit(section)}><Pencil aria-hidden="true" /></Button>
+            <Button type="button" variant="outline" size="touch-icon" aria-label={t(`Edit ${name}`, `عدّل ${name}`)} data-edit data-help="tour.setup.sections.edit" onClick={() => onEdit(section)}><Pencil aria-hidden="true" /></Button>
           </li>
         );
       })}

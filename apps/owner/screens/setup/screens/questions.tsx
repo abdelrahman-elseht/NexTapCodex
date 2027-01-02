@@ -92,18 +92,18 @@ export default function Screen() {
       <ul>
         {rows.map((row) => (
           <li key={row.key} data-question={row.key} data-ticked={row.on} className="flex min-h-16 items-center gap-3 border-b py-2">
-            <Checkbox checked={row.on} onCheckedChange={() => toggle(row)} aria-label={shown(row.faq, "question")} className="size-7 rounded-lg [&_svg]:size-5!" />
+            <Checkbox data-help="tour.setup.questions.tick" checked={row.on} onCheckedChange={() => toggle(row)} aria-label={shown(row.faq, "question")} className="size-7 rounded-lg [&_svg]:size-5!" />
             <button type="button" tabIndex={-1} aria-hidden="true" onClick={() => toggle(row)} className="grid min-w-0 flex-1 text-start">
               <span dir="auto" className="text-start text-base font-semibold">{shown(row.faq, "question")}</span>
               <span dir="auto" className="line-clamp-2 text-start text-sm text-muted-foreground">{shown(row.faq, "answer") || t.write}</span>
             </button>
-            <button type="button" aria-label={t.edit(shown(row.faq, "question"))} onClick={() => setTarget({ row })} className="flex size-11 shrink-0 items-center justify-center rounded-[10px] border transition-transform active:scale-95 motion-reduce:transition-none">
+            <button type="button" data-help="tour.setup.questions.edit" aria-label={t.edit(shown(row.faq, "question"))} onClick={() => setTarget({ row })} className="flex size-11 shrink-0 items-center justify-center rounded-[10px] border transition-transform active:scale-95 motion-reduce:transition-none">
               <Pencil aria-hidden="true" className="size-4" />
             </button>
           </li>
         ))}
       </ul>
-      <Button type="button" variant="secondary" size="touch" className="h-13 w-full rounded-xl text-base font-semibold" onClick={() => setTarget({ row: null })}><Plus aria-hidden="true" />{t.own}</Button>
+      <Button type="button" variant="secondary" size="touch" className="h-13 w-full rounded-xl text-base font-semibold" data-help="tour.setup.questions.own" onClick={() => setTarget({ row: null })}><Plus aria-hidden="true" />{t.own}</Button>
       <QuestionSheet target={target} locale={locale} language={model.language} taken={taken} onSave={save} onClose={() => setTarget(null)} />
     </>
   );

@@ -32,7 +32,7 @@ export function PersonLine({ letter, name, sub, warn, label, onPress, email }: {
         <span className="text-sm break-words text-muted-foreground">{sub}</span>
         {warn && <span role="status" className="text-sm text-destructive">{warn}</span>}
       </span>
-      <Button type="button" variant="outline" size="touch-icon" aria-label={label} onClick={onPress}><Pencil aria-hidden="true" /></Button>
+      <Button type="button" variant="outline" size="touch-icon" data-help="tour.setup.people.edit" aria-label={label} onClick={onPress}><Pencil aria-hidden="true" /></Button>
     </li>
   );
 }

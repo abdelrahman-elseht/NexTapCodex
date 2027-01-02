@@ -56,7 +56,7 @@ export function PriceRow({ product, currency, typed, bad, priceDoubt, nameDoubt,
   useLayoutEffect(() => { if (focused && !typing.current && document.activeElement === input.current) input.current?.select(); }, [focused]);
   return (
     <li data-item={product.id} className="flex min-h-[52px] items-center gap-3 border-b py-1">
-      <button type="button" data-open onClick={onOpen} className="flex min-w-0 flex-1 items-center gap-3 rounded-lg text-start outline-none focus-visible:ring-3 focus-visible:ring-ring/50">
+      <button type="button" data-open data-help="tour.setup.prices.open" onClick={onOpen} className="flex min-w-0 flex-1 items-center gap-3 rounded-lg text-start outline-none focus-visible:ring-3 focus-visible:ring-ring/50">
         <ProductThumb businessId={businessId} pageId={pageId} locale={locale} product={product} className="size-10 rounded-xl" />
         <span className="grid min-w-0 flex-1">
           <span className="font-semibold break-words"><bdi>{name}</bdi></span>
@@ -67,7 +67,7 @@ export function PriceRow({ product, currency, typed, bad, priceDoubt, nameDoubt,
           {typed === undefined && product.priceMinor === 0 && product.visible && <span data-zero className="text-xs font-medium">{zeroWords(locale, currencyLabel(pageCurrency(model), locale))}</span>}
         </span>
       </button>
-      <input ref={input} inputMode="decimal" autoComplete="off" enterKeyHint="done" maxLength={12} data-price
+      <input ref={input} inputMode="decimal" autoComplete="off" enterKeyHint="done" maxLength={12} data-price data-help="tour.setup.prices.price"
         aria-label={`${t(`Price of ${name} (${currency})`, `سعر ${name} (${currency})`)}${priceDoubt ? t(", hard to read", "، لم يظهر بوضوح") : ""}`}
         aria-invalid={bad} dir={asked && locale === "ar" ? "rtl" : "ltr"} placeholder={focused ? "" : "+"}
         value={asked ? `${value}${t("?", "؟")}` : value}

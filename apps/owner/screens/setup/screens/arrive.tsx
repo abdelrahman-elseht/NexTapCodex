@@ -130,10 +130,10 @@ export default function Screen() {
             </div>
           ) : (
             <div>
-              <SetupRow icon={Smartphone} testId="counter-phone" wrap open={false} title={list.length ? t.counter : t.setUp}
+              <SetupRow icon={Smartphone} testId="counter-phone" help="tour.setup.arrive.phone" wrap open={false} title={list.length ? t.counter : t.setUp}
                 sub={thisPhone ? here ?? "" : list.length ? t.others(list.length) : here ?? t.untilAnswered} onPress={() => setOpen("phone")} />
               <div className={cn(!list.length && "opacity-45")} aria-disabled={!list.length}>
-                <SetupRow icon={BellRing} testId="test-ring" wrap open={false} title={t.test}
+                <SetupRow icon={BellRing} testId="test-ring" help="tour.setup.arrive.test" wrap open={false} title={t.test}
                   sub={!list.length ? t.testAfter : phones.test === "sending" ? t.testing : phones.test === "sent" ? t.testSent : t.testNow}
                   warn={typeof phones.test === "object" ? t.errors[phones.test.problem] ?? phones.test.problem : undefined}
                   {...(list.length ? { onPress: () => { if (phones.test !== "sending") void phones.sendTest(); } } : {})} />
@@ -146,7 +146,7 @@ export default function Screen() {
       {plan.ringing && remote && ways.tables && phones.phones && !branches && (
         <section className="grid gap-2">
           <h2 className={LABEL} id="setup-ring-remote">{t.remoteTitle}</h2>
-          <div role="radiogroup" aria-labelledby="setup-ring-remote" className="grid grid-cols-2 gap-1 rounded-2xl bg-muted p-1">
+          <div role="radiogroup" data-help="tour.setup.arrive.remote" aria-labelledby="setup-ring-remote" className="grid grid-cols-2 gap-1 rounded-2xl bg-muted p-1">
             {([true, false] as const).map((value) => (
               <button key={String(value)} type="button" role="radio" aria-checked={phones.phones!.ringRemote === value} data-ring-remote={String(value)}
                 onClick={() => { if (phones.phones!.ringRemote !== value) phones.chooseRemote(value); }}
@@ -164,8 +164,8 @@ export default function Screen() {
         <section className="grid gap-1">
           <h2 className={LABEL}>{t.tables}</h2>
           <div>
-            <SetupRow icon={ScanLine} testId="waiter-scan" wrap title={t.scan} sub={t.scanSub} />
-            <SetupRow icon={QrCode} testId="waiter-page" wrap open={false} title={t.waiter} sub={t.waiterSub} onPress={() => setOpen("waiter")} />
+            <SetupRow icon={ScanLine} testId="waiter-scan" help="tour.setup.arrive.scan" wrap title={t.scan} sub={t.scanSub} />
+            <SetupRow icon={QrCode} testId="waiter-page" help="tour.setup.arrive.waiter" wrap open={false} title={t.waiter} sub={t.waiterSub} onPress={() => setOpen("waiter")} />
           </div>
         </section>
       )}

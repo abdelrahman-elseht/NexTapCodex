@@ -86,7 +86,7 @@ export function GuestView({ itemId, onBack, onDone }: { itemId: string; onBack: 
   }
   if (!html) return <LoadingState />;
   return (
-    <div ref={setBox} className="relative min-h-[26rem] flex-1 overflow-hidden rounded-2xl border" data-guest="page">
+    <div ref={setBox} data-help="tour.setup.prices.seen" className="relative min-h-[26rem] flex-1 overflow-hidden rounded-2xl border" data-guest="page">
       {!opened && <div className="absolute inset-0 grid place-items-center"><LoadingState /></div>}
       <iframe srcDoc={html} sandbox={DEMO_SANDBOX} title={t("The item as guests see it", "الصنف كما يراه العميل")} data-testid="setup-item-guest" className={`absolute top-0 left-0 block origin-top-left border-0 ${opened ? "" : "opacity-0"}`}
         style={{ width: `${100 / scale}%`, height: `${100 / scale}%`, transform: `scale(${scale})` }}

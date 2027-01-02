@@ -25,7 +25,8 @@ describe("Help for a team member", () => {
 
   it("offers someone who can only look no lesson of a screen their menus leave out", () => {
     const look = member();
-    expect(lessons(look).sort()).toEqual(["share", "share-link", "tour-help", "tour-overview", "tour-share", "tour-usage"]
+    // the tours of the new café setup run only inside it
+    expect(lessons(look).filter((id) => !id.startsWith("tour-setup-")).sort()).toEqual(["share", "share-link", "tour-help", "tour-overview", "tour-share", "tour-usage", "tour-more", "tour-account"]
       .filter((id) => topics[id]).sort());
     for (const id of ["wifi", "wifi-details", "change-price", "sold-out", "edit", "planned-changes", "pager"]) expect(ids(look)).not.toContain(id);
     expect([...new Set(shown(look).map((doc) => doc.screen))].sort()).toEqual(["overview", "share"]);

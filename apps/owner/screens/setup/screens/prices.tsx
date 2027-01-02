@@ -185,13 +185,13 @@ function ListView({ menuState, typed, currency, kept, onOpen }: { menuState: Men
         <>
           <p className="text-sm text-muted-foreground">{t("Your menu has no items yet.", "لا توجد أصناف في قائمتك بعد.")}</p>
           <Button type="button" variant="secondary" size="touch" data-add-menu onClick={() => go("sections")}>{t("Add your menu first", "أضف قائمتك أولًا")}</Button>
-          <Button type="button" variant="secondary" size="touch" data-add="item" onClick={() => setOpen("add")}><Plus aria-hidden="true" />{t("Add an item", "أضف صنفًا")}</Button>
+          <Button type="button" variant="secondary" size="touch" data-add="item" data-help="tour.setup.prices.add" onClick={() => setOpen("add")}><Plus aria-hidden="true" />{t("Add an item", "أضف صنفًا")}</Button>
         </>
       ) : (
         <>
-          <Tabs label={t("Sections", "الأقسام")} tabs={tabs} chosen={section} onChoose={pick} />
+          <div data-help="tour.setup.prices.tabs" className="min-w-0"><Tabs label={t("Sections", "الأقسام")} tabs={tabs} chosen={section} onChoose={pick} /></div>
           {priceDoubts + nameDoubts > 0 && (
-            <div role="status" data-doubts={priceDoubts || nameDoubts} className="flex flex-wrap items-center justify-between gap-x-3 rounded-xl bg-orange-50 px-3 py-1 text-sm text-orange-900">
+            <div role="status" data-help="tour.setup.prices.doubts" data-doubts={priceDoubts || nameDoubts} className="flex flex-wrap items-center justify-between gap-x-3 rounded-xl bg-orange-50 px-3 py-1 text-sm text-orange-900">
               <b className="flex min-h-9 items-center">{priceDoubts
                 ? locale === "en" ? (priceDoubts === 1 ? "1 price was hard to read" : `${priceDoubts} prices were hard to read`)
                   : arCount(priceDoubts, ["سعر واحد لم يظهر بوضوح", "سعران لم يظهرا بوضوح", "أسعار لم تظهر بوضوح", "سعرًا لم يظهر بوضوح"])
@@ -218,8 +218,8 @@ function ListView({ menuState, typed, currency, kept, onOpen }: { menuState: Men
           ) : <p className="py-4 text-center text-sm text-muted-foreground">{t("No items in this section.", "لا توجد أصناف في هذا القسم.")}</p>}
           {unpriced.length > 0 && <p className="text-xs text-muted-foreground" data-unpriced>{noPrice}</p>}
           <div className="grid grid-cols-2 gap-2">
-            <Button type="button" variant="secondary" size="touch" data-add="item" className="h-auto min-h-12 rounded-xl px-2 text-[15px] font-semibold whitespace-normal" onClick={() => setOpen("add")}><Plus aria-hidden="true" />{t("Add an item", "أضف صنفًا")}</Button>
-            <Button type="button" variant="secondary" size="touch" data-add="several" className="h-auto min-h-12 rounded-xl px-2 text-[15px] font-semibold whitespace-normal" onClick={() => { typed.commitAll(); setOpen("several"); }}><ListChecks aria-hidden="true" />{t("Choose several", "اختر عدة")}</Button>
+            <Button type="button" variant="secondary" size="touch" data-add="item" data-help="tour.setup.prices.add" className="h-auto min-h-12 rounded-xl px-2 text-[15px] font-semibold whitespace-normal" onClick={() => setOpen("add")}><Plus aria-hidden="true" />{t("Add an item", "أضف صنفًا")}</Button>
+            <Button type="button" variant="secondary" size="touch" data-add="several" data-help="tour.setup.prices.several" className="h-auto min-h-12 rounded-xl px-2 text-[15px] font-semibold whitespace-normal" onClick={() => { typed.commitAll(); setOpen("several"); }}><ListChecks aria-hidden="true" />{t("Choose several", "اختر عدة")}</Button>
           </div>
         </>
       )}

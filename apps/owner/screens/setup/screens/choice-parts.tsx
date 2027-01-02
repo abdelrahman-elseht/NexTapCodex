@@ -45,7 +45,7 @@ function ExtraBox({ locale, id, name, extra, varies, free, held, onType, onDone 
   const rest = extra ? plus(locale, extra) : free && !varies && held === undefined ? t("free", "مجانًا") : "";
   const wrong = !focused && held !== undefined && !goodPrice(held);
   return (
-    <Input data-extra={id} inputMode="decimal" autoComplete="off" dir="ltr" maxLength={12} aria-label={t(`Extra price of ${name}`, `السعر الإضافي لـ${name}`)} {...(wrong ? { "aria-invalid": true } : {})}
+    <Input data-help="tour.setup.choices.price" data-extra={id} inputMode="decimal" autoComplete="off" dir="ltr" maxLength={12} aria-label={t(`Extra price of ${name}`, `السعر الإضافي لـ${name}`)} {...(wrong ? { "aria-invalid": true } : {})}
       value={focused || wrong ? held ?? saved : rest}
       placeholder={varies ? t("differs", "مختلف") : free ? t("free", "مجانًا") : t("+ price", "+ السعر")}
       className={cn("h-11 w-24 shrink-0 px-2 text-center text-base font-semibold tabular-nums placeholder:font-normal", !extra && !free && held === undefined && "border-dashed")}
@@ -72,7 +72,7 @@ export function GroupCard({ locale, sectionId, card, tag, products, typed, free,
   return (
     <li data-card={card.key} data-on={card.on} className={cn("grid gap-1 rounded-2xl px-3 py-2", card.on ? "border-2 border-foreground" : "border")}>
       <div className="flex items-center gap-2">
-        <button type="button" role="checkbox" aria-checked={card.on} onClick={onToggle}
+        <button type="button" role="checkbox" data-help="tour.setup.choices.tick" aria-checked={card.on} onClick={onToggle}
           className="flex min-h-11 min-w-0 flex-1 items-center gap-3 rounded-md text-start outline-none focus-visible:ring-3 focus-visible:ring-ring/50">
           <Tick on={card.on} />
           {/* on a narrow phone the tag goes under the name rather than squeezing it */}
@@ -81,7 +81,7 @@ export function GroupCard({ locale, sectionId, card, tag, products, typed, free,
             <span className="text-xs text-muted-foreground" data-tag>{tag}</span>
           </span>
         </button>
-        <Button type="button" variant="outline" size="touch-icon" data-edit aria-label={t(`Edit ${name}`, `عدّل ${name}`)} onClick={onEdit}><Pencil aria-hidden="true" /></Button>
+        <Button type="button" variant="outline" size="touch-icon" data-edit data-help="tour.setup.choices.edit" aria-label={t(`Edit ${name}`, `عدّل ${name}`)} onClick={onEdit}><Pencil aria-hidden="true" /></Button>
       </div>
       <ul className="grid gap-1 ps-9">
         {card.group.values.map((choice, index) => {

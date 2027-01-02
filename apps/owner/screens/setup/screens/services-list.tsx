@@ -55,8 +55,8 @@ export function ServicesList({ rows, ideas, html, hasPicture, example, writing, 
               const url = imageUrl(ctx, row.card.image);
               return (
                 <li key={row.id} data-service={row.id} data-ticked={row.on} className="flex min-h-16 items-center gap-3 border-b py-2">
-                  <Checkbox checked={row.on} onCheckedChange={() => onToggle(row)} aria-label={name} className="size-7 rounded-lg [&_svg]:size-5!" />
-                  <button type="button" onClick={() => onOpen(row)} aria-label={t.open(name)} className="flex min-h-12 min-w-0 flex-1 items-center gap-3 text-start transition-transform active:scale-[0.98] motion-reduce:transition-none">
+                  <Checkbox data-help="tour.setup.services.tick" checked={row.on} onCheckedChange={() => onToggle(row)} aria-label={name} className="size-7 rounded-lg [&_svg]:size-5!" />
+                  <button type="button" data-help="tour.setup.services.open" onClick={() => onOpen(row)} aria-label={t.open(name)} className="flex min-h-12 min-w-0 flex-1 items-center gap-3 text-start transition-transform active:scale-[0.98] motion-reduce:transition-none">
                     <span aria-hidden="true" className="flex size-12 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-muted">
                       {url ? <img src={url} alt="" className="size-full object-cover" /> : Icon ? <Icon className="size-5" /> : <Plus className="size-5" />}
                     </span>
@@ -78,7 +78,7 @@ export function ServicesList({ rows, ideas, html, hasPicture, example, writing, 
           <ul>
             {ideas.map((idea) => (
               <li key={idea.id} className="border-b">
-                <button type="button" data-idea={idea.id} onClick={() => onIdea(idea)} aria-label={t.add(idea.title)} className="flex min-h-16 w-full items-center gap-3 py-2 text-start transition-transform active:scale-[0.98] motion-reduce:transition-none">
+                <button type="button" data-idea={idea.id} data-help="tour.setup.services.idea" onClick={() => onIdea(idea)} aria-label={t.add(idea.title)} className="flex min-h-16 w-full items-center gap-3 py-2 text-start transition-transform active:scale-[0.98] motion-reduce:transition-none">
                   <span aria-hidden="true" className="flex size-12 shrink-0 items-center justify-center rounded-xl bg-muted"><idea.icon className="size-5" /></span>
                   <span className="min-w-0 flex-1 text-base font-semibold">{idea.title}</span>
                   <Plus aria-hidden="true" className="size-5 shrink-0" />
@@ -88,7 +88,7 @@ export function ServicesList({ rows, ideas, html, hasPicture, example, writing, 
           </ul>
         </section>
       )}
-      <Button type="button" variant="secondary" size="touch" className="h-13 w-full rounded-xl text-base font-semibold" onClick={onOwn}><Plus aria-hidden="true" />{t.own}</Button>
+      <Button type="button" variant="secondary" size="touch" className="h-13 w-full rounded-xl text-base font-semibold" data-help="tour.setup.services.own" onClick={onOwn}><Plus aria-hidden="true" />{t.own}</Button>
     </>
   );
 }

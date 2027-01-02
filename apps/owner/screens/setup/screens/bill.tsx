@@ -146,7 +146,7 @@ export default function Screen() {
         )
       ) : (
         <div>
-          <SetupRow icon={Percent} title={taxTitle} testId="tax"
+          <SetupRow icon={Percent} title={taxTitle} testId="tax" help="tour.setup.bill.tax"
             sub={!taxOn ? t("Not added", "لا تُضاف") : usualTax ? t("Egypt's VAT rate", "ضريبة القيمة المضافة") : t("Added to the bill", "تُضاف على الحساب")}
             end={(
               <span className="flex shrink-0 items-center gap-1">
@@ -157,7 +157,7 @@ export default function Screen() {
           {doubles(taxes.find((each) => each === 100))}
           {egypt && <div className="py-1.5">{vatNote}</div>}
           {on.includes("onsite") && (
-            <div className="flex items-center gap-2 border-b" data-row="service">
+            <div className="flex items-center gap-2 border-b" data-row="service" data-help="tour.setup.bill.service">
               <div className="min-w-0 flex-1 [&>[data-row]]:border-b-0">
                 <SetupRow icon={ConciergeBell} title={t("Table service", "خدمة الطاولة")} sub={serviceValue} testId="service-open" onPress={() => setSheet("service")} end={<span />} />
               </div>
@@ -165,10 +165,10 @@ export default function Screen() {
             </div>
           )}
           {taxOn && on.length > 1 && (
-            <SetupRow icon={ListChecks} title={t("Which orders pay tax?", "أي الطلبات عليها ضريبة؟")} testId="taxed" onPress={() => setSheet("modes")}
+            <SetupRow icon={ListChecks} title={t("Which orders pay tax?", "أي الطلبات عليها ضريبة؟")} testId="taxed" help="tour.setup.bill.taxed" onPress={() => setSheet("modes")}
               sub={taxed.length === on.length ? t("All orders", "كل الطلبات") : modeList(locale, taxed, booking)} />
           )}
-          <SetupRow icon={Banknote} title={t("Currency", "العملة")} testId="currency" sub={CURRENCY_NAMES[currency][locale]} onPress={() => setSheet("currency")} />
+          <SetupRow icon={Banknote} title={t("Currency", "العملة")} testId="currency" help="tour.setup.bill.currency" sub={CURRENCY_NAMES[currency][locale]} onPress={() => setSheet("currency")} />
         </div>
       )}
 

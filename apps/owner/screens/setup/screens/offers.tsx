@@ -162,7 +162,7 @@ export default function Screen() {
               const full = !item.ticked && count >= room;
               return (
                 <li key={item.id} data-offer={item.id} className={cn("flex items-center gap-1 rounded-2xl border-2 ps-3 pe-1", item.ticked && "border-foreground")}>
-                  <button type="button" role="checkbox" aria-checked={item.ticked} disabled={full} onClick={() => tick(item.id, !item.ticked)}
+                  <button type="button" role="checkbox" data-help="tour.setup.offers.tick" aria-checked={item.ticked} disabled={full} onClick={() => tick(item.id, !item.ticked)}
                     className="flex min-h-16 min-w-0 flex-1 items-center gap-3 rounded-lg py-2 text-start outline-none focus-visible:ring-3 focus-visible:ring-ring/50 disabled:opacity-45">
                     <Mark on={item.ticked} />
                     <span className="grid min-w-0">
@@ -170,14 +170,14 @@ export default function Screen() {
                       <span className="text-sm break-words text-muted-foreground"><bdi>{exampleLine(item.draft, words, delivery, locale)}</bdi></span>
                     </span>
                   </button>
-                  <Button type="button" variant="ghost" size="touch-icon" aria-label={t(`Change ${name}`, `تغيير ${name}`)} onClick={() => change(item.id, item.draft)}><Pencil aria-hidden="true" /></Button>
+                  <Button type="button" variant="ghost" size="touch-icon" data-help="tour.setup.offers.edit" aria-label={t(`Change ${name}`, `تغيير ${name}`)} onClick={() => change(item.id, item.draft)}><Pencil aria-hidden="true" /></Button>
                 </li>
               );
             })}
           </ul>
           <UndoLine undo={undo} label={t("Undo", "تراجع")} />
           {count >= room && <p className="text-sm text-muted-foreground">{t("Your page has all the offers it can hold.", "وصلت صفحتك إلى أقصى عدد من العروض.")}</p>}
-          <Button type="button" variant="outline" size="touch" disabled={count >= room} onClick={() => menu && remember({ ...memory, open: newOwn(menu, items.map((item) => item.id), Date.now()) })}>
+          <Button type="button" variant="outline" size="touch" data-help="tour.setup.offers.own" disabled={count >= room} onClick={() => menu && remember({ ...memory, open: newOwn(menu, items.map((item) => item.id), Date.now()) })}>
             <Plus aria-hidden="true" />{t("Make your own offer", "أنشئ عرضك الخاص")}
           </Button>
         </section>
@@ -190,7 +190,7 @@ export default function Screen() {
             <span className="shrink-0 text-muted-foreground">{t("Guest's bill", "حساب العميل")}</span>
           </div>
           {stacks && (
-            <div role="radiogroup" aria-label={t("If an order gets both", "إذا استحق الطلب العرضين")} className="grid grid-cols-2 gap-1 rounded-xl bg-muted p-1">
+            <div role="radiogroup" data-help="tour.setup.offers.both" aria-label={t("If an order gets both", "إذا استحق الطلب العرضين")} className="grid grid-cols-2 gap-1 rounded-xl bg-muted p-1">
               {([[false, t("Give both", "يأخذ الاثنين")], [true, t("Only the bigger one", "الأكبر فقط")]] as const).map(([only, label]) => (
                 <button key={label} type="button" role="radio" aria-checked={best === only} onClick={() => remember({ ...memory, best: only })}
                   className={cn("min-h-11 rounded-lg px-2 text-sm font-semibold outline-none focus-visible:ring-3 focus-visible:ring-ring/50", best === only && "bg-background shadow-sm")}>{label}</button>
@@ -201,7 +201,7 @@ export default function Screen() {
           {stacks && !best && bill.together && (
             <p className="text-sm text-muted-foreground" data-offers-together>{t(`Each comes off what is left: ${bill.together} off together.`, `كل خصم يُحسب من المتبقي، والمجموع ${bill.together}.`)}</p>
           )}
-          <Bill summary={bill} locale={locale} />
+          <div data-help="tour.setup.offers.bill"><Bill summary={bill} locale={locale} /></div>
         </section>
       )}
 

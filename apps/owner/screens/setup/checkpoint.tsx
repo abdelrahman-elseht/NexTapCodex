@@ -97,18 +97,18 @@ function Ready({ children, preview, warning, onPublished }: Props & { onPublishe
       {fixes.length > 0 && (
         <ul className="grid gap-1.5">
           {fixes.map((screen) => (
-            <li key={screen}><Button type="button" variant="outline" size="touch" data-fix={screen} className="w-full justify-between" onClick={() => setup.go(screen)}>{fixName(screen)}<ChevronRight aria-hidden="true" className="rtl:rotate-180" /></Button></li>
+            <li key={screen}><Button type="button" variant="outline" size="touch" data-help="tour.setup.ready.fix" data-fix={screen} className="w-full justify-between" onClick={() => setup.go(screen)}>{fixName(screen)}<ChevronRight aria-hidden="true" className="rtl:rotate-180" /></Button></li>
           ))}
           {mayLeaveOut && (
             <li><Button type="button" variant="ghost" size="touch" data-without className="w-full underline underline-offset-4" disabled={draft.publishing || notice.checking} onClick={() => { void notice.guard(() => void leaveOut()); }}>{t.without}</Button></li>
           )}
         </ul>
       )}
-      {preview ?? <PagePreview />}
+      <div data-help="tour.setup.ready.page" className="grid grid-cols-[minmax(0,1fr)]">{preview ?? <PagePreview />}</div>
       <ul className="grid">
         {children}
         <li className="border-b" data-again>
-          <SetupRow icon={ListChecks} title={t.again} sub={t.allSteps(headerCount(position.at, plan).total)} onPress={openSteps} />
+          <SetupRow help="tour.setup.ready.again" icon={ListChecks} title={t.again} sub={t.allSteps(headerCount(position.at, plan).total)} onPress={openSteps} />
         </li>
       </ul>
       {notice.sheet}

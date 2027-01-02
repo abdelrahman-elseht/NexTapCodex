@@ -38,7 +38,8 @@ type TileProps = {
 export function PhotoTile({ kind, title, sub, media, done, busy, multiple = false, accept = "image/*", onFiles, onOpen, inputRef }: TileProps) {
   const own = useRef<HTMLInputElement | null>(null);
   return (
-    <div className="relative min-w-0" data-tile={kind}>
+    <div className="relative min-w-0" data-tile={kind}
+      data-help={kind === "logo" ? "tour.setup.send.logo" : kind === "cover" ? "tour.setup.send.cover" : kind === "social" ? "tour.setup.send.social" : "tour.setup.send.menu"}>
       <button type="button" onClick={() => (onOpen ? onOpen() : own.current?.click())}
         className="grid h-full w-full content-start gap-0.5 rounded-2xl bg-muted px-3 py-2.5 text-start transition-transform active:scale-[0.98]">
         <span className="flex h-24 items-center">{media ?? <span aria-hidden="true" className="flex size-12 items-center justify-center rounded-xl bg-background"><Plus className="size-5" /></span>}</span>
