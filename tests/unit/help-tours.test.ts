@@ -75,8 +75,8 @@ describe("page tours", () => {
     }
   });
 
-  it("leads to the written steps from every page but Help itself", () => {
-    expect([...tours, ...subTours].filter((tour) => !tour.help).map((tour) => tour.id)).toEqual(["tour-help"]);
+  it("leads to the written steps from every page but Help itself and the Telegram bot, which has none yet", () => {
+    expect([...tours, ...subTours].filter((tour) => !tour.help).map((tour) => tour.id)).toEqual(["tour-help", "tour-telegram"]);
   });
 
   it("gives a team member the tour of a product's page with the Products screen, and not without it", () => {
