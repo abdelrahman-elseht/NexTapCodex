@@ -359,7 +359,7 @@ describe("the guest's page from the confirm to ready", () => {
     answer = { state: "cancelled", by: "staff" };
     await p.tell();
     expect(p.card("The restaurant cancelled this order")).toBeTruthy();
-    expect(taps).toEqual(["button.cf-done"]);
+    expect(taps).toEqual([".cf-dock button"]);
   });
 
   it("says staff cancelled a confirmed order, and asks nothing more", async () => {

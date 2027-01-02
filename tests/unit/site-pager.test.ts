@@ -24,15 +24,14 @@ describe("the bill kept with a sent order", () => {
         getItem: (k: string) => store.get(k) ?? null,
         setItem: (k: string, v: string) => { tried.push(v.length); if (v.length > room) throw new Error("full"); store.set(k, v); },
       },
-      document: { querySelector: () => null },
+      document: { querySelector: () => null, getElementById: () => null },
       SEGMENTS: [{ id: mode, label: "Dine in" }], mode: 0, language: "en",
       ITEMS: [{ name: "Latte", qty: 2, price: 45, showOptions: true, options: ["Oat milk"] }],
       details: { name: "Mona Guest", note: "allergic to nuts", instructions: "ring twice", address: "12 Nile Street", building: "Flat 3", pickup: "", tableNumber: "7" },
       summaryEl: { querySelector: element }, PRODUCTS: [], CHARGES: {}, CURRENCY: "EGP",
       SiteCartOrder: { isValidLine: () => true, isHandoffDestination: () => true, detailsText: () => "12 Nile Street, Flat 3", chargeRows: () => ({ tax: { minor: 1260, percent: 14 }, deals: [] }),
         whatsappUrl: () => "https://wa.me/201000000000?text=Mona", orderMessage: () => "" },
-      SiteCopy: { t: (text: string) => text }, SITE_RAW: { settings: { whatsapp: "https://wa.me/201000000000" }, messages: {} },
-      CF: { shopName: "Cafe", shopArea: "Zamalek", redirectSeconds: 5, stamps: {}, doneLabel: "Done", onsite: {}, whatsapp: { invalid: "Review changed items", noDestination: "No number" } },
+      SiteCopy: { t: (text: string) => text }, SITE_RAW: { settings: { whatsapp: "https://wa.me/201000000000", business: { name: "Cafe", area: "Zamalek" } }, messages: {} },
       cfWhen: { format: () => "22 Dec 2026, 14:00" }, money: (n: number) => `${n} EGP`, unitPrice: () => 45, lineOf: () => 90,
       orderAmounts: () => ({ totalMinor: 10260 }), r2: (n: number) => n, dealText: () => "", receiptOptions: (o: string[]) => o.join(", "), validItems: () => [],
       SitePagerRequest: { endpoint: () => "/api/pager/cafe" }, SiteWaiterCode: undefined, keepLast: () => undefined, saveCart: () => undefined, paintOrder: () => undefined, sentOrders: () => undefined,
@@ -52,6 +51,18 @@ Object.assign(globalThis, { showConfirmReceipt, keepSentOrder, bill: () => lastB
     run.keepSentOrder("order-1", body);
     return { run, store, tried, shown, kept: () => JSON.parse(store.get("nextap:sent:cafe") ?? "[]") as Array<{ id: string; bill?: unknown; body?: unknown }>, items: context.ITEMS as unknown[] };
   };
+
+  it("offers the waiter's code only where a waiter must scan it, and says why the order was not sent", () => {
+    const { run, shown } = sent({ mode: "dine_in" });
+    const open = run.showConfirmReceipt as (sent: unknown, paid?: number | null, unrung?: boolean, failed?: unknown) => void;
+    runInContext("codeBody = {}", run as never);
+    shown.length = 0;
+    open("order-1", null); open("order-1", null, true); open(undefined, null, false, ["No internet. Order not sent", "Show the code"]);
+    expect(shown.map(o => Boolean(o.onCode))).toEqual([false, true, true]);
+    expect(shown.map(o => o.note)).toEqual(["Request sent. Staff will be with you soon.", "Order sent. Please tell your waiter too.", "No internet. Order not sent"]);
+    expect(shown.map(o => Boolean(o.unsent))).toEqual([false, false, true]);
+    expect(shown[2]!.aside).toBe("Show the code");
+  });
 
   it("holds the receipt's own lines, and no name, phone, note or address", () => {
     for (const mode of ["dine_in", "delivery"]) {

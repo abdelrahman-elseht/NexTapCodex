@@ -174,8 +174,8 @@ describe("the window's place, open and close, and the light QR", () => {
     expect(source).toContain("ms('--md-close')");
     expect(source).toContain("!dialog.animate || matchMedia('(prefers-reduced-motion: reduce)').matches");
     expect(source.match(/dialog\.showModal\(\)/g)).toHaveLength(1);
-    expect(source).toContain("const qr = swarmAt(canvas, 1, { value, shown: false, onSettled: () => requestAnimationFrame(sharp) }, size);");
-    expect(source).toContain("swarmAt(still, Math.min(2, window.devicePixelRatio || 1), { value, shown: true }, size).paintAt(1e9);");
+    expect(source).toContain("const qr = swarmAt(canvas, 1, { value, shown: false, light: true, onSettled: () => requestAnimationFrame(sharp) }, size);");
+    expect(source).toContain("swarmAt(still = document.createElement('canvas'), Math.min(2, window.devicePixelRatio || 1), { value, shown: true }, size).paintAt(1e9);");
   });
 });
 

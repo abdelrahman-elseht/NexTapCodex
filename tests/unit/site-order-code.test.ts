@@ -12,6 +12,7 @@ function page(deflate = false, kept?: unknown) {
   let styles = 0;
   const mounts: { value: string; ratio: number }[] = [];
   const plays: string[] = [];
+  const stills: { value: string; ratio: number }[] = [];   // the sharp copies that take the flight's place
   const placed: unknown[] = [];
   const element = (): Record<string, unknown> => ({
     style: {}, append: () => undefined, addEventListener: () => undefined, set innerHTML(_html: string) { /* the window's text */ },
@@ -38,9 +39,9 @@ function page(deflate = false, kept?: unknown) {
     requestIdleCallback: (run: () => void) => run(),
     requestAnimationFrame: (run: () => void) => run(),
     GoldQrSwarm: {
-      mountGoldQrSwarm: (_canvas: unknown, options: { value: string }) => {
-        mounts.push({ value: options.value, ratio: (context as { devicePixelRatio: number }).devicePixelRatio });
-        return { update: ({ shown }: { shown: boolean }) => { if (shown) plays.push(options.value); } };
+      mountGoldQrSwarm: (_canvas: unknown, options: { value: string; dpr: number; shown: boolean }) => {
+        (options.shown ? stills : mounts).push({ value: options.value, ratio: options.dpr });
+        return { paintAt: () => undefined, update: ({ shown }: { shown: boolean }) => { if (shown) plays.push(options.value); } };
       },
     },
     TextEncoder, TextDecoder, btoa, atob, JSON, Promise, Math, Object, Map,
@@ -50,7 +51,7 @@ function page(deflate = false, kept?: unknown) {
   runInContext(script, context);
   const code = (context as unknown as { SiteWaiterCode: (body: unknown, ready?: string) => void }).SiteWaiterCode;
   // the window's text: the dialog copies the element's parts, so its innerHTML is a plain value
-  return { code, mounts, plays, placed, html: () => (dialog as { innerHTML?: string }).innerHTML ?? "", styles: () => styles, opened: () => dialog.open, ratio: () => (context as { devicePixelRatio: number }).devicePixelRatio };
+  return { code, mounts, stills, plays, placed, html: () => (dialog as { innerHTML?: string }).innerHTML ?? "", styles: () => styles, opened: () => dialog.open, ratio: () => (context as { devicePixelRatio: number }).devicePixelRatio };
 }
 const settle = () => new Promise(resolve => setTimeout(resolve, 20));
 const body = (item: string) => ({ idempotencyKey: "00000000-0000-4000-8000-000000000001", tableNumber: "4", items: [{ name: item, quantity: 1 }] });
@@ -63,6 +64,7 @@ describe("order code: drawn ahead and kept", () => {
     await settle();
     expect(view.mounts).toHaveLength(1);
     expect(view.plays).toHaveLength(0);   // drawn hidden, not played
+    expect(view.stills).toHaveLength(1);   // the sharp copy is ready before the tap too
     // the window and its style are built ahead too, so the tap adds no style to the page; it is not opened
     expect(view.styles()).toBe(1);
     expect(view.opened()).toBe(false);
@@ -84,6 +86,7 @@ describe("order code: drawn ahead and kept", () => {
     await settle();
     expect(view.mounts).toHaveLength(2);
     expect(view.mounts.every(m => m.ratio === 1)).toBe(true);
+    expect(view.stills.map(m => m.ratio)).toEqual([2, 2]);
     expect(view.ratio()).toBe(3);
   });
 

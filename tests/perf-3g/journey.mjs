@@ -188,7 +188,7 @@ export async function cartJourney(page, a) {
   await a.closeAll();
   if (await page.locator("[data-sent]").count()) {
     await a.tap("Sent order card: Check", K, page.locator('[data-sent="check"]'), { maxMs: 12_000 });
-    await a.tap("Sent order card: Order code", K, page.locator('[data-sent="code"]'), { maxMs: 12_000 });
+    await a.tap("Sent order card: Order code", K, page.locator('[data-sent="code"]').first(), { maxMs: 12_000 });
     await a.closeAll();
     await a.tap("Sent order card: Cancel order (first tap)", K, page.locator('[data-sent="drop"]'), { maxMs: 8000 });
     await a.tap("Sent order card: Cancel order (second tap)", K, page.locator('[data-sent="drop"]'), { maxMs: 12_000 });

@@ -135,7 +135,7 @@ export function makeActions({ page, cdp, out, rows, network, videoStart, screens
         await filmOver();
         // a sent order's receipt has no Cancel: its Done button closes it
         const cancel = page.locator("[data-cf-cancel]");
-        await ((await cancel.count()) ? cancel : page.locator("button.cf-done")).first().tap({ timeout: 5000, force: true }).catch(() => {});
+        await ((await cancel.count()) ? cancel : page.locator(".cf-actions button:not([data-cf-code])")).first().tap({ timeout: 5000, force: true }).catch(() => {});
       }
       else await page.keyboard.press("Escape").catch(() => {});
       await page.waitForTimeout(1500);

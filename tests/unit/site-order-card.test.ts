@@ -117,6 +117,24 @@ describe("an order the café has not confirmed yet", () => {
     // everything else is four small ones
     for (const more of ["|Order code|", "|WhatsApp|", "|Call|", "|Cancel|"]) expect(said).toContain(more);
   });
+  it("keeps the order code small once the order arrived, with a line that says when it is needed, and makes it the main button only when no phone rang", () => {
+    const main = /class="so-btn" type="button" data-sent="code"/, small = /class="[^"]*oc-four[^"]*" type="button" data-sent="code"/;
+    const line = "|Waiter asked for your code? |Show it|";
+    const asked = { ring: false as const, line: "", again: "" };
+    // also after "Notify me" was used, late, and too late to cancel
+    for (const [o, s] of [[order(), wait], [order({ at: NOW - 6 * MIN }), { ...wait, late: true }], [order({ at: NOW - 12 * MIN }), { state: "wait", late: true, canDrop: false }]] as Array<[Order, State]>)
+      for (const input of [{}, { notify: asked }, { notify: asked, whatsapp: false, tel: false }]) {
+        const html = page(input).card.sent(o, s);
+        expect(html).not.toMatch(main);
+        expect(html).toMatch(small);
+        expect(words(html)).toContain(line);
+      }
+    const unrung = page().card.sent(order({ unrung: true }), wait);
+    expect(unrung).toMatch(main);
+    expect(unrung).not.toMatch(small);
+    expect(words(unrung)).toContain("|Show code to waiter|");
+    expect(words(unrung)).not.toContain("Waiter asked");
+  });
   it("ends a delivery's steps at On its way, and gives it no order code", () => {
     const said = words(page().card.sent(order({}, { mode: "delivery", tableNumber: undefined }), wait));
     expect(said).toContain("|Delivery · sent at 2:59 PM|");

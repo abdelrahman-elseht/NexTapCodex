@@ -26,7 +26,7 @@ const tapConfirm = (parts: Record<string, unknown> = {}, heard: string[] = []) =
     ITEMS: [{ options: [] }], SEGMENTS: [{ id: "dine_in" }, { id: "delivery" }], mode: 0, details: { name: "", address: "", building: "", tableNumber: "" }, GUEST_KEY: "guest",
     missingDetails: () => [], inApp: () => false, timeText: () => "", slotEl: { classList: { remove: () => undefined } }, say: () => undefined, SitePagerRequest: { endpoint: () => "/api/pager/made-up" }, SITE_RAW: {}, AT_TABLE: true,
     orderBody: () => ({ sig: "s", body: { idempotencyKey: "k" } }), orderAmounts: () => ({ deals: [], totalMinor: 100 }),
-    fetch: () => { heard.push("order sent"); return new Promise(() => undefined); },
+    SiteCopy: { t: (text: string) => text }, fetch: () => { heard.push("order sent"); return new Promise(() => undefined); },
     document: { createElement: () => slip }, esc: String, app: { append: () => undefined }, keepSentOrder: (...args: unknown[]) => { sentOrders.push(args); },
     ...parts,
   };
@@ -355,11 +355,11 @@ describe("what the receipt must keep", () => {
 
 describe("how the receipt leaves", () => {
   // receipt.js's own lines for closing, with the receipt, the page and receipt-away.js stood in
-  const closing = (away: unknown, calm = false) => {
+  const closing = (away: unknown, calm = false, o: Record<string, unknown> = {}) => {
     const done: string[] = [];
     const context: Record<string, unknown> = {
-      calm: { matches: calm }, stop: () => undefined, over: () => undefined, beside: { disconnect: () => undefined }, key: null, back: null,
-      document: { removeEventListener: () => undefined },
+      o, esc: String, calm: { matches: calm }, stop: () => undefined, over: () => undefined, beside: { disconnect: () => undefined }, key: null, back: null,
+      document: { removeEventListener: () => undefined, querySelector: () => ({ insertAdjacentHTML: (_at: string, html: string) => done.push(html), querySelector: () => ({}) }) },
       host: { querySelectorAll: () => [], remove: () => done.push("removed") },
       ...(away ? { SiteReceiptAway: away } : {}),
     };
@@ -378,6 +378,17 @@ describe("how the receipt leaves", () => {
     let asked = 0;
     expect(closing(() => { asked++; return { go: () => true }; }, true)).toEqual(["removed"]);
     expect(asked).toBe(0);
+  });
+
+  it("leaves a card for the waiter's code on the cart page when the order was not sent, and only then", () => {
+    const said = { note: "No internet. Order not sent", aside: "Show the code to your waiter.", code: "Show code to waiter" };
+    const [, card, ...more] = closing(null, false, { ...said, unsent: ["x", "y"] });
+    for (const words of Object.values(said)) expect(card).toContain(words);
+    expect(card).toContain('id="cart-unsent"');
+    expect(more).toEqual([]);
+    expect(closing(null, false, said)).toEqual(["removed"]);
+    // staff confirmed it while the receipt was open: nothing is left to show
+    expect(receipt).toContain("host.confirm = () => { host.confirm = o.unsent = null;");
   });
 
   it("is left to receipt-away.js once, when that file takes it", () => {

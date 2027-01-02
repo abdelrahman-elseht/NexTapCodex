@@ -365,6 +365,7 @@
     let placeSegPill = () => {};   // set once the segmented pill exists (below)
     let priced = '';
     const paintOrder = () => {
+      document.getElementById('cart-unsent')?.remove();   // the card of an order not sent (receipt.js): the cart is another one now
       window.SiteCartTimes?.mark(ITEMS);   // lines outside their menu time (menu-times-cart.js)
       // a change of the note, or of whose a line is, rebuilds the list too
       ROWS = rowsNow();
@@ -574,6 +575,7 @@
     // the order code drawn ahead in idle time, 0.6 s after the cart or a field last changed; only a changed order draws anew
     let aheadTimer = 0;
     const codeAhead = () => {
+      document.getElementById('cart-unsent')?.remove();
       clearTimeout(aheadTimer);
       aheadTimer = setTimeout(() => {
         const table = detailsEl.querySelector('#table-number')?.value.trim() || '';
@@ -602,29 +604,6 @@
     paintOrder();
 
     // Confirm sends on-site pager requests; delivery and pickup retain their WhatsApp handoff.
-    const CF = {
-      shopName: SITE_RAW.settings.business.name,
-      shopArea: SITE_RAW.settings.business.area,
-      redirectSeconds: 5,                 // delivery and pickup: the countdown shown on the receipt (starts after the print), then WhatsApp opens
-      stamps: { pending: SiteCopy.t('Pending'), confirmed: SiteCopy.t('Confirmed'), sent: SiteCopy.t('Sent'), notSent: SiteCopy.t('Not sent') },
-      doneLabel: SiteCopy.t('Done'),
-      onsite: {
-        title: SiteCopy.t('Show this to your waiter'),
-        text: SiteCopy.t('This receipt lists everything you ordered. Show it to the waiter or any staff member so they know what to bring.'),
-        thanks: SiteCopy.t('Request sent. Staff will be with you soon.'), remote: T.sent,
-        unrung: SiteCopy.t('Order sent. Please tell your waiter too.'),   // sent, but no staff phone rang
-      },
-      whatsapp: {
-        title: SiteCopy.t('What happens next'),
-        steps: SiteCopy.t('Press Send in WhatsApp; the shop confirms your order there.'),
-        countdownBefore: SiteCopy.t('Opening WhatsApp in'),
-        countdownAfter: SiteCopy.t('seconds. Press Cancel if you are still not sure.'),
-        cancelLabel: SiteCopy.t('Cancel'),
-        openLabel: SiteCopy.t('Open WhatsApp'),
-        invalid: SiteCopy.t('Review changed items or contact the business directly.'),
-        noDestination: SiteCopy.t('This business has no WhatsApp number yet.'),
-      },
-    };
     // The order's receipt: this part works out what is on it, receipt.js draws and plays it.
     // receipt.js is asked for on the first touch in the cart, long before Confirm. If it still is not here when
     // the receipt must open, the guest gets this plain slip at once: what happened, the total and the same buttons. Nothing waits
@@ -677,13 +656,15 @@
     // the delivery address as the details card shows it: its first two values (address, building / floor / apartment)
     const addressText = () => [details.address, details.building].map(v => v.trim()).filter(Boolean).join(SiteCopy.t(', '));
     // paid: the server's total for a sent table order (its 202 answer), shown in place of this page's own sum
-    const showConfirmReceipt = (pagerSent = false, paid, unrung = false) => {
+    // failed: the order did not reach the café: what to say of it, [title, line]
+    const showConfirmReceipt = (pagerSent = false, paid, unrung = false, failed) => {
       receipt?.close();
+      document.getElementById('cart-unsent')?.remove();   // the last try's card: this receipt leaves its own
       lastBill = undefined;
       const modeId = SEGMENTS[mode].id, remote = modeId !== 'dine_in', viaWA = remote && (!pagerSent || unrung), t = SiteCopy.t;
       // nothing is shown when a line no longer matches the catalog, or when WhatsApp has no destination
-      const problem = ITEMS.some(it => !SiteCartOrder.isValidLine(it, PRODUCTS)) ? CF.whatsapp.invalid
-        : viaWA && !pagerSent && !SiteCartOrder.isHandoffDestination(SITE_RAW.settings.whatsapp) ? CF.whatsapp.noDestination : '';
+      const problem = ITEMS.some(it => !SiteCartOrder.isValidLine(it, PRODUCTS)) ? t('Review changed items or contact the business directly.')
+        : viaWA && !pagerSent && !SiteCartOrder.isHandoffDestination(SITE_RAW.settings.whatsapp) ? t('This business has no WhatsApp number yet.') : '';
       say(problem);
       if (problem) return;
       if (viaWA || pagerSent) window.siteTap?.();   // one light tap for a confirmed order (catalog.js); none for the waiter fallback
@@ -696,21 +677,23 @@
       const label = SEGMENTS[mode].label;
       // only delivery and pickup hand off to WhatsApp; an on-site order may have no WhatsApp number at all
       const waUrl = viaWA && SiteCartOrder.whatsappUrl(SITE_RAW.settings.whatsapp, SiteCartOrder.orderMessage({ language, modeId, details: detail, name, instructions, note, orderNo: 'NS-' + String(now.getTime()).slice(-5), items: validItems(), rows, totalMinor: computed.totalMinor, currency: CURRENCY, words: SITE_RAW.messages }));
-      const text = viaWA ? CF.whatsapp : CF.onsite;
       askReceipt();
       const o = {
-        app: document.querySelector('.app'), state: viaWA ? 'pending' : pagerSent ? 'sent' : 'notSent', stamps: CF.stamps, label: t('Order receipt'),
-        shop: CF.shopName, area: CF.shopArea, when: cfWhen.format(now), logo: document.querySelector('img.site-hero-logo')?.currentSrc,
+        app: document.querySelector('.app'), state: viaWA ? 'pending' : pagerSent ? 'sent' : 'notSent', stamps: { pending: t('Pending'), confirmed: t('Confirmed'), sent: t('Sent'), notSent: t('Not sent') }, label: t('Order receipt'),
+        shop: SITE_RAW.settings.business.name, area: SITE_RAW.settings.business.area, when: cfWhen.format(now), logo: document.querySelector('img.site-hero-logo')?.currentSrc,
         // who, where and their notes first, then what was ordered, then the money
         big: remote ? label : `${t('Table')} ${details.tableNumber.trim()}`, line: remote ? '' : label,
         guest: [[t('Name'), name], [t('Details'), detail], [t('Delivery instructions'), instructions], [t('Special instructions'), note]].filter(row => row[1]),
         items: ITEMS.map((it, i) => ({ qty: it.qty, name: it.name, amt: money(lines[i]), sub: [it.qty > 1 && `${it.qty} × ${money(unitPrice(it))}`, it.showOptions && it.options?.length && receiptOptions(it.options)].filter(Boolean).join(' · ') })),
         sums: [[t('Subtotal'), money(r2(lines.reduce((s, v) => s + v, 0)))], ...dealRows(rows, false), ...feeRows('Service fees', rows.service),
           rows.tax && [t('Taxes'), minor(rows.tax.minor), `(${rows.tax.percent}%)`], ...feeRows('Delivery Fees', rows.deliveryFee), ...dealRows(rows, true)].filter(Boolean),
-        totalLabel: t('Total'), total: minor(paid ?? computed.totalMinor), title: text.title, text: viaWA ? text.steps : pagerSent && !remote && text.text,
-        note: pagerSent ? (remote ? CF.onsite.remote : unrung ? CF.onsite.unrung : CF.onsite.thanks) : CF.onsite.title, aside: !viaWA && !pagerSent && text.text,
-        done: CF.doneLabel, code: t('Order code'), onCode: !remote && codeBody && (() => { codeBody.unsent = !pagerSent && lastBill; window.SiteWaiterCode?.(codeBody); }),
-        wa: waUrl, before: text.countdownBefore, after: text.countdownAfter, cancel: text.cancelLabel, open: text.openLabel, seconds: CF.redirectSeconds,
+        totalLabel: t('Total'), total: minor(paid ?? computed.totalMinor), title: t('What happens next'), text: viaWA && t('Press Send in WhatsApp; the shop confirms your order there.'),
+        note: pagerSent ? (remote ? T.sent : t(unrung ? 'Order sent. Please tell your waiter too.' : 'Request sent. Staff will be with you soon.')) : failed ? failed[0] : t('Show this to your waiter'),   // unrung: sent, but no staff phone rang
+        aside: !viaWA && !pagerSent && (failed ? failed[1] : t('This receipt lists everything you ordered. Show it to the waiter or any staff member so they know what to bring.')),
+        done: t('Done'), code: t('Show code to waiter'), unsent: !remote && failed,
+        // the code is the main button where the waiter must scan it; an order that rang a phone has it on its card only
+        onCode: !remote && codeBody && (!pagerSent || unrung) && (() => { codeBody.unsent = !pagerSent && lastBill; codeBody.say = failed; window.SiteWaiterCode?.(codeBody); }),
+        wa: waUrl, before: t('Opening WhatsApp in'), after: t('seconds. Press Cancel if you are still not sure.'), cancel: t('Cancel'), open: t('Open WhatsApp'), seconds: 5,   // delivery and pickup: the countdown on the receipt (after the print), then WhatsApp opens
         gone: () => false,
         leave: keepLast,
         // the same tab goes to WhatsApp (a new tab would be blank on iOS Safari), after at most 1.5 s for phone.js's send;
@@ -785,7 +768,7 @@
           return;
         }
         button.disabled = true;
-        let saved, body, paid, unrung;   // saved: the id of an order the server took; paid: its total by the server; unrung: no staff phone rang
+        let saved, body, paid, unrung, failed;   // saved: the id of an order the server took; paid: its total by the server; unrung: no staff phone rang
         try {
           // an unsent code is kept: ask first. The café has it: its card is up and the cart changed, so this tap sends nothing
           // (nothing kept: nothing is awaited, and the order leaves inside this tap as before)
@@ -804,11 +787,13 @@
             body.expectTotalMinor = agreed ?? computed.totalMinor;
             agreed = undefined;
             lost = { sig, key: body.idempotencyKey };   // kept until the server saves it (cleared below)
+            failed = 'No internet. Order not sent';   // no answer at all
             const response = await fetch(endpoint + (remote ? '&c=1' : ''), {   // c: the cashier app confirms it, so its phones ring
               // same-origin (the default) so the order route's own nx_pager cookie can mark this phone for the order limits
               // a group order names the codes its friends showed, so their phones hear of their stamps (group-cart.js); no one else's order does
               method: 'POST', headers: { 'content-type': 'application/json', ...window.SiteGroupCart?.codes }, body: JSON.stringify(body),
             }), reply = await response.json().catch(() => ({}));   // an answer cut short reads as {}
+            failed = 'Order not sent';
             if (response.status === 429) {
               // order_limit: the server names the English line (Arabic comes from SiteCopy) and its minutes as n.
               // rate_limited (the network's shared limit): count the server's wait down here, no more requests
@@ -873,7 +858,7 @@
         // so a waiter's scan of an order that did arrive adds nothing twice, and one that did not (weak internet) reaches staff
         codeBody = remote ? null : body;
         if (codeBody && window.SiteWaiterCode?.ahead) window.SiteWaiterCode(body, 'ready');   // drawn ahead in idle time, never opened
-        showConfirmReceipt(saved, paid, unrung);   // a delivery or pickup that reached no one opens WhatsApp instead
+        showConfirmReceipt(saved, paid, unrung, !saved && failed && [failed, 'Show the code to your waiter. They scan it and your order reaches the kitchen.'].map(line => SiteCopy.t(line)));   // a delivery or pickup that reached no one opens WhatsApp instead
         if (body && (saved || !remote)) receipt?.host.setAttribute('id', saved || body.idempotencyKey);   // staff's confirm finds it by its id, sent or not (sent-order.js)
         keepSentOrder(saved, body, undefined, unrung);
         return;

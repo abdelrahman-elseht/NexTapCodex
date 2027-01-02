@@ -14,7 +14,7 @@ export const HELPER_OUTPUT = new Set([
   // group-cart.js: members() escapes the friends' names in its own template; paint(html) is only given templates that escape theirs
   "members()", "html",
   // receipt.js, and the plain slip in cart.js: rows(), inkMark(), word() and button() escape what they are given in their own templates
-  "rows(o.guest, 'cf-guest')", "rows(o.sums, 'cf-sums')", "inkMark(o, o.state)", "word(o.cancel)", "word(o.open)", "word(o.done)",
+  "rows(o.guest, 'cf-guest')", "rows(o.sums, 'cf-sums')", "inkMark(o, o.state)", "word(o.cancel)", "word(o.open)", "word(o.done)", "word(o.code)",
   "button(o.code, ' data-cf-code')", "button(o.wa ? o.cancel : o.done)",
   // receipt.js: bill() is the paper itself and escapes every value it is given in its own template
   "bill(o)",
@@ -33,7 +33,7 @@ export const HELPER_OUTPUT = new Set([
   "slots.map(s => chip('at', s, clock(t.minute(s)), s === at ? ' on' : '')).join('')", "t.nearest(at).map(s => chip('at', s, t.words(s))).join('')",
   // order-card.js: pieces its own helpers (below) made
   "main", "head", "low", "art", "follow", "links", "drawn", "who", "parts.join('')", "(o.body?.items || []).slice(0, 3).map(photo).join('')",
-  "[!has('sent=\"code\"') && code, !has('notify=\"ring\"') && ring(four), ...reach(o, four).filter(a => a && !(has(w.ask) && a.includes('>' + w.wa + '<'))), s.canDrop && button('cancel', w.cancel, icon(X), four)].filter(Boolean).join('')",
+  "[!has('notify=\"ring\"') && ring(four), ...reach(o, four).filter(a => a && !(has(w.ask) && a.includes('>' + w.wa + '<') || has(w.callC) && a.includes('>' + w.call + '<'))), !tell && code, s.canDrop && button('cancel', w.cancel, icon(X), four)].filter(Boolean).join('')",
 ]);
 
 // Helpers whose templates escape every value they are given, whatever it is: a call of one, whole, is escaped output.

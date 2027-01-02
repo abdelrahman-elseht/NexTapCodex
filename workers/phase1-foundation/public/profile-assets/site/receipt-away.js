@@ -30,7 +30,6 @@
     const mark = q('.cf-stamp-row'), stamp = mark.querySelector('canvas'), [mx, my, mw] = spot(mark);
     part(0, room, grain, h); if (stamp.width) { x.globalCompositeOperation = 'multiply'; x.drawImage(stamp, mx, my, mw, mw); } x.restore();
     const [, fb, , ft] = spot(foot); part(fb, ft, end, fb); x.fillStyle = ink; x.fillRect(0, fb, W, 1.5); for (const e of foot.querySelectorAll('.cf-sum span,.cf-sum strong')) words(e);
-    const code = q('.nx-code'); if (code) { const [a, b, w, t] = spot(code); x.fillStyle = ink; x.beginPath(); x.arc(a + t / 2, b + t / 2, t / 2, 1.57, 4.72); x.arc(a + w - t / 2, b + t / 2, t / 2, -1.57, 1.58); x.fill(); words(code.querySelector('span')); }
     x.restore(); return c;
   };
   // a picture from another address can be shown but not read back, and would spoil the whole sheet: then only its round is drawn

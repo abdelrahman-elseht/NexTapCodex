@@ -367,35 +367,29 @@
   // modules a side on the demo address against 37) on about 3.4 times its area (340 px against 185). So the flight now
   // plays at one canvas pixel per CSS pixel, the Wi-Fi code's pixel cost or less, and the moment it settles a sharp copy
   // (one still frame at up to 2x, no swarm) takes its place, so the code a camera reads stays crisp.
-  const swarmAt = (canvas, ratio, options, size) => {
-    const was = Object.getOwnPropertyDescriptor(window, 'devicePixelRatio');
-    try { Object.defineProperty(window, 'devicePixelRatio', { value: ratio, configurable: true }); } catch { /* the screen's own ratio */ }
-    const dpr = Math.max(1, window.devicePixelRatio || 1);
-    let qr;
+  const swarmAt = (canvas, dpr, options, size) => {
     // On a café's own palette the modules run from its dark ink to its text ink: both pass 4.5:1 on cream, so the code
     // stays dark on light, the way it scans best.
     const css = document.documentElement.style, dark = css.getPropertyValue('--ink-dark').trim();
     const gradient = dark ? { angle: INK.angle, stops: [[0, dark], [0.5, css.getPropertyValue('--ink').trim()], [1, dark]] } : INK;
-    try { qr = globalThis.GoldQrSwarm.mountGoldQrSwarm(canvas, { size, showLogo: true, paper: '#fffaf0', gradient, inkLogo: !!dark, labels: { label: 'QR' }, ...options }); }
-    finally { try { was ? Object.defineProperty(window, 'devicePixelRatio', was) : delete window.devicePixelRatio; } catch { /* left as it is */ } }
-    // the swarm sets the width attribute back after sizing for the ratio: sized again so the drawing shows whole
-    canvas.width = canvas.height = Math.round(size * dpr);
-    canvas.style.width = canvas.style.height = `${size}px`;
-    return qr;
+    return globalThis.GoldQrSwarm.mountGoldQrSwarm(canvas, { size, dpr, showLogo: true, paper: '#fffaf0', gradient, inkLogo: !!dark, labels: { label: 'QR' }, ...options });
   };
+  const idle = run => globalThis.requestIdleCallback ? requestIdleCallback(run, { timeout: 800 }) : setTimeout(run);
   const mountCode = async value => {
     await load('GoldQrSwarm', '/profile-assets/site/assets/vendor/gold-qr-swarm.js');
     const holder = document.createElement('div'), canvas = document.createElement('canvas');
     holder.className = 'gc-qr';
     holder.append(canvas);
     const size = Math.max(220, Math.min(340, Math.floor(Math.min(window.innerWidth, 420) - 24 - 32 - 28)));
-    const sharp = () => {
-      const still = document.createElement('canvas');
-      swarmAt(still, Math.min(2, window.devicePixelRatio || 1), { value, shown: true }, size).paintAt(1e9);
-      qr.destroy?.();
-      canvas.replaceWith(still);
+    // the sharp copy is drawn ahead too, in an idle moment of its own, so nothing heavy is left for the tap
+    let still;
+    const copy = () => {
+      if (!still) swarmAt(still = document.createElement('canvas'), Math.min(2, window.devicePixelRatio || 1), { value, shown: true }, size).paintAt(1e9);
+      return still;
     };
-    const qr = swarmAt(canvas, 1, { value, shown: false, onSettled: () => requestAnimationFrame(sharp) }, size);
+    const sharp = () => { canvas.replaceWith(copy()); qr.destroy?.(); };
+    const qr = swarmAt(canvas, 1, { value, shown: false, light: true, onSettled: () => requestAnimationFrame(sharp) }, size);
+    idle(copy);
     return { holder, qr, shown: false };
   };
   // the code in the window's slot; its swarm plays once, a frame after the window shows, so opening the same code again
@@ -428,7 +422,9 @@
       if (codes.size > 4) codes.delete(codes.keys().next().value);
     }
     if (!show) return;
-    paint(`<p class="pay-note">${esc(w.waiter)}</p><div data-gc-slot></div>`, w.order);
+    // say: the caller's own title and line (not sent, or the café has it already)
+    const [title, line] = body.say || [w.order, w.waiter];
+    paint(`<p class="pay-note">${esc(line)}</p><div data-gc-slot></div>`, title);
     code.then(c => (c ? place(c) : failed()), failed);
   };
 
@@ -448,7 +444,7 @@
   const known = id => ['sent', 'made', 'got'].some(k => JSON.stringify(read(`nextap:${k}:${slug}`))?.includes(id));
   const codeId = sig => unsent().find(o => JSON.stringify([o.body.tableNumber, o.body.items]) === sig)?.id;
   const codeShown = body => {
-    const { unsent: bill, idempotencyKey: id, ...sent } = body;
+    const { unsent: bill, say, idempotencyKey: id, ...sent } = body;
     if (slug && bill && !known(id)) keepUnsent([...unsent().filter(o => o.id !== id), { id, at: Date.now(), bill, body: { ...sent, friendGifts: undefined }, lines: read(CART)?.lines || [], n: 0 }]);
   };
   const same = lineKey;
@@ -630,7 +626,7 @@
       return;
     }
     // ahead: the window itself is built too (its style is added now, not on the tap, so the tap restyles no page)
-    if (ready) return (globalThis.requestIdleCallback || setTimeout)(() => { ui(); waiterCode(body); });
+    if (ready) return idle(() => { ui(); waiterCode(body); });
     codeShown(body);
     ui();
     waiterCode(body, true);

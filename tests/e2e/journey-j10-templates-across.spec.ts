@@ -65,7 +65,7 @@ for (const template of TEMPLATES) {
 
       await sendTableOrder(page, { table: "3", name: "Tala", note: "Template check" });
       await expect.poll(() => stampText(page), { timeout: 15_000 }).toBe("Sent");
-      await expect(page.locator("[data-cf-code]")).toBeVisible();
+      await expect(page.locator("[data-cf-code]")).toHaveCount(0);   // it arrived: the order code is on its card only
       numbers.receiptContrast = await contrastOf(page, ".cf-paper");
       expect.soft(numbers.receiptContrast, "receipt contrast").toBeGreaterThanOrEqual(4.5);
       expect(await hasHorizontalScroll(page), "no sideways scroll on the receipt").toBe(false);

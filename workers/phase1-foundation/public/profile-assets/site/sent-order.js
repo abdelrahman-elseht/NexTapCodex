@@ -10,7 +10,7 @@
    staff's Confirm gave a stamp, handed to stamps.js (window.SiteStamps). Confirmed (any staff phone) shows "Confirmed" and clears that
    order; cancelled or unknown clears it too. Ignored (staff marked it not accepted) says so, with the restaurant's WhatsApp
    and call buttons in case it was a mistake, and leaves this phone (owner, 2026-12-14). A table order has an Order code button (the QR a waiter scans; it carries
-   this order's id, so it never adds the order twice), drawn ahead in idle time by group-cart.js. With no confirm after
+   this order's id, so it never adds the order twice), the main one only when the order rang no phone, drawn ahead in idle time by group-cart.js. With no confirm after
    5 minutes it says so. Every card has the restaurant's WhatsApp (the order written out) with a round call button when
    the page has them (owner, Dec 13; no Send again: each tap was a new order and a second ring for staff, owner Dec 13). Cancel order (a second tap
    cancels; owner, Dec 13), for the first 10 minutes, closes a waiting order: POST /api/pager/<slug>/cancel, which
@@ -46,6 +46,8 @@
   globalThis.SiteSentOrder = Object.assign(() => mount(), { usable, nextCheck, paint: () => cards.forEach(c => c.paint()) });
   // the order code a waiter scans: its id is this order's, so scanning an order that arrived sends nothing twice
   const codeOf = o => ({ ...o.body, idempotencyKey: o.id, at: o.at });   // at: when it was sent, for the waiter page's offer times
+  // a phone rang: nobody has to scan it, and its window says so
+  const has = ar ? ['كود الطلب', 'طلبك وصل إلى المقهى. لا تحتاج هذا الكود إلا إذا طلبه النادل.'] : ['Order code', 'The café already has your order. You only need this code if your waiter asks for it.'];
   const dineIn = o => !o.body.mode || o.body.mode === 'dine_in';
 
   // one card per kept order, each with its own checks
@@ -67,7 +69,7 @@
       const html = window.SiteOrderCard?.sent(o, { state, late, canDrop, all, note }) ?? `<p class="cart-card-title">${esc(w.title)}${o.body.tableNumber ? ` · ${esc(w.table)} ${esc(o.body.tableNumber)}` : ''} · ${esc(w.sent(time))}</p>
         <p class="cart-status" role="status">${esc(state === 'ok' ? w.ok : ignored ? w.ignored : note || (o.unrung && dineIn(o) ? w.tell : late ? w.late : w.wait))}</p>
         <p class="pay-note">${o.body.items.map(i => `<bdi>${esc(i.quantity)} × ${esc(i.name)}</bdi>`).join(ar ? '، ' : ', ')}</p>
-        ${state === 'ok' || ignored ? '' : `${canDrop ? '' : `<p class="pay-note">${esc(stuck ? w.noDrop : w.tooLate)}</p>`}<div class="so-actions">${dineIn(o) ? `<button class="so-btn" type="button" data-sent="code">${esc(w.code)}</button>` : ''}
+        ${state === 'ok' || ignored ? '' : `${canDrop ? '' : `<p class="pay-note">${esc(stuck ? w.noDrop : w.tooLate)}</p>`}<div class="so-actions">${dineIn(o) ? `<button class="so-btn${o.unrung ? '' : ' so-alt'}" type="button" data-sent="code">${esc(w.code)}</button>` : ''}
           <button class="so-btn so-alt" type="button" data-sent="${canDrop ? 'drop' : 'hide'}">${esc(canDrop ? armed === 'drop' ? w.dropSure : w.drop : armed === 'hide' ? w.hideSure : w.hide)}</button></div>`}`;
       const gift = o.giftLine && !ignored ? `<p class="pay-note">${esc(o.giftLine)}</p>` : '';   // staff put the gift on (pin-ask.js)
       host.dataset.order = o.id;
@@ -123,7 +125,7 @@
       // Cancel and Remove need a second tap, so a stray touch never cancels or hides an order. Remove only drops this
       // phone's card: nothing is sent, and the order still stands with the restaurant
       if (action === 'drop' || action === 'hide') { if (armed === action) { armed = ''; action === 'drop' ? drop() : close(); } else { armed = action; paint('wait'); } }
-      if (action === 'code') { const o = order(); if (o) window.SiteWaiterCode?.(codeOf(o)); }
+      if (action === 'code') { const o = order(); if (o) window.SiteWaiterCode?.({ ...codeOf(o), say: o.unrung ? undefined : has }); }
     });
     host.dataset.order = c.id;
     document.getElementById('cart-orders')?.append(host);

@@ -279,14 +279,15 @@ ${o.middle || `<div class="cf-yours">${rows(o.guest, 'cf-guest')}${inkMark(o, o.
 ${o.items.map(it => `<div class="cf-item"><span class="cf-qty">${it.qty}×</span><p class="cf-name">${esc(it.name)}</p><p class="cf-amt">${esc(it.amt)}</p>${it.sub ? `<p class="cf-sub">${esc(it.sub)}</p>` : ''}</div>`).join('')}
 ${rows(o.sums, 'cf-sums')}
 ${o.text ? `<p class="cf-steps"><b>${esc(o.title)}</b> <span class="cf-hint">${esc(o.text)}</span></p>` : ''}</div>
-<footer class="cf-foot"><canvas class="cf-grain"></canvas><p class="cf-total cf-sum"><span>${esc(o.totalLabel)}</span> <strong>${esc(o.total)}</strong></p>${o.onCode ? `<button class="nx-code" type="button" data-cf-code><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="M3 3h8v8H3zm2 2v4h4V5zm8-2h8v8h-8zm2 2v4h4V5zM3 13h8v8H3zm2 2v4h4v-4zm8-2h3v3h-3zm5 0h3v3h-3zm-5 5h3v3h-3zm5 0h3v3h-3z"/></svg><span>${esc(o.code)}</span></button>` : ''}</footer></article>`;
+<footer class="cf-foot"><canvas class="cf-grain"></canvas><p class="cf-total cf-sum"><span>${esc(o.totalLabel)}</span> <strong>${esc(o.total)}</strong></p></footer></article>`;
 
   /**
    * Opens a receipt in o.app and returns { host, skip(), close() }. host.confirm(): staff confirmed its order.
    * o: state ('sent' | 'notSent' | 'pending' | 'confirmed'), stamps (the word for each), label, shop, area, when, logo, big, line,
    * items [{ qty, name, sub, amt }], guest [[label, value]] (above the items, under the ink: name, place, notes),
    * sums [[label, value]], totalLabel, total, title and text (what to do with it), note (above the paper) and aside (under note).
-   * On site: done, code (its button's word) and onCode. WhatsApp: wa (address), before, after, cancel, open, seconds, and
+   * On site: done, and where the waiter must scan the order (not sent, or it rang no phone) code (the main button's word) and onCode;
+   * unsent: the cart page keeps a card with the same words and button once the receipt is closed. WhatsApp: wa (address), before, after, cancel, open, seconds, and
    * gone() (true: the pickup time has passed, nothing may be sent), leave() (Open was tapped), go() (the countdown is over).
    */
   window.SiteReceipt = Object.assign(o => {
@@ -295,10 +296,10 @@ ${o.text ? `<p class="cf-steps"><b>${esc(o.title)}</b> <span class="cf-hint">${e
     const host = document.createElement('div'), q = s => host.querySelector(s), back = document.activeElement;
     const word = text => `<i class="cf-skin"></i><span class="cf-word">${esc(text)}</span>`;
     host.className = 'cf-overlay'; host.tabIndex = -1;
-    for (const [k, v] of Object.entries({ role: 'dialog', 'aria-label': o.label })) host.setAttribute(k, v);
+    host.setAttribute('role', 'dialog'); host.setAttribute('aria-label', o.label);
     host.innerHTML = `<p class="cf-banner" role="status" aria-live="polite">${viaWA ? `${esc(o.before)} <b class="cf-count" data-cf-count value="${esc(o.seconds)}">${esc(o.seconds)}</b> ${esc(o.after)}` : esc(o.note)}${o.aside ? ` <span class="cf-aside">${esc(o.aside)}</span>` : ''}</p>
 <div class="cf-window">${bill(o)}</div>
-<div class="cf-dock"><div class="cf-actions">${viaWA ? `<button class="cf-ghost" type="button" data-cf-cancel>${word(o.cancel)}</button><a class="cf-done" href="${esc(o.wa)}" target="_blank" rel="noopener">${word(o.open)}</a>` : `<button class="cf-done" type="button">${word(o.done)}</button>`}</div></div>`;
+<div class="cf-dock"><div class="cf-actions">${viaWA ? `<button class="cf-ghost" type="button" data-cf-cancel>${word(o.cancel)}</button><a class="cf-done" href="${esc(o.wa)}" target="_blank" rel="noopener">${word(o.open)}</a>` : o.onCode ? `<button class="cf-ghost" type="button">${word(o.done)}</button><button class="cf-done" type="button" data-cf-code>${word(o.code)}</button>` : `<button class="cf-done" type="button">${word(o.done)}</button>`}</div></div>`;
     o.app.append(host);
 
     let playing = [], landing = 0, start = 0, ticking = 0, next = 0, rest = 0, leaving, hush, closed = false;
@@ -315,6 +316,11 @@ ${o.text ? `<p class="cf-steps"><b>${esc(o.title)}</b> <span class="cf-hint">${e
       let thrown = false; try { thrown = away() && leaving.go(); } catch { /* gone, then */ }
       if (!thrown) { host.querySelectorAll('canvas').forEach(c => { c.width = 0; }); host.remove(); }   // their pixels go now, not at some later clean-up
       back?.focus?.({ preventScroll: true });
+      if (o.unsent) {
+        const list = document.querySelector('#cart-orders');
+        list.insertAdjacentHTML('afterbegin', `<section class="cart-card" id="cart-unsent"><h2 class="cart-heading">${esc(o.note)}</h2><p class="pay-note">${esc(o.aside)}</p><p class="so-actions"><button class="so-btn" type="button">${esc(o.code)}</button></p></section>`);
+        list.querySelector('button').onclick = o.onCode;
+      }
     };
     // "Your order is ready" (order-ready.js) can come over the receipt: its button is then part of the same round of Tab stops,
     // and a screen reader may leave the receipt for it. The order code's window and the stamp's film (stamp-card.js) take their own keys.
@@ -359,7 +365,7 @@ ${o.text ? `<p class="cf-steps"><b>${esc(o.title)}</b> <span class="cf-hint">${e
       else {
         const { play, playing: list } = player();
         q('.cf-actions').insertAdjacentHTML('beforebegin', DECK);
-        q('.cf-actions').insertAdjacentHTML('afterbegin', '<i class="cf-shell cf-hood"></i>' + SHELL + (viaWA ? GAP : ''));
+        q('.cf-actions').insertAdjacentHTML('afterbegin', '<i class="cf-shell cf-hood"></i>' + SHELL + (viaWA || o.onCode ? GAP : ''));
         q('.cf-actions').insertAdjacentHTML('beforeend', FACE);
         host.querySelectorAll('.cf-skin').forEach(el => el.insertAdjacentHTML('beforebegin', SHELL));
         mark.visibility = 'hidden'; landing = () => { mark.visibility = ''; };
@@ -379,7 +385,7 @@ ${o.text ? `<p class="cf-steps"><b>${esc(o.title)}</b> <span class="cf-hint">${e
     // guest can see the receipt, with its film over and no window on it, the stamp comes down again with that word, stays to be
     // read (about 1.2 s after the ink lands), and the receipt closes as Done does.
     const whenSeen = run => { if (closed) return; if (playing.length || document.hidden || document.querySelector('dialog[open]')) setTimeout(whenSeen, 200, run); else run(); };
-    host.confirm = () => { host.confirm = null; whenSeen(() => {
+    host.confirm = () => { host.confirm = o.unsent = null; whenSeen(() => {
       q('.cf-banner').textContent = q('.cf-stamp').textContent = o.stamps.confirmed;
       try {
         landing = () => inkIn('confirmed');

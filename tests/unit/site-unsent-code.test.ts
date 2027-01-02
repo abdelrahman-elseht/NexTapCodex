@@ -283,7 +283,7 @@ describe("an unsent order shown as a code", () => {
 describe("cart.js's part in it", () => {
   const cart = site("cart.js");
   it("marks the code of a failed send, reuses its id, loads group-cart.js while one is kept, and hands its receipt over", () => {
-    expect(cart).toContain("(() => { codeBody.unsent = !pagerSent && lastBill; window.SiteWaiterCode?.(codeBody); })");
+    expect(cart).toContain("(() => { codeBody.unsent = !pagerSent && lastBill; codeBody.say = failed; window.SiteWaiterCode?.(codeBody); })");
     expect(cart).toContain("body.idempotencyKey = lost.sig === sig ? lost.key : window.SiteWaiterCode?.id?.(sig) || nextKey;");
     expect(cart).toContain("const sig = JSON.stringify(remote ? [body.items, id, body.at, body.details] : [tableNumber, body.items]);");
     expect(cart).toContain("|| localStorage.getItem(`nextap:code:${SITE_RAW.publicPageSlug}`)) window.SiteGroup?.();");
