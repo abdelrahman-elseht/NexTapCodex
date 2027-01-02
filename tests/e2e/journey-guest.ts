@@ -270,7 +270,7 @@ export function makeOrderCode(order: { id?: string; table: string; lines: Array<
  * One guest order straight to the order route, from a fresh browser-less client (its own device cookie, so the per-phone gap
  * does not link two calls). Table orders need a table and name; pass `mode: "delivery"` or "pickup" with `phone` for the others.
  */
-export async function sendGuestOrder(slug: string, order: { table?: string; name?: string; mode?: "dine_in" | "delivery" | "pickup"; phone?: string; details?: string;
+export async function sendGuestOrder(slug: string, order: { table?: string; name?: string; mode?: "dine_in" | "delivery" | "pickup"; phone?: string; details?: string; building?: string;
   items?: Array<{ name: string; quantity: number }>; note?: string; idempotencyKey?: string } = {}): Promise<{ status: number; json: Record<string, unknown>; text: string }> {
   const client = await playwrightRequest.newContext();
   try {
@@ -279,7 +279,7 @@ export async function sendGuestOrder(slug: string, order: { table?: string; name
       idempotencyKey: order.idempotencyKey ?? crypto.randomUUID(), mode,
       ...(mode === "dine_in" ? { tableNumber: order.table ?? "1" } : {}),
       ...(mode === "delivery" ? {} : { customerName: order.name ?? "Guest" }),
-      ...(order.phone ? { phone: order.phone } : {}), ...(order.details ? { details: order.details } : {}), ...(order.note ? { note: order.note } : {}),
+      ...(order.phone ? { phone: order.phone } : {}), ...(order.details ? { details: order.details } : {}), ...(order.building ? { building: order.building } : {}), ...(order.note ? { note: order.note } : {}),
       items: order.items ?? [{ name: "Flat white", quantity: 1 }],
     } });
     const text = await response.text();

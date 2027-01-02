@@ -1,8 +1,8 @@
 // Journey J6b: the cashier answering orders. On the red ringing screen: one order after another, a double press, Undo, a new
 // order meanwhile, a send that fails, another phone first, and when the sound stops and comes back. On the Orders page: one
 // order open and the next in its place, Undo, the send after five seconds or at once (next answer, tab change, hidden
-// page), a send that fails, a new order while a number is being typed, a customer who cancelled, and a tier 2 phone without
-// Stamps.
+// page), a send that fails, a new order while a number is being typed, a customer who cancelled, a delivery's address from New
+// to Ready, and a tier 2 phone without Stamps.
 import { expect, test, type Page } from "@playwright/test";
 import { armRing, counterApi, createLiveCafe, createStaff, deliverToCounter, lockCounterPhone, openCounterPhone, ringMessage, setLoyalty, signInCashier } from "./journey-cashier";
 import { evidenceDir, isPhoneProject, MOBILE, shot, uid, WORKER, type Cafe } from "./journey-helpers";
@@ -67,6 +67,17 @@ async function keepAsWorker(page: Page, cafe: Cafe, push: PushOrder["payload"]) 
     };
   }), { ...kept, k: kept.id, b: cafe.businessId, p: cafe.pageId });
 }
+
+/** What the phone's order store says of one order: its state once the answer is saved there. */
+const keptState = (page: Page, id: string) => page.evaluate((key) => new Promise<string | undefined>((done, fail) => {
+  const open = indexedDB.open("nextap-orders");
+  open.onerror = () => fail(open.error);
+  open.onsuccess = () => {
+    const read = open.result.transaction("orders").objectStore("orders").get(key);
+    read.onsuccess = () => { open.result.close(); done((read.result as { state?: string } | undefined)?.state); };
+    read.onerror = () => fail(read.error);
+  };
+}), id);
 
 /** Leaves the ringing screen for the Orders page. */
 async function seeOrders(page: Page) {
@@ -703,6 +714,45 @@ test("J6b the red screen writes the customer's card, the offers, an offer price,
     await expect(box).toContainText("Omar");
     await expect(page.getByTestId("ring-notice")).toContainText("free item ready", { timeout: 12_000 });
     await shot(page, SPEC, "00f-red-screen-free-item");
+  } finally {
+    await context.close().catch(() => {});
+    await sink.close();
+  }
+});
+
+test("J6b a delivery keeps its address and building in New, in Making, after a reload and in Ready", async ({ browser, request }) => {
+  test.slow();
+  pushed = 0;
+  // no live connection: the order comes only by its push, as the phone keeps it
+  const { cafe, sink, context, page, sent } = await counter(browser, request, { live: false });
+  const showsPlace = async (where: string) => {
+    const box = open(page).getByTestId("contact-details");
+    await expect(box, `the address in ${where}`).toContainText("12 Tahrir St, Dokki");
+    await expect(box, `the building in ${where}`).toContainText("Tower B, flat 5");
+  };
+  try {
+    const answer = await sendGuestOrder(cafe.slug, { mode: "delivery", phone: "01012345678", details: "12 Tahrir St, Dokki", building: "Tower B, flat 5" });
+    expect(answer.status, answer.text).toBe(202);
+    const push = (await waitForPushes(sink, ++pushed))[0]!.payload;
+    await keepAsWorker(page, cafe, push);
+    await deliverToCounter(page, cafe, push);
+    await seeOrders(page);
+    await showsPlace("New");
+    await press(page, "confirm-order");
+    await tabNamed(page, "Making 1").click();
+    await expect.poll(() => sent.length).toBe(1);
+    await showsPlace("Making");
+    // reloaded once the phone has saved the confirm (which also stamps the card): a reload in the instant before that is another case
+    await expect.poll(() => keptState(page, String(answer.json.orderId))).toBe("stamped");
+    await page.reload();
+    await page.getByTestId("counter-tap-gate").click({ timeout: 20_000 });
+    await expect(tabNamed(page, "Making 1")).toBeVisible({ timeout: 15_000 });
+    await tabNamed(page, "Making 1").click();
+    await showsPlace("Making after a reload");
+    await shot(page, SPEC, "06-delivery-after-reload");
+    await press(page, "cashier-ready");
+    await tabNamed(page, "Ready 1").click();
+    await showsPlace("Ready");
   } finally {
     await context.close().catch(() => {});
     await sink.close();

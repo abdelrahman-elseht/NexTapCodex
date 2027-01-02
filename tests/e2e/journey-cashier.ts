@@ -5,6 +5,8 @@
 // How an order reaches the counter screen locally: the Worker pushes it to the sink phone (journey-push.ts connectSinkToPage);
 // the spec then hands the same payload to the open owner app as the service worker does, with a "nextap-pager-order"
 // message (apps/owner/public/pager-sw.js builds it, apps/owner/counter-ring/store.ts reads it). Vite dev has no service worker.
+import { readFileSync } from "node:fs";
+import { runInNewContext } from "node:vm";
 import { expect, request as playwrightRequest, type APIRequestContext, type Browser, type BrowserContext, type Page } from "@playwright/test";
 import { createCafe, evidenceDir, ownerApi, ownerHeaders, ownerIdentity, OWNER_APP, WORKER, MOBILE, type Cafe, type CafeOptions, type Json } from "./journey-helpers";
 import { connectSinkToPage, startPushSink, type PushOrder, type PushSink } from "./journey-push";
@@ -124,23 +126,17 @@ export async function signInCashier(page: Page, name: string, pin: string): Prom
   await page.getByRole("button", { name: "OK", exact: true }).click();
 }
 
+// The service worker's own reading of a push, run from its file, so the journeys keep exactly the fields a real phone keeps.
+const workerScope: { readOrder?: (payload: PushOrder["payload"]) => { order: Json | null } } & Record<string, unknown> = { self: { addEventListener: () => {} }, URL, TextEncoder, btoa };
+runInNewContext(readFileSync("apps/owner/public/pager-sw.js", "utf8"), workerScope);
+
 /** The payload the Worker pushed, turned into the message the service worker sends the open app (see pager-sw.js). */
-export function ringMessage(cafe: Cafe, push: PushOrder["payload"], receivedAt = Date.now()): Json {
-  const table = String(push.table ?? "");
-  const name = typeof push.name === "string" ? push.name : "";
-  const items = Array.isArray(push.items) ? push.items : [];
-  const orderId = typeof push.o === "string" ? push.o : "";
-  const mode = push.m === "delivery" || push.m === "pickup" ? push.m : "";
-  const pr = push.pr && typeof push.pr === "object" ? push.pr as Record<string, number> : null;
-  const order: Json = { table, name, items, note: typeof push.note === "string" ? push.note : "", truncated: 0, receivedAt,
-    ...(orderId ? { id: orderId } : {}), ...(mode ? { mode } : {}),
-    ...(pr ? { prices: { subtotal: pr.s, service: pr.sv || 0, tax: pr.tx || 0, delivery: pr.df || 0, total: pr.t, currency: (push.pr as { c?: string }).c } } : {}),
-    ...(typeof push.ph === "string" ? { phone: push.ph } : {}), ...(!mode && Number.isInteger(push.g) ? { groupStamps: push.g } : {}),
-    ...(push.s === 1 ? { stamp: true } : {}), ...(!mode && push.l === 1 ? { stampByPhone: true } : {}),
-    ...(push.gf === 1 || push.gf === 2 ? { gift: push.gf === 1 ? "used" : "missed" } : {}),
-    ...(Array.isArray(push.of) ? { offers: push.of, offerMinors: push.om } : {}),
-    ...(Array.isArray(push.lc) ? { card: { stamps: push.lc[0], needed: push.lc[1], ready: push.lc[2], taken: push.lc[3],
-      ...(Array.isArray(push.lg) ? { gift: { en: push.lg[0], ar: push.lg[1] } } : {}) } } : {}) };
+export function ringMessage(cafe: Cafe, push: PushOrder["payload"], receivedAt?: number): Json {
+  const read = workerScope.readOrder!(push).order;
+  if (!read) throw new Error("the push is not an order");
+  const order: Json = { ...read, ...(receivedAt === undefined ? {} : { receivedAt }) };
+  const { table, name, mode, id: orderId } = order as { table: string; name: string; mode?: string; id?: string };
+  const items = order.items as unknown[];
   const bytes = Buffer.from(JSON.stringify(order), "utf8").toString("base64url");
   const url = `/owner/businesses/${cafe.businessId}/pages/${cafe.pageId}/pager-devices#order=${bytes}`;
   const where = mode ? (mode === "delivery" ? "Delivery" : "Pickup") : `Table ${table}`;
