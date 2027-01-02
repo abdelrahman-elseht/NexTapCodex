@@ -95,14 +95,14 @@ export async function runBotTurn(env: Env, form: Record<string, unknown>): Promi
   const data = typeof form.data === "string" ? form.data.slice(0, 64) : "";
   if (!text && !data) return { error: "nothing_to_send", status: 400 };
   const pageId = typeof form.pageId === "string" ? form.pageId : "";
-  const target = await env.DB.prepare(`SELECT p.id AS pageId, p.business_id AS businessId, m.id AS membershipId, i.id AS identityId, i.issuer, i.subject, i.verified_email AS email
+  const target = await env.DB.prepare(`SELECT p.id AS pageId, p.business_id AS businessId, p.timezone AS timeZone, m.id AS membershipId, i.id AS identityId, i.issuer, i.subject, i.verified_email AS email
     FROM business_pages p JOIN businesses b ON b.id=p.business_id AND b.status='active'
     JOIN owner_memberships m ON m.business_id=p.business_id AND m.membership_kind='owner' AND m.active=1
     JOIN owner_identities i ON i.id=m.identity_id AND i.active=1
     WHERE p.id=? AND p.deleted_at IS NULL AND p.archived_at IS NULL ORDER BY m.created_at LIMIT 1`).bind(pageId)
-    .first<{ pageId: string; businessId: string; membershipId: string; identityId: string; issuer: string; subject: string; email: string }>();
+    .first<{ pageId: string; businessId: string; timeZone: string | null; membershipId: string; identityId: string; issuer: string; subject: string; email: string }>();
   if (!target) return { error: "page_or_owner_not_found", status: 404 };
-  const person: BotPerson = { businessId: target.businessId, pageId: target.pageId, membershipId: target.membershipId, membershipKind: "owner", chatId: CHAT_ID,
+  const person: BotPerson = { businessId: target.businessId, pageId: target.pageId, membershipId: target.membershipId, membershipKind: "owner", chatId: CHAT_ID, timeZone: target.timeZone,
     actor: { identityId: target.identityId, issuer: target.issuer, subject: target.subject, email: target.email } };
   const sent: Sent[] = [], usage: UsageEntry[] = [];
   const deps = buildBotDeps(env, { telegram: capturingTelegram(sent), meter: { businessId: target.businessId, record: (entry) => { usage.push(entry); } } });

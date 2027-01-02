@@ -18,6 +18,8 @@ export interface BotPerson {
   membershipId: string;
   membershipKind: "owner" | "staff";
   chatId: string;
+  /** The page's time zone: the café's local day. */
+  timeZone: string | null;
   actor: OwnerActor;
 }
 
@@ -113,20 +115,21 @@ export async function closeLink(db: D1Database, input: { businessId: string; act
 export async function findBotPerson(db: D1Database, telegramUserId: string): Promise<BotPersonLookup> {
   const row = await db.prepare(`SELECT l.business_id, l.page_id, l.membership_id, l.telegram_chat_id,
       m.membership_kind, m.active AS membership_active, i.id AS identity_id, i.issuer, i.subject, i.verified_email, i.active AS identity_active,
-      s.enabled AS service_enabled
+      s.enabled AS service_enabled, p.timezone
     FROM telegram_bot_links l
+    LEFT JOIN business_pages p ON p.id=l.page_id
     LEFT JOIN owner_memberships m ON m.id=l.membership_id AND m.business_id=l.business_id AND m.identity_id=l.identity_id
     LEFT JOIN owner_identities i ON i.id=l.identity_id
     LEFT JOIN owner_service_settings s ON s.business_id=l.business_id
     WHERE l.telegram_user_id=?`).bind(telegramUserId).first<{
       business_id: string; page_id: string; membership_id: string; telegram_chat_id: string; membership_kind: "owner" | "staff" | null;
       membership_active: number | null; identity_id: string | null; issuer: string | null; subject: string | null; verified_email: string | null;
-      identity_active: number | null; service_enabled: number | null }>();
+      identity_active: number | null; service_enabled: number | null; timezone: string | null }>();
   if (!row) return { status: "none" };
   if (row.membership_active !== 1 || row.identity_active !== 1 || row.service_enabled !== 1 || !row.membership_kind ||
     !row.identity_id || !row.issuer || !row.subject || !row.verified_email) return { status: "closed", businessId: row.business_id };
   return { status: "active", person: { businessId: row.business_id, pageId: row.page_id, membershipId: row.membership_id,
-    membershipKind: row.membership_kind, chatId: row.telegram_chat_id,
+    membershipKind: row.membership_kind, chatId: row.telegram_chat_id, timeZone: row.timezone,
     actor: { identityId: row.identity_id, issuer: row.issuer, subject: row.subject, email: row.verified_email } } };
 }
 

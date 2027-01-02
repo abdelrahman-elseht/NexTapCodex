@@ -6,7 +6,7 @@ import type { BotEvent } from "./updates";
 import { OTHER_NUMBER, guardQuestion, intentQuestion, itemQuestion, newItemPriceQuestion, priceAroundQuestion, priceFieldQuestion, sectionQuestion, type Intent } from "./questions";
 import type { RequestDraft, SessionState } from "./session";
 import { advance, itemName, money } from "./actions";
-import { ask, dropPending, type ActionContext } from "./chat";
+import { answerUnread, ask, dropPending, type ActionContext } from "./chat";
 import { answerOf, classify, guardAllows, guardOf, loadMenu, refuse } from "./understanding";
 import { planItemChoice, resolveItem } from "./item-choice";
 import { undoBotChange } from "./undo";
@@ -37,7 +37,7 @@ export async function understandVoice(decision: DecisionModel, ctx: ActionContex
   // fallback list over the first 60 items is asked only when the section does not decide.
   const plan = planItemChoice(menu, undefined, { section: sectionQuestion, item: itemQuestion }, { limit: VOICE_ITEM_OPTIONS, eager: false });
   const answers = await classify(decision, { audio, questions: [guardQuestion, intentQuestion, ...plan.first] });
-  if (!answers) { await ctx.telegram.sendMessage(ctx.person.chatId, botText.voiceUnavailable); return state; }
+  if (!answers) { await answerUnread(ctx, botText.voiceUnavailable); return state; }
   const miss = async (candidates: Array<{ label: string; value: string }> = []): Promise<SessionState> => {
     const misses = (state.voiceMisses ?? 0) + 1;
     if (misses >= 2) { await ctx.telegram.sendMessage(ctx.person.chatId, botText.voiceUseText); return { ...state, voiceMisses: 0 }; }

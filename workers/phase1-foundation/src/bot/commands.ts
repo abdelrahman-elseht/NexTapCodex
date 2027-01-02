@@ -4,6 +4,7 @@
 // section (item-choice.ts) when the menu is too big for one list, L2 a closed list of values when the number is not clear, L3 open wording (GLM only, after
 // the guard; new-item-text.ts). Then actions.ts asks, confirms or runs. Excludes linking (conversation.ts) and publishing (publisher.ts).
 import type { D1Database } from "@cloudflare/workers-types";
+import type { AiLimit } from "./ai-limit";
 import type { BotEvent } from "./updates";
 import type { TelegramClient } from "./telegram-api";
 import type { BotPerson } from "./links";
@@ -18,7 +19,7 @@ import { onePriceMinor } from "./numbers";
 import { loadSession, saveSession, buttonChoice, type RequestDraft, type SessionState } from "./session";
 import { advance, itemName, publishNowFor } from "./actions";
 import { answerAnnouncement, chooseAnnouncement, startAnnouncement } from "./announcement";
-import { ask, dropPending, NO, YES, type ActionContext } from "./chat";
+import { answerUnread, ask, dropPending, NO, YES, type ActionContext } from "./chat";
 import { answerHours, chooseHours, openOrdersFromData, pressOpenOrders, startHours } from "./hours";
 import { answerLoyalty, chooseLoyalty, startLoyalty, understandLoyalty } from "./loyalty";
 import { isLoyaltyWish } from "./loyalty-read";
@@ -43,6 +44,8 @@ export interface CommandDeps {
   publishNow: (person: BotPerson) => Promise<PublishOutcome>;
   decision: DecisionModel;
   text: TextModel;
+  /** One message's view of the day's limit on those models (ai-limit.ts). */
+  limit?: AiLimit;
   now: () => Date;
   /** The pages' order books, for the questions about sales (report-numbers.ts). */
   orders: Orders;
@@ -76,7 +79,7 @@ function keywordIntent(text: string): Intent | null {
 export function makeCommandHandler(deps: CommandDeps): (person: BotPerson, event: BotEvent) => Promise<void> {
   return async (person, event) => {
     const now = deps.now();
-    const ctx: ActionContext = { db: deps.db, telegram: deps.telegram, publisher: deps.publisher, person, now, models: { decision: deps.decision, text: deps.text }, ...(event.kind === "button" ? { pressedOn: event.messageId } : {}) };
+    const ctx: ActionContext = { db: deps.db, telegram: deps.telegram, publisher: deps.publisher, person, now, models: { decision: deps.decision, text: deps.text }, limit: deps.limit, ...(event.kind === "button" ? { pressedOn: event.messageId } : {}) };
     let state = await loadSession(deps.db, person.businessId, now);
     state = await handle(deps, ctx, state, event);
     for (let turns = 0; !state.draft && state.queue?.length && turns < 5; turns += 1) {
@@ -242,7 +245,7 @@ async function understandText(deps: CommandDeps, ctx: ActionContext, state: Sess
     if (await answerWithoutModel(ctx, text)) return state;
     const special = await startMenus(ctx, state, text, true);
     if (special) return special;
-    await ctx.telegram.sendMessage(ctx.person.chatId, botText.notUnderstood);
+    await answerUnread(ctx, botText.notUnderstood);
     return state;
   }
   // Refuse only when a bad option passed the gate; an unsure guard goes on when the intent is a decided action (guardAllows),

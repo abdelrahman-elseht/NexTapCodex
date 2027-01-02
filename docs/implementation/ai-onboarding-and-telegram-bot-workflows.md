@@ -266,7 +266,7 @@ A Telegram user with no link gets no reply, apart from the `/start` answer.
    - For `sold_out`, `back`, `price` and `hide_item`, one exact item is enough. `price` also needs one clear number (`onePriceMinor`, `bot/numbers.ts`). Then the draft goes to `continueDraft`.
    - `undo` runs `undoBotChange("latest")`. `help` replies with the help text.
 2. **L1, one decision call.** `classify` asks closed questions in one call: guard, intent (18 options, `INTENTS`) and the item question(s) of section 0.4 (the menu section plus the nearest items for a menu over 15 items, else the nearest items alone, each with `none`). Questions are in `bot/questions.ts`. For an item intent, when the section decides, one more call asks the item inside that section.
-   - Model down: only the L0 patterns and buttons work. `new_item` goes to `advance`. Anything else gets `notUnderstood`.
+   - Model down: only the L0 patterns and buttons work. `new_item` goes to `advance`. Anything else gets `notUnderstood`, or `aiLimit` once a message when the café used up its calls for the day (`bot/ai-limit.ts`: 300 decision and 40 text calls, counted in `telegram_ai_usage` before each call).
    - Guard refused (section 0.3): `refuse` writes audit `telegram.refused` and replies `refused`. Guard unsure: replies `guardUnsure`, no audit row.
    - Intent undecided: buttons with the candidate intents.
    - `multiple`: `splitAndQueue` asks GLM `splitCommands`, keeps at most 5 parts and queues them.

@@ -305,3 +305,14 @@ Owner decision 2027-01: a daily report at 12 midnight for the day that ended, it
 - Existing links get a row whose `due_at` is long past. A report over 6 hours late is skipped, so the first run only works out the next midnight; the two alerts do the same.
 
 Deploy order: the migration, then the Workers. A Worker rolled back ignores the table; rolled forward again, late reports are skipped.
+
+## Migration 0066: the Telegram bot's AI calls in a day (`telegram_ai_usage`)
+
+Owner decision 2027-01: each café has a daily limit of AI model calls made by its bot, so nobody can run up the bill.
+
+- One row per business, `WITHOUT ROWID`, written over when the café's local date moves on: the table never grows and needs no cleaning. Not in `telegram_bot_sessions`, which is replaced whole on each message and cleared after an idle hour.
+- One `INSERT … ON CONFLICT DO UPDATE … RETURNING` per call adds 1 and returns the counts, so two messages at once get two numbers and only one of them the last call. A message that uses no model writes nothing.
+- The day only moves forward, so a message that began before midnight cannot bring the old day back. A refused call is counted too, so the numbers can pass the limit.
+- The limits (300 decision and 40 text calls) are constants in `src/bot/ai-limit.ts`, not columns or a `CHECK`: changing them needs no migration.
+
+Deploy order: the migration, then the Workers. Without the table the bot still works, with no limit and an error line per call.

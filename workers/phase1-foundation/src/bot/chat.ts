@@ -1,11 +1,13 @@
 // Owns what every step of a bot conversation shares: the context a request runs in, a plain reply, buttons tied to a fresh
 // nonce, the typed words for yes and no, and a state with no open request. Excludes what is asked (the steps' own files).
 import type { D1Database } from "@cloudflare/workers-types";
+import type { AiLimit } from "./ai-limit";
 import type { BotPerson } from "./links";
 import type { DecisionModel, TextModel } from "./models";
 import type { Publisher } from "./publisher";
 import { newNonce, saveSession, type SessionState } from "./session";
 import type { TelegramButton, TelegramClient } from "./telegram-api";
+import { botText } from "./texts";
 
 export interface ActionContext {
   db: D1Database;
@@ -15,6 +17,8 @@ export interface ActionContext {
   now: Date;
   /** For wording and the guard on it (announcement.ts); the other steps are given theirs. */
   models: { decision: DecisionModel; text: TextModel };
+  /** Set when the café's day has a limit of model calls. */
+  limit?: AiLimit | undefined;
   /** The message whose button was pressed, when Telegram said which. */
   pressedOn?: number | undefined;
 }
@@ -53,4 +57,12 @@ export async function askRows(ctx: ActionContext, state: SessionState, text: str
 
 export async function reply(ctx: ActionContext, text: string): Promise<void> {
   await ctx.telegram.sendMessage(ctx.person.chatId, text);
+}
+
+/** The answer when no model read the message and no pattern did: that today's limit is reached, once a message, when that is why. */
+export async function answerUnread(ctx: ActionContext, otherwise: string): Promise<void> {
+  if (!ctx.limit?.reached) return reply(ctx, otherwise);
+  if (ctx.limit.told) return;
+  ctx.limit.told = true;
+  await reply(ctx, botText.aiLimit);
 }

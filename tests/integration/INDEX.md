@@ -14,6 +14,8 @@ Navigation: Parent [tests index](../INDEX.md).
 
 `phase1-order-later.test.ts` covers orders for a later time through the routes and the real order book: kept with their times, the reminder and its repeats, Start making, cancel, the 7 day clean-up, an older order book, and that an order for now writes nothing more.
 
+`phase1-telegram-bot-ai-limit.test.ts` covers the café's daily limit of AI model calls through the bot's own dependencies: below, at and above it, what still works after it, the limit text once a message, the café's midnight, calls at once, a failing counter and another café.
+
 `phase1-telegram-bot-order-waiting.test.ts` covers the Telegram message about orders nobody confirmed for 5 minutes, through the real order book object and its alarm: when it comes, what it says, its 15 minutes, who gets none, and that the nightly run, reminders and held content keep their times.
 `phase1-staff-line-runtime.test.ts`: staff order taps over the live connection answer as their requests do, with every sign-in check. `phase1-staff-ring.test.ts`: the staff's open screens ring as an order comes, also when the push is delivered. `phase1-publication-archive.test.ts`: old menu versions moved to R2 and rolled back to.
 
