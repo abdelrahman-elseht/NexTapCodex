@@ -162,9 +162,10 @@ const weekdayOf = (day: string) => new Date(`${day}T00:00:00Z`).getUTCDay();
 /** The hours with no confirmed order in the period, in the order of the day. With opening hours, only hours the café was
  *  open on at least one of the days (`by: "hours"`), today only the hours that have passed; with none usable, the hours
  *  between the first and last that had orders (`by: "orders"`). `open`: how many hours were looked at. */
-export function quietHours(sales: PageSales, period: Period): { by: "hours" | "orders"; open: number; quiet: number[] } {
-  const [from, to] = periodRange(sales.today, period);
-  const counts = ordersByHour(periodDays(sales, period));
+export const quietHours = (sales: PageSales, period: Period) => quietHoursIn(sales, ...periodRange(sales.today, period));
+/** The same for any days, the first and the last included. */
+export function quietHoursIn(sales: PageSales, from: string, to: string): { by: "hours" | "orders"; open: number; quiet: number[] } {
+  const counts = ordersByHour(sales.days.filter((day) => day.day >= from && day.day <= to));
   const { week, x } = openOn(sales.hours, from);
   if (week && (week.length || x.length)) {
     const open = new Set<number>();

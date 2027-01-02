@@ -243,6 +243,10 @@ A Telegram user with no link gets no reply, apart from the `/start` answer.
    3. While there is no open draft and the queue is not empty, take the next queued text and run `understandText`. This is at most 5 turns.
    4. Save the session.
 
+### The report page's figures
+
+`POST /telegram/report` (`routes/telegram-report.ts`) is not a Telegram update: the page opened inside Telegram sends `{ initData, day? }`. `bot/init-data.ts` checks Telegram's signature with the bot's token (at most 1 hour old, 4 KB); the signed user id then passes the same link, plan and `page:edit` check as a message the bot sends (`allowedBotPerson`). At most 15 requests a minute for one person (`PAGER_IP_LIMITER`, 429). Every refusal is the same 403. The answer (`bot/report-page.ts`) names no customer, writes nothing and uses no model. With no `day` it is the last daily report's day, else yesterday; only the 45 kept days are answered.
+
 ## 4. Branching by message type (`handle`, `bot/commands.ts`)
 
 1. **Photo**: reply `photoInApp` ("do it in the app"). No model is called. State is unchanged.

@@ -10,9 +10,8 @@ import { Hono } from "hono";
 import type { AppVariables, Env } from "../env";
 import { orderBook } from "../domain/order-book";
 import { readHistory } from "../domain/order-history";
-import { validateOrderDeals, type OrderDeal } from "../domain/order-deals";
-import { planHasProFeature, proFeatureNeed, requireProFeature } from "../domain/entitlements";
-import { readAdvice } from "../domain/order-advice";
+import { planHasProFeature } from "../domain/entitlements";
+import { readPageAdvice } from "../domain/page-advice";
 import { readRegulars, readSales } from "../domain/order-sales";
 import { LOCKED_BY_PRO, SHORT_DAYS, publishedMenuNames, shortSales } from "../domain/plan-sales-view";
 import { authorizeBranch } from "./owner-pager";
@@ -27,17 +26,6 @@ const PAGE = "FROM business_pages p JOIN businesses b ON b.id=p.business_id WHER
 const pagePlan = (db: Env["DB"], pageId: string) => db.prepare(`SELECT ${PLAN} ${PAGE}`).bind(pageId).first<PagePlan>();
 /** Every day and every part of the sales: Pro. */
 const seesAll = (page: PagePlan | null): boolean => planHasProFeature(page?.tier, page?.pro ?? 0, "fullSales");
-
-/** The published checkout offers; none when the page has none or they cannot be read. */
-function publishedDeals(text: string | null): OrderDeal[] {
-  try {
-    const deals: unknown = text ? JSON.parse(text) : undefined;
-    validateOrderDeals(deals);
-    return deals ?? [];
-  } catch {
-    return [];
-  }
-}
 
 router.get("/owner/businesses/:businessId/pages/:pageId/pager/history", async (context) => {
   context.header("cache-control", "private, no-store");
@@ -77,13 +65,7 @@ router.get("/owner/businesses/:businessId/pages/:pageId/pager/sales/advice", asy
   const denied = await authorizeBranch(context);
   if (denied) return denied;
   const pageId = context.req.param("pageId") ?? "";
-  const page = await context.env.DB.prepare(`SELECT ${PLAN},
-      (SELECT json_extract(pp.snapshot_json,'$.profile.orderDeals') FROM page_publications pp WHERE pp.id=p.published_publication_id) AS deals
-    ${PAGE}`).bind(pageId).first<PagePlan & { deals: string | null }>();
-  requireProFeature(page?.tier, page?.pro ?? 0, "fullSales");
-  return context.json(await readAdvice(context.env.DB, orderBook(context.env, pageId), pageId,
-    { timeZone: page?.timezone || "Africa/Cairo", deals: publishedDeals(page?.deals ?? null),
-      guestsFromTier: proFeatureNeed(page?.tier, page?.pro ?? 0, "guestAdvice")?.requiredTier }));
+  return context.json(await readPageAdvice(context.env.DB, orderBook(context.env, pageId), pageId));
 });
 
 router.get("/owner/businesses/:businessId/pages/:pageId/pager/sales/regulars", async (context) => {

@@ -68,3 +68,5 @@ Navigation: Parent [tests index](../INDEX.md).
 `owner-line.test.ts`: when a staff tap goes over the live connection, and when the request goes out instead.
 
 `site-gift-pin.test.ts` covers the customer's gift PIN screens (`site/pin-kit.js`, `pin-ask.js`, `pin-card.js`) in a real Chromium from the files (`tests/fixtures/pin-page.ts`), in English and Arabic.
+
+`bot-init-data.test.ts` covers the check of Telegram's signed launch data (`bot/init-data.ts`): signature, age, cut or doubled fields.

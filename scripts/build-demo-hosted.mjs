@@ -33,7 +33,7 @@ export const DEMO_APPS = ["staff", "owner"];
 export const APP_ASSET_HEADERS = "/assets/*\n  Cache-Control: public, max-age=31536000, immutable\n/*\n  X-Frame-Options: SAMEORIGIN\n";
 // The Worker answers these paths first, as the local demo's Vite proxy sends them to the Worker
 // (apps/shared/dev-worker-proxy.ts); every other path is the app's files, with its index.html for app pages.
-export const WORKER_FIRST = ["/admin/*", "/api/*", "/owner/*", "/local/*", "/b/*", "/media/*", "/catalogs/*", "/publications/*", "/health", "/diagnostics"];
+export const WORKER_FIRST = ["/admin/*", "/api/*", "/owner/*", "/local/*", "/b/*", "/media/*", "/catalogs/*", "/publications/*", "/telegram/*", "/health", "/diagnostics"];
 
 export async function compatibilityDate() {
   const date = /"compatibility_date":\s*"([\d-]+)"/.exec(await readFile(join(root, "wrangler.jsonc"), "utf8"))?.[1];

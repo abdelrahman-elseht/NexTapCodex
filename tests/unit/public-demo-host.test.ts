@@ -55,7 +55,7 @@ describe("public demo Workers' config", () => {
     for (const app of ["staff", "owner"]) {
       const rules = config(app).assets.run_worker_first as string[];
       for (const path of ["/profile-assets/site/cart-order.0123456789abcdef.js", "/profile-assets/profile-cart-routing.0123456789abcdef.js",
-        "/profile-assets/site/catalog-data.0123456789abcdef.js", "/b/synthetic-profile/waiter"]) expect(covered(rules, path), `${app} ${path}`).toBe(true);
+        "/profile-assets/site/catalog-data.0123456789abcdef.js", "/b/synthetic-profile/waiter", "/telegram/webhook", "/telegram/report"]) expect(covered(rules, path), `${app} ${path}`).toBe(true);
     }
   });
 

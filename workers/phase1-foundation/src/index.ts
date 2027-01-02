@@ -5,6 +5,7 @@ import domainRoutes from "./routes/domain";
 import pagerReadyRoutes from "./routes/pager-ready";
 import pagerFriendRoutes from "./routes/pager-friend";
 import ownerSignInRoutes from "./routes/owner-sign-in";
+import telegramReportRoutes from "./routes/telegram-report";
 import telegramWebhookRoutes from "./routes/telegram-webhook";
 import loyaltyFreeRoutes from "./routes/loyalty-free";
 import loyaltyPinRoutes from "./routes/loyalty-pin";
@@ -396,6 +397,7 @@ app.route("/", waiterPageRoutes);
 // Owner sign-in comes before domain.ts's cashier gate, so a cashier phone whose session ran out can sign in again.
 app.route("/", ownerSignInRoutes);
 app.route("/", telegramWebhookRoutes);
+app.route("/", telegramReportRoutes);
 app.route("/", domainRoutes);
 // after domain.ts, whose /owner gates the manager's PIN reset uses
 app.route("/", loyaltyPinRoutes);

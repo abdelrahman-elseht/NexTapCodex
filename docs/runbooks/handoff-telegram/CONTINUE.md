@@ -219,7 +219,7 @@ The next session measures this: the bot already logs the tokens and cost of ever
 ## Job 7 notes: connecting Telegram
 
 - Messages and taps of one business must be handled one at a time, in order. The chat state is read and then written whole (`bot/session.ts`), so two quick ticks of items handled together would lose one. Test it with ten quick taps.
-- On staging `POST /telegram/webhook` answers 405: `/telegram/*` is not in `run_worker_first` (`WORKER_FIRST` in `scripts/build-demo-hosted.mjs`, used by `scripts/build-staging-hosted.mjs`). Telegram must call the owner Worker, as the staff one is behind Cloudflare Access.
+- On staging `POST /telegram/webhook` answers 405 until the next deploy: `/telegram/*` was not in `run_worker_first` and now is (`WORKER_FIRST` in `scripts/build-demo-hosted.mjs`, used by `scripts/build-staging-hosted.mjs`). Telegram must call the owner Worker, as the staff one is behind Cloudflare Access.
 - Keys: the user makes the bot with @BotFather and adds one GitHub `staging` environment secret, `STAGING_TELEGRAM_BOT_TOKEN`, never in the chat. The deploy should store it, make `TELEGRAM_WEBHOOK_SECRET`, read the username and register the webhook. A kept secret can't be read back, so the stored one and the webhook must never disagree. The token is part of Telegram's address: errors must never print it. Not built.
 - Screen: `git apply docs/runbooks/handoff-telegram/connect-screen.patch`. Unfinished and never run.
 - Until then, an administrator can try the bot on staging at `/admin/ai-check` on the staff site. It really changes the chosen cafe's menu.

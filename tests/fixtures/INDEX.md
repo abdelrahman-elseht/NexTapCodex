@@ -21,3 +21,5 @@ Navigation: Parent [tests index](../INDEX.md).
 `telegram-questions-cafe.ts` is one published café with a linked owner and fake Telegram, models and publisher, shared by the two `phase1-telegram-bot-question*.test.ts` files, `phase1-telegram-bot-offers.test.ts`, `phase1-telegram-bot-loyalty.test.ts`, `phase1-telegram-bot-hours.test.ts`, `phase1-telegram-bot-special-menu.test.ts` and `phase1-order-deal-edit.test.ts`.
 
 `cashier-phone.ts`: a cashier phone over `cafe-worker.ts` made of the app's own service worker, live connection and New list, with a stand-in push service that drops pushes past their TTL.
+
+`telegram-init-data.ts` signs made-up Telegram launch data for the report page's tests.

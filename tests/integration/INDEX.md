@@ -26,3 +26,5 @@ The plans of 2026-12-30 (three tiers and Pro): `phase1-plans-part1-matrix.test.t
 `phase1-loyalty-pin.test.ts`: the customer's gift PIN: who may set it, unlocking, try limits, the emailed reset and its cap, the manager's clear.
 
 `phase1-order-vanish.test.ts`: can an order answered 202 be missing from the cashier's phone (push expired, dead connection, burst, push refused, two phones); tests named "today: ..." record losses as they are now.
+
+`phase1-telegram-report-page.test.ts` covers `POST /telegram/report`: who is refused, the Sales page's own figures, late orders, no names or phones, the days it takes and what one opening reads.
