@@ -38,6 +38,12 @@ describe("placing the bubble", () => {
     expect(at.left + at.arrowLeft).toBe(260 + 15);
   });
 
+  it("never sits on a label that always shows", () => {
+    const target = box(130, 600), low = { ...area, top: 90 };
+    expect(place(target, { width: 280, height: 80 }, low).top).toBeLessThan(90);
+    expect(place(target, { width: 280, height: 80 }, { ...low, ceiling: 90 }).top).toBeGreaterThanOrEqual(90);
+  });
+
   it("waits at the edge without an arrow while the control is scrolled away", () => {
     expect(place(box(-200), bubble, area)).toMatchObject({ offScreen: true, arrow: null, top: area.top + 12 });
     expect(place(box(900), bubble, area)).toMatchObject({ offScreen: true, arrow: null });

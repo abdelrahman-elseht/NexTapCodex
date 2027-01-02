@@ -56,7 +56,7 @@ export function MadeOrder({ entry, again, tab, place, now, onAnswered }: Props) 
       <article aria-labelledby={at} data-testid="open-order" data-order-key={entry.key} className="nx-open grid gap-3 py-2">
         <OrderHead order={entry.order} title={entry.title} locale={locale} at={at} />
         {entry.order && <><ContactDetails order={entry.order} locale={locale} /><Items order={entry.order} locale={locale} base={place.base} /></>}
-        <p role="status" className="text-sm text-muted-foreground">{place.ar ? "لم يُرسل التأكيد بعد." : "The confirm is not sent yet."}</p>
+        <p role="status" data-help="tour.order.sending" className="text-sm text-muted-foreground">{place.ar ? "لم يُرسل التأكيد بعد." : "The confirm is not sent yet."}</p>
       </article>
     );
   }
@@ -70,10 +70,10 @@ function SentOrder({ entry, again, tab, place, now, onAnswered }: Props) {
   // the number form is folded until asked for, so a made order reads as what to do next
   const [adding, setAdding] = useState(false);
   const requests = order ? orderRequests(place, entry) : null;
-  const kept = sessionState().records.get(entry.key);
+  const kept = place.example ? place.example.kept : sessionState().records.get(entry.key);
   const card = useOrderCard({ ar, order, opened: order, resetKey: entry.key, checkKey: `${entry.key} ${entry.linked ? again : ""}`, onStamp: requests?.onStamp, onStep: requests?.onStep,
     made: requests?.made, lateUrl: base, restore: order?.id ? restored(kept, order.id, ar, pageTitle) : undefined });
-  useEffect(() => { if (order) record(entry.key, order, { fields: card.fields, reply: undefined }); }, [JSON.stringify(card.fields)]);
+  useEffect(() => { if (order && !place.example) record(entry.key, order, { fields: card.fields, reply: undefined }); }, [JSON.stringify(card.fields)]);
   useEffect(() => { if (card.now && card.now.state !== "waiting") followCheck(entry, card.now); }, [card.now]);
   const got = Boolean(entry.marks.gotAt), swapped = useRef({ got, at: 0 });
   if (swapped.current.got !== got) swapped.current = { got, at: Date.now() };
@@ -102,7 +102,7 @@ function SentOrder({ entry, again, tab, place, now, onAnswered }: Props) {
   const within = order.id && Date.now() - Math.max(order.receivedAt, booked?.due ?? 0) < MADE_FOR_MS;
   return (
     <article aria-labelledby={at} data-testid="open-order" data-order-key={entry.key} className="nx-open grid gap-3 py-2">
-      <OrderHead order={order} title={entry.title} locale={locale} at={at} due={booked && !gotAt && <p className="text-base font-semibold">{dueLine(booked.due, now, locale)}</p>}>
+      <OrderHead order={order} title={entry.title} locale={locale} at={at} due={booked && !gotAt && <p data-help="tour.order.due" className="text-base font-semibold">{dueLine(booked.due, now, locale)}</p>}>
         {tab === "later" ? booked && <span>{startsText(booked.start, now, locale)}{booked.start > now && <>. {laterWords(ar).remind}</>}</span> : tab === "ready" ? !gotAt && <span>{readySince(readyAt ?? entry.at, now, ar)}</span>
           : past !== null ? <span className={past > 0 ? "font-semibold text-destructive" : ""}>{dueText(past, ar)}</span>
             : <span>{sinceText(madeFrom(entry) ?? entry.at, now, ar)}</span>}
@@ -111,7 +111,7 @@ function SentOrder({ entry, again, tab, place, now, onAnswered }: Props) {
       <Items order={shown} locale={locale} base={base} />
       <OrderWarnings order={order} ar={ar} gift={card.gift} western />
       {place.loyalty && order.id && order.gift !== "used" && <GiftPanel key={order.id} ar={ar} base={base} order={{ ...order, id: order.id }} manager={Boolean(place.manager)}
-        closed={cancelled || Boolean(gotAt) || !within} cancelled={cancelled} onSignedOut={place.onSignedOut} />}
+        closed={cancelled || Boolean(gotAt) || !within} cancelled={cancelled} onSignedOut={place.onSignedOut} example={Boolean(place.example)} />}
       <OrderTotals order={shown} locale={locale} />
       {order.mode && <Reach order={order} ar={ar} chat={!chat} />}
       {status && <p role="status" className="rounded-md bg-muted p-2 text-sm font-medium">{customerWords(status)}</p>}
@@ -122,19 +122,19 @@ function SentOrder({ entry, again, tab, place, now, onAnswered }: Props) {
         <StampRetry card={card} cashier />
         {requests && order.id && within && <ReadyStep key={order.id} ar={ar} order={order} ready={requests.made.ready} guestPage={place.guestPage} cashier />}
       </> : <>
-        <div className="grid gap-0.5">
+        <div data-help="tour.order.told" className="grid gap-0.5">
           <p role="status" className="text-sm">
             {gotAt ? <PickedUp locale={locale} /> : told ? (chat ? closedText[locale] : customerWords(readyText(told, ar, order))) : ar ? "لم يُستلم بعد." : "Not picked up yet."}
           </p>
           {/* outside the status, so a screen reader is not told each minute */}
           {gotAt && <p className="text-sm text-muted-foreground">{leavesText(gotAt, now, ar)}</p>}
         </div>
-        {chat && <a className={cn(buttonVariants({ size: "touch-lg", variant: "outline", className: "h-auto min-h-12 w-full py-2 text-center text-base whitespace-normal" }))} href={chat} target="_blank" rel="noreferrer">
+        {chat && <a data-help="tour.order.tell" className={cn(buttonVariants({ size: "touch-lg", variant: "outline", className: "h-auto min-h-12 w-full py-2 text-center text-base whitespace-normal" }))} href={chat} target="_blank" rel="noreferrer">
           {ar ? "إرسال \"طلبك جاهز\" على واتساب" : "Send \"your order is ready\" on WhatsApp"}</a>}
         {/* one button in one place: a press meant for "Picked up" does the same as "Remove now" */}
-        <Button type="button" size="touch-lg" variant={gotAt ? "ghost" : "default"} className={gotAt ? "w-full text-base text-muted-foreground" : mainButton} data-testid={gotAt ? "remove-now" : "picked-up"}
+        <Button type="button" size="touch-lg" variant={gotAt ? "ghost" : "default"} className={gotAt ? "w-full text-base text-muted-foreground" : mainButton} data-testid={gotAt ? "remove-now" : "picked-up"} data-help={gotAt ? "tour.order.remove" : "tour.order.picked-up"}
           onClick={() => { if (!gotAt && !settled()) return; closeEntry(entry); onAnswered(); }}>{gotAt ? (ar ? "إزالة الآن" : "Remove now") : ar ? "تم الاستلام" : "Picked up"}</Button>
-        {gotAt && <Button type="button" size="touch-lg" variant="outline" className="w-full text-base" data-testid="not-picked-up"
+        {gotAt && <Button type="button" size="touch-lg" variant="outline" className="w-full text-base" data-testid="not-picked-up" data-help="tour.order.not-picked-up"
           onClick={() => { if (!settled()) return; putBack.current = true; notPickedUp(entry); }}>{ar ? "لم يستلمه" : "Not picked up"}</Button>}
       </>}
       {tab === "ready" && <StampRetry card={card} cashier />}
@@ -166,6 +166,6 @@ function StartNow({ entry, ar, onStarted }: { entry: Entry; ar: boolean; onStart
   };
   return <div className="grid gap-1.5">
     {error && <p role="alert" className="text-sm font-medium text-destructive">{error === "order_not_booked" ? t.gone : t.notSaved}</p>}
-    <Button type="button" variant="secondary" size="touch-lg" className="w-full text-base" disabled={busy} data-testid="start-now" onClick={() => void press()}>{t.startNow}</Button>
+    <Button type="button" variant="secondary" size="touch-lg" className="w-full text-base" disabled={busy} data-testid="start-now" data-help="tour.order.start" onClick={() => void press()}>{t.startNow}</Button>
   </div>;
 }

@@ -100,6 +100,10 @@ export interface Topic {
   help?: HelpScreen;
   /** The tour of a full-screen page inside a route (topics/sub-tours.ts): the route segment that page is in. */
   within?: string;
+  /** A page tour of the cashier phone: its last bubble also opens the example orders. */
+  examples?: true;
+  /** The tour of one example order (topics/example-tours.ts): it has no written steps, and its Done goes back to the list. */
+  example?: true;
   steps: readonly Step[];
   /** Done sheet. `published` only after the app confirmed it; `sent` is accepted but not yet live. */
   done?: { published: Ending; sent: Ending; saved: Ending;

@@ -5,10 +5,10 @@ import type { Anchor } from "../anchors";
 import type { Step, Topic, Words } from "../types";
 import { step, w } from "./steps";
 
-const part = (anchor: Anchor, name: Words, say: Words): Step => step("read", anchor, name, say);
+export const part = (anchor: Anchor, name: Words, say: Words): Step => step("read", anchor, name, say);
 /** `screen`: `counter-<page of the bottom bar>` (cashier-work.tsx), so another page ends the tour. */
-const tour = (screen: string, title: Words, parts: Step[]): Topic =>
-  ({ id: `tour-${screen}`, tour: true, counter: true, title, steps: parts.map((one) => ({ ...one, screen })) });
+export const tour = (screen: string, title: Words, parts: Step[], more: Partial<Topic> = {}): Topic =>
+  ({ id: `tour-${screen}`, tour: true, counter: true, ...more, title, steps: parts.map((one) => ({ ...one, screen })) });
 
 export const counterTours: readonly Topic[] = [
   tour("counter-orders", w("Orders", "الطلبات"), [
@@ -22,7 +22,7 @@ export const counterTours: readonly Topic[] = [
     part("counter.nav-stamps", w("Stamps", "الأختام"), w("Customers' stamps and free items are here.", "هنا أختام العملاء وهداياهم.")),
     part("counter.nav-more", w("More", "المزيد"), w("Stop orders, mark items sold out, or change the cashier.", "أوقف الطلبات، أو حدد ما نفد، أو غيّر الكاشير.")),
     part("tour.counter.help", w("Show me this page", "اعرض لي هذه الصفحة"), w("Tap this any time to see this page explained again.", "اضغط هنا في أي وقت لمشاهدة شرح هذه الصفحة مرة أخرى.")),
-  ]),
+  ], { examples: true }),
   // What is on screen is one of: loyalty off, the form, the camera, a card by number (new or known), a card by its code.
   tour("counter-stamps", w("Stamps", "الأختام"), [
     part("tour.counter.stamps.off", w("Stamps are off", "الأختام متوقفة"), w("You cannot add stamps now. Ask the owner to turn them on.", "لا يمكنك إضافة أختام الآن. اطلب من المالك تشغيلها.")),

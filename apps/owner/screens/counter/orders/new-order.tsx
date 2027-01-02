@@ -65,42 +65,42 @@ export function NewOrder({ entry, moved, again, place, now, lateMinutes, onAnswe
   return (
     <article aria-labelledby={at} data-testid="open-order" data-order-key={entry.key} className="nx-open grid gap-3 py-2">
       <OrderHead order={order} title={entry.test ? (ar ? "رنة تجريبية" : "Test ring") : entry.title || (ar ? "طلب جديد" : "New order")} locale={locale} at={at} mark={late && <LateBadge locale={locale} />}
-        due={entry.booked && !cancelled && <p className="grid gap-0.5" data-testid="booked-for"><span className="text-base font-semibold">{dueLine(entry.booked.due, now, locale)}</span>
+        due={entry.booked && !cancelled && <p className="grid gap-0.5" data-testid="booked-for" data-help="tour.order.due"><span className="text-base font-semibold">{dueLine(entry.booked.due, now, locale)}</span>
           <span className="text-sm text-muted-foreground">{startsText(entry.booked.start, now, locale)}</span></p>}>
         <span>{sinceText(entry.at, now, ar)}</span>
       </OrderHead>
       {shown ? (!shown.cancelled || shown.items.length > 0) && <><ContactDetails order={shown} locale={locale} /><Items order={shown} locale={locale} base={base} /></>
         : entry.body && <p className="text-lg break-words whitespace-pre-line">{entry.body}</p>}
-      {status && <p role="status" className="rounded-md bg-muted p-2 text-sm font-medium">{customerWords(status)}</p>}
+      {status && <p role="status" data-help="tour.order.status" className="rounded-md bg-muted p-2 text-sm font-medium">{customerWords(status)}</p>}
       {order && !cancelled && <OrderWarnings order={order} ar={ar} western />}
       {place.loyalty && order?.id && !entry.test && order.gift !== "used" && <GiftPanel key={order.id} ar={ar} base={base} order={{ ...order, id: order.id }} manager={Boolean(place.manager)}
-        closed={cancelled || entry.marks.state === "ignored"} cancelled={cancelled} onSignedOut={place.onSignedOut} />}
+        closed={cancelled || entry.marks.state === "ignored"} cancelled={cancelled} onSignedOut={place.onSignedOut} example={Boolean(place.example)} />}
       {shown && (!shown.cancelled || shown.items.length > 0) && <><OrderTotals order={shown} locale={locale} />{shown.mode && <Reach order={shown} ar={ar} />}</>}
       {order && !cancelled && <>
         <GroupStamps card={card} cashier />
         <LoyaltyNumberForm card={card} cashier onConfirm={() => press("done")} />
       </>}
       {entry.hold === "failed" && entry.id && (
-        <div role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-destructive/40 p-3">
+        <div role="alert" data-help="tour.order.failed" className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-destructive/40 p-3">
           <p className="min-w-0 flex-1 text-sm font-medium text-destructive">{problemText(entry.problem ?? "failed", ar)}</p>
           {entry.problem === "gone"
             ? <Button type="button" variant="outline" size="touch" onClick={() => { answers.drop(entry.id!); closeEntry(entry); }}>{ar ? "إزالة" : "Remove"}</Button>
-            : <Button type="button" variant="outline" size="touch" data-testid="try-again" onClick={() => { answers.retry(entry.id!); onAnswered(); }}>{ar ? "حاول مرة أخرى" : "Try again"}</Button>}
+            : <Button type="button" variant="outline" size="touch" data-testid="try-again" data-help="tour.order.try-again" onClick={() => { answers.retry(entry.id!); onAnswered(); }}>{ar ? "حاول مرة أخرى" : "Try again"}</Button>}
         </div>
       )}
       {answerable && (
         <div className="grid gap-1.5">
-          {stampTo && <p className="text-sm text-muted-foreground">{ar ? "يضيف أيضًا ختمًا إلى " : "Also adds 1 stamp to "}<span dir="ltr">{masked(stampTo)}</span>{friendsText(card.group, ar)}</p>}
-          <Button type="button" size="touch-lg" className={mainButton} data-testid="confirm-order" onClick={() => press("done")}>
+          {stampTo && <p data-help="tour.order.stamp" className="text-sm text-muted-foreground">{ar ? "يضيف أيضًا ختمًا إلى " : "Also adds 1 stamp to "}<span dir="ltr">{masked(stampTo)}</span>{friendsText(card.group, ar)}</p>}
+          <Button type="button" size="touch-lg" className={mainButton} data-testid="confirm-order" data-help="tour.order.confirm" onClick={() => press("done")}>
             {card.main === "show-stamp" ? (ar ? "عرض الختم" : "Show the stamp") : ar ? "تأكيد الطلب" : "Confirm order"}
           </Button>
         </div>
       )}
       <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
         {order ? <DetailsToggle ar={ar} open={details} onToggle={() => setDetails((value) => !value)} /> : <span />}
-        {answerable && card.ignore && <Button type="button" variant="link" size="touch" className={textButton} data-testid="ignore-order" aria-describedby={`${at}-ignore`} onClick={() => press("ignore")}>{ar ? "تجاهل" : "Ignore"}</Button>}
+        {answerable && card.ignore && <Button type="button" variant="link" size="touch" className={textButton} data-testid="ignore-order" data-help="tour.order.ignore" aria-describedby={`${at}-ignore`} onClick={() => press("ignore")}>{ar ? "تجاهل" : "Ignore"}</Button>}
         {!answerable && (entry.linked || cancelled || entry.test || !order?.id) && (
-          <Button type="button" variant="outline" size="touch" data-testid="close-order" onClick={() => { closeEntry(entry); onAnswered(); }}>
+          <Button type="button" variant="outline" size="touch" data-testid="close-order" data-help="tour.order.close" onClick={() => { closeEntry(entry); onAnswered(); }}>
             {!order?.id || entry.test ? (ar ? "إزالة من القائمة" : "Remove from list") : ar ? "إغلاق" : "Close"}
           </Button>
         )}

@@ -17,7 +17,7 @@ export function ContactDetails({ order, locale }: { order: PagerOrder; locale: L
     [field("copy-instructions", t.instructions, order.instructions)],
   ].filter((row) => row.some(Boolean));
   if (!order.mode || !rows.length) return null;
-  return <div data-testid="contact-details" className="grid min-w-0 rounded-xl bg-muted py-1">{rows.map((row, at) => <div key={at} className="flex min-w-0 flex-wrap">{row}</div>)}</div>;
+  return <div data-testid="contact-details" data-help="tour.order.contact" className="grid min-w-0 rounded-xl bg-muted py-1">{rows.map((row, at) => <div key={at} className="flex min-w-0 flex-wrap">{row}</div>)}</div>;
 }
 
 /** `chat` false: "send 'your order is ready'" on screen already opens WhatsApp. `number`: where the details above do not show it. */
@@ -27,7 +27,7 @@ export function Reach({ order, ar, chat = true, number = false }: { order: Pager
   if (!number && !whatsapp && !call) return null;
   const link = buttonVariants({ size: "touch", variant: "secondary", className: "px-3.5" });
   return (
-    <div className="flex items-center gap-2 text-sm" data-testid="customer-number">
+    <div className="flex items-center gap-2 text-sm" data-testid="customer-number" data-help="tour.order.reach">
       <p className="min-w-0 flex-1">{number ? <><span className="font-semibold">{ar ? "رقم العميل: " : "Customer's number: "}</span><span dir="ltr" className="inline-block">{order.phone}</span></>
         : <span className="text-muted-foreground">{ar ? "تواصل مع العميل" : "Contact the customer"}</span>}</p>
       {whatsapp && <a className={link} href={whatsapp} target="_blank" rel="noreferrer">{ar ? "واتساب" : "WhatsApp"}</a>}

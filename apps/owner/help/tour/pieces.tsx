@@ -68,7 +68,7 @@ export function Bubble({ text, place, bubbleRef, locale, onGoTo, onNext, onLater
   /** "Not yet" on a publish step. */
   onLater?: (() => void) | undefined;
   /** A page tour's Back and Next (Done on the last part). */
-  tour?: { first: boolean; last: boolean; onBack: () => void; onNext: () => void; /** "Read the steps instead", on a page that has them. */ onSteps?: (() => void) | undefined } | undefined;
+  tour?: { first: boolean; last: boolean; onBack: () => void; onNext: () => void; /** "Read the steps instead", on a page that has them. */ onSteps?: (() => void) | undefined; /** "See example orders", on the cashier's Orders. */ onExamples?: (() => void) | undefined } | undefined;
 }) {
   return <div ref={bubbleRef} className="nx-help-bubble" tabIndex={-1} role="group" aria-label={text.say}
     data-arrow={place?.arrow ?? undefined}
@@ -89,6 +89,7 @@ export function Bubble({ text, place, bubbleRef, locale, onGoTo, onNext, onLater
       <Button type="button" variant="ghost" size="touch" disabled={tour.first} onClick={tour.onBack}>{hostWords[locale].back}</Button>
       <Button type="button" size="touch" onClick={tour.onNext}>{tour.last ? hostWords[locale].done : hostWords[locale].next}</Button>
     </div>}
+    {tour?.onExamples && <Button type="button" variant="outline" size="touch" className="nx-help-wide" data-testid="see-examples" onClick={tour.onExamples}>{hostWords[locale].examples}</Button>}
     {tour?.onSteps && <Button type="button" variant="ghost" size="touch" className="nx-help-wide nx-help-instead" onClick={tour.onSteps}>{hostWords[locale].steps}</Button>}
   </div>;
 }

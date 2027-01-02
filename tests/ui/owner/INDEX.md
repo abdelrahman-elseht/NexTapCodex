@@ -42,6 +42,7 @@ It excludes Worker route/domain acceptance, shared runtime tests, and cross-role
 - `onboarding-menu-import.test.tsx`: the menu import preview as a card per row on a phone, and the template buttons' `.xlsx` kept left-to-right in Arabic.
 - `onboarding-bug-fixes.test.tsx`: counting menu photos as being read, the setup's saved language, and style card layout and loading turns.
 - `onboarding-reload-fixes.test.tsx`: what a reload brings back (the saved view state, the photos' names and statuses), the Arabic name field never showing a Latin name, and two printed numbers filling the phone and WhatsApp boxes.
+- `cashier-examples.test.tsx` (page `cashier-examples-harness.tsx`): every example order of the cashier phone in a browser, both languages: what its tour lights is there, and pressing everything asks, sends and keeps nothing.
 - `help-host.test.tsx`: the lesson host without a browser: bubble placement and scrolling, blocked areas (also over a list taller than the screen), which marked control is chosen, when a typed field counts, what is kept on the phone (also with blocked storage), and what the pieces say in English and Arabic, with "Not yet" on a publish step.
 - `workspace-address.test.tsx`: an owner address that names no screen opens Home, at any depth.
 - `offers-end.test.tsx`: the offers list asking before an offer ends, what it says after a save (next publish, a later offer's start date, a never published page), and product names.

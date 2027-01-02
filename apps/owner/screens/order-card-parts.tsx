@@ -70,7 +70,7 @@ export function LoyaltyNumberForm({ card, cashier, plain, made, onConfirm }: Par
   const say = worded(cashier);
   const after = made || isConfirmed;
   return asksNumber(card) ? (
-    <form className={plain ? "grid gap-1.5" : "grid gap-1.5 rounded-md border p-3"} onSubmit={(event) => { event.preventDefault(); if (after) void card.stamp(); else onConfirm?.(); }}>
+    <form data-help="tour.order.number" className={plain ? "grid gap-1.5" : "grid gap-1.5 rounded-md border p-3"} onSubmit={(event) => { event.preventDefault(); if (after) void card.stamp(); else onConfirm?.(); }}>
       <label htmlFor="stamp-guest-phone" className="text-sm font-medium">{ar ? "بطاقة الولاء: رقم واتساب العميل" : say("Loyalty card: guest's WhatsApp number")}</label>
       <p className="text-xs text-muted-foreground">{undone ? (ar ? "تم إلغاء الختم، والطلب ما زال مؤكدًا. اكتب الرقم الصحيح لو أردت الختم." : "The stamp was taken back and the order is still confirmed. Type the right number to stamp it.")
         : after ? (ar ? "اسأل العميل عن رقمه على واتساب، ثم اختم." : say("Ask the guest for their WhatsApp number, then stamp their card."))
@@ -97,7 +97,7 @@ export function StampResult({ card, cashier, share = true }: Omit<Part, "plain">
     {confirmed && !already && !stamped && !undone && <p role="status" className="rounded-md bg-muted p-2 text-sm">{groupDone ? `${ar ? "تم تأكيد الطلب." : "The order is confirmed."} ${onlyGroupText(groupDone, ar)}`
       : ar ? "تم تأكيد الطلب، بدون ختم." : "The order is confirmed, with no stamp."}</p>}
     {stamped && cashier && (
-      <div className="flex flex-wrap items-center gap-2" aria-live="polite" data-testid="stamp-result">
+      <div className="flex flex-wrap items-center gap-2" aria-live="polite" data-testid="stamp-result" data-help="tour.order.stamped">
         <p className="min-w-0 flex-auto text-sm text-muted-foreground">{stampedText(stamped.card, ar)}{groupText(groupDone, group, ar)}</p>
         <div className="ms-auto flex flex-wrap items-center gap-2">
           {message(true)}

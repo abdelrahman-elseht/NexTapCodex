@@ -7,6 +7,7 @@ import { Input } from "@/apps/shared/components/ui/input";
 import { counterDocs, type CounterHelp } from "../../help/counter";
 import { search } from "../../help/search";
 import { helpDocs } from "../../help/topics/docs";
+import { hostWords } from "../../help/tour/words";
 import type { Locale } from "../../help/types";
 import { BackButton, Row } from "./parts";
 import { HelpTopicPage } from "./topic";
@@ -14,7 +15,8 @@ import { helpWords } from "./words";
 
 const BASE = "/owner/help";
 
-export default function CashierHelp({ locale, topicId, can, onShow }: { locale: Locale; topicId: string; can: CounterHelp; onShow: (lessonId: string) => void }) {
+export default function CashierHelp({ locale, topicId, can, examples, onShow }: { locale: Locale; topicId: string; can: CounterHelp;
+  /** The example orders, first in the list; not `open` while an order waits, which would close them at once. */ examples: { to: string; open: boolean }; onShow: (lessonId: string) => void }) {
   const words = helpWords[locale];
   const docs = useMemo(() => counterDocs(helpDocs, can), [can.stamps, can.manager, can.camera]);
   const [query, setQuery] = useState("");
@@ -40,7 +42,8 @@ export default function CashierHelp({ locale, topicId, can, onShow }: { locale: 
         <Search aria-hidden="true" className="absolute start-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
         <Input type="search" className="h-12 ps-9 text-base" aria-label={words.search} placeholder={words.search} value={query} onChange={(event) => setQuery(event.target.value)} />
       </div>
-      {shown.length ? <ul className="grid">{shown.map((one) => <Row key={one.id} to={`${BASE}/${one.id}`}>{one.title[locale]}</Row>)}</ul>
+      {shown.length ? <ul className="grid">{!query.trim() && (examples.open ? <Row to={examples.to}>{hostWords[locale].examples}</Row>
+        : <li className="grid gap-0.5 border-b py-3 text-base text-muted-foreground" data-testid="examples-later">{hostWords[locale].examples}<span className="text-sm">{words.examplesLater}</span></li>)}{shown.map((one) => <Row key={one.id} to={`${BASE}/${one.id}`}>{one.title[locale]}</Row>)}</ul>
         : <p role="status" className="text-sm">{words.none}</p>}
     </section>
   );

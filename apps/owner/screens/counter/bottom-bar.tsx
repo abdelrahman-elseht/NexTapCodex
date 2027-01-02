@@ -6,9 +6,11 @@ import { ClipboardList, Menu, Stamp } from "lucide-react";
 import { Button } from "@/apps/shared/components/ui/button";
 import { cn } from "@/apps/shared/utils";
 import { answers } from "./orders/answers";
+import type { HoldAction } from "./orders/held-answer";
 import { noticeText, serious } from "./orders/notice-text";
 import { closeNotice } from "./orders/session";
 import type { Orders } from "./orders/use-orders";
+import type { PagerOrder } from "../pager-order";
 import { newCame, placeName, problemText } from "./orders/words";
 
 export type Page = "orders" | "stamps" | "more";
@@ -80,17 +82,7 @@ export function BottomBar({ ar, page, onPage, stamps, orders, onScreen, onShow, 
               onClick={() => failed.forEach((item) => { if (item.problem !== "gone") answers.retry(item.id); })}>{tr("Try again", "حاول مرة أخرى")}</Button>}
           </div>
         )}
-        {held && (
-          <div key={held.id} className="nx-rise relative flex min-h-12 items-center justify-between gap-3 overflow-hidden rounded-lg bg-foreground ps-3 pe-1 text-background" data-testid="undo-bar" data-busy="">
-            <span className="min-w-0 py-2 text-sm font-medium break-words">
-              {held.action === "done" ? tr(`${placeName(held.payload.order, locale)} confirmed`, `تم تأكيد ${placeName(held.payload.order, locale)}`)
-                : tr(`${placeName(held.payload.order, locale)} ignored`, `تم تجاهل ${placeName(held.payload.order, locale)}`)}
-            </span>
-            <Button type="button" variant="ghost" size="touch" className="shrink-0 text-base font-bold text-background hover:bg-background/15 hover:text-background" data-testid="undo"
-              onClick={() => { const back = answers.undo(); if (back) onShow(back.payload.order.id!); }}>{tr("Undo", "تراجع")}</Button>
-            <span aria-hidden="true" className="nx-hold absolute inset-x-0 bottom-0 h-0.5 bg-background/60" />
-          </div>
-        )}
+        {held && <HeldLine key={held.id} ar={ar} held={held} onUndo={() => { const back = answers.undo(); if (back) onShow(back.payload.order.id!); }} />}
       </div>
       <nav aria-label={tr("Pages", "الصفحات")} className="mx-auto grid max-w-md auto-cols-fr grid-flow-col min-[900px]:max-w-4xl">
         {nav.map(({ id, label, Icon, help }) => (
@@ -102,6 +94,18 @@ export function BottomBar({ ar, page, onPage, stamps, orders, onScreen, onShow, 
           </button>
         ))}
       </nav>
+    </div>
+  );
+}
+
+/** "Table 1 confirmed" with Undo, while the answer is held. */
+export function HeldLine({ ar, held, onUndo }: { ar: boolean; held: { action: HoldAction; payload: { order: PagerOrder } }; onUndo: () => void }) {
+  const place = placeName(held.payload.order, ar ? "ar" : "en"), done = held.action === "done";
+  return (
+    <div className="nx-rise relative flex min-h-12 items-center justify-between gap-3 overflow-hidden rounded-lg bg-foreground ps-3 pe-1 text-background" data-testid="undo-bar" data-busy="">
+      <span className="min-w-0 py-2 text-sm font-medium break-words">{ar ? `${done ? "تم تأكيد" : "تم تجاهل"} ${place}` : `${place} ${done ? "confirmed" : "ignored"}`}</span>
+      <Button type="button" variant="ghost" size="touch" className="shrink-0 text-base font-bold text-background hover:bg-background/15 hover:text-background" data-testid="undo" data-help="tour.order.undo" onClick={onUndo}>{ar ? "تراجع" : "Undo"}</Button>
+      <span aria-hidden="true" className="nx-hold absolute inset-x-0 bottom-0 h-0.5 bg-background/60" />
     </div>
   );
 }

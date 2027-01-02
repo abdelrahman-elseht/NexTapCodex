@@ -5,5 +5,5 @@ import { Badge } from "@/apps/shared/components/ui/badge";
 export const lateWord = { en: "Late", ar: "متأخر" } as const;
 
 export function LateBadge({ locale, onRed = false }: { locale: "en" | "ar"; onRed?: boolean }) {
-  return <Badge data-testid="late-badge" className={onRed ? "bg-white text-red-700" : "bg-red-600 text-white"}>{lateWord[locale]}</Badge>;
+  return <Badge data-testid="late-badge" data-help="tour.order.late" className={onRed ? "bg-white text-red-700" : "bg-red-600 text-white"}>{lateWord[locale]}</Badge>;
 }

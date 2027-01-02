@@ -111,7 +111,7 @@ export function ReadyStep({ ar, order, ready, readyAt, gotAt, cashier, guestPage
     <div className="grid gap-2" aria-live="polite">
       {got ? <p className="text-sm font-medium">{ar ? "استلمه العميل." : "Picked up by customer."}</p> : done ? <p className="text-sm font-medium">{readyText(done, ar, order)}</p>
         : readyAt ? <p className="text-sm font-medium">{ar ? "جاهز، لم يُستلم بعد." : "Ready, not collected yet."}</p>
-        : cashier ? <Button type="button" size="touch-lg" className={mainButton} data-testid="cashier-ready" disabled={busy} onClick={() => void press()}>{ar ? "جاهز، أخبر العميل" : "Ready, tell the customer"}</Button>
+        : cashier ? <Button type="button" size="touch-lg" className={mainButton} data-testid="cashier-ready" data-help="tour.order.ready" disabled={busy} onClick={() => void press()}>{ar ? "جاهز، أخبر العميل" : "Ready, tell the customer"}</Button>
         : <Button type="button" className="justify-self-start" disabled={busy} onClick={() => void press()}>{ar ? "جاهز، نبّه العميل" : "Ready, tell the guest"}</Button>}
       {chat && <a className={cn(buttonVariants({ size: "sm", variant: done && !done.open && !done.told ? "default" : "outline", className: "justify-self-start" }))} href={chat} target="_blank" rel="noreferrer">
         {ar ? "إرسال \"طلبك جاهز\" على واتساب" : "Send \"your order is ready\" on WhatsApp"}</a>}
@@ -156,7 +156,7 @@ export function CancelStep({ ar, order, cancel, onCancelled, cashier, page }: { 
   );
   return (
     <div className="grid gap-2">
-      {step === "idle" ? <Button type="button" size={size} variant={cashier || page ? "link" : "ghost"} className={cashier || page ? "justify-self-start px-0 text-base text-destructive" : "justify-self-start text-destructive"} onClick={() => { setAnswer(null); setStep("asking"); }}>
+      {step === "idle" ? <Button type="button" data-help="tour.order.cancel" size={size} variant={cashier || page ? "link" : "ghost"} className={cashier || page ? "justify-self-start px-0 text-base text-destructive" : "justify-self-start text-destructive"} onClick={() => { setAnswer(null); setStep("asking"); }}>
         {ar ? "إلغاء الطلب" : "Cancel order"}</Button> : (
         <div className="grid gap-2 rounded-md border border-destructive/40 p-3">
           <p className="text-sm">{ar ? "إلغاء هذا الطلب المؤكد؟ سيرى العميل أنه أُلغي، ويُسحب ختم الولاء الخاص به." : say("Cancel this confirmed order? The guest sees it was cancelled, and its loyalty stamp is taken back.")}</p>

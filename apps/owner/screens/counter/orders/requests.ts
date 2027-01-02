@@ -7,10 +7,11 @@ import { markKeptElsewhere, LIST_MS } from "../../../order-history/store";
 import type { OrderStampStep, StampPagerOrder } from "../../pager-order";
 import { readOrderStamp, type OrderStampAnswer } from "../../guest-card-share";
 import { counterCall, type CardView } from "../counter-api";
-import { notify, record } from "./session";
+import { notify, record, type OrderRecord } from "./session";
 import type { Entry } from "./tabs";
 
-export type Place = { base: string; ar: boolean; pageTitle: string; /** A manager is signed in: a gift needs no customer approval. */ manager?: boolean | undefined; /** The branch's public address, for the WhatsApp words. */ guestPage?: string | null | undefined; loyalty: boolean; onSignedOut: () => void };
+export type Place = { base: string; ar: boolean; pageTitle: string; /** A manager is signed in: a gift needs no customer approval. */ manager?: boolean | undefined; /** The branch's public address, for the WhatsApp words. */ guestPage?: string | null | undefined; loyalty: boolean; onSignedOut: () => void;
+  /** A made-up order (../examples/): nothing about it is asked, sent or kept. `kept`: what this screen would know of it. */ example?: { kept?: OrderRecord | undefined } | undefined };
 
 const gone = (status: number, error: string) => status === 401 || error === "counter_required";
 
@@ -37,7 +38,13 @@ export function checkCalls(base: string): MadeCalls {
   } };
 }
 
-export function orderRequests({ base, ar, pageTitle, loyalty, onSignedOut }: Place, entry: Entry) {
+/** An example's requests: its buttons show, and no check is made as it opens. */
+const nothing = async () => ({ ok: false as const, error: "example" });
+const exampleRequests = (loyalty: boolean) => ({ onStamp: loyalty ? nothing as StampPagerOrder : undefined, onStep: loyalty ? nothing as OrderStampStep : undefined,
+  made: { ready: nothing, cancel: nothing } as MadeCalls });
+
+export function orderRequests({ base, ar, pageTitle, loyalty, onSignedOut, example }: Place, entry: Entry) {
+  if (example) return exampleRequests(loyalty);
   const at = (orderId: string, step: string) => `${base}/orders/${encodeURIComponent(orderId)}/${step}`;
   const onStamp: StampPagerOrder = async (orderId, idempotencyKey, guest) => {
     const answer = await counterCall<OrderStampAnswer>(at(orderId, "stamp"), { idempotencyKey, ...guest });

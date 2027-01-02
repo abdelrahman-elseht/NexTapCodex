@@ -1,7 +1,7 @@
 // The signed-in cashier's screen: Orders, Stamps and More behind the bottom bar, the header's ring state, and Help over
 // them. It keeps what was typed on each page while another is looked at. Held answers go out on every page change and on
 // sign out (orders/answers.ts). An order opened from its notification (#order=) opens in its tab.
-import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { HelpLauncher, startLesson, startTour } from "../../help/launcher";
 import { queueOf, useCounterRing } from "../../counter-ring/store";
@@ -31,6 +31,8 @@ import { useStamps } from "./use-stamps";
 import { useStops } from "./use-stops";
 
 const CashierHelp = lazy(() => import("../help/counter"));
+const ExamplesPage = lazy(() => import("./examples/page"));
+const EXAMPLES = "/owner/help/examples";
 
 export type CashierWorkProps = {
   ar: boolean; setLocale: (value: "en" | "ar") => void; lock: Extract<Lock, { locked: true; otherAccount?: undefined }>; state: CounterState;
@@ -107,28 +109,43 @@ export function CashierWork({ ar, setLocale, lock, state, help, onSignedOut, onL
   const manager = state.cashiers.some((one) => one.id === signedInId && one.role === "manager");
   const place = { base, ar, manager, pageTitle: state.pageTitle, guestPage: state.pageUrl, loyalty, onSignedOut };
   const helping = help !== null;
+  // the example orders (examples/): their list, or one case, which has a tour
+  const example = /^example(?:s|-(.+))$/.exec(help ?? ""), exampleId = example?.[1];
+  const [finished, setFinished] = useState<{ id: string; n: number } | null>(null);
   // orders that rang no phone (docs/specs/ui-refactor/UNRUNG_ORDERS.md)
   const unrung = useCashierUnrung({ ar, base, orders, alerts, turnOn, onLater: later.heard, hold: helping || ring.calledOff.length > 0 || (ring.ringing && queueOf(ring.orders).length > 0),
     onAllow: () => go("more", "alerts"), onSee: () => { go("orders"); setView((last) => ({ tab: "new", open: last.open })); } });
   // an order that rings or waits always wins over Help; a tour, which blocks every tap, also gives way to whatever on the
   // page waits for a press: Undo, Try again, Show, "Start making"
-  const aside = ring.orders.length > 0 || (ring.wanted && !ring.armed) || helping;
+  const aside = ring.orders.length > 0 || (ring.wanted && !ring.armed) || (helping && !exampleId);
   const pressing = orders.tabs.new.length > 0 || ring.calledOff.length > 0 || later.due.length > 0 || Boolean(unrung.line) || Boolean(soldOut.toast)
     || Boolean(orders.holding.held) || orders.holding.failed.length > 0 || orders.session.notices.some(serious);
+  // nobody may take a made-up order for a real one: the examples close at once, and the real Orders page shows
+  const waiting = ring.orders.length > 0 || pressing;
+  useLayoutEffect(() => {
+    if (!example || !waiting) return;
+    go("orders");
+    if (ring.orders.length || orders.tabs.new.length) setView((last) => ({ tab: "new", open: last.open }));
+    navigate("/owner/", { replace: true });
+  }, [Boolean(example), waiting]);
   const openHelp = () => navigate("/owner/help");
   // the page on view, as the tours name it: Sold out today is a page of its own, so opening it ends the tour of More
-  const screen = `counter-${helping ? "help" : page === "more" && section === "sold-out" ? "sold-out" : page}`;
+  const screen = exampleId ? `counter-example-${exampleId}` : `counter-${helping ? "help" : page === "more" && section === "sold-out" ? "sold-out" : page}`;
   const showPage = () => { if (!aside && !pressing) startTour(screen); else openHelp(); };
 
   return (
     <>
       <style>{"html{scroll-padding-bottom:12rem}"}</style>
-      <CashierHeader ar={ar} name={state.signedIn?.name} place={state.pageTitle} label={state.label} tables={tables} alerts={alerts} onState={() => go("more", "alerts")} onHelp={helping ? undefined : showPage} />
+      <CashierHeader ar={ar} name={state.signedIn?.name} place={state.pageTitle} label={state.label} tables={tables} alerts={alerts} onState={() => go("more", "alerts")} onHelp={helping && !exampleId ? undefined : showPage} />
       <main className="mx-auto w-full max-w-md px-4 pt-3 pb-6 min-[900px]:max-w-4xl">
         <StartCards due={later.due} now={later.now} ar={ar} onTouch={later.quiet} />
-        {helping ? (
+        {example ? (waiting ? null : (
           <Suspense fallback={<p className="text-sm text-muted-foreground">{ar ? "جارٍ التحميل…" : "Loading…"}</p>}>
-            <CashierHelp locale={locale} topicId={help}
+            <ExamplesPage ar={ar} id={exampleId} stamps={loyalty && state.program.enabled} lateMinutes={orders.lateMinutes} manager={manager} pageTitle={state.pageTitle} finished={finished} />
+          </Suspense>
+        )) : helping ? (
+          <Suspense fallback={<p className="text-sm text-muted-foreground">{ar ? "جارٍ التحميل…" : "Loading…"}</p>}>
+            <CashierHelp locale={locale} topicId={help} examples={{ to: EXAMPLES, open: !waiting }}
               can={{ stamps: loyalty && state.program.enabled, manager, camera: canScanFreeCodes() }}
               onShow={(lesson) => { navigate("/owner/"); setPage(lesson.startsWith("counter-ring") || !loyalty ? "orders" : "stamps"); startLesson(lesson); }} />
           </Suspense>
@@ -150,7 +167,8 @@ export function CashierWork({ ar, setLocale, lock, state, help, onSignedOut, onL
         onScreen={page === "orders" ? openEntry?.key : undefined}
         above={soldOut.toast ? <>{unrung.line}<SoldOutToast ar={ar} soldOut={soldOut} /></> : unrung.line} />}
       {unrung.window}
-      <HelpLauncher businessId="counter" pageId={pageId} screen={screen} locale={locale} counter aside={aside} tourAside={pressing} />
+      <HelpLauncher businessId="counter" pageId={pageId} screen={screen} locale={locale} counter aside={aside} tourAside={pressing}
+        onExamples={() => navigate(EXAMPLES)} onExampleDone={() => setFinished((last) => exampleId ? { id: exampleId, n: (last?.n ?? 0) + 1 } : last)} />
     </>
   );
 }

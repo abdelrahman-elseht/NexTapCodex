@@ -165,6 +165,12 @@ export const ANCHORS = [
   /** Its More page (the Sold out today row is `counter.sold-out`), and the Sold out today page. */
   "tour.counter.more.stops", "tour.counter.more.unpublished", "tour.counter.more.alerts", "tour.counter.more.help", "tour.counter.more.cashier", "tour.counter.more.leave",
   "tour.counter.sold-out.until", "tour.counter.sold-out.failed", "tour.counter.sold-out.search", "tour.counter.sold-out.mark", "tour.counter.sold-out.again", "tour.counter.sold-out.back",
+  /** The parts of the cashier's open order, for the example orders (help/topics/example-tours.ts; screens/counter/examples/). */
+  "tour.order.head", "tour.order.copy-head", "tour.order.time", "tour.order.late", "tour.order.due", "tour.order.contact", "tour.order.items", "tour.order.copy-item", "tour.order.note",
+  "tour.order.gift", "tour.order.gift-use", "tour.order.discount", "tour.order.total", "tour.order.reach", "tour.order.number", "tour.order.stamp", "tour.order.confirm",
+  "tour.order.details", "tour.order.ignore", "tour.order.sending", "tour.order.undo", "tour.order.ready", "tour.order.stamped", "tour.order.cancel",
+  "tour.order.told", "tour.order.tell", "tour.order.picked-up", "tour.order.remove", "tour.order.not-picked-up", "tour.order.start",
+  "tour.order.status", "tour.order.close", "tour.order.failed", "tour.order.try-again",
 ] as const;
 
 /** Markers on the rows of a list; each also carries `data-help-item=<id>`, so a step can wait for a new one. */

@@ -10,7 +10,7 @@ import type { Locale, Topic } from "../types";
 import { topics as all } from "../topics";
 import { findAnchor, floorFor, focusControl, HELP_ROOT, readWorld, reveal, subPage, topDialog } from "./dom";
 import { initialState, partsOf, reduce, view, type Event as EngineEvent, type State } from "./engine";
-import { useOwnerActions } from "./listen";
+import { swallowTaps, useOwnerActions } from "./listen";
 import { blockers, GAP, holeFor, place, type Area } from "./place";
 import { tappedPart } from "./preview";
 import { Bar, Bubble, ContinueCard, FullList, Sheet } from "./pieces";
@@ -40,6 +40,9 @@ export interface HostProps {
   /** The same for a page tour only, which blocks every tap: something on the page waits for a press (an Undo, an order to
    *  start on). */
   tourAside?: boolean;
+  /** The cashier phone: opens the example orders, and what Done on the last part of one does. */
+  onExamples?: (() => void) | undefined;
+  onExampleDone?: ((topicId: string) => void) | undefined;
   /** A team member's grants on this page: their lessons and tours only (../access.ts). Null or absent: all. */
   access?: Access;
 }
@@ -47,7 +50,7 @@ export interface HostProps {
 const lessonsFor = (counter: boolean) => Object.fromEntries(Object.entries(all).filter(([, topic]) => Boolean(topic.counter) === counter));
 const registries = { owner: lessonsFor(false), counter: lessonsFor(true) };
 
-export default function HelpHost({ businessId, pageId, screen, locale, request, onHandled, counter = false, aside: pageAside = false, tourAside = false, access = null }: HostProps) {
+export default function HelpHost({ businessId, pageId, screen, locale, request, onHandled, counter = false, aside: pageAside = false, tourAside = false, onExamples, onExampleDone, access = null }: HostProps) {
   // A lesson that is not theirs is not there: an address, a lesson left midway or another lesson's offer cannot open it.
   const topics = useMemo(() => counter ? registries.counter
     : Object.fromEntries(Object.entries(registries.owner).filter(([, topic]) => mayFollow(topic, access))), [counter, access]);
@@ -115,6 +118,8 @@ export default function HelpHost({ businessId, pageId, screen, locale, request, 
   const navigate = useNavigate();
   /** A page's written steps: its jobs in Help, or Help home for a page without any. */
   const openSteps = (of?: Topic) => navigate(counter ? "/owner/help" : `${pathFor(businessId, pageId, "help")}${of?.help ? `?screen=${of.help}` : ""}`);
+  /** Leaves the tour for another page, where a quick second tap must press nothing. */
+  const leaveFor = (open: () => void) => { swallowTaps(); stop(); open(); };
   const sent = useRef<{ request: HelpRequest; from: string } | null>(null);
   useEffect(() => {
     if (!request) return;
@@ -206,7 +211,9 @@ export default function HelpHost({ businessId, pageId, screen, locale, request, 
   const headerHeight = measure.within === "page" ? Math.max(document.querySelector("header")?.getBoundingClientRect().bottom ?? 0, 0) : 0;
   const end = measure.viewBottom - size.bar;
   const behindBars = topic?.tour && !counter && measure.within === "page" && element.current;
-  const area: Area = { top: measure.viewTop + headerHeight, bottom: behindBars ? floorFor(behindBars, end) : end, width: measure.width };
+  // the label of an example order stays in sight, above the dimmed page
+  const label = measure.within === "page" ? Math.max(document.querySelector("[data-help-top]")?.getBoundingClientRect().bottom ?? 0, 0) : 0;
+  const area: Area = { top: Math.max(measure.viewTop + headerHeight, label), ceiling: label || undefined, bottom: behindBars ? floorFor(behindBars, end) : end, width: measure.width };
   // Beside a bar of buttons the bubble clears the whole bar, without an arrow: it would point at the button in between.
   const keep = target ? measure.keep : undefined;
   const beside = target && size.bubble ? place(keep ?? target, { width: size.width, height: size.bubble }, area, above) : null;
@@ -267,8 +274,9 @@ export default function HelpHost({ businessId, pageId, screen, locale, request, 
     onGoTo={() => { bringIntoView(); if (element.current) focusControl(element.current, frameOf.current); }}
     onNext={now.next ? () => dispatch({ type: "next" }) : undefined}
     onLater={now.later ? later : undefined}
-    tour={topic.tour ? { first: current === 0, last: current === total - 1, onBack: () => dispatch({ type: "back" }), onNext: () => dispatch({ type: "next" }),
-      onSteps: (counter || topic.help) && (current === 0 || current === total - 1) ? () => { stop(); openSteps(topic); } : undefined } : undefined} />;
+    tour={topic.tour ? { first: current === 0, last: current === total - 1, onBack: () => dispatch({ type: "back" }), onNext: () => topic.example && current === total - 1 ? leaveFor(() => onExampleDone?.(topic.id)) : dispatch({ type: "next" }),
+      onExamples: topic.examples && onExamples && current === total - 1 ? () => leaveFor(onExamples) : undefined,
+      onSteps: (counter ? !topic.example : topic.help) && (current === 0 || current === total - 1) ? () => leaveFor(() => openSteps(topic)) : undefined } : undefined} />;
   const { lack } = state;
   const offered = lack?.offer ? topics[lack.offer] : undefined;
   const further = offered ? () => dispatch({ type: "accept" })

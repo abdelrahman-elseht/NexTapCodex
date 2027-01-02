@@ -1,7 +1,7 @@
 // Geometry of the dimmed page: where the hole, the blocked areas and the bubble go. Viewport pixels, no DOM.
 export interface Box { top: number; left: number; width: number; height: number }
 /** The part of the screen between the page's top bar and the lesson bar (or the keyboard). */
-export interface Area { top: number; bottom: number; width: number }
+export interface Area { top: number; bottom: number; width: number; /** Nothing is drawn above this: a label that always shows. Else the bubble may sit on the dimmed top bar. */ ceiling?: number | undefined }
 export interface Size { width: number; height: number }
 
 export const HOLE_PAD = 6;
@@ -50,12 +50,12 @@ export function place(target: Box, bubble: Size, area: Area, above = false): Pla
   if (bottom <= area.top) return fixed(area.top + GAP, true);
   if (target.top >= area.bottom) return fixed(lowest, true);
   const under: Placement | null = bottom + GAP + bubble.height <= area.bottom ? { top: bottom + GAP, left, arrow: "up", arrowLeft, offScreen: false } : null;
-  const over: Placement | null = target.top - GAP - bubble.height >= 0 ? { top: target.top - GAP - bubble.height, left, arrow: "down", arrowLeft, offScreen: false } : null;
+  const over: Placement | null = target.top - GAP - bubble.height >= (area.ceiling ?? 0) ? { top: target.top - GAP - bubble.height, left, arrow: "down", arrowLeft, offScreen: false } : null;
   const fits = above ? over ?? under : under ?? over;
   if (fits) return fits;
   // A target that fills the screen: over the dimmed top bar when the bubble fits there, so no row is covered;
   // otherwise the side with more room.
-  if (bubble.height <= area.top) return fixed(Math.max(area.top - bubble.height - 4, 0), false);
+  if (bubble.height <= area.top && !area.ceiling) return fixed(Math.max(area.top - bubble.height - 4, 0), false);
   return fixed(target.top - area.top > area.bottom - bottom ? area.top : Math.max(lowest, 0), false);
 }
 
@@ -66,7 +66,7 @@ export function scrollDelta(target: Box, bubbleHeight: number, area: Area, above
     return target.top - GAP - bubbleHeight >= area.top && bottom <= area.bottom ? 0 : Math.round(target.top - (area.top + bubbleHeight + GAP));
   }
   const roomBelow = bottom + GAP + bubbleHeight <= area.bottom;
-  const roomAbove = target.top - GAP - bubbleHeight >= 0;
+  const roomAbove = target.top - GAP - bubbleHeight >= (area.ceiling ?? 0);
   if (target.top >= area.top && bottom <= area.bottom && (roomBelow || roomAbove)) return 0;
   const pair = target.height + GAP + bubbleHeight;
   const wanted = pair <= area.bottom - area.top

@@ -27,6 +27,10 @@ describe("help on the cashier phone", () => {
     expect(lines.filter((line) => /stamp/i.test(line.en))).toEqual([]);
   });
 
+  it("leaves the addresses of the example orders to them", () => {
+    expect(helpDocs.filter((doc) => /^example(s|-)/.test(doc.id))).toEqual([]);
+  });
+
   it("starts only lessons made for this phone, and no document of the owner's starts one of them", () => {
     const shown = counterDocs(helpDocs, everything);
     for (const doc of shown.filter((one) => one.lesson)) expect(topics[doc.lesson!]?.counter, doc.id).toBe(true);

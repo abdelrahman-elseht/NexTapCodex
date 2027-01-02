@@ -22,11 +22,11 @@ export function OrderHead({ order, title, locale, at, due, mark, children }: { o
   return (
     <div className="min-w-0">
       <div className="flex items-start gap-2.5">
-        <h2 id={at} tabIndex={-1} data-order-heading className="min-w-0 flex-1 pt-1.5 text-2xl leading-8 font-bold break-words outline-none">{order ? orderHeading(order, locale) : title}</h2>
-        {note && <CopyButton ar={ar} name={ar ? "بيانات الطلب" : "the order's details"} text={note} testid="copy-heading" copying={copying} />}
+        <h2 id={at} data-help="tour.order.head" tabIndex={-1} data-order-heading className="min-w-0 flex-1 pt-1.5 text-2xl leading-8 font-bold break-words outline-none">{order ? orderHeading(order, locale) : title}</h2>
+        {note && <CopyButton ar={ar} name={ar ? "بيانات الطلب" : "the order's details"} text={note} testid="copy-heading" help="tour.order.copy-head" copying={copying} />}
       </div>
       {due}
-      {(children || mark || copying.said === "copied") && <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
+      {(children || mark || copying.said === "copied") && <div data-help="tour.order.time" className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
         {mark}{copying.said === "copied" ? <span className="flex min-w-0 items-start gap-1.5 text-success-foreground" aria-hidden="true"><Check className="mt-0.75 size-3.5 shrink-0" /><span className="min-w-0 break-words">{before}<bdi>{note}</bdi>{after}</span></span> : children}</div>}
     </div>
   );
@@ -45,7 +45,7 @@ export function PickedUp({ locale }: { locale: Locale }) {
 export const textButton = "px-0 text-base text-muted-foreground";
 
 export function DetailsToggle({ ar, open, onToggle }: { ar: boolean; open: boolean; onToggle: () => void }) {
-  return <Button type="button" variant="link" size="touch" className={textButton} aria-expanded={open} data-testid="order-details" onClick={onToggle}>{ar ? "التفاصيل" : "Details"}</Button>;
+  return <Button type="button" variant="link" size="touch" className={textButton} aria-expanded={open} data-testid="order-details" data-help="tour.order.details" onClick={onToggle}>{ar ? "التفاصيل" : "Details"}</Button>;
 }
 
 /** `chat`: see contact.tsx Reach. */

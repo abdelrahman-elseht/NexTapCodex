@@ -12,7 +12,7 @@ export function Items({ order, locale, base }: { order: PagerOrder; locale: Loca
   const { items, truncated } = useWholeOrder(order, cashierLines(base));
   const t = orderLineWords(locale), ar = locale === "ar";
   return <div className="grid min-w-0 gap-2">
-    {items.length ? <ul className="grid gap-1">
+    {items.length ? <ul data-help="tour.order.items" className="grid gap-1">
       {items.map((item, index) => (
         <li key={index} className="flex min-w-0 items-start gap-2.5">
           {/* the item's own direction (the warning under it: the screen's); the button stays at the screen's end */}
@@ -21,12 +21,12 @@ export function Items({ order, locale, base }: { order: PagerOrder; locale: Loca
             {item.x && <p className="text-sm font-semibold text-amber-700"><bdi dir={ar ? "rtl" : "ltr"} data-testid="item-warning">⚠ {t[item.x]}</bdi></p>}
             {item.o?.length ? <ul className="ps-5 text-base leading-6">{item.o.map((option, at) => <li key={at} dir="auto" className="text-start"><ItemOption text={option} /></li>)}</ul> : null}
           </div>
-          <CopyButton ar={ar} name={ar ? "اسم الصنف" : "the item's name"} text={item.n} testid="copy-item" />
+          <CopyButton ar={ar} name={ar ? "اسم الصنف" : "the item's name"} text={item.n} testid="copy-item" help="tour.order.copy-item" />
         </li>
       ))}
     </ul> : <p className="text-muted-foreground">{t.none}</p>}
     {truncated > 0 && <p className="text-sm text-muted-foreground">{t.more(truncated)}</p>}
-    {order.note && <p data-testid="order-note" className="border-s-4 border-current ps-3 text-base break-words"><span className="font-semibold">{t.note}: </span><span dir="auto">{order.note}</span></p>}
+    {order.note && <p data-testid="order-note" data-help="tour.order.note" className="border-s-4 border-current ps-3 text-base break-words"><span className="font-semibold">{t.note}: </span><span dir="auto">{order.note}</span></p>}
   </div>;
 }
 
@@ -39,7 +39,7 @@ export function OrderTotals({ order, locale }: { order: PagerOrder; locale: Loca
     {prices && <Total label={t.total} amount={money(prices.total)} />}
   </>;
   return <div className="grid gap-1">
-    <div className="flex items-center gap-2.5" data-testid="order-discount">
+    <div className="flex items-center gap-2.5" data-testid="order-discount" data-help="tour.order.discount">
       <div className="min-w-0 flex-1">
         <p><span className="font-semibold">{ar ? "الخصم" : "Discount"}</span> <bdi className="tabular-nums">{money(off)}</bdi></p>
         {order.offers?.length ? <p className="text-sm break-words text-muted-foreground">{order.offers.map((line, at) => <span key={at}>{at > 0 && " · "}<bdi>{line}</bdi></span>)}</p> : null}
@@ -51,5 +51,5 @@ export function OrderTotals({ order, locale }: { order: PagerOrder; locale: Loca
 }
 
 const Total = ({ label, amount }: { label: string; amount: string }) => (
-  <p data-testid="order-total" className="flex items-baseline justify-between gap-3 text-lg font-bold"><span>{label}</span><bdi className="tabular-nums">{amount}</bdi></p>
+  <p data-testid="order-total" data-help="tour.order.total" className="flex items-baseline justify-between gap-3 text-lg font-bold"><span>{label}</span><bdi className="tabular-nums">{amount}</bdi></p>
 );

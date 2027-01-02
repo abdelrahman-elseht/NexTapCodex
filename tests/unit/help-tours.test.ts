@@ -7,6 +7,7 @@ import { describe, expect, it } from "vitest";
 import { initialState, reduce, view, type Event, type State, type World } from "@/apps/owner/help/tour/engine";
 import { topics } from "@/apps/owner/help/topics";
 import { counterTours } from "@/apps/owner/help/topics/counter-tours";
+import { exampleTours } from "@/apps/owner/help/topics/example-tours";
 import { subTours } from "@/apps/owner/help/topics/sub-tours";
 import { mayFollow } from "@/apps/owner/help/access";
 import type { Topic } from "@/apps/owner/help/types";
@@ -198,5 +199,29 @@ describe("the cashier phone's tours", () => {
   it("does not stop a cashier lesson, which names no screen, when the page changes", () => {
     const lesson = run(initialState, seen("counter-stamps", ["counter.phone"]), { type: "open", topicId: "counter-stamp" }, { type: "start" });
     expect(run(lesson, seen("counter-orders", ["counter.nav-stamps"])).status).toBe("running");
+  });
+});
+
+describe("the tours of the example orders", () => {
+  it("have 2 to 6 parts of at most 12 words in each language, and never say POS", () => {
+    const words = (text: string) => text.split(/\s+/).length;
+    for (const tour of exampleTours) {
+      expect(tour.steps.length, tour.id).toBeGreaterThanOrEqual(2);
+      expect(tour.steps.length, tour.id).toBeLessThanOrEqual(6);
+      for (const { say } of tour.steps) {
+        expect(words(say.en), say.en).toBeLessThanOrEqual(12);
+        expect(words(say.ar), say.ar).toBeLessThanOrEqual(12);
+        expect(`${say.en} ${say.ar}`).not.toMatch(/\bPOS\b|بي او اس/i);
+      }
+    }
+  });
+
+  it("run only on their own example, and only the Orders tour opens the list", () => {
+    for (const tour of exampleTours) {
+      expect(topics[tour.id]).toBe(tour);
+      expect(tour).toMatchObject({ tour: true, counter: true, example: true });
+      for (const step of tour.steps) expect(`tour-${step.screen}`).toBe(tour.id);
+    }
+    expect(Object.values(topics).filter((topic) => topic.examples).map((topic) => topic.id)).toEqual(["tour-counter-orders"]);
   });
 });

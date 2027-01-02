@@ -19,6 +19,15 @@ export function fieldFinished({ element, before, visited }: { element: Field; be
   return { type: "fill", anchor, value: element.value };
 }
 
+const SWALLOW_MS = 500;
+/** After a button of Help that changes the page under it: the second tap of a double tap would press what is there now. */
+export function swallowTaps(ms = SWALLOW_MS): void {
+  const stop = (event: Event) => { event.preventDefault(); event.stopImmediatePropagation(); };
+  const events = ["pointerdown", "mousedown", "click"];
+  events.forEach((name) => window.addEventListener(name, stop, true));
+  window.setTimeout(() => events.forEach((name) => window.removeEventListener(name, stop, true)), ms);
+}
+
 export function useOwnerActions({ active, item, dispatch, onEscape, remeasure }: {
   active: boolean; item: { current: string | null }; dispatch: (event: EngineEvent) => void; onEscape: () => void; remeasure: () => void;
 }) {

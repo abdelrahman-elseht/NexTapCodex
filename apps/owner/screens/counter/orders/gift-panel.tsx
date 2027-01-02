@@ -21,7 +21,7 @@ export type Step = { at: "closed" } | { at: "loading" } | { at: "offline" } | { 
   | { at: "preview" | "confirm" | "scan"; preview: GiftPreview; note?: string | undefined };
 
 type Props = { ar: boolean; base: string; order: PagerOrder & { id: string }; /** A signed-in manager: no customer approval needed. */ manager: boolean;
-  /** Nothing new can be put on it: cancelled, or the customer has it. */ closed: boolean; cancelled: boolean; onSignedOut: () => void;
+  /** Nothing new can be put on it: cancelled, or the customer has it. */ closed: boolean; cancelled: boolean; onSignedOut: () => void; /** A made-up order (requests.ts Place): the Worker is not asked about it. */ example?: boolean;
   /** For tests: the step the panel opens on. */ initial?: Step | undefined };
 
 /** The gift ready on the customer's card as the order was sent, with its name where the order carries it (the Worker's `card`). */
@@ -33,7 +33,7 @@ export function readyGift(order: PagerOrder): { en: string; ar: string } | null 
 const signedOut = (answer: Answer<unknown>) => !answer.ok && (answer.status === 401 || answer.error === "counter_required");
 const previewOf = (body: Record<string, unknown>): GiftPreview | null => typeof body.usable === "boolean" ? body as unknown as GiftPreview : null;
 
-export function GiftPanel({ ar, base, order, manager, closed, cancelled, onSignedOut, initial }: Props) {
+export function GiftPanel({ ar, base, order, manager, closed, cancelled, onSignedOut, example, initial }: Props) {
   const t = giftWords(ar), id = order.id;
   const { gift, giftAsk } = useOrderGift(id);
   const [step, setStep] = useState<Step>(initial ?? { at: "closed" });
@@ -58,7 +58,7 @@ export function GiftPanel({ ar, base, order, manager, closed, cancelled, onSigne
 
   /** The card check: what the Worker holds now. */
   const reread = async () => { forgetCheck(base, id); await checkCalls(base).check!(id).catch(() => null); };
-  useGiftReread(() => void reread());
+  useGiftReread(example ? undefined : () => void reread());
 
   /** One request at a time, however fast it is pressed. */
   const once = async (work: () => Promise<void>) => {
@@ -139,10 +139,10 @@ export function GiftPanel({ ar, base, order, manager, closed, cancelled, onSigne
     return (
       <div className="grid gap-1.5">
         {last && <p role="status" data-testid="gift-last" className="rounded-md bg-amber-100 p-2 text-sm font-medium text-amber-950">{last}</p>}
-        {ready && <div className="flex min-h-11 items-center gap-2" data-testid="has-gift">
+        {ready && <div className="flex min-h-11 items-center gap-2" data-testid="has-gift" data-help="tour.order.gift">
           <Gift aria-hidden="true" className="size-4.5 shrink-0" />
           <p className="min-w-0 flex-1 break-words">{t.has}{named && <>: <bdi className="font-semibold">{named}</bdi></>}</p>
-          <Button type="button" variant="secondary" size="touch" className="px-3.5" data-testid="use-gift" aria-label={t.useNamed(named)} disabled={busy} onClick={() => void look()}>{t.use}</Button>
+          <Button type="button" variant="secondary" size="touch" className="px-3.5" data-testid="use-gift" data-help="tour.order.gift-use" aria-label={t.useNamed(named)} disabled={busy} onClick={() => void look()}>{t.use}</Button>
         </div>}
       </div>
     );
