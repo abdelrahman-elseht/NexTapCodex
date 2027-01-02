@@ -46,7 +46,7 @@ export function plainClock(text: string): string {
     .replace(new RegExp(`(?<= )ل(${NAMES})(?= (?:${HALF}|ونص|وربع) )`, "g"), (_all, name: string) => `ل ${HOUR_WORDS[name]}`)
     .replace(/(?<= )(\d{1,2}) الا ربع(?= )/g, (_all, hour: string) => before(hour, 45)).replace(/(?<= )(\d{1,2}) الا تلت(?= )/g, (_all, hour: string) => before(hour, 40))
     .replace(/(?<= )(\d{1,2}) و ?نص(?= )/g, (_all, hour: string) => past(hour, 30)).replace(/(?<= )(\d{1,2}) و ?ربع(?= )/g, (_all, hour: string) => past(hour, 15)).replace(/(?<= )(\d{1,2}) و ?تلت(?= )/g, (_all, hour: string) => past(hour, 20))
-    .replace(/(?<= )(?:ال)?مسا(?:ء)?(?= )|in the evening/g, "مساء").replace(/(?<= )صباح(?= )|in the morning/g, "الصبح").replace(/(?<= )بعد (?=ال(?:ضهر|ظهر|عصر) )|o clock/g, "").replace(/ {2,}/g, " ");
+    .replace(/(?<= \d{1,2}(?:c\d\d)? )(صبح|فجر|ضهر|ظهر|عصر|مغرب)ا?(?= )/g, "ال$1").replace(/(?<= )(?:ال)?مسا(?:ءا?)?(?= )|in the evening/g, "مساء").replace(/(?<= )صباح(?= )|in the morning/g, "الصبح").replace(/(?<= )بعد (?=ال(?:ضهر|ظهر|عصر) )|o clock/g, "").replace(/ {2,}/g, " ");
 }
 
 export interface HoursRead { wish: HoursDraft; strict: boolean; negated: boolean }

@@ -17,6 +17,10 @@ export const offerIdeasText = {
   intro: "اقتراحات عروض من مبيعاتك:",
   nothing: "مفيش عرض واضح أقترحه دلوقتي من المبيعات المتسجلة.",
   laterTitle: "لسه محتاج مبيعات أكتر عشان أقترح:",
+  make: (number: number, title: string) => { const label = `اعمل رقم ${number}: ${title}`; return label.length > 60 ? `${label.slice(0, 59)}…` : label; },
+  notNow: "مش دلوقتي",
+  otherPercent: "نسبة تانية",
+  otherPrice: "سعر تاني",
   later: (idea: LaterIdea) => `${KINDS[idea.id]}: لسه محتاج ${left(idea)}`,
 } as const;
 

@@ -63,10 +63,18 @@ export async function endTimedOffer(ctx: ActionContext, shown: Pick<TimedOffer, 
     } });
 }
 
+/** What an offer was, for the result of its Undo. */
+async function lineOf(ctx: ActionContext, id: string): Promise<string> {
+  const row = (await listSchedules(ctx.db, scopeOf(ctx))).find((each) => each.id === id), content = row?.published as OfferContent | null | undefined;
+  if (!row?.startsAtUtc || !row.endsAtUtc || !content) return "";
+  const menu = await readOfferMenu(ctx, content.productIds);
+  return timedOfferLine({ ...worthOf(menu, content), startsAtUtc: row.startsAtUtc, endsAtUtc: row.endsAtUtc }, menu.timeZone, ctx.now);
+}
+
 /** Undo of a make ends it; Undo of an end makes it again with the same content and end. Either only while what the owner saw still holds. */
 export async function undoTimedOffer(ctx: ActionContext, audit: { id: string; operation: string; entity_id: string; metadata_json: string }): Promise<void> {
-  const recorded = JSON.parse(audit.metadata_json) as Recorded, wasMade = audit.operation === TIMED_OFFER_MADE;
-  await undoLiveChange(ctx, audit.id, { capabilities: await timedOfferCapabilities(ctx), refusals, done: wasMade ? say.undoneMake : say.undoneEnd,
+  const recorded = JSON.parse(audit.metadata_json) as Recorded, wasMade = audit.operation === TIMED_OFFER_MADE, line = await lineOf(ctx, audit.entity_id);
+  await undoLiveChange(ctx, audit.id, { capabilities: await timedOfferCapabilities(ctx), refusals, done: (wasMade ? say.undoneMake : say.undoneEnd)(line),
     write: async () => {
       const row = (await listSchedules(ctx.db, scopeOf(ctx))).find((each) => each.id === audit.entity_id);
       if (!row) throw refused("timed_offer_changed_since");

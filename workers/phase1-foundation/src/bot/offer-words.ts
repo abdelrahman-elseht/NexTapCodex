@@ -6,6 +6,7 @@ import type { DealWhen } from "../domain/order-deal-edit";
 import type { OrderDeal } from "../domain/order-deals";
 import { specialText } from "./special-menu-texts";
 import { offerText, reportText as words } from "./texts";
+import { itemOffLine } from "./timed-offer-texts";
 
 /** A name as data: one line, no control or direction characters, not too long. */
 export const plainName = (value: string) => value.replace(/[\p{Cc}\p{Cf}\u2028\u2029]+/gu, " ").replace(/\s+/g, " ").trim().slice(0, 60);
@@ -19,7 +20,7 @@ export const withoutConditions = (deal: OrderDeal) => Object.fromEntries(Object.
 export function dealLine(deal: OrderDeal, money: (minor: number) => string, itemNames?: ReadonlyMap<string, string>): string {
   const only = (ids: string[] | undefined) => ids?.length === 1 ? itemNames?.get(ids[0]!) : undefined;
   const bought = only(deal.productIds), given = deal.freeIds ? only(deal.freeIds) : bought;
-  const what = deal.kind === "free_delivery" ? words.freeDelivery : deal.kind === "buy_get" ? words.buyGet(deal.buy ?? 0, deal.get ?? 0, deal.pct, bought && given && !deal.freeAllItems && !deal.freeCategoryIds ? [plainName(bought), plainName(given)] : undefined)
+  const what = deal.kind === "free_delivery" ? words.freeDelivery : deal.kind === "buy_get" && !deal.buy && !deal.get && deal.pct && bought ? itemOffLine(deal.pct, plainName(bought)) : deal.kind === "buy_get" ? words.buyGet(deal.buy ?? 0, deal.get ?? 0, deal.pct, bought && given && !deal.freeAllItems && !deal.freeCategoryIds ? [plainName(bought), plainName(given)] : undefined)
     : words.orderOff(deal.pct ? words.percentOff(deal.pct) : words.amountOff(money(deal.amountMinor ?? 0)));
   const conditions = [
     ...(deal.minSubtotalMinor ? [words.minimum(money(deal.minSubtotalMinor))] : []),

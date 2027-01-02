@@ -32,8 +32,8 @@ const PLAIN = new Set(`و ل ب في من يوم ليوم ايام لايام ا
   i we want need would like make create add set up please a an the new for on of in from and only just our my can you me us day days week`.split(/\s+/));
 
 const MONTHS = ["يناير|january|jan", "فبراير|february|feb", "مارس|march|mar", "ابريل|april|apr", "مايو|may", "يونيو|يونيه|june|jun", "يوليو|يوليه|july|jul", "اغسطس|august|aug", "سبتمبر|september|sep", "اكتوبر|october|oct", "نوفمبر|november|nov", "ديسمبر|december|dec"];
-const MONTH = MONTHS.join("|");
-const monthOf = (name: string) => MONTHS.findIndex((names) => names.split("|").includes(name)) + 1;
+export const MONTH = MONTHS.join("|");
+export const monthOf = (name: string) => MONTHS.findIndex((names) => names.split("|").includes(name)) + 1;
 /** Plain words, with what joins digits kept as letters: 5/3 is "5sl3", 6:30 is "6c30", 2027-03-05 is "2027iso03iso05". */
 export const plainDates = (text: string) => ` ${normaliseName(westernDigits(text).replace(/(\d{4})-(\d{1,2})-(\d{1,2})/g, "$1iso$2iso$3").replace(/(\d)\/(?=\d)/g, "$1sl").replace(/(\d):(?=\d)/g, "$1c")
   .replace(/(\d)\s*[-–—]\s*(?=\d)/g, "$1 ل ").replace(/([\u0600-\u06FF])(?=\d)/g, "$1 "))} `;
@@ -113,7 +113,8 @@ export function readSpecial(text: string, today: string): SpecialRead {
 }
 
 const WHOLE_DAY = word("طول اليوم|اليوم كله|كل اليوم|all day|whole day");
-const NIGHT = "بالليل|باليل|بليل|الليل|ليلا|at night|night", HALF_DAYS = `ص|صباحا|الصبح|الفجر|am|م|مساء|الضهر|الظهر|العصر|المغرب|العشا|pm|${NIGHT}`;
+const NIGHT = "بالليل|باليل|بليل|الليل|ليلا|at night|night";
+export const HALF_DAYS = `ص|صباحا|الصبح|الفجر|am|م|مساء|الضهر|الظهر|العصر|المغرب|العشا|pm|${NIGHT}`;
 
 /** The times of day in the text in minutes, null for one that is not clear (no morning or evening said; `unsaid` has it as a morning one), and
  *  the text without them. */

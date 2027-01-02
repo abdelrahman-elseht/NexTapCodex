@@ -11,7 +11,7 @@ import { botText } from "./texts";
 export const LIVE_CHANGE_UNDO = "telegram.live_change.undo";
 
 /** What a change to the page itself needs; a change whose owner app route asks for something else names it. */
-const PAGE_CHANGE = ["page:edit", "page:publish"] as const;
+export const PAGE_CHANGE = ["page:edit", "page:publish"] as const;
 
 interface Write<T> {
   capabilities?: readonly string[];

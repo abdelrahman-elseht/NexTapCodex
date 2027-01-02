@@ -27,6 +27,8 @@ import { isLoyaltyWish } from "./loyalty-read";
 import { pressMessageButton } from "./message-buttons";
 import { answerNotices, chooseNotices, startNotices } from "./notice-settings";
 import { asksFigures } from "./notice-read";
+import { asksForIdeas, intentByWish } from "./offer-ideas-ask";
+import { startIdeas } from "./offer-ideas-chat";
 import { newItemFromText } from "./new-item-text";
 import { answerOffer, chooseOffer, startOffer, understandOffer } from "./offers";
 import { answerSpecialMenu } from "./special-menu";
@@ -81,7 +83,7 @@ function keywordIntent(text: string): Intent | null {
 export function makeCommandHandler(deps: CommandDeps): (person: BotPerson, event: BotEvent) => Promise<void> {
   return async (person, event) => {
     const now = deps.now();
-    const ctx: ActionContext = { db: deps.db, telegram: deps.telegram, publisher: deps.publisher, person, now, models: { decision: deps.decision, text: deps.text }, limit: deps.limit, ...(event.kind === "button" ? { pressedOn: event.messageId } : {}) };
+    const ctx: ActionContext = { db: deps.db, telegram: deps.telegram, publisher: deps.publisher, person, now, orders: deps.orders, models: { decision: deps.decision, text: deps.text }, limit: deps.limit, ...(event.kind === "button" ? { pressedOn: event.messageId } : {}) };
     let state = await loadSession(deps.db, person, now);
     state = await handle(deps, ctx, state, event);
     for (let turns = 0; !state.draft && state.queue?.length && turns < 5; turns += 1) {
@@ -105,7 +107,7 @@ async function handle(deps: CommandDeps, ctx: ActionContext, state: SessionState
   if (event.kind === "voice") return understandVoice(deps.decision, ctx, state, event, deps.voiceNotes ?? VOICE_NOTES_ENABLED);
   const text = event.text.trim().slice(0, 1000);
   // A question about the numbers is answered and changes nothing, so an open request stays as it is.
-  if (state.draft && await answerQuestion(deps, ctx, text)) return state;
+  if (state.draft && await answerQuestion(deps, ctx, text, state.awaiting)) return state;
   if (state.draft && (state.awaiting === "confirm" || state.awaiting === "choice")) {
     if (YES.test(text)) {
       // A typed yes answers only a question that has a yes: "yes", or the publish-everything button of a dirty-menu confirm.
@@ -116,7 +118,7 @@ async function handle(deps: CommandDeps, ctx: ActionContext, state: SessionState
     }
   }
   if (state.draft && NO.test(text)) return applyChoice(ctx, state, "no");
-  if (state.draft && state.awaiting && state.awaiting !== "confirm" && state.awaiting !== "choice") {
+  if (state.draft && state.awaiting && !asksForIdeas(text) && state.awaiting !== "confirm" && state.awaiting !== "choice") {
     const answered = await answerTyped(deps, ctx, state, text);
     if (answered) return answered;
   }
@@ -166,13 +168,13 @@ async function answerTyped(deps: CommandDeps, ctx: ActionContext, state: Session
   if (state.awaiting === "price_number") {
     const price = onePriceMinor(text);
     if (price === null) return null;
-    const next = draft.intent === "new_item" ? { ...draft, newItem: { ...draft.newItem, priceMinor: price } } : { ...draft, priceMinor: price };
+    const next = draft.intent === "new_item" ? { ...draft, newItem: { ...draft.newItem, priceMinor: price } } : { ...draft, priceMinor: price, text: `${draft.text ?? ""} ${text}` };
     return advance(ctx, { ...state, awaiting: undefined, draft: next });
   }
   if (state.awaiting === "item_name") {
     const items = await menuItems(ctx);
     const matches = exactMatches(text, items);
-    if (matches.length === 1) return continueDraft(ctx, { ...state, awaiting: undefined, draft: { ...draft, itemId: matches[0]!.id } });
+    if (matches.length === 1) return continueDraft(ctx, { ...state, awaiting: undefined, draft: { ...draft, itemId: matches[0]!.id, ...(draft.text ? { text: `${draft.text} ${text}` } : {}) } });
     const near = nearestItems(text, items, 3);
     return askItem(ctx, state, near);
   }
@@ -217,7 +219,7 @@ async function continueDraft(ctx: ActionContext, state: SessionState): Promise<S
 
 async function understandText(deps: CommandDeps, ctx: ActionContext, state: SessionState, text: string): Promise<SessionState> {
   if (await answerQuestion(deps, ctx, text)) return state;
-  const started = await startNotices(ctx, state, text) ?? await startAnnouncement(ctx, state, text) ?? await startHours(ctx, state, text) ?? await startLoyalty(ctx, state, text) ?? await startMenus(ctx, state, text) ?? await startOffer(deps.decision, ctx, state, text);
+  const started = await startNotices(ctx, state, text) ?? await startAnnouncement(ctx, state, text) ?? await startHours(ctx, state, text) ?? await startLoyalty(ctx, state, text) ?? await startMenus(ctx, state, text) ?? await startOffer(deps.decision, ctx, state, text) ?? await startIdeas(ctx, state, text);
   if (started) return started;
   const menu = await loadMenu(ctx);
   const items = [...menu.items];
@@ -240,9 +242,8 @@ async function understandText(deps: CommandDeps, ctx: ActionContext, state: Sess
     // Model down: buttons and patterns only.
     if (intent && ITEM_INTENTS.has(intent)) return continueDraft(ctx, { ...state, draft: { intent, text, ...(onePriceMinor(text) !== null && intent === "price" ? { priceMinor: onePriceMinor(text)! } : {}) } });
     if (intent === "new_item") return advance(ctx, { ...state, draft: { intent, text, newItem: {} } });
-    if (await answerWithoutModel(ctx, text)) return state;
-    const special = await startMenus(ctx, state, text, true);
-    if (special) return special;
+    const read = await answerWithoutModel(ctx, state, text) ?? await startMenus(ctx, state, text, true);
+    if (read) return read;
     await answerUnread(ctx, botText.notUnderstood);
     return state;
   }
@@ -257,14 +258,14 @@ async function understandText(deps: CommandDeps, ctx: ActionContext, state: Sess
     if (!candidates.length) { await ctx.telegram.sendMessage(ctx.person.chatId, botText.notUnderstood); return state; }
     return { ...(await ask(ctx, { ...state, draft: { intent: "unclear", text } }, "تقصد إيه؟", candidates.map((candidate) => ({ label: intentNames[candidate as Intent]!, value: `intent:${candidate}` })))), awaiting: "choice" };
   }
-  const decidedIntent = intentAnswer.optionId as Intent;
+  const decidedIntent = intentByWish(intentAnswer.optionId as Intent, text);
   if (!INTENTS.includes(decidedIntent)) { await ctx.telegram.sendMessage(ctx.person.chatId, botText.notUnderstood); return state; }
   // Only questions, several of them: the buttons, so the text model is never used for the numbers.
   if (decidedIntent === "multiple" && !intent && !exact.length && looksLikeReport(text)) { await offerReports(ctx); return state; }
   // Several loyalty wishes are one change; with another request in the message it is still split.
   if (decidedIntent === "loyalty" || (decidedIntent === "multiple" && !exact.length && isLoyaltyWish(text))) return understandLoyalty(deps.decision, ctx, state, text);
   if (decidedIntent === "multiple") return splitAndQueue(deps, ctx, state, text);
-  if (decidedIntent === "analytics" || (decidedIntent === "bot_messages" && asksFigures(text))) { await answerByModel(deps, ctx, text, exact.length > 0); return state; }
+  if (decidedIntent === "analytics" || (decidedIntent === "bot_messages" && asksFigures(text))) return answerByModel(deps, ctx, state, text, exact.length > 0);
   if (decidedIntent === "undo") { await undoBotChange(ctx, "latest"); return state; }
   if (decidedIntent === "special_menu") return understandMenus(deps.decision, ctx, state, text);
   if (decidedIntent === "new_offer") return understandOffer(deps.decision, ctx, state, text);

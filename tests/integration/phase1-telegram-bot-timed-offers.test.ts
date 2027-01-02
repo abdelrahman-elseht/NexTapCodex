@@ -185,7 +185,7 @@ describe("Telegram bot offers on items and meals", () => {
     const [running] = await readTimedOffers(ctx());
     expect([await total([{ id: "cap" }]), running!.seen, running!.print]).toEqual([3000, true, waiting!.print]);
     await undoBotChange(ctx(), undoButton());
-    expect([last(), await total([{ id: "cap" }]), await readTimedOffers(ctx())]).toEqual([words.undoneMake, 6000, []]);
+    expect([last(), await total([{ id: "cap" }]), await readTimedOffers(ctx())]).toEqual([words.undoneMake(timedOfferLine(running!, CAIRO, new Date())), 6000, []]);
   });
 
   it("ends one, and Undo makes it again with the same content and end", async () => {
@@ -196,7 +196,7 @@ describe("Telegram bot offers on items and meals", () => {
     expect([await total([{ id: "__bundle_offer_0" }]), await readTimedOffers(ctx())]).toEqual(["gone", []]);
     vi.setSystemTime(at(30, 17, 10));
     await undoBotChange(ctx(), undoButton());
-    expect([last(), await total([{ id: "__bundle_offer_0" }])]).toEqual([words.undoneEnd, 8500]);
+    expect([last(), await total([{ id: "__bundle_offer_0" }])]).toEqual([words.undoneEnd(timedOfferLine(made!, CAIRO, new Date())), 8500]);
     expect((await rows()).at(-1)).toMatchObject({ state: "active", draft_json: first!.draft_json, ends_at_utc: first!.ends_at_utc });
     await endTimedOffer(ctx(), made!);
     expect(last()).toBe(words.over);

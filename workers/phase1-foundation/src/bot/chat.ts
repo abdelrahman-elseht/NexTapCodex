@@ -5,6 +5,7 @@ import type { AiLimit } from "./ai-limit";
 import type { BotPerson } from "./links";
 import type { DecisionModel, TextModel } from "./models";
 import type { Publisher } from "./publisher";
+import type { Orders } from "./report-numbers";
 import { newNonce, saveSession, type SessionState } from "./session";
 import type { TelegramButton, TelegramClient } from "./telegram-api";
 import { botText } from "./texts";
@@ -15,6 +16,8 @@ export interface ActionContext {
   publisher: Publisher;
   person: BotPerson;
   now: Date;
+  /** The pages' order books, for what is read from the sales. */
+  orders: Orders;
   /** For wording and the guard on it (announcement.ts); the other steps are given theirs. */
   models: { decision: DecisionModel; text: TextModel };
   /** Set when the café's day has a limit of model calls. */

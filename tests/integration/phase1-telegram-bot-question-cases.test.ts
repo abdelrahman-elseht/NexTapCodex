@@ -52,7 +52,7 @@ describe("Telegram bot sales and offer answers in less common cases", () => {
       [{ kind: "free_delivery", on: true, modes: ["delivery"], minSubtotalMinor: 20_000 }, "توصيل مجاني (لأقل طلب 200 جنيه)"],
       [{ ...buyGet, buy: 2, get: 1 }, "اشتري 2 وخد 1 ببلاش (أصناف محددة)"],
       [{ ...buyGet, buy: 1, get: 1, pct: 50 }, "اشتري 1 وخد 1 بخصم 50% (أصناف محددة)"],
-      [{ ...buyGet, buy: 0, get: 0, pct: 20, hours: [900, 1140] }, "أصناف محددة بخصم 20% (من 3 م لـ 7 م)"],
+      [{ ...buyGet, buy: 0, get: 0, pct: 20, hours: [900, 1140] }, "خصم 20% على لاتيه (من 3 م لـ 7 م)"],
       [{ kind: "order_off", on: true, amountMinor: 2_000, modes: ["dine_in", "pickup"], to: "2026-12-31", name: "Treat", i18n: { ar: { name: "هدية" } } },
         "هدية: خصم 20 جنيه على الطلب (في المكان واستلام، لحد 31/12)"],
     ];

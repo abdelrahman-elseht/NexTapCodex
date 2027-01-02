@@ -26,8 +26,7 @@ export async function advanceNotices(ctx: ActionContext, state: SessionState): P
   if (draft.notices) return step(ctx, state, draft.notices);
   const { wish, figures, partly } = readNoticeWish(draft.text ?? "");
   if (!figures) return step(ctx, state, wish && !partly ? wish : { act: "show" });
-  if (!await answerWithoutModel(ctx, draft.text ?? "")) await offerReports(ctx);
-  return cleared(state);
+  return await answerWithoutModel(ctx, cleared(state), draft.text ?? "") ?? (await offerReports(ctx), cleared(state));
 }
 
 /** A press in the list. The same one pressed twice asks once. */

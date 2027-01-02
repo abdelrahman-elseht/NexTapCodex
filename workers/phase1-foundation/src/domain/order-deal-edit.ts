@@ -1,4 +1,4 @@
-// Owns adding one checkout offer ("buy N get M free", or a percent off the order), switching one off or back on
+// Owns adding one checkout offer ("buy N get M free", a percent off one item, or a percent off the order), switching one off or back on
 // and giving one another last day, without the client sending the page: the change goes into the page's draft and its live content (page-contents.ts). Also lists the live offers and the menu guests see. Ending switches an offer off, as the owner app's
 // switch does, and keeps it. Excludes permission and publishing (the caller's), and the scheduled item and meal offers
 // (schedules.ts).
@@ -17,6 +17,8 @@ export interface DealWhen { from?: string | undefined; to?: string | undefined; 
 export type NewDeal = { when?: DealWhen | undefined } & (
   /** "Buy `buy` of one item, get `get` of it (or of `getItemId`) free". */
   | { kind: "buy_get"; buy: number; get: number; buyItemId: string; getItemId?: string | undefined }
+  /** A percent off every unit of one item in the cart, with nothing to buy: stored as a "buy and get" of buy 0, get 0. */
+  | { kind: "item_off"; itemId: string; pct: number }
   | { kind: "order_off"; pct: number; minSubtotalMinor?: number | undefined });
 /** Its conditions of time alone, as they are stored. */
 export const timesOf = ({ from, to, days, hours }: DealWhen = {}): Pick<OrderDeal, "from" | "to" | "days" | "hours"> =>
@@ -30,6 +32,9 @@ export async function addOrderDeal(db: D1Database, input: Actor & { offer: NewDe
   let deal: OrderDeal;
   if (offer.kind === "order_off") {
     deal = { id, kind: "order_off", on: true, pct: offer.pct, ...(offer.minSubtotalMinor === undefined ? {} : { minSubtotalMinor: offer.minSubtotalMinor }), ...timesOf(offer.when) };
+  } else if (offer.kind === "item_off") {
+    if (!(await shownItems(db, input)).some((item) => item.id === offer.itemId)) throw new DomainError("invalid_offer_items", 400);
+    deal = { id, kind: "buy_get", on: true, buy: 0, get: 0, pct: offer.pct, productIds: [offer.itemId], ...timesOf(offer.when) };
   } else {
     // the stored kind also takes buy 0 (a discount with nothing bought), which this offer is not
     if (!(offer.buy >= 1)) throw new DomainError("invalid_order_deals", 422);

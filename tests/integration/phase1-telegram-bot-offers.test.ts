@@ -124,7 +124,7 @@ describe("Telegram bot checkout offers", () => {
 
   it("says what is made in the app, and never drops a condition or a size it cannot keep", async () => {
     cafe.state.script = ({ questions }) => questions[0]!.id === "offer" ? [answer("offer", ["order_off", 0.95])] : [normal, answer("intent", ["new_offer", 0.95])];
-    for (const [message, reply] of [["اعمل خصم 20% على اللاتيه", offerText.inApp.item], ["اشتري 2 لاتيه وخد 1 كرواسون هدية دليفري بس", offerText.inApp.conditions],
+    for (const [message, reply] of [["اعمل خصم 20% على اللاتيه والكرواسون", offerText.inApp.item], ["اشتري 2 لاتيه وخد 1 كرواسون هدية دليفري بس", offerText.inApp.conditions],
       ["خصم 10% على الاوردر كل جمعة لحد الساعة 7", offerText.inApp.conditions], ["اشتري 2 كابتشينو كبير وخد 1 كرواسون هدية", offerText.inApp.size],
       ["اشتري 2 لاتيه وخد 1 كرواسون بنص السعر", offerText.inApp.other]] as const) {
       await say(message);
@@ -185,12 +185,6 @@ describe("Telegram bot checkout offers", () => {
     await press("خصم 10% على الطلب");
     await press(yes);
     expect((await stored()).draft.map(({ on }) => on)).toEqual([true, false]);
-
-    // an offer on one item runs from the schedule, which the bot cannot end
-    await setDeals([]);
-    await cafe.setPublished("$.profile.liveOffers", { products: { latte: { discount: { type: "percent", value: 20 }, endsAtUtc: new Date(at(31, 17)).toISOString() } } });
-    await say("وقف العرض");
-    expect(last()).toBe(offerText.endInApp);
   });
 
   it("undoes the latest change across offers and the menu, once each, and nothing that changed since", async () => {
@@ -205,9 +199,9 @@ describe("Telegram bot checkout offers", () => {
     cafe.state.script = () => [normal, answer("intent", ["undo", 0.95])];
     const latest = async () => { await say("رجّع اللي فات"); return last(); };
     expect(await latest()).toContain("ورجع متاح");
-    expect(await latest()).toBe(offerText.undoneEnd);
+    expect(await latest()).toBe(offerText.undoneEnd("خصم 10% على الطلب"));
     expect((await stored()).live[0]!.on).toBe(true);
-    expect(await latest()).toBe(offerText.undoneNew);
+    expect(await latest()).toBe(offerText.undoneNew("خصم 10% على الطلب"));
     const { draft, live } = await stored();
     expect([draft[0]!.on, live[0]!.on]).toEqual([false, false]);
     cafe.sent.push(ended);

@@ -13,7 +13,11 @@ import { advanceHours } from "./hours";
 import { botMay, type BotPerson } from "./links";
 import { advanceLoyalty } from "./loyalty";
 import { advanceNotices } from "./notice-settings";
-import { advanceEndOffer, advanceNewOffer } from "./offers";
+import { advanceEndOffer } from "./offer-end";
+import { notForNow } from "./offer-guard";
+import { appLine, offerGuardText } from "./offer-guard-texts";
+import { readBuyGet } from "./offer-read";
+import { advanceNewOffer } from "./offers";
 import type { PublishOutcome } from "./publisher";
 import { PUBLISH_NOW, RETRY_PUBLISH, hasOtherUnpublishedEdits, markBotRevision } from "./publish-queue";
 import type { RequestDraft, SessionState } from "./session";
@@ -46,8 +50,8 @@ export async function advance(ctx: ActionContext, state: SessionState): Promise<
   if (draft.intent === "hours" || draft.intent === "closed_today") return advanceHours(ctx, state);
   if (draft.intent === "announcement") return advanceAnnouncement(ctx, state);
   if (draft.intent === "bot_messages") return advanceNotices(ctx, state);
-  // Numbers asked by the intent button or a voice note: a wish for a new offer is still the app's, else the report buttons.
-  if (draft.intent === "analytics") { if (!await answerWithoutModel(ctx, draft.text ?? "")) await offerReports(ctx); return done; }
+  // Numbers asked by the intent button or a voice note: a wish for a new offer is answered with suggestions, else the report buttons.
+  if (draft.intent === "analytics") return await answerWithoutModel(ctx, done, draft.text ?? "") ?? (await offerReports(ctx), done);
   if (draft.intent === "unclear" || draft.intent === "multiple") { await reply(ctx, botText.notUnderstood); return done; }
 
   const entitlements = await getBusinessEntitlements(ctx.db, ctx.person.businessId);
@@ -74,7 +78,11 @@ export async function advance(ctx: ActionContext, state: SessionState): Promise<
     return runEdit(ctx, done, product, [{ field: "visible", visible: false }], `خفيت ${name} من المنيو`, draft.publishAll !== false, "instant");
   }
 
-  // price
+  // "buy and get" beside a price: an offer of the app, or two requests
+  const gift = draft.text ? readBuyGet(draft.text) : null;
+  if (gift) { await reply(ctx, gift.kind === "app" ? appLine(gift) : botText.sendOneByOne); return done; }
+  // price: it changes at once and for everyone, so one said for a time or for some orders is not made
+  if (draft.text && notForNow(draft.text, product, ctx.now.toISOString().slice(0, 10))) { await reply(ctx, offerGuardText.priceNow); return done; }
   const target = draft.target ?? "whole";
   if (draft.priceMinor === undefined) {
     await reply(ctx, botText.typePrice);

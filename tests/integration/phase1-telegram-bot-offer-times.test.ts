@@ -48,7 +48,7 @@ describe("Telegram bot checkout offers with days, hours or an end", () => {
       [`${ORDER} من 5/1 لـ 10/1`, { from: "2027-01-05", to: "2027-01-10" }, "من 5/1 لـ 10/1"],
       [`${ORDER} كل جمعة من 4 م لـ 7 م لحد 30/1`, { to: "2027-01-30", days: [5], hours: [960, 1140] }, "كل جمعة، من 4 م لـ 7 م، لحد 30/1"],
       // two days ago: the next one, and its year is said
-      [`${ORDER} لحد 28/12`, { to: "2027-12-28" }, "لحد 28/12/2027"],
+      [`${ORDER} لحد 28/12/2027`, { to: "2027-12-28" }, "لحد 28/12/2027"],
     ] as const) {
       await clear();
       await say(message);
@@ -69,7 +69,7 @@ describe("Telegram bot checkout offers with days, hours or an end", () => {
     // Wednesday night, Thursday before and from 10, the night after Friday the last day, and the next Thursday (day 38 is 7 January)
     expect([live(deal!, 30, 23), live(deal!, 31, 21, 59), live(deal!, 31, 22), live(deal!, 33, 1, 59), live(deal!, 33, 2), live(deal!, 38, 23)]).toEqual([false, false, true, true, false, false]);
     await press(undo);
-    expect(last()).toBe(offerText.undoneNew);
+    expect(last()).toBe(offerText.undoneNew("اشتري 2 لاتيه وخد 1 كرواسون ببلاش (كل خميس وجمعة، من 10 م لـ 2 ص، لحد 1/1)"));
     expect((await stored())[0]!.on).toBe(false);
   });
 

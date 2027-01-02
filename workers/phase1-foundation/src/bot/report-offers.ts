@@ -12,14 +12,14 @@ const arabic = (value: Text) => typeof value === "string" ? value.trim() : value
 
 export type ItemOffer = { name: string; beforeMinor?: number; afterMinor?: number; percent?: number; offMinor?: number; endsAtUtc: string };
 export type MealOffer = { name: string; priceMinor: number; beforeMinor?: number; endsAtUtc: string };
-export type RunningOffers = { timeZone: string; currency: string; checkout: OrderDeal[]; items: ItemOffer[]; meals: MealOffer[] };
+export type RunningOffers = { timeZone: string; currency: string; checkout: OrderDeal[]; items: ItemOffer[]; meals: MealOffer[]; /** The menu's names, for an offer on one item. */ names: ReadonlyMap<string, string> };
 
 export async function readRunningOffers(db: D1Database, person: BotPerson, now: Date): Promise<RunningOffers> {
   const page = await db.prepare(`SELECT p.timezone AS timezone,
       (SELECT json_extract(pp.snapshot_json,${PRICING_PATHS.map((path) => `'${path}'`).join(",")}) FROM page_publications pp WHERE pp.id=p.published_publication_id) AS pricing
     FROM business_pages p WHERE p.id=? AND p.business_id=?`).bind(person.pageId, person.businessId).first<{ timezone: string | null; pricing: string | null }>();
   const timeZone = page?.timezone || "Africa/Cairo", source = pricingSource(page?.pricing);
-  if (!source) return { timeZone, currency: "EGP", checkout: [], items: [], meals: [] };
+  if (!source) return { timeZone, currency: "EGP", checkout: [], items: [], meals: [], names: new Map() };
   const at = now.getTime(), categories = new Set(source.categories.map((category) => category.id));
   const byId = new Map(source.products.map((product) => [product.id, product]));
   const items = source.products.flatMap((product): ItemOffer[] => {
@@ -38,6 +38,6 @@ export async function readRunningOffers(db: D1Database, person: BotPerson, now: 
     return [{ name: words.titleAr || words.title || offer.productIds.map((id) => arabic(byId.get(id)!.title)).join(" + "), priceMinor: offer.priceMinor,
       ...(words.priceMinorBefore !== undefined ? { beforeMinor: words.priceMinorBefore } : {}), endsAtUtc: offer.endsAtUtc }];
   });
-  return { timeZone, currency: source.currency, items, meals,
+  return { timeZone, currency: source.currency, items, meals, names: new Map(source.products.map((product) => [product.id, arabic(product.title)])),
     checkout: resolveDealItems(source.deals, source.products).filter((deal) => dealIsLive(deal, now, timeZone)) };
 }

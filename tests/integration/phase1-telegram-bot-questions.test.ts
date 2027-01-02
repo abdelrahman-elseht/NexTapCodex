@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import app from "../../workers/phase1-foundation/src/index";
 import type { Env } from "../../workers/phase1-foundation/src/env";
 import { ModelUnavailableError, type ClosedAnswer, type DecisionInput } from "../../workers/phase1-foundation/src/bot/models";
+import { offerIdeasText } from "../../workers/phase1-foundation/src/bot/offer-ideas-texts";
 import { botText, reportText } from "../../workers/phase1-foundation/src/bot/texts";
 import { daysIn, moneyBefore, summarise, type SalesData } from "../../apps/owner/order-history/sales";
 import { at } from "../fixtures/order-sales-cafe";
@@ -112,7 +113,7 @@ describe("Telegram bot questions about sales and offers", () => {
     await press(reportText.reports.sales);
     expect(last()).toContain("75 جنيه");
     await say("عندك اقتراح لاوفرات ممكن نعملها");
-    expect(last()).toBe(botText.notInBotYet);
+    expect(last()).toContain(offerIdeasText.laterTitle);
   });
 
   it("refuses a hostile message with no figure, shows an offer name as plain data, and never another business's sales", async () => {

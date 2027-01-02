@@ -2,12 +2,13 @@
 // sheet, or the offer card for a meal: apps/owner/screens/live-editor/editors/offer-fields.tsx and offer-draft.ts), every reason to refuse it, and
 // what the owner should know with it. Writes nothing. Excludes the write, which checks again (timed-offer-write.ts).
 import { contentPrint } from "../domain/content-print";
-import { shiftDay } from "../domain/cafe-day";
+import { shiftDay, weekdayOf } from "../domain/cafe-day";
 import { getBusinessEntitlements } from "../domain/entitlements";
 import { localDay } from "../domain/loyalty";
 import { offerChoicesOverLimit } from "../domain/offer-options";
 import { defaultOfferStickerText } from "../domain/offer-stickers";
-import { resolveDealItems } from "../domain/order-deals";
+import type { DealWhen } from "../domain/order-deal-edit";
+import { resolveDealItems, type OrderDeal } from "../domain/order-deals";
 import { optionGroups } from "../profile-ui/site/site-data";
 import type { ActionContext } from "./chat";
 import { dealLine } from "./offer-words";
@@ -86,13 +87,25 @@ export async function checkTimedOffer(ctx: ActionContext, offer: NewTimedOffer):
   const draft = draftOf(offer, menu);
   if (meal && (offerChoicesOverLimit(draft, [...menu.stored.values()]) || offerChoicesOverLimit(draft, menu.live?.products ?? []))) refuse("too_many_choices", say.refused.too_many_choices);
 
-  const warnings = timed ? warningsOf(menu, itemIds, localDay(new Date(start), menu.timeZone), localDay(new Date(end), menu.timeZone)) : [];
+  const warnings = timed ? warningsOf(menu, itemIds, { from: localDay(new Date(start), menu.timeZone), to: localDay(new Date(end), menu.timeZone) }) : [];
   const sayable = timed && good && !hidden.length && live.length > 0, worth = sayable ? worthOf(menu, draft) : null;
   const shown: Pick<TimedOffer, "startsAtUtc" | "endsAtUtc"> | null = sayable ? { startsAtUtc: new Date(start).toISOString(), endsAtUtc: new Date(end).toISOString() } : null;
   return { refusals, warnings, timeZone: menu.timeZone, draft, print: contentPrint([draft, worth, warnings]), line: worth && shown ? timedOfferLine({ ...worth, ...shown }, menu.timeZone, ctx.now) : null };
 }
 
-function warningsOf(menu: OfferMenu, itemIds: readonly string[], from: string, to: string): CheckedOffer["warnings"] {
+const pastMidnight = ({ hours }: DealWhen) => Boolean(hours && hours[0] >= hours[1]);
+/** The days it is on in the two weeks from `first`; one that runs past midnight is still on in the early hours after each of its days. */
+const daysOn = (when: DealWhen, first: string) => new Set(Array.from({ length: 15 }, (_, ahead) => shiftDay(first, ahead - 1))
+  .filter((day) => (!when.from || when.from <= day) && (!when.to || day <= when.to) && (!when.days || when.days.includes(weekdayOf(day)))).flatMap((day) => pastMidnight(when) ? [day, shiftDay(day, 1)] : [day]));
+/** Whether both are on at the same moment of some day: after two weeks the week days only come again. Hours past midnight are taken as meeting. */
+function meet(offer: DealWhen & { from: string }, deal: OrderDeal): boolean {
+  if (offer.hours && deal.hours && !pastMidnight(offer) && !pastMidnight(deal) && (offer.hours[1] <= deal.hours[0] || deal.hours[1] <= offer.hours[0])) return false;
+  const first = deal.from && deal.from > offer.from ? deal.from : offer.from, on = daysOn(deal, first);
+  return [...daysOn(offer, first)].some((day) => on.has(day));
+}
+
+/** `when`: the first and the last day of the offer, and its week days and hours when it comes again. */
+export function warningsOf(menu: OfferMenu, itemIds: readonly string[], when: DealWhen & { from: string }): CheckedOffer["warnings"] {
   const products = menu.live?.products ?? [], warnings: CheckedOffer["warnings"] = [];
   // order-pricing.ts adds a choice's own price to the offer's price, whole; a choice that is another item costs that item's price
   const priced = itemIds.filter((id) => optionGroups(products.find((product) => product.id === id)?.options).some((group) => group.values.some((choice) => {
@@ -101,9 +114,7 @@ function warningsOf(menu: OfferMenu, itemIds: readonly string[], from: string, t
   })));
   if (priced.length) warnings.push({ code: "choices", line: say.warned.choices(priced.map((id) => nameOf(menu, id))) });
   const names = new Map(products.map((product) => [product.id, typeof product.title === "string" ? product.title : product.title?.ar || product.title?.en || ""]));
-  const deals = resolveDealItems(menu.live?.deals ?? [], products).filter((deal) => deal.on && (!deal.from || deal.from <= to)
-    // one that runs past midnight is still on in the early hours after its last day
-    && (!deal.to || (deal.hours && deal.hours[0] > deal.hours[1] ? shiftDay(deal.to, 1) : deal.to) >= from)
+  const deals = resolveDealItems(menu.live?.deals ?? [], products).filter((deal) => deal.on && meet(when, deal)
     // a meal is an entry of its own, which "buy and get" offers never count
     && (deal.kind === "order_off" || (deal.kind === "buy_get" && itemIds.length === 1 && [...deal.productIds ?? [], ...deal.freeIds ?? []].includes(itemIds[0]!))));
   if (deals.length) warnings.push({ code: "checkout", line: say.warned.checkout(deals.map((deal) => dealLine(deal, (minor) => say.money(minor, menu.live!.currency), names))) });

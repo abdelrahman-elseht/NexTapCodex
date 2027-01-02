@@ -3,14 +3,17 @@
 // for a message the decision model already called an offer. What is not clearly said stays absent, so offers.ts asks.
 // Pure. Excludes which menu item the words mean (offers.ts) and any write.
 import { MAX_DEAL_UNITS, MAX_ORDER_OFF_PCT } from "../domain/order-deals";
-import { COUNTS, MIN_WORD, NUMBER, PERCENT, numberOf, plain } from "./number-words";
+import { COUNTS, MIN_WORD, NUMBER, PERCENT, numberOf, plain as plainWords } from "./number-words";
 import { onePriceMinor } from "./numbers";
 import type { OfferDraft, OfferSide } from "./session";
 
-const OFF = "(?:ال)?(?:خصم|تخفيض|ديسكاونت)|discount|off";
+export const OFF = "(?:ال)?(?:خصم|تخفيض|ديسكاونت)|discount|off";
+const OR_MORE = new RegExp(`(?<= )(?:(?:${MIN_WORD}) )?(${NUMBER}(?: (?:جنيه|جنيها|ج|egp|le|pounds?))?) (?:(?:(?:او|و|or|and) ?)(?:اكتر|اكثر|اكبر|اعلي|ازيد|فوق|طالع|more|above|over|up|higher)|(?:ف|في|و) ?ما فوق|علي الاقل|at least)(?= )(?! (?:من|عن|than) )`, "g");
+/** The message as plain words, with "200 or more" said as "over 200", which is how a smallest order is read. */
+export const plain = (text: string) => ` ${plainWords(text)} `.replace(OR_MORE, "فوق $1").trim();
 const LEAD = "(?:(?:من فضلك|لو سمحت|عايز|عايزه|عاوز|عاوزه|اعمل|اعملي|اعمللي|اعملنا|نعمل|ضيف|حط|نزل|شغل|ابدا|عرض|اوفر|جديد|please|make|add|create|start|a|an|new|offer) )*";
 const WHOLE_ORDER = "(?:علي |ع ?)?(?:(?:كل|اي|اجمالي) )?(?:ال)?(?:اوردر|اوردرات|طلب|طلبات|طلبيه|فاتوره|حساب)(?: (?:كله|كلها))?|(?:on |off )?(?:(?:the|any|all|every|whole|entire|total) )*(?:orders?|bill)";
-const MINIMUM = `(?:لل\\S+ )?(?:(?:لو|اذا|لما|if)(?: \\S+){0,3}? )?(?:${MIN_WORD}) ${NUMBER}(?: (?:جنيه|ج|egp|le|pounds?))?`;
+const MINIMUM = `(?:لل\\S+ )?(?:(?:لو|اذا|لما|اللي|if|of|when|that)(?: \\S+){0,3}? )?(?:${MIN_WORD}) ${NUMBER}(?: (?:جنيه|ج|egp|le|pounds?))?`;
 const BUY = "(?:(?:اللي|لو|لما) )?(?:اشتري|يشتري|تشتري|buy)";
 const TAKE = "(?:(?:و ?)?(?:خد|خود|ياخد|ويا ?خد|تاخد)|(?:and )?get)";
 const FREE = /(?<= )(?:هديه|مجانا|مجاني|ببلاش|فري|for free|free)(?= )/g;
@@ -22,6 +25,8 @@ const CONDITIONS = /(?<= )(?:النهارده|انهارده|النهرده|بك
 const LATER = /(?<= )(?:بكره|بعد|الساعه|tomorrow|after|at \d+)(?= )/;
 /** A second request in the same message: the model splits it, so neither is lost. */
 const ANOTHER = /(?<= )و?(?:خلص|خلصت|خلصان|رجع|رجعت|سعر|السعر|ضيف|اضف|اعمل|شغل|نزل|اخفي|غير|خلي|add|make|start|hide|change|sold out)(?= )/;
+/** "half the price" is what is given, not a price change. */
+const PART_PRICE = /(?<= )(?:ب ?)?(?:نص|نصف|ربع|تلت|نفس) (?:ال)?سعر(?:ه|ها)?(?= )/g;
 const END = /^(?:(?:من فضلك|لو سمحت|عايز|عايزه|عاوز|please) )*(?:وقف|وقفلي|اوقف|نوقف|اقفل|الغي|انهي|شيل|امسح|بطل|end|stop|cancel|remove|turn off) (?:(?:the|our|all|كل) )*(?:ال)?(?:عرض|عروض|اوفر|اوفرز|خصم|خصومات|offers?|discounts?)(?<rest>(?: .*)?)$/;
 
 const whole = (source: string) => new RegExp(`^${LEAD}(?:${source})$`);
@@ -31,7 +36,7 @@ const DISCOUNT = `(?:(?:${OFF}) )?${PERCENT}(?: (?:${OFF}))?`;
 const ORDER_OFF = [whole(`${DISCOUNT} (?:${WHOLE_ORDER})(?: ${MINIMUM})?`), whole(`${DISCOUNT} ${MINIMUM}`)];
 const BARE_OFF = whole(DISCOUNT);
 const ITEM_OFF = new RegExp(`^${LEAD}${DISCOUNT} (?:علي |ع ?|on |off )(?<item>.+)$`);
-const SAYS_OFF = new RegExp(`(?<= )(?:ب?(?:${OFF})|pct|ب?نص (?:ال)?(?:تمن|سعر)|half)(?= )`);
+const SAYS_OFF = new RegExp(`(?<= )(?:ب?(?:${OFF})|pct|ب?(?:نص|نصف|ربع|تلت|نفس) (?:ال)?(?:تمن|سعر)(?:ه|ها)?|half)(?= )`);
 
 export type OfferRead =
   | { intent: "new_offer"; offer: OfferDraft }
@@ -39,12 +44,15 @@ export type OfferRead =
   | { intent: "item_offer"; words: string }
   | { intent: "end_offer"; later: boolean };
 
+/** "stop the latte offer": the name comes first. */
+const END_NAMED = /^(?:please )?(?:end|stop|cancel|remove|turn off) (?<rest>(?:the |our )?(?:\S+ ){1,6})(?:offer|discount|deal)$/;
+
 /** The whole message is one offer request, or null. A question is never one. */
 export function readOffer(text: string): OfferRead | null {
   if (/[?؟]/.test(text)) return null;
   const message = plain(text), padded = ` ${message} `;
-  const end = END.exec(message)?.groups, sides = BUY_GET.exec(message)?.groups;
-  if (ANOTHER.test(` ${end?.rest ?? sides?.get ?? ""} `)) return null;
+  const end = (END.exec(message) ?? END_NAMED.exec(message))?.groups, sides = BUY_GET.exec(message)?.groups;
+  if (ANOTHER.test(` ${end?.rest ?? sides?.get ?? ""} `.replace(PART_PRICE, " "))) return null;
   if (end) return { intent: "end_offer", later: LATER.test(padded) };
   if (sides) return { intent: "new_offer", offer: buyGetOf(padded, sides) };
   const discount = new RegExp(`(?<= )(?:${OFF})(?= )`).test(padded);
@@ -59,6 +67,12 @@ export function readOffer(text: string): OfferRead | null {
 export function readBuyGet(text: string): OfferDraft | null {
   const padded = ` ${plain(text)} `, sides = LOOSE_BUY_GET.exec(padded)?.groups;
   return sides ? buyGetOf(padded, sides) : null;
+}
+
+/** The words of such a message before "buy", after it, and after "get". */
+export function sidesOf(message: string): { before: string; buy: string; get: string } | null {
+  const found = LOOSE_BUY_GET.exec(message);
+  return found && { before: message.slice(0, found.index), buy: found.groups!.buy!, get: found.groups!.get! };
 }
 
 export const hasConditions = (text: string) => CONDITIONS.test(` ${plain(text)} `);

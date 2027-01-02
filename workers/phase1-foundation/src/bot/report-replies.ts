@@ -9,8 +9,10 @@ import { botMay } from "./links";
 import type { DecisionModel } from "./models";
 import { botText, reportText as words } from "./texts";
 import type { TelegramButton } from "./telegram-api";
-import { CHOICES, PERIODS, askReportModel, askedReport, looksLikeReport, readPeriod, reportData, wantsSuggestion, type Asked, type Period, type Report } from "./report-ask";
+import { CHOICES, PERIODS, askReportModel, askedReport, asksAboutOffers, looksLikeReport, readPeriod, reportData, wantsSuggestion, type Asked, type ModelAsk, type Period, type Report } from "./report-ask";
 import { before, busyHours, change, notSold, periodDays, periodRange, quietHours, readPageSales, soldItems, totals, usedOffers, type Orders, type PageSales, type Totals } from "./report-numbers";
+import { showIdeas } from "./offer-ideas-chat";
+import type { Awaiting, SessionState } from "./session";
 import { dayMonth, dealLine, plainName as name } from "./offer-words";
 import { readRunningOffers, type RunningOffers } from "./report-offers";
 
@@ -131,7 +133,7 @@ function offersNow(offers: RunningOffers): string {
   const money = (minor: number) => words.money(minor, offers.currency);
   const until = (at: string) => words.until(dayMonth(dayIn(Date.parse(at), offers.timeZone)));
   const parts = [
-    [words.onOrder, offers.checkout.map((deal) => dealLine(deal, money))],
+    [words.onOrder, offers.checkout.map((deal) => dealLine(deal, money, deal.buy === 0 ? offers.names : undefined))],
     [words.onItems, offers.items.map((item) => `${name(item.name)}: ${item.afterMinor !== undefined ? words.priceNow(money(item.afterMinor), item.beforeMinor === undefined ? undefined : money(item.beforeMinor))
       : item.percent !== undefined ? words.percentOff(item.percent) : words.amountOff(money(item.offMinor ?? 0))} (${until(item.endsAtUtc)})`)],
     [words.meals, offers.meals.map((meal) => `${name(meal.name)}: ${words.priceNow(money(meal.priceMinor), meal.beforeMinor === undefined ? undefined : money(meal.beforeMinor))} (${until(meal.endsAtUtc)})`)],
@@ -140,30 +142,38 @@ function offersNow(offers: RunningOffers): string {
   return lines.length ? [words.offersNow, ...lines].join("\n") : words.noOffersNow;
 }
 
+/** What is awaited from a request that stays open beside a question about the offers; the others take free words, which may be one. */
+const BESIDE: ReadonlySet<Awaiting> = new Set(["confirm", "choice", "offer"]);
 /** L0: a message that is one known question is answered with no model. False when it is anything else. */
-export async function answerQuestion(deps: ReportDeps, ctx: ActionContext, text: string): Promise<boolean> {
-  const asked = askedReport(text);
+export async function answerQuestion(deps: ReportDeps, ctx: ActionContext, text: string, awaiting?: Awaiting): Promise<boolean> {
+  const asked = askedReport(text) ?? (awaiting && BESIDE.has(awaiting) && asksAboutOffers(text) ? { report: "offers" as const, period: "today" as const } : null);
   if (asked) await sendReport(deps, ctx, asked);
   return asked !== null;
 }
 
-/** The intent call said the message asks for numbers: the decision model picks from closed lists, buttons when unsure. */
-export async function answerByModel(deps: ReportDeps, ctx: ActionContext, text: string, namesItem: boolean): Promise<void> {
+/** The intent call said the message asks for numbers: the decision model picks from closed lists, buttons when unsure. A wish
+ *  for suggestions gets them, and only those leave a request open. */
+export async function answerByModel(deps: ReportDeps, ctx: ActionContext, state: SessionState, text: string, namesItem: boolean): Promise<SessionState> {
   const asked = await askReportModel(deps.decision, text, namesItem);
+  if (asked.kind === "suggestion") return showIdeas(ctx, state);
+  await answerAsked(deps, ctx, asked);
+  return state;
+}
+
+async function answerAsked(deps: ReportDeps, ctx: ActionContext, asked: Exclude<ModelAsk, { kind: "suggestion" }>): Promise<void> {
   if (asked.kind === "report") return sendReport(deps, ctx, asked);
-  if (asked.kind === "suggestion") return send(ctx, botText.notInBotYet);
   if (asked.kind === "which_report") return offerReports(ctx, words.whichReport, asked.reports, asked.period);
   if (asked.kind === "which_period") return send(ctx, asked.other ? words.otherPeriod : words.whichPeriod, rows(periodButtons(asked.report), 2));
   return asked.what === "one_item" ? offerReports(ctx, words.oneItem, ["items", "sales"]) : offerReports(ctx, words.notCovered);
 }
 
-/** With no model, or a press of the "numbers" intent button: a wish for a new offer is still the app's; words of a numbers
- *  question get the report buttons. False when it is neither. */
-export async function answerWithoutModel(ctx: ActionContext, text: string): Promise<boolean> {
-  if (wantsSuggestion(text)) await send(ctx, botText.notInBotYet);
-  else if (looksLikeReport(text)) await offerReports(ctx, words.whichReport, CHOICES, named(text));
-  else return false;
-  return true;
+/** With no model, or a press of the "numbers" intent button: a wish for suggestions gets them; words of a numbers question
+ *  get the report buttons. Null when it is neither. */
+export async function answerWithoutModel(ctx: ActionContext, state: SessionState, text: string): Promise<SessionState | null> {
+  if (wantsSuggestion(text)) return showIdeas(ctx, state);
+  if (!looksLikeReport(text)) return null;
+  await offerReports(ctx, words.whichReport, CHOICES, named(text));
+  return state;
 }
 
 const named = (text: string): Period => {

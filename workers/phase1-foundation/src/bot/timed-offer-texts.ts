@@ -1,8 +1,10 @@
 // Owns the words of an offer on one item or a meal with a start and an end (timed-offers.ts, timed-offer-check.ts, timed-offer-write.ts), in
-// Egyptian Arabic. Excludes the numbers in them, which code works out, and the questions of the conversation.
+// Egyptian Arabic. Excludes the numbers in them, which code works out.
 import { clock, reportText } from "./texts";
 
-const WEEK_DAYS = ["الأحد", "الاثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت"];
+export const WEEK_DAYS = ["الأحد", "الاثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت"];
+/** A checkout offer that takes a percent off one item, in the one line every list of offers uses (offer-words.ts). */
+export const itemOffLine = (percent: number, item: string) => `خصم ${percent}% على ${item}`;
 const listed = (names: readonly string[]) => names.join("، ");
 
 export const timedOfferText = {
@@ -49,12 +51,44 @@ export const timedOfferText = {
 
   made: (line: string) => `تمام، عملت العرض: ${line}.`,
   ended: (line: string) => `تمام، وقفت العرض: ${line}.`,
-  undoneMake: "رجّعت اللي فات: العرض وقف.",
-  undoneEnd: "رجّعت اللي فات: العرض رجع بنفس سعره وميعاد نهايته.",
+  undoneMake: (line: string) => `رجّعت اللي فات، والعرض ده وقف: ${line}.`,
+  undoneEnd: (line: string) => `رجّعت اللي فات، والعرض ده رجع بنفس سعره وميعاد نهايته: ${line}.`,
   over: "العرض ده مش شغال دلوقتي.",
   timeOver: "وقت العرض خلص، فمش هينفع يرجع. اعمل عرض جديد.",
   overlaps: "فيه عرض تاني على نفس الصنف في نفس الوقت، فمعملتش حاجة.",
   itemsGone: "صنف من العرض مبقاش في المنيو، فمعملتش حاجة.",
   changedMeanwhile: "العرض أو الأسعار اتغيّرت بعد ما سألتك، فمعملتش حاجة. راجعه تاني.",
   changedSince: "العرض أو الأسعار اتغيّرت بعد كده، فمش هرجّعه من غير ما تشوفه. غيّره من التطبيق.",
+} as const;
+
+/** The questions and answers of the conversation (timed-offer-chat.ts, timed-offer-confirm.ts, offer-end.ts). */
+export const timedAskText = {
+  whichItem: "العرض على أنهي صنف؟ اختار أو اكتب اسمه.",
+  whichMeant: (said: string) => `«${said}» أنهي صنف في المنيو؟ اختار أو اكتب اسمه.`,
+  value: "الخصم كام في المية، أو السعر الجديد كام؟ اختار أو اكتب، زي \"20%\" أو \"40 جنيه\".",
+  mealPrice: "الوجبة كلها بكام؟ اكتب السعر.",
+  percentOrPrice: (number: number) => `${number} في المية خصم، ولا السعر الجديد؟`,
+  asPercent: (percent: number) => `خصم ${percent}%`,
+  asPrice: (price: string) => `السعر ${price}`,
+  end: "العرض ده لحد إمتى؟ اختار أو اكتب آخر يوم، زي \"لحد 30/1\".",
+  ends: { day: "النهارده بس", firstDay: "أول يوم بس", week: "أسبوع", month: "شهر" },
+  oneMeal: (items: readonly string[], price: string) => `تقصد ${items.join(" + ")} مع بعض وجبة واحدة بـ ${price}؟\nلو عايز تغيّر سعر كل صنف، قول لأ وابعت كل صنف لوحده.`,
+  otherPrice: (item: string, now: string, said: string) => `سعر ${item} دلوقتي ${now} مش ${said}. أكمّل العرض على السعر ده؟`,
+  otherSum: (now: string, said: string) => `مجموع أسعار الأصناف دي دلوقتي ${now} مش ${said}. أكمّل العرض على كده؟`,
+  /** `instead`: the percent nearest to that price, and what the item then costs. */
+  priceRepeats: (instead?: { percent: number; price: string }) => `سعر جديد بينفع لفترة واحدة متواصلة، مش لأيام أو ساعات بتتكرر. اللي بيتكرر من هنا هو الخصم بالنسبة${instead ? `: خصم ${instead.percent}% يعني ${instead.price}. أعمله كده؟` : "، زي \"20%\". اكتب النسبة."}\nلو عايز حاجة تانية، اعملها من التطبيق.`,
+  mealRepeats: "الوجبة بسعر واحد بتشتغل من هنا لفترة واحدة متواصلة، مش لأيام أو ساعات بتتكرر. ابعتها تاني بآخر يوم بس، زي \"لحد الجمعة\"، أو اعملها من التطبيق.",
+  count: "الوجبة من هنا بتاخد كل صنف مرة واحدة، فالعدد ده مش هيتحسب. اعملها من التطبيق، أو ابعت الأصناف تاني من غير عدد.",
+  amount: "الخصم على صنف من هنا بيبقى بالنسبة أو بالسعر الجديد. ابعته تاني زي \"خصم 20% على الكابتشينو\" أو \"الكابتشينو بـ 40 بدل 50\".",
+  oneByOne: "ابعت كل عرض لوحده.",
+  unread: (words: string) => `مفهمتش «${words}» في العرض ده، فمعملتش حاجة. ابعته تاني بالصنف والخصم أو السعر والمدة بس، ولو ده شرط في العرض، اعمله من التطبيق.`,
+
+  confirm: (offer: string) => `عرض جديد:\n${offer}`,
+  inCart: "الزبون بيشوف الخصم ده في السلة، مش على سعر الصنف في المنيو.",
+  onChoices: "وبيتحسب كمان على فرق سعر الأحجام والاختيارات.",
+  itemOfferToo: (offers: readonly string[]) => `خد بالك، فيه كمان عرض على الصنف نفسه، والخصمين هيتحسبوا فوق بعض: ${offers.join("، و")}`,
+  priceNow: (after: string, before: string) => `يعني بـ ${after} بدل ${before}.`,
+
+  noneOn: (items: readonly string[]) => `مفيش عرض على ${items.join("، ")}. أوقف عرض تاني من دول؟`,
+  noneOnAny: (items: readonly string[]) => `مفيش عرض على ${items.join("، ")}.`,
 } as const;

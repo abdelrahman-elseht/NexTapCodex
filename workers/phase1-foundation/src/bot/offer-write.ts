@@ -6,6 +6,8 @@ import { MAX_ORDER_DEALS, type OrderDeal } from "../domain/order-deals";
 import { DomainError } from "../domain/errors";
 import type { ActionContext } from "./chat";
 import { runLiveChange, undoLiveChange } from "./confirmed-change";
+import { runningDeals } from "./offer-deals";
+import { shownMenu } from "./offer-items";
 import { offerText } from "./texts";
 
 export const OFFER_ADDED = "page.order_deal.add";
@@ -34,8 +36,9 @@ export async function undoOffer(ctx: ActionContext, row: { id: string; operation
   const { copies } = JSON.parse(row.metadata_json) as { copies: DealCopies };
   const added = row.operation === OFFER_ADDED, offerId = row.entity_id;
   const left = (deal: OrderDeal) => JSON.stringify({ ...deal, on: added });
+  const { line } = await runningDeals(ctx, (await shownMenu(ctx)).items), undone = copies.live ?? copies.draft;
   await undoLiveChange(ctx, row.id, {
-    done: added ? offerText.undoneNew : offerText.undoneEnd,
+    done: (added ? offerText.undoneNew : offerText.undoneEnd)(undone ? line(undone) : ""),
     refusals: { offer_not_found: offerText.changedSince, offer_unchanged: offerText.changedSince },
     write: async () => {
       const now = await readDealCopies(ctx.db, scopeOf(ctx), offerId);

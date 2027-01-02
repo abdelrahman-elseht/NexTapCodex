@@ -3,6 +3,7 @@
 // decision model's two closed questions (questions.ts) when the intent call says "analytics". The text model is never used
 // here, and no figure is ever sent to a model. Excludes the numbers (report-numbers.ts, report-offers.ts) and the replies.
 import type { DecisionModel } from "./models";
+import { offerWish } from "./offer-ideas-ask";
 import { normaliseName } from "./item-search";
 import { westernDigits } from "./numbers";
 import { answerOf, classify } from "./understanding";
@@ -67,16 +68,27 @@ const QUESTIONS: Array<[Report, RegExp]> = [
   ["sales", whole("(?:sales|orders|revenue|takings)(?: report| numbers)?|(?:what (?:are|were)|how are) (?:sales|orders)")],
 ];
 
-/** A wish for a new offer ("suggest offers"), which is not a question about the offers there are. */
-const SUGGEST = /اقتراح|اقترح|تقترح|رشحلي|تنصح|suggest|recommend|(?:نعمل|ننزل)\S* .*(?:عرض|عروض|اوفر)|(?:عرض|عروض|اوفر)\S*(?: \S+)*? (?:ممكن|نعمل|ننزل)/;
-export const wantsSuggestion = (text: string) => SUGGEST.test(plain(text));
+/** A wish for suggestions ("suggest offers"), which is not a question about the offers there are. */
+export const wantsSuggestion = (text: string) => ["ideas", "maybe"].includes(offerWish(text) ?? "");
 
 /** L0: the question a whole message asks, with no model; today when it names no period. Null when it is anything else. */
 export function askedReport(text: string): Asked | null {
   const { period, rest } = readPeriod(text);
-  if (period === "several" || wantsSuggestion(text)) return null;
+  if (period === "several" || offerWish(text)) return null;
   const report = QUESTIONS.find(([, pattern]) => pattern.test(rest))?.[0];
   return report ? { report, period: period ?? "today" } : null;
+}
+
+const ANY_OFFER = words("(?:ال|لل|[بو])?(?:عرض|عروض|اوفر|اوفرز|اوفرات|خصم|خصومات|تخفيض|تخفيضات)|offers?|deals?|discounts?");
+const ASKING = /^ (?:(?:طب|طيب|هو|هي) )*(?:هل|ليه|is there|are there|do we have|why) /;
+/** A wish to change something, a question about sales or the past, or one about another subject. */
+const NOT_OFFERS = words(`\\S*(?:عمل|ضيف|ضف|نزل|حط|وقف|لغي|شيل|مسح|غير|مدد)\\S*|شغل\\S*|ممكن|(?:عايز|عاوز|محتاج)\\S*|add|make|create|start|stop|remove|cancel|put|run|can|could|should|would|want|need|extend|change
+  |ب?كام|بعنا|\\S*(?:باع|جاب|استخدم|كسب)\\S*|مبيعات|اكتر|احسن|افضل|how|best|most|sold|sales|used|worked|performed|امبارح|فات|فاتت|كان|كانت|yesterday|last|was|were|did
+  |\\S*(?:اعلان|منيو|تنبيه|تقرير|بعت)\\S*|(?:ال)?(?:لويالتي|ولاء|ختم|اختام|نقط)|announcements?|menus?|loyalty|stamps?|alerts?|report`.replace(/\n\s*/g, ""));
+/** A question about the offers there are, whatever else it names ("is there an offer on the mocha?"): answered with them, never made into one. */
+export function asksAboutOffers(text: string): boolean {
+  const message = plain(text), asking = ASKING.test(message);
+  return (asking || (/[?؟]/.test(text) && !/\d/.test(message))) && message.search(ANY_OFFER) >= 0 && message.search(NOT_OFFERS) < 0 && !offerWish(text);
 }
 
 const LOOSE = /مبيعات|ايراد|مكسب|بعنا|طلبات|اوردرات|زحمه|ذروه|عروض|اوفرز|sales|orders|offers|busiest|revenue|profit/;
@@ -84,7 +96,7 @@ const CHANGE = /اعمل|ضيف|اضف|الغي|وقف|شيل|امسح|غير|ad
 /** Words of a numbers question and none of a change: only used to offer the report buttons, never to answer. */
 export function looksLikeReport(text: string): boolean {
   const { rest } = readPeriod(text);
-  return LOOSE.test(plain(text)) && !CHANGE.test(rest) && !/\d/.test(rest) && !wantsSuggestion(text);
+  return LOOSE.test(plain(text)) && !CHANGE.test(rest) && !/\d/.test(rest) && !offerWish(text);
 }
 
 export const reportData = ({ report, period }: Asked) => `q:${report}:${period}`;
