@@ -1,8 +1,11 @@
 // Owns what the report page counts for one day, 7 days or 30: the Sales page's own sums (../order-history/sales.ts), the late and
-// lost orders of each hour, and the hours in the order a café's day runs. Pure; the sections draw it.
-import type { LateOrder, Quiet, ReportPageAnswer, WeekBefore } from "@/workers/phase1-foundation/src/domain/report-page";
+// lost orders of each hour, gifts, orders waiting now, and the hours in the order a café's day runs. Pure; the sections draw it.
+import type { LateOrder, NextDay, Quiet, ReportPageAnswer, WeekBefore } from "@/workers/phase1-foundation/src/domain/report-page";
 import { activeSteps, addDays, arabicNames, daysIn, neverSold, summarise, summaryBefore, type Money, type SalesData, type ServerSalesDay, type Summary } from "../order-history/sales";
 import type { Locale } from "../order-history/sales-copy";
+
+/** The id gifts have among an order's offers (GIFT_OFFER in the Worker's order-pricing.ts). */
+const GIFT_OFFER = "loyalty-gift";
 
 /** A day ("2026-11-13"), or the last 7 or 30 days. */
 export type Period = string;
@@ -33,6 +36,15 @@ export type View = {
   /** False when the times of these days were not kept: then nothing is said about late orders. */
   timed: boolean;
   quiet: Quiet | null;
+  /** Of today only: orders nobody has answered yet. They are not lost. */
+  pending: { orders: number; money: Money };
+  /** Offers used, without the gifts. */
+  offers: Summary["offers"];
+  gifts: { orders: number; money: Money };
+  /** Names of what was sold out on this day and the day before it; only today and yesterday have it. */
+  soldOut: string[];
+  /** What the coming day holds, for the newest finished day and for today; null when it holds nothing. */
+  next: NextDay | null;
   /** The hours to draw, in the café's order, the quiet ones included. */
   hours: number[];
 };
@@ -55,12 +67,25 @@ export function viewOf(answer: ReportPageAnswer, period: Period, locale: Locale)
   const late = byHourOf(times.map((day) => day.late)), lost = byHourOf(times.map((day) => day.lost));
   const quiet = range ? answer.quiet[period] : answer.quiet.days[period] ?? null;
   const shut = new Set(quiet?.quiet ?? []);
+  const open = period === data.today ? days[0] : undefined;
+  // a day's offers hold its gifts too, under one id, so they are taken from there first and never counted twice
+  const given = sum.offers.find((offer) => offer.key === GIFT_OFFER), currency = data.days.flatMap((day) => Object.keys(day.sales?.total ?? {}))[0] ?? "EGP";
+  const gifts = { orders: given?.orders ?? 0, money: (given?.offMinor ? { [currency]: given.offMinor } : {}) as Money };
+  if (!given) for (const { gifts: used } of times) if (used) { gifts.orders += used.orders; gifts.money[used.currency] = (gifts.money[used.currency] ?? 0) + used.offMinor; }
+  const names = new Map(data.menu.map(([id, en, ar]) => [id, locale === "ar" ? ar : en]));
+  const soldOut = range ? [] : (answer.soldOut[period] ?? []).flatMap((id) => names.get(id) ?? []);
+  // a sale keeps the offer's name in the guest's language; the offer itself has the owner's
+  const ownName = new Map(answer.advice.offers.map((deal) => [deal.id, deal.i18n?.[locale]?.name]));
+  const coming = period === data.today || period === addDays(data.today, -1) ? answer.next : null;
   return {
     period, today: data.today, days, sum, quiet, timed: times.length > 0,
-    currency: data.days.flatMap((day) => Object.keys(day.sales?.total ?? {}))[0] ?? "EGP",
+    currency, offers: sum.offers.filter((offer) => offer.key !== GIFT_OFFER).map((offer) => ({ ...offer, name: ownName.get(offer.key) || offer.name })),
     week: range ? null : answer.week[period] ?? null, before: range ? summaryBefore(data, period, null) : null,
     best: [...sum.items.values()].sort((a, b) => b.quantity - a.quantity || b.minor - a.minor || a.name.localeCompare(b.name)),
-    unsold: sum.items.size ? neverSold(data.menu, sum, locale) : [],
+    // sold out says why, so it is not said twice
+    unsold: sum.items.size ? neverSold(data.menu, sum, locale).filter((name) => !soldOut.includes(name)) : [],
+    soldOut, gifts, next: coming && (coming.booked || coming.ending.length) ? coming : null,
+    pending: { orders: open ? Math.max(0, open.orders - open.confirmed - open.cancelled - open.ignored) : 0, money: open?.sales?.lost.waiting[1] ?? {} },
     lost: { orders: sum.lost.cancelled.orders + sum.lost.waiting.orders, cancelled: sum.lost.cancelled.orders, waiting: sum.lost.waiting.orders, money: lostMoney, byHour: lost },
     late: { orders: total(late), minutes: answer.times.minutes, byHour: late,
       list: times.flatMap((day) => day.list.map((order) => ({ ...order, day: day.day }))).sort((a, b) => b.seconds - a.seconds) },
@@ -68,18 +93,14 @@ export function viewOf(answer: ReportPageAnswer, period: Period, locale: Locale)
   };
 }
 
-/** Where most of them came: one hour, two hours in a row, or null when they are spread over the day. */
-export function peakOf(byHour: readonly number[]): { from: number; to: number; orders: number } | null {
-  const all = total(byHour);
-  if (!all) return null;
-  const top = byHour.indexOf(Math.max(...byHour));
-  if (byHour[top] === all) return { from: top, to: top, orders: all };
-  let best = { from: 0, orders: 0 };
-  for (let hour = 0; hour < 24; hour += 1) {
-    const orders = byHour[hour]! + byHour[(hour + 1) % 24]!;
-    if (orders > best.orders) best = { from: hour, orders };
-  }
-  return best.orders >= 2 && best.orders > all / 2 ? { from: best.from, to: (best.from + 2) % 24, orders: best.orders } : null;
+/** Why a day has nothing to show. `new`: no order has ever come. `closed`: its opening hours say so. Null when it has something. */
+export function emptyOf(answer: ReportPageAnswer, view: View): "new" | "range" | "today" | "closed" | "none" | null {
+  if (answer.sales.since === null && answer.sales.days.every((day) => !day.orders)) return "new";
+  if (view.sum.orders || view.lost.orders || view.pending.orders) return null;
+  if (isRange(view.period)) return "range";
+  // today's hours count only once they have passed, so "no open hour" does not mean closed
+  if (view.period === view.today) return "today";
+  return view.quiet?.by === "hours" && !view.quiet.open ? "closed" : "none";
 }
 
 /** The quiet hours as stretches: 15 and 16 are one, 3 PM to 5 PM. In the order the day is drawn. */

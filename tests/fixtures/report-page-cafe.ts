@@ -1,6 +1,6 @@
 // An example café for the report page in Telegram (apps/owner/report/): 61 days of made-up orders of a small café in Cairo, added
 // up the way the Worker does. The same every time. The day that just ended is a Friday with 46 confirmed orders, 3 lost, 6 late
-// ones and two quiet hours. Used by the page in dev and by its tests; never in a build.
+// ones, one fake and two quiet hours, and the day after it has booked orders. Used by the page in dev and by its tests; never in a build.
 import type { LateOrder, Quiet, ReportPageAnswer, TimesDay } from "../../workers/phase1-foundation/src/domain/report-page";
 
 type Day = ReportPageAnswer["sales"]["days"][number];
@@ -33,11 +33,17 @@ function pick(weights: readonly number[], roll: number): number {
   return weights.length - 1;
 }
 
+const OFFER = { key: "weekend", en: "Weekend 10% off", ar: "خصم 10% لنهاية الأسبوع" };
+/** A meal offer, sold as one line: its two items together. */
+const MEAL = { items: ["flat-white", "croissant"], name: "Flat white + Butter croissant", price: 115 };
+/** `confirmed`: how many on the Friday. `until`: the day is not over, and only these hours have passed. `waiting`: not answered yet. */
+type Shape = { confirmed?: number; until?: number; waiting?: Array<[hour: number, pounds: number]> };
+
 /** One day's orders, its lost ones (`[hour, pounds, cancelled]`) and its late ones. */
-function makeDay(day: string, next: () => number): { sales: Day; times: TimesDay } {
+function makeDay(day: string, next: () => number, { confirmed = 46, until = 24, waiting = [] }: Shape = {}): { sales: Day; times: TimesDay } {
   const friday = day === FRIDAY, quiet = friday ? [15, 16] : [];
-  const count = friday ? 46 : Math.round(USUAL[weekday(day)]! * (day > shift(TODAY, -31) ? 1 : 0.9) + next() * 5 - 2);
-  const weights = HOURS.map((hour, index) => quiet.includes(hour) ? 0 : BUSY[index]!);
+  const count = friday ? confirmed : day === TODAY ? 14 : Math.round(USUAL[weekday(day)]! * (day > shift(TODAY, -31) ? 1 : 0.9) + next() * 5 - 2);
+  const weights = HOURS.map((hour, index) => quiet.includes(hour) || hour >= until ? 0 : BUSY[index]!);
   const orders = Array.from({ length: count }, (_, index) => {
     // on the Friday every open hour but the two quiet ones has an order
     const open = HOURS.filter((hour) => !quiet.includes(hour));
@@ -45,12 +51,14 @@ function makeDay(day: string, next: () => number): { sales: Day; times: TimesDay
     return { hour: friday && index < open.length ? open[index]! : HOURS[pick(weights, next())]!, lines: [...new Set(lines)].map((item) => [item, next() < 0.25 ? 2 : 1] as const), mode: (["dine_in", "delivery", "pickup"] as const)[pick([6, 3, 1], next())]!, table: String(1 + Math.floor(next() * 12)) };
   });
   const lost: Array<[hour: number, pounds: number, cancelled: boolean]> = friday ? [[20, 145, true], [21, 190, true], [21, 115, false]]
-    : Array.from({ length: pick([5, 3, 1], next()) }, () => [HOURS[pick(BUSY.map((weight) => weight * weight), next())]!, 70 + Math.floor(next() * 26) * 5, next() < 0.45]);
+    : day === TODAY ? [[12, 95, true], ...waiting.map(([hour, pounds]): [number, number, boolean] => [hour, pounds, false])] : Array.from({ length: pick([5, 3, 1], next()) }, () => [HOURS[pick(BUSY.map((weight) => weight * weight), next())]!, 70 + Math.floor(next() * 26) * 5, next() < 0.45]);
 
   const items = new Map<number, Sold>(), pairs = new Map<string, number>(), byHour = new Array<number>(24).fill(0), money: Record<string, number> = {}, tables: Record<string, number> = {};
   const modes: NonNullable<Day["sales"]>["modes"] = { dine_in: [0, 0, {}], delivery: [0, 0, {}], pickup: [0, 0, {}] };
-  let total = 0;
-  for (const order of orders) {
+  let total = 0, gifts = 0;
+  const offer: NonNullable<Day["sales"]>["offers"][number] = [OFFER.key, OFFER.en, 0, {}, 0], gift: typeof offer = ["loyalty-gift", "Free Turkish coffee", 0, {}, 0];
+  const use = (row: typeof offer, paid: number, off: number) => { row[2] += 1; row[3].EGP = (row[3].EGP ?? 0) + paid; row[4] += off; };
+  for (const [index, order] of orders.entries()) {
     let paid = 0;
     byHour[order.hour]! += 1;
     for (const [item, quantity] of order.lines) {
@@ -61,16 +69,23 @@ function makeDay(day: string, next: () => number): { sales: Day; times: TimesDay
       paid += minor;
     }
     for (const [a] of order.lines) for (const [b] of order.lines) if (a < b) pairs.set(`${a} ${b}`, (pairs.get(`${a} ${b}`) ?? 0) + 1);
+    if (index % 12 === 7) {   // some orders have the meal offer too
+      const row = items.get(-1) ?? [MEAL.name, 0, 0, {}, { meal: 1, members: MEAL.items, money: {} }] as Sold, minor = MEAL.price * 100;
+      row[1] += 1; row[2] += minor; row[3][order.hour] = (row[3][order.hour] ?? 0) + 1; row[4]!.money[order.hour] = (row[4]!.money[order.hour] ?? 0) + minor;
+      items.set(-1, row); paid += minor;
+    }
+    if ([5, 6].includes(weekday(day)) && index % 6 === 1) { const off = Math.round(paid / 1_000) * 100; paid -= off; use(offer, paid, off); }
+    else if (gifts < 3 && order.lines.some(([item]) => item === 1) && paid > 4_000) { gifts += 1; paid -= 4_000; use(gift, paid, 4_000); }
     total += paid; money[order.hour] = (money[order.hour] ?? 0) + paid;
     const mode = modes[order.mode];
     mode[0] += 1; mode[1] += 1; mode[2].EGP = (mode[2].EGP ?? 0) + paid;
     if (order.mode === "dine_in") tables[order.table] = (tables[order.table] ?? 0) + 1;
   }
-  const places = [...items.keys()];
+  const places = [...items.keys()], ignored = friday ? 1 : 0;
   const lostOf = (cancelled: boolean): [number, Record<string, number>] => { const found = lost.filter((each) => each[2] === cancelled); return [found.length, found.length ? { EGP: found.reduce((sum, each) => sum + each[1] * 100, 0) } : {}]; };
-  const sales: Day = { day, orders: count + lost.length, confirmed: count, cancelled: lostOf(true)[0], ignored: 0, byHour, confirmSeconds: 95 + Math.round(next() * 60), items: [...items.values()],
+  const sales: Day = { day, orders: count + lost.length + ignored, confirmed: count, cancelled: lostOf(true)[0], ignored, byHour, confirmSeconds: 95 + Math.round(next() * 60), items: [...items.values()],
     sales: { total: { EGP: total }, unpriced: 0, hours: { EGP: money }, count: Object.fromEntries(byHour.flatMap((each, hour) => each ? [[hour, each]] : [])),
-      lost: { cancelled: lostOf(true), ignored: [0, {}], waiting: lostOf(false) }, modes, tables, offers: [],
+      lost: { cancelled: lostOf(true), ignored: [ignored, ignored ? { EGP: 9_000 } : {}], waiting: lostOf(false) }, modes, tables, offers: [offer, gift].filter((row) => row[2]),
       pairs: [...pairs].map(([key, each]) => { const [a, b] = key.split(" ").map(Number) as [number, number]; return [places.indexOf(a), places.indexOf(b), each]; }) } };
 
   type Waited = [hour: number, minute: number, minutes: number, table: string, mode?: "delivery" | "pickup"];
@@ -80,37 +95,55 @@ function makeDay(day: string, next: () => number): { sales: Day; times: TimesDay
       .map((order): Waited => { const minute = Math.floor(next() * 60), minutes = 6 + Math.floor(next() * 7); return order.mode === "dine_in" ? [order.hour, minute, minutes, order.table] : [order.hour, minute, minutes, "", order.mode]; });
   const list = waited.map(([hour, minute, minutes, table, mode]): LateOrder => ({ at: at(day, hour, minute), hour, seconds: minutes * 60 + 20, table, ...(mode ? { mode } : {}), total: 15_500, currency: "EGP" })).sort((a, b) => b.seconds - a.seconds);
   const perHour = (hours: number[]) => hours.reduce<Record<string, number>>((into, hour) => ({ ...into, [hour]: (into[hour] ?? 0) + 1 }), {});
-  return { sales, times: { day, late: perHour(list.map((order) => order.hour)), lost: perHour(lost.map(([hour]) => hour)), list: list.slice(0, 20) } };
+  return { sales, times: { day, late: perHour(list.map((order) => order.hour)), lost: perHour(lost.filter(([, , cancelled]) => cancelled || day !== TODAY).map(([hour]) => hour)), list: list.slice(0, 20),
+    ...(gift[2] ? { gifts: { orders: gift[2], offMinor: gift[4], currency: "EGP" } } : {}) } };
 }
 
-/** `state` changes the Friday: "empty" had no orders, "fine" nothing lost or late, "old" kept no prices and no times. */
+/** `state` changes the café: on the Friday "empty" had no orders, "dayoff" was a day off, "fine" had nothing lost or late, "worse" sold less
+ *  than the Friday before, "old" kept no prices and no times. "today" is Saturday 3 PM with 2 orders waiting, "new" has no order yet. */
 export function reportPageCafe(state = ""): ReportPageAnswer {
-  const next = random(20_261_113);
-  const made = Array.from({ length: EARLIER }, (_, index) => makeDay(shift(TODAY, index - EARLIER), next));
+  const next = random(20_261_113), hour = state === "today" ? 15 : 0;
+  const made = Array.from({ length: EARLIER }, (_, index) => makeDay(shift(TODAY, index - EARLIER), next, { confirmed: state === "worse" ? 29 : 46 }));
+  if (state === "today") made.push(makeDay(TODAY, next, { until: hour, waiting: [[14, 185], [14, 125]] }));
   const days = made.map((each) => each.sales), times = made.map((each) => each.times);
-  const quietOf = (some: readonly Day[]): Quiet => ({ by: "hours", open: HOURS.length, quiet: HOURS.filter((hour) => some.every((day) => !day.byHour[hour])) });
-  const month = days.slice(-30), monthTimes = times.slice(-30);
+  const quietOf = (some: readonly Day[]): Quiet => ({ by: "hours", open: HOURS.length, quiet: HOURS.filter((at) => some.every((day) => !day.byHour[at])) });
+  const whole = days.filter((day) => day.day < TODAY), month = whole.slice(-30), monthTimes = times.filter((day) => day.day < TODAY).slice(-30);
   const unanswered = month.reduce((sum, day) => sum + day.sales!.lost.waiting[0], 0);
   const sumOf = (pickOf: (day: Day) => number) => month.reduce((sum, day) => sum + pickOf(day), 0);
   const totals = (day: Day) => ({ orders: day.confirmed, money: day.sales?.total ?? {} });
   const answer: ReportPageAnswer = {
     businessId: "bayt-el-bon", pageId: "main-branch", cafe: { en: "Bayt El Bon", ar: "بيت البن" },
-    sales: { today: TODAY, hour: 0, since: days[0]!.day, days, menu: MENU.map(([id, en, ar]) => [id, en, ar]) },
+    sales: { today: TODAY, hour, since: days[0]!.day, days, menu: MENU.map(([id, en, ar]) => [id, en, ar]) },
     advice: { today: TODAY, confirmed: sumOf((day) => day.confirmed),
       waiting: { orders: unanswered, money: { EGP: sumOf((day) => day.sales!.lost.waiting[1].EGP ?? 0) }, peak: { hour: 20, orders: Math.ceil(unanswered * 0.6) }, list: [] },
       stopped: [], together: { item: { id: "turkish", name: "Turkish coffee" }, orders: 118, partner: { id: "cookie", name: "Chocolate cookie", minor: 4_500, currency: "EGP" } },
       slow: { hour: 20, minutes: 6, cancelled: monthTimes.reduce((sum, day) => sum + (day.lost["20"] ?? 0) + (day.lost["21"] ?? 0), 0) - Math.ceil(unanswered * 0.6), money: { EGP: 92_500 } },
-      once: { people: 0, money: {}, list: [] }, offers: [] },
-    times: { minutes: 5, days: monthTimes },
+      once: { people: 0, money: {}, list: [] }, offers: [{ id: OFFER.key, kind: "order_off", on: true, name: OFFER.en, i18n: { ar: { name: OFFER.ar } }, to: TODAY, pct: 10 }] },
+    times: { minutes: 5, days: times.slice(-30) },
     quiet: { days: Object.fromEntries(Array.from({ length: 14 }, (_, back) => { const day = shift(TODAY, -back); return [day, quietOf(days.filter((each) => each.day === day))]; })), "7": quietOf(days.slice(-6)), "30": quietOf(days.slice(-29)) },
-    week: Object.fromEntries(days.slice(-13).map((day) => { const was = days.find((each) => each.day === shift(day.day, -7)); return [day.day, was ? { now: totals(day), was: totals(was), hour: null } : null]; })),
+    next: hour < 12 ? { day: TODAY, booked: { orders: 3, money: { EGP: 64_000 }, first: 13 }, ending: [{ kind: "offer", en: OFFER.en, ar: OFFER.ar }] }
+      : { day: shift(TODAY, 1), booked: { orders: 2, money: { EGP: 41_000 }, first: 17 }, ending: [] },
+    soldOut: { [FRIDAY]: ["lemon-mint"], [TODAY]: [] },
+    week: Object.fromEntries(whole.slice(-13).map((day) => { const was = days.find((each) => each.day === shift(day.day, -7)); return [day.day, was ? { now: totals(day), was: totals(was), hour: null } : null]; })),
   };
-  const friday = days[days.length - 1]!, kept = answer.times.days;
-  if (state === "empty") { days.pop(); kept.pop(); answer.week[FRIDAY] = null; }
+  const friday = whole[whole.length - 1]!, kept = answer.times.days;
+  if (state === "today") {
+    const was = days.find((day) => day.day === shift(TODAY, -7))!, now = days[days.length - 1]!, early = (counts: Record<string, number>) => Object.entries(counts).reduce((sum, [at, each]) => Number(at) < hour ? sum + each : sum, 0);
+    answer.week[TODAY] = { now: totals(now), was: { orders: early(was.sales!.count), money: { EGP: early(was.sales!.hours.EGP!) } }, hour };
+    answer.quiet.days[TODAY] = { by: "hours", open: hour - 9, quiet: HOURS.filter((at) => at < hour && !now.byHour[at]) };
+  } else answer.quiet.days[TODAY] = { by: "hours", open: 0, quiet: [] };
+  if (state === "empty" || state === "dayoff") { days.pop(); kept.pop(); answer.week[FRIDAY] = null; answer.soldOut = {}; }
+  if (state === "dayoff") answer.quiet.days[FRIDAY] = { by: "hours", open: 0, quiet: [] };
   if (state === "fine") {
-    friday.cancelled = 0; friday.orders = friday.confirmed; friday.sales!.lost = { cancelled: [0, {}], ignored: [0, {}], waiting: [0, {}] };
+    friday.cancelled = 0; friday.orders = friday.confirmed + friday.ignored; friday.sales!.lost = { ...friday.sales!.lost, cancelled: [0, {}], waiting: [0, {}] };
     kept[kept.length - 1] = { day: FRIDAY, late: {}, lost: {}, list: [] };
   }
   if (state === "old") { friday.sales = null; friday.items = []; kept.pop(); answer.week[FRIDAY] = null; }
+  if (state === "new") {
+    answer.sales.since = null; days.length = 0; kept.length = 0; answer.week = {}; answer.soldOut = {}; answer.next = { day: TODAY, booked: null, ending: [] };
+    const none = { orders: 0, money: {} };
+    answer.advice = { ...answer.advice, confirmed: 0, waiting: { ...none, peak: null, list: [] }, together: null, slow: null, offers: [] };
+    answer.quiet = { days: {}, "7": { by: "orders", open: 0, quiet: [] }, "30": { by: "orders", open: 0, quiet: [] } };
+  }
   return answer;
 }

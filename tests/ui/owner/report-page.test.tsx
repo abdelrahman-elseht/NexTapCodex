@@ -1,5 +1,5 @@
-// Covers the report page that opens inside Telegram (apps/owner/report/) in a browser, as built: every row, the days and the
-// ranges, each refusal, the keyboard and a 320 px phone, in Arabic and English. Telegram's script and the Worker's answer are
+// Covers the report page that opens inside Telegram (apps/owner/report/) in a browser, as built: every tab, the days and the
+// ranges, each empty state and refusal, the keyboard and a 320 px phone, in Arabic and English. Telegram's script and the Worker's answer are
 // stand-ins; the café is tests/fixtures/report-page-cafe.ts.
 import path from "node:path";
 import { chromium, expect as expectBrowser, type Browser, type Page } from "@playwright/test";
@@ -14,9 +14,9 @@ import { reportPageCafe } from "../../fixtures/report-page-cafe";
 type Locale = "en" | "ar";
 const root = path.resolve("apps/owner"), reportRoot = path.join(root, "report");
 const words = {
-  en: { late: "Late orders", lost: "Lost orders", sales: "Sales", hours: "Busy and quiet hours", friday: "Friday 13 November", thursday: "Thursday 12 November", before: "The day before", after: "The day after",
+  en: { offers: "Offers and gifts", how: "How people ordered", friday: "Friday 13 November", thursday: "Thursday 12 November", before: "The day before", after: "The day after",
     days7: "7 days", days30: "30 days", week: "8 November to 14 November", month: "16 October to 14 November", add: "Add a phone", see: "See these orders", retry: "Try again" },
-  ar: { late: "الطلبات المتأخرة", lost: "الطلبات الضائعة", sales: "المبيعات", hours: "ساعات الزحام والهدوء", friday: "الجمعة 13 نوفمبر", thursday: "الخميس 12 نوفمبر", before: "اليوم السابق", after: "اليوم التالي",
+  ar: { offers: "العروض والهدايا", how: "طريقة الطلب", friday: "الجمعة 13 نوفمبر", thursday: "الخميس 12 نوفمبر", before: "اليوم السابق", after: "اليوم التالي",
     days7: "7 أيام", days30: "30 يومًا", week: "8 نوفمبر إلى 14 نوفمبر", month: "16 أكتوبر إلى 14 نوفمبر", add: "أضف هاتفًا", see: "شاهد هذه الطلبات", retry: "أعد المحاولة" },
 };
 
@@ -46,6 +46,7 @@ describe("the report page in Telegram", () => {
         ? route.fulfill({ contentType: "text/javascript", body: `window.opened=[];window.Telegram={WebApp:{initData:"signed",ready(){},expand(){},openLink(url){window.opened.push(url)}}}` }) : route.abort();
       if (url.pathname === "/telegram/report") {
         sent.push([route.request().method(), route.request().postDataJSON()]);
+        if (!reply.status) return route.abort("internetdisconnected");
         return route.fulfill({ status: reply.status, contentType: "application/json", body: JSON.stringify(reply.body) });
       }
       const name = url.pathname === "/report/" ? "/report/index.html" : url.pathname, body = files.get(name);
@@ -54,6 +55,7 @@ describe("the report page in Telegram", () => {
     await page.goto(`http://owner.test/report/?lang=${locale}${query}`);
   }
   const row = (name: string) => page.locator("button[aria-expanded]").filter({ hasText: name });
+  const tab = (section: string) => page.locator(`#tab-${section}`);
   const title = () => page.getByRole("heading", { level: 2 });
   const press = (name: string) => page.getByRole("button", { name, exact: true }).click();
   const sideways = () => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
@@ -68,22 +70,31 @@ describe("the report page in Telegram", () => {
     await expectBrowser(title()).toHaveText(t.friday);
     await expectBrowser(page.locator("html")).toHaveAttribute("dir", locale === "ar" ? "rtl" : "ltr");
     expect(sent).toEqual([["POST", { initData: "signed" }]]);
-    await expectBrowser(page.locator("[data-report-todo=waiting]")).toBeVisible();
-    // closed, it fits in a screen and a half
-    expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBeLessThanOrEqual(844 * 1.5);
-
-    // one row open at a time
-    for (const [name, has] of [[t.sales, "[data-report-unsold]"], [t.lost, "[data-report-hours=lost]"], [t.late, "[data-report-hours=late]"], [t.hours, "[data-report-hours=quiet]"]] as const) {
+    // what to do first is at the start of the first tab, and only there
+    await expectBrowser(page.locator("[data-report-todo]").first()).toHaveAttribute("data-report-todo", "waiting");
+    await expectBrowser(page.locator("[data-report-next]")).toContainText(locale === "ar" ? "3 طلبات محجوزة" : "3 booked orders");
+    await expectBrowser(page.locator("[data-report-sold-out]")).toBeVisible();
+    // closed, the first tab fits in 1.6 screens
+    expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBeLessThanOrEqual(844 * 1.6);
+    // the two closed lines open in place, one at a time
+    for (const name of [t.offers, t.how]) {
       await row(name).click();
       await expectBrowser(row(name)).toHaveAttribute("aria-expanded", "true");
       await expectBrowser(page.locator("button[aria-expanded=true]")).toHaveCount(1);
-      await expectBrowser(page.locator(has)).toBeVisible();
     }
-    await row(t.late).click();
-    await press(t.add);
+    await expectBrowser(page.locator("[data-report-more=how] li")).toHaveCount(3);
     await press(t.see);
+    for (const [section, has] of [["lost", "[data-report-fake]"], ["late", "[data-report-usual]"], ["hours", "[data-report-todo=quiet]"]] as const) {
+      await tab(section).click();
+      await expectBrowser(page.getByRole("tab", { selected: true })).toHaveAttribute("id", `tab-${section}`);
+      await expectBrowser(page.locator(`[data-report-hours=${section === "hours" ? "quiet" : section}]`)).toBeVisible();
+      await expectBrowser(page.locator(has)).toBeVisible();
+      await expectBrowser(page.locator("[data-report-todo=waiting]")).toHaveCount(0);
+    }
+    await tab("late").click();
+    await press(t.add);
     expect(await page.evaluate(() => (window as unknown as { opened: string[] }).opened)).toEqual([
-      "http://owner.test/owner/businesses/bayt-el-bon/pages/main-branch/pager-devices", "http://owner.test/owner/businesses/bayt-el-bon/pages/main-branch/order-history#sales/todo/orders"]);
+      "http://owner.test/owner/businesses/bayt-el-bon/pages/main-branch/order-history#sales/todo/orders", "http://owner.test/owner/businesses/bayt-el-bon/pages/main-branch/pager-devices"]);
 
     await press(t.before);
     await expectBrowser(title()).toHaveText(t.thursday);
@@ -113,7 +124,7 @@ describe("the report page in Telegram", () => {
 
   it("puts each red number on its own bar", async () => {
     await open("en");
-    await row(words.en.late).click();
+    await tab("late").click();
     const gaps = await page.locator("[data-report-hours=late] .text-destructive").evaluateAll((numbers) => numbers.map((number) => Math.round(number.parentElement!.getBoundingClientRect().top - number.getBoundingClientRect().bottom)));
     expect(gaps).toEqual([0, 0, 0]);
   });
@@ -140,26 +151,77 @@ describe("the report page in Telegram", () => {
     expect(sent).toEqual([]);
   });
 
-  it("works with the keyboard alone", async () => {
+  it("shows today's waiting orders in red, before anything else, in both tabs", async () => {
+    reply = { status: 200, body: reportPageCafe("today") };
     await open("en");
-    await row(words.en.lost).focus();
-    await page.keyboard.press("Enter");
-    await expectBrowser(row(words.en.lost)).toHaveAttribute("aria-expanded", "true");
-    // the next stop is the first hour of its drawing, and pressing it reads it
+    await expectBrowser(page.locator("[data-report-todo]").first()).toHaveAttribute("data-report-todo", "pending");
+    await expectBrowser(page.locator("[data-report-pending]")).toContainText("2 orders are waiting for an answer now, worth EGP 310.");
+    await press("See today's orders");
+    expect(await page.evaluate(() => (window as unknown as { opened: string[] }).opened)).toEqual(["http://owner.test/owner/businesses/bayt-el-bon/pages/main-branch/order-history"]);
+    await tab("lost").click();
+    await expectBrowser(page.locator("[data-report-pending]")).toBeVisible();
+    // what was pushed off the first tab is in its own
+    await expectBrowser(page.locator("[data-report-todo=waiting]")).toBeVisible();
+  });
+
+  it.each(["ar", "en"] as const)("says why there is nothing to show in %s", async (locale) => {
+    const said = { empty: ["none", "لم تصل طلبات في هذا اليوم.", "No orders came on this day."], dayoff: ["closed", "كان المقهى مغلقًا في هذا اليوم.", "You were closed on this day."], new: ["new", "لا توجد طلبات بعد.", "No orders yet."] };
+    for (const [state, [why, ar, en]] of Object.entries(said)) {
+      reply = { status: 200, body: reportPageCafe(state) };
+      await open(locale);
+      await expectBrowser(page.locator(`[data-report-empty=${why}]`)).toContainText(locale === "ar" ? ar! : en!);
+      await expectBrowser(page.getByRole("tab")).toHaveCount(0);
+      await expectBrowser(page.locator("[data-report-todo=waiting]")).toHaveCount(state === "new" ? 0 : 1);
+    }
+    expect(errors).toEqual([]);
+  });
+
+  it("says there is no internet, and reads again", async () => {
+    await open("en");
+    await expectBrowser(title()).toBeVisible();
+    reply = { status: 0, body: null };
+    await open("en");
+    await expectBrowser(page.getByRole("alert")).toContainText("There is no internet.");
+    reply = { status: 200, body: reportPageCafe() };
+    // the phone itself says it is offline: nothing is asked
+    sent = [];
+    await page.context().setOffline(true);
+    await press(words.en.retry);
+    await expectBrowser(page.getByRole("alert")).toContainText("There is no internet.");
+    expect(sent).toEqual([]);
+    await page.context().setOffline(false);
+    await press(words.en.retry);
+    await expectBrowser(title()).toHaveText(words.en.friday);
+  });
+
+  it.each(["ar", "en"] as const)("moves between the tabs with the arrow keys in %s", async (locale) => {
+    await open(locale);
+    const along = locale === "ar" ? "ArrowLeft" : "ArrowRight", back = locale === "ar" ? "ArrowRight" : "ArrowLeft";
+    await tab("sales").focus();
+    for (const [key, section] of [[along, "lost"], [along, "late"], [back, "lost"], ["End", "hours"], [along, "sales"], [back, "hours"], ["Home", "sales"], [along, "lost"]] as const) {
+      await page.keyboard.press(key);
+      await expectBrowser(tab(section)).toBeFocused();
+      await expectBrowser(tab(section)).toHaveAttribute("aria-selected", "true");
+    }
+    // one stop for all the tabs, then the topic, then the first hour of its drawing, and pressing that reads it
+    await expectBrowser(page.locator("[role=tab][tabindex='0']")).toHaveCount(1);
+    await page.keyboard.press("Tab");
+    await expectBrowser(page.getByRole("tabpanel")).toBeFocused();
     await page.keyboard.press("Tab");
     await page.keyboard.press("Space");
-    await expectBrowser(page.locator("[data-report-hours=lost] [aria-live]")).toContainText("9 AM");
-    await row(words.en.lost).focus();
-    await page.keyboard.press("Space");
-    await expectBrowser(page.locator("button[aria-expanded=true]")).toHaveCount(0);
+    await expectBrowser(page.locator("[data-report-hours=lost] [aria-live]")).toContainText(locale === "ar" ? "9 ص" : "9 AM");
   });
 
   it.each(["ar", "en"] as const)("never scrolls sideways on a 320 px phone in %s", async (locale) => {
     const t = words[locale];
-    for (const query of ["", "&range=7", "&range=30"]) {
+    for (const [state, query] of [["", ""], ["", "&range=7"], ["", "&range=30"], ["today", ""], ["empty", ""], ["new", ""]] as const) {
+      reply = { status: 200, body: reportPageCafe(state) };
       await open(locale, query, 320);
-      await expectBrowser(title()).toBeVisible();
-      for (const name of [t.sales, t.lost, t.late, t.hours]) { await row(name).click(); expect(await sideways(), `${query} ${name}`).toBe(0); }
+      await expectBrowser(page.locator("h1")).toBeVisible();
+      expect(await sideways(), `${state} ${query}`).toBe(0);
+      if (state === "empty" || state === "new") continue;
+      for (const name of [t.offers, t.how]) { await row(name).click(); expect(await sideways(), `${state} ${query} ${name}`).toBe(0); }
+      for (const section of ["lost", "late", "hours"]) { await tab(section).click(); expect(await sideways(), `${state} ${query} ${section}`).toBe(0); }
     }
   });
 });

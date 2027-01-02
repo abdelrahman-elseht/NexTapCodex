@@ -1,4 +1,4 @@
-// Owns the top of the report page in both looks: the café, which days, and the money of those days with its change.
+// Owns the top of the report page: the café, which days, and the money of those days with its change.
 import { Chip, moneyTone } from "../order-history/change";
 import { change, moneySum, weekdayOf } from "../order-history/sales";
 import { Compared } from "../order-history/sales-compared";

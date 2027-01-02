@@ -3,17 +3,19 @@
 import { readFileSync } from "node:fs";
 import { matchPath } from "react-router-dom";
 import { describe, expect, it } from "vitest";
-import { adviceLink, todoOf } from "../../apps/owner/report/advice";
+import { adviceLink, todoOf, topTodo } from "../../apps/owner/report/advice";
 import { reportCopy, sums } from "../../apps/owner/report/copy";
-import { dayList, firstPeriod, peakOf, stretches, viewOf } from "../../apps/owner/report/numbers";
-import { say, SECTIONS, sentence } from "../../apps/owner/report/sections";
+import { dayList, emptyOf, firstPeriod, stretches, viewOf } from "../../apps/owner/report/numbers";
+import { answerOf } from "../../apps/owner/report/sections";
 import { ADVICE_VIEWS } from "../../apps/owner/order-history/advice/page";
 import type { Advice } from "../../apps/owner/order-history/advice/types";
 import { readOfferHash, type OfferStart } from "../../apps/owner/screens/live-editor/editors/offer-start";
 import { pathFor } from "../../apps/owner/ui";
+import { GIFT_OFFER } from "../../workers/phase1-foundation/src/domain/order-pricing";
 import { reportPageCafe } from "../fixtures/report-page-cafe";
 
 const FRIDAY = "2026-11-13", LOCALES = ["en", "ar"] as const;
+const TODAY = "2026-11-14", TIMED = ["lost", "late", "hours"] as const;
 const cafe = reportPageCafe();
 const add = (counts: readonly number[]) => counts.reduce((sum, count) => sum + count, 0);
 
@@ -35,7 +37,7 @@ describe("the report page's numbers", () => {
     const days = cafe.sales.days.filter((day) => day.day >= from), times = cafe.times.days.filter((day) => day.day >= from);
     expect(view.sum.orders).toBe(add(days.map((day) => day.confirmed)));
     expect(view.sum.money.EGP).toBe(add(days.map((day) => day.sales!.total.EGP!)));
-    expect(view.lost.orders).toBe(add(days.map((day) => day.orders - day.confirmed)));
+    expect(view.lost.orders).toBe(add(days.map((day) => day.orders - day.confirmed - day.ignored)));
     expect(add(view.lost.byHour)).toBe(view.lost.orders);
     expect(view.late.orders).toBe(add(times.flatMap((day) => Object.values(day.late))));
     expect(add(view.late.byHour)).toBe(view.late.orders);
@@ -44,13 +46,49 @@ describe("the report page's numbers", () => {
     expect(view.before === null).toBe(period === FRIDAY);
   });
 
-  it("names where most of them came, and nothing when they are spread", () => {
-    const at = (hours: Record<number, number>) => Array.from({ length: 24 }, (_, hour) => hours[hour] ?? 0);
-    expect(peakOf(at({ 20: 2, 21: 3, 13: 1 }))).toEqual({ from: 20, to: 22, orders: 5 });
-    expect(peakOf(at({ 23: 2, 0: 2 }))).toEqual({ from: 23, to: 1, orders: 4 });
-    expect(peakOf(at({ 14: 1 }))).toEqual({ from: 14, to: 14, orders: 1 });
-    expect(peakOf(at({ 9: 1, 13: 1, 20: 1 }))).toBeNull();
-    expect(peakOf(at({}))).toBeNull();
+  it("counts each offer and gift once, though a gift is among the day's offers too", () => {
+    const view = viewOf(cafe, FRIDAY, "ar"), rows = cafe.sales.days.find((day) => day.day === FRIDAY)!.sales!.offers;
+    const gift = rows.find(([key]) => key === GIFT_OFFER)!;
+    expect(gift[2]).toBeGreaterThan(0);
+    expect(view.gifts).toEqual({ orders: gift[2], money: { EGP: gift[4] } });
+    expect(view.offers.map(({ key }) => key)).toEqual(["weekend"]);
+    // in the owner's language, not the guest's
+    expect(view.offers[0]!.name).toBe("خصم 10% لنهاية الأسبوع");
+    // a day whose offers do not name its gifts still has them from its times
+    const days = cafe.sales.days.map((day) => day.sales ? { ...day, sales: { ...day.sales, offers: [] } } : day);
+    expect(viewOf({ ...cafe, sales: { ...cafe.sales, days } }, FRIDAY, "en").gifts).toEqual({ orders: gift[2], money: { EGP: gift[4] } });
+  });
+
+  it("says the coming day only for the newest finished day and today", () => {
+    expect(viewOf(cafe, FRIDAY, "en").next!.booked!.orders).toBe(3);
+    expect(viewOf(cafe, TODAY, "en").next).not.toBeNull();
+    for (const period of ["2026-11-12", "7", "30"]) expect(viewOf(cafe, period, "en").next).toBeNull();
+    expect(viewOf({ ...cafe, next: { day: TODAY, booked: null, ending: [] } }, FRIDAY, "en").next).toBeNull();
+  });
+
+  it("names what is sold out, and not as unsold too", () => {
+    const out = { ...cafe, soldOut: { [FRIDAY]: ["date-cake", "gone-item"] } };
+    expect(viewOf(cafe, FRIDAY, "en")).toMatchObject({ soldOut: ["Lemon and mint"], unsold: ["Date cake"] });
+    expect(viewOf(out, FRIDAY, "ar")).toMatchObject({ soldOut: ["كيكة التمر"], unsold: [] });
+    expect(viewOf(out, "7", "en").soldOut).toEqual([]);
+  });
+
+  it("counts today's unanswered orders as waiting, never as lost", () => {
+    const today = reportPageCafe("today"), view = viewOf(today, TODAY, "en");
+    expect(view.pending).toEqual({ orders: 2, money: { EGP: 31_000 } });
+    expect(view.lost).toMatchObject({ orders: 1, waiting: 0 });
+    expect(topTodo(view, todoOf(today, "EGP", "en"))).toBe("pending");
+    expect(viewOf(today, FRIDAY, "en").pending.orders).toBe(0);
+  });
+
+  it("knows why a day is empty", () => {
+    const why = (state: string, period = FRIDAY) => { const answer = reportPageCafe(state); return emptyOf(answer, viewOf(answer, period, "en")); };
+    expect([why(""), why("today", TODAY), why("empty"), why("dayoff"), why("new"), why("", TODAY)]).toEqual([null, null, "none", "closed", "new", "today"]);
+    const quiet = reportPageCafe(""); quiet.sales.days = quiet.sales.days.slice(0, 20);
+    expect(emptyOf(quiet, viewOf(quiet, "7", "en"))).toBe("range");
+    // before money was saved there is no first day, but there were orders
+    const old = reportPageCafe("old"); old.sales.since = null;
+    expect(emptyOf(old, viewOf(old, FRIDAY, "en"))).toBeNull();
   });
 });
 
@@ -73,37 +111,42 @@ describe("the days its address opens", () => {
 describe("the report page's words", () => {
   it("says the Friday in both languages, with 1 2 3 digits", () => {
     const en = viewOf(cafe, FRIDAY, "en"), ar = viewOf(cafe, FRIDAY, "ar");
-    expect(say("lost", en, "en")).toMatchObject({ value: "3 orders", under: "All from 8 PM to 10 PM", bad: true });
-    expect(say("late", en, "en")).toMatchObject({ value: "6 orders", under: "Most from 8 PM to 10 PM", valueUnder: "longest 14 min" });
-    expect(say("hours", en, "en")).toMatchObject({ value: "9 PM", under: "No orders 3 PM to 5 PM" });
-    expect(sentence("late", en, "en")).toBe("6 orders waited more than 5 minutes for an answer.");
-    expect(say("lost", ar, "ar")).toMatchObject({ value: "3 طلبات", under: "كلها من 8 م إلى 10 م" });
-    expect(say("sales", ar, "ar").under).toContain("فلات وايت");
+    const lost = answerOf("lost", en, "en");
+    expect([lost.text.replace("\u00a0", " "), lost.good]).toEqual(["3 orders lost, worth EGP 450.", false]);
+    expect(answerOf("late", en, "en").text).toBe("6 orders waited more than 5 minutes for an answer.");
+    expect(answerOf("hours", en, "en").text).toBe("No orders 3 PM to 5 PM");
+    expect(answerOf("lost", ar, "ar").text).toMatch(/^3 طلبات ضاعت، بقيمة .*450/);
+    expect(answerOf("hours", ar, "ar").text).toBe("بلا طلبات من 3 م إلى 5 م");
     expect(sums({ EGP: 653_500 }, "EGP", "ar")).toContain("6,535");
   });
 
-  it("says a day with no orders, one with nothing wrong, and an old one with no prices", () => {
-    const empty = viewOf(reportPageCafe("empty"), FRIDAY, "en");
-    expect([empty.sum.orders, empty.lost.orders, empty.late.orders]).toEqual([0, 0, 0]);
+  it("says a day with nothing wrong, and an old one with no prices", () => {
     const fine = viewOf(reportPageCafe("fine"), FRIDAY, "en");
-    expect(say("lost", fine, "en")).toMatchObject({ good: true, under: "No order was lost." });
-    expect(say("late", fine, "en")).toMatchObject({ good: true, under: "No order waited more than 5 minutes." });
+    expect(answerOf("lost", fine, "en")).toEqual({ good: true, text: "No order was lost." });
+    expect(answerOf("late", fine, "en")).toEqual({ good: true, text: "No order waited more than 5 minutes." });
     const old = viewOf(reportPageCafe("old"), FRIDAY, "en");
     expect(old.sum).toMatchObject({ orders: 46, priced: 0, unpriced: 46, money: {} });
     // its times were not kept, so it never says "no order was late"
-    expect(say("late", old, "en")).toMatchObject({ good: false, value: null, under: "The times of these orders were not kept." });
-    expect(say("lost", old, "en")).toMatchObject({ value: "3 orders", bad: true });
-    expect(say("sales", old, "en").under).toBe("The items of this day were not saved.");
+    expect(answerOf("late", old, "en")).toEqual({ good: false, text: "The times of these orders were not kept." });
+    expect(answerOf("lost", old, "en")).toEqual({ good: false, text: "3 orders lost." });
+  });
+
+  it("counts right in Arabic: one, two, a few and many", () => {
+    const t = reportCopy.ar;
+    expect([1, 2, 3, 11].map((n) => t.booked(n, "1 م", ""))).toEqual(["طلب محجوز واحد الساعة 1 م", "طلبان محجوزان، أولهما الساعة 1 م", "3 طلبات محجوزة، أولها الساعة 1 م", "11 طلبًا محجوزًا، أولها الساعة 1 م"]);
+    expect([1, 2, 3, 11].map((n) => t.pending(n, ""))).toEqual(["طلب واحد ينتظر الرد الآن.", "طلبان ينتظران الرد الآن.", "3 طلبات تنتظر الرد الآن.", "11 طلبًا تنتظر الرد الآن."]);
+    expect([1, 2, 3, 11].map((n) => t.used(n, ""))).toEqual(["مرة واحدة", "مرتان", "3 مرات", "11 مرة"]);
+    expect([30, 60, 120, 200].map((seconds) => t.usual(seconds))).toEqual(["ترد عادةً خلال أقل من دقيقة.", "ترد عادةً خلال دقيقة واحدة.", "ترد عادةً خلال دقيقتين.", "ترد عادةً خلال 3 دقائق."]);
   });
 
   it("never speaks of profit or loss, as costs are not known", () => {
     const shown = LOCALES.flatMap((locale) => {
       const t = reportCopy[locale] as unknown as Record<string, unknown>, todo = todoOf(cafe, "EGP", locale);
-      const own = Object.values(t).flatMap((text) => typeof text === "string" ? [text] : typeof text === "object" ? Object.values(text as object) as string[] : []);
-      const said = [FRIDAY, "7", "30"].flatMap((period) => { const view = viewOf(cafe, period, locale); return SECTIONS.flatMap((section) => [say(section, view, locale).under, sentence(section, view, locale)]); });
+      const own = Object.values(t).flatMap((text) => typeof text === "string" ? [text] : typeof text === "object" ? Object.values(text as object).flat() as string[] : []);
+      const said = [FRIDAY, "7", "30"].flatMap((period) => { const view = viewOf(cafe, period, locale); return TIMED.map((section) => answerOf(section, view, locale).text); });
       return [...own, ...said, ...Object.values(todo.of).flatMap((advice) => advice ? [advice.line, advice.tip, advice.button] : [])];
     });
-    expect(shown.length).toBeGreaterThan(100);
+    expect(shown.length).toBeGreaterThan(90);
     for (const text of shown) expect(text).not.toMatch(/profit|\bloss\b|ربح|أرباح|خسارة|خسائر/i);
   });
 });

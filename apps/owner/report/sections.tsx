@@ -1,71 +1,65 @@
-// Owns the four topics of the report page: each one's answer in a few plain words, its number, and what it opens (its drawing,
-// then its short list). Both looks use them, so they cannot say different things. The advice is advice.tsx.
-import { useState, type ReactNode } from "react";
+// Owns the Lost, Late and Hours tabs of the report page: each one's answer in a plain sentence, its drawing and its short list.
+// Sales is sales-tab.tsx, and what to do is advice.tsx.
+import type { ReactNode } from "react";
 import { wallTime } from "@/apps/shared/clock";
 import { TONE_TEXT } from "../order-history/change";
-import { Bars } from "../order-history/sales-charts";
-import { moneyBars, type SalesData } from "../order-history/sales";
-import { dayNames, hour, salesCopy, type Locale } from "../order-history/sales-copy";
-import type { Section } from "./advice";
-import { cash, date, dayTitle, reportCopy, sums } from "./copy";
+import { hour, salesCopy, type Locale } from "../order-history/sales-copy";
+import { Pending, type Section } from "./advice";
+import { date, reportCopy, sums } from "./copy";
 import { HourBars } from "./hour-bars";
-import { dayList, isRange, peakOf, stretches, type Period, type View } from "./numbers";
-import type { ReportPageAnswer } from "@/workers/phase1-foundation/src/domain/report-page";
+import { isRange, stretches, type View } from "./numbers";
 
-export const SECTIONS: readonly Section[] = ["sales", "lost", "late", "hours"];
-const BEST = 4, WAITS = 3, NAMES = 3, STRETCHES = 2;
+const WAITS = 3, STRETCHES = 2;
+type Shown = { view: View; locale: Locale };
+type Timed = Exclude<Section, "sales">;
 
-/** `value`: the number. `under`: what it is about. `good`: nothing went wrong, said in one line and with nothing to open. */
-export type Said = { name: string; value: ReactNode; valueUnder?: string; under: string; good: boolean; bad: boolean };
-
-export function say(section: Section, view: View, locale: Locale): Said {
-  const t = reportCopy[locale], { lost, late, sum } = view;
-  const when = (byHour: readonly number[], all: number) => { const peak = peakOf(byHour); return peak ? t.peak(peak, peak.orders, all) : byHour.some(Boolean) ? t.spread : ""; };
-  const dot = locale === "ar" ? "، " : ", ";
-  if (section === "sales") return { name: t.sales, value: t.orders(sum.orders), under: view.best[0] ? t.sold(view.best[0].name) : sum.orders ? t.noItems : t.nothing, good: false, bad: false };
+/** The topic in one full sentence. `good`: nothing went wrong. */
+export function answerOf(section: Timed, { lost, late, timed, quiet: shut, hours, currency }: View, locale: Locale): { text: string; good: boolean } {
+  const t = reportCopy[locale], comma = locale === "ar" ? "، " : ", ";
   if (section === "lost") return lost.orders
-    ? { name: t.lost, value: t.orders(lost.orders), under: when(lost.byHour, lost.orders) || t.notTimed, good: false, bad: true, ...(Object.keys(lost.money).length ? { valueUnder: sums(lost.money, view.currency, locale) } : {}) }
-    : { name: t.lost, value: null, under: t.noneLost, good: true, bad: false };
-  if (section === "late") {
-    if (!view.timed) return { name: t.late, value: null, under: t.notTimed, good: false, bad: false };
-    return late.orders
-      ? { name: t.late, value: t.orders(late.orders), under: when(late.byHour, late.orders), good: false, bad: true, ...(late.list[0] ? { valueUnder: t.longestWait(late.list[0].seconds) } : {}) }
-      : { name: t.late, value: null, under: t.noneLate(late.minutes), good: true, bad: false };
-  }
-  const quiet = view.quiet ? stretches(view.hours, view.quiet.quiet) : [];
-  const busiest = sum.orders ? hour(sum.byHour.indexOf(Math.max(...sum.byHour)), locale) : null;
-  return { name: t.hours, value: busiest, good: false, bad: false, ...(busiest ? { valueUnder: t.busiestShort } : {}),
-    under: quiet.length ? t.quiet(quiet.slice(0, STRETCHES).map(([from, to]) => t.stretch(hour(from, locale), hour(to, locale))).join(dot), Math.max(0, quiet.length - STRETCHES)) : view.quiet ? t.noQuiet : "" };
+    ? { text: t.lostAnswer(lost.orders, Object.keys(lost.money).length ? sums(lost.money, currency, locale) : ""), good: false } : { text: t.noneLost, good: true };
+  if (section === "late") return !timed ? { text: t.notTimed, good: false }
+    : late.orders ? { text: t.lateAnswer(late.orders, late.minutes), good: false } : { text: t.noneLate(late.minutes), good: true };
+  const quiet = shut ? stretches(hours, shut.quiet) : [];
+  return { good: false, text: quiet.length ? t.quiet(quiet.slice(0, STRETCHES).map(([from, to]) => t.stretch(hour(from, locale), hour(to, locale))).join(comma), Math.max(0, quiet.length - STRETCHES)) : shut ? t.noQuiet : "" };
 }
 
-/** The topic in one full sentence, for a look that does not show its row. */
-export function sentence(section: Section, view: View, locale: Locale): string {
-  const t = reportCopy[locale], said = say(section, view, locale);
-  if (section === "lost" && view.lost.orders) return t.lostAnswer(view.lost.orders, said.valueUnder ?? "");
-  if (section === "late" && view.timed && view.late.orders) return t.lateAnswer(view.late.orders, view.late.minutes);
-  // the sales drawing is money by day, and what sold most is the list under it
-  return section === "sales" ? salesCopy[locale].moneyBy.day : said.under;
-}
-
-const heading = "mt-4 mb-1 text-sm font-semibold";
-
-type Shown = { answer: ReportPageAnswer; view: View; locale: Locale; onPeriod: (period: Period) => void };
-
-export function SectionBody({ section, ...shown }: Shown & { section: Section }) {
-  const { view, locale } = shown, t = reportCopy[locale];
-  if (section === "sales") return <SalesBody {...shown} />;
-  if (section === "hours") return <HourBars view={view} mark="quiet" locale={locale} />;
-  if (section === "lost") return !view.lost.orders ? null : (
+export function Topic({ section, view, locale }: Shown & { section: Timed }) {
+  const t = reportCopy[locale], { text, good } = answerOf(section, view, locale);
+  return (
     <>
-      {view.lost.byHour.some(Boolean) && <HourBars view={view} mark="lost" locale={locale} />}
-      <ul className="mt-3 text-sm">
-        {([["cancelled", t.cancelled], ["waiting", t.waiting]] as const).filter(([key]) => view.lost[key] > 0).map(([key, name]) => {
-          const worth = Object.fromEntries(Object.entries(view.sum.lost[key].money).filter(([, minor]) => minor > 0));
-          return <Row key={key} first={String(view.lost[key])} name={name} value={Object.keys(worth).length ? sums(worth, view.currency, locale) : ""} />;
-        })}
-      </ul>
+      {section === "lost" && <div className="empty:hidden mb-2"><Pending view={view} locale={locale} /></div>}
+      {text && <p className={`font-semibold ${good ? TONE_TEXT.good : ""}`}>{good && <span aria-hidden="true">✓ </span>}{text}</p>}
+      {section === "late" && view.sum.confirmSeconds !== null && <p className="text-sm text-muted-foreground" data-report-usual>{t.usual(view.sum.confirmSeconds)}</p>}
+      <div className="mt-3 empty:hidden">
+        {section === "hours" ? <HourBars view={view} mark="quiet" locale={locale} /> : section === "lost" ? <Lost view={view} locale={locale} /> : <Late view={view} locale={locale} />}
+      </div>
     </>
   );
+}
+
+function Lost({ view, locale }: Shown) {
+  const t = reportCopy[locale];
+  return (
+    <>
+      {view.lost.byHour.some(Boolean) && <HourBars view={view} mark="lost" locale={locale} />}
+      {view.lost.orders > 0 && (
+        <ul className="mt-3 text-sm">
+          {([["cancelled", t.cancelled], ["waiting", t.waiting]] as const).filter(([key]) => view.lost[key] > 0).map(([key, name]) => {
+            const worth = Object.fromEntries(Object.entries(view.sum.lost[key].money).filter(([, minor]) => minor > 0));
+            return <Row key={key} first={String(view.lost[key])} name={name} value={Object.keys(worth).length ? sums(worth, view.currency, locale) : ""} />;
+          })}
+        </ul>
+      )}
+      <Fake view={view} locale={locale} />
+    </>
+  );
+}
+/** Orders staff marked fake: counted nowhere, and said so. */
+export const Fake = ({ view, locale }: Shown) => view.sum.fake > 0 ? <p className="mt-1 text-sm text-muted-foreground" data-report-fake>{salesCopy[locale].fake(view.sum.fake)}</p> : null;
+
+function Late({ view, locale }: Shown) {
+  const t = reportCopy[locale];
   return !view.timed || !view.late.orders ? null : (
     <>
       <HourBars view={view} mark="late" locale={locale} />
@@ -82,55 +76,14 @@ export function SectionBody({ section, ...shown }: Shown & { section: Section })
   );
 }
 
+export const heading = "mt-3 mb-0.5 text-sm font-semibold";
 /** One line of a short list: a count, what it counts, and a value at the end. */
-function Row({ first, name, value, wide = false, quiet = false }: { first: string; name: string; value: string; wide?: boolean; quiet?: boolean }) {
+export function Row({ first, name, value, wide = false, quiet = false }: { first: string; name: string; value: ReactNode; wide?: boolean; quiet?: boolean }) {
   return (
-    <li className="flex items-baseline gap-2 py-1">
-      <span className={`shrink-0 font-semibold tabular-nums ${wide ? "w-14" : "w-7"}`}>{first}</span>
+    <li className="flex items-baseline gap-2 py-0.5">
+      <span className={`shrink-0 font-semibold tabular-nums ${wide ? "w-14" : "min-w-7"}`}>{first}</span>
       <span className="min-w-0 flex-1 truncate"><bdi>{name}</bdi></span>
       <span className={`shrink-0 tabular-nums ${quiet ? "text-muted-foreground" : ""}`}><bdi>{value}</bdi></span>
     </li>
   );
 }
-
-function SalesBody({ answer, view, locale, onPeriod }: Shown) {
-  const t = reportCopy[locale], names = view.unsold.slice(0, NAMES).join(locale === "ar" ? "، " : ", ");
-  return (
-    <>
-      <MoneyBars answer={answer} view={view} locale={locale} onPeriod={onPeriod} />
-      {view.best.length > 0 && (
-        <>
-          <h3 className={heading}>{t.best}</h3>
-          <ul className="text-sm">{view.best.slice(0, BEST).map((item) => <Row key={item.key} first={String(item.quantity)} name={item.name} value={cash(item.minor, view.currency, locale)} />)}</ul>
-          <p className="mt-1 text-xs text-muted-foreground">{salesCopy[locale].itemMoney}</p>
-        </>
-      )}
-      {names && <p className="mt-3 text-sm" data-report-unsold>{t.unsold(names, Math.max(0, view.unsold.length - NAMES))}</p>}
-    </>
-  );
-}
-
-/** For one day: the last 14 days with it dark, and a press opens another. For a range: its days, and a press says the money. */
-function MoneyBars({ answer, view, locale, onPeriod }: Shown) {
-  const t = reportCopy[locale], [chosen, setChosen] = useState<string | null>(null);
-  const range = isRange(view.period) ? view.period : null, held = new Set(dayList(answer));
-  const data: SalesData = answer.sales;
-  const bars = moneyBars(data, range ?? "30").bars.filter((bar) => range || held.has(bar.key));
-  if (bars.length < 2 || !bars.some((bar) => bar.money)) return null;
-  const pressed = range ? bars.find((bar) => bar.key === chosen) : undefined;
-  return (
-    <>
-      <Bars label={salesCopy[locale].moneyBy.day} chosen={range ? chosen : view.period} onChoose={range ? (key) => setChosen(key === chosen ? null : key) : onPeriod}
-        bars={bars.map((bar) => ({ key: bar.key, value: bar.money, label: `${dayTitle(bar.key, view.today, locale)}: ${cash(bar.money, view.currency, locale)}` }))} />
-      {range === "7"
-        ? <div aria-hidden="true" className="mt-1 flex gap-1 text-xs text-muted-foreground">{bars.map((bar) => <span key={bar.key} className="min-w-0 flex-1 text-center">{dayNames[locale].head[new Date(`${bar.key}T00:00:00Z`).getUTCDay()]}</span>)}</div>
-        : <div aria-hidden="true" className="mt-1 flex justify-between text-xs text-muted-foreground"><span>{date(bars[0]!.key, locale)}</span><span>{date(bars[bars.length - 1]!.key, locale)}</span></div>}
-      <p aria-live="polite" className={`mt-1 text-sm ${pressed ? "font-medium" : "text-muted-foreground"}`}>
-        {pressed ? `${dayTitle(pressed.key, view.today, locale)}: ${cash(pressed.money, view.currency, locale)}` : range ? t.pressBar : t.pressDay}
-      </p>
-    </>
-  );
-}
-
-/** One short good line, with its sign. */
-export const Good = ({ children }: { children: ReactNode }) => <span className={TONE_TEXT.good}><span aria-hidden="true">✓</span> {children}</span>;
