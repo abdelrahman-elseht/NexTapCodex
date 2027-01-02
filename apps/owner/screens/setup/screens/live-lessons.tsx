@@ -1,6 +1,6 @@
 // The rows under "You are live" (piece O of docs/specs/ui-refactor/ONBOARDING.md): the two things done every day, each
-// opening its own Help, and the way to all lessons. Only what the plan includes is offered. Excludes the lessons (help/).
-import { CircleHelp, CirclePlay, type LucideIcon } from "lucide-react";
+// opening its own Help, the way to all lessons, and last a line that a menu for a day or a season can be made. Only what the plan includes is offered. Excludes the lessons (help/).
+import { CalendarDays, CircleHelp, CirclePlay, type LucideIcon } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { pathFor } from "@/apps/owner/ui";
 import { setupCopy } from "../copy";
@@ -28,6 +28,8 @@ export function LiveLessons() {
           <li key={lesson.key} className="border-b"><SetupRow icon={lesson.icon} testId={`lesson-${lesson.key}`} wrap title={lesson.title} sub={how} onPress={() => open(lesson.route)} /></li>
         ))}
         <li className="border-b"><SetupRow icon={CircleHelp} testId="lessons-all" wrap title={setupCopy(locale).live.lessons} onPress={() => open("help")} /></li>
+        {plan.menuTimes && <li className="border-b"><SetupRow icon={CalendarDays} testId="special-menu" wrap title={t("A menu for a day or a season", "قائمة ليوم أو موسم")}
+          sub={t("Optional. Make one in Menu times.", "اختياري. أنشئها من «أوقات القائمة».")} onPress={() => open("catalog?view=times")} /></li>}
       </ul>
     </div>
   );

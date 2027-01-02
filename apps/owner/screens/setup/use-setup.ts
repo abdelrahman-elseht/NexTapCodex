@@ -21,7 +21,8 @@ import { advance, isCheckpoint, markPassed, moveTo, openAt, partOf, previousScre
 
 export function planOf(features: PlanFeatureState["features"]): SetupPlan {
   const has = (feature: keyof PlanFeatureState["features"]) => features[feature] !== false;
-  return { catalog: has("catalog"), cart: has("cart"), offers: has("offers"), loyalty: has("loyalty"), ringing: has("cashierRing"), staffExtras: has("staffExtras"), waiterScan: has("waiterScan") };
+  return { catalog: has("catalog"), cart: has("cart"), offers: has("offers"), loyalty: has("loyalty"), ringing: has("cashierRing"), staffExtras: has("staffExtras"), waiterScan: has("waiterScan"),
+    menuTimes: has("catalog") && has("menuTimes") && has("menuTimesEdit") };
 }
 
 /** The browser's copy is written this soon after the last change. A tab or browser that dies before it (no leave event) loses

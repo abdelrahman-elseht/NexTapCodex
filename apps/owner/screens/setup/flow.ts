@@ -6,7 +6,8 @@ import type { SetupPosition } from "../onboarding/types";
 export type { SetupPart, SetupScreen, SetupPosition };
 
 /** What the plan includes, as far as setup cares. */
-export type SetupPlan = { catalog: boolean; cart: boolean; offers: boolean; loyalty: boolean; ringing: boolean; staffExtras: boolean; waiterScan: boolean };
+export type SetupPlan = { catalog: boolean; cart: boolean; offers: boolean; loyalty: boolean; ringing: boolean; staffExtras: boolean; waiterScan: boolean;
+  /** Menu times and special menus can be made, not only read. */ menuTimes: boolean };
 
 export const START: SetupPosition = { at: "send", passed: [], later: [] };
 

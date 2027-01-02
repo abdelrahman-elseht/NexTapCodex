@@ -11,7 +11,7 @@ export function useView() {
   const product = params.get("product"), adding = params.get("view") === "add", times = params.get("view") === "times";
   // The item whose "Served" window is open.
   const served = params.get("served");
-  // The time window: "new", or (on the Menu times page) the id of the time being changed.
+  // The time window: "new", or on the Menu times page "menu" (a new special menu) or the id of the time being changed.
   const time = times || served ? params.get("time") : null;
   const onList = !product && !times;
   const listAt = useRef(0);

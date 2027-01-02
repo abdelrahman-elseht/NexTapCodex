@@ -7,7 +7,7 @@ import { reviewWith, starsOf } from "@/apps/owner/screens/setup/screens/place-re
 import { screenHolding } from "@/apps/owner/screens/setup/screens/ready-arrange";
 import { previewPageHtml, type PreviewContext } from "@/workers/phase1-foundation/src/domain/preview-page";
 
-const plan = (patch: Partial<SetupPlan> = {}): SetupPlan => ({ catalog: false, cart: false, offers: false, loyalty: false, ringing: false, staffExtras: false, waiterScan: false, ...patch });
+const plan = (patch: Partial<SetupPlan> = {}): SetupPlan => ({ catalog: false, cart: false, offers: false, loyalty: false, ringing: false, staffExtras: false, waiterScan: false, menuTimes: false, ...patch });
 
 describe("new setup: what customers say", () => {
   it("saves what was typed, without stray spaces", () => {

@@ -1,5 +1,5 @@
 // Owns the window that makes a special menu, changes one or uses one again, in two steps with one button each: when it runs, then its items.
-// Which occasions there are to start from stands in the New time window (MenuStarts). It makes the answers; the page saves them (menu-form.ts).
+// The Special menu button first opens the occasions to start from (MenuStarts). It makes the answers; the page saves them (menu-form.ts).
 import { useEffect, useState, type RefObject } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { Button } from "@/apps/shared/components/ui/button";
@@ -16,17 +16,16 @@ import { DayChips, RangeFields, TickChips } from "./time-fields";
 import type { Typed } from "./time-sheet";
 import { dateWords, hoursWords, say, timeName } from "./words";
 
-/** What a special menu is for, under the ready-made times. */
-export function MenuStarts({ locale, onStart }: { locale: Locale; onStart: (start: MenuStart) => void }) {
+/** What a special menu is for: the window before its two steps. */
+export function MenuStarts({ locale, onStart, onClose }: { locale: Locale; onStart: (start: MenuStart) => void; onClose: () => void }) {
   const Next = locale === "ar" ? ChevronLeft : ChevronRight;
-  return <div role="group" aria-label={say(locale, "Special menus", "قوائم خاصة")} className="grid pt-4">
-    <h3 className="text-sm font-semibold">{say(locale, "A special menu", "قائمة خاصة")}</h3>
+  return <BottomSheet locale={locale} onClose={onClose}><SheetFrame locale={locale} title={say(locale, "A special menu", "قائمة خاصة")} onClose={onClose}><div className="grid">
     <p className="pb-2 text-sm text-muted-foreground">{say(locale, "For some days only. Your usual menu comes back by itself.", "لأيام معينة فقط، ثم تعود قائمتك المعتادة وحدها.")}</p>
     {STARTS.map((start) => <button key={start} type="button" data-start={start} onClick={() => onStart(start)}
       className="flex min-h-12 items-center gap-3 border-b py-2 text-start outline-none focus-visible:ring-3 focus-visible:ring-ring/50">
       <span className="min-w-0 flex-1 text-sm font-semibold">{startWords(start, locale)}</span><Next aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
     </button>)}
-  </div>;
+  </div></SheetFrame></BottomSheet>;
 }
 
 type Props = {

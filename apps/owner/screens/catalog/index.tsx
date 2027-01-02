@@ -39,6 +39,7 @@ import { UNDO_MS, useHeldDelete, type HeldDelete } from "./use-held-delete";
 import { useOffers } from "./use-offers";
 import { useView } from "./use-view";
 import { MenuTimesPage, ServedSheet } from "./menu-times/lazy";
+import { mayMake, NewButtons } from "./menu-times/new-buttons";
 import { sameTimes, setItemTimes, withTime } from "./menu-times/model";
 import { followedWords, servedCell } from "./served-view";
 import { MenuTimesLine } from "./menu-times-line";
@@ -538,7 +539,7 @@ function CatalogEditor({ businessId, pageId, locale, mayPublish = true }: Contex
         onChange={(options) => { edited(openProduct.id); changeProduct({ ...openProduct, options }); }} onClose={() => setFlow(null)} onDirty={(dirty) => { windowTyped.current = dirty; }} />}
       <PublishBar locale={locale} mayPublish={mayPublish} statusShown={publishing || publishOutcome !== null}
         status={<CatalogPublishStatus businessId={businessId} pageId={pageId} locale={locale} publishing={publishing} outcome={publishOutcome} newerChanges={publishOutcome !== null && "sent" in publishOutcome && content(catalog) !== publishOutcome.sent} />}
-        extra={onTimes ? plan && lockedTier(plan, "menuTimes") === null && lockedTier(plan, "menuTimesEdit") === null && <Button type="button" variant="outline" data-testid="new-time" className={addButton} onClick={() => view.openTime("new")}><Plus aria-hidden="true" />{text(locale, "New time", "وقت جديد")}</Button>
+        extra={onTimes ? mayMake(plan) && <NewButtons locale={locale} onOpen={view.openTime} />
           : openProduct && <Button type="button" variant="outline" data-help="catalog.product.options.add" className={addButton} onClick={() => setFlow({ productId: openProduct.id })}><Plus aria-hidden="true" />{text(locale, "Add to this item", "أضف إلى هذا الصنف")}</Button>}
         saved={barSave?.status === "saved" && !barSave.published} said={categoryGone?.[locale] ?? ""}
         undo={hold.held ? { name: hold.held.name, onUndo: () => { hold.undo(); setListed({ of: "catalog.product.delete.confirm", state: "undone" }); } } : times.undo ?? fromMenu.undo}

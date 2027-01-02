@@ -1,5 +1,5 @@
 // Owns the Menu times page of Products: the day as a bar, the warnings that never block, a row for each time and
-// special menu, what guests see on the coming days, and the New time window and delete question. It changes the menu draft through `apply`, which saves it at once
+// special menu, what guests see on the coming days, and the New time and Special menu windows and delete question. It changes the menu draft through `apply`, which saves it at once
 // (../use-menu-times-save.ts). Lazy loaded (lazy.tsx).
 import { Fragment, useEffect, useState, type RefObject } from "react";
 import { TriangleAlert } from "lucide-react";
@@ -18,6 +18,7 @@ import { MenuSheet, MenuStarts } from "./menu-sheet";
 import { spanWords } from "./menu-words";
 import { asMenu, bringBack, endMenu, isMenu, nextDates, skipNext, skipsOf } from "./menus";
 import { cafeDate, onlyAt, removeTime, toggleSection, withTime } from "./model";
+import { NEW_MENU } from "./new-buttons";
 import { TimeRow } from "./time-row";
 import { TimeSheet, type Typed } from "./time-sheet";
 import { WhatRuns } from "./what-runs";
@@ -31,7 +32,7 @@ type Props = {
   hours: HoursContent;
   /** The café's clock: "today" is its day. */
   timeZone: string;
-  /** The window open: "new", or the id of the time being changed. It is in the address, so Back closes it. */
+  /** The window open: "new", "menu" (a new special menu), or the id of the time being changed. It is in the address, so Back closes it. */
   open: string | null; onOpen: (id: string) => void; onClose: () => void;
   /** Keeps what the window holds when Back closes it, as the new-product window does. */
   typed: RefObject<Typed | null>;
@@ -46,7 +47,7 @@ export default function MenuTimesPage({ businessId, pageId, locale, pageLanguage
   const [openId, setOpenId] = useState<string | null>(null);
   const [deleting, setDeleting] = useState<string | null>(null);
   const [chosen, setChosen] = useState<string | null>(null);
-  // The occasion picked in the New time window, which then is a special menu's.
+  // The occasion picked in the Special menu window, which then asks the rest.
   const [starting, setStarting] = useState<MenuStart | null>(null);
   // Special menus have rows of their own; the bar, the days switch and the warnings are about the usual day.
   const all = draft.menuTimes ?? [], listed = all.filter((time) => !isSkip(time));
@@ -54,7 +55,7 @@ export default function MenuTimesPage({ businessId, pageId, locale, pageLanguage
   const usual = { ...draft, menuTimes: times };
   const full = all.length >= MAX_MENU_TIMES;
   useEffect(() => { if (open === null) setStarting(null); }, [open]);
-  useEffect(() => { if (open === "new" && full) onClose(); }, [open, full]);
+  useEffect(() => { if ((open === "new" || open === NEW_MENU) && full) onClose(); }, [open, full]);
 
   const heading = <h1 className="text-xl font-semibold tracking-tight">{say(locale, "Menu times", "أوقات القائمة")}</h1>;
   const tier = lockedTier(plan, "menuTimes");
@@ -164,9 +165,9 @@ export default function MenuTimesPage({ businessId, pageId, locale, pageLanguage
     {readOnly && listed.length > 0 && allDay.length > 0 && <p data-testid="all-day" className="break-words text-sm text-muted-foreground">
       {say(locale, "All day", "طوال اليوم")}: {listWords(allDay.map((category) => sectionName(category)), locale)}</p>}
     {full && !readOnly && <p className="text-sm text-muted-foreground">{say(locale, `A menu holds up to ${MAX_MENU_TIMES} times.`, `تتسع القائمة لعدد ${MAX_MENU_TIMES} وقتًا على الأكثر.`)}</p>}
-    {!readOnly && open === "new" && !full && (starting || kept ? <MenuSheet {...sheet} time={null} first={newMenu(starting ?? "dates", today)} />
-      : <TimeSheet locale={locale} pageLanguage={pageLanguage} today={today} times={listed} more={<MenuStarts locale={locale} onStart={setStarting} />} time={null} typed={typed} onDirty={onDirty} onClose={onClose}
-      onSave={(time) => { setOpenId(null); apply((current) => withTime(current, time), saved(time)); }} />)}
+    {!readOnly && open === "new" && !full && <TimeSheet locale={locale} pageLanguage={pageLanguage} today={today} times={listed} time={null} typed={typed} onDirty={onDirty} onClose={onClose}
+      onSave={(time) => { setOpenId(null); apply((current) => withTime(current, time), saved(time)); }} />}
+    {!readOnly && open === NEW_MENU && !full && (starting || kept ? <MenuSheet {...sheet} time={null} first={newMenu(starting ?? "dates", today)} /> : <MenuStarts locale={locale} onStart={setStarting} onClose={onClose} />)}
     {!readOnly && editingMenu && <MenuSheet key={editingMenu.id} {...sheet} time={editingMenu} first={over.includes(editingMenu) ? menuAgain(draft, editingMenu, today) : menuForm(draft, editingMenu)} />}
     {!readOnly && editingTime && <TimeSheet key={editingTime.id} locale={locale} pageLanguage={pageLanguage} today={today} times={listed} time={editingTime} typed={typed} onDirty={onDirty} onClose={onClose}
       onSave={(time) => apply((current) => withTime(current, time), saved(time))} />}

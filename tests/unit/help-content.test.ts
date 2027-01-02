@@ -36,7 +36,7 @@ const TIER_2 = ["change-price", "sold-out", "order-times", "order-types", "order
 const TIER_3 = ["stats", "stop-orders", "first-day", "red-screen", "new-order", "ring", "allow-notifications", "ready", "pager", "sold-out-counter", "history", "sales", "cashiers", "cashier-mode", "change-pin", "cashier-off", "counter-phone-off", "pin", "cashier-prices", "no-ring", "order-waiting", "old-orders",
   "fake-order", "cancel-order", "counter-ring", "counter-sign-out", "counter-leave", "table-count"];
 const TIER_4 = ["stamp", "counter-stamp", "free-code", "order-gift", "undo-stamp", "new-guest", "counter-name", "loyalty-setup", "free-item", "minimum-order", "stamp-limits", "group-stamps", "fix-stamps", "remove-guest", "stamps-off",
-  "waiter-tables", "no-stamp", "menu-times"];
+  "waiter-tables", "no-stamp", "menu-times", "special-menu"];
 const same = (a: readonly string[], b: readonly string[]) => expect([...a].sort()).toEqual([...b].sort());
 
 /** Every `{ en, ar }` sentence pair in a value. A step's picture holds file addresses, not words (help-pictures.test.ts). */

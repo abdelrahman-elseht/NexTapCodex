@@ -1,4 +1,4 @@
-// Owns the answers that make a special menu in the New time window, and what they become: the menu time and the menu with its items, through the
+// Owns the answers that make a special menu in its window, and what they become: the menu time and the menu with its items, through the
 // same functions as the bot (workers/.../domain/special-menu-*.ts), so both make the same menu. Pure. Excludes the window (menu-sheet.tsx),
 // which menu wins (domain/menu-times.ts) and ending or leaving one out (menus.ts).
 import { MAX_MENU_TIMES, type MenuTime } from "@/workers/phase1-foundation/src/domain/menu-times";

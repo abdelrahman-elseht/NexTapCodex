@@ -1,6 +1,6 @@
 // Owns the New time window: the ready-made times first, then the form filled in; the same form changes a time's name,
 // hours, days and dates. It only makes the time: the screen that opens it saves it.
-import { useEffect, useState, type ReactNode, type RefObject } from "react";
+import { useEffect, useState, type RefObject } from "react";
 import { ChevronLeft, ChevronRight, Plus } from "lucide-react";
 import { Button } from "@/apps/shared/components/ui/button";
 import { Input } from "@/apps/shared/components/ui/input";
@@ -57,11 +57,9 @@ type Props = {
   time: MenuTime | null;
   onSave: (time: MenuTime) => void; onClose: () => void; onDirty?: ((dirty: boolean) => void) | undefined;
   typed?: RefObject<Typed | null> | undefined;
-  /** More to start a new one from, under the ready-made times (menu-sheet.tsx). */
-  more?: ReactNode;
 };
 
-export function TimeSheet({ locale, pageLanguage, today, times, time, onSave, onClose, onDirty, typed, more }: Props) {
+export function TimeSheet({ locale, pageLanguage, today, times, time, onSave, onClose, onDirty, typed }: Props) {
   const [left] = useState(() => typed?.current && "form" in typed.current && typed.current.id === (time?.id ?? null) ? typed.current : null);
   const [form, setForm] = useState<Form | null>(() => left ? left.form : time ? formOf(time) : null);
   const [start, setStart] = useState(() => left ? left.start : JSON.stringify(form));
@@ -117,7 +115,6 @@ export function TimeSheet({ locale, pageLanguage, today, times, time, onSave, on
           <span className="min-w-0 flex-1 text-sm font-semibold">{say(locale, "Your own", "وقت من اختيارك")}</span>
           <Plus aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
         </button>
-        {more}
       </div> : <div ref={boxes} className="grid grid-cols-[minmax(0,1fr)] gap-4">
         {([language, language === "en" ? "ar" : "en"] as const).map((lang) => <label key={lang} className="grid gap-1 text-sm font-medium">
           {lang === "en" ? say(locale, "Name in English", "الاسم بالإنجليزية") : say(locale, "Name in Arabic", "الاسم بالعربية")}

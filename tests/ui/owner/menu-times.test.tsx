@@ -59,7 +59,7 @@ import type { MenuTime } from "@/workers/phase1-foundation/src/domain/menu-times
 
 type Element = ReactElement<Record<string, unknown>>;
 const OWN = new Set(["CatalogEditor", "ProductList", "ProductRow", "PublishBar", "MenuTimesLine", "MenuTimesPage", "TimeRow", "TimeSheet", "RangeFields", "DayChips", "TickChips",
-  "DayBar", "DeleteTime", "Warning", "SheetFrame", "QuietLine", "FeatureLock", "ProLock", "Locked", "ServedSheet", "Choice"]);
+  "DayBar", "DeleteTime", "NewButtons", "MenuStarts", "MenuSheet", "Warning", "SheetFrame", "QuietLine", "FeatureLock", "ProLock", "Locked", "ServedSheet", "Choice"]);
 
 const time = (id: string, en: string, hours: Array<[number, number]>, more: Partial<MenuTime> = {}): MenuTime => ({ id, name: { en, ar: `ع ${en}` }, hours, ...more });
 const BREAKFAST = time("b", "Breakfast", [[480, 720]]);
@@ -188,6 +188,27 @@ describe("the line above the first section", () => {
     expect(page()).toContain("All day: drinks");
     expect(byId("time-head")).toBeUndefined();
     expect(byId("new-time")).toBeUndefined();
+    expect(byId("new-menu")).toBeUndefined();
+  });
+});
+
+describe("the Special menu button", () => {
+  const starts = () => all((props) => props["data-start"] !== undefined).map((element) => element.props["data-start"]);
+
+  it.each([["en", "Special menu"], ["ar", "قائمة خاصة"]] as const)("opens the occasions, then the window, and New time no longer lists them (%s)", async (language, name) => {
+    await openTimes({}, language);
+    pressId("new-time");
+    expect(all((props) => props["data-preset"] !== undefined).length).toBeGreaterThan(0);
+    expect(starts()).toEqual([]);
+    nav.back();
+    expect(words(byId("new-menu"))).toBe(name);
+    pressId("new-menu");
+    expect(starts()).toEqual(["weekend", "days", "ramadan", "last_ten", "fitr", "adha", "christmas", "dates"]);
+    click(all((props) => props["data-start"] === "weekend")[0]!);
+    expect(byId("menu-next")).toBeDefined();
+    nav.back();
+    expect(byId("menu-times")).toBeDefined();
+    expect(byId("menu-next")).toBeUndefined();
   });
 });
 
