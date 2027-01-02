@@ -17,6 +17,8 @@ Guest page template specs (S6; read the header of each file before running): `si
 
 `journey-j14-menu-times.spec.ts`: menu times end to end with orders the local Worker takes: an item that ended with the page open, taken out and the rest sent; all ended; a time picked through an off item's Choose a time, with a cart line that does not fit it; a friend's ended item in a group order; and a line sent inside the 15 minutes. Hours are set around the clock, so it runs at any hour.
 
+`journey-j17-use-again.spec.ts`: an owner's special menu that ended, used again with new dates, saved and published from the Menu times page, then the guest page on a day and hour it runs, outside its hours and after its last day.
+
 `journey-j15-friends-gifts.spec.ts`: two friends' loyalty gifts in one shared cart, each on its own person's items, on both guests' phones, the cashier's phone and the day's Sales (Arabic and English); then in Arabic a friend who keeps the gift out, a staff cancel that gives both back, a gift used elsewhere before the send and one lost before the confirm.
 
 `journey-j16-telegram-connect.spec.ts`: the owner app's "Telegram bot" screen against the Worker's real routes and webhook: the owner's link, Start, a price and a sold-out item changed from the chat and seen on Products, the used link refused to another account, Disconnect, a helper's link with what the helper may not change and does not see, a cancelled link, and the connected screen in Arabic. `journey-telegram.ts` plays Telegram on port 8791; `start-local-worker.mjs` gives every local run a made-up bot whose calls go through `fake-telegram-worker.mjs` (a service binding in a throwaway config), never to Telegram.
