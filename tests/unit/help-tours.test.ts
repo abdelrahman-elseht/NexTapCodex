@@ -62,7 +62,7 @@ describe("page tours", () => {
   });
 });
 
-describe("the cashier phone's tour of Orders", () => {
+describe("the cashier phone's tours", () => {
   const start = (present: string[]) => run(initialState, seen("counter-orders", present), { type: "open", topicId: "tour-counter-orders" }, { type: "start" });
   const frame = ["tour.counter.tabs", "tour.counter.ring", "counter.nav-stamps", "counter.nav-more", "tour.counter.help"];
   const emptyNew = [...frame, "tour.counter.empty-new", "tour.counter.scan"];
@@ -102,6 +102,29 @@ describe("the cashier phone's tour of Orders", () => {
     expect(left.status).toBe("idle");
     const again = run(left, seen("counter-orders", emptyNew), { type: "open", topicId: "tour-counter-orders" }, { type: "start" });
     expect(view(again, topics)!.anchor).toBe("tour.counter.tabs");
+  });
+
+  const shown = (page: string, present: string[]) =>
+    parts(run(initialState, seen(page, present), { type: "open", topicId: `tour-${page}` }, { type: "start" })).map((anchor) => anchor.replace("tour.counter.", ""));
+
+  it("teaches Stamps as it stands: the form, a customer's card, or only that loyalty is off", () => {
+    const s = (...names: string[]) => names.map((name) => `tour.counter.${name}`);
+    expect(shown("counter-stamps", s("stamps.how", "stamps.scan", "stamps.find", "stamps.add", "stamps.phone"))).toEqual(["stamps.phone", "stamps.add", "stamps.find", "stamps.scan", "stamps.how"]);
+    expect(shown("counter-stamps", s("card.next", "card.pin", "card.message", "card.undo", "card.give", "stamps.add-bill", "card.count")))
+      .toEqual(["card.count", "stamps.add-bill", "card.give", "card.undo", "card.pin", "card.message", "card.next"]);
+    // the lessons' own markers stay on the form while loyalty is off, and the tour names none of them
+    expect(shown("counter-stamps", [...s("stamps.how", "stamps.off"), "counter.phone", "counter.stamp", "counter.find"])).toEqual(["stamps.off", "stamps.how"]);
+  });
+
+  it("makes sense of Sold out today with no items, and with a page that is not published", () => {
+    const always = ["tour.counter.sold-out.until", "tour.counter.sold-out.back"];
+    expect(shown("counter-sold-out", [...always, "counter.sold-out.empty"])).toEqual(["sold-out.until", "counter.sold-out.empty", "sold-out.back"]);
+    expect(shown("counter-sold-out", [...always, "counter.sold-out.unpublished"])).toEqual(["sold-out.until", "counter.sold-out.unpublished", "sold-out.back"]);
+  });
+
+  it("ends More when Sold out today opens over it", () => {
+    const more = run(initialState, seen("counter-more", ["counter.sold-out"]), { type: "open", topicId: "tour-counter-more" }, { type: "start" });
+    expect(run(more, seen("counter-sold-out", ["tour.counter.sold-out.until"])).status).toBe("idle");
   });
 
   it("does not stop a cashier lesson, which names no screen, when the page changes", () => {

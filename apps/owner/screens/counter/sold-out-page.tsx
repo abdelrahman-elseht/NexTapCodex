@@ -37,13 +37,13 @@ export function SoldOutPage({ ar, soldOut, onBack }: { ar: boolean; soldOut: Sol
   const groups = menu ? menuGroups(menu, query, ar) : [];
   return (
     <div className="grid gap-3" data-testid="cashier-sold-out" data-help="counter.sold-out.page">
-      <Button type="button" variant="ghost" size="touch" className="justify-self-start -ms-3" data-testid="sold-out-back" onClick={onBack}>
+      <Button type="button" variant="ghost" size="touch" className="justify-self-start -ms-3" data-testid="sold-out-back" data-help="tour.counter.sold-out.back" onClick={onBack}>
         <Back aria-hidden="true" className="size-5" />{tr("Back", "رجوع")}
       </Button>
       <h1 className="text-2xl font-bold">{tr("Sold out today", "نفد اليوم")}</h1>
-      <p className="text-sm text-muted-foreground">{tr("Ran out? Press Sold out. It comes back by itself at 4 AM.", "انتهى الصنف؟ اضغط «نفد». يعود وحده الساعة 4 صباحًا.")}</p>
+      <p data-help="tour.counter.sold-out.until" className="text-sm text-muted-foreground">{tr("Ran out? Press Sold out. It comes back by itself at 4 AM.", "انتهى الصنف؟ اضغط «نفد». يعود وحده الساعة 4 صباحًا.")}</p>
       {loadFailed && (
-        <div className="grid justify-items-start gap-2" role="alert">
+        <div className="grid justify-items-start gap-2" role="alert" data-help="tour.counter.sold-out.failed">
           <p className="text-sm font-medium text-destructive">{tr("The menu did not load. Check the internet.", "لم تُفتح القائمة. تأكد من الإنترنت.")}</p>
           <Button type="button" variant="outline" size="touch" onClick={() => void soldOut.load()}>{tr("Try again", "حاول مرة أخرى")}</Button>
         </div>
@@ -52,7 +52,7 @@ export function SoldOutPage({ ar, soldOut, onBack }: { ar: boolean; soldOut: Sol
       {menu && !menu.published && <p className="text-sm" data-testid="sold-out-unpublished" data-help="counter.sold-out.unpublished">{tr("The customer page is not published yet. Ask the owner to publish it.", "صفحة العملاء لم تُنشر بعد. اطلب من المالك نشرها.")}</p>}
       {menu?.published && menu.products.length === 0 && <p className="text-sm" data-help="counter.sold-out.empty">{tr("There are no items on the menu yet.", "لا توجد أصناف في القائمة بعد.")}</p>}
       {menu && menu.products.length > 0 && (
-        <div className="relative">
+        <div className="relative" data-help="tour.counter.sold-out.search">
           <Search aria-hidden="true" className="pointer-events-none absolute start-3.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
           <Input type="search" dir="auto" autoComplete="off" value={query} onChange={(event) => setQuery(event.target.value)}
             aria-label={tr("Search items", "ابحث عن صنف")} placeholder={tr("Search items", "ابحث عن صنف")}
@@ -75,12 +75,15 @@ export function SoldOutPage({ ar, soldOut, onBack }: { ar: boolean; soldOut: Sol
                       <span className="block text-base font-medium break-words"><bdi>{itemName(item.title, ar)}</bdi></span>
                       {out && <span className="block text-sm font-medium text-destructive">{tr("Sold out until 4 AM", "نفد حتى الساعة 4 صباحًا")}</span>}
                     </span>
+                    {/* the page tour lights one button of each kind; the lesson follows the button itself */}
+                    <span className="shrink-0" data-help={out ? "tour.counter.sold-out.again" : "tour.counter.sold-out.mark"}>
                     <Button type="button" variant={out ? "default" : "outline"} size="touch" className="shrink-0" disabled={busy}
                       data-testid="sold-out-toggle" data-help="counter.sold-out.toggle" data-help-item={item.id}
                       data-help-state={busy ? "saving" : !marked.current.has(item.id) ? undefined : problem ? "failed" : out ? "saved" : undefined}
                       onClick={() => { marked.current.add(item.id); void soldOut.set(item, !out); }}>
                       {busy ? tr("Saving…", "جارٍ الحفظ…") : out ? tr("Sell again", "إعادة البيع") : tr("Sold out", "نفد")}
                     </Button>
+                    </span>
                   </div>
                   {problem && !busy && (
                     <div className="flex flex-wrap items-center justify-between gap-2" role="alert">

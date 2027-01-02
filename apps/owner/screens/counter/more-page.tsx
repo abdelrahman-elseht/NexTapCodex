@@ -58,15 +58,17 @@ export function MorePage({ ar, base, name, alerts, turnOn, stops, open, onOpen, 
     <div className="grid divide-y border-t">
       {stops.shown && (
         <section>
+          <div data-help={stops.publishFirst ? "tour.counter.more.unpublished" : "tour.counter.more.stops"}>
           <Row testId="more-stops" label={tr("Stop orders", "إيقاف الطلبات")} open={open === "stops"} onPress={() => toggle("stops")} danger={Boolean(stopped)}
             detail={stops.publishFirst ? tr("Not published", "الصفحة غير منشورة") : stopped ? tr(`Stopped: ${stopped}`, `متوقف: ${stopped}`) : tr("All open", "كلها مفتوحة")} />
+          </div>
           {open === "stops" && <div className="pb-3"><OrderStopsCard locale={ar ? "ar" : "en"} source={stopsSource} /></div>}
         </section>
       )}
       <Row testId="more-sold-out" help="counter.sold-out" label={tr("Sold out today", "نفد اليوم")} onPress={() => { onOpen("sold-out"); window.scrollTo?.(0, 0); }}
         detail={soldOut.count ? (ar ? arCount(soldOut.count, ["صنف واحد", "صنفان", "أصناف", "صنفًا"]) : enCount(soldOut.count, "item")) : undefined} />
       <section>
-        <Row testId="more-alerts" label={tr("Alerts and ring", "التنبيهات والرنين")} open={open === "alerts"} onPress={() => toggle("alerts")} danger={off || !ring.wanted}
+        <Row testId="more-alerts" help="tour.counter.more.alerts" label={tr("Alerts and ring", "التنبيهات والرنين")} open={open === "alerts"} onPress={() => toggle("alerts")} danger={off || !ring.wanted}
           detail={off ? tr("Alerts off", "التنبيهات متوقفة") : ring.wanted ? tr("Ring on", "الرنين يعمل") : tr("Ring off", "الرنين متوقف")} />
         {open === "alerts" && (
           <div className="grid justify-items-start gap-3 pb-4 text-sm" data-testid="alerts-section">
@@ -86,10 +88,10 @@ export function MorePage({ ar, base, name, alerts, turnOn, stops, open, onOpen, 
         )}
       </section>
       <Row testId="more-language" label={tr("Language", "اللغة")} onPress={() => setLocale(ar ? "en" : "ar")} detail={<span lang={ar ? "en" : "ar"}>{ar ? "English" : "العربية"}</span>} />
-      <Row testId="more-help" label={tr("Help", "مساعدة")} onPress={onHelp} />
-      <Row testId="more-sign-out" label={tr("Change cashier", "تغيير الكاشير")} detail={leavingSession ? tr("Signing out…", "جارٍ تسجيل الخروج…") : name}
+      <Row testId="more-help" help="tour.counter.more.help" label={tr("Help", "مساعدة")} onPress={onHelp} />
+      <Row testId="more-sign-out" help="tour.counter.more.cashier" label={tr("Change cashier", "تغيير الكاشير")} detail={leavingSession ? tr("Signing out…", "جارٍ تسجيل الخروج…") : name}
         onPress={() => { if (leavingSession) return; setLeavingSession(true); void onSignOut().finally(() => setLeavingSession(false)); }} />
-      <Row testId="more-leave" label={tr("Leave cashier mode", "الخروج من وضع الكاشير")} detail={tr("Manager PIN", "رقم المدير السري")} onPress={onLeave} />
+      <Row testId="more-leave" help="tour.counter.more.leave" label={tr("Leave cashier mode", "الخروج من وضع الكاشير")} detail={tr("Manager PIN", "رقم المدير السري")} onPress={onLeave} />
     </div>
     </div>
   );

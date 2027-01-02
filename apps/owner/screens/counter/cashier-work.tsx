@@ -116,8 +116,9 @@ export function CashierWork({ ar, setLocale, lock, state, help, onSignedOut, onL
   const pressing = orders.tabs.new.length > 0 || ring.calledOff.length > 0 || later.due.length > 0 || Boolean(unrung.line) || Boolean(soldOut.toast)
     || Boolean(orders.holding.held) || orders.holding.failed.length > 0 || orders.session.notices.some(serious);
   const openHelp = () => navigate("/owner/help");
-  // Stamps and More have no tour yet
-  const showPage = () => { if (page === "orders" && !aside && !pressing) startTour("counter-orders"); else openHelp(); };
+  // the page on view, as the tours name it: Sold out today is a page of its own, so opening it ends the tour of More
+  const screen = `counter-${helping ? "help" : page === "more" && section === "sold-out" ? "sold-out" : page}`;
+  const showPage = () => { if (!aside && !pressing) startTour(screen); else openHelp(); };
 
   return (
     <>
@@ -149,7 +150,7 @@ export function CashierWork({ ar, setLocale, lock, state, help, onSignedOut, onL
         onScreen={page === "orders" ? openEntry?.key : undefined}
         above={soldOut.toast ? <>{unrung.line}<SoldOutToast ar={ar} soldOut={soldOut} /></> : unrung.line} />}
       {unrung.window}
-      <HelpLauncher businessId="counter" pageId={pageId} screen={`counter-${helping ? "help" : page}`} locale={locale} counter aside={aside} tourAside={pressing} />
+      <HelpLauncher businessId="counter" pageId={pageId} screen={screen} locale={locale} counter aside={aside} tourAside={pressing} />
     </>
   );
 }

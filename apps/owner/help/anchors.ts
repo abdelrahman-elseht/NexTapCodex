@@ -156,6 +156,15 @@ export const ANCHORS = [
   /** The cashier phone's Orders page (help/topics/counter-tours.ts). `empty-new`: New with nothing in it, on a phone new
    *  orders reach. `empty`: any other tab with nothing in it. */
   "tour.counter.tabs", "tour.counter.scan", "tour.counter.list", "tour.counter.empty-new", "tour.counter.empty", "tour.counter.ring", "tour.counter.help",
+  /** Its Stamps page: the form, the camera (`photo`: it did not open), then the card once found. `*-bill`: with the box
+   *  about the bill. None of them, only `off`, while loyalty is off: nothing there works then. */
+  "tour.counter.stamps.off", "tour.counter.stamps.phone", "tour.counter.stamps.add", "tour.counter.stamps.add-bill", "tour.counter.stamps.find",
+  "tour.counter.stamps.scan", "tour.counter.stamps.point", "tour.counter.stamps.photo", "tour.counter.stamps.cancel", "tour.counter.stamps.how",
+  "tour.counter.card.new", "tour.counter.card.count", "tour.counter.card.wait", "tour.counter.card.held", "tour.counter.card.give",
+  "tour.counter.card.give-code", "tour.counter.card.confirm", "tour.counter.card.undo", "tour.counter.card.pin", "tour.counter.card.message", "tour.counter.card.next",
+  /** Its More page (the Sold out today row is `counter.sold-out`), and the Sold out today page. */
+  "tour.counter.more.stops", "tour.counter.more.unpublished", "tour.counter.more.alerts", "tour.counter.more.help", "tour.counter.more.cashier", "tour.counter.more.leave",
+  "tour.counter.sold-out.until", "tour.counter.sold-out.failed", "tour.counter.sold-out.search", "tour.counter.sold-out.mark", "tour.counter.sold-out.again", "tour.counter.sold-out.back",
 ] as const;
 
 /** Markers on the rows of a list; each also carries `data-help-item=<id>`, so a step can wait for a new one. */

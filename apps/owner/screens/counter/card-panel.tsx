@@ -53,22 +53,24 @@ export function CardPanel({ ar, state, stamps, found }: { ar: boolean; state: Co
         <span className="shrink-0 text-sm text-muted-foreground" dir="ltr">•••{found.last3}</span>
       </div>
       {card ? (
-        <>
+        <div className="grid gap-3" data-help="tour.counter.card.count">
           <Dots card={card} />
           <p className="text-base">{tr(`${stampsTowardNext(card)} of ${card.stampsNeeded} stamps`, `${stampsTowardNext(card)} من ${arCount(card.stampsNeeded, ["ختم واحد", "ختمين", "أختام", "ختمًا"])}`)}
             {card.rewardsReady > 0 && <strong> · {tr(`${card.rewardsReady} ${reward} ready`, `${reward} جاهز (${card.rewardsReady})`)}</strong>}</p>
-        </>
+        </div>
       ) : (
+        <div data-help="tour.counter.card.new">
         <label className="grid gap-1 text-sm" data-help="counter.new-guest">
           {tr("First name (optional)", "الاسم الأول (اختياري)")}
           <Input value={firstName} maxLength={40} onChange={(event) => setFirstName(event.target.value)} autoComplete="off" />
         </label>
+        </div>
       )}
-      {held && <p role="status" data-testid="gift-held" className="rounded-md bg-amber-100 p-2 text-sm text-amber-950">
+      {held && <p role="status" data-testid="gift-held" data-help="tour.counter.card.held" className="rounded-md bg-amber-100 p-2 text-sm text-amber-950">
         {tr(`The customer is using this gift in ${heldAt}${held.n ? ` (${held.n})` : ""}, from ${clock(new Date(held.a).toISOString(), false)}. Confirm or ignore that order first.`,
           `العميل يستخدم هذه الهدية في ${heldAt}${held.n ? ` (${held.n})` : ""}، الساعة ${clock(new Date(held.a).toISOString(), true)}. أكّد الطلب أو تجاهله أولًا.`)}</p>}
       {confirming ? (
-        <div className="grid gap-2 border-y py-3">
+        <div className="grid gap-2 border-y py-3" data-help="tour.counter.card.confirm">
           <p className="text-base font-medium">{tr(`Give 1 ${reward} to ${card?.firstName ?? "this customer"}?`, `تسليم ${reward} إلى ${card?.firstName ?? "هذا العميل"}؟`)}</p>
           <div className="grid grid-cols-2 gap-2">
             <Button type="button" variant="outline" size="touch-lg" onClick={() => setConfirming(false)}>{tr("Cancel", "إلغاء")}</Button>
@@ -82,25 +84,27 @@ export function CardPanel({ ar, state, stamps, found }: { ar: boolean; state: Co
       ) : byCode ? (
         // Found by the customer's free-item code: no phone number here, so only the free item can be given.
         ready ? (
-          <Button type="button" variant="secondary" size="touch-lg" className="text-base" disabled={busy} onClick={() => { setDone(""); setConfirming(true); }}>
+          <Button type="button" data-help="tour.counter.card.give" variant="secondary" size="touch-lg" className="text-base" disabled={busy} onClick={() => { setDone(""); setConfirming(true); }}>
             {tr(`Give ${reward}`, `سلّم ${reward}`)}
           </Button>
         ) : !held && <p role="status" className="text-sm">{tr("No free item is ready on this card.", "لا توجد هدية جاهزة على هذه البطاقة.")}</p>
       ) : (
         <>
+          <div className="grid gap-3" data-help={waitUntil ? "tour.counter.card.wait" : stamps.minimumMinor > 0 ? "tour.counter.stamps.add-bill" : "tour.counter.stamps.add"}>
           {!waitUntil && <MinimumBox stamps={stamps} />}
           <Button type="button" size="touch-lg" className="h-14 text-lg" disabled={busy || needsMin || Boolean(waitUntil)} onClick={() => void run<{ card: CardView }>("/stamp",
             { phone: found.phone, idempotencyKey: stampKey.current, ...minPart, ...(!card && firstName.trim() ? { firstName: firstName.trim() } : {}) },
             (data) => { tap(); stamps.setMeetsMin(false); setFound({ ...found, card: data.card }); setDone(tr("Stamp added.", "تمت إضافة الختم.")); }, stampKey)}>
             {waitUntil ? tr(`Next stamp from ${clock(waitUntil, false)}`, `الختم التالي من ${clock(waitUntil, true)}`) : card ? tr("Add stamp", "أضف ختمًا") : tr("Add first stamp", "أضف أول ختم")}
           </Button>
+          </div>
           {ready && (manager || byCode ? (
-            <Button type="button" variant="secondary" size="touch-lg" className="text-base" disabled={busy} onClick={() => { setDone(""); setConfirming(true); }}>
+            <Button type="button" data-help="tour.counter.card.give" variant="secondary" size="touch-lg" className="text-base" disabled={busy} onClick={() => { setDone(""); setConfirming(true); }}>
               {tr(`Give ${reward}`, `سلّم ${reward}`)}
             </Button>
           ) : <GiftNeedsCustomer stamps={stamps} reward={reward} />)}
           {card?.lastStampEventId && (
-            <Button type="button" variant="ghost" size="touch" disabled={busy} onClick={() => void run<{ card: CardView }>("/undo", { phone: found.phone, eventId: card.lastStampEventId },
+            <Button type="button" data-help="tour.counter.card.undo" variant="ghost" size="touch" disabled={busy} onClick={() => void run<{ card: CardView }>("/undo", { phone: found.phone, eventId: card.lastStampEventId },
               (data) => { setFound({ ...found, card: data.card }); setDone(tr("Last stamp undone.", "تم إلغاء آخر ختم.")); })}>
               {tr("Undo last stamp", "إلغاء آخر ختم")}
             </Button>
@@ -121,8 +125,8 @@ export function CardPanel({ ar, state, stamps, found }: { ar: boolean; state: Co
       ))}
       {card && !byCode && <ClearPin key={found.phone} stamps={stamps} phone={found.phone} manager={manager} />}
       {done && <p role="status" className="text-base font-medium text-[var(--text-success,inherit)]">{done}</p>}
-      {card && !confirming && !byCode && <ShareCard ar={ar} phone={found.phone} card={card} reward={reward} place={state.pageTitle} freeLink={stamps.freeLink} />}
-      <Button type="button" variant="outline" size="touch-lg" onClick={stamps.reset}>{tr("Next customer", "العميل التالي")}</Button>
+      {card && !confirming && !byCode && <div data-help="tour.counter.card.message"><ShareCard ar={ar} phone={found.phone} card={card} reward={reward} place={state.pageTitle} freeLink={stamps.freeLink} /></div>}
+      <Button type="button" data-help="tour.counter.card.next" variant="outline" size="touch-lg" onClick={stamps.reset}>{tr("Next customer", "العميل التالي")}</Button>
     </section>
   );
 }

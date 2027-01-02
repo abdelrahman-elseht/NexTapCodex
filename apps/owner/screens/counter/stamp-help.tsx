@@ -13,7 +13,8 @@ export function waitText(minutes: number, ar: boolean): string {
   return ar ? `${n} ${n >= 3 && n <= 10 ? arabicFew : arabic}` : `${n} ${n === 1 ? en.slice(0, -1) : en}`;
 }
 
-export function StampHelp({ ar, cooldownMinutes, undoMinutes }: { ar: boolean; cooldownMinutes: number; undoMinutes: number }) {
+export function StampHelp({ ar, cooldownMinutes, undoMinutes, inTour = true }: { ar: boolean; cooldownMinutes: number; undoMinutes: number;
+  /** Not a part of the page tour under a customer's card, which has enough parts of its own. */ inTour?: boolean }) {
   const lines = ar ? [
     "تأكيد الطلب يضيف الختم بنفسه عندما يكون للطلب رقم. وإلغاء الختم بجانبه، والطلب يظل مؤكدًا.",
     "اختم فقط إذا كان الرقم هو نفسه رقم محادثة العميل على واتساب، أو أراك العميل رقمه.",
@@ -33,7 +34,7 @@ export function StampHelp({ ar, cooldownMinutes, undoMinutes }: { ar: boolean; c
   ];
   return (
     <details className="border-b text-sm">
-      <summary className="min-h-12 cursor-pointer content-center text-base font-medium">{ar ? "كيف تعمل الأختام" : "How stamps work"}</summary>
+      <summary data-help={inTour ? "tour.counter.stamps.how" : undefined} className="min-h-12 cursor-pointer content-center text-base font-medium">{ar ? "كيف تعمل الأختام" : "How stamps work"}</summary>
       <ul className="grid list-disc gap-1.5 ps-5 pb-3 text-muted-foreground">{lines.map((line) => <li key={line}>{line}</li>)}</ul>
     </details>
   );

@@ -114,7 +114,7 @@ export function FreeCodeScanner({ ar, onCode, onCancel, accept = freeCodeToken, 
         <p role="alert" className="text-base font-medium text-destructive">{tr("The camera could not open.", "تعذر فتح الكاميرا.")}</p>
         <input ref={picker} type="file" accept="image/*" capture="environment" className="sr-only" tabIndex={-1} aria-hidden="true" data-testid="code-photo"
           onChange={(event) => { const file = event.target.files?.[0]; event.target.value = ""; if (file) void readTaken(file); }} />
-        <Button type="button" size="touch-lg" className="h-14 gap-2 text-base" disabled={photo === "reading"} onClick={() => picker.current?.click()}>
+        <Button type="button" data-help="tour.counter.stamps.photo" size="touch-lg" className="h-14 gap-2 text-base" disabled={photo === "reading"} onClick={() => picker.current?.click()}>
           <Camera aria-hidden="true" className="size-5" />{photo === "reading" ? tr("Reading the photo…", "جارٍ قراءة الصورة…") : tr("Take a photo of the code", "التقط صورة للكود")}
         </Button>
         <p className="text-sm text-muted-foreground">{tr("Hold this phone over the code on the customer's phone, so the code fills the photo.", "ضع هذا الهاتف فوق الكود الظاهر على هاتف العميل، حتى يملأ الكود الصورة.")}</p>
@@ -127,21 +127,21 @@ export function FreeCodeScanner({ ar, onCode, onCancel, accept = freeCodeToken, 
           {tr("Try again", "حاول مرة أخرى")}
         </Button>
         <p className="text-sm text-muted-foreground">{tr(`Or ${orElse}.`, `أو ${orElse}.`)}</p>
-        <Button type="button" variant="outline" className="h-12 text-base" onClick={onCancel}>{tr("Cancel", "إلغاء")}</Button>
+        <Button type="button" data-help="tour.counter.stamps.cancel" variant="outline" className="h-12 text-base" onClick={onCancel}>{tr("Cancel", "إلغاء")}</Button>
       </section>
     );
   }
 
   return (
     <section className="grid gap-3" aria-label={label} data-testid="free-code-scanner">
-      <p className="text-sm font-medium">{tr("Point the camera at the code on the guest's phone.", "وجّه الكاميرا إلى الكود على هاتف العميل.")}</p>
+      <p data-help="tour.counter.stamps.point" className="text-sm font-medium">{tr("Point the camera at the code on the guest's phone.", "وجّه الكاميرا إلى الكود على هاتف العميل.")}</p>
       {problem ? <p role="alert" className="text-sm text-destructive">{problem}</p> : (
         <video ref={video} className="aspect-square w-full rounded-xl bg-black object-cover" muted playsInline aria-hidden="true" />
       )}
       {wrongCode && !problem && <p role="status" className="text-sm text-muted-foreground">{wrong ?? tr("That is not a free-item code.", "هذا ليس كود هدية.")}</p>}
       {slow && !wrongCode && !problem && <p role="status" className="text-sm text-muted-foreground">{tr(`Not reading yet? Let the code fill most of the picture and turn up the guest's screen brightness, or ${orElse}.`,
         `لم تتم القراءة بعد؟ قرّب الهاتف حتى يملأ الكود معظم الصورة وارفع سطوع شاشة العميل، أو ${orElse}.`)}</p>}
-      <Button type="button" variant="outline" className="h-12 text-base" onClick={onCancel}>{tr("Cancel", "إلغاء")}</Button>
+      <Button type="button" data-help="tour.counter.stamps.cancel" variant="outline" className="h-12 text-base" onClick={onCancel}>{tr("Cancel", "إلغاء")}</Button>
     </section>
   );
 }
