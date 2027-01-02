@@ -56,6 +56,41 @@ describe("the cashier uses a customer's gift on their order", () => {
   const cancel = (orderId: string) => shop.staff(`branch-a/pager/orders/${orderId}/cancel`, {});
   const status = (orderId: string, device: string) => shop.guest("pager/branch-a/status", { orderId }, device).then(json);
 
+  // service 12% (and on a delivery a 20.00 fee), then tax 14% on both; the cafe's offer takes 10% off. m: the gift's own amount.
+  const ALL = { taxPercent: 14, servicePercent: 12 }, TEN_OFF = { id: "ten", on: true, kind: "order_off", pct: 10 };
+  const DELIVERY = { mode: "delivery", tableNumber: undefined, details: "12 Nile St" };
+  it.each([
+    // 130 - 50 = 80; + 9.60 + 12.544 = 102.14
+    { name: "a free item", gift: FREE_LATTE, total: 10214, itemsOff: 5000 },
+    // half of 130 is 65, at most 40: 90 + 10.80 + 14.112 = 114.91
+    { name: "a percent with a limit", gift: HALF_OFF, total: 11491, itemsOff: 4000 },
+    // two items for 90 instead of 130
+    { name: "a set price", gift: PAIR, total: 11491, itemsOff: 4000 },
+    // 130 - 13 = 117, half is 58.50, at most 40: 77 + 9.24 + 12.0736 = 98.31; the offer still takes its 13
+    { name: "a percent beside an offer", gift: HALF_OFF, deals: [TEN_OFF], total: 9831, itemsOff: 4000 },
+    // the offer now has only the 80 cake: 8, not 13, so 50 is not what the order's discount grew by
+    { name: "a free item that leaves an offer less", gift: FREE_LATTE, deals: [TEN_OFF], total: 9193, itemsOff: undefined },
+    // 90 instead of 117: the offer's 13 is gone
+    { name: "a gift that replaces the offers", gift: { ...HALF_OFF, alone: true }, deals: [TEN_OFF], total: 11491, itemsOff: undefined },
+    { name: "free delivery", gift: FREE_DELIVERY, order: DELIVERY, total: 16598, itemsOff: undefined },
+    // 80 + 9.60 + 12.544 + the fee 20
+    { name: "a free item on a delivery", gift: FREE_LATTE, order: DELIVERY, total: 12214, itemsOff: 5000 },
+  ])("says what $name took off before service and tax, only when that is exact", async ({ gift, deals, order, total, itemsOff }) => {
+    await shop.reset();
+    await republish((page) => { page.profile.orderCharges = { onsite: ALL, delivery: { ...ALL, deliveryFeeMinor: 2000 } }; page.profile.orderDeals = deals ?? []; });
+    expect((await shop.program({ gift })).status).toBe(200);
+    await shop.stamps(3);
+    const orderId = await sent(order), check = async () => (await json(await shop.staff(`branch-a/pager/orders/${orderId}`, { action: "check" }))).order.gift as Json;
+    const applied = await apply(orderId, total), shown = [applied.body.itemsOffMinor];
+    expect(applied).toMatchObject({ status: 200, body: { totalMinor: total } });
+    shown.push((await check()).itemsOffMinor);
+    expect((await shop.confirm(orderId, "a", null)).status).toBe(200);
+    shown.push((await check()).itemsOffMinor);
+    expect(shown).toEqual([itemsOff, itemsOff, itemsOff]);
+    expect((await cancel(orderId)).status).toBe(200);
+    expect(await check()).not.toHaveProperty("itemsOffMinor");
+  });
+
   describe.each([
     { name: "a free item", gift: FREE_LATTE, total: WITH_GIFT, order: {} },
     { name: "a part off the whole order, with its limit", gift: HALF_OFF, total: 9900, order: {} },

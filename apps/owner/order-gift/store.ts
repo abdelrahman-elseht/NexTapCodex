@@ -32,7 +32,7 @@ export function readGift(value: unknown): StaffGift {
   const asked = ask && (["waiting", "declined", "expired", "done", "refused"] as const).find((one) => one === ask.state);
   return {
     ...(gift && state && amount(gift.totalMinor) ? { gift: { en: text(gift.en), ar: text(gift.ar), totalMinor: gift.totalMinor, currency: text(gift.currency), state,
-      ...(amount(gift.service) ? { service: gift.service } : {}), ...(amount(gift.tax) ? { tax: gift.tax } : {}) } } : {}),
+      ...(amount(gift.service) ? { service: gift.service } : {}), ...(amount(gift.tax) ? { tax: gift.tax } : {}), ...(amount(gift.itemsOffMinor) ? { itemsOffMinor: gift.itemsOffMinor } : {}) } } : {}),
     ...(ask && asked && amount(ask.totalMinor) && amount(ask.withGiftMinor) && amount(ask.until) ? { giftAsk: { en: text(ask.en), ar: text(ask.ar), totalMinor: ask.totalMinor,
       withGiftMinor: ask.withGiftMinor, currency: text(ask.currency), until: ask.until, by: text(ask.by), state: asked, ...(typeof ask.reason === "string" ? { reason: text(ask.reason) } : {}) } } : {}),
   };
@@ -96,7 +96,8 @@ export function giftedOrder<T extends PagerOrder>(order: T, gift: (GiftOnOrder &
   if (!gift || !prices || (gift.currency && gift.currency !== prices.currency)) return order;
   const difference = prices.total - gift.totalMinor;
   if (gift.state === "held" || gift.state === "used") {
-    return !off && difference > 0 ? { ...order, prices: { ...prices, total: gift.totalMinor }, gifted: { en: gift.en, ar: gift.ar, off: difference } } : order;
+    return !off && difference > 0 ? { ...order, prices: { ...prices, total: gift.totalMinor }, gifted: { en: gift.en, ar: gift.ar, off: difference,
+      ...(gift.itemsOffMinor && gift.itemsOffMinor <= difference ? { itemsOff: gift.itemsOffMinor } : {}) } } : order;
   }
   if (difference >= 0) return order;
   // the gift is a line of its own among the offers (order-pricing.ts), so the subtotal stands; the charges were on what was left

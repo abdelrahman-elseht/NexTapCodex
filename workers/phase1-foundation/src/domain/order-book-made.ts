@@ -1,7 +1,7 @@
 // Owns what happens to one order after staff confirm it (owner, Dec 20 and 22): marked ready by staff, received by the guest (their "I got
 // it", a state of its own after ready), the guest's Web Push subscription, and a staff cancel that also closes its stamp. Statements over the page's order book for domain/order-book.ts, which has the class and
 // every rule up to the confirm; the push itself is domain/guest-pager.ts and the stamps on the cards order-staff-cancel.ts.
-import { staffGift, type StaffGift } from "./order-book-ask";
+import { GIFT_RECORD, staffGift, type StaffGift } from "./order-book-ask";
 import { withOrderGift, type OrderGift } from "./order-book-gift";
 import type { OrderSql } from "./order-book-schema";
 
@@ -75,18 +75,18 @@ export type StaffView = { state: "waiting" | "confirmed" | "ignored" | "cancelle
   stamped?: true; ready?: true; received?: true; receivedAge?: number } & StaffGift;
 
 export async function staffView(sql: OrderSql, pageId: string, orderId: string, now: number): Promise<StaffView | null> {
-  const row = (await sql.all<{ state: string; off: number; staff: number | null; staffBy: string | null; by: string | null; ready: number | null; got: number | null; stamped: string | null; gift: string | null; ask: string | null }>(
-    `SELECT state,guest_cancelled AS off,staff_cancelled_at AS staff,staff_cancelled_by AS "staffBy",closed_by AS "by",ready_at AS ready,guest_got_at AS got,claim_stamped_at AS stamped,gift,gift_ask AS ask
+  const row = (await sql.all<{ state: string; off: number; staff: number | null; staffBy: string | null; by: string | null; ready: number | null; got: number | null; stamped: string | null; gift: string | null; ask: string | null; record: string | null }>(
+    `SELECT state,guest_cancelled AS off,staff_cancelled_at AS staff,staff_cancelled_by AS "staffBy",closed_by AS "by",ready_at AS ready,guest_got_at AS got,claim_stamped_at AS stamped,gift,gift_ask AS ask,${GIFT_RECORD}
     FROM order_book WHERE id=? AND page_id=? AND state<>'blocked'`, orderId, pageId))[0];
   if (!row) return null;
   // an order called off says what became of its gift, with no request: nothing is left to approve
   const offGift = () => staffGift(row.gift, null, now, true);
   if (row.state === "ignored") return { state: "ignored", ...offGift() };
-  if (row.state !== "done") return { state: "waiting", ...staffGift(row.gift, row.ask, now) };
+  if (row.state !== "done") return { state: "waiting", ...staffGift(row.gift, row.ask, now, false, { id: orderId, text: row.record }) };
   if (Number(row.off) === 1) return { state: "cancelled", cancelledBy: "guest", ...offGift() };
   if (row.staff) return { state: "cancelled", cancelledBy: row.staffBy === BY_GUEST ? "guest" : "staff", ...offGift() };
   return { state: "confirmed", by: row.by ?? "", ...(row.stamped ? { stamped: true as const } : {}), ...(row.ready ? { ready: true as const } : {}),
-    ...(row.got ? { received: true as const, receivedAge: gotAge(row.got, now) } : {}), ...staffGift(row.gift, row.ask, now) };
+    ...(row.got ? { received: true as const, receivedAge: gotAge(row.got, now) } : {}), ...staffGift(row.gift, row.ask, now, false, { id: orderId, text: row.record }) };
 }
 
 /** Keeps the guest's subscription on its order until it is ready. From the phone that sent the order (its device key); an order a

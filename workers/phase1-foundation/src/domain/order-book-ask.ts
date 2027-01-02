@@ -1,7 +1,8 @@
 // Owns a cashier's request for a customer's gift on an order, on the order's own row (order_book.gift_ask, schema 12): what it
 // says, what the guest's page and the staff's screens are told of it and of a gift staff applied, and its two statements. Excludes
 // who may ask and answer and what an answer does (domain/loyalty-gift-ask.ts), and the gift itself (order-book-gift.ts).
-import { giftFrom, giftNames, giftsOf, goneFrom, type GiftEnd } from "./order-book-gift";
+import { giftFrom, giftNames, giftsOf, goneFrom, itemsOff, type GiftEnd } from "./order-book-gift";
+import { readRecord } from "./order-records";
 import type { OrderSql } from "./order-book-schema";
 
 /** How long the customer has to answer. */
@@ -24,17 +25,23 @@ export function guestAsk(askText: string | null | undefined, giftText: string | 
   return ask && !ask.s && !giftText && now < ask.at + ASK_MS ? { giftAsk: named(ask) } : {};
 }
 
+/** The order's record, read from its row only when it has a gift. */
+export const GIFT_RECORD = "CASE WHEN gift IS NOT NULL THEN record END AS record";
+
 /** `gift`: one staff applied to this order, or, on a cancelled or ignored order, one from the guest's cart too, with the total the order
- * now reads (a lost or returned one: without it, with its service charge and tax). `giftAsk`: the
+ * now reads (a lost or returned one: without it, with its service charge and tax). `itemsOffMinor`: what one that counts took off before service and tax, when that is known exactly
+ * (order-book-gift.ts itemsOff). `giftAsk`: the
  * latest request and how it stands; `reason`: why the gift could not go on, about the gift only, never about the customer's PIN. */
 export type StaffGift = {
-  gift?: { en: string; ar: string; totalMinor: number; currency: string; state: "held" | GiftEnd; service?: number; tax?: number };
+  gift?: { en: string; ar: string; totalMinor: number; currency: string; state: "held" | GiftEnd; service?: number; tax?: number; itemsOffMinor?: number };
   giftAsk?: ReturnType<typeof named> & { by: string; state: "waiting" | "declined" | "expired" | "done" | "refused"; reason?: string };
 };
-export function staffGift(giftText: string | null | undefined, askText: string | null | undefined, now: number, off = false): StaffGift {
+/** `record`: the order's record as its row has it now. */
+export function staffGift(giftText: string | null | undefined, askText: string | null | undefined, now: number, off = false, record?: { id: string; text: string | null }): StaffGift {
   const gift = giftFrom(giftText), ask = askFrom(askText), gone = goneFrom(gift, off), [en, ar] = giftNames(giftsOf(gift));
+  const taken = gift && record && !gone ? itemsOff(gift, readRecord(record.id, record.text)?.sale) : undefined;
   const on = gift && (gift.k || (off && gone && gift.x.prices)) ? { en, ar, currency: gift.x.prices?.currency ?? "", state: gone ?? gift.s ?? "held" as const,
-    totalMinor: gone ? gift.x.prices?.total ?? gift.k!.t : gift.k!.t, ...(gone && gift.x.prices ? { service: gift.x.prices.service, tax: gift.x.prices.tax } : {}) } : undefined;
+    totalMinor: gone ? gift.x.prices?.total ?? gift.k!.t : gift.k!.t, ...(gone && gift.x.prices ? { service: gift.x.prices.service, tax: gift.x.prices.tax } : {}), ...(taken ? { itemsOffMinor: taken } : {}) } : undefined;
   const state = !ask ? undefined : gift?.k || ask.s === "done" ? "done" as const : ask.s === "declined" || ask.s === "refused" ? ask.s
     : now < ask.at + ASK_MS ? "waiting" as const : "expired" as const;
   return { ...(on ? { gift: on } : {}), ...(ask && state ? { giftAsk: { ...named(ask), by: ask.n, state, ...(state === "refused" && ask.r ? { reason: ask.r } : {}) } } : {}) };
@@ -61,7 +68,7 @@ export async function swapAsk(sql: OrderSql, pageId: string, orderId: string, to
 }
 
 export async function orderStaffGift(sql: OrderSql, pageId: string, orderId: string, now: number): Promise<StaffGift> {
-  const row = (await sql.all<{ gift: string | null; ask: string | null; off: number }>(`SELECT gift,gift_ask AS ask,
+  const row = (await sql.all<{ gift: string | null; ask: string | null; off: number; record: string | null }>(`SELECT gift,gift_ask AS ask,${GIFT_RECORD},
     (state='ignored' OR guest_cancelled=1 OR staff_cancelled_at IS NOT NULL) AS off FROM order_book WHERE id=? AND page_id=?`, orderId, pageId))[0];
-  return staffGift(row?.gift, row?.ask, now, Number(row?.off) === 1);
+  return staffGift(row?.gift, row?.ask, now, Number(row?.off) === 1, row && { id: orderId, text: row.record });
 }

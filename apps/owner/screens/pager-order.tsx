@@ -31,7 +31,8 @@ export type PagerOrder = { table: string; name: string; items: PagerOrderItem[];
   /** A table order with no number, loyalty on: staff can type the guest's WhatsApp number to stamp it. */ stampByPhone?: boolean;
   /** A group order: its stamp also stamps this many other guests' cards (names never come to staff). */ groupStamps?: number;
   /** The guest's loyalty gift (`gf`): on the order, first among its offers, or asked for and not available. */ gift?: "used" | "missed";
-  /** Set on screen only (../order-gift/store.ts): a gift staff put on the order that this copy of it did not have, and what it takes off. */ gifted?: { en: string; ar: string; off: number };
+  /** Set on screen only (../order-gift/store.ts): a gift staff put on the order that this copy of it did not have, what it takes off the
+   * total, and off the items before service and tax when the server gives that exactly. */ gifted?: { en: string; ar: string; off: number; itemsOff?: number };
   /** The guest's countdown after a confirm, in minutes (`ri`). */ readyInMinutes?: number;
   /** An order for a later time (`lt`, `ls`): when the guest wants it and when staff should start (ms). */ due?: number; start?: number;
   /** Opened from the guest's cancel notification (pager-sw.js); `receivedAt` is 0 when this phone no longer had the order. */ cancelled?: boolean };

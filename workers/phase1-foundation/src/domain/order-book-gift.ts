@@ -33,6 +33,14 @@ export function giftFrom(text: string | null | undefined): OrderGift | undefined
 /** For a result that carries the order's gift, when it has one. */
 export const withOrderGift = (text: string | null | undefined): { gift?: OrderGift } => { const gift = giftFrom(text); return gift ? { gift } : {}; };
 
+/** What a gift staff applied took off the items before service and tax, when that is exactly its own amount (m); `sale`: the order's record
+ * with it. Undefined when it is not: a gift worth the delivery fee (free delivery comes off the fee, and nothing here tells it from money off
+ * of the same amount), or one that changed what the page's offers take off (it replaces them, or its item left them less to work on). */
+export function itemsOff(gift: OrderGift, sale: Pick<OrderSale, "offerMinors"> | undefined): number | undefined {
+  const [own, ...rest] = sale?.offerMinors ?? [], before = gift.x.offerMinors ?? [], fee = gift.x.prices?.delivery;
+  return gift.k && fee !== undefined && gift.m > 0 && gift.m !== fee && own === gift.m && rest.join() === before.join() ? gift.m : undefined;
+}
+
 /** What the guest's page is told of a gift staff applied, while it stands: the order's new total and the gift's name. */
 export type AppliedGift = { total: number; currency: string; en: string; ar: string };
 export function appliedGift(text: string | null | undefined): { applied?: AppliedGift } {

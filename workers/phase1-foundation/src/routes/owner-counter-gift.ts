@@ -32,7 +32,7 @@ router.post(gift + "/preview", async (context) => {
   return context.json(await previewCounterGift(placeOf(context), context.req.param("orderId") ?? ""));
 });
 
-// 200 { applied, state, already?, gift, totalMinor, beforeMinor, offMinor, currency }; a refusal is { error, ...the fresh preview }.
+// 200 { applied, state, already?, gift, totalMinor, beforeMinor, offMinor, currency, itemsOffMinor? }; a refusal is { error, ...the fresh preview }.
 // A cashier sends the customer's scanned `code`; without one they are told customer_needed and may ask (below).
 router.post(gift, async (context) => {
   const denied = await requireCounter(context, "loyalty");
@@ -41,7 +41,8 @@ router.post(gift, async (context) => {
   const result = await applyCounterGift(placeOf(context), context.req.param("orderId") ?? "", body.expectTotalMinor,
     { manager: signedManager(context.get("counterLock")!), code: body.code });
   if (result.ok) return context.json({ applied: true, state: result.state, ...(result.already ? { already: true } : {}), gift: result.gift,
-    totalMinor: result.totalMinor, beforeMinor: result.beforeMinor, offMinor: result.offMinor, currency: result.currency });
+    totalMinor: result.totalMinor, beforeMinor: result.beforeMinor, offMinor: result.offMinor, currency: result.currency,
+    ...(result.itemsOffMinor ? { itemsOffMinor: result.itemsOffMinor } : {}) });
   const status = result.error === "order_not_found" || result.error === "card_code_invalid" ? 404 : result.error === "customer_needed" ? 403 : result.error === "gift_failed" ? 503 : 409;
   return context.json({ ...result.preview, error: result.error }, status);
 });

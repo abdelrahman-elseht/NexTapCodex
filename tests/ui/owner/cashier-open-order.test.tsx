@@ -4,7 +4,7 @@
 import { chromium, expect as expectBrowser, type Browser, type Page } from "@playwright/test";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { posNote } from "@/apps/owner/screens/counter/orders/copy-text";
-import { giftedOrder } from "@/apps/owner/order-gift/store";
+import { giftedOrder, readGift } from "@/apps/owner/order-gift/store";
 import { orderMoney, plainAmount, posDiscount } from "@/apps/owner/screens/order-money";
 import type { PagerOrder } from "@/apps/owner/screens/pager-order";
 import { priceLines } from "@/workers/phase1-foundation/src/domain/order-pricing";
@@ -68,6 +68,15 @@ describe("the discount typed into a POS, before service 12% and tax 14%", () => 
     expect(posDiscount(staffGift())).toBeNull();
     expect(posDiscount(staffGift({ charges: {} }))).toBe(3000);
   });
+  it("a gift staff put on it, with what the server says it took off the items: 30.00, and with an offer 55.00", () => {
+    const answer = (total: number, itemsOffMinor?: number) => readGift({ gift: { en: "Money off", ar: "", currency: "EGP", state: "used", totalMinor: total, itemsOffMinor } }).gift;
+    // 250 - 30 = 220.00 + 26.40 service + 34.496 tax; with the offer 195.00 + 23.40 + 30.576
+    expect(posDiscount(giftedOrder(priced({}), answer(28090, 3000)))).toBe(3000);
+    expect(posDiscount(giftedOrder(priced({ deals: [tenOff] }), answer(24898, 3000)))).toBe(5500);
+    // an older answer, and one no total can have lost
+    expect(posDiscount(giftedOrder(priced({}), answer(28090)))).toBeNull();
+    expect(posDiscount(giftedOrder(priced({}), answer(28090, 90000)))).toBeNull();
+  });
   it("free delivery comes off the fee, so an order with it gives no figure, and one with another offer does", () => {
     const charges = { ...all, deliveryFeeMinor: 4000 };
     expect(posDiscount(priced({ deals: [tenOff, freeDelivery], charges, mode: "delivery" }))).toBeNull();
@@ -123,6 +132,15 @@ describe("the open order on the cashier's phone", () => {
     await expectBrowser(page.getByTestId("order-discount")).toContainText(/Discount.*34\.00.*Discount 10%/);
     expect(await copied("copy-discount")).toBe("34");
     await expectBrowser(page.getByTestId("order-total")).toContainText("306.00");
+  });
+
+  it("copies what a gift staff put on the order took off before service and tax, as the order's check says it", async () => {
+    // 250.00 + 30.00 + 39.20; with 30.00 off 280.90
+    const gift = { en: "Money off", ar: "", currency: "EGP", state: "held", totalMinor: 28090, itemsOffMinor: 3000 };
+    await answers({ check: [{ body: { order: { state: "waiting", gift } } }] });
+    await show(order({ offers: [], offerMinors: [], prices: prices(31920, { subtotal: 25000, service: 3000, tax: 3920 }) }));
+    await expectBrowser(page.getByTestId("order-total")).toContainText("280.90");
+    expect(await copied("copy-discount")).toBe("30");
   });
 
   it("has no discount to copy when free delivery is among the offers, and shows each offer with its amount", async () => {

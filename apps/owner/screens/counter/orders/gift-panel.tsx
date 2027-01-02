@@ -86,12 +86,12 @@ export function GiftPanel({ ar, base, order, manager, closed, cancelled, onSigne
 
   const apply = (preview: GiftPreview, code?: string) => once(async () => {
     const since = giftMark(id);
-    const answer = await counterCall<{ gift: { en: string; ar: string }; totalMinor: number; currency: string; state: string }>(at("gift"),
+    const answer = await counterCall<{ gift: { en: string; ar: string }; totalMinor: number; currency: string; state: string; itemsOffMinor?: number }>(at("gift"),
       { expectTotalMinor: preview.withGiftMinor, ...(code ? { code } : {}) });
     if (signedOut(answer)) { onSignedOut(); return; }
     if (!answer.ok) { await refused(answer, preview); return; }
-    const { gift: name, totalMinor, currency, state } = answer.data;
-    setOrderGift(id, { gift: { ...name, totalMinor, currency, state } }, since);
+    const { gift: name, totalMinor, currency, state, itemsOffMinor } = answer.data;
+    setOrderGift(id, { gift: { ...name, totalMinor, currency, state, itemsOffMinor } }, since);
     setStep({ at: "closed" });
   });
 

@@ -15,7 +15,7 @@ import { ORDER_STAMP_HOURS } from "./loyalty-guest";
 import { cardTarget } from "./loyalty-target";
 import { usedMark, winCodeCard, type StampNote } from "./loyalty-win";
 import type { OrderBookApi } from "./order-book";
-import { standingRecord, type CounterOrder, type GiftRowValues, type OrderGift } from "./order-book-gift";
+import { itemsOff, standingRecord, type CounterOrder, type GiftRowValues, type OrderGift } from "./order-book-gift";
 import { PRICING_PATHS, priceLines, pricingSource, stampTotalMinor, type PricingSource } from "./order-pricing";
 import { readRecord, recordText, type OrderRecord, type OrderSale, type RecordPrices } from "./order-records";
 
@@ -28,7 +28,8 @@ type Name = { en: string; ar: string };
 /** totalMinor: the order's total now; withGiftMinor, offMinor: with the gift and what that takes off. `stamped`: the order already gave
  * its stamp, which stays. */
 export type GiftPreview = { usable: boolean; reason?: GiftRefusal; gift?: Name; totalMinor?: number; withGiftMinor?: number; offMinor?: number; currency?: string; stamped?: true };
-export type GiftApplied = { ok: true; state: "held" | "used"; already?: true; gift: Name; totalMinor: number; beforeMinor: number; offMinor: number; currency: string };
+export type GiftApplied = { ok: true; state: "held" | "used"; already?: true; gift: Name; totalMinor: number; beforeMinor: number; offMinor: number; currency: string;
+  /** As in order-book-ask.ts StaffGift. */ itemsOffMinor?: number };
 export type GiftApply = GiftApplied | { ok: false; error: GiftRefusal | "prices_changed" | "gift_failed" | "customer_needed" | "card_code_invalid"; preview?: GiftPreview };
 /** Who lets the gift be used (owner, Dec 30), so a cashier cannot use it for themselves: `manager`, a signed-in one; `code`, the
  * one-time code of the card from the customer's phone, scanned now; `pinCard`, the card whose PIN the customer just typed on their
@@ -163,9 +164,9 @@ async function finish(place: CounterPlace, orderId: string, already: boolean): P
   const { db, orders, actor, now } = place;
   const order = await orders.counterOrder(orderId), gift = order?.gift;
   if (!order || !gift?.k) return changed(place, orderId);
-  const { total, currency } = gift.x.prices!;
+  const { total, currency } = gift.x.prices!, taken = itemsOff(gift, readRecord(orderId, order.record)?.sale);
   const done = (state: "held" | "used"): GiftApply => ({ ok: true, state, ...(already ? { already: true as const } : {}), gift: { en: gift.n[0], ar: gift.n[1] },
-    totalMinor: gift.k!.t, beforeMinor: total, offMinor: total - gift.k!.t, currency });
+    totalMinor: gift.k!.t, beforeMinor: total, offMinor: total - gift.k!.t, currency, ...(taken ? { itemsOffMinor: taken } : {}) });
   if (gift.s === "used") return done("used");
   if (gift.s || order.off || order.state === "ignored") {
     await freeGift(db, gift, orderId);
