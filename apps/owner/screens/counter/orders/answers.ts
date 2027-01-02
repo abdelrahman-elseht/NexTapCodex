@@ -25,9 +25,8 @@ function sent({ id, action, payload }: Held<AnswerPayload>, reply: ConfirmReply)
   record(key, order, { group: payload.group, phone: payload.phone, reply,
     marks: { state: state === "guest-cancelled" ? "cancelled" : state, ...(state === "guest-cancelled" ? { byGuest: true } : {}),
       ...(state === "done" || state === "stamped" ? { doneAt: Date.now() } : {}) } });
-  markKeptOrder(id, state);
   // off the ring's lists and the phone's notification list
-  markOrderAnswered(id);
+  markOrderAnswered(id, Date.now(), markKeptOrder(id, state));
   const tags = getCounterState().orders.filter((one) => one.tag.endsWith(id)).map((one) => one.tag);
   if (tags.length) dismissOrders(tags);
   if (cancelled) notify({ key, order, kind: state === "cancelled" ? "staff_cancelled" : "guest_cancelled" });
@@ -65,8 +64,7 @@ function settle(item: Failed<AnswerPayload>, now: OrderNow): void {
   if (item.action === "done" && now.state === "ignored") {
     const { order } = item.payload, key = keyOf(order);
     record(key, order, { marks: { state: "ignored" } });
-    markKeptOrder(item.id, "ignored");
-    markOrderAnswered(item.id);
+    markOrderAnswered(item.id, Date.now(), markKeptOrder(item.id, "ignored"));
     notify({ key, order, kind: "ignored_elsewhere" });
     answers.drop(item.id);
   } else if (now.state === "waiting") answers.settle(item, { ok: false, problem: "failed" });

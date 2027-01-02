@@ -1,6 +1,7 @@
 // The cashier's four lists, live: joins the ring's lists, the booked orders (../../../later/), this phone's order history, the held answers and what was done
 // here (tabs.ts), and re-reads when any of them changes. An order known only from the history (the app was reopened) is
-// asked about once, so one already answered on another phone does not stay in New.
+// asked about once, so one already answered on another phone does not stay in New. So is one answered here whose
+// answer the history never learned (tabs.ts lostAnswer).
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { useBooked } from "../../../later/store";
 import { useCounterRing } from "../../../counter-ring/store";
@@ -10,12 +11,15 @@ import type { PagerOrder } from "../../pager-order";
 import { answers, checkUnsure } from "./answers";
 import { checkCalls, followCheck } from "./requests";
 import { sessionState, subscribeSession } from "./session";
-import { buildTabs, collect, type Entry } from "./tabs";
+import { buildTabs, collect, lostAnswer, type Entry } from "./tabs";
 
 /** Ready and Cancel last a day; nothing older is listed. */
 const LOOK_BACK_MS = 24 * 3_600_000;
 const BACKGROUND_CHECKS = 30;
 const asked = new Set<string>();
+/** Lost answers whose check got no reply: asked again when the app is looked at or the connection is back, as no tab shows them. */
+const noReply = new Set<string>();
+const openedAt = Date.now();
 
 /** Asks about this order again at the next read: the Worker says it was answered elsewhere (unrung/). */
 export const recheck = (orderId: string): void => { asked.delete(orderId); };
@@ -35,7 +39,8 @@ export function useOrders({ base, pageId, linked }: { base: string; pageId: stri
     const read = () => void listKeptSince(pageId, Date.now() - LOOK_BACK_MS).then(
       (rows) => { if (current) { setHistory(rows); setNow(Date.now()); } },
       () => { if (current) { setHistory((rows) => rows ?? []); setNow(Date.now()); } });
-    const shown = () => { if (document.visibilityState === "visible") { void askWhenWaiting(base); read(); } };
+    const again = () => { if (!noReply.size) return; noReply.forEach(recheck); noReply.clear(); read(); };
+    const shown = () => { if (document.visibilityState === "visible") { again(); void askWhenWaiting(base); read(); } };
     // an order kept while nothing rings: the service worker says so (public/pager-sw.js). Only this phone's store is read.
     const kept = (event: MessageEvent) => { if ((event.data as { type?: unknown } | null)?.type === "nextap-order-kept") { checkUnsure(); read(); } };
     // as this opens and as an order rings: an answer that got no reply is asked about again (not by the timer below)
@@ -44,8 +49,9 @@ export function useOrders({ base, pageId, linked }: { base: string; pageId: stri
     navigator.serviceWorker?.addEventListener("message", kept);
     window.addEventListener(KEPT_CHANGED, read);
     document.addEventListener("visibilitychange", shown);
+    window.addEventListener("online", again);
     const timer = setInterval(read, 20_000);
-    return () => { current = false; navigator.serviceWorker?.removeEventListener("message", kept); window.removeEventListener(KEPT_CHANGED, read); document.removeEventListener("visibilitychange", shown); clearInterval(timer); };
+    return () => { current = false; navigator.serviceWorker?.removeEventListener("message", kept); window.removeEventListener(KEPT_CHANGED, read); document.removeEventListener("visibilitychange", shown); window.removeEventListener("online", again); clearInterval(timer); };
   }, [base, pageId, ring.orders]);
   useEffect(() => { void askWhenWaiting(base); }, [base]);
 
@@ -67,17 +73,20 @@ export function useOrders({ base, pageId, linked }: { base: string; pageId: stri
 
   useEffect(() => {
     if (!history) return;
-    const stale = tabs.new.filter((entry: Entry) => entry.id && entry.kept && !entry.ringing && !entry.hold && !entry.marks.state && !asked.has(entry.id)).slice(0, BACKGROUND_CHECKS);
+    const lost = entries.filter((entry) => lostAnswer(entry, openedAt));
+    const stale = [...lost, ...tabs.new.filter((entry: Entry) => entry.id && entry.kept && !entry.ringing && !entry.hold && !entry.marks.state && !lost.includes(entry))]
+      .filter((entry) => !asked.has(entry.id!)).slice(0, BACKGROUND_CHECKS);
     if (!stale.length) return;
     stale.forEach((entry) => asked.add(entry.id!));
     const calls = checkCalls(base);
     void (async () => {
       for (const entry of stale) {
         const answer = await calls.check!(entry.id!).catch(() => null);
-        if (answer) followCheck(entry, answer);
+        if (answer) followCheck(entry, answer, Date.now(), lost.includes(entry));
+        else if (lost.includes(entry)) noReply.add(entry.id!);
       }
     })();
-  }, [history, tabs.new, base]);
+  }, [history, entries, tabs.new, base]);
 
   return { ready: history !== null, entries, tabs, now: Math.max(now, Date.now()), lateMinutes: minutesOf(base), holding, session, moreLater: booked.more };
 }

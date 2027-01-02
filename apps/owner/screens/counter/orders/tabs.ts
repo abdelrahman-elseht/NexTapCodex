@@ -150,6 +150,11 @@ export function tabOf(entry: Entry, now: number): Tab | null {
   return entry.ringing || now - entry.at < (entry.unrung ? UNRUNG_MS : HANDLED_MS) ? "new" : null;
 }
 
+/** Answered on this phone before the app was opened (`openedAt`), while its history never learned how: it was reloaded between
+ * the two. Such an order is on no tab until the Worker says what became of it (use-orders.ts). */
+export const lostAnswer = ({ id, order, kept, test, hold, answeredAt, marks }: Entry, openedAt: number): boolean => Boolean(id && order) && kept && !test && !hold
+  && answeredAt !== undefined && answeredAt < openedAt && !marks.state && !marks.readyAt && !marks.gotAt && !marks.closedAt;
+
 /** "Show" on a line about an order that is on no tab, which only a cancelled one can be (staff cancelled it): it opens as from
  * its notification, so it can be read and closed. */
 export function shownAsLinked(entries: Entry[], key: string, now: number): { order: PagerOrder; at: number } | null {

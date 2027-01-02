@@ -63,4 +63,25 @@ describe("late orders in counter mode", () => {
     expect(isLate(answered, 5, arrivedAt + 60 * minute)).toBe(false);
     expect(isLate({ at: arrivedAt, test: true, url: null }, 5, arrivedAt + 60 * minute)).toBe(false);
   });
+
+  it("stops at once, but keeps the answer for the next opening only once the history's write has ended, well or not", async () => {
+    const store = await startStore();
+    const saved = new Map<string, string>();
+    vi.stubGlobal("localStorage", { getItem: (key: string) => saved.get(key) ?? null, setItem: (key: string, value: string) => void saved.set(key, value), removeItem: (key: string) => void saved.delete(key) });
+    const keptAnswers = () => (JSON.parse(saved.get(store.HANDLED_KEY) ?? "[]") as Array<{ answeredAt?: number }>).map((order) => order.answeredAt);
+    await store.turnCounterRingOn();
+    for (const end of ["saved", "failed"]) {
+      const id = `0a1b2c3d-0000-4000-8000-00000000000${end.length}`, tag = `pager-4-1-${id}`, now = Date.now();
+      await store.receiveOrder({ tag, title: "Table 4", body: "", url: null, test: false, at: now }, () => undefined);
+      expect(store.getCounterState().ringing).toBe(true);
+      let finish = () => {};
+      store.markOrderAnswered(id, now, new Promise<void>((done, fail) => { finish = () => end === "saved" ? done() : fail(new Error("no history")); }));
+      store.dismissOrders([tag]);
+      expect(store.getCounterState()).toMatchObject({ ringing: false, orders: [] });
+      expect(store.getCounterState().handled[0]!.answeredAt).toBe(now);
+      expect(keptAnswers()[0]).toBeUndefined();
+      finish();
+      await vi.waitFor(() => expect(keptAnswers()[0]).toBe(now));
+    }
+  });
 });

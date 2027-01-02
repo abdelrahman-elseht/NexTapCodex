@@ -73,8 +73,7 @@ function OpenOrder({ order, locale, onMark, onStamp, onStep, made, whole, pageUr
     const answer = await onMark(order.id, action, action === "done" ? card.askStamp() : undefined).catch(() => false as const);
     setBusy(false);
     if (answer === false) { setFailed(true); return; }
-    markKeptOrder(order.id, answeredState(action, answer));
-    markAnswered(order.id);
+    markAnswered(order.id, markKeptOrder(order.id, answeredState(action, answer)));
     card.noteAnswer(answer, action === "done");
     if (action === "ignore" && !answer.already) close();
   };

@@ -125,9 +125,8 @@ export function useOrderCard({ ar, order, opened, resetKey, checkKey, onStamp, o
       if (!current || acted.current || !answer) return;
       setNow(answer);
       if (answer.state === "waiting") return;
-      setAnsweredAt(Date.now()); markAnswered(id);
+      setAnsweredAt(Date.now()); markAnswered(id, recordCheck(id, answer));
       if (answer.state === "cancelled") { setStampError(null); setConfirmMin(false); setAgain(false); }
-      recordCheck(id, answer);
     }, () => undefined);
     return () => { current = false; };
   }, [resetKey, checkKey]);
@@ -159,7 +158,7 @@ export function useOrderCard({ ar, order, opened, resetKey, checkKey, onStamp, o
     setStamping(false);
     // A dropped connection keeps the key, so a second tap still gives one stamp.
     if (answer.ok || !["offline", "stamp_failed"].includes(answer.error)) stampKey.current = newStampKey();
-    if (answer.ok) { showStamp(answer); markKeptOrder(order.id, "stamped"); markAnswered(order.id); setAnsweredAt(Date.now()); return; }
+    if (answer.ok) { showStamp(answer); markAnswered(order.id, markKeptOrder(order.id, "stamped")); setAnsweredAt(Date.now()); return; }
     // The guest cancelled it: the card says so and offers no stamp, as after Confirm (Dec 13)
     if (answer.error === "order_cancelled") { setAlready({ by: "", guestCancelled: true }); return; }
     showStamp(answer);
@@ -174,7 +173,7 @@ export function useOrderCard({ ar, order, opened, resetKey, checkKey, onStamp, o
     stampKey.current = newStampKey();
     acted.current = true;
     setStamped(null); setUndone(true); setConfirmed(true); setKeptStamped(false); setGroupDone(null); setGuestPhone(typed || order.phone || "");
-    markKeptOrder(order.id, "done");
+    void markKeptOrder(order.id, "done");
   };
   const stampGroup = async () => {
     if (!order?.id || !onStep || group === 0 || stamping) return;

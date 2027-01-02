@@ -3,11 +3,12 @@
 // says an order was answered somewhere else. The rules are the Worker's; the same routes as the order card's.
 import { markAnswered, recordCheck } from "../../order-record";
 import { madeCalls, type MadeCalls, type OrderNow } from "../../order-made";
+import { forgetAnswer } from "../../../counter-ring/store";
 import { markKeptElsewhere, LIST_MS } from "../../../order-history/store";
 import type { OrderStampStep, StampPagerOrder } from "../../pager-order";
 import { readOrderStamp, type OrderStampAnswer } from "../../guest-card-share";
 import { counterCall, type CardView } from "../counter-api";
-import { notify, record, type OrderRecord } from "./session";
+import { notify, record, sessionState, type OrderRecord } from "./session";
 import type { Entry } from "./tabs";
 
 export type Place = { base: string; ar: boolean; pageTitle: string; /** A manager is signed in: a gift needs no customer approval. */ manager?: boolean | undefined; /** The branch's public address, for the WhatsApp words. */ guestPage?: string | null | undefined; loyalty: boolean; onSignedOut: () => void;
@@ -80,16 +81,17 @@ export function orderRequests({ base, ar, pageTitle, loyalty, onSignedOut, examp
   return { onStamp: loyalty ? onStamp : undefined, onStep: loyalty ? onStep : undefined, made };
 }
 
-/** The Worker's word on an order this phone still showed as waiting or being made: the row follows it. */
-export function followCheck(entry: Entry, answer: OrderNow, now = Date.now()): void {
+/** The Worker's word on an order this phone still showed as waiting or being made: the row follows it. `lost`: this phone had
+ *  answered it itself and only lost what it became (tabs.ts lostAnswer), so its confirm or ignore is no news from elsewhere. */
+export function followCheck(entry: Entry, answer: OrderNow, now = Date.now(), lost = false): void {
   const { id, order, key } = entry;
-  if (!id || !order || answer.state === "waiting") return;
-  recordCheck(id, answer);
-  markAnswered(id);
+  if (!id || !order) return;
+  if (answer.state === "waiting") { if (lost && !sessionState().records.get(key)?.marks.state) forgetAnswer(id); return; }
+  const saved = [recordCheck(id, answer)];
   if (answer.state === "ignored") {
     record(key, order, { marks: { state: "ignored" } });
     // not when the Ignore was this phone's own, whose reply was lost
-    const own = entry.hold === "failed" && entry.holdAction === "ignore";
+    const own = lost || entry.hold === "failed" && entry.holdAction === "ignore";
     if (!entry.marks.state && !entry.linked && !own) notify({ key, order, kind: "ignored_elsewhere" });
   } else if (answer.state === "cancelled") {
     record(key, order, { marks: { state: "cancelled", ...(answer.cancelledBy === "guest" ? { byGuest: true } : {}) } });
@@ -101,9 +103,11 @@ export function followCheck(entry: Entry, answer: OrderNow, now = Date.now()): v
   } else {
     // confirmed on another phone: nothing was done here, so the row moves (or leaves, when it is long done)
     const closed = now - entry.at >= LIST_MS && !entry.linked;
-    void markKeptElsewhere(id, entry.at, closed).catch(() => undefined);
-    record(key, order, { marks: { state: "done", doneAt: entry.at, ...(closed ? { closedAt: now } : {}),
+    const doneAt = lost ? entry.answeredAt ?? entry.at : entry.at;
+    saved.push(markKeptElsewhere(id, doneAt, closed));
+    record(key, order, { marks: { state: "done", doneAt, ...(closed ? { closedAt: now } : {}),
       ...(answer.ready ? { readyAt: now } : {}), ...(answer.received ? { gotAt: now - (answer.receivedAge ?? 0) } : {}) } });
-    notify({ key, order, kind: "already", by: answer.by ?? "" });
+    if (!lost) notify({ key, order, kind: "already", by: answer.by ?? "" });
   }
+  markAnswered(id, Promise.allSettled(saved));
 }

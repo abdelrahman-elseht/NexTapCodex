@@ -60,9 +60,14 @@ function readHandled(now = Date.now()): CounterOrder[] {
   } catch { return []; }
 }
 
+/** Answered orders whose mark in the order history is still being written, by id. */
+const unsaved = new Map<string, Promise<unknown>>();
+const notAnswered = (order: CounterOrder): CounterOrder => { const next = { ...order }; delete next.answeredAt; return next; };
+
 function saveHandled(list: CounterOrder[]): void {
   if (clearedAs()) return; // signed out: titles and addresses of guests are not written back
-  try { localStorage.setItem(HANDLED_KEY, JSON.stringify(list)); } catch { /* full or private: the list lives until the app closes */ }
+  const kept = unsaved.size ? list.map((order) => unsaved.has(idOf(order)) ? notAnswered(order) : order) : list;
+  try { localStorage.setItem(HANDLED_KEY, JSON.stringify(kept)); } catch { /* full or private: the list lives until the app closes */ }
 }
 
 const text = (value: unknown, max: number) => (typeof value === "string" ? value.slice(0, max) : "");
@@ -153,12 +158,26 @@ export function forgetOrder(tag: string): void {
   update({ handled });
 }
 
-/** Staff confirmed or ignored this order (its server id ends the notification tag): it stops being Late. */
-export function markOrderAnswered(orderId: string, now = Date.now()): void {
+/** Staff confirmed or ignored this order (its server id ends the notification tag): it stops being Late. `saved` is the
+ * history's own mark on its way: the screen follows at once, but the answer is kept for the next opening only once that write
+ * ended (or failed). Kept first, a reload in between would leave an answered order that no tab shows. */
+export function markOrderAnswered(orderId: string, now = Date.now(), saved?: Promise<unknown>): void {
+  if (saved) {
+    unsaved.set(orderId, saved);
+    const ended = () => { if (unsaved.get(orderId) === saved) { unsaved.delete(orderId); saveHandled(state.handled); } };
+    void saved.then(ended, ended);
+  }
   const answer = (list: CounterOrder[]) => list.map((order) => (order.tag.endsWith(`-${orderId}`) && order.answeredAt === undefined ? { ...order, answeredAt: now } : order));
   const handled = answer(state.handled);
   if (handled.some((order, index) => order !== state.handled[index])) saveHandled(handled);
   update({ orders: answer(state.orders), handled });
+}
+
+/** The server says this order still waits, so it was not answered after all: it is New again, without ringing. */
+export function forgetAnswer(orderId: string): void {
+  const handled = state.handled.map((order) => idOf(order) === orderId ? notAnswered(order) : order);
+  saveHandled(handled);
+  update({ handled });
 }
 
 /** The order's server id ends its notification tag; a test ring or an older app's order has none, and keeps its whole tag. */

@@ -14,6 +14,13 @@ Proof for 1 to 4 and 6: `npx vitest run tests/integration/phase1-order-vanish.te
 | 6 | A PC (or phone) without notifications never shows orders that came while its tab was hidden, even back within a minute | Page hidden or minimised, no other staff screen open, another phone's push accepted | The app closes its connection when hidden (`apps/owner/unrung/live.ts:116-121`); with no screen connected the order is not kept for one that comes back (`order-book-unrung.ts:54`) | Fixed: caught up when shown again (tested with a faked hidden state; confirm on a real PC). Before: seen on a real page in Chromium with a faked hidden state; confirm on a real PC |
 | 7 | "Late" on the ringing (red) screen counts from the order's arrival, not from when the guest sent it | The order reached the page late | `apps/owner/counter-ring/store.ts:251` sets `at: now`, read by `cashier-ring.tsx:189`; the New tab counts correctly | Fixed: Late counts from the sent time (unit test). Before: seen on a real page: sent 75 s earlier, New said Late at 75 s, the ringing screen at 135 s (1 minute setting) |
 
+### 13. A confirmed order on no tab after a reload (found and fixed 2027-01-02)
+
+- **When:** the cashier's page reloads or closes just after the reply to Confirm or Ignore (8 of 10 immediate reloads in a local browser). The server had the confirm; only that phone lost sight of the order.
+- **Cause:** the ring's list (localStorage) was kept as answered before the order history (IndexedDB) had the order's state, and nothing asked again about an answered order.
+- **Fixed:** the answer is kept only after the history's write (`markOrderAnswered` in `apps/owner/counter-ring/store.ts`). A phone already in that state asks the server once as it opens (`lostAnswer` in `apps/owner/screens/counter/orders/tabs.ts`), for as long as the ring's list keeps the order: 12 hours, the last 30 orders.
+- **Proof:** "a reload the instant a Confirm's reply comes" in `tests/e2e/journey-j6b-cashier-orders.spec.ts`; `tests/ui/owner/cashier-live-answers.test.tsx`. Not tried on a real phone.
+
 Effects of 1 and 2: the guest keeps seeing "Waiting for the restaurant to confirm"; only the owner's History has the order; no Late badge, as the phone never had it; scanning the guest's code answers "already" and brings nothing (`routes/owner-counter.ts:274`).
 
 Fix for 1, 2, 4, 5 and 6: on connecting, the server names the orders still waiting and the phone asks for those it lacks, built from each order's own row (no extra row per order). For 3: every open screen is told when any order is answered.

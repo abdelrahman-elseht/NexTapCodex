@@ -1,7 +1,7 @@
 // Which tab each order is in on the cashier's Orders page (apps/owner/screens/counter/orders/tabs.ts): one tab at most, from
 // the ring's lists, the phone's order history, what this screen did, the held answers and an order opened from its link.
 import { describe, expect, it } from "vitest";
-import { buildTabs, collect, keyOf, overdue, readyParts, RECEIVED_MS, shownAsLinked, type Known } from "../../apps/owner/screens/counter/orders/tabs";
+import { buildTabs, collect, keyOf, lostAnswer, overdue, readyParts, RECEIVED_MS, shownAsLinked, type Known } from "../../apps/owner/screens/counter/orders/tabs";
 import { leavesText } from "../../apps/owner/screens/counter/orders/words";
 import type { PagerOrder } from "../../apps/owner/screens/pager-order";
 import type { CounterOrder } from "../../apps/owner/counter-ring/store";
@@ -136,6 +136,24 @@ describe("tab placement", () => {
     expect(making.map((entry) => entry.key)).toEqual([id(2), id(1)]);
     expect(overdue(making[0]!, NOW)).toBe(-4);
     expect(overdue(making[1]!, NOW + 14 * 60_000)).toBe(4);
+  });
+});
+
+describe("an answer whose outcome the history never learned", () => {
+  const answered = (more: Partial<CounterOrder> = {}) => [rang(order(1), { answeredAt: NOW - 1000, ...more })];
+  const lost = (more: Partial<Known>, openedAt = NOW) => collect(known(more)).filter((entry) => lostAnswer(entry, openedAt)).map((entry) => entry.key);
+
+  it("is found when the app opens, and is on no tab until the server says more", () => {
+    expect(lost({ handled: answered(), history: [kept(order(1))] })).toEqual([id(1)]);
+    expect(tabs({ handled: answered(), history: [kept(order(1))] })).toEqual({ new: [], making: [], ready: [] });
+  });
+
+  it("is nothing else: an unanswered order, one with its outcome, one answered since the opening, or one not in the history", () => {
+    expect(lost({ handled: [rang(order(1))], history: [kept(order(1))] })).toEqual([]);
+    expect(lost({ handled: answered(), history: [kept(order(1), { state: "done", doneAt: NOW })] })).toEqual([]);
+    expect(lost({ handled: answered(), history: [kept(order(1))], records: [{ key: id(1), order: order(1), marks: { state: "ignored" } }] })).toEqual([]);
+    expect(lost({ handled: answered(), history: [kept(order(1))] }, NOW - 2000)).toEqual([]);
+    expect(lost({ handled: answered() })).toEqual([]);
   });
 });
 

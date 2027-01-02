@@ -1,6 +1,7 @@
 // What a cashier phone's open screens do when an order is answered on another phone, heard over the live connection
 // (apps/owner/unrung/cashier.tsx): the red screen and New say which order, once, the order that takes its place cannot be
-// answered by a press already on its way, and this phone's own answer is not told back to it. A real browser runs the
+// answered by a press already on its way, and this phone's own answer is not told back to it. Also a
+// reload before the phone has saved its own Confirm, and a phone that lost what its answer became. A real browser runs the
 // screens; the Worker and its socket are stood in here. The same with a real Worker: tests/e2e/journey-j6b-cashier-orders.spec.ts.
 import path from "node:path";
 import { chromium, expect as expectBrowser, type Browser, type Page, type WebSocketRoute } from "@playwright/test";
@@ -68,6 +69,10 @@ describe("an order answered on another phone, heard over the live connection", (
   let sent: string[];
   /** Holds the reply to the next check, which says what was true when it was asked. */
   let holdCheck: Promise<void> | null;
+  /** Every check this phone asked. */
+  let checks: string[];
+  /** Checks get no reply. */
+  let deaf: boolean;
 
   beforeAll(async () => {
     const bundle = await build({
@@ -81,7 +86,7 @@ describe("an order answered on another phone, heard over the live connection", (
   beforeEach(async () => {
     await page?.context().close();
     page = await (await browser.newContext()).newPage();
-    states = new Map(); sent = []; holdCheck = null;
+    states = new Map(); sent = []; checks = []; deaf = false; holdCheck = null;
     // the ring starts off; a test of the red screen turns it on
     let joined = () => {};
     const connected = new Promise<void>((done) => { joined = done; });
@@ -94,6 +99,8 @@ describe("an order answered on another phone, heard over the live connection", (
       const { action } = request.postDataJSON() as { action: string };
       const now = states.get(order) ?? { state: "waiting" };
       if (action === "check") {
+        checks.push(order);
+        if (deaf) return route.abort();
         const held = holdCheck;
         holdCheck = null;
         await held;
@@ -196,5 +203,95 @@ describe("an order answered on another phone, heard over the live connection", (
     await expectBrowser(notices()).toHaveText(/^Table 1 · Already confirmed by Nour\./);
     await expectBrowser(open()).toHaveCount(0);
     await expectBrowser(notices()).toHaveCount(1);
+  });
+
+  const tab = (name: string) => page.getByRole("tab", { name, exact: true });
+  const handled = () => page.evaluate(() => JSON.parse(localStorage.getItem("nextap.owner.counterHandled") ?? "[]") as Array<{ answeredAt?: number }>);
+  /** Confirms the one ringing order on the red screen, and waits for the server's reply. */
+  const confirmRinging = async () => {
+    await ringOn();
+    await arrive(1);
+    await page.getByTestId("ring-confirm").click();
+    await expect.poll(() => sent, { timeout: 8000 }).toEqual([id(1)]);
+    await expect.poll(async () => (await handled()).length).toBe(1);
+  };
+  /** A phone reloaded by an older app between the two writes: answered in the ring's list, no state in the history. */
+  const loseOutcome = async () => {
+    await confirmRinging();
+    await expect.poll(async () => (await handled())[0]?.answeredAt).toBeGreaterThan(0);
+    await page.evaluate((key) => new Promise<void>((done) => {
+      const open = indexedDB.open("nextap-orders");
+      open.onsuccess = () => {
+        const change = open.result.transaction("orders", "readwrite"), store = change.objectStore("orders");
+        store.get(key).onsuccess = (event) => { const row = { ...(event.target as IDBRequest<Record<string, unknown>>).result }; delete row.state; delete row.doneAt; store.put(row); };
+        change.oncomplete = () => { open.result.close(); done(); };
+      };
+    }), id(1));
+    checks = [];
+  };
+
+  it("keeps its own Confirm as answered only once the history has it, so a reload in between loses nothing", async () => {
+    await ringOn();
+    await arrive(1);
+    await expectBrowser(page.getByTestId("ring-confirm")).toBeEnabled();
+    // from here the history never finishes opening
+    await page.evaluate(() => { IDBFactory.prototype.open = () => ({}) as IDBOpenDBRequest; });
+    await page.getByTestId("ring-confirm").click();
+    await expect.poll(() => sent, { timeout: 8000 }).toEqual([id(1)]);
+    await expectBrowser(page.getByRole("alertdialog")).toBeHidden();
+    await expectBrowser(tab("Making 1")).toBeVisible();
+    await expect.poll(async () => (await handled()).length).toBe(1);
+    expect((await handled())[0]!.answeredAt).toBeUndefined();
+    await page.reload();
+    await expectBrowser(tab("Making 1")).toBeVisible();
+    await expectBrowser(page.getByRole("alertdialog")).toBeHidden();
+  });
+
+  it("asks once about an order it answered and lost, and shows it in Making with no news line", async () => {
+    await loseOutcome();
+    let release = () => {};
+    holdCheck = new Promise<void>((done) => { release = done; });
+    await page.reload();
+    await expect.poll(() => checks).toEqual([id(1)]);
+    // not New and no ring while nobody knows
+    await expectBrowser(tab("New 0")).toBeVisible();
+    await expectBrowser(page.getByRole("alertdialog")).toBeHidden();
+    release();
+    await expectBrowser(tab("Making 1")).toBeVisible();
+    await expectBrowser(notices()).toHaveCount(0);
+    // it is saved now: with another order open, so no open card asks for itself, the next opening has nothing to ask about it
+    await arrive(2);
+    await expectBrowser(tab("New 1")).toBeVisible();
+    await page.reload();
+    await expectBrowser(tab("Making 1")).toBeVisible();
+    await expect.poll(() => checks).toContain(id(2));
+    await page.waitForTimeout(500);
+    expect(checks.filter((one) => one === id(1))).toHaveLength(1);
+  });
+
+  it("puts a lost order back in New, without ringing, when the server says it still waits, and drops an ignored one", async () => {
+    await loseOutcome();
+    states.set(id(1), { state: "waiting" });
+    await page.reload();
+    await expectBrowser(tab("New 1")).toBeVisible();
+    await expectBrowser(page.getByRole("alertdialog")).toBeHidden();
+    expect((await handled())[0]!.answeredAt).toBeUndefined();
+    states.set(id(1), { state: "ignored" });
+    await page.reload();
+    await expectBrowser(tab("New 0")).toBeVisible();
+    await expectBrowser(tab("Making 0")).toBeVisible();
+  });
+
+  it("asks about a lost order again when the connection is back, if its check got no reply", async () => {
+    await loseOutcome();
+    deaf = true;
+    await page.reload();
+    await expect.poll(() => checks.length).toBe(1);
+    await page.waitForTimeout(300);
+    expect(checks).toHaveLength(1);
+    deaf = false;
+    await page.evaluate(() => { window.dispatchEvent(new Event("online")); });
+    await expectBrowser(tab("Making 1")).toBeVisible();
+    expect(checks).toHaveLength(2);
   });
 });

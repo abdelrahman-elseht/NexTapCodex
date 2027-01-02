@@ -2,7 +2,7 @@
 // order meanwhile, a send that fails, another phone first, and when the sound stops and comes back. On the Orders page: one
 // order open and the next in its place, Undo, the send after five seconds or at once (next answer, tab change, hidden
 // page), a send that fails, a new order while a number is being typed, a customer who cancelled, a delivery's address from New
-// to Ready, and a tier 2 phone without Stamps.
+// to Ready, a reload the instant a Confirm is answered, and a tier 2 phone without Stamps.
 import { expect, test, type Page } from "@playwright/test";
 import { armRing, counterApi, createLiveCafe, createStaff, deliverToCounter, lockCounterPhone, openCounterPhone, ringMessage, setLoyalty, signInCashier } from "./journey-cashier";
 import { evidenceDir, isPhoneProject, MOBILE, shot, uid, WORKER, type Cafe } from "./journey-helpers";
@@ -753,6 +753,35 @@ test("J6b a delivery keeps its address and building in New, in Making, after a r
     await press(page, "cashier-ready");
     await tabNamed(page, "Ready 1").click();
     await showsPlace("Ready");
+  } finally {
+    await context.close().catch(() => {});
+    await sink.close();
+  }
+});
+
+test("J6b a reload the instant a Confirm's reply comes never loses the order: it is in Making, five times over", async ({ browser, request }) => {
+  test.setTimeout(150_000);
+  pushed = 0;
+  const { cafe, sink, context, page } = await counter(browser, request);
+  const lost: number[] = [];
+  try {
+    for (let turn = 1; turn <= 5; turn += 1) {
+      const id = await order(page, cafe, sink, String(turn), `Guest ${turn}`);
+      await seeOrders(page);
+      // the page opens on Making when that is where the orders are
+      await tabNamed(page, "New 1").click();
+      await press(page, "confirm-order");
+      const replied = page.waitForResponse((response) => response.url().endsWith(`/counter/orders/${id}`) && response.request().postData()?.includes('"done"') === true);
+      // leaving New sends the held answer
+      await page.getByRole("tab", { name: /^Making/ }).click();
+      await replied;
+      await page.reload();
+      await page.getByTestId("counter-tap-gate").click({ timeout: 20_000 });
+      // every order so far that is not already known to be lost
+      await expect(tabNamed(page, `Making ${turn - lost.length}`)).toBeVisible({ timeout: 8_000 }).catch(() => { lost.push(turn); });
+    }
+    expect(lost, "the turns whose order was on no tab after the reload").toEqual([]);
+    await expect(tabNamed(page, "New 0")).toBeVisible();
   } finally {
     await context.close().catch(() => {});
     await sink.close();

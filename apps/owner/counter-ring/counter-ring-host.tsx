@@ -51,8 +51,7 @@ async function answerFromList(order: CounterOrder, action: "done" | "ignore"): P
   const deviceId = localStorage.getItem(`nextap.pager.deviceId.${decodeURIComponent(page[1]!)}`) ?? undefined;
   const reply = await ownerRequest<ConfirmReply | undefined>(`${page[0]}pager/orders/${encodeURIComponent(id)}`, { method: "POST", body: JSON.stringify({ action, deviceId, stamp }) }).then((answer) => answer ?? {}, () => false as const);
   if (reply === false) return false;
-  markOrderAnswered(id);
-  markKeptOrder(id, answeredState(action, reply));
+  markOrderAnswered(id, Date.now(), markKeptOrder(id, answeredState(action, reply)));
   return readConfirm(reply, false);
 }
 
