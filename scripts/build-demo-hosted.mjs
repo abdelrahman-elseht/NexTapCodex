@@ -31,6 +31,12 @@ export const DEMO_APPS = ["staff", "owner"];
 // for a year instead of asking again on each visit. Added after the public folder's own _headers (hashed fonts).
 // Every app file and page: never in another site's frame (the Worker's own answers say the same, security/request-guards.ts).
 export const APP_ASSET_HEADERS = "/assets/*\n  Cache-Control: public, max-age=31536000, immutable\n/*\n  X-Frame-Options: SAMEORIGIN\n";
+// The owner app's report page (apps/owner/report/) opens inside Telegram, and Telegram on a computer's browser shows it in a
+// frame: only this address may be framed, and only by Telegram. Cloudflare applies every rule that matches, "/*" first, and
+// "! Name" takes a header away. Not "/report/*": any other address there is the app itself.
+export const REPORT_PAGE_HEADERS = "/report/\n  ! X-Frame-Options\n  Content-Security-Policy: frame-ancestors 'self' https://web.telegram.org https://*.telegram.org\n";
+/** What a built app adds to its _headers. */
+export const appHeaders = (app) => app === "owner" ? APP_ASSET_HEADERS + REPORT_PAGE_HEADERS : APP_ASSET_HEADERS;
 // The Worker answers these paths first, as the local demo's Vite proxy sends them to the Worker
 // (apps/shared/dev-worker-proxy.ts); every other path is the app's files, with its index.html for app pages.
 export const WORKER_FIRST = ["/admin/*", "/api/*", "/owner/*", "/local/*", "/b/*", "/media/*", "/catalogs/*", "/publications/*", "/telegram/*", "/health", "/diagnostics"];
@@ -134,7 +140,7 @@ export async function buildDemoHosted({ d1Id = process.env.DEMO_D1_ID, kvId = pr
     const dir = join(outRoot, app);
     await buildDemoPublic({ outputRoot: join(dir, "public") });
     await copyNoClash(appDist, join(dir, "public"));
-    await appendFile(join(dir, "public", "_headers"), APP_ASSET_HEADERS);
+    await appendFile(join(dir, "public", "_headers"), appHeaders(app));
     const config = demoWranglerConfig(app, { date, configDir: dir, ...(d1Id ? { d1Id } : {}), ...(kvId ? { kvId } : {}) });
     await writeFile(join(dir, "wrangler.json"), `${JSON.stringify(config, null, 2)}\n`);
     console.log(`Built ${config.name} in ${relative(root, dir)}`);

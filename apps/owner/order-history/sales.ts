@@ -1,8 +1,8 @@
 // Owns the Sales page's numbers in the app (docs/specs/ui-refactor/SALES_SCREEN.md): what the Worker's two sales reads
 // answer (domain/order-sales.ts), and every range, week day, chart and list added up from the daily totals, so a press
-// asks the server nothing. Money is confirmed orders only. Pure but for the two loads; screens/sales.tsx draws it.
+// asks the server nothing. Money is confirmed orders only. Pure: sales-read.ts asks the server, and the report page in
+// Telegram (../report/) uses this without the owner app's sign-in. screens/sales.tsx draws it.
 import type { ShortSalesAnswer } from "@/workers/phase1-foundation/src/domain/plan-sales-view";
-import { ownerGet } from "../api";
 
 export type Money = Record<string, number>;
 type Lost = [orders: number, money: Money];
@@ -27,11 +27,6 @@ export type Regular = { name: string; phone: string; orders: number; money: Mone
 export type Regulars = { count: number; customers: Regular[]; failed?: string[];
   /** Without Pro: always over all the kept days, whatever days were asked for. */
   locked?: { pro: true } };
-
-export const loadSales = (businessId: string, pageId: string, all: boolean) => ownerGet<SalesAnswer>(businessId, pageId, `/pager/sales${all ? "?all=1" : ""}`);
-export const loadRegulars = (businessId: string, pageId: string, from: string, weekday: number | null) =>
-  ownerGet<Regulars>(businessId, pageId,
-    `/pager/sales/regulars${from || weekday !== null ? `?${new URLSearchParams({ ...(from ? { from } : {}), ...(weekday === null ? {} : { weekday: String(weekday) }) })}` : ""}`);
 
 export type SalesRange = "today" | "7" | "30" | "all";
 export const SALES_RANGES: readonly SalesRange[] = ["today", "7", "30", "all"];

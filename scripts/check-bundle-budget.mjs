@@ -18,14 +18,18 @@ async function initialAssets(app) {
   const script = html.match(/<script[^>]+src=["']([^"']+\.js)["']/)?.[1];
   const style = html.match(/<link[^>]+href=["']([^"']+\.css)["']/)?.[1];
   if (!script || !style) throw new Error(`Initial JavaScript or CSS entry missing in dist/apps/${app}/index.html`);
-  return { js: join(directory, script.replace(/^\//, "")), css: join(directory, style.replace(/^\//, "")) };
+  // the owner app's first JavaScript comes in two files, as the report page (apps/owner/report/) shares one of them
+  const shared = [...html.matchAll(/<link[^>]+rel=["']modulepreload["'][^>]+href=["']([^"']+\.js)["']/g)].map((match) => join(directory, match[1].replace(/^\//, "")));
+  return { shared, js: join(directory, script.replace(/^\//, "")), css: join(directory, style.replace(/^\//, "")) };
 }
 
 const staff = await initialAssets("staff");
 const owner = await initialAssets("owner");
 const files = { "staff-initial-js": staff.js, "staff-initial-css": staff.css, "owner-initial-js": owner.js, "owner-initial-css": owner.css };
 const sizes = {};
-for (const [name, path] of Object.entries(files)) sizes[name] = gzipSync(await readFile(path), { level: 9 }).byteLength;
+const gzipped = async (path) => gzipSync(await readFile(path), { level: 9 }).byteLength;
+for (const [name, path] of Object.entries(files)) sizes[name] = await gzipped(path);
+for (const [name, app] of [["staff-initial-js", staff], ["owner-initial-js", owner]]) for (const path of app.shared) sizes[name] += await gzipped(path);
 const coverPath = join(root, "tests", "fixtures", "phase2", "optimized-cover-budget.webp");
 if (!coverPath) throw new Error("Synthetic cover fixture not found");
 const coverBytes = (await stat(coverPath)).size;

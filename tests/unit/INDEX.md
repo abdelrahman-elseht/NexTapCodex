@@ -56,6 +56,8 @@ Navigation: Parent [tests index](../INDEX.md).
 
 `count-words.test.ts` covers count texts in both apps: one in English, and the four Arabic forms (`apps/shared/plural.ts`).
 
+`report-page.test.ts` covers the report page in Telegram: what it counts and says for a day, 7 days and 30, what to do first, the days its address opens, and where each advice button goes in the owner app.
+
 `order-sales.test.ts` covers the Sales page's numbers: what a day keeps, the sales read (midnight, late cancel, renamed item, days with no money, branches, very busy day), regular customers and the app's adding up.
 
 `order-advice.test.ts` covers "What to do" under Sales: what is read from the full orders, each suggestion's amount and sentence, which four show first and waiting for enough data.

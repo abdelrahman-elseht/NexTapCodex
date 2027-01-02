@@ -9,8 +9,9 @@ import { useLocation, useNavigate } from "react-router-dom";
 import { Button } from "@/apps/shared/components/ui/button";
 import { EmptyState, LoadingState } from "@/apps/shared/data-state";
 import type { ContextProps } from "../types";
-import { arabicNames, bestWeekday, busiestSquare, cell, activeSteps, daysIn, isShort, itemMoneyBefore, loadSales, lostCompared, moneyBars, moneySum, SALES_RANGES, soldIn, summarise, summaryBefore,
+import { arabicNames, bestWeekday, busiestSquare, cell, activeSteps, daysIn, isShort, itemMoneyBefore, lostCompared, moneyBars, moneySum, SALES_RANGES, soldIn, summarise, summaryBefore,
   SLOT_HOURS, WEEK, type SalesAnswer, type SalesData, type SalesRange, type ServerSalesDay, type Summary } from "../order-history/sales";
+import { loadSales } from "../order-history/sales-read";
 import { amounts, dayNames, hour, longDate, monthName, salesCopy, type Locale, type SalesCopy } from "../order-history/sales-copy";
 import { money } from "../order-history/sales-money";
 import { Answer, Bars, HourScale, Line, slotEnd, WeekGrid } from "../order-history/sales-charts";

@@ -8,7 +8,8 @@ import { callLink, whatsappLink } from "../screens/guest-card-share";
 import { Answer, Line } from "./sales-charts";
 import { amounts, longDate, salesCopy, type Locale } from "./sales-copy";
 import { defaultFeatureTiers, FeatureLock } from "../plan-features";
-import { loadRegulars, salesFrom, type Regulars, type SalesRange } from "./sales";
+import { salesFrom, type Regulars, type SalesRange } from "./sales";
+import { loadRegulars } from "./sales-read";
 import { planRefused } from "./server";
 
 /** The same number as the Worker's REGULAR_ORDERS. */

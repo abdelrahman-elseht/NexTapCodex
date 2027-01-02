@@ -37,11 +37,13 @@ export async function shippedAppCode(appRoot: string) {
  *  apps/shared (which put the other app's and unused shared components' classes in both stylesheets). `source(none)`
  *  turns the folder scan off and one `@source` points at the app's code, written by esbuild under node_modules/.cache.
  *  Dev keeps the folder scan so files added while the server runs get their classes. Put it before tailwindcss(). */
-export function tailwindAppSources(appRoot: string): Plugin {
-  const app = relative(join(repoRoot, "apps"), appRoot).replaceAll("\\", "/");
+/** `page`: a second page in the same build with a stylesheet of its own; its main.tsx imports "styles.css?<page>". */
+export function tailwindAppSources(appRoot: string, page = ""): Plugin {
+  // beside the other apps' folders, never inside one: an app's scan reads its whole folder
+  const app = relative(join(repoRoot, "apps"), appRoot).replaceAll("\\", "/").replaceAll("/", "-");
   const scanDir = join(repoRoot, "node_modules", ".cache", "nextap-tailwind", app);
   return {
-    name: "nextap:tailwind-app-sources",
+    name: `nextap:tailwind-app-sources${page && `-${page}`}`,
     apply: "build",
     enforce: "pre",
     async buildStart() {
@@ -52,7 +54,8 @@ export function tailwindAppSources(appRoot: string): Plugin {
       await copyFile(join(appRoot, "index.html"), join(scanDir, "index.html"));
     },
     transform(code, id) {
-      if (id.split("?")[0] !== stylesId) return null;
+      const [file, query = ""] = id.split("?");
+      if (file !== stylesId || query !== page) return null;
       if (!sourceLines.test(code)) throw new Error("components/styles.css no longer starts with the expected Tailwind import");
       const scan = relative(dirname(stylesId), scanDir).replaceAll("\\", "/");
       return { code: code.replace(sourceLines, `@import "tailwindcss" source(none);\n@source "${scan}";`), map: null };

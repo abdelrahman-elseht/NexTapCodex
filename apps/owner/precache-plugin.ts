@@ -11,9 +11,12 @@ import type { Plugin } from "vite";
 
 export const PRECACHE_MARKER = 'const PRECACHE = { version: "dev", files: [] };';
 
-type ChunkLike = { type: "chunk"; fileName: string; isEntry: boolean; imports: string[]; dynamicImports: string[]; viteMetadata?: { importedCss: Set<string> } };
+/** Pages of their own in this build that the owner app never opens (the report in Telegram), by entry name. */
+const OTHER_PAGES: readonly string[] = ["report"];
 
-/** Hashed files reachable from the entry chunk: static imports, lazy imports and the CSS each one brings. */
+type ChunkLike = { type: "chunk"; fileName: string; name?: string; isEntry: boolean; imports: string[]; dynamicImports: string[]; viteMetadata?: { importedCss: Set<string> } };
+
+/** Hashed files reachable from the owner app's entry chunk: static imports, lazy imports and the CSS each one brings. */
 export function precacheFiles(bundle: OutputBundle): string[] {
   const chunks = new Map<string, ChunkLike>();
   for (const item of Object.values(bundle)) if (item.type === "chunk") chunks.set(item.fileName, item as unknown as ChunkLike);
@@ -28,7 +31,7 @@ export function precacheFiles(bundle: OutputBundle): string[] {
     for (const css of chunk.viteMetadata?.importedCss ?? []) files.add(css);
     for (const next of [...chunk.imports, ...chunk.dynamicImports]) visit(next);
   };
-  for (const chunk of chunks.values()) if (chunk.isEntry) visit(chunk.fileName);
+  for (const chunk of chunks.values()) if (chunk.isEntry && !OTHER_PAGES.includes(chunk.name ?? "")) visit(chunk.fileName);
   // Only content-hashed names: an unhashed file could change while keeping its name and stay stale on the phone.
   return [...files].filter((name) => /-[A-Za-z0-9_-]{8}\.(js|css)$/.test(name)).map((name) => `/${name}`).sort();
 }

@@ -13,6 +13,7 @@ Navigation: Parent [tests index](../INDEX.md).
 `order-history-d1.ts` is D1 over Node's SQLite with the order history's two migrations; it can cut a batch off halfway.
 
 `order-sales-cafe.ts` is a café for the sales and "What to do" tests: orders sent to a real order book and read back.
+`report-page-cafe.ts` is the answer behind the report page in Telegram: 60 days of a made-up café, for its tests and for the page in dev.
 `cafe-worker.ts` runs the whole Worker in workerd over one small tier 3 Pro café, with staff signed in by session cookie as in production.
 
 `loyalty-gift-shop.ts` is one tier 3 Pro café with two branches, their published menus, a stamp program and a signed-in cashier, for the loyalty gift tests; one shop serves a whole file and is emptied between tests.

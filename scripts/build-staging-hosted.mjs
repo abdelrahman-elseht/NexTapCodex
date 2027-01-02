@@ -27,7 +27,7 @@ import { spawnSync } from "node:child_process";
 import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { buildDemoPublic } from "./build-demo-public.mjs";
-import { APP_ASSET_HEADERS, DEMO_PREFIX, WORKER_FIRST, compatibilityDate, copyNoClash } from "./build-demo-hosted.mjs";
+import { DEMO_PREFIX, WORKER_FIRST, appHeaders, compatibilityDate, copyNoClash } from "./build-demo-hosted.mjs";
 import { STAGING_HOST, publicHostFromBucket } from "./ops/staging-hostname.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
@@ -210,7 +210,7 @@ export async function buildStagingHosted({ env = process.env, requireAccess = fa
     const dir = join(outRoot, app);
     await buildDemoPublic({ outputRoot: join(dir, "public") });
     await copyNoClash(appDist, join(dir, "public"));
-    await appendFile(join(dir, "public", "_headers"), APP_ASSET_HEADERS);
+    await appendFile(join(dir, "public", "_headers"), appHeaders(app));
     const config = stagingWranglerConfig(app, { date, configDir: dir, settings });
     await writeFile(join(dir, "wrangler.json"), `${JSON.stringify(config, null, 2)}\n`);
     console.log(`Built ${config.name} in ${relative(root, dir)}`);

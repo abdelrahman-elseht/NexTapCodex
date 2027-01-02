@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join, relative } from "node:path";
 import { describe, expect, it } from "vitest";
-import { APP_ASSET_HEADERS } from "../../scripts/build-demo-hosted.mjs";
+import { APP_ASSET_HEADERS, appHeaders, REPORT_PAGE_HEADERS } from "../../scripts/build-demo-hosted.mjs";
 import { cacheControlForPath, cacheControlFromHeaders, generateHeadersFile } from "../../scripts/public-cache-policy.mjs";
 
 const immutable = "public, max-age=31536000, immutable";
@@ -43,5 +43,16 @@ describe("public export cache policy", () => {
     expect(cacheControlFromHeaders("/assets/index-CoYQDLq0.js", APP_ASSET_HEADERS)).toBe(immutable);
     expect(cacheControlFromHeaders("/index.html", APP_ASSET_HEADERS)).toBeUndefined();
     expect(cacheControlFromHeaders("/pager-sw.js", APP_ASSET_HEADERS)).toBeUndefined();
+  });
+
+  it("lets only the owner app's report page be framed, and only by Telegram", () => {
+    expect(appHeaders("staff")).toBe(APP_ASSET_HEADERS);
+    expect(appHeaders("owner")).toBe(APP_ASSET_HEADERS + REPORT_PAGE_HEADERS);
+    const [address, ...lines] = REPORT_PAGE_HEADERS.trimEnd().split("\n");
+    // one address: below it the host answers the app's own page
+    expect(address).toBe("/report/");
+    // Cloudflare runs the rules in byte order, so the one it takes a header from must sort before it
+    expect("/*" < address!).toBe(true);
+    expect(lines).toEqual(["  ! X-Frame-Options", "  Content-Security-Policy: frame-ancestors 'self' https://web.telegram.org https://*.telegram.org"]);
   });
 });
