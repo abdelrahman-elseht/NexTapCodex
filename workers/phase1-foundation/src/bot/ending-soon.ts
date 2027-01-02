@@ -8,13 +8,14 @@ import { resolveDealItems, type OrderDeal } from "../domain/order-deals";
 import { PRICING_PATHS, pricingSource, type PricingSource } from "../domain/order-pricing";
 import { isSpecial } from "../domain/special-menu-days";
 import { alertText as words } from "./alert-texts";
+import type { ExtendKind } from "./extend";
 import { minuteNow } from "./hours-page";
-import { dealLine, plainName } from "./offer-words";
+import { dealLine, plainName, withoutConditions } from "./offer-words";
 import { reportText } from "./texts";
 
 const DAY_MS = 86_400_000;
-/** Not repeated here: the line says which offer it is, and its end. */
-const CONDITIONS: ReadonlySet<string> = new Set(["to", "hours", "modes", "minSubtotalMinor"]);
+/** Its line in the message, and what its button needs: the last day it is saved with, which may be after the last one it runs on. */
+export interface Ending { line: string; kind: ExtendKind; id: string; to: string; name: string }
 type Saved = { id: string; payload: { productIds?: string[]; title?: string; titleAr?: string }; starts: string | null; ends: string };
 
 /** Its last day is `tomorrow` and it ran before that: first and last are days it really runs on. */
@@ -33,7 +34,7 @@ function lastDay(hours: readonly [number, number] | undefined): string {
 
 const arabic = (value: PricingSource["products"][number]["title"]) => typeof value === "string" ? value.trim() : value?.ar?.trim() || value?.en?.trim() || "";
 
-export async function endingTomorrow(db: D1Database, pageId: string, timeZone: string, now: Date): Promise<string[]> {
+export async function endingTomorrow(db: D1Database, pageId: string, timeZone: string, now: Date): Promise<Ending[]> {
   const page = await db.prepare(`SELECT json_extract(pp.snapshot_json,${PRICING_PATHS.map((path) => `'${path}'`).join(",")}) AS pricing,
       json_extract(pp.snapshot_json,'$.scheduleEffects') AS shown,
       (SELECT json_group_array(json_object('id',s.id,'payload',json(s.published_json),'starts',s.starts_at_utc,'ends',s.ends_at_utc)) FROM page_schedules s
@@ -45,8 +46,8 @@ export async function endingTomorrow(db: D1Database, pageId: string, timeZone: s
   const tomorrow = shiftDay(dayIn(now.getTime(), timeZone), 1), names = new Map(source.products.map((product) => [product.id, arabic(product.title)]));
 
   const deals = resolveDealItems(source.deals, source.products).filter((deal) => deal.on && lastRunIs(tomorrow, deal)).map((deal) => {
-    const plain = Object.fromEntries(Object.entries(deal).filter(([key]) => !CONDITIONS.has(key))) as OrderDeal;
-    return words.line(dealLine(plain, (minor) => reportText.money(minor, source.currency), names), lastDay(deal.hours));
+    const name = dealLine(withoutConditions(deal), (minor) => reportText.money(minor, source.currency), names);
+    return { line: words.line(name, lastDay(deal.hours)), kind: "deal" as const, id: deal.id, to: deal.to!, name };
   });
 
   // the end guests were given; a page published before these were recorded shows what runs
@@ -58,11 +59,11 @@ export async function endingTomorrow(db: D1Database, pageId: string, timeZone: s
     // one that ends at midnight ends with the day before
     const last = Number.isNaN(end) ? null : dayIn(end - 1, timeZone);
     if (last !== tomorrow || start > now.getTime() || end - start <= DAY_MS || dayIn(start, timeZone) === last || !items.length) return [];
-    const minute = minuteNow(new Date(end), timeZone), name = payload.titleAr || payload.title || items.slice(0, 2).map((item) => names.get(item)).join("، ");
-    return [words.line(words.offer(plainName(name)), minute ? words.endsAt(minute) : words.lastDay)];
+    const minute = minuteNow(new Date(end), timeZone), name = plainName(payload.titleAr || payload.title || items.slice(0, 2).map((item) => names.get(item)).join("، "));
+    return [{ line: words.line(words.offer(name), minute ? words.endsAt(minute) : words.lastDay), kind: "offer" as const, id, to: last, name }];
   });
 
   const menus = (source.menuTimes ?? []).filter((time) => isSpecial(time) && lastRunIs(tomorrow, time))
-    .map((time) => words.line(words.menu(plainName(time.name.ar ?? time.name.en ?? "")), lastDay([...time.hours].sort((one, other) => one[0] - other[0]).at(-1))));
+    .map((time) => { const name = plainName(time.name.ar ?? time.name.en ?? ""); return { line: words.line(words.menu(name), lastDay([...time.hours].sort((one, other) => one[0] - other[0]).at(-1))), kind: "menu" as const, id: time.id, to: time.to!, name }; });
   return [...deals, ...offers, ...menus];
 }

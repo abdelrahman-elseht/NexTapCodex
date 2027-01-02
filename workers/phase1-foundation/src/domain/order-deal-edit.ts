@@ -1,5 +1,5 @@
-// Owns adding one checkout offer ("buy N get M free", or a percent off the order) and switching one off or back on
-// without the client sending the page: the change goes into the page's draft and its live content (page-contents.ts). Also lists the live offers and the menu guests see. Ending switches an offer off, as the owner app's
+// Owns adding one checkout offer ("buy N get M free", or a percent off the order), switching one off or back on
+// and giving one another last day, without the client sending the page: the change goes into the page's draft and its live content (page-contents.ts). Also lists the live offers and the menu guests see. Ending switches an offer off, as the owner app's
 // switch does, and keeps it. Excludes permission and publishing (the caller's), and the scheduled item and meal offers
 // (schedules.ts).
 import type { D1Database } from "@cloudflare/workers-types";
@@ -12,10 +12,15 @@ type Content = Record<string, unknown> & { orderDeals?: OrderDeal[] };
 /** A new list, or null when this content is left as it is. */
 type Change = (deals: OrderDeal[]) => OrderDeal[] | null;
 
-export type NewDeal =
+/** The days and hours it runs, as order-deals.ts keeps them; absent: always. */
+export interface DealWhen { from?: string | undefined; to?: string | undefined; days?: number[] | undefined; hours?: [number, number] | undefined }
+export type NewDeal = { when?: DealWhen | undefined } & (
   /** "Buy `buy` of one item, get `get` of it (or of `getItemId`) free". */
   | { kind: "buy_get"; buy: number; get: number; buyItemId: string; getItemId?: string | undefined }
-  | { kind: "order_off"; pct: number; minSubtotalMinor?: number | undefined };
+  | { kind: "order_off"; pct: number; minSubtotalMinor?: number | undefined });
+/** Its conditions of time alone, as they are stored. */
+export const timesOf = ({ from, to, days, hours }: DealWhen = {}): Pick<OrderDeal, "from" | "to" | "days" | "hours"> =>
+  ({ ...(from ? { from } : {}), ...(to ? { to } : {}), ...(days ? { days } : {}), ...(hours ? { hours } : {}) });
 /** One offer as the draft and the live content hold it; a side is absent where the offer is not there (or not meant). */
 export type DealCopies = { draft?: OrderDeal | undefined; live?: OrderDeal | undefined };
 
@@ -24,7 +29,7 @@ export async function addOrderDeal(db: D1Database, input: Actor & { offer: NewDe
   const { offer } = input;
   let deal: OrderDeal;
   if (offer.kind === "order_off") {
-    deal = { id, kind: "order_off", on: true, pct: offer.pct, ...(offer.minSubtotalMinor === undefined ? {} : { minSubtotalMinor: offer.minSubtotalMinor }) };
+    deal = { id, kind: "order_off", on: true, pct: offer.pct, ...(offer.minSubtotalMinor === undefined ? {} : { minSubtotalMinor: offer.minSubtotalMinor }), ...timesOf(offer.when) };
   } else {
     // the stored kind also takes buy 0 (a discount with nothing bought), which this offer is not
     if (!(offer.buy >= 1)) throw new DomainError("invalid_order_deals", 422);
@@ -32,7 +37,7 @@ export async function addOrderDeal(db: D1Database, input: Actor & { offer: NewDe
     const shown = new Set((await shownItems(db, input)).map((item) => item.id));
     // an offer on an item guests do not see never applies
     if (!shown.has(offer.buyItemId) || (freeId && !shown.has(freeId))) throw new DomainError("invalid_offer_items", 400);
-    deal = { id, kind: "buy_get", on: true, buy: offer.buy, get: offer.get, productIds: [offer.buyItemId], ...(freeId ? { freeIds: [freeId] } : {}) };
+    deal = { id, kind: "buy_get", on: true, buy: offer.buy, get: offer.get, productIds: [offer.buyItemId], ...(freeId ? { freeIds: [freeId] } : {}), ...timesOf(offer.when) };
   }
   const append: Change = (deals) => [...deals, deal];
   await writeDeals(db, input, await readContents(db, input), { draft: append, live: append });
@@ -60,6 +65,28 @@ export async function switchOrderDeal(db: D1Database, input: Actor & { offerId: 
   const flip: Change = (deals) => deals.map((entry) => entry.id === input.offerId ? { ...entry, on: input.on } : entry);
   await writeDeals(db, input, page, { ...(switched.draft ? { draft: flip } : {}), ...(switched.live ? { live: flip } : {}) });
   return switched;
+}
+
+/**
+ * Gives an offer another last day (null: none) and returns its copies as they were and as they are now. Only the copies given in `only` are
+ * changed, and only while each still says the same, so an end set meanwhile is never written over. Undo passes back what the change left.
+ */
+export async function setDealEnd(db: D1Database, input: Actor & { offerId: string; to: string | null; only: DealCopies }): Promise<{ before: DealCopies; after: DealCopies }> {
+  const page = await readContents(db, input), before: DealCopies = {}, after: DealCopies = {};
+  const change = (side: keyof DealCopies): Change => (deals) => deals.map((deal) => {
+    if (deal.id !== input.offerId) return deal;
+    const { to, ...rest } = deal;
+    before[side] = deal;
+    return after[side] = input.to ? to ? { ...deal, to: input.to } : { ...rest, to: input.to } : rest;
+  });
+  const sides = (["draft", "live"] as const).filter((side) => input.only[side]);
+  for (const side of sides) {
+    const json = page[side], now = json === null ? undefined : dealsOf(json).find((deal) => deal.id === input.offerId);
+    if (JSON.stringify(now) !== JSON.stringify(input.only[side])) throw new DomainError(now ? "offer_unchanged" : "offer_not_found", 409);
+  }
+  if (!sides.length) throw new DomainError("offer_not_found", 404);
+  await writeDeals(db, input, page, Object.fromEntries(sides.map((side) => [side, change(side)])));
+  return { before, after };
 }
 
 /** The offers of the live content, switched off ones included. */

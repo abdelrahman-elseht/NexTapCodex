@@ -159,8 +159,10 @@ describe("Telegram bot alerts", () => {
     await cron(at(30, 17, 59));
     expect(sent).toHaveLength(0);
     await cron(at(30, 18));
-    expect(sent.map(({ text, reply_markup }) => [text, reply_markup])).toEqual([[[ENDS, DEAL_LINE, "• عرض \"لاتيه\": بكرة الساعة 5 م", "• عرض \"موكا مثلجة\": آخر يوم بكرة",
-      "• منيو خاص \"رمضان\": آخر يوم بكرة", "• منيو خاص \"كل خميس\": آخر يوم بكرة، لحد الساعة 2 ص بعد نص الليل"].join("\n"), undefined]]);
+    expect(sent.map(({ text }) => text)).toEqual([[ENDS, DEAL_LINE, "• عرض \"لاتيه\": بكرة الساعة 5 م", "• عرض \"موكا مثلجة\": آخر يوم بكرة",
+      "• منيو خاص \"رمضان\": آخر يوم بكرة", "• منيو خاص \"كل خميس\": آخر يوم بكرة، لحد الساعة 2 ص بعد نص الليل"].join("\n")]);
+    expect(sent[0]!.reply_markup!.inline_keyboard.map(([button]) => [button!.text, button!.callback_data.replace(/:[a-z0-9]{7}:/, ":*:")])).toEqual([["⏩ مدّد: خصم 10% على الطلب", "e:d:*:20261231"], ["⏩ مدّد: لاتيه", "e:o:*:20261231"],
+      ["⏩ مدّد: موكا مثلجة", "e:o:*:20261231"], ["⏩ مدّد: رمضان", "e:m:*:20261231"], ["⏩ مدّد: كل خميس", "e:m:*:20270103"]]);
     expect(await due("offer_ending")).toBe(iso(at(31, 18)));
   });
 
@@ -170,6 +172,7 @@ describe("Telegram bot alerts", () => {
     await cron(at(30, 18));
     expect(sent[0]!.text.split("\n")).toHaveLength(7);
     expect(sent[0]!.text).toContain("• عرض 5: خصم 10% على الطلب: آخر يوم بكرة\nوكمان 2.");
+    expect(sent[0]!.reply_markup!.inline_keyboard).toHaveLength(5);
     await cron(at(31, 18));
     expect([sent.length, await due("offer_ending")]).toEqual([1, iso(at(32, 18))]);
   });

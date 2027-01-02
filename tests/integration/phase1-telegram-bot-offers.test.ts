@@ -124,8 +124,8 @@ describe("Telegram bot checkout offers", () => {
 
   it("says what is made in the app, and never drops a condition or a size it cannot keep", async () => {
     cafe.state.script = ({ questions }) => questions[0]!.id === "offer" ? [answer("offer", ["order_off", 0.95])] : [normal, answer("intent", ["new_offer", 0.95])];
-    for (const [message, reply] of [["اعمل خصم 20% على اللاتيه", offerText.inApp.item], ["اشتري 2 لاتيه وخد 1 كرواسون هدية النهارده بس", offerText.inApp.conditions],
-      ["خصم 10% على الاوردر لحد الجمعة", offerText.inApp.conditions], ["اشتري 2 كابتشينو كبير وخد 1 كرواسون هدية", offerText.inApp.size],
+    for (const [message, reply] of [["اعمل خصم 20% على اللاتيه", offerText.inApp.item], ["اشتري 2 لاتيه وخد 1 كرواسون هدية دليفري بس", offerText.inApp.conditions],
+      ["خصم 10% على الاوردر كل جمعة لحد الساعة 7", offerText.inApp.conditions], ["اشتري 2 كابتشينو كبير وخد 1 كرواسون هدية", offerText.inApp.size],
       ["اشتري 2 لاتيه وخد 1 كرواسون بنص السعر", offerText.inApp.other]] as const) {
       await say(message);
       expect(last(), message).toBe(reply);

@@ -1,6 +1,7 @@
 // Owns the bot's short conversation state per business: the request being built, the buttons on screen (by index, so
 // callback data stays short and an old button is refused), voice misses in a row and requests waiting their turn.
 import type { D1Database } from "@cloudflare/workers-types";
+import type { DealWhen } from "../domain/order-deal-edit";
 import type { OrderStopType, StopDuration } from "../domain/order-stops";
 import type { Intent } from "./questions";
 import type { NewItemDraft } from "./models";
@@ -17,6 +18,18 @@ export interface OfferSide {
   /** Items to offer as buttons when the words did not decide one. */
   near?: string[] | undefined;
 }
+/** What ends tomorrow and gets another last day: a print of its id, and the last day the button's message said. */
+export interface ExtendDraft {
+  kind: "deal" | "offer" | "menu";
+  print: string;
+  to: string;
+  by?: "week" | "month" | "none" | undefined;
+}
+
+/** When a checkout offer runs; what is absent has no limit. `times`: hours said without morning or evening, which is asked. */
+export interface OfferWhen extends DealWhen {
+  times?: Array<{ minute: number; unsaid?: boolean | undefined }> | undefined;
+}
 /** A checkout offer being made, or (`offerId`) the one being ended. */
 export interface OfferDraft {
   /** "app": an offer the bot cannot make, `why` says which reply it gets. */
@@ -29,6 +42,7 @@ export interface OfferDraft {
   pct?: number | undefined;
   /** null: the owner wants no smallest order; absent: not known yet. */
   minMinor?: number | null | undefined;
+  when?: OfferWhen | undefined;
   offerId?: string | undefined;
 }
 
@@ -132,6 +146,7 @@ export interface RequestDraft {
   priceMinor?: number | undefined;
   newItem?: NewItemDraft | undefined;
   offer?: OfferDraft | undefined;
+  extend?: ExtendDraft | undefined;
   loyalty?: LoyaltyDraft | undefined;
   special?: SpecialDraft | undefined;
   menus?: MenusDraft | undefined;

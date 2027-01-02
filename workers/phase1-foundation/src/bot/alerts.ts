@@ -6,7 +6,8 @@ import { shiftDay, weekdayOf } from "../domain/cafe-day";
 import { dayIn, hourIn } from "../domain/order-book";
 import { ORDER_STOP_TYPES, readOrderStops, type OrderStopType } from "../domain/order-stops";
 import { alertText as words } from "./alert-texts";
-import { endingTomorrow } from "./ending-soon";
+import { endingTomorrow, type Ending } from "./ending-soon";
+import { extendButton } from "./extend";
 import { openOrdersData } from "./hours";
 import { minuteNow } from "./hours-page";
 import { hoursText } from "./hours-texts";
@@ -18,7 +19,7 @@ import { TelegramRefusedError, type TelegramButton, type TelegramClient } from "
 const NAMED = 5;
 /** What the message is made of. `open`: what its button turns on again. */
 interface Stopped { text: string; open: OrderStopType | "all" }
-interface Parts { stopped: Stopped | null; ending: string[] }
+interface Parts { stopped: Stopped | null; ending: Ending[] }
 
 const dayName = (day: string) => words.day(weekdayOf(day), dayMonth(day));
 
@@ -44,13 +45,13 @@ async function stillStopped(env: Env, notice: DueNotice, pageId: string, now: Da
 }
 
 function alertMessage({ stopped, ending }: Parts, tomorrow: string): string {
-  const lines = ending.length ? [words.ending(dayName(tomorrow)), ...ending.slice(0, NAMED), ...(ending.length > NAMED ? [words.more(ending.length - NAMED)] : [])] : [];
+  const lines = ending.length ? [words.ending(dayName(tomorrow)), ...ending.slice(0, NAMED).map(({ line }) => line), ...(ending.length > NAMED ? [words.more(ending.length - NAMED)] : [])] : [];
   return [stopped?.text, lines.join("\n")].filter(Boolean).join("\n\n");
 }
 
 /** Every button of this message is made here. */
-function alertButtons({ stopped }: Parts): TelegramButton[][] {
-  return stopped ? [[{ text: words.open, callbackData: openOrdersData(stopped.open) }]] : [];
+function alertButtons({ stopped, ending }: Parts): TelegramButton[][] {
+  return [...(stopped ? [[{ text: words.open, callbackData: openOrdersData(stopped.open) }]] : []), ...ending.slice(0, NAMED).map(({ kind, id, to, name }) => [extendButton(kind, id, to, name)])];
 }
 
 const failed = (reason: string, businessId: string) => console.error(JSON.stringify({ code: "alert_not_sent", reason, businessId }));

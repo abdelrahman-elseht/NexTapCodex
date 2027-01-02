@@ -20,11 +20,13 @@ import { loadSession, saveSession, buttonChoice, type RequestDraft, type Session
 import { advance, itemName, publishNowFor } from "./actions";
 import { answerAnnouncement, chooseAnnouncement, startAnnouncement } from "./announcement";
 import { answerUnread, ask, dropPending, NO, YES, type ActionContext } from "./chat";
-import { answerHours, chooseHours, openOrdersFromData, pressOpenOrders, startHours } from "./hours";
+import { chooseExtend } from "./extend";
+import { answerHours, chooseHours, startHours } from "./hours";
 import { answerLoyalty, chooseLoyalty, startLoyalty, understandLoyalty } from "./loyalty";
 import { isLoyaltyWish } from "./loyalty-read";
-import { answerNotices, chooseNotices, pressNotice, startNotices } from "./notice-settings";
-import { asksFigures, noticeFromData } from "./notice-read";
+import { pressMessageButton } from "./message-buttons";
+import { answerNotices, chooseNotices, startNotices } from "./notice-settings";
+import { asksFigures } from "./notice-read";
 import { newItemFromText } from "./new-item-text";
 import { answerOffer, chooseOffer, startOffer, understandOffer } from "./offers";
 import { answerSpecialMenu } from "./special-menu";
@@ -97,12 +99,8 @@ async function handle(deps: CommandDeps, ctx: ActionContext, state: SessionState
     if (event.data === PUBLISH_NOW || event.data === RETRY_PUBLISH) { await publishNowFor(ctx, deps.publishNow); return state; }
     const asked = reportFromData(event.data);
     if (asked) { await sendReport(deps, ctx, asked); return state; }
-    const notice = noticeFromData(event.data);
-    if (notice) return pressNotice(ctx, state, notice);
-    const open = openOrdersFromData(event.data);
-    if (open) return pressOpenOrders(ctx, state, open);
     const choice = buttonChoice(state, event.data);
-    return choice ? applyChoice(ctx, state, choice) : state;
+    return choice ? applyChoice(ctx, state, choice) : await pressMessageButton(ctx, state, event.data) ?? state;
   }
   if (event.kind === "voice") return understandVoice(deps.decision, ctx, state, event, deps.voiceNotes ?? VOICE_NOTES_ENABLED);
   const text = event.text.trim().slice(0, 1000);
@@ -133,7 +131,7 @@ async function applyChoice(ctx: ActionContext, state: SessionState, choice: stri
     await ctx.telegram.sendMessage(ctx.person.chatId, botText.cancelled);
     return dropped;
   }
-  if (draft.special || draft.menus) return chooseMenus(ctx, state, choice);
+  if (draft.special || draft.menus || draft.extend) return (draft.extend ? chooseExtend : chooseMenus)(ctx, state, choice);
   const cleared = { ...state, nonce: undefined, choices: undefined };
   if (choice === "yes") return advance(ctx, cleared);
   if (choice === "publish_all" || choice === "draft_only") {
