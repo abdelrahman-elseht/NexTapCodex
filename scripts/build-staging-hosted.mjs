@@ -18,7 +18,8 @@
 // (https://<team>.cloudflareaccess.com), STAGING_STAFF_ACCESS_AUD, STAGING_RESEND_FROM, STAGING_PUBLIC_HOST and
 // STAGING_CACHE_ZONE_ID (the guest page's public host and its zone, for links and cache purge; without them the staff
 // Worker's workers.dev address is the public origin and nothing is purged).
-// Secrets (pager keys, invitation and loyalty keys, mail key) are Worker secrets only: scripts/staging-secrets.mjs.
+// Secrets (pager keys, invitation and loyalty keys, mail key) are Worker secrets only: scripts/staging-secrets.mjs;
+// the Telegram bot's: scripts/ops/staging-telegram.mjs.
 // Excludes production and the public demo: every name is nextap-staging-*, and the build stops on any other, on a demo
 // or local test setting, or on a secret written into the config.
 import { appendFile, mkdir, stat, writeFile } from "node:fs/promises";
@@ -44,7 +45,9 @@ export const STAGING_APPS = ["staff", "owner"];
 export const stagingWorkerName = (app) => `${STAGING_PREFIX}-${app}`;
 // Secret values never go in a config; these names may only be Worker secrets.
 export const STAGING_SECRET_NAMES = ["VAPID_PUBLIC_KEY", "VAPID_PRIVATE_KEY", "VAPID_SUBJECT", "INVITATION_TOKEN_ENCRYPTION_KEY",
-  "LOYALTY_PHONE_KEY", "LOYALTY_CARD_KEY", "RESEND_API_KEY", "CACHE_PURGE_API_TOKEN"];
+  "LOYALTY_PHONE_KEY", "LOYALTY_CARD_KEY", "RESEND_API_KEY", "CACHE_PURGE_API_TOKEN",
+  // The bot's username is not secret, but it is stored with its token so the two can never name different bots.
+  "TELEGRAM_BOT_TOKEN", "TELEGRAM_WEBHOOK_SECRET", "TELEGRAM_BOT_USERNAME"];
 const FORBIDDEN_VARS = [...STAGING_SECRET_NAMES, "DEMO_APP", "LOCAL_DEMO_PAGE_SLUG", "LOCAL_OWNER_DEMO", "LOCAL_OWNER_DEMO_DATABASE_NAME",
   "LOCAL_OWNER_DEMO_PERSIST_DIRECTORY"];
 const ACCESS_SETTINGS = ["STAGING_ACCESS_ISSUER", "STAGING_STAFF_ACCESS_AUD"];

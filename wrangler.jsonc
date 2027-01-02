@@ -11,6 +11,7 @@
       "/health",
       "/diagnostics",
       "/api/*",
+      "/telegram/*",
     ],
   },
   "compatibility_date": "2026-11-27",

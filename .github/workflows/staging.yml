@@ -133,6 +133,12 @@ jobs:
           case "$owner" in 2*|3*|401|403) ;; *) echo "::error::owner app answered $owner"; exit 1 ;; esac
           [ -n "$STAGING_RESEND_FROM" ] || echo "::warning::STAGING_RESEND_FROM is not set, so invitations and owner sign-in codes are not emailed (STAGING.md step 7)."
           echo "Staging runs ${GITHUB_SHA::12}: staff /health ok, owner app answers $owner (sign-in)." >> "$GITHUB_STEP_SUMMARY"
+      # Last, so a Telegram problem fails the run loudly but never hides whether staging itself answers. Without the
+      # secret it changes nothing. Safe to run again (scripts/ops/staging-telegram.mjs; STAGING.md, "Telegram bot").
+      - name: 5. Telegram bot
+        env:
+          STAGING_TELEGRAM_BOT_TOKEN: ${{ secrets.STAGING_TELEGRAM_BOT_TOKEN }}
+        run: node scripts/ops/staging-telegram.mjs
 
   # Rollback across a Durable Object class change is refused by Cloudflare, so a release that adds a class ships one
   # release before the code that uses it (docs/REBUILD_EXECUTION_PLAN.md). A rollback never undoes database changes.

@@ -8,6 +8,7 @@
 // stores it (scripts/ops/staging-hostname.mjs) and later deploys keep it. Values given as STAGING_* secrets replace a group. If only one Worker holds a group, it stops rather than
 // replace a key it cannot read back. Never prints a value: values go from memory to a private temp file that
 // `wrangler secret bulk` reads, then it is deleted.
+// The Telegram bot's secrets are stored by scripts/ops/staging-telegram.mjs, through putSecrets() here.
 // Excludes production and the public demo: it only names the configs in .wrangler/staging-hosted (nextap-staging-*).
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -53,13 +54,14 @@ function secretNames(app) {
   return JSON.parse(wrangler(["secret", "list", "--format", "json", "--config", configFor(app)]) || "[]").map((entry) => entry.name);
 }
 
-async function putSecrets(values) {
+/** Stores the values on both staging Workers. `run` is Wrangler (tests give their own). */
+export async function putSecrets(values, run = wrangler) {
   if (!Object.keys(values).length) return;
   const folder = await mkdtemp(join(tmpdir(), "staging-secrets-"));
   const file = join(folder, "secrets.json");
   try {
     await writeFile(file, JSON.stringify(values), { mode: 0o600 });
-    for (const app of STAGING_APPS) wrangler(["secret", "bulk", file, "--config", configFor(app)]);
+    for (const app of STAGING_APPS) run(["secret", "bulk", file, "--config", configFor(app)]);
   } finally {
     await rm(folder, { recursive: true, force: true });
   }

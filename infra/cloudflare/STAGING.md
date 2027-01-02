@@ -59,6 +59,16 @@ Not set up (same gaps as production, [README.md](README.md)): the custom 404 pag
 
 Rollback, in this order (dashboard, or the API with a zone token): Rules > Custom rules (WAF) and Caching > Cache Rules on `nextap.services`: delete only the two rules named "NexTap staging ..."; Workers Routes: delete `staging.nextap.services/api/*`; R2 > `nextap-staging-app-public-output` > Settings > Custom Domains: remove `staging.nextap.services`; to give the old app its address back, add DNS CNAME `staging` to `2d714148d09163d5.vercel-dns-017.com`, DNS only, TTL 14400. My Profile > API Tokens: delete `nextap-staging-cache-purge`. Deploy staging again so the Workers go back to the workers.dev origin.
 
+## Telegram bot
+
+Telegram calls `https://nextap-staging-owner.<subdomain>.workers.dev/telegram/webhook` (the owner Worker, because the staff one is behind Cloudflare Access). The staff Worker's cron sends the daily report. Use a bot made for staging only: one bot can serve one environment.
+
+- **Owner, once:** in Telegram, send `/newbot` to @BotFather and copy the token. In GitHub: Settings > Environments > `staging` > Add environment secret, name `STAGING_TELEGRAM_BOT_TOKEN`. Never put the token in a chat, an issue or a file. Then deploy staging.
+- **Each deploy** (`scripts/ops/staging-telegram.mjs`, the last step): reads the bot's username, stores `TELEGRAM_BOT_TOKEN`, `TELEGRAM_WEBHOOK_SECRET` (made from the token, the same each time) and `TELEGRAM_BOT_USERNAME` on both staging Workers, registers the webhook, and checks it: 403 without the secret, 200 with it. If the bot's webhook belongs to another environment it stops before any change. Without the GitHub secret it changes nothing. If this step fails, the Workers are already deployed; run the deploy again.
+- **New token, same bot:** `/revoke` in @BotFather, put the new token in the GitHub secret, deploy again. Nobody connects again. Until the deploy ends the bot cannot answer.
+- **Another bot:** put its token in the GitHub secret and deploy. Links are kept by Telegram user id, so they stay valid, but a bot cannot write to a person who never pressed Start in it: each linked person must open the new bot and press Start once, or the daily report and alerts do not reach them. The old bot goes quiet; delete it with `/deletebot`.
+- **Turn it off:** delete the GitHub secret first (otherwise the next deploy turns it on again), then delete the three `TELEGRAM_*` secrets on both Workers (Cloudflare > the Worker > Settings > Variables and Secrets). The webhook then answers 404 and nothing is sent. Deleting only the GitHub secret leaves the bot running.
+
 ## Switching it off
 
 Stop merging into `release/staging` (deploys stop), then delete the two Workers, the D1, KV and R2 resources named above, the staff Access app and the token. The Analytics Engine dataset `nextap_staging_taps` needs nothing: its data expires after 92 days.
