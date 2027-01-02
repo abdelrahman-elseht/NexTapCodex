@@ -13,7 +13,7 @@ import type { CatalogCategory, CatalogProduct, Locale } from "../catalog-model";
 import { nameOf, ProductThumb } from "../product-row";
 import { categoriesOf, categoryName, followedWords, fromCategories } from "../served-view";
 import { addButton, BottomSheet, SheetFrame } from "../sheet-parts";
-import { cafeDate, sameTimes } from "./model";
+import { cafeDate, menuDate, sameTimes } from "./model";
 import { TimeSheet, type Typed } from "./time-sheet";
 import { andWords, hoursWords, say, timeName } from "./words";
 
@@ -50,7 +50,7 @@ export default function ServedSheet({ businessId, pageId, locale, pageLanguage, 
     onSave={(time) => { onAddTime(time); setPicked([time.id]); }} />;
 
   const mine = categoriesOf(product, categories);
-  const followed = followedWords(fromCategories(product, categories, times), times, locale);
+  const followed = followedWords(fromCategories(product, categories, times), times, locale, menuDate(all, timeZone));
   const same = mine.length === 1 ? say(locale, `Same as ${categoryName(mine[0]!, "en")}`, `مثل قسم «${categoryName(mine[0]!, "ar")}»`)
     : mine.length ? say(locale, "Same as its sections", "مثل أقسامه") : say(locale, "Same as its section", "مثل قسمه");
   const sections = andWords(mine.map((category) => categoryName(category, locale)), locale);

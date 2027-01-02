@@ -103,10 +103,27 @@ describe("leaving out, ending and using again", () => {
 
 describe("what follows a special menu, on the other screens", () => {
   it("says an item is served as usual and on the menu too", () => {
-    const menu = draft(), cell = (at: number) => servedCell(menu.products[at]!, menu.categories, menu.menuTimes!, "en");
+    const menu = draft(), cell = (at: number) => servedCell(menu.products[at]!, menu.categories, menu.menuTimes!, "en", "2026-03-01");
     expect(cell(0)).toEqual({ label: "Served", value: "All day", more: "Also on Sunday menu" });
     expect(cell(3)).toEqual({ label: "Served", value: "Breakfast", more: "Also on Ramadan menu and Special menu" });
     expect(cell(1)).toEqual({ label: "Own time", value: "Ramadan menu" });
+  });
+
+  it("leaves an ended menu out of the Served box, and says an item that is on ended menus alone is not served", () => {
+    const over: MenuTime = { id: "wk", name: { en: "Weekend menu", ar: "قائمة الويكند" }, hours: [[OPENS, OPENS]], to: "2026-12-31", only: true };
+    const friday: MenuTime = { id: "fri", name: { en: "Friday menu", ar: "قائمة الجمعة" }, hours: [[OPENS, OPENS]], days: [5], only: true };
+    const sections = [category("all"), category("late", ["wk"])];
+    const cell = (section: string, times?: string[], locale: "en" | "ar" = "en", date = TODAY) =>
+      servedCell({ ...draft().products[0]!, categoryIds: [section], times: times ?? null }, sections, [over, friday], locale, date);
+    expect(cell("all", [USUAL, "wk"])).toEqual({ label: "Served", value: "All day" });
+    expect(cell("all", [USUAL, "wk", "fri"])).toEqual({ label: "Served", value: "All day", more: "Also on Friday menu" });
+    expect(cell("all", ["wk"])).toEqual({ label: "Served", value: "Not served now", more: "Weekend menu ended" });
+    expect(cell("all", ["wk"], "ar")).toEqual({ label: "يُقدَّم", value: "لا يُقدَّم الآن", more: "انتهى: قائمة الويكند" });
+    expect(cell("all", ["wk", "fri"])).toEqual({ label: "Own time", value: "Friday menu" });
+    expect(cell("late")).toEqual({ label: "Served", value: "Not served now", more: "Weekend menu ended" });
+    expect(cell("late", [USUAL, "fri"])).toEqual({ label: "Served", value: "Friday menu" });
+    // its last day still counts
+    expect(cell("all", ["wk"], "en", "2026-12-31")).toEqual({ label: "Own time", value: "Weekend menu" });
   });
 
   it("keeps an item's usual days when the menu was changed somewhere else, and when the special one is deleted", () => {

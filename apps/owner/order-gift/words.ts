@@ -12,7 +12,7 @@ const REASONS: Record<string, [string, string]> = {
   order_ignored: ["This order was ignored.", "تم تجاهل هذا الطلب."],
   order_closed: ["The customer already has this order.", "استلم العميل هذا الطلب بالفعل."],
   too_old: ["This order is too old for a gift.", "هذا الطلب أقدم من أن تضاف إليه هدية."],
-  group_order: ["A group order cannot take a gift.", "الطلب الجماعي لا تضاف إليه هدية."],
+  group_order: ["In a group order, a gift is added only from the customer's own phone.", "في الطلب الجماعي، تُضاف الهدية من هاتف العميل نفسه فقط."],
   has_gift: ["This order already has a gift.", "هذا الطلب فيه هدية بالفعل."],
   no_number: ["This order has no customer number.", "لا يوجد رقم عميل على هذا الطلب."],
   no_card: ["This customer has no stamp card yet.", "لا توجد بطاقة أختام لهذا العميل بعد."],

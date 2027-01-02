@@ -40,7 +40,7 @@ import { useOffers } from "./use-offers";
 import { useView } from "./use-view";
 import { MenuTimesPage, ServedSheet } from "./menu-times/lazy";
 import { mayMake, NewButtons } from "./menu-times/new-buttons";
-import { sameTimes, setItemTimes, withTime } from "./menu-times/model";
+import { menuDate, sameTimes, setItemTimes, withTime } from "./menu-times/model";
 import { followedWords, servedCell } from "./served-view";
 import { MenuTimesLine } from "./menu-times-line";
 import { useMenuTimesSave } from "./use-menu-times-save";
@@ -452,10 +452,11 @@ function CatalogEditor({ businessId, pageId, locale, mayPublish = true }: Contex
   }
   const servedProduct = products.find((product) => product.id === view.served) ?? null;
   const servedLock = lockedTier(plan, "menuTimes");
+  const menuDay = menuDate(catalog?.menuTimes ?? [], timeZone);
   function saveServed(product: CatalogProduct, chosen: string[] | null) {
     view.close();
     if (sameTimes(chosen, product.times)) return;
-    const said = (language: Locale) => `${nameOf(product, language)}: ${chosen === null ? text(language, "same as its sections", "مثل أقسامه") : followedWords(chosen, catalog!.menuTimes ?? [], language)}`;
+    const said = (language: Locale) => `${nameOf(product, language)}: ${chosen === null ? text(language, "same as its sections", "مثل أقسامه") : followedWords(chosen, catalog!.menuTimes ?? [], language, menuDay)}`;
     applyTimes((current) => setItemTimes(current, product.id, chosen), { en: said("en"), ar: said("ar") });
   }
   const offerWaiting = offers.offers && !unpublishedPage.current ? waitingOffers(offers.offers) : [];
@@ -493,13 +494,13 @@ function CatalogEditor({ businessId, pageId, locale, mayPublish = true }: Contex
       <div hidden={!onList} className="grid grid-cols-[minmax(0,1fr)] gap-4">
         <ProductList above={<><SoldOutToday businessId={businessId} pageId={pageId} locale={locale} products={products} onDone={setNotice}
             onSelling={(sold) => setCatalog((current) => current && { ...current, products: current.products.map((item) => sold.includes(item.id) ? { ...item, soldOutUntilUtc: null } : item) })} />
-            <MenuTimesLine locale={locale} plan={plan} times={catalog.menuTimes} onOpen={view.openTimes} /></>}
+            <MenuTimesLine locale={locale} plan={plan} times={catalog.menuTimes} date={menuDay} onOpen={view.openTimes} /></>}
           locale={locale} products={products} categories={catalog.categories} untitled={untitled} query={query} onQuery={setQuery} tab={tab} onTab={setTab}
           onAddHere={add} onFromMenu={fromMenu.open} onEditCategory={(id) => setCategoryOpen({ id })} onNewCategory={() => setCategoryOpen({ id: null })}
           row={(product, first, putIn, alsoIn) => alsoIn ? <AlsoRow key={product.id} businessId={businessId} pageId={pageId} locale={locale} product={product} alsoIn={alsoIn} onOpen={() => view.openProduct(product.id)} />
             : <ProductRow key={product.id} putIn={putIn} businessId={businessId} pageId={pageId} locale={locale} product={product} currency={unit} boxes={boxes[product.id]}
             offer={offers.offers ? offerCell(offers.offerOf(product.id), product.priceMinor, locale, timeZone) : null} needsTitle={untitled.has(product.id)} quickAction={first}
-            served={{ ...servedCell(product, catalog.categories, servedLock === null ? catalog.menuTimes ?? [] : [], locale), ...(plan === undefined ? { disabled: true } : servedLock === null ? {} : { locked: servedLock }) }}
+            served={{ ...servedCell(product, catalog.categories, servedLock === null ? catalog.menuTimes ?? [] : [], locale, menuDay), ...(plan === undefined ? { disabled: true } : servedLock === null ? {} : { locked: servedLock }) }}
             onServed={() => view.openServed(product.id)}
             onBoxes={(patch) => { typeBoxes(product.id, patch); edited(product.id); }}
             onChange={(patch) => { edited(product.id); changeProduct({ ...product, ...patch }); }}

@@ -114,7 +114,7 @@ export default function Screen() {
       : booking ? t("A booking, as your guest sees it.", "طلب حجز كما يراه العميل.") : t("A pick up order, as your guest sees it.", "طلب استلام كما يراه العميل.");
   const taxOn = taxed.length > 0;
   const taxNumber = taxes.length ? `${taxes.join("% / ")}%` : egypt ? `${DEFAULT_TAX}%` : "";
-  const taxTitle = taxNumber ? t(`Tax ${taxNumber}`, `ضريبة ${taxNumber}`) : t("Tax", "الضريبة");
+  const taxTitle = taxOn && taxNumber ? t(`Tax ${taxNumber}`, `ضريبة ${taxNumber}`) : t("Tax", "الضريبة");
   const usualTax = egypt && taxes.length === 1 && taxes[0] === DEFAULT_TAX;
   const serviceValue = !service ? t("None", "لا يوجد") : service.form === "percent" ? `${service.value}%` : `${service.value / 100} ${unit}`;
   const note = (words: string) => (

@@ -50,6 +50,12 @@ export function scheduleWhenLabel(item: { kind: OwnerScheduleKind; timezone: str
   return `${format(item.startsAtUtc)} – ${format(item.endsAtUtc)}`;
 }
 
+/** An announcement's words in the screen's language, else in the other; "" when it has none. */
+export function announcementText(draft: unknown, locale: Locale): string {
+  const message = (draft as { message?: { en?: unknown; ar?: unknown } } | null)?.message;
+  return [locale === "ar" ? message?.ar : message?.en, message?.en, message?.ar].flatMap((value) => typeof value === "string" && value.trim() ? [value.trim()] : [])[0] ?? "";
+}
+
 /** What tells one planned offer from another in the list: the name the owner gave it, else its items, and what it takes
  *  off. From the offer and the menu already read; the name is "" until the menu is in, or when its items are gone. */
 export function offerRowWords(draft: unknown, products: ReadonlyArray<{ id: string; title: { en?: string; ar?: string } }>, locale: Locale): { name: string; value: string } {
@@ -128,9 +134,7 @@ export function announcementOverlap(
   const other = items.find((item) => item.kind === "announcement" && item.id !== current.id && (item.state === "scheduled" || item.state === "active")
     && range(item.startsAtUtc, item.endsAtUtc)[0] < to && from < range(item.startsAtUtc, item.endsAtUtc)[1]);
   if (!other) return "";
-  const message = (other.draft as { message?: { en?: unknown; ar?: unknown } } | null)?.message;
-  const texts = [locale === "ar" ? message?.ar : message?.en, message?.en, message?.ar].filter((value): value is string => typeof value === "string" && Boolean(value.trim()));
-  const name = texts[0] ? (texts[0].trim().length > 40 ? `${texts[0].trim().slice(0, 39)}…` : texts[0].trim()) : "";
+  const text = announcementText(other.draft, locale), name = text.length > 40 ? `${text.slice(0, 39)}…` : text;
   return locale === "ar"
     ? `يتداخل هذا مع إعلان${name ? ` «${name}»` : " آخر"}. تعرض صفحتك إعلانًا واحدًا فقط، وأثناء عملهما معًا يظهر الذي يبدأ لاحقًا.`
     : `This overlaps ${name ? `“${name}”` : "another announcement"}. Your page shows one announcement, so while both run, guests see the one that starts later.`;

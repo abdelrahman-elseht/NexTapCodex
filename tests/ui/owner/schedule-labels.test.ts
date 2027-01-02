@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { announcementOverlap, offerRowWords, scheduleIsClosed, scheduleKindLabel, scheduleSaveProblem, scheduleStateLabel, scheduleWhenLabel } from "@/apps/owner/schedule-labels";
+import { plannedFact } from "@/apps/owner/screens/home/texts";
+import { announcementOverlap, announcementText, offerRowWords, scheduleIsClosed, scheduleKindLabel, scheduleSaveProblem, scheduleStateLabel, scheduleWhenLabel } from "@/apps/owner/schedule-labels";
 
 describe("owner schedule wording", () => {
   it("names types and states in plain words in both languages", () => {
@@ -88,5 +89,19 @@ describe("what tells planned offers apart", () => {
     expect(offerRowWords({ productIds: ["gone"], discount: percent }, products, "en").name).toBe("");
     expect(offerRowWords({ productIds: ["esp"], discount: percent }, [], "en").name).toBe("");
     expect(offerRowWords(null, products, "en")).toEqual({ name: "", value: "" });
+  });
+});
+
+describe("planned changes in short", () => {
+  it("shows an announcement in the screen's language, else in the other", () => {
+    expect(announcementText({ message: { en: " Live music ", ar: "موسيقى" } }, "en")).toBe("Live music");
+    expect(announcementText({ message: { en: "Live music", ar: " " } }, "ar")).toBe("Live music");
+    expect(announcementText(null, "en")).toBe("");
+  });
+
+  it("names what Home counts in Arabic, so the number never reads as days", () => {
+    const on = (count: number, day = "2027-01-08") => plannedFact({ count, day, today: "2027-01-02" } as Parameters<typeof plannedFact>[0], "ar");
+    expect([1, 2, 3, 11].map((count) => on(count))).toEqual(["تغيير واحد في 8 يناير", "تغييران في 8 يناير", "3 تغييرات في 8 يناير", "11 تغييرًا في 8 يناير"]);
+    expect([on(1, "2027-01-02"), on(2, "2027-01-03")]).toEqual(["تغيير واحد اليوم", "تغييران غدًا"]);
   });
 });

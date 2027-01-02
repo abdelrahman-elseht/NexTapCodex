@@ -18,7 +18,7 @@ import { OwnerScheduleDraftFields, emptyScheduleDraft, ownerScheduleDraft, readO
 import { ownerScheduleSaveEnvelope } from "@/apps/owner/schedule-envelope";
 import { validateOfferDraft } from "@/apps/shared/offer-fields";
 import { LeaveGuard } from "../leave-guard";
-import { announcementOverlap, offerRowWords, scheduleIsClosed, scheduleKindLabel, schedulePublishOutcome, scheduleRefusalText, scheduleSaveProblem, scheduleStateLabel, scheduleWhenLabel } from "@/apps/owner/schedule-labels";
+import { announcementOverlap, announcementText, offerRowWords, scheduleIsClosed, scheduleKindLabel, schedulePublishOutcome, scheduleRefusalText, scheduleSaveProblem, scheduleStateLabel, scheduleWhenLabel } from "@/apps/owner/schedule-labels";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/apps/shared/components/ui/alert-dialog";
 
 /** The list; lessons read from its marker whether anything in it can still be changed. */
@@ -303,6 +303,7 @@ export default function Schedules({ businessId, pageId, locale }: ContextProps) 
             {items.map((item) => {
               // Two offers at the same time differ only by what they are on, so the row says it.
               const offer = item.kind === "offer" ? offerRowWords(item.draft, products, locale) : null;
+              const announced = item.kind === "announcement" ? announcementText(item.draft, locale) : "";
               return <div
                 key={item.id}
                 data-testid="schedule-row"
@@ -314,6 +315,7 @@ export default function Schedules({ businessId, pageId, locale }: ContextProps) 
                     {offer?.name && <>{" · "}<bdi>{offer.name}</bdi></>}
                   </p>
                   {offer?.value && <p className="text-xs text-muted-foreground">{offer.value}</p>}
+                  {announced && <p className="line-clamp-2 text-xs break-words text-muted-foreground"><bdi>{announced}</bdi></p>}
                   <p className="text-xs text-muted-foreground">
                     {scheduleWhenLabel({ ...item, timezone: cafeZone }, locale)}
                   </p>

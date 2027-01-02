@@ -3,6 +3,7 @@
 import { USUAL, type MenuTime } from "@/workers/phase1-foundation/src/domain/menu-times";
 import { nextOccasion } from "@/workers/phase1-foundation/src/domain/occasion-dates";
 import { isSkip } from "@/workers/phase1-foundation/src/domain/special-menu-change";
+import { cafeNow } from "@/workers/phase1-foundation/src/domain/special-menu-days";
 import type { CatalogCategory, CatalogDraft, CatalogProduct, Localized } from "../catalog-model";
 
 export const newTimeId = (): string => `t-${crypto.randomUUID().replaceAll("-", "").slice(0, 20)}`;
@@ -21,6 +22,10 @@ export function cafeDate(timeZone: string, at = new Date()): string {
   try { return new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" }).format(at); }
   catch { return at.toISOString().slice(0, 10); }
 }
+
+/** The day whose menus guests have now, which isOver is asked about: today, or after midnight the night still running. */
+export const menuDate = (times: readonly MenuTime[], timeZone: string): string =>
+  cafeNow(times, { today: cafeDate(timeZone), opens: 0, timeZone }, new Date()).date;
 
 /** The next Ramadan (or the rest of this one) on the Umm al-Qura calendar, to fill in the dates; null where the phone lacks it. */
 export const nextRamadan = (today: string) => nextOccasion("ramadan", today);
