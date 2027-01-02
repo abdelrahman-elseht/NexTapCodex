@@ -7,13 +7,16 @@ import { buttonVariants } from "@/apps/shared/components/ui/button";
 import { countMessage, whatsappLink } from "../guest-card-share";
 
 type Card = { firstName: string | null; stamps: number; stampsNeeded: number; rewardsReady: number };
-type Props = { ar: boolean; phone: string; card: Card; reward?: string | undefined; place?: string | undefined; link?: string | null | undefined; freeLink?: string | null | undefined; /** Not a second main button (the order's page). */ quiet?: boolean | undefined };
+type Props = { ar: boolean; phone: string; card: Card; reward?: string | undefined; place?: string | undefined; link?: string | null | undefined; freeLink?: string | null | undefined; /** Not a second main button (the order's page). */ quiet?: boolean | undefined;
+  /** A small button alone, in the cashier's row about the stamp (../order-card-parts.tsx): no number and no preview. */ compact?: boolean | undefined };
 
-export function ShareCard({ ar, phone, card, reward, place, link, freeLink, quiet }: Props) {
+export function ShareCard({ ar, phone, card, reward, place, link, freeLink, quiet, compact }: Props) {
   const tr = (en: string, arabic: string) => (ar ? arabic : en);
   const message = countMessage({ ar, firstName: card.firstName, stamps: card.stamps, stampsNeeded: card.stampsNeeded, rewardsReady: card.rewardsReady, reward, place, link, freeLink });
   const whatsapp = whatsappLink(phone, message);
   if (!whatsapp) return <p className="text-sm text-muted-foreground">{tr("WhatsApp needs the number with its country code.", "واتساب يحتاج الرقم مع كود الدولة.")}</p>;
+  if (compact) return <a className={buttonVariants({ size: "touch", variant: "secondary" })} href={whatsapp} target="_blank" rel="noreferrer" data-testid="send-count"
+    aria-label={tr("Send the count on WhatsApp", "إرسال عدد الأختام على واتساب")}>{tr("Send the count", "إرسال عدد الأختام")}</a>;
   return (
     <div className="grid gap-1.5">
       <a className={buttonVariants({ size: "touch", variant: quiet ? "secondary" : "default", className: quiet ? "w-full justify-center gap-2" : "w-full justify-center gap-2 bg-emerald-700 text-white hover:bg-emerald-800" })} href={whatsapp} target="_blank" rel="noreferrer">

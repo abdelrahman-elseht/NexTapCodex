@@ -179,7 +179,7 @@ function OpenOrder({ order, locale, onMark, onStamp, onStep, made, whole, pageUr
                   {canStamp && order.stamp && !stamped && !stampedBefore && !isConfirmed && <p className="text-sm">{ar ? "التأكيد يضيف ختم الولاء لهذا الرقم أيضًا." : "Confirm also adds this number's loyalty stamp."}</p>}
                   <GroupStamps card={card} plain />
                   <LoyaltyNumberForm card={card} plain onConfirm={() => void mark("done")} />
-                  <StampResult card={card} plain />
+                  <StampResult card={card} />
                   <StampRetry card={card} />
                 </Line>
               )}

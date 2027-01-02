@@ -39,9 +39,10 @@ type Line = { ar: boolean; /** What it copies: a field's label, or for a button'
 /** `copying`: the state, when the line beside the button shows it too. */
 export function CopyButton({ ar, name, text, testid, copying }: Line & { copying?: ReturnType<typeof useCopy> }) {
   const own = useCopy(), { said, copy } = copying ?? own;
-  return <span className="shrink-0">
-    <Button type="button" variant={said ? "ghost" : "secondary"} size={said ? "touch" : "touch-icon"} data-testid={testid} aria-label={ar ? `انسخ ${name} للسيستم عندك: ${text}` : `Copy ${name} for your system: ${text}`}
-      className={said ? cn("max-w-32 px-0 text-start font-semibold whitespace-normal", tone(said)) : "text-muted-foreground"} onClick={() => void copy(text)}>
+  // the answer grows over the line's end from the button's own place, so nothing beside or under it moves
+  return <span className="relative size-11 shrink-0">
+    <Button type="button" variant="secondary" size={said ? "touch" : "touch-icon"} data-testid={testid} aria-label={ar ? `انسخ ${name} للسيستم عندك: ${text}` : `Copy ${name} for your system: ${text}`}
+      className={cn("absolute end-0 top-0", said ? cn("z-10 h-auto min-h-11 w-max max-w-40 px-3 text-start font-semibold whitespace-normal", tone(said)) : "text-muted-foreground")} onClick={() => void copy(text)}>
       {said === "copied" ? <Check aria-hidden="true" /> : !said && <Copy aria-hidden="true" className="size-5" />}{words(said, ar)}
     </Button>
     <Announced said={said} ar={ar} text={text} />

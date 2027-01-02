@@ -15,10 +15,10 @@ export function Items({ order, locale, base }: { order: PagerOrder; locale: Loca
     {items.length ? <ul className="grid gap-1">
       {items.map((item, index) => (
         <li key={index} className="flex min-w-0 items-start gap-2.5">
-          {/* the item's own direction; the button stays at the screen's end */}
+          {/* the item's own direction (the warning under it: the screen's); the button stays at the screen's end */}
           <div dir="auto" className="min-w-0 flex-1 pt-2 text-start break-words">
             <p className="text-lg leading-6.5 font-semibold"><span className="tabular-nums" dir="ltr">{item.q}×</span> {item.n}</p>
-            {item.x && <p className="text-sm font-semibold text-amber-700">⚠ {t[item.x]}</p>}
+            {item.x && <p className="text-sm font-semibold text-amber-700"><bdi dir={ar ? "rtl" : "ltr"} data-testid="item-warning">⚠ {t[item.x]}</bdi></p>}
             {item.o?.length ? <ul className="ps-5 text-base leading-6">{item.o.map((option, at) => <li key={at} dir="auto" className="text-start"><ItemOption text={option} /></li>)}</ul> : null}
           </div>
           <CopyButton ar={ar} name={ar ? "اسم الصنف" : "the item's name"} text={item.n} testid="copy-item" />

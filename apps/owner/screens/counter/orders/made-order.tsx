@@ -18,10 +18,11 @@ import { markKeptNotGot } from "../../../order-history/store";
 import { useGiftedOrder } from "../../../order-gift/store";
 import { dueLine, laterWords, startsText } from "../../../later/words";
 import { GiftPanel } from "./gift-panel";
+import { mainButton } from "./main-button";
 import { closeEntry } from "./new-order";
 import { ContactDetails, Reach } from "./contact";
 import { Items, OrderTotals } from "./items";
-import { Details, DetailsToggle, headingId, mainButton, OrderHead, PickedUp, textButton } from "./open-parts";
+import { Details, DetailsToggle, headingId, OrderHead, PickedUp, textButton } from "./open-parts";
 import { followCheck, orderRequests, type Place } from "./requests";
 import { record, sessionState, type OrderRecord } from "./session";
 import { madeFrom, overdue, type Entry, type Tab } from "./tabs";
@@ -141,7 +142,7 @@ function SentOrder({ entry, again, tab, place, now, onAnswered }: Props) {
       {adding || card.guestPhone || card.stampError || card.undone ? <LoyaltyNumberForm card={card} cashier made />
         : asksNumber(card) && <Button type="button" variant="link" size="touch" className={`${textButton} justify-self-start`} data-testid="add-loyalty-stamp" onClick={() => setAdding(true)}>
           {ar ? "إضافة ختم ولاء" : "Add a loyalty stamp"}</Button>}
-      <StampResult card={card} cashier />
+      <StampResult card={card} cashier share={!chat} />
       <div className="mt-3 flex flex-wrap items-start justify-between gap-2">
         <DetailsToggle ar={ar} open={details} onToggle={() => setDetails((value) => !value)} />
         {requests && within && <CancelStep ar={ar} order={order} cancel={requests.made.cancel} cashier

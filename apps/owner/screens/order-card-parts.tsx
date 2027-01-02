@@ -83,25 +83,35 @@ export function LoyaltyNumberForm({ card, cashier, plain, made, onConfirm }: Par
   ) : null;
 }
 
-/** What Confirm's stamp did: the count with Undo and the WhatsApp message, or that there was none. */
-export function StampResult({ card, cashier, plain }: Part) {
+/** What Confirm's stamp did: the count with Undo and the WhatsApp message, or that there was none. On the cashier's open order it is one
+ * quiet row; `share` false: another WhatsApp button is on screen. */
+export function StampResult({ card, cashier, share = true }: Omit<Part, "plain"> & { share?: boolean }) {
   const { ar, order, confirmed, already, stamped, undone, cancelled, group, groupDone, hasSteps, stamping, typed } = card;
-  const say = worded(cashier);
   if (!order || cancelled) return null;
   // the number the stamp went to: the one staff typed, else the order's own
   const sharePhone = typed || order.phone || "";
+  const undo = hasSteps && stamped?.eventId;
+  const message = (compact: boolean) => stamped && sharePhone && share ? <ShareCard ar={ar} phone={sharePhone} card={{ ...stamped.card, firstName: stamped.card.firstName ?? (order.name || null) }}
+    reward={stamped.reward} place={stamped.place} link={stamped.link} freeLink={stamped.freeLink} quiet compact={compact} /> : null;
   return (<>
     {confirmed && !already && !stamped && !undone && <p role="status" className="rounded-md bg-muted p-2 text-sm">{groupDone ? `${ar ? "تم تأكيد الطلب." : "The order is confirmed."} ${onlyGroupText(groupDone, ar)}`
       : ar ? "تم تأكيد الطلب، بدون ختم." : "The order is confirmed, with no stamp."}</p>}
-    {stamped && (
-      <div className={plain ? "grid gap-2" : "grid gap-2 rounded-md border p-3"} aria-live="polite">
+    {stamped && cashier && (
+      <div className="flex flex-wrap items-center gap-2" aria-live="polite" data-testid="stamp-result">
+        <p className="min-w-0 flex-auto text-sm text-muted-foreground">{stampedText(stamped.card, ar)}{groupText(groupDone, group, ar)}</p>
+        <div className="ms-auto flex flex-wrap items-center gap-2">
+          {message(true)}
+          {undo && <Button type="button" size="touch" variant="secondary" disabled={stamping} onClick={() => void card.undo()}>{ar ? "إلغاء الختم" : "Undo stamp"}</Button>}
+        </div>
+      </div>
+    )}
+    {stamped && !cashier && (
+      <div className="grid gap-2" aria-live="polite">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <p className="text-sm font-medium">{stampedText(stamped.card, ar)}{groupText(groupDone, group, ar)}</p>
-          {hasSteps && stamped.eventId && <Button type="button" size="sm" variant="outline" disabled={stamping} onClick={() => void card.undo()}>{ar ? "إلغاء الختم" : say("Undo stamp")}</Button>}
+          {undo && <Button type="button" size="sm" variant="outline" disabled={stamping} onClick={() => void card.undo()}>{ar ? "إلغاء الختم" : "Undo stamp"}</Button>}
         </div>
-        {!plain && <p className="text-xs text-muted-foreground">{ar ? "تم تأكيد الطلب." : "The order is confirmed."}</p>}
-        {sharePhone && <ShareCard ar={ar} phone={sharePhone} card={{ ...stamped.card, firstName: stamped.card.firstName ?? (order.name || null) }}
-          reward={stamped.reward} place={stamped.place} link={stamped.link} freeLink={stamped.freeLink} quiet={plain} />}
+        {message(false)}
       </div>
     )}
   </>);

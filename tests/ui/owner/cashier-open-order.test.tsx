@@ -1,15 +1,24 @@
 // The cashier's open order as staff read and copy it (apps/owner/screens/counter/orders/): what each copy button writes, the
 // customer's details above a delivery's or pickup's items, one discount, one main button per tab, the gift line only with a
 // gift ready, and WhatsApp offered once. The real page in a browser over a fake Worker (cashier-gift-harness.tsx).
+import { readFileSync } from "node:fs";
+import path from "node:path";
 import { chromium, expect as expectBrowser, type Browser, type Page } from "@playwright/test";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { mainButton } from "@/apps/owner/screens/counter/orders/main-button";
 import { posNote } from "@/apps/owner/screens/counter/orders/copy-text";
 import { giftedOrder, readGift } from "@/apps/owner/order-gift/store";
 import { orderMoney, plainAmount, posDiscount } from "@/apps/owner/screens/order-money";
 import type { PagerOrder } from "@/apps/owner/screens/pager-order";
 import { priceLines } from "@/workers/phase1-foundation/src/domain/order-pricing";
-import { buildGiftHarness, ID } from "./cashier-gift-page";
+import { buildGiftHarness, ID, PREVIEW } from "./cashier-gift-page";
 import type { Mount, Reply } from "./cashier-gift-harness";
+
+/** The app's real styles for these classes. */
+async function stylesFor(classes: string): Promise<string> {
+  const file = path.resolve("components/styles.css"), { compile } = await import("@tailwindcss/node");
+  return (await compile(readFileSync(file, "utf8"), { base: path.dirname(file), from: file, onDependency: () => undefined })).build(classes.split(" "));
+}
 
 const MIN = 60_000;
 const prices = (total: number, more: Partial<NonNullable<PagerOrder["prices"]>> = {}) => ({ subtotal: 34000, service: 0, tax: 0, delivery: 0, total, currency: "EGP", ...more });
@@ -236,6 +245,58 @@ describe("the open order on the cashier's phone", () => {
     await expectBrowser(page.getByTestId("start-now")).toHaveText("Start making it now");
     await expectBrowser(open()).toContainText("Starts in 45 min. We remind you when it is time.");
     await expectBrowser(main).toHaveCount(0);
+  });
+
+  /** Stamps the order from its own button, as staff do when Confirm gave no stamp; the count is kept while the page is open. */
+  const stamp = async (value: PagerOrder, rewardsReady = 0) => {
+    await answers({ check: [{ body: { order: { state: "confirmed" } } }], stamp: [{ status: 201, body: { eventId: "e1", card: { firstName: "Sara", stamps: 1 + 3 * rewardsReady, stampsNeeded: 3, rewardsReady }, rewardEn: "a free coffee", rewardAr: "قهوة مجانية" } }] });
+    await show(value, { marks: making() });
+    await open().getByRole("button", { name: "Stamp loyalty card" }).click();
+    await expectBrowser(page.getByTestId("stamp-result")).toBeVisible();
+  };
+
+  it("keeps one main button for a stamped customer in Making, Ready and Later, with the count in one quiet row", async () => {
+    const main = open().locator(".bg-primary"), chats = open().locator('a[href^="https://wa.me/"]'), row = page.getByTestId("stamp-result");
+    await stamp(pickup({ stamp: true }), 1);
+    await expectBrowser(main).toHaveText(["Ready, tell the customer"]);
+    await expectBrowser(row).toContainText("Stamped: 1 of 3 · free item ready");
+    await expectBrowser(row).not.toContainText("01001234567");
+    await expectBrowser(row.getByRole("button", { name: "Undo stamp" })).toBeVisible();
+    await expectBrowser(chats).toHaveText(["WhatsApp", "Send the count"]);
+    expect(decodeURIComponent((await page.getByTestId("send-count").getAttribute("href"))!)).toContain("1");
+    await expectBrowser(open()).not.toContainText("The order is confirmed");
+
+    await show(pickup({ stamp: true }), { marks: ready() });
+    await page.getByRole("tab", { name: /^Ready/ }).click();
+    await expectBrowser(row).toContainText("Stamped: 1 of 3");
+    await expectBrowser(main).toHaveText(["Picked up"]);
+    await expectBrowser(chats).toHaveText(['Send "your order is ready" on WhatsApp']);
+    await expectBrowser(row.getByRole("button", { name: "Undo stamp" })).toBeVisible();
+
+    await show(pickup({ stamp: true, due: Date.now() + 120 * MIN, start: Date.now() + 45 * MIN }), { marks: making() });
+    await page.getByRole("tab", { name: /^Later/ }).click();
+    await expectBrowser(row).toBeVisible();
+    await expectBrowser(main).toHaveCount(0);
+  });
+
+  it("greys the Ready button while the gift panel has its own main button, until it closes", async () => {
+    await page.addStyleTag({ content: await stylesFor(mainButton + " bg-primary") });
+    await answers({ "gift/preview": [{ body: PREVIEW }] });
+    await show(order({ card: card(1) }), { marks: making(), manager: true });
+    const button = page.getByTestId("cashier-ready"), colour = () => button.evaluate((one) => getComputedStyle(one).backgroundColor);
+    const black = await colour();
+    await page.getByTestId("use-gift").click();
+    await expectBrowser(page.getByTestId("gift-use")).toBeVisible();
+    await expect.poll(colour).not.toBe(black);
+    expect(await page.getByTestId("gift-use").evaluate((one) => getComputedStyle(one).backgroundColor)).toBe(black);
+    await page.getByTestId("gift-close").click();
+    await expect.poll(colour).toBe(black);
+  });
+
+  it("reads a warning under an item in the screen's own direction", async () => {
+    await show(order({ items: [{ n: "Flat white", q: 1, x: "unchecked" }] }), { ar: true });
+    await expectBrowser(page.getByTestId("item-warning")).toHaveAttribute("dir", "rtl");
+    await expectBrowser(page.getByTestId("item-warning")).toHaveText("⚠ لم يتم التحقق من السعر والاختيارات. راجع العميل.");
   });
 
   it("keeps the stamps and the bill in Details", async () => {

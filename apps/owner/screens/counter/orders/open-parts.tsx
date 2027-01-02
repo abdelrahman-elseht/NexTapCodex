@@ -43,8 +43,6 @@ export function PickedUp({ locale }: { locale: Locale }) {
 
 /** The plain text buttons under the main one. */
 export const textButton = "px-0 text-base text-muted-foreground";
-/** The one black button of each state. */
-export const mainButton = "h-auto min-h-14 w-full py-3 text-lg whitespace-normal";
 
 export function DetailsToggle({ ar, open, onToggle }: { ar: boolean; open: boolean; onToggle: () => void }) {
   return <Button type="button" variant="link" size="touch" className={textButton} aria-expanded={open} data-testid="order-details" onClick={onToggle}>{ar ? "التفاصيل" : "Details"}</Button>;
