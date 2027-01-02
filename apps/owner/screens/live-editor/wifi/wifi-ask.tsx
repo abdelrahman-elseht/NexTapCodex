@@ -23,12 +23,12 @@ const TYPES: Array<{ value: FieldType; en: string; ar: string }> = [
 ];
 const NOTHING = {} as ProfileModel;
 
-export function WifiAsk({ locale, language, form, state, save, settled, clashed, reset, picture, onBack, onAnswers }: {
+export function WifiAsk({ locale, language, form, state, save, settled, clashed, reset, picture, corner, onBack, onAnswers }: {
   locale: Locale; language: string; form: WifiForm; state: SaveState; save: (next: WifiForm) => Promise<boolean>;
   settled: () => Promise<boolean>;
   /** Another phone saved first and the owner has not chosen yet; `reset` carries what was chosen. */
   clashed: boolean; reset: WifiReset;
-  picture: (shown: WifiWindow) => ReactNode; onBack: () => void; onAnswers: () => void;
+  picture: (shown: WifiWindow) => ReactNode; corner?: ReactNode; onBack: () => void; onAnswers: () => void;
 }) {
   const t = (en: string, ar: string) => pick(locale, en, ar);
   const [fields, setFields] = useState<WifiField[]>(form.fields);
@@ -75,7 +75,7 @@ export function WifiAsk({ locale, language, form, state, save, settled, clashed,
 
   return (
     <>
-      <QuestionScreen locale={locale} testId="page-wifi-ask" onBack={leave.request} save={state} title={t("What do you ask before the password?", "ماذا تطلب من العميل قبل كلمة المرور؟")}
+      <QuestionScreen locale={locale} testId="page-wifi-ask" corner={corner} onBack={leave.request} save={state} title={t("What do you ask before the password?", "ماذا تطلب من العميل قبل كلمة المرور؟")}
         picture={picture({ side: "form", language, fields: draft.fields })}
         onDone={async () => {
           setChecked(true);
@@ -87,7 +87,7 @@ export function WifiAsk({ locale, language, form, state, save, settled, clashed,
         foot={(
           <>
             <div>
-              <ValueLine label={keep === 1 ? t("Answers are deleted after 1 day", "تُحذف الإجابات بعد يوم واحد") : t(`Answers are deleted after ${keep ?? form.retentionDays} days`, `تُحذف الإجابات بعد ${keep ?? form.retentionDays} أيام`)}
+              <ValueLine help="tour.ask.days" label={keep === 1 ? t("Answers are deleted after 1 day", "تُحذف الإجابات بعد يوم واحد") : t(`Answers are deleted after ${keep ?? form.retentionDays} days`, `تُحذف الإجابات بعد ${keep ?? form.retentionDays} أيام`)}
                 open={daysOpen} onPress={() => setDaysOpen(!daysOpen)} />
               {daysOpen && (
                 <div className="pb-3">
@@ -97,7 +97,7 @@ export function WifiAsk({ locale, language, form, state, save, settled, clashed,
                 </div>
               )}
             </div>
-            <ValueLine label={t("See the answers", "عرض الإجابات")} onPress={onAnswers} />
+            <ValueLine help="tour.ask.answers" label={t("See the answers", "عرض الإجابات")} onPress={onAnswers} />
           </>
         )}>
         <ul className="grid divide-y" data-help="wifi.form">
@@ -105,7 +105,7 @@ export function WifiAsk({ locale, language, form, state, save, settled, clashed,
             const shown = open === field.name;
             return (
               <li key={field.name}>
-                <button type="button" aria-expanded={shown} onClick={() => { if (shown) void commit(); setOpen(shown ? null : field.name); }}
+                <button type="button" data-help="tour.ask.question" aria-expanded={shown} onClick={() => { if (shown) void commit(); setOpen(shown ? null : field.name); }}
                   className="flex min-h-14 w-full items-center gap-2 py-2 text-start outline-none focus-visible:ring-3 focus-visible:ring-ring/50">
                   <span className="min-w-0 flex-1 truncate font-semibold"><bdi>{field.label || t("New question", "سؤال جديد")}</bdi></span>
                   <span className="shrink-0 text-sm text-muted-foreground">{field.required ? t("Must fill", "إلزامي") : t("Can skip", "اختياري")}</span>
@@ -116,9 +116,9 @@ export function WifiAsk({ locale, language, form, state, save, settled, clashed,
                     <TextBox id={`wifi-question-${field.name}`} label={t("What you ask", "ماذا تسأل")} value={field.label} maxLength={80} autoFocus={!field.label}
                       placeholder={t("For example: Birthday", "مثال: تاريخ الميلاد")} error={checked && !field.label.trim() ? t("Write the question.", "اكتب السؤال.") : undefined}
                       onChange={(event) => setFields(update(field.name, { label: event.target.value }))} onBlur={() => void commit()} />
-                    <Segmented label={t("Type", "النوع")} value={field.type} options={TYPES.map((type) => ({ value: type.value, label: pick(locale, type.en, type.ar) }))}
-                      onChange={(type) => change(update(field.name, { type }))} />
-                    <SwitchRow checked={field.required} onCheckedChange={(required) => change(update(field.name, { required }))} label={t("They must fill it", "يجب ملؤه")} />
+                    <div data-help="tour.ask.type"><Segmented label={t("Type", "النوع")} value={field.type} options={TYPES.map((type) => ({ value: type.value, label: pick(locale, type.en, type.ar) }))}
+                      onChange={(type) => change(update(field.name, { type }))} /></div>
+                    <div data-help="tour.ask.must"><SwitchRow checked={field.required} onCheckedChange={(required) => change(update(field.name, { required }))} label={t("They must fill it", "يجب ملؤه")} /></div>
                     <div className="flex flex-wrap gap-2">
                       <Button type="button" variant="outline" size="touch-icon" disabled={index === 0} aria-label={t("Move up", "تحريك لأعلى")} onClick={() => move(index, -1)}><ArrowUp aria-hidden="true" /></Button>
                       <Button type="button" variant="outline" size="touch-icon" disabled={index === fields.length - 1} aria-label={t("Move down", "تحريك لأسفل")} onClick={() => move(index, 1)}><ArrowDown aria-hidden="true" /></Button>
@@ -132,7 +132,7 @@ export function WifiAsk({ locale, language, form, state, save, settled, clashed,
             );
           })}
         </ul>
-        <Button type="button" variant="secondary" className="min-h-14 w-full text-base font-semibold" disabled={fields.length >= MAX_FIELDS}
+        <Button type="button" variant="secondary" className="min-h-14 w-full text-base font-semibold" data-help="tour.ask.add" disabled={fields.length >= MAX_FIELDS}
           onClick={() => {
             const name = `field_${crypto.randomUUID().slice(0, 8)}`;
             setChecked(false);

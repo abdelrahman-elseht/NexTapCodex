@@ -12,6 +12,7 @@ import { dealLabel, MAX_ORDER_DEALS, type OrderDeal } from "@/workers/phase1-fou
 import { readWhole } from "@/apps/owner/number-text";
 import { hearHistoryFirst } from "../../../history-first";
 import { guardLeaving } from "../../../leave-guard";
+import { TourButton } from "@/apps/owner/ui";
 import { pick, type Locale } from "../copy";
 import { loadCatalog } from "../editors/catalog-api";
 import { currencyLabel, pageCurrency } from "../editors/currency";
@@ -287,7 +288,7 @@ export function CheckoutOffersScreen({ ctx, model, update, onSaved, onBack, star
         const bought = { scope: draft.scope, ids: draft.productIds, categoryIds: draft.categoryIds };
         const given = { scope: draft.freeScope, ids: draft.freeIds, categoryIds: draft.freeCategoryIds };
         const two = editing.own ? editing.answers.reward === "other_free" : draft.other;
-        return <ItemsScreen key={step} locale={locale} unit={unit} menu={menu} side={free ? given : bought} taken={two ? (free ? bought : given) : undefined} onBack={back}
+        return <ItemsScreen tour={<TourButton sub="page-offer-items" />} key={step} locale={locale} unit={unit} menu={menu} side={free ? given : bought} taken={two ? (free ? bought : given) : undefined} onBack={back}
           onDone={(side) => {
             edit(free ? { freeScope: side.scope, freeIds: side.ids, freeCategoryIds: side.categoryIds } : { scope: side.scope, productIds: side.ids, categoryIds: side.categoryIds });
             back();
@@ -321,12 +322,12 @@ export function CheckoutOffersScreen({ ctx, model, update, onSaved, onBack, star
           onDone={() => { if (from === "check") back(); else if (from === "own2") push("check"); else void saveOffer(false); }} />;
       }
       return (
-        <Screen testId="card" help="offers.editor" key={editing.visit} locale={locale} title={cardTitle(editing.shape, draft, locale)} onBack={back}
+        <Screen testId="card" tour={<TourButton sub="page-offer-card" />} help="offers.editor" key={editing.visit} locale={locale} title={cardTitle(editing.shape, draft, locale)} onBack={back}
           footer={<>
             {failed}
             <MainButton help="offers.save" busy={saving} onClick={() => void saveOffer(true)}>{saving ? say("Saving…", "جارٍ الحفظ…") : say("Save offer", "حفظ العرض")}</MainButton>
             {!editing.isNew && (
-              <Button type="button" variant="ghost" className="min-h-11 text-destructive" onClick={remove}>
+              <Button type="button" variant="ghost" className="min-h-11 text-destructive" data-help="tour.deal.delete" onClick={remove}>
                 <Trash2 aria-hidden="true" />{say("Delete this offer", "حذف هذا العرض")}
               </Button>
             )}

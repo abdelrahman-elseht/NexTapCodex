@@ -4,7 +4,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { PAGE_SECTIONS } from "@/apps/owner/help/anchors";
-import { litBox, previewParts, previewSelector, onScreen, partBox, readPreview, slideIn } from "@/apps/owner/help/tour/preview";
+import { litBox, previewParts, previewPresent, previewSelector, onScreen, partBox, readPreview, slideIn } from "@/apps/owner/help/tour/preview";
 import { followDone, subscribeDone, doneState, reportDone } from "@/apps/owner/screens/live-editor/editors/done-result";
 import { soldOutState } from "@/apps/owner/screens/live-editor/editors/sold-out-switch";
 import { renderSitePage } from "@/workers/phase1-foundation/src/profile-ui/site/render-site-page";
@@ -53,6 +53,13 @@ it.each([["the open tab", 0, 1], ["a tab beside the screen", 390, 0], ["a tab be
     ownerDocument: { defaultView: { innerWidth: 390 } },
   };
   expect(previewParts({ querySelectorAll: () => [part] } as unknown as Document, "page.gallery")).toHaveLength(found);
+});
+
+it.each([["the pressed part's buttons lie over it", true, false], ["nothing is over it", false, true]])("names the menu tab only when it can be pressed: %s", (_name, pressed, named) => {
+  const shown = (box: ReturnType<typeof rect>) => ({ getBoundingClientRect: () => box, closest: () => null, children: [], ownerDocument: { defaultView: { innerWidth: 390 } } });
+  const parts: Record<string, unknown> = { [previewSelector("page.tab.catalog")]: shown(rect(130, 640, 130, 70)), ...(pressed ? { [previewSelector("page.toolbar")]: shown(rect(0, 560, 390, 150)) } : {}) };
+  const doc = { querySelectorAll: (selector: string) => (parts[selector] ? [parts[selector]] : []) } as unknown as Document;
+  expect(previewPresent(doc).includes("page.tab.catalog")).toBe(named);
 });
 
 it.each([["past the right edge", 420, [{ left: 290 }]], ["past the left edge", -200, [{ left: -210 }]], ["already in sight", 40, []]])(

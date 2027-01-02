@@ -77,9 +77,9 @@ export function TimeBoxes({ locale, of, start, end, onChange, pen, say }: { loca
 }
 
 /** One line that opens in place: its name, what it holds now, and the arrow. */
-function Line({ title, value, open, onToggle }: { title: string; value: string; open: boolean; onToggle: () => void }) {
+function Line({ title, value, open, onToggle, help }: { title: string; value: string; open: boolean; onToggle: () => void; help?: string | undefined }) {
   return (
-    <button type="button" aria-expanded={open} onClick={onToggle} className="flex min-h-12 w-full items-center justify-between gap-3 rounded-lg text-start text-sm outline-none focus-visible:ring-3 focus-visible:ring-ring/50">
+    <button type="button" data-help={help} aria-expanded={open} onClick={onToggle} className="flex min-h-12 w-full items-center justify-between gap-3 rounded-lg text-start text-sm outline-none focus-visible:ring-3 focus-visible:ring-ring/50">
       <span className="font-medium">{title}</span>
       <span className="flex min-w-0 items-center gap-2 text-muted-foreground">
         <bdi className="truncate">{value}</bdi>
@@ -124,7 +124,7 @@ export function SpecialDates({ locale, model, timezone, onChange }: { locale: Lo
           );
         })}
       </ul>
-      <div className="flex flex-wrap gap-2">
+      <div data-help="tour.hours.add-day" className="flex flex-wrap gap-2">
         <Button type="button" variant="secondary" className="min-h-11" disabled={full} onClick={() => save([...rows, newSpecialRow(timezone)])}>
           {pick(locale, "Closed today", "مغلق اليوم")}
         </Button>
@@ -138,13 +138,13 @@ export function SpecialDates({ locale, model, timezone, onChange }: { locale: Lo
 
 /** The week, one row per day with its switch and times: a type's own order times (order-types-form.tsx), where `of`
  *  names the type in each control's label. */
-export function DayRows({ locale, dayNames, rows, onUpdate, of = "", help }: { locale: Locale; dayNames: string[]; rows: DayRow[]; onUpdate: (index: number, patch: Partial<DayRow>) => void; of?: string; /** Lesson marker for the week's list. */ help?: Anchor }) {
+export function DayRows({ locale, dayNames, rows, onUpdate, of = "", help, dayHelp }: { locale: Locale; dayNames: string[]; rows: DayRow[]; onUpdate: (index: number, patch: Partial<DayRow>) => void; of?: string; /** Lesson marker for the week's list. */ help?: Anchor; /** Marker of its first day. */ dayHelp?: Anchor }) {
   return (
     <ul className="grid gap-2" data-help={help}>
       {rows.map((row, index) => {
         const label = of ? `${of} ${dayNames[index]}` : dayNames[index]!;
         return (
-          <li key={dayNames[index]} className={of ? "grid gap-2 border-t pt-2" : "grid gap-2 rounded-xl border p-3 sm:grid-cols-[7rem_1fr] sm:items-center"}>
+          <li key={dayNames[index]} data-help={index === 0 ? dayHelp : undefined} className={of ? "grid gap-2 border-t pt-2" : "grid gap-2 rounded-xl border p-3 sm:grid-cols-[7rem_1fr] sm:items-center"}>
             <div className="flex items-center justify-between gap-3">
               <span className="text-sm font-medium">{dayNames[index]}</span>
               <Switch label={`${label} ${row.open ? pick(locale, "open", "مفتوح") : pick(locale, "closed", "مغلق")}`} checked={row.open} onCheckedChange={(open) => onUpdate(index, { open })} />
@@ -219,8 +219,8 @@ export function HoursEditor({ ctx, model, onChange, onPickedDays, startSpecial =
         {!value && <p className="text-sm text-muted-foreground">{pick(locale, "Press the days first.", "اختر الأيام أولًا.")}</p>}
         {value && (
           <>
-            {value.open && <TimeBoxes locale={locale} of="" start={value.start} end={value.end} onChange={(patch) => set(picked, { ...value, ...patch })} />}
-            <label className="flex min-h-12 items-center justify-between gap-3 text-sm">
+            {value.open && <div data-help="tour.hours.times" className="grid"><TimeBoxes locale={locale} of="" start={value.start} end={value.end} onChange={(patch) => set(picked, { ...value, ...patch })} /></div>}
+            <label data-help="tour.hours.closed" className="flex min-h-12 items-center justify-between gap-3 text-sm">
               <span>{pick(locale, "Closed these days", "مغلق في هذه الأيام")}</span>
               <Switch label={pick(locale, "Closed these days", "مغلق في هذه الأيام")} checked={!value.open} onCheckedChange={(closed) => set(picked, { ...value, open: !closed })} />
             </label>
@@ -229,7 +229,7 @@ export function HoursEditor({ ctx, model, onChange, onPickedDays, startSpecial =
         )}
       </section>
 
-      <section className="grid gap-1 border-t pt-3" aria-label={pick(locale, "Your week", "أسبوعك")}>
+      <section data-help="tour.hours.week" className="grid gap-1 border-t pt-3" aria-label={pick(locale, "Your week", "أسبوعك")}>
         <h3 className="text-xs text-muted-foreground">{pick(locale, "Your week", "أسبوعك")}</h3>
         {writtenAnotherWay(base) && !picked.length ? (
           <>
@@ -254,7 +254,7 @@ export function HoursEditor({ ctx, model, onChange, onPickedDays, startSpecial =
 
       <div className="grid border-t">
         <div data-help="hours.special" className="grid">
-          <Line title={pick(locale, "Holiday or special day", "إجازة أو يوم خاص")} value={rows.length ? String(rows.length) : ""} open={specialOpen} onToggle={() => setSpecial(!specialOpen)} />
+          <Line title={pick(locale, "Holiday or special day", "إجازة أو يوم خاص")} value={rows.length ? String(rows.length) : ""} open={specialOpen} {...(specialOpen ? {} : { help: "tour.hours.special" })} onToggle={() => setSpecial(!specialOpen)} />
           {specialOpen && <SpecialDates locale={locale} model={model} timezone={timezone} onChange={onChange} />}
         </div>
       </div>

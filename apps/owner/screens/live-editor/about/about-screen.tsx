@@ -5,6 +5,7 @@
 // (../picture) and choosing the page's language (../look/, `onLanguage`).
 import { useEffect, useMemo, useRef, useState } from "react";
 import { otherLanguage, type PageLanguage } from "@/workers/phase1-foundation/src/domain/profile-translations";
+import { TourButton } from "@/apps/owner/ui";
 import { pick } from "../copy";
 import type { EditorContext } from "../editors/photo-picker";
 import { useCloseWarning } from "../leave-ask";
@@ -140,13 +141,13 @@ export function AboutScreen({ ctx, model, saving, trouble, onBack, onSaved, onLa
   const inArabic = (value: PageLanguage) => (value === "ar" ? "بالعربية" : "بالإنجليزية");
 
   return (
-    <QuestionScreen locale={locale} testId="page-about" onBack={onBack} save={state} trouble={trouble}
+    <QuestionScreen locale={locale} testId="page-about" corner={<TourButton sub="page-about" />} onBack={onBack} save={state} trouble={trouble}
       title={t("What do you want guests to know about you?", "ما الذي تحب أن يعرفه العملاء عنك؟")}
       picture={<PagePicture key={language} businessId={ctx.businessId} pageId={ctx.pageId} locale={locale} model={drawn} cut={cut} testId="about-picture" help="about.picture"
         title={t("Your About part", "جزء «عن المكان» في صفحتك")} maxHeight={two ? "max(130px, 28dvh)" : "max(150px, 34dvh)"} />}
       onDone={async () => { const ok = await saveTyped(); if (ok) onBack(); return ok; }}>
       {hidden && <p role="status" className="text-sm text-muted-foreground">{t("This part is hidden, so guests do not see it now.", "هذا الجزء مخفي، لذلك لا يراه العملاء الآن.")}</p>}
-      {two && <LanguageSwitch locale={locale} value={language} languages={languages} onChange={(next) => { void saveTyped(); setChosen(next); }} />}
+      {two && <div data-help="tour.about.switch"><LanguageSwitch locale={locale} value={language} languages={languages} onChange={(next) => { void saveTyped(); setChosen(next); }} /></div>}
       <TextBox id="about-heading" help="field.about-heading" label={two ? (ar ? t("Title in Arabic", "العنوان بالعربية") : t("Title in English", "العنوان بالإنجليزية")) : t("Title", "العنوان")}
         dir={ar ? "rtl" : "ltr"} lang={language} value={shown.title} enterKeyHint="done"
         onChange={(event) => type({ title: event.target.value })} onBlur={() => void saveTyped()}
@@ -162,7 +163,7 @@ export function AboutScreen({ ctx, model, saving, trouble, onBack, onSaved, onLa
             : t(`You have not written it in ${named(other)} yet.`, `لم تكتبه ${inArabic(other)} بعد.`)}
         </p>
       )}
-      <ValueLine label={t("Page language", "لغة الصفحة")} value={two ? t("Arabic and English", "العربية والإنجليزية") : t(`${named(language)} only`, `${named(language)} فقط`)}
+      <ValueLine help="tour.about.language" label={t("Page language", "لغة الصفحة")} value={two ? t("Arabic and English", "العربية والإنجليزية") : t(`${named(language)} only`, `${named(language)} فقط`)}
         onPress={() => { void saveTyped(); onLanguage(); }} />
     </QuestionScreen>
   );

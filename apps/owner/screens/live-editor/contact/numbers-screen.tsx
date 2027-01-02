@@ -4,6 +4,7 @@
 import { useState, type ReactNode } from "react";
 import { ChevronRight, Plus } from "lucide-react";
 import { Button } from "@/apps/shared/components/ui/button";
+import { TourButton } from "@/apps/owner/ui";
 import { contactEntries, hasContactList, isPaymentKind, withContactEntries, type ContactEntry } from "@/workers/phase1-foundation/src/domain/profile-contacts";
 import { pick, type Locale } from "../copy";
 import { countWords } from "../home/part-values";
@@ -60,7 +61,7 @@ export function NumbersScreen({ payments, startAdding, locale, model, update, on
 
   if (open.page === "add") {
     return (
-      <AddScreen locale={locale} entries={entries} payments={payments} onBack={() => setOpen({ page: "list" })}
+      <AddScreen tour={<TourButton sub="page-contact-add" />} locale={locale} entries={entries} payments={payments} onBack={() => setOpen({ page: "list" })}
         onAdd={(added) => {
           setOpen({ page: "list" });
           const elsewhere = added.some((entry) => isPaymentKind(entry.kind) !== payments);
@@ -101,7 +102,7 @@ export function NumbersScreen({ payments, startAdding, locale, model, update, on
 
   return (
     <Screen locale={locale} title={payments ? t("How customers pay", "كيف يدفع العملاء") : t("Phone and links", "الأرقام والروابط")} testId={payments ? "page-payments" : "page-contact"}
-      onBack={onBack}
+      onBack={onBack} tour={payments ? <TourButton sub="page-payments" /> : <TourButton sub="page-contact" />}
       footer={
         <>
           {!publishShown && <MainButton>{add(false)}</MainButton>}
@@ -110,9 +111,9 @@ export function NumbersScreen({ payments, startAdding, locale, model, update, on
       }>
       {!payments && <p className="text-muted-foreground">{t("Add it once, then choose where it shows.", "أضفه مرة واحدة، ثم اختر أين يظهر.")}</p>}
       {shown.length === 0 && others.length === 0 && (
-        <p data-help={payments ? undefined : "contact.none"} className="rounded-xl bg-muted px-3 py-3 text-center text-sm text-muted-foreground">
+        <div data-help="tour.contact.empty"><p data-help={payments ? undefined : "contact.none"} className="rounded-xl bg-muted px-3 py-3 text-center text-sm text-muted-foreground">
           {payments ? t("No ways to pay yet. Customers see none on your page.", "لا توجد طرق دفع بعد. لا يرى العملاء أيًا منها.") : t("No numbers or links yet.", "لا توجد أرقام أو روابط بعد.")}
-        </p>
+        </p></div>
       )}
       {/* The number lesson says how to add one when only links are left (an empty list says so above). */}
       {!payments && shown.length > 0 && !shown.some((one) => NUMBERS.has(one.kind)) && <span className="sr-only m-0" data-help="contact.none" />}
@@ -129,7 +130,7 @@ export function NumbersScreen({ payments, startAdding, locale, model, update, on
         ))}
       </ul>
       {!payments && (
-        <button type="button" onClick={onPayments} className="flex min-h-14 items-center gap-3 text-start font-medium outline-none focus-visible:ring-3 focus-visible:ring-ring/50">
+        <button type="button" data-help="tour.contact.payments" onClick={onPayments} className="flex min-h-14 items-center gap-3 text-start font-medium outline-none focus-visible:ring-3 focus-visible:ring-ring/50">
           <span className="flex-1">{t("How customers pay", "كيف يدفع العملاء")}</span>
           <span className="text-sm text-muted-foreground">{countWords(shownWays, locale,
             { none: ["None yet", "لا يوجد بعد"], one: ["1 way", "طريقة واحدة"], two: "طريقتان", few: "طرق", many: ["ways", "طريقة"] })}</span>

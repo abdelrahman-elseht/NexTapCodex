@@ -53,7 +53,7 @@ export function BranchEditor({ ctx, model, index, onChange }: EditorProps) {
       <Field id="branch-map" label={pick(locale, "Map link (paste from Google Maps)", "رابط الخريطة (انسخه من خرائط Google)")}>
         <Input id="branch-map" type="url" inputMode="url" dir="ltr" autoComplete="off" className="h-11 text-base" value={branch.directionsHref} onChange={(event) => patch({ directionsHref: event.target.value })} />
       </Field>
-      <div className="grid gap-2">
+      <div data-help="tour.branch.opens" className="grid gap-2">
         <span className="text-sm font-medium">{pick(locale, "A press on this location opens", "الضغط على هذا الفرع يفتح")}</span>
         <Segmented<"maps" | "link">
           label={pick(locale, "A press on this location opens", "الضغط على هذا الفرع يفتح")}

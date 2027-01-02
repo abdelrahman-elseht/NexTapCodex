@@ -1,12 +1,13 @@
 // Owns the screens an offer's closed lines and item boxes open: "When is it on?", "Order types", "Name guests see" and
 // "On which items?" (whole menu, categories, or items one by one). Each keeps its own choice until Done.
 // Excludes the offer card itself (offer-card.tsx) and saving.
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { Search } from "lucide-react";
 import { Input } from "@/apps/shared/components/ui/input";
 import { cn } from "@/apps/shared/utils";
 import { MAX_DEAL_NAME, MAX_DEAL_PRODUCTS, type OrderDealMode } from "@/workers/phase1-foundation/src/domain/order-deals";
 import { wallTime } from "@/apps/shared/clock";
+import { TourButton } from "@/apps/owner/ui";
 import { pick, type Locale } from "../copy";
 import { sideChosen, sideMembers, type DealDraft, type ItemScope, type ItemSide } from "../editors/order-deal-builder";
 import { categoryName, dateWords, modeName, money, nameOf, WEEK, whenSentence, type Menu, type MenuItem } from "./offer-model";
@@ -16,11 +17,11 @@ type When = Pick<DealDraft, "days" | "hourFrom" | "hourTo" | "from" | "to">;
 const ALL_DAYS = WEEK.map((entry) => entry.day);
 
 /** A time or date shown in words, with the phone's own picker behind it. */
-function PickBox({ label, type, value, shown, onChange, clearWords }: {
-  label: string; type: "time" | "date"; value: string; shown: string; onChange: (next: string) => void; clearWords: string;
+function PickBox({ label, type, value, shown, onChange, clearWords, help }: {
+  label: string; type: "time" | "date"; value: string; shown: string; onChange: (next: string) => void; clearWords: string; help?: string;
 }) {
   return (
-    <div className="grid content-start gap-1">
+    <div data-help={help} className="grid content-start gap-1">
       <span aria-hidden="true" className="text-sm font-semibold">{label}</span>
       <label className="relative flex min-h-13 items-center justify-between gap-2 rounded-xl border-2 px-3 font-bold focus-within:border-foreground">
         <bdi dir="auto" className="min-w-0 truncate">{shown}</bdi>
@@ -45,15 +46,15 @@ export function WhenScreen({ locale, timeZone, draft, onDone, onBack }: { locale
       : when.from && when.to && when.from > when.to ? say("The last day must come after the first day.", "يجب أن يأتي آخر يوم بعد أول يوم.") : "";
   const result: When = some ? { ...when, days: days.length === 7 ? [] : days } : { days: [], hourFrom: "", hourTo: "", from: "", to: "" };
   return (
-    <Screen testId="when" locale={locale} title={say("When is it on?", "متى يعمل العرض؟")} onBack={onBack}
-      footer={<MainButton disabled={Boolean(problem)} onClick={() => onDone(result)}>{say("Done", "تم")}</MainButton>}>
+    <Screen testId="when" tour={<TourButton sub="page-offer-when" />} locale={locale} title={say("When is it on?", "متى يعمل العرض؟")} onBack={onBack}
+      footer={<MainButton help="tour.when.done" disabled={Boolean(problem)} onClick={() => onDone(result)}>{say("Done", "تم")}</MainButton>}>
       <div role="radiogroup" aria-label={say("When is it on?", "متى يعمل العرض؟")} className="grid gap-2">
-        <ChoiceCard on={!some} title={say("All the time", "طوال الوقت")} line={say("Every day, day and night", "كل يوم، ليلًا ونهارًا")} onPress={() => setSome(false)} />
-        <ChoiceCard on={some} title={say("Only some days or hours", "في أيام أو ساعات معينة فقط")} line={say("For example Friday, 3 to 5 PM", "مثلًا الجمعة من 3 إلى 5 مساءً")} onPress={() => setSome(true)} />
+        <ChoiceCard help="tour.when.always" on={!some} title={say("All the time", "طوال الوقت")} line={say("Every day, day and night", "كل يوم، ليلًا ونهارًا")} onPress={() => setSome(false)} />
+        <ChoiceCard help="tour.when.some" on={some} title={say("Only some days or hours", "في أيام أو ساعات معينة فقط")} line={say("For example Friday, 3 to 5 PM", "مثلًا الجمعة من 3 إلى 5 مساءً")} onPress={() => setSome(true)} />
       </div>
       {some && (
         <>
-          <div className="grid gap-1">
+          <div data-help="tour.when.days" className="grid gap-1">
             <span className="text-sm font-semibold">{say("Days", "الأيام")}</span>
             <div role="group" aria-label={say("Days", "الأيام")} className="grid grid-cols-4 gap-1 min-[380px]:grid-cols-7">
               {WEEK.map(({ day, short }) => (
@@ -66,9 +67,9 @@ export function WhenScreen({ locale, timeZone, draft, onDone, onBack }: { locale
             </div>
           </div>
           <div className="grid grid-cols-2 gap-3">
-            <PickBox type="time" label={say("From", "من")} value={when.hourFrom} shown={when.hourFrom ? wallTime(when.hourFrom, locale) : say("Any time", "أي وقت")} onChange={(hourFrom) => set({ hourFrom })} clearWords={say("Clear", "مسح")} />
+            <PickBox help="tour.when.hours" type="time" label={say("From", "من")} value={when.hourFrom} shown={when.hourFrom ? wallTime(when.hourFrom, locale) : say("Any time", "أي وقت")} onChange={(hourFrom) => set({ hourFrom })} clearWords={say("Clear", "مسح")} />
             <PickBox type="time" label={say("To", "إلى")} value={when.hourTo} shown={when.hourTo ? wallTime(when.hourTo, locale) : say("Any time", "أي وقت")} onChange={(hourTo) => set({ hourTo })} clearWords={say("Clear", "مسح")} />
-            <PickBox type="date" label={say("First day", "أول يوم")} value={when.from} shown={when.from ? dateWords(when.from, locale) : say("Right away", "فورًا")} onChange={(from) => set({ from })} clearWords={say("Clear", "مسح")} />
+            <PickBox help="tour.when.dates" type="date" label={say("First day", "أول يوم")} value={when.from} shown={when.from ? dateWords(when.from, locale) : say("Right away", "فورًا")} onChange={(from) => set({ from })} clearWords={say("Clear", "مسح")} />
             <PickBox type="date" label={say("Last day", "آخر يوم")} value={when.to} shown={when.to ? dateWords(when.to, locale) : say("No end", "بلا نهاية")} onChange={(to) => set({ to })} clearWords={say("Clear", "مسح")} />
           </div>
           {problem ? <p role="alert" className="text-sm text-destructive">{problem}</p>
@@ -125,7 +126,7 @@ function Picture({ image, name }: { image?: string | undefined; name: string }) 
   );
 }
 
-export function ItemsScreen({ locale, unit, menu, side, taken, itemsOnly, onDone, onBack }: {
+export function ItemsScreen({ locale, unit, menu, side, taken, itemsOnly, tour, onDone, onBack }: {
   locale: Locale;
   unit: string;
   menu: Menu;
@@ -134,6 +135,8 @@ export function ItemsScreen({ locale, unit, menu, side, taken, itemsOnly, onDone
   taken?: ItemSide | undefined;
   /** Items one by one only, this many at most (a loyalty gift's items at one price). */
   itemsOnly?: number | undefined;
+  /** Its "?", on Your page only. */
+  tour?: ReactNode;
   onDone: (side: ItemSide) => void;
   onBack: () => void;
 }) {
@@ -154,7 +157,7 @@ export function ItemsScreen({ locale, unit, menu, side, taken, itemsOnly, onDone
     const on = chosen.ids.includes(item.id), used = taken?.scope === "items" && taken.ids.includes(item.id);
     return (
       <li key={item.id}>
-        <button type="button" role="checkbox" aria-checked={on} disabled={(used || full) && !on} onClick={() => setChosen({ ...chosen, ids: toggle(chosen.ids, item.id) })}
+        <button type="button" role="checkbox" aria-checked={on} disabled={(used || full) && !on} data-help="tour.items.item" onClick={() => setChosen({ ...chosen, ids: toggle(chosen.ids, item.id) })}
           className="flex min-h-14 w-full items-center gap-3 py-1.5 text-start outline-none focus-visible:ring-3 focus-visible:ring-ring/50 disabled:opacity-45">
           <Picture image={item.image} name={nameOf(item, locale)} />
           <span className="grid min-w-0 flex-1">
@@ -171,9 +174,9 @@ export function ItemsScreen({ locale, unit, menu, side, taken, itemsOnly, onDone
     : chosen.scope === "categories" ? say(`Use ${chosen.categoryIds.length} ${chosen.categoryIds.length === 1 ? "category" : "categories"}`, `استخدم الفئات المختارة (${chosen.categoryIds.length})`)
       : say(`Use ${chosen.ids.length === 1 ? "this item" : `these ${chosen.ids.length} items`}`, `استخدم المنتجات المختارة (${chosen.ids.length})`);
   return (
-    <Screen testId="items" locale={locale} title={say("On which items?", "على أي منتجات؟")} onBack={onBack}
-      footer={<MainButton disabled={!sideChosen(chosen) || (chosen.scope === "all" && taken?.scope === "all")} onClick={() => onDone(chosen)}>{done}</MainButton>}>
-      {!itemsOnly && <div role="tablist" aria-label={say("On which items?", "على أي منتجات؟")} className="grid grid-cols-3 gap-1.5">
+    <Screen testId="items" tour={tour} locale={locale} title={say("On which items?", "على أي منتجات؟")} onBack={onBack}
+      footer={<MainButton help="tour.items.done" disabled={!sideChosen(chosen) || (chosen.scope === "all" && taken?.scope === "all")} onClick={() => onDone(chosen)}>{done}</MainButton>}>
+      {!itemsOnly && <div data-help="tour.items.tabs" role="tablist" aria-label={say("On which items?", "على أي منتجات؟")} className="grid grid-cols-3 gap-1.5">
         {TABS.map(([scope, en, ar]) => (
           <button key={scope} type="button" role="tab" aria-selected={chosen.scope === scope} disabled={scope === "all" && taken?.scope === "all"} onClick={() => setChosen({ ...chosen, scope })}
             className={cn("min-h-12 rounded-xl px-1 text-sm font-semibold outline-none focus-visible:ring-3 focus-visible:ring-ring/50 disabled:opacity-45", chosen.scope === scope ? "bg-primary text-primary-foreground" : "bg-muted")}>
@@ -183,7 +186,7 @@ export function ItemsScreen({ locale, unit, menu, side, taken, itemsOnly, onDone
       </div>}
       {!menu.products.length && <p className="rounded-xl bg-muted px-3 py-2 text-sm">{say("Your menu has no items yet. Add items under Products first.", "لا توجد منتجات في قائمتك بعد. أضف منتجات من قسم المنتجات أولًا.")}</p>}
       {chosen.scope === "all" && menu.products.length > 0 && (
-        <p className="rounded-xl bg-muted px-3 py-2 text-sm">
+        <p data-help="tour.items.all" className="rounded-xl bg-muted px-3 py-2 text-sm">
           <b>{say(`All ${menu.products.length} items.`, `كل المنتجات (${menu.products.length}).`)}</b> {say("Items you add later join by themselves.", "المنتجات التي تضيفها لاحقًا تنضم تلقائيًا.")}
         </p>
       )}
@@ -194,7 +197,7 @@ export function ItemsScreen({ locale, unit, menu, side, taken, itemsOnly, onDone
               const on = chosen.categoryIds.includes(category.id), used = taken?.scope === "categories" && taken.categoryIds.includes(category.id);
               return (
                 <li key={category.id}>
-                  <button type="button" role="checkbox" aria-checked={on} disabled={used && !on} onClick={() => setChosen({ ...chosen, categoryIds: toggle(chosen.categoryIds, category.id) })}
+                  <button type="button" role="checkbox" aria-checked={on} disabled={used && !on} data-help="tour.items.category" onClick={() => setChosen({ ...chosen, categoryIds: toggle(chosen.categoryIds, category.id) })}
                     className="flex min-h-14 w-full items-center gap-3 py-1.5 text-start outline-none focus-visible:ring-3 focus-visible:ring-ring/50 disabled:opacity-45">
                     <Picture image={category.image} name={nameOf(category, locale)} />
                     <span className="grid min-w-0 flex-1">
@@ -219,7 +222,7 @@ export function ItemsScreen({ locale, unit, menu, side, taken, itemsOnly, onDone
       )}
       {chosen.scope === "items" && (
         <>
-          <label className="relative block">
+          <label data-help="tour.items.search" className="relative block">
             <span className="sr-only">{say("Search your menu", "ابحث في قائمتك")}</span>
             <Search aria-hidden="true" className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
             <Input type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder={say("Search your menu", "ابحث في قائمتك")} className="h-12 rounded-xl ps-9" />

@@ -68,6 +68,60 @@ const TABS: Record<string, { all: string[]; tabs: Record<string, string[]> }> = 
     group: ["tour.option.name", "tour.option.required", "tour.option.many", "catalog.option.row", "tour.option.add", "catalog.option.remove", "catalog.option.done"],
     items: ["tour.option.search", "catalog.option.item", "tour.option.must", "catalog.option.name.show", "catalog.option.items.add"],
   } },
+  // Your page's screens (topics/sub-tours-page.ts)
+  "tour-page-hours": { all: ["hours.days", "hours.same", "tour.hours.week", "tour.hours.save"], tabs: {
+    "days picked": ["tour.hours.times", "tour.hours.closed", "tour.hours.special"],
+    "special days open": ["tour.hours.closed", "tour.hours.add-day"],
+  } },
+  "tour-page-contact-add": { all: ["tour.add.box", "editor.done"], tabs: {
+    "nothing typed": ["tour.add.paste", "tour.add.icons"],
+    "a number": ["tour.add.uses", "tour.add.name"],
+    "a link": ["tour.add.found", "tour.add.change"],
+    "its places open": ["tour.add.found", "tour.add.name", "tour.add.places", "tour.add.icons"],
+  } },
+  "tour-page-contact-entry": { all: ["tour.entry.value", "tour.entry.name", "tour.entry.places", "tour.entry.move", "tour.entry.remove"], tabs: {
+    changed: ["tour.entry.handle", "editor.done"],
+    "waiting to be published": ["tour.entry.handle", "pages.publish"],
+  } },
+  "tour-page-identity": { all: ["identity.picture"], tabs: {
+    rows: ["identity.cover", "identity.logo", "identity.name", "identity.location", "identity.rating", "identity.status"],
+    typing: ["tour.identity.box", "tour.identity.hint"],
+  } },
+  "tour-page-style": { all: ["tour.style.full"], tabs: {
+    choosing: ["tour.style.search", "tour.style.name", "tour.style.colours", "tour.style.use"],
+    chosen: ["tour.style.chosen", "template.set"],
+  } },
+  "tour-page-photos": { all: ["photos.cover", "photos.add", "pages.publish"], tabs: {
+    photos: ["photos.picture", "photos.photo", "tour.photos.under", "photos.before"],
+    empty: ["tour.photos.empty", "photos.before"],
+  } },
+  "tour-page-offer-card": { all: ["tour.deal.bill", "tour.deal.when", "offers.save", "tour.deal.delete"], tabs: {
+    "money off": ["tour.deal.off", "tour.deal.min"],
+    "buy some, get some": ["tour.deal.buys", "tour.deal.percent", "tour.deal.items"],
+    "another item": ["tour.deal.buys", "tour.deal.items", "tour.deal.given"],
+    gift: ["tour.deal.items", "tour.deal.min"],
+  } },
+  "tour-page-offer-own": { all: [], tabs: {
+    "first question": ["tour.own.nothing", "tour.own.spend", "tour.own.buy", "tour.own.next"],
+    "second, after buying": ["tour.own.sentence", "tour.own.next-free", "tour.own.other-free", "tour.own.next-cheaper", "tour.own.next"],
+    second: ["tour.own.sentence", "tour.own.money", "tour.own.delivery", "tour.own.item", "tour.own.next"],
+    check: ["tour.own.sentence", "tour.deal.bill", "tour.deal.when", "tour.deals.both", "offers.save"],
+  } },
+  "tour-page-ordering-price": { all: ["tour.price.bill", "field.page-currency", "editor.done"], tabs: {
+    delivery: ["tour.price.box", "tour.price.free"],
+    "tax or service": ["tour.price.no", "tour.price.yes", "ordering.tax-on"],
+  } },
+  "tour-page-ordering-times": { all: ["tour.order-times.which", "tour.order-times.open", "tour.order-times.always", "tour.order-times.own", "editor.done"], tabs: {
+    "opening hours": ["tour.order-times.result", "tour.order-times.margin"],
+    "chosen times": ["tour.order-times.day", "tour.order-times.result"],
+  } },
+  "tour-page-list-card": { all: ["editor.done"], tabs: {
+    service: ["tour.photo.tile", "field.card-price", "card.back", "card.button", "tour.list.move", "tour.list.remove"],
+    review: ["tour.review.stars", "field.review-quote", "field.review-author", "field.review-note", "tour.list.move", "tour.list.remove"],
+    branch: ["tour.photo.tile", "field.branch-address", "field.branch-map", "tour.branch.opens", "tour.list.move", "tour.list.remove"],
+    question: ["field.faq-question", "field.faq-answer", "tour.list.move", "tour.list.remove"],
+    "card button": ["field.card-service-button", "tour.cta.to", "tour.cta.number", "tour.cta.message", "tour.cta.insert"],
+  } },
 };
 
 /** 3 to 7 parts on screen, at least 2 of them about the open tab, each said in at most 12 words, and look only. */

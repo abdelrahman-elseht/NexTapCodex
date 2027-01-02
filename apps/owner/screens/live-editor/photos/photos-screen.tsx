@@ -3,6 +3,7 @@
 // Excludes what each step does to the gallery (use-gallery.ts), the live picture (../picture/) and the Publish bar.
 import { useEffect, useLayoutEffect, useRef, useState, type ChangeEvent, type ReactNode } from "react";
 import { ChevronLeft, ChevronRight, Plus } from "lucide-react";
+import { TourButton } from "@/apps/owner/ui";
 import { Button } from "@/apps/shared/components/ui/button";
 import { cn } from "@/apps/shared/utils";
 import { pick } from "../copy";
@@ -70,7 +71,8 @@ export function PhotosScreen({ ctx, model, update, onBack, onCover, publishShown
           onClick={() => (shown === null ? onBack() : setOpen(null))}>
           <ChevronLeft aria-hidden="true" className="rtl:-scale-x-100" />
         </Button>
-        <h1 ref={heading} tabIndex={-1} className="text-lg font-semibold tracking-tight outline-none">{t("Photos", "الصور")}</h1>
+        <h1 ref={heading} tabIndex={-1} className="min-w-0 flex-1 text-lg font-semibold tracking-tight outline-none">{t("Photos", "الصور")}</h1>
+        {shown === null ? <TourButton sub="page-photos" /> : <TourButton sub="page-photo" />}
       </header>
       <input ref={picker} type="file" accept={ACCEPTED} multiple className="sr-only" tabIndex={-1} aria-hidden="true" data-testid="photos-input" onChange={picked} />
       <div ref={scroller} className="min-h-0 flex-1 overflow-y-auto" data-help="photos.fields">
@@ -79,7 +81,7 @@ export function PhotosScreen({ ctx, model, update, onBack, onCover, publishShown
             <PagePicture businessId={ctx.businessId} pageId={ctx.pageId} locale={locale} model={model} cut={GALLERY_CUT} testId="photos-picture" help="photos.picture"
               title={t("Your gallery", "معرض صورك")} maxHeight={shown === null ? "30dvh" : "22dvh"} />
           ) : (
-            <p className="rounded-2xl bg-muted p-4 text-center text-sm text-muted-foreground">
+            <p data-help="tour.photos.empty" className="rounded-2xl bg-muted p-4 text-center text-sm text-muted-foreground">
               {t("No photos yet. Customers see no gallery until you add one.", "لا توجد صور بعد. لا يظهر معرض للعملاء حتى تضيف صورة.")}
             </p>
           )}
@@ -129,7 +131,7 @@ export function PhotosScreen({ ctx, model, update, onBack, onCover, publishShown
                             </button>
                           ))}
                           {roomFor(gallery, index) > 0 && (
-                            <button type="button" aria-label={t(`Add photos under photo ${index + 1}`, `أضف صورًا تحت الصورة ${index + 1}`)} disabled={Boolean(photos.batch)} onClick={() => choose(index)}
+                            <button type="button" aria-label={t(`Add photos under photo ${index + 1}`, `أضف صورًا تحت الصورة ${index + 1}`)} disabled={Boolean(photos.batch)} data-help="tour.photos.under" onClick={() => choose(index)}
                               className="grid size-12 shrink-0 place-content-center rounded-lg border border-dashed border-input outline-none focus-visible:ring-3 focus-visible:ring-ring/50">
                               <Plus aria-hidden="true" className="size-4" />
                             </button>
@@ -166,7 +168,7 @@ export function PhotosScreen({ ctx, model, update, onBack, onCover, publishShown
                 <Button type="button" variant="link" className="min-h-11 px-1 font-semibold underline" onClick={() => void photos.undo()}>{t("Undo", "تراجع")}</Button>
               </div>
             )}
-            <Button type="button" size="touch-lg" className="w-full text-base font-semibold" onClick={() => setOpen(null)}>{t("Done", "تم")}</Button>
+            <Button type="button" size="touch-lg" className="w-full text-base font-semibold" data-help="tour.photo.done" onClick={() => setOpen(null)}>{t("Done", "تم")}</Button>
           </div>
         </div>
       ) : (

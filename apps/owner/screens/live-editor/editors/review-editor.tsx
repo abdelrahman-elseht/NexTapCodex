@@ -15,7 +15,7 @@ export function ReviewEditor({ ctx, model, index, onChange }: EditorProps) {
   const stars = Math.min(5, Math.max(1, Math.round(Number(item.rating) || 5)));
   return (
     <div className="grid gap-4">
-      <div className="grid gap-1">
+      <div data-help="tour.review.stars" className="grid gap-1">
         <span className="text-sm font-medium">{pick(locale, "Stars (press one)", "النجوم (اضغط على واحدة)")}</span>
         <StarPicker locale={locale} value={stars} onChange={(next) => patch({ rating: String(next) })} />
       </div>

@@ -4,6 +4,7 @@
 import { useState } from "react";
 import { ChevronDown, ChevronRight } from "lucide-react";
 import { Button } from "@/apps/shared/components/ui/button";
+import { TourButton } from "@/apps/owner/ui";
 import { Textarea } from "@/apps/shared/components/ui/textarea";
 import { MAX_CONTACT_NOTE, kindName } from "@/workers/phase1-foundation/src/domain/profile-contacts";
 import type { BusinessProfileViewModel } from "@/workers/phase1-foundation/src/profile-ui/profile-view-model";
@@ -51,7 +52,7 @@ export function SavedContactScreen({ ctx, locale, model, update, onSaved, onBack
   const logo = model.logo.src || model.logo.mediaAssetId ? imageUrl(ctx, model.logo) : "";
 
   return (
-    <Screen locale={locale} title={t("Saved contact", "جهة الاتصال المحفوظة")} testId="page-saved-contact" onBack={() => guard.leave(onBack)}
+    <Screen locale={locale} title={t("Saved contact", "جهة الاتصال المحفوظة")} testId="page-saved-contact" tour={<TourButton sub="page-saved-contact" />} onBack={() => guard.leave(onBack)}
       footer={dirty ? (
         <MainButton>
           <Button type="button" size="touch-lg" className="w-full text-base font-semibold" data-help="editor.done" disabled={saving.busy} aria-busy={saving.busy} onClick={() => void save()}>
@@ -61,7 +62,7 @@ export function SavedContactScreen({ ctx, locale, model, update, onSaved, onBack
       ) : bar(saving.barProps)}>
       <p className="text-muted-foreground">{t("What the customer's phone saves.", "ما يحفظه هاتف العميل.")}</p>
       <div className="grid gap-2 rounded-2xl bg-muted p-3" data-testid="saved-contact-card">
-        <div className="grid justify-items-center gap-2 py-1">
+        <div data-help="tour.saved.card" className="grid justify-items-center gap-2 py-1">
           {logo && <img src={logo} alt="" className="size-16 rounded-full object-cover" />}
           <p dir="auto" className="text-center text-lg font-semibold">{card.name}</p>
         </div>
@@ -72,16 +73,16 @@ export function SavedContactScreen({ ctx, locale, model, update, onSaved, onBack
           </div>
         ))}
       </div>
-      <Button type="button" variant="link" className="min-h-11 justify-self-start px-0 font-medium underline" onClick={() => guard.leave(onLinks)}>
+      <Button type="button" variant="link" className="min-h-11 justify-self-start px-0 font-medium underline" data-help="tour.saved.links" onClick={() => guard.leave(onLinks)}>
         {t("Choose which numbers and links are here", "اختر الأرقام والروابط التي تظهر هنا")}
       </Button>
       <div className="divide-y border-y" data-help="editor.fields">
-        <SwitchLine label={t("Add opening hours", "أضف ساعات العمل")} checked={value.hours && hasHours} disabled={!hasHours} onChange={(hours) => setTyped({ ...value, hours })}
+        <SwitchLine help="tour.saved.hours" label={t("Add opening hours", "أضف ساعات العمل")} checked={value.hours && hasHours} disabled={!hasHours} onChange={(hours) => setTyped({ ...value, hours })}
           note={hasHours ? undefined : t("No opening hours yet.", "لا توجد ساعات عمل بعد.")} />
-        <SwitchLine label={t("Add description", "أضف الوصف")} checked={value.description && hasAbout} disabled={!hasAbout} onChange={(description) => setTyped({ ...value, description })}
+        <SwitchLine help="tour.saved.about" label={t("Add description", "أضف الوصف")} checked={value.description && hasAbout} disabled={!hasAbout} onChange={(description) => setTyped({ ...value, description })}
           note={hasAbout ? undefined : t("Write About first.", "اكتب «من نحن» أولاً.")} />
         <div>
-          <button type="button" aria-expanded={noteOpen} onClick={() => setNoteOpen(!noteOpen)} className="flex min-h-14 w-full items-center gap-3 text-start outline-none focus-visible:ring-3 focus-visible:ring-ring/50">
+          <button type="button" data-help="tour.saved.note" aria-expanded={noteOpen} onClick={() => setNoteOpen(!noteOpen)} className="flex min-h-14 w-full items-center gap-3 text-start outline-none focus-visible:ring-3 focus-visible:ring-ring/50">
             <span className="shrink-0 font-medium">{t("Your own note", "ملاحظتك")}</span>
             <span className="ms-auto min-w-0 truncate text-sm text-muted-foreground"><bdi>{value.note}</bdi></span>
             {noteOpen ? <ChevronDown aria-hidden="true" className="size-4 shrink-0" /> : <ChevronRight aria-hidden="true" className="size-4 shrink-0 rtl:-scale-x-100" />}

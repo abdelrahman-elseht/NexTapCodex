@@ -4,6 +4,7 @@
 import { ChevronLeft } from "lucide-react";
 import { Button } from "@/apps/shared/components/ui/button";
 import type { PreviewPanel } from "../bridge-messages";
+import { TourButton } from "@/apps/owner/ui";
 import { pick, type Locale } from "../copy";
 import { listTitle } from "../editors/section-editor";
 import type { SaveStatus } from "../use-profile-draft";
@@ -42,12 +43,13 @@ export function ArrangeHeader({ locale, panel, emptyMenu, onBack, onProducts }: 
         <ChevronLeft aria-hidden="true" className="rtl:-scale-x-100" />
       </Button>
       <div className="grid min-w-0 flex-1">
-        <h1 role="status" aria-live="polite" className="text-sm leading-snug font-semibold text-balance">{line}</h1>
+        <h1 data-help="tour.arrange.line" role="status" aria-live="polite" className="text-sm leading-snug font-semibold text-balance">{line}</h1>
         {noProducts && onProducts && (
           <Button type="button" variant="link" className="h-auto min-h-8 justify-start px-0 underline" onClick={onProducts}>{t("Add products", "أضف منتجات")}</Button>
         )}
       </div>
-      <Button type="button" className="min-h-11 shrink-0 px-5 font-semibold" onClick={onBack}>{t("Done", "تم")}</Button>
+      <TourButton sub="page-arrange" />
+      <Button type="button" data-help="tour.arrange.done" className="min-h-11 shrink-0 px-5 font-semibold" onClick={onBack}>{t("Done", "تم")}</Button>
     </header>
   );
 }

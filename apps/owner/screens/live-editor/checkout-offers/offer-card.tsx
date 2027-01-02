@@ -36,13 +36,13 @@ export function cardTitle(shape: CardShape, draft: DealDraft, locale: Locale): s
 }
 
 /** The minimum amount, its box or its closed line, and whether it counts after other discounts. */
-function Minimum({ draft, ctx, edit, label, big, hint, error }: {
-  draft: DealDraft; ctx: CardContext; edit: (change: Partial<DealDraft>) => void; label: string; big?: boolean; hint?: string; error?: string | undefined;
+function Minimum({ draft, ctx, edit, label, big, hint, error, help }: {
+  draft: DealDraft; ctx: CardContext; edit: (change: Partial<DealDraft>) => void; label: string; big?: boolean; hint?: string; error?: string | undefined; help?: string;
 }) {
   const say = (en: string, ar: string) => pick(ctx.locale, en, ar);
   return (
     <>
-      <NumberBox id="offer-min" label={label} big={Boolean(big)} suffix={ctx.unit} value={draft.min} empty={say("Every order", "كل الطلبات")}
+      <NumberBox id="offer-min" help={help} label={label} big={Boolean(big)} suffix={ctx.unit} value={draft.min} empty={say("Every order", "كل الطلبات")}
         error={error} hint={hint} onChange={(min) => edit({ min })} />
       {draft.kind === "buy_get" && draft.min.trim() !== "" && (
         <div className="flex items-center justify-between gap-3 text-sm">
@@ -71,10 +71,10 @@ export function OfferCardBody({ shape, draft, ctx, edit, open, warning }: {
     <NumberBox id={`offer-${id}`} label={label} value={draft[id]} error={problems[id]} onChange={(next) => edit({ [id]: next })} />
   );
   const percent = (big: boolean) => (
-    <NumberBox id="offer-pct" label={say("Percent off", "نسبة الخصم")} big={big} suffix="%" value={draft.pct} error={problems.pct} onChange={(pct) => edit({ pct })} />
+    <NumberBox id="offer-pct" {...(shape === "buy_other" ? {} : { help: "tour.deal.percent" })} label={say("Percent off", "نسبة الخصم")} big={big} suffix="%" value={draft.pct} error={problems.pct} onChange={(pct) => edit({ pct })} />
   );
   const items = (label: string, line: "items" | "given") => (
-    <OpenBox label={label} value={sideWords(line === "items" ? bought : given, menu, locale)} onPress={() => open(line)} />
+    <OpenBox {...(line === "items" ? { help: "tour.deal.items" } : { help: "tour.deal.given" })} label={label} value={sideWords(line === "items" ? bought : given, menu, locale)} onPress={() => open(line)} />
   );
   const giftName = draft.scope === "items" && draft.productIds.length === 1 ? itemName(menu, draft.productIds[0]!, locale) : "";
   const buys = shape === "buy_same" || shape === "buy_other";
@@ -87,7 +87,7 @@ export function OfferCardBody({ shape, draft, ctx, edit, open, warning }: {
     <>
       {bill && <ExampleBill bill={bill} />}
       {shape === "money" && (
-        <div className="flex items-start gap-3">
+        <div data-help="tour.deal.off" className="flex items-start gap-3">
           <div className="min-w-0 flex-1">
             <NumberBox id="offer-off" label="" big value={draft.off} error={draft.off.trim() ? problems.off : undefined} suffix={draft.offBy === "pct" ? undefined : unit}
               empty={draft.offBy === "pct" ? say("Percent", "النسبة") : say("Amount", "المبلغ")} onChange={(off) => edit({ off })} />
@@ -95,10 +95,10 @@ export function OfferCardBody({ shape, draft, ctx, edit, open, warning }: {
           <PercentOrAmount value={draft.offBy} unit={unit} label={say("Percent or amount", "نسبة أو مبلغ")} onChange={(offBy) => edit({ offBy })} />
         </div>
       )}
-      {shape === "money" && <Minimum draft={draft} ctx={ctx} edit={edit} label={say("On orders from", "على الطلبات من")} error={problems.min} hint={say("Counted after free or cheaper items come off. Leave empty for every order.", "يُحسب بعد خصم المنتجات المجانية أو المخفَّضة. اتركه فارغًا ليشمل كل الطلبات.")} />}
-      {shape === "delivery" && <Minimum draft={draft} ctx={ctx} edit={edit} big label={say("On orders from", "على الطلبات من")} error={problems.min} hint={say("Counted after all discounts. Clear the box to make every delivery free.", "يُحسب بعد كل الخصومات. امسح الخانة ليصبح التوصيل مجانيًا لكل الطلبات.")} />}
+      {shape === "money" && <Minimum help="tour.deal.min" draft={draft} ctx={ctx} edit={edit} label={say("On orders from", "على الطلبات من")} error={problems.min} hint={say("Counted after free or cheaper items come off. Leave empty for every order.", "يُحسب بعد خصم المنتجات المجانية أو المخفَّضة. اتركه فارغًا ليشمل كل الطلبات.")} />}
+      {shape === "delivery" && <Minimum help="tour.deal.min" draft={draft} ctx={ctx} edit={edit} big label={say("On orders from", "على الطلبات من")} error={problems.min} hint={say("Counted after all discounts. Clear the box to make every delivery free.", "يُحسب بعد كل الخصومات. امسح الخانة ليصبح التوصيل مجانيًا لكل الطلبات.")} />}
       {buys && (
-        <div className="grid grid-cols-2 gap-3">
+        <div data-help="tour.deal.buys" className="grid grid-cols-2 gap-3">
           {box("buy", say("They buy", "يشتري"))}
           {box("get", draft.free ? say("They get free", "يحصل مجانًا على") : say("They get", "يحصل على"))}
         </div>
@@ -117,7 +117,7 @@ export function OfferCardBody({ shape, draft, ctx, edit, open, warning }: {
         </div>
       ) : shape !== "money" && shape !== "delivery" && items(say("On which items", "على أي منتجات"), "items")}
       {shape === "gift" && box("get", say("How many", "العدد"))}
-      {shape === "gift" && <Minimum draft={draft} ctx={ctx} edit={edit} label={say("On orders from", "على الطلبات من")} error={problems.min} />}
+      {shape === "gift" && <Minimum help="tour.deal.min" draft={draft} ctx={ctx} edit={edit} label={say("On orders from", "على الطلبات من")} error={problems.min} />}
       {shape !== "money" && shape !== "delivery" && shape !== "gift" && minimumInCard
         && <Minimum draft={draft} ctx={ctx} edit={edit} label={say("On orders from", "على الطلبات من")} error={problems.min} hint={say("Leave empty for every order.", "اتركه فارغًا ليشمل كل الطلبات.")} />}
       {warning && <p role="status" className="rounded-xl bg-muted px-3 py-2 text-sm">{warning}</p>}
@@ -133,7 +133,7 @@ export function CardClosedLines({ draft, ctx, open, types }: { draft: DealDraft;
   const say = (en: string, ar: string) => pick(ctx.locale, en, ar);
   return (
     <>
-      <ClosedLine label={say("When", "متى")} value={whenWords(draft, ctx.locale)} onPress={() => open("when")} />
+      <ClosedLine help="tour.deal.when" label={say("When", "متى")} value={whenWords(draft, ctx.locale)} onPress={() => open("when")} />
       {types && <ClosedLine label={say("Order types", "أنواع الطلب")} value={modeWords(draft.modes, ctx.locale)} onPress={() => open("types")} />}
       <ClosedLine label={say("Name guests see", "الاسم الذي يراه العميل")} value={draft.name.trim() || autoName(draft, ctx.language, ctx.menu, ctx.nameUnit)} onPress={() => open("name")} />
     </>

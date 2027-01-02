@@ -12,7 +12,7 @@ import { pick, type Locale } from "../copy";
 import { Switch } from "../editors/controls";
 import { LeaveQuestion, useCloseWarning } from "../leave-ask";
 
-export function Screen({ locale, title, onBack, testId, footer, children, help }: { locale: Locale; title: string; onBack: () => void; testId: string; footer: ReactNode; children: ReactNode; help?: string }) {
+export function Screen({ locale, title, onBack, testId, footer, children, help, tour }: { locale: Locale; title: string; onBack: () => void; testId: string; footer: ReactNode; children: ReactNode; help?: string; /** Its "?" (TourButton in ui.tsx). */ tour?: ReactNode }) {
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => { heading.current?.focus({ preventScroll: true }); }, [title]);
   return (
@@ -21,7 +21,8 @@ export function Screen({ locale, title, onBack, testId, footer, children, help }
         <Button type="button" variant="ghost" size="touch-icon" data-help="part.back" aria-label={pick(locale, "Back", "رجوع")} onClick={onBack}>
           <ChevronLeft aria-hidden="true" className="rtl:-scale-x-100" />
         </Button>
-        <h1 ref={heading} tabIndex={-1} className="text-lg font-semibold tracking-tight outline-none">{title}</h1>
+        <h1 ref={heading} tabIndex={-1} className="min-w-0 flex-1 text-lg font-semibold tracking-tight outline-none">{title}</h1>
+        {tour}
       </header>
       <div className="min-h-0 flex-1 overflow-y-auto">
         <div className="mx-auto grid w-full max-w-[430px] grid-cols-1 gap-3 px-4 py-3">{children}</div>
@@ -80,9 +81,9 @@ export function EntryRow({ locale, entry, line, mark, onPress }: { locale: Local
   );
 }
 
-export function SwitchLine({ label, checked, onChange, disabled, note }: { label: string; checked: boolean; onChange: (next: boolean) => void; disabled?: boolean; note?: string | undefined }) {
+export function SwitchLine({ label, checked, onChange, disabled, note, help }: { label: string; checked: boolean; onChange: (next: boolean) => void; disabled?: boolean; note?: string | undefined; help?: string }) {
   return (
-    <div className="flex min-h-14 items-center justify-between gap-3 py-1">
+    <div data-help={help} className="flex min-h-14 items-center justify-between gap-3 py-1">
       <span className="grid"><span className="font-medium">{label}</span>{note && <span className="text-sm text-muted-foreground">{note}</span>}</span>
       <span className={disabled ? "pointer-events-none opacity-40" : ""} aria-disabled={disabled}><Switch label={label} checked={checked} onCheckedChange={(next) => { if (!disabled) onChange(next); }} /></span>
     </div>

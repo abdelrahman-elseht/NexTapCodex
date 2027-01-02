@@ -92,7 +92,7 @@ export function CtaFields({ locale, model, kind, cta, onCta, message, onMessage,
         : [pick(locale, "Booking link", "رابط الحجز"), pick(locale, "A booking page or form, starting with https://.", "صفحة أو نموذج حجز يبدأ بـ https://.")];
       return (
         <Field id={id} label={label} {...(hint ? { hint } : {})} {...(problem ? { error: problem } : {})}>
-          <Input id={id} dir="ltr" className="h-11 text-base" inputMode={to === "email" ? "email" : "url"} autoComplete="off"
+          <Input id={id} data-help="tour.cta.number" dir="ltr" className="h-11 text-base" inputMode={to === "email" ? "email" : "url"} autoComplete="off"
             value={cta?.address ?? ""} placeholder={to === "link" ? "https://" : ""} onChange={(event) => onCta(withCtaPart(cta, "address", event.target.value))} />
         </Field>
       );
@@ -107,7 +107,7 @@ export function CtaFields({ locale, model, kind, cta, onCta, message, onMessage,
           {...(problem && !usesPage ? { error: problem } : {})}
           {...(!usesPage && !cta?.address?.trim() ? { hint: fallback ? pick(locale, "Left empty, your page's number is used.", "إذا تركته فارغًا يُستخدم رقم صفحتك.")
             : pick(locale, "Your page has no number yet. Type one here.", "لا يوجد رقم في صفحتك بعد. اكتبه هنا.") } : {})}>
-          <Input id={id} dir="ltr" className="h-11 text-base rtl:text-right" inputMode="tel" autoComplete="off" disabled={usesPage}
+          <Input id={id} data-help="tour.cta.number" dir="ltr" className="h-11 text-base rtl:text-right" inputMode="tel" autoComplete="off" disabled={usesPage}
             value={usesPage ? fallback : cta?.address ?? ""}
             // A number of the card's own goes with its own target, so it is checked as that kind of number.
             onChange={(event) => onCta(withCtaPart(withCtaPart(cta, "to", to), "address", plainBox(event.currentTarget)))} />
@@ -122,7 +122,7 @@ export function CtaFields({ locale, model, kind, cta, onCta, message, onMessage,
 
   return (
     <div className="grid gap-4">
-      <div className="grid gap-1.5">
+      <div data-help="tour.cta.to" className="grid gap-1.5">
         <p className="text-sm font-medium">{pick(locale, "It opens", "يفتح")}</p>
         <Segmented label={pick(locale, "It opens", "يفتح")} value={to} options={options} onChange={choose} />
         {kind === "service" && (following ? (
@@ -147,11 +147,11 @@ export function CtaFields({ locale, model, kind, cta, onCta, message, onMessage,
           <Field id={messageId} label={pick(locale, "Message", "الرسالة")}
             hint={pick(locale, "Tap a word below to add it.", "اضغط كلمة بالأسفل لإضافتها.")}
             counter={{ value: shownMessage, max: MAX_VISITOR_MESSAGE_LENGTH }}>
-            <AutoTextarea id={messageId} dir={dir} lang={language} rows={2} maxLength={MAX_VISITOR_MESSAGE_LENGTH}
+            <AutoTextarea id={messageId} data-help="tour.cta.message" dir={dir} lang={language} rows={2} maxLength={MAX_VISITOR_MESSAGE_LENGTH}
               value={shownMessage} onChange={(event) => write(event.target.value)}
               onFocus={() => { boxUsed.current = true; }} onBlur={() => setTyped(null)} />
           </Field>
-          <div role="group" aria-label={pick(locale, "Add to the message", "أضف إلى الرسالة")} className="flex flex-wrap gap-2">
+          <div role="group" data-help="tour.cta.insert" aria-label={pick(locale, "Add to the message", "أضف إلى الرسالة")} className="flex flex-wrap gap-2">
             {PLACEHOLDERS.map((item) => (
               <button key={item.token} type="button" onClick={() => insert(item.token)}
                 className="min-h-11 rounded-full border px-4 text-sm text-muted-foreground outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50">

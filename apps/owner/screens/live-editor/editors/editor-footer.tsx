@@ -70,9 +70,12 @@ export function EditorFooter({ locale, error, canDelete, onCancel, onDone, onDel
       )}
       {!error && uploading && <p role="status" className="text-sm text-muted-foreground">{pick(locale, "Wait for the photo to finish uploading.", "انتظر حتى ينتهي رفع الصورة.")}</p>}
       {only ? (
-        <Button type="button" data-help="editor.done" className="min-h-14 w-full text-base" disabled={Boolean(error) || uploading || saving} aria-busy={saving} onClick={(event) => done(event.currentTarget)}>
-          {saving ? pick(locale, "Saving…", "جارٍ الحفظ…") : only}
-        </Button>
+        // Its own mark for the hours tour: a screen under this window has an `editor.done` too.
+        <div data-help="tour.hours.save" className="grid">
+          <Button type="button" data-help="editor.done" className="min-h-14 w-full text-base" disabled={Boolean(error) || uploading || saving} aria-busy={saving} onClick={(event) => done(event.currentTarget)}>
+            {saving ? pick(locale, "Saving…", "جارٍ الحفظ…") : only}
+          </Button>
+        </div>
       ) : confirming ? (
         <div className="flex flex-wrap items-center justify-between gap-2">
           <p className="text-sm font-medium">{pick(locale, "Delete this card? This cannot be undone.", "هل تريد حذف هذه البطاقة؟ لا يمكن التراجع عن ذلك.")}</p>

@@ -7,6 +7,7 @@ import { MAX_VISITOR_MESSAGE_LENGTH } from "@/workers/phase1-foundation/src/doma
 import { SITE_MESSAGE_DEFAULTS } from "@/workers/phase1-foundation/src/profile-ui/site/site-messages";
 import { MAX_CTA_SUBJECT_LENGTH } from "@/workers/phase1-foundation/src/domain/profile-cta";
 import { Input } from "@/apps/shared/components/ui/input";
+import { TourButton } from "@/apps/owner/ui";
 import { pick } from "../copy";
 import { AutoTextarea, Field } from "../editors/controls";
 import { CtaFields } from "../editors/cta-fields";
@@ -79,7 +80,7 @@ export function CardMessageScreen(props: LookProps & { onClose: () => void }) {
   const fallback = businessTypeBookNowMessage(ctx.presetId, other) ?? SITE_MESSAGE_DEFAULTS[other].bookNow;
   const dir = other === "ar" ? "rtl" : "ltr";
   return (
-    <LookFrame locale={locale} title={t("Card button", "زر البطاقة")} testId="page-card-message" help="look.messages" onBack={close}
+    <LookFrame locale={locale} title={t("Card button", "زر البطاقة")} testId="page-card-message" tour={<TourButton sub="page-card-message" />} help="look.messages" onBack={close}
       footer={<DoneFooter props={props} onDone={close} disabled={problemShown && Boolean(problem)} label={t("Done", "تم")} />}>
       <p className="text-sm text-muted-foreground">{t("For all your cards. A card can have its own.", "لكل بطاقاتك. ويمكن أن يكون لأي بطاقة إعدادها الخاص.")}</p>
       <div data-help="editor.fields" className="grid gap-4">

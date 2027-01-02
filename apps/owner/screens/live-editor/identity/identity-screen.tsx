@@ -5,6 +5,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Check, ChevronDown, ChevronLeft, ChevronRight, ImagePlus, Star } from "lucide-react";
 import { plainBox } from "@/apps/owner/number-text";
+import { TourButton } from "@/apps/owner/ui";
 import { Button } from "@/apps/shared/components/ui/button";
 import { Input } from "@/apps/shared/components/ui/input";
 import { cn } from "@/apps/shared/utils";
@@ -190,7 +191,8 @@ export function IdentityScreen({ ctx, model, onCommit, onBack, start, bar, unsav
           onClick={() => (typing ? (saveTyped() && show(null)) : onBack())}>
           <ChevronLeft aria-hidden="true" className="rtl:-scale-x-100" />
         </Button>
-        <h1 ref={heading} tabIndex={-1} className="text-lg font-semibold tracking-tight outline-none">{t("Name, logo and cover", "الاسم والشعار والغلاف")}</h1>
+        <h1 ref={heading} tabIndex={-1} className="min-w-0 flex-1 text-lg font-semibold tracking-tight outline-none">{t("Name, logo and cover", "الاسم والشعار والغلاف")}</h1>
+        <TourButton sub="page-identity" />
       </header>
       <div className="min-h-0 flex-1 overflow-y-auto" data-help="identity.fields">
         <div className="mx-auto grid w-full max-w-[430px] grid-cols-1 gap-3 px-4 py-3">
@@ -200,7 +202,7 @@ export function IdentityScreen({ ctx, model, onCommit, onBack, start, bar, unsav
           {!open && <p className="text-center text-sm text-muted-foreground">{t("Press the picture or a line to change it", "اضغط على الصورة أو على سطر لتغييره")}</p>}
           {languages.length > 1 && !typing && <LanguageSwitch locale={locale} value={language} languages={languages} onChange={switchTo} />}
           {boxed(open) && (
-            <form className="grid gap-1.5" onSubmit={(event) => { event.preventDefault(); if (saveTyped()) show(null); }}>
+            <form data-help="tour.identity.box" className="grid gap-1.5" onSubmit={(event) => { event.preventDefault(); if (saveTyped()) show(null); }}>
               <label htmlFor={`identity-${open}`} className="text-sm text-muted-foreground">
                 {titles[open]}{foreign && open !== "rating" && ` ${language === "ar" ? t("in Arabic", "بالعربية") : t("in English", "بالإنجليزية")}`}
               </label>
@@ -209,7 +211,7 @@ export function IdentityScreen({ ctx, model, onCommit, onBack, start, bar, unsav
                 onChange={(event) => { setError(""); setTyped(open === "rating" ? plainBox(event.currentTarget) : event.currentTarget.value); }}
                 onKeyDown={(event) => { if (event.key === "Escape") { event.preventDefault(); show(null); } }} onBlur={saveTyped} />
               {error ? <p role="alert" className="text-sm text-destructive">{error}</p> : (
-                <p className="text-sm text-muted-foreground">
+                <p data-help="tour.identity.hint" className="text-sm text-muted-foreground">
                   {open === "rating" ? t("From 1 to 5. Leave empty to hide it. Press Done to save.", "من 1 إلى 5. اتركه فارغًا لإخفائه. اضغط «تم» للحفظ.")
                     : foreign ? t("Left empty, guests read the other language's words. Press Done to save.", "إن تركته فارغًا يقرأ العملاء الكلام باللغة الأخرى. اضغط «تم» للحفظ.")
                       : t("Press Done on the keyboard to save.", "اضغط «تم» في لوحة المفاتيح للحفظ.")}

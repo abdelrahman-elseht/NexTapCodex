@@ -10,6 +10,7 @@ import { arMinutes } from "@/workers/phase1-foundation/src/domain/arabic-minutes
 import type { OwnerOrderModes } from "@/workers/phase1-foundation/src/domain/order-modes";
 import type { OrderStops } from "@/workers/phase1-foundation/src/domain/order-stops";
 import type { OrderTimes } from "@/workers/phase1-foundation/src/domain/order-times";
+import { TourButton } from "@/apps/owner/ui";
 import { pick, type Locale } from "../copy";
 import { useCloseWarning, useLeaveAsk } from "../leave-ask";
 import { useSaveOnPageLeave } from "../use-save-on-page-leave";
@@ -24,6 +25,9 @@ const NOTHING = {} as ProfileModel;
 
 /** The same choice and margins, whatever the typed form. */
 const same = (a: TypeTimes, b: TypeTimes) => JSON.stringify(timesToSave({}, { onsite: a })) === JSON.stringify(timesToSave({}, { onsite: b }));
+
+/** Help's marker on the first day. */
+const DAY = { help: "tour.order-times.day" } as const;
 
 /** The "Order times" line: one answer when every type on the page has the same one. */
 export function timesValue(locale: Locale, on: readonly Mode[], times: OrderTimes): string {
@@ -83,7 +87,7 @@ export function TimesScreen({ locale, data, on, times, stops, save, onSave, onBa
 
   return (
     <>
-      <QuestionScreen locale={locale} testId="page-ordering-times" onBack={leave.request} title={t("When do you take orders?", "متى تستقبل الطلبات؟")} save={save}
+      <QuestionScreen locale={locale} testId="page-ordering-times" corner={<TourButton sub="page-ordering-times" />} onBack={leave.request} title={t("When do you take orders?", "متى تستقبل الطلبات؟")} save={save}
         onDone={async () => {
           if (next === null) return false;
           sent.current = true;
@@ -93,7 +97,7 @@ export function TimesScreen({ locale, data, on, times, stops, save, onSave, onBa
         }}
         foot={agreed && lead.kind === "hours" ? (
           <div>
-            <ValueLine label={t("Start or stop a bit earlier or later", "ابدأ أو أوقف قبل أو بعد بقليل")} value={margins || t("No", "لا")} open={buffersOpen} onPress={() => setBuffersOpen(!buffersOpen)} />
+            <ValueLine help="tour.order-times.margin" label={t("Start or stop a bit earlier or later", "ابدأ أو أوقف قبل أو بعد بقليل")} value={margins || t("No", "لا")} open={buffersOpen} onPress={() => setBuffersOpen(!buffersOpen)} />
             {buffersOpen && (
               <div className="grid gap-3 pb-3">
                 <Buffer locale={locale} name={name || t("Orders", "الطلبات")} label={t("Start", "البداية")} value={lead.start} side={lead.startSide}
@@ -106,7 +110,7 @@ export function TimesScreen({ locale, data, on, times, stops, save, onSave, onBa
           </div>
         ) : undefined}>
         {on.length > 1 && (
-          <div role="radiogroup" aria-label={t("Which orders", "أي طلبات")} className="flex flex-wrap gap-2">
+          <div role="radiogroup" data-help="tour.order-times.which" aria-label={t("Which orders", "أي طلبات")} className="flex flex-wrap gap-2">
             {(["all", ...MODES.filter((mode) => on.includes(mode))] as Who[]).map((value) => (
               <button key={value} type="button" role="radio" aria-checked={who === value} onClick={() => setChosen(value)}
                 className={`min-h-11 rounded-full border px-4 text-sm font-medium outline-none focus-visible:ring-3 focus-visible:ring-ring/50 ${who === value ? "border-foreground bg-foreground text-background" : "bg-background"}`}>
@@ -117,9 +121,9 @@ export function TimesScreen({ locale, data, on, times, stops, save, onSave, onBa
         )}
         {!agreed && <p role="status" className="text-sm text-muted-foreground">{t("Different for each now. A choice here sets all of them.", "المواعيد تختلف حسب الطريقة الآن. الاختيار هنا يطبَّق عليها كلها.")}</p>}
         <div role="radiogroup" aria-label={t("When do you take orders?", "متى تستقبل الطلبات؟")} className="grid gap-2" data-help="order.times">
-          <ChoiceCard role="radio" on={agreed && lead.kind === "hours"} label={t("While we are open", "أثناء ساعات العمل")} onPress={() => change({ kind: "hours" })} />
-          <ChoiceCard role="radio" on={agreed && lead.kind === "always"} label={t("Day and night", "ليلًا ونهارًا")} onPress={() => change({ kind: "always" })} />
-          <ChoiceCard role="radio" on={agreed && lead.kind === "own"} label={t("Chosen times", "مواعيد محددة")}
+          <ChoiceCard role="radio" help="tour.order-times.open" on={agreed && lead.kind === "hours"} label={t("While we are open", "أثناء ساعات العمل")} onPress={() => change({ kind: "hours" })} />
+          <ChoiceCard role="radio" help="tour.order-times.always" on={agreed && lead.kind === "always"} label={t("Day and night", "ليلًا ونهارًا")} onPress={() => change({ kind: "always" })} />
+          <ChoiceCard role="radio" help="tour.order-times.own" on={agreed && lead.kind === "own"} label={t("Chosen times", "مواعيد محددة")}
             onPress={() => change({ kind: "own", week: lead.week ?? weekFromHours(data.hours) })} />
         </div>
         {!hasHours && (
@@ -128,13 +132,13 @@ export function TimesScreen({ locale, data, on, times, stops, save, onSave, onBa
             <button type="button" className="min-h-11 justify-self-start underline underline-offset-4" onClick={onOpenHours}>{t("Add opening hours", "أضف ساعات العمل")}</button>
           </div>
         )}
-        {agreed && lead.kind === "own" && <DayRows locale={locale} dayNames={DAY_NAMES[locale]} rows={rows} onUpdate={updateDay} of={name || t("Orders", "الطلبات")} />}
+        {agreed && lead.kind === "own" && <DayRows locale={locale} dayNames={DAY_NAMES[locale]} rows={rows} onUpdate={updateDay} of={name || t("Orders", "الطلبات")} dayHelp={DAY.help} />}
         {agreed && lead.kind === "own" && !lead.week?.length && (
           <p role="status" className="text-sm font-medium text-destructive">{t("No day is on, so guests cannot order at all.", "لا يوجد يوم مفعّل، فلن يستطيع العملاء الطلب أبدًا.")}</p>
         )}
         <ul className="grid gap-1 text-sm text-muted-foreground">
-          {targets.map((mode) => (
-            <li key={mode} data-day-line="">
+          {targets.map((mode, index) => (
+            <li key={mode} data-help={index === 0 ? "tour.order-times.result" : undefined} data-day-line="">
               {dayLine(locale, modeWord(locale, mode, data.booking), plan, mode, now)}
               {stops[PLAN_TYPE[mode]] && <span className="font-semibold text-destructive"> {t("Stopped now.", "متوقف الآن.")}</span>}
               {(emptied[mode]?.length ?? 0) > 0 && (

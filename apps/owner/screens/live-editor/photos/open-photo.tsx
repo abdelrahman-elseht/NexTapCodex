@@ -38,9 +38,9 @@ export function OpenPhoto({ ctx, gallery, card, photos, busy, onAdd, onClose, on
   /** Change (from the phone or the library), Fit the picture and Remove, for the card or one photo under it. */
   const actions = (spot: Spot, image: ProfileImage, removed: () => void) => (
     <>
-      <Button type="button" variant="secondary" className={action} aria-expanded={changing?.extra === spot.extra} onClick={() => setChanging(changing?.extra === spot.extra ? null : spot)}>{t("Change", "تغيير")}</Button>
-      <Button type="button" variant="secondary" className={action} onClick={() => onFit(spot, image)}>{t("Fit the picture", "ضبط الصورة")}</Button>
-      <Button type="button" variant="secondary" className={cn(action, "text-destructive")} onClick={() => { setChanging(null); photos.remove(spot); removed(); }}>{t("Remove", "حذف")}</Button>
+      <Button type="button" variant="secondary" data-help="tour.photo.change" className={action} aria-expanded={changing?.extra === spot.extra} onClick={() => setChanging(changing?.extra === spot.extra ? null : spot)}>{t("Change", "تغيير")}</Button>
+      <Button type="button" variant="secondary" data-help="tour.photo.fit" className={action} onClick={() => onFit(spot, image)}>{t("Fit the picture", "ضبط الصورة")}</Button>
+      <Button type="button" variant="secondary" data-help="tour.photo.remove" className={cn(action, "text-destructive")} onClick={() => { setChanging(null); photos.remove(spot); removed(); }}>{t("Remove", "حذف")}</Button>
     </>
   );
   const picker = (spot: Spot, image: ProfileImage) => changing?.extra === spot.extra && (
@@ -52,8 +52,8 @@ export function OpenPhoto({ ctx, gallery, card, photos, busy, onAdd, onClose, on
     <div className="grid grid-cols-1 gap-3" data-testid="open-photo">
       <img src={imageUrl(ctx, main)} alt={main.alt} className="aspect-[460/264] w-full rounded-2xl object-cover" />
       <div className="grid grid-cols-2 gap-2">
-        {card > 0 && <Button type="button" variant="secondary" className={action} onClick={() => move(-1)}>{t("Move earlier", "تقديم")}</Button>}
-        {card < gallery.length - 1 && <Button type="button" variant="secondary" className={action} onClick={() => move(1)}>{t("Move later", "تأخير")}</Button>}
+        {card > 0 && <Button type="button" variant="secondary" data-help="tour.photo.move" className={action} onClick={() => move(-1)}>{t("Move earlier", "تقديم")}</Button>}
+        {card < gallery.length - 1 && <Button type="button" variant="secondary" data-help="tour.photo.move" className={action} onClick={() => move(1)}>{t("Move later", "تأخير")}</Button>}
         {actions({ card, extra: null }, main, onClose)}
       </div>
       {picker({ card, extra: null }, main)}
@@ -63,7 +63,7 @@ export function OpenPhoto({ ctx, gallery, card, photos, busy, onAdd, onClose, on
       <ul className="grid grid-cols-3 gap-2">
         {extras.map((image, position) => (
           <li key={position}>
-            <button type="button" aria-label={t(`Photo ${position + 1} under it`, `الصورة ${position + 1} تحتها`)} aria-pressed={extra === position}
+            <button type="button" data-help="tour.photo.extra" aria-label={t(`Photo ${position + 1} under it`, `الصورة ${position + 1} تحتها`)} aria-pressed={extra === position}
               onClick={() => { setChanging(null); setExtra(extra === position ? null : position); }}
               className={cn("block w-full overflow-hidden rounded-lg border-2 outline-none focus-visible:ring-3 focus-visible:ring-ring/50", extra === position ? "border-primary" : "border-transparent")}>
               <img src={imageUrl(ctx, image)} alt="" loading="lazy" className="aspect-[460/264] w-full object-cover" />
@@ -72,7 +72,7 @@ export function OpenPhoto({ ctx, gallery, card, photos, busy, onAdd, onClose, on
         ))}
         {roomFor(gallery, card) > 0 && (
           <li>
-            <button type="button" aria-label={t("Add photos under this one", "أضف صورًا تحت هذه الصورة")} disabled={busy} onClick={onAdd}
+            <button type="button" aria-label={t("Add photos under this one", "أضف صورًا تحت هذه الصورة")} disabled={busy} data-help="tour.photo.add" onClick={onAdd}
               className="grid aspect-[460/264] w-full place-content-center rounded-lg border border-dashed border-input outline-none focus-visible:ring-3 focus-visible:ring-ring/50">
               <Plus aria-hidden="true" className="size-5" />
             </button>

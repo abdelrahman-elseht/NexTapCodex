@@ -23,10 +23,12 @@ export type LookProps = {
   bar: (options: BarOptions) => ReactNode;
 };
 
-export function LookFrame({ locale, title, testId, onBack, children, footer, stillId = "", help }: {
+export function LookFrame({ locale, title, testId, onBack, children, footer, stillId = "", help, tour }: {
   locale: Locale; title: ReactNode; testId: string; onBack: () => void; children: ReactNode; footer: ReactNode;
   /** Lesson marker of the whole screen, for the screens a lesson fills in. */
   help?: "look.words" | "look.messages";
+  /** Its "?" (TourButton in ui.tsx). */
+  tour?: ReactNode;
   /** Changes when the screen shows something else: the title is read out and the middle starts at its top. */
   stillId?: string;
 }) {
@@ -42,7 +44,8 @@ export function LookFrame({ locale, title, testId, onBack, children, footer, sti
         <Button type="button" variant="ghost" size="touch-icon" data-help="part.back" aria-label={pick(locale, "Back", "رجوع")} onClick={onBack}>
           <ChevronLeft aria-hidden="true" className="rtl:-scale-x-100" />
         </Button>
-        <h1 ref={heading} tabIndex={-1} className="text-lg font-semibold tracking-tight outline-none">{title}</h1>
+        <h1 ref={heading} tabIndex={-1} className="min-w-0 flex-1 text-lg font-semibold tracking-tight outline-none">{title}</h1>
+        {tour}
       </header>
       <div ref={scroller} className="min-h-0 flex-1 overflow-y-auto">
         <div className="mx-auto grid w-full max-w-[430px] grid-cols-1 content-start gap-3 px-4 py-3">{children}</div>

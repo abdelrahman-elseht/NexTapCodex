@@ -5,6 +5,7 @@
 import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { UNSAFE_NavigationContext } from "react-router-dom";
 import { ChevronLeft, ChevronRight, Plus } from "lucide-react";
+import { TourButton } from "@/apps/owner/ui";
 import { Button } from "@/apps/shared/components/ui/button";
 import { cn } from "@/apps/shared/utils";
 import { hearHistoryFirst } from "../../../history-first";
@@ -159,7 +160,8 @@ export function ListScreen({ section, ctx, model, update, onSaved, onBack, start
         <Button type="button" variant="ghost" size="touch-icon" data-help={card ? "editor.close" : "part.back"} aria-label={t("Back", "رجوع")} disabled={Boolean(card) && uploading} onClick={back}>
           <ChevronLeft aria-hidden="true" className="rtl:-scale-x-100" />
         </Button>
-        <h1 ref={heading} tabIndex={-1} className="text-lg font-semibold tracking-tight outline-none">{t(...(card ? words.card : words.title))}</h1>
+        <h1 ref={heading} tabIndex={-1} className="min-w-0 flex-1 text-lg font-semibold tracking-tight outline-none">{t(...(card ? words.card : words.title))}</h1>
+        {!card ? <TourButton sub="page-list" /> : part !== "back" && <TourButton sub="page-list-card" />}
       </header>
       <div ref={scroller} className="min-h-0 flex-1 overflow-y-auto">
         <div className="mx-auto grid w-full max-w-[430px] grid-cols-1 gap-3 px-4 py-3">
@@ -183,16 +185,16 @@ export function ListScreen({ section, ctx, model, update, onSaved, onBack, start
               </div>
               {!part && !card.isNew && (
                 <div className="grid grid-cols-3 gap-2">
-                  <Button type="button" variant="secondary" className={action} disabled={card.index === 0} onClick={() => list.move(-1)}>{t("Move up", "نقل لأعلى")}</Button>
+                  <Button type="button" variant="secondary" data-help="tour.list.move" className={action} disabled={card.index === 0} onClick={() => list.move(-1)}>{t("Move up", "نقل لأعلى")}</Button>
                   <Button type="button" variant="secondary" className={action} disabled={card.index >= items.length - 1} onClick={() => list.move(1)}>{t("Move down", "نقل لأسفل")}</Button>
-                  <Button type="button" variant="secondary" className={cn(action, "text-destructive")} disabled={uploading} onClick={list.remove}>{t("Remove", "حذف")}</Button>
+                  <Button type="button" variant="secondary" data-help="tour.list.remove" className={cn(action, "text-destructive")} disabled={uploading} onClick={list.remove}>{t("Remove", "حذف")}</Button>
                 </div>
               )}
             </div>
           ) : (
             <>
               {items.length === 0 && (
-                <p className="rounded-xl bg-muted px-3 py-2 text-center text-sm text-muted-foreground">
+                <p data-help="tour.list.examples" className="rounded-xl bg-muted px-3 py-2 text-center text-sm text-muted-foreground">
                   {t("These cards are examples. Add your own and they replace the examples.", "هذه البطاقات أمثلة. أضف بطاقاتك وستحل محل الأمثلة.")}
                 </p>
               )}

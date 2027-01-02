@@ -27,7 +27,7 @@ export function Bill({ locale, unit, mode, charges, lit, booking }: {
     ...(mode === "delivery" ? [{ id: "delivery", label: word("Delivery Fees"), value: total.deliveryFeeMinor ? money(total.deliveryFeeMinor, unit) : t("Free", "مجانًا") }] : []),
   ];
   return (
-    <Receipt title={heading} testId="ordering-bill" items={[{ id: "items", label: t("Food and drinks", "الأكل والمشروبات"), value: money(total.subtotalMinor, unit) }]}
+    <Receipt help="tour.price.bill" title={heading} testId="ordering-bill" items={[{ id: "items", label: t("Food and drinks", "الأكل والمشروبات"), value: money(total.subtotalMinor, unit) }]}
       lines={lines.map((line) => ({ ...line, lit: line.id === lit }))} total={{ label: word("Total"), value: money(total.totalMinor, unit) }} />
   );
 }

@@ -13,6 +13,7 @@ import { LeaveGuard } from "@/apps/owner/leave-guard";
 import { PublishingLabel, publishUnconfirmed, slowPublishText } from "@/apps/owner/publish-feedback";
 import { scheduleRefusalText } from "@/apps/owner/schedule-labels";
 import { utcToLocalInput } from "@/apps/owner/schedule-time";
+import { TourButton } from "@/apps/owner/ui";
 import { pick } from "../copy";
 import { ownerErrorText } from "@/apps/owner/error-text";
 import { timeOf } from "../editors/hours-model";
@@ -485,7 +486,7 @@ export function NewsScreen({ ctx, model, saving, trouble, publish, old, access, 
   );
 
   return (
-    <QuestionScreen locale={locale} testId="page-news" name={t("Today's news", "خبر اليوم")} onBack={onBack}
+    <QuestionScreen locale={locale} testId="page-news" corner={<TourButton sub="page-news" />} name={t("Today's news", "خبر اليوم")} onBack={onBack}
       title={t("What is new today?", "ما الجديد اليوم؟")} save={failure ? { status: "error", message: failure.message, retry } : state.status === "error" ? state : { status: "idle" }} trouble={trouble}
       action={action} onDone={async () => true}
       picture={<PagePicture key={shownLanguage} businessId={ctx.businessId} pageId={ctx.pageId} locale={locale} model={drawn} cut={cut} testId="news-picture" help="news.picture"
@@ -499,27 +500,27 @@ export function NewsScreen({ ctx, model, saving, trouble, publish, old, access, 
           <p dir="auto" className="font-semibold">{newsWords(onShow, first)}</p>
           {canPublish && (timed ? unsent : ownChanged) && <p>{t("Your new words will replace it.", "سيحلّ كلامك الجديد محلّه.")}</p>}
           {canPublish && (
-            <Button type="button" variant="link" disabled={stopping} className="min-h-11 justify-self-start px-0 font-semibold underline" onClick={() => void stop()}>
+            <Button type="button" variant="link" disabled={stopping} className="min-h-11 justify-self-start px-0 font-semibold underline" data-help="tour.news.stop" onClick={() => void stop()}>
               {t("Stop it now", "إيقافه الآن")}
             </Button>
           )}
         </div>
       )}
-      <WordsBox id="news-message" rows={2} className="min-h-16" quiet enterKeyHint="done"
+      <WordsBox id="news-message" help="tour.news.box" rows={2} className="min-h-16" quiet enterKeyHint="done"
         {...box(first, t("Your news", "خبرك"))} placeholder={first === "ar" ? "مثال: المخبوزات الطازجة جاهزة الساعة 7:30 ص." : "For example: Fresh pastries are out at 7:30 AM."}
         onChange={(event) => type(first, event.target.value)} />
       {second && !timed && (
         <>
-          <ValueLine label={inLanguage(second)} value={textIn(second).trim() || t("Not written yet", "لم يُكتب بعد")} open={secondOpen} onPress={() => setSecondOpen(!secondOpen)} />
+          <ValueLine help="tour.news.second" label={inLanguage(second)} value={textIn(second).trim() || t("Not written yet", "لم يُكتب بعد")} open={secondOpen} onPress={() => setSecondOpen(!secondOpen)} />
           {secondOpen && <TextBox id="news-message-second" {...box(second, t(`Your news in ${languageName(second, "en")}`, `خبرك ${second === "ar" ? "بالعربية" : "بالإنجليزية"}`))}
             onChange={(event) => type(second, event.target.value)} />}
         </>
       )}
       {second && timed && <p className="text-sm text-muted-foreground">{t("Everyone sees these words, in both languages of your page.", "يرى الجميع هذا الكلام، في لغتي صفحتك.")}</p>}
       {!timed && standing && (
-        <Button type="button" variant="link" className="min-h-11 justify-self-start self-start px-0 text-sm underline" onClick={removeNews}>{t("Remove the news", "حذف الخبر")}</Button>
+        <Button type="button" variant="link" className="min-h-11 justify-self-start self-start px-0 text-sm underline" data-help="tour.news.remove" onClick={removeNews}>{t("Remove the news", "حذف الخبر")}</Button>
       )}
-      <fieldset className="grid gap-2">
+      <fieldset data-help="tour.news.how-long" className="grid gap-2">
         <legend className="mb-2 text-base font-semibold">{t("How long should guests see it?", "إلى متى يراه العملاء؟")}</legend>
         <div role="radiogroup" aria-label={t("How long should guests see it?", "إلى متى يراه العملاء؟")} className="grid gap-2"
           onPointerDownCapture={() => { pressedChoiceAt.current = Date.now(); }}>

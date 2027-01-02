@@ -3,12 +3,14 @@
 // (editors/guest-language.tsx) and the writing window (translations/translate-panel.tsx).
 import { lazy, Suspense, useRef, useState } from "react";
 import type { PreviewRect } from "../bridge-messages";
+import { TourButton } from "@/apps/owner/ui";
 import { pick, type Locale } from "../copy";
 import { GuestLanguageField } from "../editors/guest-language";
 import { MorphDialog } from "../morph-dialog";
 import { PagePicture } from "../picture/page-picture";
 import { TOP_CUT } from "../picture/picture-html";
 import type { ProfileModel } from "../profile-model";
+import { TRANSLATE_TOUR } from "../translations/translate-button";
 import { missingCount, otherLanguage, secondTextShown, translatableFields } from "../translations/translation-fields";
 import { ChoiceRow, Footer, LookFrame, RowList, type LookProps } from "./frame";
 import { changedParts, restoreParts } from "./use-saved-change";
@@ -62,8 +64,8 @@ export function LanguageScreen(props: LookProps & { onSee: () => void; onProduct
   }
 
   return (
-    <LookFrame locale={locale} title={t("Language", "اللغة")} testId="page-language" onBack={props.onBack}
-      footer={<Footer props={props} label={t("See my page", "عرض صفحتي")} onPress={props.onSee} />}>
+    <LookFrame locale={locale} title={t("Language", "اللغة")} testId="page-language" tour={<TourButton sub="page-language" />} onBack={props.onBack}
+      footer={<Footer props={props} label={t("See my page", "عرض صفحتي")} onPress={props.onSee} help="tour.look.see" />}>
       <PagePicture businessId={ctx.businessId} pageId={ctx.pageId} locale={locale} model={model} cut={TOP_CUT} testId="look-picture" help="list.picture"
         title={t("Your page as guests see it", "صفحتك كما يراها العملاء")} maxHeight="30dvh" />
       <div data-help="editor.fields">
@@ -74,7 +76,7 @@ export function LanguageScreen(props: LookProps & { onSee: () => void; onProduct
           <h2 id="missing-texts" className="text-sm font-semibold">{t(`Not written in ${otherName} yet`, `لم يُكتب ب${otherName} بعد`)}</h2>
           <RowList>
             {parts.map((part) => (
-              <ChoiceRow key={`${part.section}-${part.index}`} title={<span dir="auto" className="block truncate text-start rtl:text-right">{part.name}</span>}
+              <ChoiceRow key={`${part.section}-${part.index}`} help="tour.language.missing" title={<span dir="auto" className="block truncate text-start rtl:text-right">{part.name}</span>}
                 value={t(`${part.missing} to write`, `${part.missing} لم يُكتب`)}
                 onPress={() => {
                   opener.current = document.activeElement as HTMLElement | null;
@@ -87,11 +89,11 @@ export function LanguageScreen(props: LookProps & { onSee: () => void; onProduct
       )}
       {secondTextShown(model) && props.onProducts && (
         <RowList>
-          <ChoiceRow title={t("Menu names", "أسماء المنيو")} value={t(`Written in ${otherName} in Products`, `تُكتب ب${otherName} من المنتجات`)} onPress={props.onProducts} />
+          <ChoiceRow help="tour.language.menu" title={t("Menu names", "أسماء المنيو")} value={t(`Written in ${otherName} in Products`, `تُكتب ب${otherName} من المنتجات`)} onPress={props.onProducts} />
         </RowList>
       )}
       {open && (
-        <MorphDialog open={open.shown} origin={open.origin} title={open.part.name} locale={locale} onRequestClose={close}
+        <MorphDialog open={open.shown} origin={open.origin} tour={TRANSLATE_TOUR} title={open.part.name} locale={locale} onRequestClose={close}
           onClosed={() => { setOpen(null); opener.current?.focus(); }}>
           <Suspense fallback={<div className="min-h-40 flex-1" />}>
             <TranslatePanel section={open.part.section} ctx={ctx} model={open.working} index={open.part.index}

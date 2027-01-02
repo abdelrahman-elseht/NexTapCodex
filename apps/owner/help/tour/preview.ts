@@ -49,6 +49,13 @@ export function slideIn(element: Element, behavior: ScrollBehavior) {
   }
 }
 
+/** The buttons of the part pressed last lie over the tabs on a phone: a tab under them cannot be pressed. */
+function underToolbar(doc: Document, tab: string): boolean {
+  const bar = previewParts(doc, "page.toolbar")[0]?.getBoundingClientRect();
+  const box = previewParts(doc, tab)[0]?.getBoundingClientRect();
+  return Boolean(bar && box && box.top < bar.bottom && box.bottom > bar.top && box.left < bar.right && box.right > bar.left);
+}
+
 /** Every part that can be named now. */
 export function previewPresent(doc: Document): string[] {
   const names = new Set<string>();
@@ -59,7 +66,7 @@ export function previewPresent(doc: Document): string[] {
     if (Array.from(section.querySelectorAll('[data-editor-action="add"]')).some(rendered)) names.add(`page.${id}.add`);
   }
   for (const rest of ["toolbar", "toolbar.up", "toolbar.down", "toolbar.hide", ...PREVIEW_PANELS.map((panel) => `tab.${panel}`)]) {
-    if (previewParts(doc, `page.${rest}`).length) names.add(`page.${rest}`);
+    if (previewParts(doc, `page.${rest}`).length && !(rest.startsWith("tab.") && underToolbar(doc, `page.${rest}`))) names.add(`page.${rest}`);
   }
   return [...names];
 }

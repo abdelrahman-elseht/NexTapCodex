@@ -10,7 +10,7 @@ import { pick, type Locale } from "../copy";
 import { Receipt } from "../picture/receipt";
 import type { Bill } from "./offer-model";
 
-export function Screen({ locale, title, note, onBack, footer, children, testId, help }: {
+export function Screen({ locale, title, note, onBack, footer, children, testId, help, tour }: {
   locale: Locale;
   title: string;
   /** A small line above the title, such as "1 of 2". */
@@ -21,16 +21,19 @@ export function Screen({ locale, title, note, onBack, footer, children, testId, 
   testId: string;
   /** The marker lessons light the whole screen by. */
   help?: string | undefined;
+  /** Its "?" (TourButton in ui.tsx). */
+  tour?: ReactNode;
 }) {
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => { heading.current?.focus({ preventScroll: true }); }, [testId]);
   return (
     <div className="flex h-full min-h-0 flex-col" data-testid={`offers-${testId}`} data-help={help}>
       <header className="shrink-0 px-4 pt-2">
-        <div className="mx-auto w-full max-w-[398px]">
+        <div className="mx-auto flex w-full max-w-[398px] justify-between">
           <Button type="button" variant="secondary" size="touch-icon" data-help="part.back" aria-label={pick(locale, "Back", "رجوع")} onClick={onBack}>
             <ChevronLeft aria-hidden="true" className="size-5 rtl:-scale-x-100" />
           </Button>
+          {tour}
         </div>
       </header>
       <div className="min-h-0 flex-1 overflow-y-auto">
@@ -66,16 +69,16 @@ export function MainButton({ children, onClick, disabled, busy, quiet, help }: {
 export function ExampleBill({ bill }: { bill: Bill }) {
   const [label, value] = bill.off;
   const line = ([name, amount]: [string, string]) => ({ label: name, value: amount });
-  return <Receipt title={bill.caption} items={bill.rows.map(line)} lines={[...bill.added.map(line), { label, value, lit: true }]} total={line(bill.total)} />;
+  return <Receipt help="tour.deal.bill" title={bill.caption} items={bill.rows.map(line)} lines={[...bill.added.map(line), { label, value, lit: true }]} total={line(bill.total)} />;
 }
 
 /** A number the owner types, in a box with a pencil. Arabic digits become 0-9 as they are typed. */
-export function NumberBox({ id, label, value, onChange, suffix, big, error, hint, empty }: {
+export function NumberBox({ id, label, value, onChange, suffix, big, error, hint, empty, help }: {
   id: string; label: string; value: string; onChange: (next: string) => void; suffix?: string | undefined; big?: boolean;
-  error?: string | undefined; hint?: string | undefined; empty?: string | undefined;
+  error?: string | undefined; hint?: string | undefined; empty?: string | undefined; help?: string | undefined;
 }) {
   return (
-    <div className="grid min-w-0 grid-cols-1 content-start gap-1">
+    <div data-help={help} className="grid min-w-0 grid-cols-1 content-start gap-1">
       <label htmlFor={id} className={cn("text-sm font-semibold", !label && "sr-only")}>{label || id}</label>
       <div className={cn("flex min-h-13 items-center gap-2 rounded-xl border-2 px-3 focus-within:border-foreground", error && "border-destructive")}>
         <input id={id} size={1} inputMode="decimal" autoComplete="off" value={value} placeholder={empty} aria-invalid={Boolean(error)}
@@ -93,7 +96,7 @@ export function NumberBox({ id, label, value, onChange, suffix, big, error, hint
 }
 
 /** A box that opens a screen: the label above, the value inside. */
-export function OpenBox({ label, value, onPress, help }: { label: string; value: string; onPress: () => void; help?: string }) {
+export function OpenBox({ label, value, onPress, help }: { label: string; value: string; onPress: () => void; help?: string | undefined }) {
   return (
     <div className="grid min-w-0 grid-cols-1 gap-1">
       <span aria-hidden="true" className="text-sm font-semibold">{label}</span>
@@ -126,9 +129,9 @@ export function Mark({ on }: { on: boolean }) {
 }
 
 /** One of several answers; `children` are the boxes the chosen answer needs, shown inside its card. */
-export function ChoiceCard({ on, title, line, onPress, children }: { on: boolean; title: string; line?: string | undefined; onPress: () => void; children?: ReactNode }) {
+export function ChoiceCard({ on, title, line, onPress, children, help }: { help?: string; on: boolean; title: string; line?: string | undefined; onPress: () => void; children?: ReactNode }) {
   return (
-    <div className={cn("grid gap-2 rounded-2xl border-2 px-3 py-2", on && "border-foreground")}>
+    <div data-help={help} className={cn("grid gap-2 rounded-2xl border-2 px-3 py-2", on && "border-foreground")}>
       <button type="button" role="radio" aria-checked={on} onClick={onPress} className="flex min-h-12 items-center gap-3 rounded-lg text-start outline-none focus-visible:ring-3 focus-visible:ring-ring/50">
         <Mark on={on} />
         <span className="grid min-w-0">

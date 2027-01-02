@@ -4,6 +4,7 @@
 import { useState } from "react";
 import { ChevronDown, ChevronRight } from "lucide-react";
 import { Button } from "@/apps/shared/components/ui/button";
+import { TourButton } from "@/apps/owner/ui";
 import { Input } from "@/apps/shared/components/ui/input";
 import { MAX_FOOTER_TEXT, contactEntries, isPaymentKind, withContactEntries } from "@/workers/phase1-foundation/src/domain/profile-contacts";
 import { defaultFooterWord } from "@/workers/phase1-foundation/src/domain/profile-labels";
@@ -56,7 +57,7 @@ export function PageBottomScreen({ ctx, locale, model, update, onSaved, onBack, 
   const box = "h-12 text-base";
 
   return (
-    <Screen locale={locale} title={t("Bottom of your page", "أسفل صفحتك")} testId="page-bottom" onBack={() => guard.leave(onBack)}
+    <Screen locale={locale} title={t("Bottom of your page", "أسفل صفحتك")} testId="page-bottom" tour={<TourButton sub="page-bottom" />} onBack={() => guard.leave(onBack)}
       footer={dirty ? (
         <MainButton>
           <Button type="button" size="touch-lg" className="w-full text-base font-semibold" data-help="editor.done" disabled={saving.busy} aria-busy={saving.busy} onClick={() => void save()}>
@@ -67,11 +68,11 @@ export function PageBottomScreen({ ctx, locale, model, update, onSaved, onBack, 
       <PagePicture businessId={ctx.businessId} pageId={ctx.pageId} locale={locale} model={withWords(model, value)} cut={FOOTER_CUT} testId="bottom-picture" help="list.picture"
         title={t("The bottom of your page", "أسفل صفحتك")} maxHeight="34dvh" />
       <div className="grid gap-4" data-help="editor.fields">
-        <label className="grid gap-1.5">
+        <label data-help="tour.bottom.word" className="grid gap-1.5">
           <span className="text-sm text-muted-foreground">{t("Big word", "الكلمة الكبيرة")}</span>
           <Input dir="auto" maxLength={12} className={box} placeholder={defaultFooterWord(model.brandName)} value={value.word} onChange={(event) => setTyped({ ...value, word: event.currentTarget.value })} />
         </label>
-        <label className="grid gap-1.5">
+        <label data-help="tour.bottom.text" className="grid gap-1.5">
           <span className="text-sm text-muted-foreground">{t("Your text", "كلامك")}</span>
           <Input dir="auto" maxLength={MAX_FOOTER_TEXT} className={box} value={value.text} onChange={(event) => setTyped({ ...value, text: event.currentTarget.value })} />
         </label>
@@ -83,7 +84,7 @@ export function PageBottomScreen({ ctx, locale, model, update, onSaved, onBack, 
         )}
         <div className="divide-y border-y">
           <div>
-            <button type="button" aria-expanded={listOpen} onClick={() => setListOpen(!listOpen)} className="flex min-h-14 w-full items-center gap-3 text-start outline-none focus-visible:ring-3 focus-visible:ring-ring/50">
+            <button type="button" data-help="tour.bottom.links" aria-expanded={listOpen} onClick={() => setListOpen(!listOpen)} className="flex min-h-14 w-full items-center gap-3 text-start outline-none focus-visible:ring-3 focus-visible:ring-ring/50">
               <span className="flex-1 font-medium">{t("Links shown here", "الروابط الظاهرة هنا")}</span>
               <span className="text-muted-foreground">{count}</span>
               {listOpen ? <ChevronDown aria-hidden="true" className="size-4" /> : <ChevronRight aria-hidden="true" className="size-4 rtl:-scale-x-100" />}
@@ -98,7 +99,7 @@ export function PageBottomScreen({ ctx, locale, model, update, onSaved, onBack, 
               </div>
             )}
           </div>
-          <button type="button" onClick={() => guard.leave(onFooterLogo)} className="flex min-h-14 w-full items-center gap-3 text-start outline-none focus-visible:ring-3 focus-visible:ring-ring/50">
+          <button type="button" data-help="tour.bottom.logo" onClick={() => guard.leave(onFooterLogo)} className="flex min-h-14 w-full items-center gap-3 text-start outline-none focus-visible:ring-3 focus-visible:ring-ring/50">
             <span className="flex-1 font-medium">{t("Footer logo", "شعار التذييل")}</span>
             <ChevronRight aria-hidden="true" className="size-4 rtl:-scale-x-100" />
           </button>

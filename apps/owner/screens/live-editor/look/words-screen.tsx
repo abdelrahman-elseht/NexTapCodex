@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { PAGE_LABELS } from "@/workers/phase1-foundation/src/domain/profile-labels";
 import type { LabelId } from "@/workers/phase1-foundation/src/domain/profile-labels";
+import { TourButton } from "@/apps/owner/ui";
 import { pick } from "../copy";
 import { Segmented } from "../editors/controls";
 import { footerWordDefault, LABEL_NAMES, labelDefault } from "../editors/page-labels";
@@ -69,15 +70,15 @@ function WordRows(props: LookProps & { tab: WordTab; onTab: (tab: WordTab) => vo
   const others = second && textsOf(ctx, model, {}, second);
   const spoken = (words: Partial<Record<LabelId, string>>, id: LabelId) => SPOKEN[words[id] ?? ""] ?? words[id];
   return (
-    <LookFrame locale={locale} title={t("Words on your page", "الكلمات على صفحتك")} testId="page-words" help="look.words" onBack={props.onBack}
-      footer={<Footer props={props} label={t("See my page", "عرض صفحتي")} onPress={props.onSee} />}>
+    <LookFrame locale={locale} title={t("Words on your page", "الكلمات على صفحتك")} testId="page-words" tour={<TourButton sub="page-words" />} help="look.words" onBack={props.onBack}
+      footer={<Footer props={props} label={t("See my page", "عرض صفحتي")} onPress={props.onSee} help="tour.look.see" />}>
       <Picture ctx={ctx} model={model} tab={tab} word={null} />
       <div data-help="look.tabs" className="justify-self-center [&_button]:px-3">
         <Segmented label={t("Which words", "أي كلمات")} value={tab} options={WORD_TABS.map((one) => ({ value: one.value, label: t(one.en, one.ar) }))} onChange={props.onTab} />
       </div>
       <RowList help="editor.fields">
         {WORDS.filter((word) => word.tab === tab).map((word) => (
-          <ChoiceRow key={word.id} onPress={() => props.onOpen(word.id)} valueDir="auto"
+          <ChoiceRow key={word.id} help="tour.words.row" onPress={() => props.onOpen(word.id)} valueDir="auto"
             title={<>
               <span dir="auto" lang={main} className="block truncate text-start rtl:text-right">{spoken(texts, word.id)}</span>
               {second && others && (
@@ -105,7 +106,7 @@ function WordBox(props: LookProps & { word: Word; tab: WordTab; onClose: () => v
   const box = useLineBox({ model, languages, lines, saved: props.saved, what: "page-labels", locale });
   const close = () => { if (box.finish()) props.onClose(); };
   return (
-    <LookFrame locale={locale} title={pick(locale, LABEL_NAMES[word.id].en, LABEL_NAMES[word.id].ar)} testId="page-word" help="look.words" onBack={close} stillId={word.id}
+    <LookFrame locale={locale} title={pick(locale, LABEL_NAMES[word.id].en, LABEL_NAMES[word.id].ar)} testId="page-word" tour={<TourButton sub="page-word" />} help="look.words" onBack={close} stillId={word.id}
       footer={<DoneFooter props={props} onDone={close} disabled={Boolean(box.problem)} label={pick(locale, "Done", "تم")} />}>
       <Picture ctx={ctx} model={model} tab={props.tab} word={word.id} typed={box.typed} />
       <LineFields locale={locale} model={model} languages={languages} lines={lines} typed={box.typed} onType={box.type} onEnter={close} problem={box.problem} />

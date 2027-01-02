@@ -8,6 +8,7 @@ import { MAX_VISITOR_MESSAGE_LENGTH, type VisitorMessageKey } from "@/workers/ph
 import { SITE_MESSAGE_DEFAULTS } from "@/workers/phase1-foundation/src/profile-ui/site/site-messages";
 import { Button } from "@/apps/shared/components/ui/button";
 import { cn } from "@/apps/shared/utils";
+import { TourButton } from "@/apps/owner/ui";
 import { pick } from "../copy";
 import { currencyLabel, pageCurrency } from "../editors/currency";
 import { exampleBookNow, ORDER_PARTS, wordsFor } from "../editors/visitor-messages";
@@ -48,14 +49,14 @@ function Messages(props: LookProps & { others: boolean; onOthers: () => void; on
           ? <span key={index} className="underline decoration-dotted decoration-2 underline-offset-4">{words[piece.word]}</span>
           : <span key={index} className="text-muted-foreground"><bdi>{piece.order}</bdi></span>));
         return wordsIn(line).length
-          ? <button key={line.id} type="button" data-line={line.id} onClick={() => props.onOpen(line)} className="block min-h-11 w-full rounded-lg py-1.5 text-start break-words whitespace-pre-wrap outline-none focus-visible:ring-3 focus-visible:ring-ring/50 active:bg-foreground/5">{inside}</button>
+          ? <button key={line.id} type="button" data-help="tour.messages.line" data-line={line.id} onClick={() => props.onOpen(line)} className="block min-h-11 w-full rounded-lg py-1.5 text-start break-words whitespace-pre-wrap outline-none focus-visible:ring-3 focus-visible:ring-ring/50 active:bg-foreground/5">{inside}</button>
           : <p key={line.id} className="py-1.5 break-words">{inside}</p>;
       })}
     </div>
   );
   return (
-    <LookFrame locale={locale} title={t("WhatsApp messages", "رسائل واتساب")} testId="page-messages" help="look.messages" onBack={props.onBack}
-      footer={<Footer props={props} label={t("See my page", "عرض صفحتي")} onPress={props.onSee} />}>
+    <LookFrame locale={locale} title={t("WhatsApp messages", "رسائل واتساب")} testId="page-messages" tour={<TourButton sub="page-messages" />} help="look.messages" onBack={props.onBack}
+      footer={<Footer props={props} label={t("See my page", "عرض صفحتي")} onPress={props.onSee} help="tour.look.see" />}>
       <RowList>
         <ChoiceRow help="look.card-message" title={t("Card button message", "رسالة زر البطاقة")} valueDir="auto"
           value={exampleBookNow(words, model.businessName, model.services[0]?.title ?? "", main)} onPress={() => props.onOpen("card")} />

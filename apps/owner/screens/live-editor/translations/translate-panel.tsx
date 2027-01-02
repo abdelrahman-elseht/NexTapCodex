@@ -21,6 +21,9 @@ type Box = HTMLInputElement | HTMLTextAreaElement;
 
 const MAX_TEXT = 2000;
 
+/** Help's marker on the first box. */
+const BOX = { help: "tour.translate.box" };
+
 export default function TranslatePanel({ section, ctx, model, index, onChange, onDone }: Props) {
   const { locale } = ctx;
   const from = model.language;
@@ -122,9 +125,10 @@ export default function TranslatePanel({ section, ctx, model, index, onChange, o
             <h3 className="text-sm font-medium">{pick(locale, "Words for this section", "كلمات لهذا القسم")}</h3>
             <p className="text-xs text-muted-foreground">{pick(locale, "Tap a word to add it where you were writing.", "اضغط على كلمة لإضافتها حيث كنت تكتب.")}</p>
             <div className="flex flex-wrap gap-2">
-              {keywords.map((keyword) => (
+              {keywords.map((keyword, at) => (
                 <button
                   key={keyword.term}
+                  data-help={at === 0 ? "tour.translate.words" : undefined}
                   type="button"
                   onPointerDown={(event) => event.preventDefault() /* keep the box's caret */}
                   onClick={() => insert(keyword.translation)}
@@ -143,7 +147,8 @@ export default function TranslatePanel({ section, ctx, model, index, onChange, o
           </section>
         )}
         <div className="grid gap-5">
-          {fields.map((field) => {
+          {fields.map((field, at) => {
+            const mark = at === 0 ? BOX.help : undefined;
             const id = `translate-${field.id.replace(/\W/g, "-")}`;
             const source = sourceText(model, field);
             const value = translatedText(model, field, target);
@@ -167,11 +172,11 @@ export default function TranslatePanel({ section, ctx, model, index, onChange, o
               >
                 <p dir={sourceDir} lang={from} className="rounded-lg bg-muted/50 px-3 py-2 text-sm text-muted-foreground">{source || "—"}</p>
                 {field.long
-                  ? <AutoTextarea rows={2} {...shared} className={cn(suggested.has(field.id) && "border-primary")} />
-                  : <Input {...shared} className={cn("h-11 text-base", suggested.has(field.id) && "border-primary")} />}
+                  ? <AutoTextarea rows={2} {...shared} data-help={mark} className={cn(suggested.has(field.id) && "border-primary")} />
+                  : <Input {...shared} data-help={mark} className={cn("h-11 text-base", suggested.has(field.id) && "border-primary")} />}
                 {source.trim() && (
                   <div className="flex justify-end">
-                    <Button type="button" variant="ghost" size="sm" disabled={busy !== null} onClick={() => void suggestOne(field)}>
+                    <Button type="button" variant="ghost" size="sm" data-help="tour.translate.suggest" disabled={busy !== null} onClick={() => void suggestOne(field)}>
                       {busy === field.id ? pick(locale, "Looking…", "جارٍ البحث…") : pick(locale, "Suggest", "اقتراح")}
                     </Button>
                   </div>
@@ -183,10 +188,10 @@ export default function TranslatePanel({ section, ctx, model, index, onChange, o
         {notice && <p role="status" className="mt-4 text-sm text-muted-foreground">{notice}</p>}
       </div>
       <div className="flex shrink-0 gap-2 border-t px-4 py-3">
-        <Button type="button" variant="outline" className="h-11 flex-1" disabled={busy !== null} onClick={() => void fillEmpty()}>
+        <Button type="button" variant="outline" className="h-11 flex-1" data-help="tour.translate.fill" disabled={busy !== null} onClick={() => void fillEmpty()}>
           {busy === "all" ? pick(locale, "Filling…", "جارٍ الملء…") : pick(locale, "Fill empty boxes", "املأ الخانات الفارغة")}
         </Button>
-        <Button type="button" className="h-11 flex-1" onClick={onDone}>{pick(locale, "Done", "تم")}</Button>
+        <Button type="button" className="h-11 flex-1" data-help="tour.translate.done" onClick={onDone}>{pick(locale, "Done", "تم")}</Button>
       </div>
     </>
   );

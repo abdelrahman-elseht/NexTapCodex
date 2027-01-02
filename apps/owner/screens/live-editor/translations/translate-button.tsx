@@ -7,10 +7,14 @@ import { lazy, Suspense, useRef, useState } from "react";
 import { Languages } from "lucide-react";
 import { cn } from "@/apps/shared/utils";
 import type { PreviewRect } from "../bridge-messages";
+import { TourButton } from "@/apps/owner/ui";
 import { pick } from "../copy";
 import type { EditorProps } from "../editors/types";
 import { MorphDialog } from "../morph-dialog";
 import { missingCount, otherLanguage, secondTextShown, translatableFields } from "./translation-fields";
+
+/** The "?" of the window, which the Language screen opens too. */
+export const TRANSLATE_TOUR = <TourButton sub="page-translate" />;
 
 const TranslatePanel = lazy(() => import("./translate-panel"));
 
@@ -57,6 +61,7 @@ export function TranslateButton({ section, ctx, model, index, onChange, label: n
           open={open}
           origin={origin}
           title={label}
+          tour={TRANSLATE_TOUR}
           locale={locale}
           onRequestClose={() => setOpen(false)}
           onClosed={() => { setMounted(false); buttonRef.current?.focus(); }}

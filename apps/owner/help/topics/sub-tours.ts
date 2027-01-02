@@ -5,6 +5,7 @@
 import type { Topic } from "../types";
 import type { SetupPage } from "./setup-tours";
 import { w } from "./steps";
+import { pageTours } from "./sub-tours-page";
 import { part } from "./tours";
 
 /** Key: the page's name. `within`: the route segment it is in. How to add one: INDEX.md, "A sub-page's tour". */
@@ -154,6 +155,7 @@ const pages = {
     part("tour.account.lost", w("Lost a phone?", "فقدت هاتفًا؟"), w("Signs out every other phone. Use it if one is lost.", "يسجّل الخروج من كل الهواتف الأخرى. استخدمه إن فُقد أحدها.")),
     part("tour.account.out", w("Sign out of this phone", "تسجيل الخروج من هذا الهاتف"), w("Lending this phone or changing it? Sign out first.", "ستعير هذا الهاتف أو تغيّره؟ سجّل الخروج أولًا.")),
   ] },
+  ...pageTours,
 } satisfies Record<string, Pick<Topic, "title"> & { help?: Topic["help"]; within: string; parts: Topic["steps"] }>;
 
 /** What a "?" can name: a page here, or a screen of the new café setup (setup-tours.ts). */

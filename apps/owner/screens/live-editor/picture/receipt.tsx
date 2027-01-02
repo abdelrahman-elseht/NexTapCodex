@@ -8,7 +8,7 @@ export type ReceiptLine = { id?: string | undefined; label: string; value: strin
 
 const DOTTED = "border-b border-dotted border-black/35";
 
-export function Receipt({ title, items, lines, total, testId }: {
+export function Receipt({ title, items, lines, total, testId, help }: {
   title?: string | undefined;
   /** What was ordered, each over a dotted line. */
   items: readonly ReceiptLine[];
@@ -16,6 +16,8 @@ export function Receipt({ title, items, lines, total, testId }: {
   lines: readonly ReceiptLine[];
   total: { label: string; value: string };
   testId?: string | undefined;
+  /** Its marker for the lit help. */
+  help?: string | undefined;
 }) {
   const row = (line: ReceiptLine, index: number, className: string) => (
     <p key={line.id ?? index} data-line={line.id} data-lit={line.lit || undefined}
@@ -25,7 +27,7 @@ export function Receipt({ title, items, lines, total, testId }: {
     </p>
   );
   return (
-    <div className="relative mt-1.5 bg-[#f5f1e9] px-4 pt-3.5 text-sm text-[#490f24] shadow-[0_6px_18px_rgb(73_15_36/.16)]" aria-live="polite" data-testid={testId}>
+    <div className="relative mt-1.5 bg-[#f5f1e9] px-4 pt-3.5 text-sm text-[#490f24] shadow-[0_6px_18px_rgb(73_15_36/.16)]" aria-live="polite" data-testid={testId} data-help={help}>
       <span aria-hidden="true" className="absolute inset-x-0 -top-1.5 h-1.5" style={{ background: "conic-gradient(from 135deg at 50% 0, #f5f1e9 90deg, transparent 0) 50% 0 / 10px 6px" }} />
       {title && <p className="border-b-[1.5px] border-[#490f24] pb-2 font-semibold">{title}</p>}
       {items.map((line, index) => row(line, index, cn("py-2 font-semibold", DOTTED)))}

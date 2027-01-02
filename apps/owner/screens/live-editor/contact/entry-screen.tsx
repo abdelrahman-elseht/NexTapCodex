@@ -2,6 +2,7 @@
 // shows, its place in the list and Remove. Excludes the list and saving (numbers-screen.tsx) and Add (add-screen.tsx).
 import { useState } from "react";
 import { Button } from "@/apps/shared/components/ui/button";
+import { TourButton } from "@/apps/owner/ui";
 import { Input } from "@/apps/shared/components/ui/input";
 import { cn } from "@/apps/shared/utils";
 import { plainBox } from "@/apps/owner/number-text";
@@ -69,7 +70,7 @@ export function EntryScreen({ locale, entry, phone, orders, second, canMoveUp, c
   const inOther = second === "ar" ? t("in Arabic", "بالعربية") : t("in English", "بالإنجليزية");
 
   return (
-    <Screen locale={locale} title={kindName(entry.kind, locale)} testId="contact-entry" help="contact.entry" onBack={() => guard.leave(onBack)}
+    <Screen locale={locale} title={kindName(entry.kind, locale)} testId="contact-entry" help="contact.entry" tour={<TourButton sub="page-contact-entry" />} onBack={() => guard.leave(onBack)}
       footer={dirty ? (
         <MainButton>
           {problem && <p role="alert" className="text-center text-sm text-destructive">{t(HINTS[problem][0], HINTS[problem][1])}</p>}
@@ -77,7 +78,7 @@ export function EntryScreen({ locale, entry, phone, orders, second, canMoveUp, c
         </MainButton>
       ) : footer}>
       <div className="grid gap-4" data-help="editor.fields">
-        <label className="grid gap-1.5">
+        <label data-help="tour.entry.value" className="grid gap-1.5">
           <span className="text-sm text-muted-foreground">{isNumberKind(entry.kind) ? t("Number", "الرقم") : entry.kind === "email" ? t("Email", "البريد") : entry.kind === "bank" ? t("Account number or IBAN", "رقم الحساب أو IBAN") : t("Link", "الرابط")}</span>
           <Input dir="ltr" autoComplete="off" autoCapitalize="none" inputMode={isNumberKind(entry.kind) ? "tel" : "text"} maxLength={MAX_CONTACT_VALUE} className={box}
             value={value} aria-invalid={Boolean(problem)} onChange={(event) => setValue(plainBox(event.currentTarget))} />
@@ -85,7 +86,7 @@ export function EntryScreen({ locale, entry, phone, orders, second, canMoveUp, c
           {orders && <span className="text-sm text-muted-foreground">{t("Orders go to this number.", "الطلبات تصل على هذا الرقم.")}</span>}
         </label>
         {entry.kind === "whatsapp" && phone && !sameNumber(value, phone) && <SameAsPhone locale={locale} phone={phone} onPress={() => setValue(phone)} />}
-        <label className="grid gap-1.5">
+        <label data-help="tour.entry.name" className="grid gap-1.5">
           <span className="text-sm text-muted-foreground">{t("Name (optional)", "الاسم (اختياري)")}</span>
           <Input dir="auto" maxLength={MAX_CONTACT_NAME} className={box} placeholder={t("Delivery, Branch 2", "التوصيل، فرع ٢")} value={name} onChange={(event) => setName(event.currentTarget.value)} />
         </label>
@@ -96,14 +97,14 @@ export function EntryScreen({ locale, entry, phone, orders, second, canMoveUp, c
           </label>
         )}
         {social && (
-          <label className="grid gap-1.5">
+          <label data-help="tour.entry.handle" className="grid gap-1.5">
             <span className="text-sm text-muted-foreground">{t("Account name on the card (optional)", "اسم الحساب على البطاقة (اختياري)")}</span>
             <Input dir="auto" autoComplete="off" maxLength={60} className={box} placeholder="@yourpage" value={handle} onChange={(event) => setHandle(event.currentTarget.value)} />
           </label>
         )}
       </div>
       {!payment && (
-        <div className="divide-y border-y">
+        <div data-help="tour.entry.places" className="divide-y border-y">
           <SwitchLine label={t("Buttons on your page", "أزرار صفحتك")} checked={flags.buttons} onChange={(buttons) => setFlags({ ...flags, buttons })}
             note={social && !flags.buttons ? t("It shows in the Social links part of your page.", "يظهر في جزء «روابط التواصل» بصفحتك.") : undefined} />
           <SwitchLine label={t("Saved contact", "جهة الاتصال المحفوظة")} checked={flags.contact} onChange={(contact) => setFlags({ ...flags, contact })} />
@@ -111,9 +112,9 @@ export function EntryScreen({ locale, entry, phone, orders, second, canMoveUp, c
         </div>
       )}
       <div className="grid grid-cols-3 gap-2">
-        <Button type="button" variant="secondary" className={action} disabled={!canMoveUp || dirty} onClick={() => onMove(-1)}>{t("Move up", "نقل لأعلى")}</Button>
+        <Button type="button" variant="secondary" data-help="tour.entry.move" className={action} disabled={!canMoveUp || dirty} onClick={() => onMove(-1)}>{t("Move up", "نقل لأعلى")}</Button>
         <Button type="button" variant="secondary" className={action} disabled={!canMoveDown || dirty} onClick={() => onMove(1)}>{t("Move down", "نقل لأسفل")}</Button>
-        <Button type="button" variant="secondary" className={cn(action, "text-destructive")} onClick={onRemove}>{t("Remove", "حذف")}</Button>
+        <Button type="button" variant="secondary" data-help="tour.entry.remove" className={cn(action, "text-destructive")} onClick={onRemove}>{t("Remove", "حذف")}</Button>
       </div>
       {guard.question}
     </Screen>

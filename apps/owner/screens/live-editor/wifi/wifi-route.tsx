@@ -26,7 +26,7 @@ export default function WifiRoute({ businessId, pageId, locale, access = null }:
         <MayPublish.Provider value={!access || access.has("page:publish")}>
         <WifiScreen ctx={{ businessId, pageId, locale, presetId: draft.draft?.businessTypePresetId ?? null }} model={draft.model as ProfileModel}
           writes={wifiWrites(draft, () => draft.model)} asking={asking} onAsk={() => setAsking(true)} onBackFromAsk={() => setAsking(false)}
-          onSaved={() => undefined} corner={<TourButton />} />
+          onSaved={() => undefined} corner={<TourButton />} askCorner={<TourButton sub="wifi-ask" />} />
         </MayPublish.Provider>
       )}
       <DoneReport />

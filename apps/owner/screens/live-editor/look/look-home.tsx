@@ -1,6 +1,7 @@
 // Owns "Page style and words": the page on top and its five rows, Page style, Language, Words on your page, WhatsApp
 // messages and Time zone, with "See my page". Excludes the screen each row opens.
 import { siteTemplate } from "@/workers/phase1-foundation/src/domain/site-templates";
+import { TourButton } from "@/apps/owner/ui";
 import { pick, type Locale } from "../copy";
 import { timezoneOf } from "../editors/hours-model";
 import { guestLanguageMode } from "../editors/guest-language";
@@ -33,7 +34,7 @@ export function LookHome(props: LookProps & { choice: StyleChoice; onView: (view
   const t = (en: string, ar: string) => pick(locale, en, ar);
   const style = styleValue(props.choice, locale);
   return (
-    <LookFrame locale={locale} title={t("Page style and words", "شكل الصفحة والكلام")} testId="page-look" onBack={props.onBack}
+    <LookFrame locale={locale} title={t("Page style and words", "شكل الصفحة والكلام")} testId="page-look" tour={<TourButton sub="page-look" />} onBack={props.onBack}
       footer={<Footer props={props} label={t("See my page", "عرض صفحتي")} onPress={() => onView("see")} />}>
       <PagePicture businessId={ctx.businessId} pageId={ctx.pageId} locale={locale} model={model} cut={TOP_CUT} testId="look-picture" help="list.picture"
         title={t("Your page as guests see it", "صفحتك كما يراها العملاء")} maxHeight="30dvh" />

@@ -3,6 +3,7 @@
 // style already chosen shows locked. Excludes the choice itself (use-style-choice.ts). Loaded when first opened.
 import { useCallback, useRef, useState } from "react";
 import { ChevronLeft } from "lucide-react";
+import { TourButton } from "@/apps/owner/ui";
 import { Button } from "@/apps/shared/components/ui/button";
 import { LoadingState } from "@/apps/shared/data-state";
 import { useBrowserPreview, type DrawOptions } from "@/apps/owner/screens/onboarding/browser-preview";
@@ -43,10 +44,11 @@ export default function PageStyleScreen({ ctx, model, choice, onBack, onChosen }
 
   return (
     <div className="flex h-full min-h-0 flex-col" data-testid="page-style">
-      <header className="flex shrink-0 items-center px-3 pt-2">
+      <header className="flex shrink-0 items-center justify-between px-3 pt-2">
         <Button type="button" variant="ghost" size="touch-icon" data-help="part.back" aria-label={say("Back", "رجوع")} onClick={onBack}>
           <ChevronLeft aria-hidden="true" className="rtl:-scale-x-100" />
         </Button>
+        {options && <TourButton sub="page-style" />}
       </header>
       {/* A lesson points at the styles and the button together: looking is free, "Use this style" asks once more. */}
       <div data-help="template.choices" className="flex min-h-0 flex-1 flex-col">
@@ -64,7 +66,7 @@ export default function PageStyleScreen({ ctx, model, choice, onBack, onChosen }
       {options && !fixed && (
         <div className="shrink-0 border-t bg-background px-4 py-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))]">
           <div className="mx-auto grid w-full max-w-[430px] gap-2">
-            <Button type="button" size="touch-lg" className="w-full text-base font-semibold" onClick={ask}>{t.styles.use}</Button>
+            <Button type="button" size="touch-lg" className="w-full text-base font-semibold" data-help="tour.style.use" onClick={ask}>{t.styles.use}</Button>
           </div>
         </div>
       )}

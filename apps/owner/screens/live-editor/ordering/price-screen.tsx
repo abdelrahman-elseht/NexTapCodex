@@ -6,6 +6,7 @@ import { Info } from "lucide-react";
 import type { OrderCharges } from "@/workers/phase1-foundation/src/domain/order-charges";
 import { plainBox } from "@/apps/owner/number-text";
 import { DEFAULT_SERVICE, DEFAULT_TAX } from "@/apps/owner/screens/onboarding/cart";
+import { TourButton } from "@/apps/owner/ui";
 import { pick } from "../copy";
 import { Chips, Segmented } from "../editors/controls";
 import { CURRENCY_CHOICES, CURRENCY_NAMES, currencyLabel, pageCurrency, withCurrency } from "../editors/currency";
@@ -134,8 +135,8 @@ export function PriceScreen({ ctx, what, on, booking, model, save, settle, state
     title = t("How much is delivery?", "كم سعر التوصيل؟");
     question = (
       <div className="grid gap-2">
-        {box("charge-delivery-fee", t(`Delivery price (${unit})`, `سعر التوصيل (${unit})`), "0")}
-        <ChoiceCard on={free} label={t("Free delivery", "التوصيل مجاني")} onPress={() => { setText(""); setTyped(false); void write(setDeliveryFee(current(), undefined)); }} />
+        <div data-help="tour.price.box">{box("charge-delivery-fee", t(`Delivery price (${unit})`, `سعر التوصيل (${unit})`), "0")}</div>
+        <ChoiceCard help="tour.price.free" on={free} label={t("Free delivery", "التوصيل مجاني")} onPress={() => { setText(""); setTyped(false); void write(setDeliveryFee(current(), undefined)); }} />
       </div>
     );
   } else {
@@ -154,8 +155,8 @@ export function PriceScreen({ ctx, what, on, booking, model, save, settle, state
     };
     question = (
       <div role="radiogroup" aria-label={title} className="grid gap-2">
-        <ChoiceCard role="radio" on={!yes} label={t("No", "لا")} onPress={answerNo} />
-        <ChoiceCard role="radio" on={yes} label={now ? t(`Yes, ${now}`, `نعم، ${now}`) : usual !== undefined ? t(`Yes, ${usual}%`, `نعم، ${usual}%`) : t("Yes", "نعم")} onPress={answerYes}>
+        <ChoiceCard role="radio" help="tour.price.no" on={!yes} label={t("No", "لا")} onPress={answerNo} />
+        <ChoiceCard role="radio" help="tour.price.yes" on={yes} label={now ? t(`Yes, ${now}`, `نعم، ${now}`) : usual !== undefined ? t(`Yes, ${usual}%`, `نعم، ${usual}%`) : t("Yes", "نعم")} onPress={answerYes}>
           {yes && (
             <div className="grid gap-2 px-1 pb-1">
               {!isTax && (
@@ -193,7 +194,7 @@ export function PriceScreen({ ctx, what, on, booking, model, save, settle, state
 
   return (
     <>
-      <QuestionScreen locale={locale} testId={`page-ordering-${what}`} onBack={leave.request} title={title} save={state} trouble={trouble}
+      <QuestionScreen locale={locale} testId={`page-ordering-${what}`} corner={<TourButton sub="page-ordering-price" />} onBack={leave.request} title={title} save={state} trouble={trouble}
         picture={<Bill locale={locale} unit={unit} mode={billMode} charges={drawn} lit={what} booking={booking} />}
         onDone={async () => { if (bad) return false; const ok = await saveTyped(); if (ok) onBack(); return ok; }}
         foot={<>{lines}{currencyLine}</>}>

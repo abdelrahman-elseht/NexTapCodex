@@ -26,7 +26,7 @@ const PROBLEMS: Record<Problem, [string, string]> = {
 /** The same number or link twice as the same kind is not added again. */
 const already = (list: ContactEntry[], next: ContactEntry) => list.some((entry) => entry.kind === next.kind && entry.value.trim() !== "" && (contactHref(entry) || entry.value) === (contactHref(next) || next.value));
 
-export function AddScreen({ locale, entries, payments, onBack, onAdd, title, numberFirst }: {
+export function AddScreen({ locale, entries, payments, onBack, onAdd, title, numberFirst, tour }: {
   locale: Locale;
   /** The header's words; "Add" when left out. */
   title?: string;
@@ -35,6 +35,8 @@ export function AddScreen({ locale, entries, payments, onBack, onAdd, title, num
   payments: boolean;
   /** The new setup's order: the box first, the icons behind a button, the name box open, and no use ticked for a further number. */
   numberFirst?: boolean;
+  /** Its "?", on Your page only. */
+  tour?: React.ReactNode;
   onBack: () => void;
   onAdd: (added: ContactEntry[]) => void;
 }) {
@@ -101,7 +103,7 @@ export function AddScreen({ locale, entries, payments, onBack, onAdd, title, num
       : picked === "bank" ? t("Account number or IBAN", "رقم الحساب أو IBAN") : t("Paste the link or type your account name", "الصق الرابط أو اكتب اسم حسابك");
 
   return (
-    <Screen locale={locale} title={title ?? t("Add", "إضافة")} testId="contact-add" help="contact.add" onBack={() => guard.leave(onBack)}
+    <Screen locale={locale} title={title ?? t("Add", "إضافة")} testId="contact-add" help="contact.add" tour={tour} onBack={() => guard.leave(onBack)}
       footer={
         <MainButton>
           {full && <p role="alert" className="text-center text-sm text-destructive">{t("The list is full. Remove one first.", "القائمة ممتلئة. احذف واحدًا أولاً.")}</p>}
@@ -111,7 +113,7 @@ export function AddScreen({ locale, entries, payments, onBack, onAdd, title, num
         </MainButton>
       }>
       <div className="grid gap-2" data-help="editor.fields">
-        <Input ref={box} autoFocus dir="auto" autoComplete="off" autoCapitalize="none" enterKeyHint="done" aria-label={placeholder} placeholder={placeholder}
+        <Input ref={box} data-help="tour.add.box" autoFocus dir="auto" autoComplete="off" autoCapitalize="none" enterKeyHint="done" aria-label={placeholder} placeholder={placeholder}
           inputMode={picked && isNumberKind(picked) ? "tel" : "text"} maxLength={MAX_CONTACT_VALUE} className="h-16 rounded-2xl text-center text-lg font-semibold placeholder:text-base placeholder:font-normal"
           value={text} aria-invalid={Boolean(refused && (problem || zeros))} onChange={(event) => { setText(plainBox(event.currentTarget)); setUses(null); setLeft(false); }}
           onBlur={() => setLeft(true)} onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); setLeft(true); } }} />
@@ -122,14 +124,14 @@ export function AddScreen({ locale, entries, payments, onBack, onAdd, title, num
           <p role="alert" className="text-center text-sm text-destructive">{zeros ? t("Check this number.", "راجع هذا الرقم.") : problem ? t(...PROBLEMS[problem]) : t("Type a whole number or link, or pick an icon below.", "اكتب رقمًا أو رابطًا كاملاً، أو اختر أيقونة بالأسفل.")}</p>
         )}
         {!text && canPaste && (
-          <Button type="button" variant="secondary" size="touch-lg" className="w-full font-semibold" onClick={() => void paste()}>
+          <Button type="button" variant="secondary" size="touch-lg" className="w-full font-semibold" data-help="tour.add.paste" onClick={() => void paste()}>
             <ClipboardPaste aria-hidden="true" />{t("Paste", "لصق")}
           </Button>
         )}
       </div>
 
       {numbered && offered.length > 0 && (
-        <fieldset className="grid gap-2">
+        <fieldset data-help="tour.add.uses" className="grid gap-2">
           <legend className="mb-2 font-semibold">{t("Use it for", "استخدمه في")}</legend>
           {offered.map((use) => {
             const on = chosen.includes(use);
@@ -147,7 +149,7 @@ export function AddScreen({ locale, entries, payments, onBack, onAdd, title, num
 
       {found && !numbered && (
         <div className="grid gap-2">
-          <div className="flex items-center gap-3 rounded-xl border p-3">
+          <div data-help="tour.add.found" className="flex items-center gap-3 rounded-xl border p-3">
             <span className="grid size-12 shrink-0 place-content-center rounded-xl bg-muted"><KindIcon kind={found.kind} /></span>
             <span className="grid min-w-0"><span className="font-semibold">{kindName(found.kind, locale)}</span><span dir="auto" className="truncate text-sm text-muted-foreground rtl:text-right">{found.handle ?? found.value.replace(/^https?:\/\/(?:www\.)?/i, "")}</span></span>
           </div>
@@ -158,18 +160,18 @@ export function AddScreen({ locale, entries, payments, onBack, onAdd, title, num
       )}
 
       {found && name === null && !(numberFirst && numbered) && (
-        <Button type="button" variant="link" className="min-h-11 justify-self-center font-medium underline" onClick={() => { setName(""); if (!numbered && !isPaymentKind(found.kind)) setFlags({ buttons: true, contact: true, footer: false }); }}>
+        <Button type="button" variant="link" className="min-h-11 justify-self-center font-medium underline" data-help={numbered || isPaymentKind(found.kind) ? "tour.add.name" : "tour.add.change"} onClick={() => { setName(""); if (!numbered && !isPaymentKind(found.kind)) setFlags({ buttons: true, contact: true, footer: false }); }}>
           {numbered || isPaymentKind(found.kind) ? t("Give it a name", "أضف اسمًا") : t("Change where it shows or its name", "غيّر أين يظهر أو اسمه")}
         </Button>
       )}
       {found && (name !== null || (numberFirst && numbered)) && (
-        <label className="grid gap-1.5">
+        <label data-help="tour.add.name" className="grid gap-1.5">
           <span className="text-sm text-muted-foreground">{t("Name (optional)", "الاسم (اختياري)")}</span>
           <Input autoFocus={!numberFirst} dir="auto" maxLength={MAX_CONTACT_NAME} className="h-12 text-base" placeholder={t("Delivery, Branch 2", "التوصيل، فرع ٢")} value={name ?? ""} onChange={(event) => setName(event.currentTarget.value)} />
         </label>
       )}
       {found && flags && !numbered && (
-        <div className="divide-y border-y">
+        <div data-help="tour.add.places" className="divide-y border-y">
           <SwitchLine label={t("Buttons on your page", "أزرار صفحتك")} checked={flags.buttons} onChange={(buttons) => setFlags({ ...flags, buttons })} />
           <SwitchLine label={t("Saved contact", "جهة الاتصال المحفوظة")} checked={flags.contact} onChange={(contact) => setFlags({ ...flags, contact })} />
           <SwitchLine label={t("Bottom of your page", "أسفل صفحتك")} checked={flags.footer} onChange={(footer) => setFlags({ ...flags, footer })} />
@@ -182,8 +184,8 @@ export function AddScreen({ locale, entries, payments, onBack, onAdd, title, num
       {(!found || picked) && !numbered && (!numberFirst || icons || picked || Boolean(text.trim())) && (
         <div className="grid gap-3">
           <h2 className="font-semibold">{t("Or pick from the icons", "أو اختر من الأيقونات")}</h2>
-          {groups.map((group) => (
-            <section key={group.id} className="grid gap-2" aria-label={pick(locale, group.en, group.ar)}>
+          {groups.map((group, index) => (
+            <section key={group.id} data-help={index === 0 ? "tour.add.icons" : undefined} className="grid gap-2" aria-label={pick(locale, group.en, group.ar)}>
               <h3 className="text-sm font-medium text-muted-foreground">{pick(locale, group.en, group.ar)}</h3>
               <div className="grid grid-cols-4 gap-2">
                 {group.kinds.map((kind) => (

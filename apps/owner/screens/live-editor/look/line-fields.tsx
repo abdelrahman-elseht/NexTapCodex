@@ -84,10 +84,10 @@ export function LineFields({ locale, model, languages, lines, typed, onType, onE
         const changed = inLanguages(languages).some((language) => shownWords(model, line, language, typed) !== line.first(language));
         return (
           <div key={line.key} className="grid gap-2">
-            {box(line, languages.main, line.label, index === 0)}
-            {languages.second && box(line, languages.second, secondName, false)}
+            <div data-help="tour.line.box" className="grid min-w-0">{box(line, languages.main, line.label, index === 0)}</div>
+            {languages.second && <div data-help="tour.line.second" className="grid min-w-0">{box(line, languages.second, secondName, false)}</div>}
             {changed && (
-              <Button type="button" variant="link" className="min-h-11 justify-self-start px-0 font-semibold text-foreground underline"
+              <Button type="button" variant="link" data-help="tour.line.reset" className="min-h-11 justify-self-start px-0 font-semibold text-foreground underline"
                 onClick={() => { for (const language of inLanguages(languages)) onType(typedKey(line, language), line.first(language)); }}>
                 {pick(locale, "Use the first words again", "استخدم الكلمات الأولى")}
               </Button>

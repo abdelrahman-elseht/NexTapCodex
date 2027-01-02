@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { plainBox } from "@/apps/owner/number-text";
 import { arMinutes } from "@/workers/phase1-foundation/src/domain/arabic-minutes";
 import { LATER_DAYS, TRIP_MAX, TRIP_MIN, type OrderRemote } from "@/workers/phase1-foundation/src/domain/order-later";
+import { TourButton } from "@/apps/owner/ui";
 import { pick, type Locale } from "../copy";
 import { Segmented } from "../editors/controls";
 import { useSaveOnPageLeave } from "../use-save-on-page-leave";
@@ -38,18 +39,18 @@ export function RemoteScreen({ locale, remote, live, delivery, save, trouble, on
 
   const lead = EXAMPLE_PREP + (number ?? remote.trip);
   return (
-    <QuestionScreen locale={locale} testId="page-ordering-remote" onBack={onBack} title={delivery ? t("Who confirms delivery and pickup?", "من يؤكد التوصيل والاستلام؟") : t("Who confirms pickup?", "من يؤكد الاستلام؟")}
+    <QuestionScreen locale={locale} testId="page-ordering-remote" corner={<TourButton sub="page-ordering-remote" />} onBack={onBack} title={delivery ? t("Who confirms delivery and pickup?", "من يؤكد التوصيل والاستلام؟") : t("Who confirms pickup?", "من يؤكد الاستلام؟")}
       save={save} trouble={trouble} onDone={async () => { if (bad) return false; const ok = await saveTyped(); if (ok) onBack(); return ok; }}>
       <div className="grid gap-6">
         <div role="radiogroup" aria-label={t("Who confirms", "من يؤكد")} className="grid gap-2">
-          <ChoiceCard role="radio" on={via === "app"} disabled={!live} label={t("The cashier app", "تطبيق الكاشير")} onPress={() => change({ via: "app" })}
+          <ChoiceCard role="radio" help="tour.remote.app" on={via === "app"} disabled={!live} label={t("The cashier app", "تطبيق الكاشير")} onPress={() => change({ via: "app" })}
             note={live ? t("Guests see it being prepared and the time left. Stamps and sales are counted for you. If the order can't reach the cashier's phone, WhatsApp opens.",
               "يرى العميل التحضير والوقت المتبقي. تُحسب الأختام والمبيعات لك. وإذا لم يصل الطلب إلى هاتف الكاشير، يُفتح واتساب.")
               : t("Not in your plan.", "غير متاح في باقتك.")} />
-          <ChoiceCard role="radio" on={via === "whatsapp"} label={t("WhatsApp", "واتساب")} onPress={() => change({ via: "whatsapp" })}
+          <ChoiceCard role="radio" help="tour.remote.whatsapp" on={via === "whatsapp"} label={t("WhatsApp", "واتساب")} onPress={() => change({ via: "whatsapp" })}
             note={t("You get the order as a message only. Guests don't see its progress, and no stamps or sales are counted for you.", "يصلك الطلب كرسالة فقط. لا يرى العميل تقدّم طلبه، ولا تُحسب الأختام أو المبيعات لك.")} />
         </div>
-        <div className="grid gap-2">
+        <div data-help="tour.remote.days" className="grid gap-2">
           <h2 className="text-base font-semibold">{t("How far ahead can people order?", "قبل كم يوم يمكن للعملاء أن يطلبوا؟")}</h2>
           <Segmented label={t("How far ahead", "قبل كم يوم")} value={String(remote.days)} onChange={(next) => change({ days: Number(next) })}
             options={LATER_DAYS.map((days) => ({ value: String(days), label: days === 0 ? t("Off", "متوقف") : days === 1 ? t("Today", "اليوم") : t(`${days} days`, `${days} أيام`) }))} />
@@ -57,7 +58,7 @@ export function RemoteScreen({ locale, remote, live, delivery, save, trouble, on
         </div>
         {delivery && via === "app" && remote.days > 0 && (
           <div className="grid gap-2">
-            <TextBox id="remote-trip" inputMode="numeric" dir="ltr" value={trip} label={t("How many minutes does a delivery take?", "كم دقيقة يستغرق التوصيل؟")}
+            <TextBox id="remote-trip" help="tour.remote.trip" inputMode="numeric" dir="ltr" value={trip} label={t("How many minutes does a delivery take?", "كم دقيقة يستغرق التوصيل؟")}
               error={bad ? t(`Enter a number from ${TRIP_MIN} to ${TRIP_MAX}.`, `أدخل رقمًا من ${TRIP_MIN} إلى ${TRIP_MAX}.`) : undefined}
               onChange={(event) => setTrip(plainBox(event.target))} onBlur={() => void saveTyped()} />
             <p className="text-sm text-muted-foreground">{t(`For an order booked for later, we remind the cashier to start early enough. Example: ${EXAMPLE_PREP} min to make it, so ${lead} min before.`,

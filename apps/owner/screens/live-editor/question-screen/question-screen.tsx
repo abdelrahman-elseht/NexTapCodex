@@ -27,7 +27,7 @@ export function QuestionScreen({ locale, testId, name, onBack, corner, picture, 
   /** The screen's name beside the way back. */
   name?: string | undefined;
   onBack?: (() => void) | undefined;
-  /** Beside the title, on a screen that is a page of its own: its "?" (TourButton in ui.tsx). */
+  /** Beside the title: its "?" (TourButton in ui.tsx). */
   corner?: ReactNode;
   /** What the guest sees, or the bill, above the question. */
   picture?: ReactNode;

@@ -31,6 +31,8 @@ export type WifiScreenProps = {
   onBack?: (() => void) | undefined;
   /** On the app's own Wi-Fi address: the "?" beside the title. */
   corner?: React.ReactNode;
+  /** The same on "What do you ask". */
+  askCorner?: React.ReactNode;
   /** Leaves the questions for the Wi-Fi screen. */
   onBackFromAsk: () => void;
   onSaved: () => void;
@@ -57,7 +59,7 @@ export function WifiScreen(props: WifiScreenProps) {
   }
   const picture = (shown: WifiWindow) => <Picture ctx={ctx} model={model} shown={shown} />;
   if (asking && wifi.network.entitled) {
-    return <WifiAsk locale={locale} language={model.language} form={wifi.form} state={wifi.state} save={wifi.saveForm} settled={wifi.settled} clashed={wifi.clashed} reset={wifi.reset} picture={picture} onBack={props.onBackFromAsk}
+    return <WifiAsk corner={props.askCorner} locale={locale} language={model.language} form={wifi.form} state={wifi.state} save={wifi.saveForm} settled={wifi.settled} clashed={wifi.clashed} reset={wifi.reset} picture={picture} onBack={props.onBackFromAsk}
       onAnswers={() => void navigate(pathFor(ctx.businessId, ctx.pageId, "leads"))} />;
   }
   return <Network {...props} wifi={wifi} picture={picture} />;
@@ -169,11 +171,11 @@ function Network({ ctx, onBack, corner, onAsk, wifi, picture }: WifiScreenProps 
             placeholder={t("Type the network name", "اكتب اسم الشبكة")} error={left.ssid && !nothing ? ssidError : undefined}
             onChange={(event) => { setSsid(event.target.value); setTouched(true); }} onBlur={() => { if (ssid) setLeft((current) => ({ ...current, ssid: true })); void saveTyped(); }} />
           {open ? <p className="text-sm font-medium">{t("It has no password.", "الشبكة بلا كلمة مرور.")}</p> : (
-            <TextBox id="wifi-password" label={t("Password", "كلمة المرور")} value={password} maxLength={63} disabled={locked} autoComplete="off" autoCapitalize="none" spellCheck={false}
+            <TextBox id="wifi-password" help="tour.wifi.password" label={t("Password", "كلمة المرور")} value={password} maxLength={63} disabled={locked} autoComplete="off" autoCapitalize="none" spellCheck={false}
               placeholder={t("Type the password", "اكتب كلمة المرور")} error={left.password && !nothing ? passwordError : undefined}
               onChange={(event) => { setPassword(event.target.value); setTouched(true); }} onBlur={() => { if (password) setLeft((current) => ({ ...current, password: true })); void saveTyped(); }} />
           )}
-          <Button type="button" variant="link" className="min-h-11 justify-self-start px-0 font-semibold text-foreground underline underline-offset-4" disabled={locked} onClick={() => openNetwork(!open)}>
+          <Button type="button" variant="link" className="min-h-11 justify-self-start px-0 font-semibold text-foreground underline underline-offset-4" data-help="tour.wifi.open" disabled={locked} onClick={() => openNetwork(!open)}>
             {open ? t("It has a password", "الشبكة لها كلمة مرور") : t("It has no password", "الشبكة بلا كلمة مرور")}
           </Button>
         </div>

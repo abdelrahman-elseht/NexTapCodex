@@ -15,6 +15,8 @@ type Props = {
   onRequestClose: () => void;
   onClosed: () => void;
   children: ReactNode;
+  /** Its "?" (TourButton in ui.tsx). */
+  tour?: ReactNode;
   surfaceStyle?: CSSProperties;
   dialogStyle?: CSSProperties;
 };
@@ -61,7 +63,7 @@ function clearMotion(parts: Parts) {
   for (const name of ["--tx", "--ty", "--sx", "--sy"]) parts.surface.style.removeProperty(name);
 }
 
-export function MorphDialog({ open, origin, title, locale, onRequestClose, onClosed, children, surfaceStyle, dialogStyle }: Props) {
+export function MorphDialog({ open, origin, title, locale, onRequestClose, onClosed, children, tour, surfaceStyle, dialogStyle }: Props) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const surfaceRef = useRef<HTMLDivElement>(null);
   const overlayRef = useRef<HTMLDivElement>(null);
@@ -161,7 +163,8 @@ export function MorphDialog({ open, origin, title, locale, onRequestClose, onClo
       <div ref={surfaceRef} data-part="surface" className="md-surface" style={surfaceStyle}>
         <div ref={contentRef} className="md-content flex min-h-0 flex-1 flex-col">
           <div className="flex items-center justify-between gap-3 border-b px-4 py-3">
-            <h2 id={titleId} className="text-base font-semibold tracking-tight">{title}</h2>
+            <h2 id={titleId} className="min-w-0 flex-1 text-base font-semibold tracking-tight">{title}</h2>
+            {tour}
             <Button type="button" variant="ghost" size="touch-icon" data-help="editor.close" onClick={onRequestClose} aria-label={pick(locale, "Close", "إغلاق")}>
               <X aria-hidden="true" />
             </Button>

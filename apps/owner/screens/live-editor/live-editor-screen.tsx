@@ -19,6 +19,7 @@ import { editValidation } from "./validation";
 import { MorphDialog } from "./morph-dialog";
 import { useCloseWarning, useLeaveAsk } from "./leave-ask";
 import { uploadsInFlight } from "./fresh-uploads";
+import { TourButton } from "@/apps/owner/ui";
 import { ownerPath } from "@/apps/owner/api";
 import { PreviewFrame, type PreviewHandle } from "./preview-frame";
 import { appendBlankItem, isListSection, moveItem, removeItem } from "./model-updates";
@@ -407,7 +408,7 @@ export default function LiveEditor({ businessId, pageId, locale, onToggleLocale,
           onLanguage={() => setView("language")} />
       )}
       {ownScreen?.startsWith("wifi") && model && (
-        <WifiScreen ctx={screenCtx} model={model} writes={wifiWrites(draft, () => latestModel.current)} asking={ownScreen === "wifi-ask"} onAsk={() => setView("wifi-ask")}
+        <WifiScreen ctx={screenCtx} model={model} writes={wifiWrites(draft, () => latestModel.current)} corner={<TourButton sub="page-wifi" />} askCorner={<TourButton sub="page-wifi-ask" />} asking={ownScreen === "wifi-ask"} onAsk={() => setView("wifi-ask")}
           onBack={() => setView("back")} onBackFromAsk={() => setView("back")} onSaved={() => externalSaved("wifi")} />
       )}
       {ownScreen?.startsWith("ordering") && model && (
@@ -568,6 +569,7 @@ export default function LiveEditor({ businessId, pageId, locale, onToggleLocale,
           open={active.open}
           origin={active.origin}
           title={title}
+          tour={active.section === "opening-hours" && <TourButton sub="page-hours" />}
           locale={locale}
           onRequestClose={leave.request}
           onClosed={() => {

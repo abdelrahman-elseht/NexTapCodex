@@ -10,6 +10,7 @@ import { checkoutOffersValue } from "../checkout-offers/offer-model";
 import { PLAN_TYPE } from "../editors/order-times-model";
 import { currencyLabel, pageCurrency } from "../editors/currency";
 import type { EditorContext } from "../editors/photo-picker";
+import { TourButton } from "@/apps/owner/ui";
 import { pick } from "../copy";
 import type { ProfileModel } from "../profile-model";
 import { ChoiceCard, ValueLine } from "../question-screen/answers";
@@ -100,7 +101,7 @@ export function OrderingScreen({ ctx, ask, model, saving, trouble, writes, onAsk
   const taxes = taxNumbers(charges, on);
   const notOffered = MODES.filter((mode) => !offered.includes(mode)).map((mode) => modeWord(locale, mode, data.booking));
   return (
-    <QuestionScreen locale={locale} testId="page-ordering" onBack={onBack} title={t("How do people get their order?", "كيف يحصل العملاء على طلباتهم؟")}
+    <QuestionScreen locale={locale} testId="page-ordering" corner={<TourButton sub="page-ordering" />} onBack={onBack} title={t("How do people get their order?", "كيف يحصل العملاء على طلباتهم؟")}
       sub={on.length ? t(`Now: ${modeList(locale, on, data.booking)}.`, `الآن: ${modeList(locale, on, data.booking)}.`) : undefined}
       save={modes.state.status !== "idle" ? modes.state : profile.state} trouble={trouble} onDone={async () => { onBack(); return true; }}
       foot={offered.length ? (
@@ -108,7 +109,7 @@ export function OrderingScreen({ ctx, ask, model, saving, trouble, writes, onAsk
           {on.includes("delivery") && <ValueLine help="ordering.delivery" label={t("Delivery price", "سعر التوصيل")} value={charges.delivery?.deliveryFeeMinor ? money(charges.delivery.deliveryFeeMinor, unit) : t("Free", "مجانًا")} onPress={() => onAsk("delivery")} />}
           {on.length > 0 && <ValueLine help="ordering.tax" label={t("Tax", "الضريبة")} value={taxes.length ? taxes.map((number) => `${number}%`).join(" / ") : t("None", "لا توجد")} onPress={() => onAsk("tax")} />}
           {on.includes("onsite") && <ValueLine help="ordering.service" label={t("Table service", "خدمة الطاولة")} value={!service ? t("None", "لا توجد") : service.form === "percent" ? `${service.value}%` : money(service.value, unit)} onPress={() => onAsk("service")} />}
-          {away && <ValueLine label={t("Delivery and pickup orders", "طلبات التوصيل والاستلام")} value={remoteValue(locale, remote, data.liveOrders)} onPress={() => onAsk("remote")} />}
+          {away && <ValueLine help="tour.ordering.remote" label={t("Delivery and pickup orders", "طلبات التوصيل والاستلام")} value={remoteValue(locale, remote, data.liveOrders)} onPress={() => onAsk("remote")} />}
           {on.length > 0 && <ValueLine help="ordering.times" label={t("Order times", "مواعيد الطلب")} value={timesValue(locale, on, modes.orderTimes)} onPress={() => onAsk("times")} />}
           <ValueLine help="ordering.offers" label={t("Offers at checkout", "العروض عند الطلب")} value={checkoutOffersValue(model, locale)} onPress={onOffers} />
         </>

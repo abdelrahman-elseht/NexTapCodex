@@ -35,7 +35,7 @@ export function StyleScreen({ frames, locale, suggested, closest, current, fixed
   const search = (value: string) => { setQuery(value); if (value.trim()) show(searchStyles(value)); };
   const label = found ? t.styles.results(found.length) : filter === "forYou" ? t.styles.forYou : t.styles.colours[filter];
   const full = (
-    <Button type="button" variant="secondary" size="touch" className="shrink-0 rounded-[10px] px-3.5 text-[14.5px] font-semibold" onClick={() => onFull(fixed ? { ids: [fixed], label: t.page.fixedStyle } : { ids: [...ids], label })}>
+    <Button type="button" variant="secondary" size="touch" className="shrink-0 rounded-[10px] px-3.5 text-[14.5px] font-semibold" data-help="tour.style.full" onClick={() => onFull(fixed ? { ids: [fixed], label: t.page.fixedStyle } : { ids: [...ids], label })}>
       <Maximize2 aria-hidden="true" />{t.styles.full}
     </Button>
   );
@@ -45,7 +45,7 @@ export function StyleScreen({ frames, locale, suggested, closest, current, fixed
       <section className="grid justify-items-center gap-3" aria-label={t.page.fixedStyle}>
         <h1 className="justify-self-start text-xl font-semibold leading-snug">{t.page.fixedStyle}</h1>
         <div data-template={fixed} className="w-[220px] overflow-hidden rounded-[14px] border"><StylePage id={fixed} frames={frames} height={640} /></div>
-        <p className="flex items-center gap-1.5 text-base font-semibold"><bdi dir="ltr">{siteTemplate(fixed).nameEn}</bdi><Lock aria-hidden="true" className="size-4" /></p>
+        <p data-help="tour.style.chosen" className="flex items-center gap-1.5 text-base font-semibold"><bdi dir="ltr">{siteTemplate(fixed).nameEn}</bdi><Lock aria-hidden="true" className="size-4" /></p>
         {full}
       </section>
     );
@@ -56,7 +56,7 @@ export function StyleScreen({ frames, locale, suggested, closest, current, fixed
     <section className="-mt-1.5 grid gap-1" aria-label={t.page.chooseStyle}>
       <div className="flex min-h-11 items-center justify-between gap-2">
         <h1 className="text-xl font-semibold leading-snug">{t.page.chooseStyle}</h1>
-        <Button type="button" variant="secondary" size="touch-icon" className="rounded-[10px]" aria-label={t.styles.search} aria-expanded={query !== null} onClick={() => setQuery(query === null ? "" : null)}><Search aria-hidden="true" /></Button>
+        <Button type="button" variant="secondary" size="touch-icon" className="rounded-[10px]" data-help="tour.style.search" aria-label={t.styles.search} aria-expanded={query !== null} onClick={() => setQuery(query === null ? "" : null)}><Search aria-hidden="true" /></Button>
       </div>
       {query !== null && (
         <div className="flex gap-2">
@@ -68,13 +68,13 @@ export function StyleScreen({ frames, locale, suggested, closest, current, fixed
       <StyleCarousel frames={frames} locale={locale} ids={ids} current={current} onSelect={onPick} />
       <div className="flex min-h-11 items-center justify-between gap-2">
         <div className="grid min-w-0">
-          <bdi dir="ltr" className="justify-self-start break-words text-[17px] font-semibold leading-snug" aria-live="polite">{siteTemplate(current).nameEn}</bdi>
+          <bdi dir="ltr" data-help="tour.style.name" className="justify-self-start break-words text-[17px] font-semibold leading-snug" aria-live="polite">{siteTemplate(current).nameEn}</bdi>
           {current === closest && <span className="text-[13.5px] text-muted-foreground">{t.styles.closest}</span>}
         </div>
         {full}
       </div>
       {!found && (
-        <div role="group" aria-label={t.styles.colourGroup} className="grid grid-cols-6 gap-1">
+        <div role="group" data-help="tour.style.colours" aria-label={t.styles.colourGroup} className="grid grid-cols-6 gap-1">
           {(["forYou", ...STYLE_COLOURS] as const).map((colour) => {
             const on = filter === colour;
             return (
