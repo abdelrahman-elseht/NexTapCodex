@@ -11,7 +11,7 @@ import type { OrderBookApi } from "../domain/order-book";
 import { busiestHours } from "../domain/order-hours";
 import { shiftDay } from "../domain/order-records";
 import type { DayItem, Money } from "../domain/order-day-summary";
-import { publishedMenuNames, topItems } from "../domain/plan-sales-view";
+import { itemsNotSold, publishedMenuNames, topItems } from "../domain/plan-sales-view";
 import { openingParts } from "../profile-ui/site/opening-schedule";
 import type { BusinessProfileViewModel } from "../profile-ui/profile-view-model";
 import type { BotPerson } from "./links";
@@ -37,6 +37,9 @@ function hoursOf(row: HoursRow): Hours {
 }
 /** The café's week and special dates, as the phone reads them. */
 const openOn = (hours: Hours, day: string) => openingParts({ ...hours, openingHours: hours.openingHours ?? [] } as BusinessProfileViewModel, new Date(`${day}T12:00:00Z`));
+
+/** The café's usual week today; null when its hours cannot be read. */
+export const openWeek = (sales: Pick<PageSales, "hours" | "today">) => openOn(sales.hours, sales.today).week;
 
 /** The café's date now, and the minute its day starts on: the earliest it opens in the week, so a night past midnight still belongs to the day
  *  before; without usable hours, the start of the business day. */
@@ -138,17 +141,7 @@ export function change(now: Money, was: Money): number | null {
 export const soldItems = (days: readonly SalesDay[], sales: PageSales, limit: number) => topItems(days, sales.menu, limit);
 
 /** Menu items guests see that did not sell, by the Sales page's rule: not by id, not by name, not inside a meal that sold. */
-export function notSold(days: readonly SalesDay[], sales: PageSales): string[] {
-  const ids = new Set<string>(), names = new Set<string>();
-  for (const day of days) {
-    for (const [name, , , , extra] of day.items) {
-      names.add(name);
-      if (extra?.id) ids.add(extra.id);
-      for (const id of extra?.members ?? []) ids.add(id);
-    }
-  }
-  return sales.menu.filter(([id, en, ar, hidden]) => !hidden && !ids.has(id) && !names.has(en) && !names.has(ar)).map(([, , ar]) => ar);
-}
+export const notSold = (days: readonly SalesDay[], sales: PageSales): string[] => itemsNotSold(days, sales.menu).map(([, , ar]) => ar);
 
 /** Confirmed orders of each local hour, over the days. */
 export function ordersByHour(days: readonly SalesDay[]): number[] {

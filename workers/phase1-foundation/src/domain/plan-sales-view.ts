@@ -39,9 +39,9 @@ export function publishedMenuNames(products: string | null): Array<[id: string, 
   }
 }
 
-/** The items that sold most, counted as the owner app counts them (apps/owner/order-history/sales.ts): by the menu's id, a
- * meal offer by its name, and a line with no id under the menu item of the same name. The Telegram bot uses it too. */
-export function topItems(days: ReadonlyArray<{ items: readonly DayItem[] }>, menu: MenuNames, limit = SHORT_TOP_ITEMS): ShortSalesItem[] {
+/** What each item sold, counted as the owner app counts them (apps/owner/order-history/sales.ts): by the menu's id, a meal
+ * offer by its name, and a line with no id under the menu item of the same name. The key is the app's too. */
+export function itemSums(days: ReadonlyArray<{ items: readonly DayItem[] }>): Map<string, Sold> {
   const items = new Map<string, Sold>();
   for (const day of days) for (const [name, quantity, minor, , extra] of day.items) {   // oldest first: the newest name stays
     const key = extra?.meal ? `m:${name}` : extra?.id ? `i:${extra.id}` : `n:${name}`;
@@ -57,6 +57,21 @@ export function topItems(days: ReadonlyArray<{ items: readonly DayItem[] }>, men
     same.minor += item.minor;
     items.delete(key);
   }
+  return items;
+}
+
+/** The menu items guests see that did not sell: not by id, not by name, not inside a meal offer that sold. */
+export function itemsNotSold<T extends MenuNames[number]>(days: ReadonlyArray<{ items: readonly DayItem[] }>, menu: readonly T[]): T[] {
+  const ids = new Set<string>(), names = new Set<string>();
+  for (const day of days) for (const [name, , , , extra] of day.items) {
+    names.add(name);
+    for (const id of [extra?.id, ...extra?.members ?? []]) if (id) ids.add(id);
+  }
+  return menu.filter(([id, en, ar, hidden]) => !hidden && !ids.has(id) && !names.has(en) && !names.has(ar));
+}
+
+/** The items that sold most. The Telegram bot uses it too. */
+export function topItems(days: ReadonlyArray<{ items: readonly DayItem[] }>, menu: MenuNames, limit = SHORT_TOP_ITEMS): ShortSalesItem[] {
   const names = new Map(menu.map(([id, en, ar]) => [id, { en, ar }]));
   const arabic = ({ name, id, members }: Sold): string => {
     if (id) return names.get(id)?.ar ?? name;
@@ -64,7 +79,7 @@ export function topItems(days: ReadonlyArray<{ items: readonly DayItem[] }>, men
     const parts = (members ?? []).flatMap((member) => names.get(member) ?? []);
     return parts.length && parts.length === members?.length && name === parts.map((part) => part.en).join(" + ") ? parts.map((part) => part.ar).join(" + ") : name;
   };
-  return [...items.values()].sort((a, b) => b.quantity - a.quantity || a.name.localeCompare(b.name)).slice(0, limit)
+  return [...itemSums(days).values()].sort((a, b) => b.quantity - a.quantity || a.name.localeCompare(b.name)).slice(0, limit)
     .map((item) => ({ name: item.name, ar: arabic(item), quantity: item.quantity, minor: item.minor }));
 }
 
