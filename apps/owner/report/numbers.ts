@@ -24,6 +24,12 @@ export function firstPeriod(answer: ReportPageAnswer, search: string): Period {
   return answer.sales.hour < 12 ? yesterday : answer.sales.today;
 }
 
+/** The address asks for a real day from before the days held, so yesterday is shown instead of it. A future day or no day at all is not that. */
+export function tooOld(answer: ReportPageAnswer, search: string): boolean {
+  const asked = new URLSearchParams(search), day = asked.get("day") ?? "", at = Date.parse(`${day}T00:00:00Z`);
+  return !isRange(asked.get("range") ?? "") && !Number.isNaN(at) && new Date(at).toISOString().slice(0, 10) === day && day < dayList(answer)[0]!;
+}
+
 export type View = {
   period: Period; today: string; currency: string; days: ServerSalesDay[]; sum: Summary;
   /** The same weekday a week before; null for a range or when there is none. */

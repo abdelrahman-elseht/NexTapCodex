@@ -5,13 +5,16 @@ import { Compared } from "../order-history/sales-compared";
 import { salesCopy, type Locale } from "../order-history/sales-copy";
 import { cash, dayTitle, digits, rangeTitle, reportCopy, sums } from "./copy";
 import { isRange, type Period, type View } from "./numbers";
-import { Arrow, Press } from "./press";
+import { Arrow, Press, whole } from "./press";
+
+/** Very large text: no wider than the phone, and the currency may go on a line of its own. */
+const headline = "text-4xl font-semibold tracking-tight @max-3xs:text-[min(2.25rem,15cqi)]";
 
 export function CafeLine({ name, locale, onLocale }: { name: string; locale: Locale; onLocale: () => void }) {
   const t = reportCopy[locale];
   return (
     <header className="flex items-center justify-between gap-3">
-      <h1 className="min-w-0 truncate text-sm text-muted-foreground" dir="auto">{name}</h1>
+      <h1 className={`min-w-0 text-sm text-muted-foreground ${whole}`} dir="auto">{name}</h1>
       <button type="button" lang={locale === "ar" ? "en" : "ar"} aria-label={t.otherName} onClick={onLocale} className="min-h-11 shrink-0 text-sm font-medium">{t.other}</button>
     </header>
   );
@@ -24,9 +27,9 @@ export function Days({ period, days, today, locale, onPeriod }: { period: Period
   return (
     <>
       <div role="group" aria-label={t.which} className="grid grid-cols-3 gap-2">
-        <Press strong={!range} aria-pressed={!range} onClick={() => onPeriod(last)}>{t.day}</Press>
-        <Press strong={period === "7"} aria-pressed={period === "7"} onClick={() => onPeriod("7")}>{t.days7}</Press>
-        <Press strong={period === "30"} aria-pressed={period === "30"} onClick={() => onPeriod("30")}>{t.days30}</Press>
+        <Press className="@max-3xs:px-1" strong={!range} aria-pressed={!range} onClick={() => onPeriod(last)}>{t.day}</Press>
+        <Press className="@max-3xs:px-1" strong={period === "7"} aria-pressed={period === "7"} onClick={() => onPeriod("7")}>{t.days7}</Press>
+        <Press className="@max-3xs:px-1" strong={period === "30"} aria-pressed={period === "30"} onClick={() => onPeriod("30")}>{t.days30}</Press>
       </div>
       <div className="mt-1 flex min-h-11 items-center justify-between">
         {!range && <button type="button" aria-label={t.before} disabled={at <= 0} onClick={() => onPeriod(days[at - 1]!)} className="-ms-3 grid size-11 place-items-center disabled:opacity-25"><Arrow back /></button>}
@@ -42,14 +45,14 @@ export function MoneyTop({ view, locale }: { view: View; locale: Locale }) {
   // orders with no price on record: their number is the headline, and no money is made up
   if (sum.orders > 0 && !sum.priced) return (
     <div className="mt-1">
-      <p className="text-4xl font-semibold tracking-tight">{t.orders(sum.orders)}</p>
+      <p className={headline}>{t.orders(sum.orders)}</p>
       <p className="mt-1 text-sm text-muted-foreground">{t.noPrices}</p>
     </div>
   );
   const each = sum.priced ? sums(Object.fromEntries(Object.entries(sum.money).map(([code, minor]) => [code, Math.round(minor / sum.priced / 100) * 100])), currency, locale) : "";
   return (
     <div className="mt-1">
-      <p className="text-4xl font-semibold tracking-tight tabular-nums"><bdi>{sums(sum.money, currency, locale)}</bdi></p>
+      <p className={`${headline} tabular-nums`}><bdi>{sums(sum.money, currency, locale).replaceAll("\u00a0", " ")}</bdi></p>
       <p className="mt-1 text-sm text-muted-foreground">{[salesCopy[locale].confirmed(sum.orders), each ? salesCopy[locale].average(each, sum.unpriced > 0) : ""].filter(Boolean).join(" · ")}</p>
       {sum.unpriced > 0 && <p className="text-sm text-muted-foreground">{salesCopy[locale].unpriced(sum.unpriced)}</p>}
       {isRange(view.period) ? view.before && <Compared sum={sum} before={view.before} range={view.period} currency={currency} locale={locale} digits={digits} /> : <WeekChange view={view} locale={locale} />}

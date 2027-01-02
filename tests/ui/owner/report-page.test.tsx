@@ -57,6 +57,7 @@ describe("the report page in Telegram", () => {
   const row = (name: string) => page.locator("button[aria-expanded]").filter({ hasText: name });
   const tab = (section: string) => page.locator(`#tab-${section}`);
   const title = () => page.getByRole("heading", { level: 2 });
+  const tooOld = () => page.locator("[data-report-too-old]");
   const press = (name: string) => page.getByRole("button", { name, exact: true }).click();
   const sideways = () => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
 
@@ -118,8 +119,20 @@ describe("the report page in Telegram", () => {
     await expectBrowser(title()).toHaveText("Sunday 8 November");
     await open("en", "&range=7");
     await expectBrowser(title()).toHaveText(words.en.week);
-    await open("en", "&day=2026-01-01");
-    await expectBrowser(title()).toHaveText(words.en.friday);
+  });
+
+  it.each(["ar", "en"] as const)("says in %s that the day of an old message is too old, until another is picked", async (locale) => {
+    const t = words[locale];
+    for (const pick of [t.before, t.days7]) {
+      await open(locale, "&day=2026-01-01");
+      await expectBrowser(title()).toHaveText(t.friday);
+      await expectBrowser(tooOld()).toHaveText(locale === "ar" ? "ذلك اليوم قديم ولا يمكن عرضه هنا. هذا تقرير أمس." : "That day is too old to show here. This is yesterday.");
+      await press(pick);
+      await expectBrowser(tooOld()).toHaveCount(0);
+    }
+    await open(locale, "&day=2026-12-25");
+    await expectBrowser(title()).toHaveText(t.friday);
+    await expectBrowser(tooOld()).toHaveCount(0);
   });
 
   it("puts each red number on its own bar", async () => {
@@ -165,7 +178,7 @@ describe("the report page in Telegram", () => {
   });
 
   it.each(["ar", "en"] as const)("says why there is nothing to show in %s", async (locale) => {
-    const said = { empty: ["none", "لم تصل طلبات في هذا اليوم.", "No orders came on this day."], dayoff: ["closed", "كان المقهى مغلقًا في هذا اليوم.", "You were closed on this day."], new: ["new", "لا توجد طلبات بعد.", "No orders yet."] };
+    const said = { empty: ["none", "لم تصل طلبات في هذا اليوم.", "No orders came on this day."], dayoff: ["closed", "كان المكان مغلقًا في هذا اليوم.", "You were closed on this day."], new: ["new", "لا توجد طلبات بعد.", "No orders yet."] };
     for (const [state, [why, ar, en]] of Object.entries(said)) {
       reply = { status: 200, body: reportPageCafe(state) };
       await open(locale);
@@ -222,6 +235,17 @@ describe("the report page in Telegram", () => {
       if (state === "empty" || state === "new") continue;
       for (const name of [t.offers, t.how]) { await row(name).click(); expect(await sideways(), `${state} ${query} ${name}`).toBe(0); }
       for (const section of ["lost", "late", "hours"]) { await tab(section).click(); expect(await sideways(), `${state} ${query} ${section}`).toBe(0); }
+    }
+  });
+
+  it.each([["ar", 320], ["en", 320], ["ar", 390], ["en", 390]] as const)("never scrolls sideways with text twice as large in %s at %i px", async (locale, width) => {
+    const t = words[locale];
+    for (const query of ["", "&range=30"]) {
+      await open(locale, query, width);
+      await expectBrowser(page.locator("h1")).toBeVisible();
+      await page.evaluate(() => { document.documentElement.style.fontSize = "200%"; });
+      for (const name of [t.offers, t.how]) { await row(name).click(); expect(await sideways(), `${query} ${name}`).toBe(0); }
+      for (const section of ["lost", "late", "hours"]) { await tab(section).click(); expect(await sideways(), `${query} ${section}`).toBe(0); }
     }
   });
 });

@@ -1,6 +1,12 @@
 // Owns the report page's buttons. Plain ones, as the shared Button brings a library with it and this page must stay small.
 import type { ButtonHTMLAttributes } from "react";
 
+/** Very large text (the page is under 16 of its own rem wide): a name that is cut to one line is shown whole. */
+export const whole = "truncate @max-3xs:overflow-visible @max-3xs:break-words @max-3xs:whitespace-normal";
+
+/** The small marks of a drawing: with very large text they stop growing where they would run into each other. */
+export const mark = "text-xs @max-3xs:text-[min(0.75rem,4.7cqi)]";
+
 /** `strong`: the page's one main action, or the chosen one of a row. */
 export function Press({ strong = false, className = "", ...rest }: ButtonHTMLAttributes<HTMLButtonElement> & { strong?: boolean }) {
   return <button type="button" {...rest} className={`min-h-11 rounded-lg px-3 py-2 text-sm font-semibold outline-none transition-transform focus-visible:ring-2 focus-visible:ring-ring active:scale-[0.98] disabled:opacity-30 motion-reduce:transition-none ${strong ? "bg-primary text-primary-foreground" : "bg-secondary text-secondary-foreground"} ${className}`} />;

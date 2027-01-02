@@ -7,7 +7,7 @@ import { dayNames, hour, salesCopy, type Locale } from "../order-history/sales-c
 import { Top, type Todo } from "./advice";
 import { cash, date, dayTitle, reportCopy, sums } from "./copy";
 import { dayList, isRange, type Period, type View } from "./numbers";
-import { Arrow } from "./press";
+import { Arrow, mark } from "./press";
 import { heading, Row } from "./sections";
 import type { ReportPageAnswer } from "@/workers/phase1-foundation/src/domain/report-page";
 
@@ -46,7 +46,7 @@ export function Coming({ view: { next, today, currency }, locale }: { view: View
   const { booked, ending } = next;
   const worth = booked && Object.values(booked.money).some((minor) => minor > 0) ? sums(booked.money, currency, locale) : "";
   return (
-    <section data-report-next className="mb-4 flex gap-2 text-sm">
+    <section data-report-next className="mb-4 flex gap-2 text-sm @max-3xs:flex-col @max-3xs:gap-0">
       <h3 className="shrink-0 font-semibold">{next.day === today ? t.today : t.tomorrow}</h3>
       <div className="min-w-0 flex-1">
         {booked && <p>{t.booked(booked.orders, hour(booked.first, locale), worth)}</p>}
@@ -70,9 +70,9 @@ function More({ view, locale }: { view: View; locale: Locale }) {
   const names = { dine_in: s.tables, delivery: s.delivery, pickup: s.pickup };
   const line = (key: "offers" | "how", name: string, answer: string, children: ReactNode) => (
     <li data-report-more={key}>
-      <button type="button" aria-expanded={open === key} onClick={() => setOpen(open === key ? null : key)} className="flex min-h-11 w-full items-center gap-2 text-start text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring">
-        <span className="font-semibold">{name}</span>
-        <span className="min-w-0 flex-1 text-end tabular-nums">{answer}</span>
+      <button type="button" aria-expanded={open === key} onClick={() => setOpen(open === key ? null : key)} className="flex min-h-11 w-full items-center gap-2 text-start text-sm outline-none @max-3xs:flex-wrap @max-3xs:gap-y-0 @max-3xs:py-2 focus-visible:ring-2 focus-visible:ring-ring">
+        <span className="font-semibold @max-3xs:flex-1">{name}</span>
+        <span className="min-w-0 flex-1 text-end tabular-nums @max-3xs:order-last @max-3xs:basis-full @max-3xs:text-start">{answer}</span>
         <span className="shrink-0 text-muted-foreground"><Arrow down={open !== key} up={open === key} /></span>
       </button>
       {open === key && <div className="pb-3 text-sm">{children}</div>}
@@ -117,8 +117,8 @@ export function MoneyBars({ answer, view, locale, onPeriod }: Shown) {
       <Bars label={salesCopy[locale].moneyBy.day} chosen={range ? chosen : view.period} onChoose={range ? (key) => setChosen(key === chosen ? null : key) : onPeriod}
         bars={bars.map((bar) => ({ key: bar.key, value: bar.money, label: `${dayTitle(bar.key, view.today, locale)}: ${cash(bar.money, view.currency, locale)}` }))} />
       {range === "7"
-        ? <div aria-hidden="true" className="mt-1 flex gap-1 text-xs text-muted-foreground">{bars.map((bar) => <span key={bar.key} className="min-w-0 flex-1 text-center">{dayNames[locale].head[new Date(`${bar.key}T00:00:00Z`).getUTCDay()]}</span>)}</div>
-        : <div aria-hidden="true" className="mt-1 flex justify-between text-xs text-muted-foreground"><span>{date(bars[0]!.key, locale)}</span>{!range && <span>{t.pressDay}</span>}<span>{date(bars[bars.length - 1]!.key, locale)}</span></div>}
+        ? <div aria-hidden="true" className={`mt-1 flex gap-1 text-muted-foreground ${mark}`}>{bars.map((bar) => <span key={bar.key} className="min-w-0 flex-1 text-center">{dayNames[locale].head[new Date(`${bar.key}T00:00:00Z`).getUTCDay()]}</span>)}</div>
+        : <div aria-hidden="true" className="mt-1 flex justify-between text-xs text-muted-foreground @max-3xs:grid @max-3xs:grid-cols-2"><span>{date(bars[0]!.key, locale)}</span>{!range && <span className="@max-3xs:order-last @max-3xs:col-span-2 @max-3xs:text-center">{t.pressDay}</span>}<span className="@max-3xs:text-end">{date(bars[bars.length - 1]!.key, locale)}</span></div>}
       {range && <p aria-live="polite" className={`mt-1 text-sm ${pressed ? "font-medium" : "text-muted-foreground"}`}>{pressed ? `${dayTitle(pressed.key, view.today, locale)}: ${cash(pressed.money, view.currency, locale)}` : t.pressBar}</p>}
     </>
   );

@@ -8,6 +8,7 @@ import { Pending, type Section } from "./advice";
 import { date, reportCopy, sums } from "./copy";
 import { HourBars } from "./hour-bars";
 import { isRange, stretches, type View } from "./numbers";
+import { whole } from "./press";
 
 const WAITS = 3, STRETCHES = 2;
 type Shown = { view: View; locale: Locale };
@@ -77,13 +78,13 @@ function Late({ view, locale }: Shown) {
 }
 
 export const heading = "mt-3 mb-0.5 text-sm font-semibold";
-/** One line of a short list: a count, what it counts, and a value at the end. */
+/** One line of a short list: a count, what it counts, and a value at the end (under them when the text is very large). */
 export function Row({ first, name, value, wide = false, quiet = false }: { first: string; name: string; value: ReactNode; wide?: boolean; quiet?: boolean }) {
   return (
-    <li className="flex items-baseline gap-2 py-0.5">
+    <li className="flex items-baseline gap-2 py-0.5 @max-3xs:flex-wrap @max-3xs:gap-y-0">
       <span className={`shrink-0 font-semibold tabular-nums ${wide ? "w-14" : "min-w-7"}`}>{first}</span>
-      <span className="min-w-0 flex-1 truncate"><bdi>{name}</bdi></span>
-      <span className={`shrink-0 tabular-nums ${quiet ? "text-muted-foreground" : ""}`}><bdi>{value}</bdi></span>
+      <span className={`min-w-0 flex-1 ${whole}`}><bdi>{name}</bdi></span>
+      <span className={`shrink-0 tabular-nums @max-3xs:basis-full @max-3xs:text-end ${quiet ? "text-muted-foreground" : ""}`}><bdi>{value}</bdi></span>
     </li>
   );
 }

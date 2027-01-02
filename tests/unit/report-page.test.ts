@@ -5,7 +5,7 @@ import { matchPath } from "react-router-dom";
 import { describe, expect, it } from "vitest";
 import { adviceLink, todoOf, topTodo } from "../../apps/owner/report/advice";
 import { reportCopy, sums } from "../../apps/owner/report/copy";
-import { dayList, emptyOf, firstPeriod, stretches, viewOf } from "../../apps/owner/report/numbers";
+import { dayList, emptyOf, firstPeriod, stretches, tooOld, viewOf } from "../../apps/owner/report/numbers";
 import { answerOf } from "../../apps/owner/report/sections";
 import { ADVICE_VIEWS } from "../../apps/owner/order-history/advice/page";
 import type { Advice } from "../../apps/owner/order-history/advice/types";
@@ -105,6 +105,10 @@ describe("the days its address opens", () => {
     const evening = { ...cafe, sales: { ...cafe.sales, hour: 20 } };
     expect(firstPeriod(evening, "")).toBe("2026-11-14");
     expect(firstPeriod(evening, "?day=2026-01-01")).toBe(FRIDAY);
+  });
+  it("calls a day too old only when it is a real one from before the days held", () => {
+    for (const day of ["2026-10-31", "2025-11-13"]) expect(tooOld(cafe, `?day=${day}`), day).toBe(true);
+    for (const search of ["", "?day=", "?day=nonsense", "?day=2026-02-31", "?day=2026-11-01", "?day=2026-11-13", "?day=2026-11-15", "?range=7&day=2026-01-01"]) expect(tooOld(cafe, search), search).toBe(false);
   });
 });
 

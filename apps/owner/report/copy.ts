@@ -21,6 +21,7 @@ const minutesOf = (seconds: number) => Math.max(1, Math.floor(seconds / 60));
 
 const en = {
   title: "Report", day: "Day", days7: "7 days", days30: "30 days", which: "Which days", before: "The day before", after: "The day after",
+  tooOld: "That day is too old to show here. This is yesterday.",
   other: "العربية", otherName: "اعرض الصفحة بالعربية",
   orders: (n: number) => enCount(n, "order"),
   change: (up: boolean, day: number, soFar: boolean) => `${up ? "more" : "less"} than the ${dayNames.en.long[day]} before${soFar ? ", at this hour" : ""}`,
@@ -60,7 +61,7 @@ const en = {
   loading: "Loading your report", failed: "Couldn't load your report.", failedHelp: "The problem is on our side. Try again in a minute.", retry: "Try again",
   offline: "There is no internet.", offlineHelp: "Check the phone's Wi-Fi or data, then try again.",
   expired: "This report was open for too long.", expiredHelp: "Open the report again from Telegram.",
-  denied: "You can't see this report yet.", deniedHelp: "Link this Telegram from the NexTap app, or ask the café's owner to let you see the sales.", openApp: "Open NexTap",
+  denied: "You can't see this report yet.", deniedHelp: "Link this Telegram from the NexTap app, or ask the owner to let you see the sales.", openApp: "Open NexTap",
   closed: "This page takes no orders.", closedHelp: "So there is no sales report for it.",
   busy: "You opened this too many times.", busyHelp: "Try again in a minute.",
   outside: "Open this page from the bot in Telegram.", outsideHelp: "Your report shows only there.",
@@ -74,13 +75,14 @@ const minutes = (n: number) => arCount(n, ["دقيقة واحدة", "دقيقت�
 const stop = (sentence: string) => sentence.replace(/(\.\u200f?)\.$/, "$1");
 const ar: ReportCopy = {
   title: "التقرير", day: "يوم", days7: "7 أيام", days30: "30 يومًا", which: "الأيام", before: "اليوم السابق", after: "اليوم التالي",
+  tooOld: "ذلك اليوم قديم ولا يمكن عرضه هنا. هذا تقرير أمس.",
   other: "English", otherName: "Show this page in English",
   orders,
   change: (up, day, soFar) => `${up ? "أكثر" : "أقل"} من ${PREVIOUS[day]}${soFar ? " حتى هذه الساعة" : ""}`,
   same: (day) => `تقريبًا مثل ${PREVIOUS[day]}`,
   noPrices: "أسعار هذا اليوم لم تُحفظ، لذلك لا يظهر مبلغه.",
-  empty: { range: "لم تصل طلبات في هذه الأيام.", today: "لم تصل طلبات اليوم حتى الآن.", closed: "كان المقهى مغلقًا في هذا اليوم.", none: "لم تصل طلبات في هذا اليوم." },
-  closedDay: "هكذا تقول مواعيد العمل، ولم يصل أي طلب.", openDay: (hours) => `كان المقهى مفتوحًا ${arCount(hours, ["ساعة واحدة", "ساعتين", "ساعات", "ساعة"])}. تأكد أن صفحتك تستقبل الطلبات.`,
+  empty: { range: "لم تصل طلبات في هذه الأيام.", today: "لم تصل طلبات اليوم حتى الآن.", closed: "كان المكان مغلقًا في هذا اليوم.", none: "لم تصل طلبات في هذا اليوم." },
+  closedDay: "هكذا تقول مواعيد العمل، ولم يصل أي طلب.", openDay: (hours) => `كان المكان مفتوحًا ${arCount(hours, ["ساعة واحدة", "ساعتين", "ساعات", "ساعة"])}. تأكد أن صفحتك تستقبل الطلبات.`,
   newCafe: "لا توجد طلبات بعد.", newCafeHelp: "يمتلئ تقريرك وحده، وسترى هنا:",
   newCafeRows: [["مع أول طلب", "مبلغ اليوم، والأكثر بيعًا"], ["في اليوم نفسه", "الطلبات الضائعة، والطلبات التي انتظرت كثيرًا"], ["بعد أسبوع", "هل كان اليوم أفضل من الأسبوع السابق"], ["بعد عدة أسابيع", "ماذا تفعل لتبيع أكثر"]],
   pending: (n, value) => stop(`${arCount(n, ["طلب واحد ينتظر", "طلبان ينتظران", "طلبات تنتظر", "طلبًا تنتظر"])} الرد الآن${value ? `، بقيمة ${value}` : ""}.`),
@@ -113,7 +115,7 @@ const ar: ReportCopy = {
   loading: "جارٍ تحميل التقرير", failed: "تعذّر تحميل التقرير.", failedHelp: "المشكلة من عندنا. حاول مرة أخرى بعد دقيقة.", retry: "أعد المحاولة",
   offline: "لا يوجد إنترنت.", offlineHelp: "تأكد من الواي فاي أو بيانات الهاتف، ثم أعد المحاولة.",
   expired: "ظل هذا التقرير مفتوحًا مدة طويلة.", expiredHelp: "افتح التقرير مرة أخرى من تيليجرام.",
-  denied: "لا يمكنك رؤية هذا التقرير بعد.", deniedHelp: "اربط حساب تيليجرام هذا من تطبيق NexTap، أو اطلب من صاحب المقهى السماح لك برؤية المبيعات.", openApp: "افتح NexTap",
+  denied: "لا يمكنك رؤية هذا التقرير بعد.", deniedHelp: "اربط حساب تيليجرام هذا من تطبيق NexTap، أو اطلب من صاحب المكان السماح لك برؤية المبيعات.", openApp: "افتح NexTap",
   closed: "هذه الصفحة لا تستقبل طلبات.", closedHelp: "لذلك لا يوجد لها تقرير مبيعات.",
   busy: "فتحت التقرير مرات كثيرة.", busyHelp: "حاول مرة أخرى بعد دقيقة.",
   outside: "افتح هذه الصفحة من البوت في تيليجرام.", outsideHelp: "تقريرك يظهر هناك فقط.",

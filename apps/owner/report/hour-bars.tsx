@@ -4,6 +4,7 @@ import { useState } from "react";
 import { hour as hourName, type Locale } from "../order-history/sales-copy";
 import { reportCopy } from "./copy";
 import type { View } from "./numbers";
+import { mark as small } from "./press";
 
 type Mark = "late" | "lost" | "quiet";
 
@@ -32,7 +33,7 @@ export function HourBars({ view, mark, locale }: { view: View; mark: Mark; local
               {/* the number stands on its own bar; the room kept above is for the highest one */}
               <span className={`flex min-h-0 flex-1 items-end ${part ? "mt-4" : ""}`}>
                 <span className={`relative flex w-full flex-col rounded-t-sm ${shown === at ? "bg-foreground/50" : "bg-foreground/25"} ${!part && at === peak && chosen === null ? "bg-foreground!" : ""} ${chosen === at ? "bg-foreground/70!" : ""}`} style={{ height }}>
-                  {red > 0 && <span aria-hidden="true" className="absolute inset-x-0 bottom-full text-center text-xs leading-4 font-semibold text-destructive">{red}</span>}
+                  {red > 0 && <span aria-hidden="true" className={`absolute inset-x-0 bottom-full text-center leading-4 font-semibold text-destructive ${small}`}>{red}</span>}
                   {red > 0 && <span className="w-full shrink-0 rounded-t-sm bg-destructive" style={{ height: `${red / all(at) * 100}%` }} />}
                 </span>
               </span>
@@ -40,13 +41,13 @@ export function HourBars({ view, mark, locale }: { view: View; mark: Mark; local
           );
         })}
       </div>
-      <div className="mt-1 flex h-4 gap-1 text-xs text-muted-foreground" aria-hidden="true">
+      <div className={`mt-1 flex h-4 gap-1 text-muted-foreground ${small}`} aria-hidden="true">
         {hours.map((at, index) => <span key={at} className={`flex min-w-0 flex-1 whitespace-nowrap ${index ? "justify-center" : "justify-start"}`}>{index % step === 0 && <span>{hourName(at, locale)}</span>}</span>)}
       </div>
       <div className="mt-2 flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-sm">
         <p aria-live="polite" className="font-medium">{words(shown)}</p>
         {keys.length > 0 && (
-          <p className="flex gap-3 text-xs text-muted-foreground">
+          <p className="flex flex-wrap gap-x-3 text-xs text-muted-foreground">
             {keys.map(([shade, name]) => <span key={name} className="flex items-center gap-1"><span aria-hidden="true" className={`size-2.5 rounded-xs ${shade}`} />{name}</span>)}
           </p>
         )}

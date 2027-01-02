@@ -6,7 +6,7 @@ import type { Locale } from "../order-history/sales-copy";
 import type { ReportPageAnswer } from "@/workers/phase1-foundation/src/domain/report-page";
 import { todoOf, Top, type Todo } from "./advice";
 import { date, reportCopy } from "./copy";
-import { dayList, emptyOf, firstPeriod, isRange, viewOf, type Period, type View } from "./numbers";
+import { dayList, emptyOf, firstPeriod, isRange, tooOld, viewOf, type Period, type View } from "./numbers";
 import { Press } from "./press";
 import { readReport, type Loaded, type Refusal } from "./read";
 import { Coming, MoneyBars } from "./sales-tab";
@@ -26,7 +26,7 @@ export function ReportApp() {
     document.title = reportCopy[locale].title;
   }, [locale]);
   return (
-    <main className="mx-auto max-w-lg px-4 pt-1 pb-8">
+    <main className="@container mx-auto max-w-lg px-4 pt-1 pb-8">
       {!loaded ? <Loading locale={locale} /> : "refused" in loaded ? <Refused why={loaded.refused} locale={locale} onRetry={read} />
         : <Report answer={loaded.answer} locale={locale} onLocale={() => setLocale(locale === "ar" ? "en" : "ar")} />}
     </main>
@@ -35,6 +35,8 @@ export function ReportApp() {
 
 function Report({ answer, locale, onLocale }: { answer: ReportPageAnswer; locale: Locale; onLocale: () => void }) {
   const [period, setPeriod] = useState<Period>(() => firstPeriod(answer, window.location.search));
+  const [old, setOld] = useState(() => tooOld(answer, window.location.search));
+  const choose = (next: Period) => { setOld(false); setPeriod(next); };
   const view = useMemo(() => viewOf(answer, period, locale), [answer, period, locale]);
   const todo = useMemo(() => todoOf(answer, view.currency, locale), [answer, view.currency, locale]);
   const empty = emptyOf(answer, view);
@@ -42,14 +44,15 @@ function Report({ answer, locale, onLocale }: { answer: ReportPageAnswer; locale
   return (
     <>
       <CafeLine name={answer.cafe[locale]} locale={locale} onLocale={onLocale} />
-      {empty !== "new" && <Days period={period} days={dayList(answer)} today={answer.sales.today} locale={locale} onPeriod={setPeriod} />}
+      {empty !== "new" && <Days period={period} days={dayList(answer)} today={answer.sales.today} locale={locale} onPeriod={choose} />}
+      {empty !== "new" && old && <p className="mb-2 text-center text-sm text-muted-foreground" data-report-too-old>{reportCopy[locale].tooOld}</p>}
       {unread.length > 0 && <p role="alert" className="my-2 text-sm text-destructive">{adviceCopy[locale].daysMissing(unread.map((day) => date(day, locale)).join(locale === "ar" ? "، " : ", "))}</p>}
       {empty === "new" ? <><NewCafe locale={locale} /><Coming view={view} locale={locale} /></>
-        : empty ? <Empty why={empty} answer={answer} view={view} todo={todo} locale={locale} onPeriod={setPeriod} />
+        : empty ? <Empty why={empty} answer={answer} view={view} todo={todo} locale={locale} onPeriod={choose} />
         : (
           <>
             <MoneyTop view={view} locale={locale} />
-            <Tabs answer={answer} view={view} todo={todo} locale={locale} onPeriod={setPeriod} />
+            <Tabs answer={answer} view={view} todo={todo} locale={locale} onPeriod={choose} />
           </>
         )}
     </>

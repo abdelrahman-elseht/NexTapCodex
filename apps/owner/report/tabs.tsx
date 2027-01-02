@@ -32,7 +32,7 @@ export function Tabs({ answer, view, todo, locale, onPeriod }: { answer: ReportP
   };
   return (
     <>
-      <div ref={row} role="tablist" aria-label={t.tabs} onKeyDown={onKeyDown} className="mt-3 grid grid-cols-4 gap-1 rounded-xl bg-muted p-1">
+      <div ref={row} role="tablist" aria-label={t.tabs} onKeyDown={onKeyDown} className="mt-3 grid grid-cols-4 gap-1 @max-3xs:grid-cols-2 rounded-xl bg-muted p-1">
         {SECTIONS.map((each) => {
           const [value, bad] = tabs[each], on = each === section;
           return (

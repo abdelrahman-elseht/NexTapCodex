@@ -16,7 +16,7 @@ export const moneyTone = (percent: number): Tone => Math.abs(percent) <= SAME ? 
 /** A change in one chip: "▲ +EGP 420 · 12%". `up` null draws no arrow. */
 export function Chip({ tone, up = null, children }: { tone: Tone; up?: boolean | null; children: React.ReactNode }) {
   return (
-    <span className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-sm font-semibold tabular-nums ${TONE_CHIP[tone]}`} data-tone={tone}>
+    <span className={`inline-flex flex-wrap items-center gap-x-1 rounded-full px-2.5 py-0.5 text-sm font-semibold tabular-nums ${TONE_CHIP[tone]}`} data-tone={tone}>
       {up !== null && <span aria-hidden="true" className="text-[0.65rem]">{up ? "▲" : "▼"}</span>}
       {children}
     </span>
