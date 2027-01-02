@@ -1,6 +1,6 @@
 // Owns which of the model's ideas the report may show. An idea passes only when its facts exist and hold a problem or a chance
 // that its action answers, and its two sentences say nothing of their own: the hours of one of those facts, the items those facts
-// name, no money, no other day, clean modern standard Arabic and plain English, both the same. The area, the items of the action
+// name, no money, no day at all (the owner may open the page days later), clean modern standard Arabic and plain English, both the same. The area, the items of the action
 // and the "why" come from the facts, never from the model. Pure. Excludes the facts (report-idea-facts.ts) and the call (openrouter-report-ideas.ts).
 import { arabicCopyProblem } from "../domain/arabic-copy";
 import type { ReportArea, ReportIdea } from "../domain/report-page";
@@ -12,10 +12,8 @@ import { hour12, type Span } from "./report-idea-words";
 export const MAX_IDEAS = 3, MAX_WORDS = 14, MAX_LENGTH = 120;
 const MAX_FACTS = 6;
 
-export type Coming = "today" | "tomorrow";
-/** `coming`: how the sentences may call the day after the report's day: "today" when the report is read on it, "tomorrow" when it is sent in the evening.
- *  `menu`: every item's id and names, so an item that no fact names is seen. */
-export type CheckContext = { facts: readonly Fact[]; menu: ReadonlyArray<readonly [id: string, en: string, ar: string, ...rest: unknown[]]>; coming: Coming };
+/** `menu`: every item's id and names, so an item that no fact names is seen. */
+export type CheckContext = { facts: readonly Fact[]; menu: ReadonlyArray<readonly [id: string, en: string, ar: string, ...rest: unknown[]]> };
 export type Checked = { ideas: ReportIdea[]; /** Why each of the others was refused, as a code. */ refused: string[] };
 
 type Language = "en" | "ar";
@@ -34,10 +32,9 @@ const joined = (word: string, language: Language) => word.startsWith("ك") ? [wo
 
 const MONEY = { en: words("egp le pound pounds piastre piastres dollar dollars usd euro euros sar aed money percent pct half free double triple"),
   ar: words("جنيه جنيها جنيهات قرش قروش دولار ريال دينار درهم يورو مال ميه مايه مجان مجانا مجاني مجانيه نصف ربع ضعف") };
-/** Any day but the coming one, and lengths of time: no fact has them. */
-const DAYS = { en: words("yesterday sunday monday tuesday wednesday thursday friday saturday sundays mondays tuesdays wednesdays thursdays fridays saturdays day days daily week weeks weekly weekend weekends month months monthly year"),
-  ar: words("امس الاحد الاثنين الثلاثاء الاربعاء الخميس الجمعه السبت يوم يوما يومين يوميا ايام الايام اسبوع اسبوعا الاسبوع اسبوعيا اسابيع شهر شهرا الشهر شهريا سنه السنه عام") };
-const TODAY = { en: words("today tonight"), ar: words("اليوم الليله لليوم لليله") }, TOMORROW = { en: words("tomorrow"), ar: words("غدا الغد") };
+/** Days, by name or "today", and lengths of time: an idea is shown on later days too, and no fact has them. */
+const DAYS = { en: words("today tonight tomorrow yesterday sunday monday tuesday wednesday thursday friday saturday sundays mondays tuesdays wednesdays thursdays fridays saturdays day days daily week weeks weekly weekend weekends month months monthly year"),
+  ar: words("اليوم الليله غد غدا امس الاحد الاثنين الثلاثاء الاربعاء الخميس الجمعه السبت يوم يوما يومين يوميا ايام الايام اسبوع اسبوعا الاسبوع اسبوعيا اسابيع شهر شهرا الشهر شهريا سنه السنه عام") };
 /** Numbers are written as digits, so they can be compared. "One" and "second" are also plain words. */
 const NUMBER_WORDS = { en: words("two three four five six seven eight nine ten eleven twelve fifteen twenty thirty third fourth twice dozen"),
   ar: words("اثنان اثنين اثنتين ثلاث ثلاثه اربع اربعه خمس خمسه ست سته سبع سبعه ثمان ثماني ثمانيه تسع تسعه عشر عشره عشرين ثلاثين ثالثه رابعه خامسه سادسه سابعه ثامنه تاسعه عاشره حاديه") };
@@ -48,11 +45,13 @@ const at = (test: (hour: number) => boolean) => test;
 const night = at((hour) => hour >= 17 || hour < 5), morning = at((hour) => hour < 12 || hour === 24), afternoon = at((hour) => hour >= 12 && hour <= 18), later = at((hour) => hour >= 12);
 /** The words for a part of the day, and the hours each may be said of. */
 const PARTS: Record<Language, Record<string, (hour: number) => boolean>> = {
-  en: { am: morning, morning, pm: later, noon: at((hour) => hour === 12), midday: at((hour) => hour >= 11 && hour <= 14), lunch: at((hour) => hour >= 11 && hour <= 16), afternoon, evening: at((hour) => hour >= 16), tonight: night, night, midnight: at((hour) => hour === 24 || hour === 0) },
-  ar: { صباحا: morning, صباح: morning, فجرا: at((hour) => hour < 7), ظهرا: afternoon, ظهر: afternoon, عصرا: afternoon, عصر: afternoon, مساء: later, ليلا: night, ليل: night, ليله: night, منتصف: at((hour) => hour === 24 || hour === 0) },
+  en: { am: morning, morning, pm: later, noon: at((hour) => hour === 12), midday: at((hour) => hour >= 11 && hour <= 14), lunch: at((hour) => hour >= 11 && hour <= 16), afternoon, evening: at((hour) => hour >= 16), night, midnight: at((hour) => hour === 24 || hour === 0) },
+  ar: { صباحا: morning, صباح: morning, فجرا: at((hour) => hour < 7), ظهرا: afternoon, ظهر: afternoon, عصرا: afternoon, عصر: afternoon, مساء: later, ليلا: night, ليل: night, منتصف: at((hour) => hour === 24 || hour === 0) },
 };
 /** What the button does is what the sentence must be about. */
 const ABOUT: Record<Language, Partial<Record<IdeaAction, RegExp>>> = { en: { add_phone: /\b(?:phones?|devices?)\b/, offer: /\b(?:offers?|deals?)\b/ }, ar: { add_phone: /هاتف|هواتف|جهاز|اجهزه/, offer: /عرض|عروض/ } };
+/** What to look at on an item: an idea about one says exactly one of them, or the owner does not know where to start. */
+const PARTS_OF_ITEM: Record<Language, Record<string, RegExp>> = { en: { photo: /^(?:photo|picture|image)s?$/, price: /^(?:price|pricing)s?$/, description: /^(?:description|text|wording)s?$/ }, ar: { photo: /صور/, price: /سعر|اسعار/, description: /وصف/ } };
 
 const tokensOf = (text: string): Token[] => [...text.matchAll(/[\p{L}\p{N}\p{M}\u0640]+/gu)].flatMap((found) => {
   const word = normaliseName(found[0]);
@@ -67,31 +66,45 @@ function places(tokens: readonly Token[], name: string, language: Language): Arr
   return found;
 }
 
-type Read = { text: string; items: Set<string>; hours: number[]; span: Span | null; day: "" | Coming };
+/** An item's name as the menu has it, with the small word that was joined to it: "القهوة تركي" is "قهوة تركي" and "بالكوكيز" is "بكوكيز". */
+function asListed(said: string, name: string): string {
+  const word = tokensOf(said)[0]!.word, first = tokensOf(westernDigits(name))[0]!.word;
+  const prefix = PREFIXES.find((each) => word === each + first) ?? "";
+  return prefix.replace(/ال$/, "").replace(/لل$/, "ل") + name;
+}
+
+type Read = { text: string; items: Set<string>; hours: number[]; span: Span | null; look: string };
 
 /** One sentence, read down to what it says; throws on anything that the facts do not hold. */
-function readSentence(value: unknown, language: Language, action: IdeaAction, facts: readonly Fact[], { menu, coming }: CheckContext): Read {
+function readSentence(value: unknown, language: Language, action: IdeaAction, facts: readonly Fact[], { menu }: CheckContext): Read {
   if (typeof value !== "string") return refuse("no_text");
   const text = value.replace(/[٠-٩۰-۹]/g, westernDigits).replace(/\s+/g, " ").trim().replace(/\.$/, "");
   if (!text || text.length > MAX_LENGTH || text.split(" ").length > MAX_WORDS) refuse("length");
   const items = new Set<string>(), names = facts.flatMap((fact) => fact.items).sort((a, b) => b[language].length - a[language].length);
+  // the names are blanked out in `rest`, place for place, so what is left is the model's own words
+  const edits: Array<[from: number, to: number, name: string]> = [];
   let rest = text;
-  for (const item of names) for (const [from, to] of places(tokensOf(rest), item[language], language)) { items.add(item.id); rest = rest.slice(0, from) + " ".repeat(to - from) + rest.slice(to); }
+  for (const item of names) for (const [from, to] of places(tokensOf(rest), item[language], language)) {
+    items.add(item.id);
+    if (language === "ar") edits.push([from, to, asListed(text.slice(from, to), item.ar)]);
+    rest = rest.slice(0, from) + " ".repeat(to - from) + rest.slice(to);
+  }
+  const listed = edits.sort((a, b) => b[0] - a[0]).reduce((all, [from, to, name]) => all.slice(0, from) + name + all.slice(to), text);
 
   rest = rest.replace(/\b([ap])\.m\b\.?/gi, "$1m").replace(/(\d)(?=[ap]m\b)/gi, "$1 ");
   if (!(language === "en" ? /^[A-Za-z0-9 ,'’-]*$/ : /^[\p{Script=Arabic}\p{M}0-9 ،,\u0640-]*$/u).test(rest)) refuse("characters");
   if (language === "ar" && arabicCopyProblem(rest)) refuse("arabic");
+  const tokens = tokensOf(rest), said = tokens.map((token) => token.word), has = (list: ReadonlySet<string>) => said.some((word) => joined(word, language).some((each) => list.has(each)));
+  if (menu.some(([, en, ar]) => { const name = language === "en" ? en : ar; return normaliseName(name).length > 2 && places(tokens, name, language).length > 0; })) refuse("other_item");
   // a name of its own: English writes one with a capital
   if (language === "en" && [...rest.matchAll(/[A-Za-z][A-Za-z'’-]*/g)].some((word) => word.index > 0 && /^[A-Z]/.test(word[0]) && !/^[AP]M$/.test(word[0]))) refuse("new_name");
-  const tokens = tokensOf(rest), said = tokens.map((token) => token.word), has = (list: ReadonlySet<string>, whole = false) => said.some((word) => list.has(word) || (!whole && joined(word, language).some((each) => list.has(each))));
-  if (menu.some(([, en, ar]) => { const name = language === "en" ? en : ar; return normaliseName(name).length > 2 && places(tokens, name, language).length > 0; })) refuse("other_item");
   if (has(MONEY[language])) refuse("money");
-  if (has(DAYS[language], true)) refuse("other_day");
+  if (has(DAYS[language])) refuse("day");
   if (said.some((word, index) => NUMBER_WORDS[language].has(word) && !(word === "two" && /^(?:phone|device)s$/.test(said[index + 1] ?? "")) || (language === "ar" && joined(word, "ar").some((each) => NUMBER_WORDS.ar.has(each))))) refuse("number");
   if (language === "ar" && has(DIALECT)) refuse("dialect");
-  const now = has(TODAY[language], true), next = has(TOMORROW[language], true), day = now ? "today" : next ? "tomorrow" : "";
-  if ((now && next) || (day && day !== coming)) refuse("other_day");
   if (!(ABOUT[language][action]?.test(normaliseName(text)) ?? true)) refuse("not_the_action");
+  const look = Object.entries(PARTS_OF_ITEM[language]).filter(([, part]) => said.some((word) => part.test(word))).map(([name]) => name).join();
+  if (action === "item" && (!look || look.includes(","))) refuse("vague");
 
   const numbers = said.filter((word) => /\d/.test(word)), hours = numbers.map(Number);
   if (numbers.length > 2 || hours.some(Number.isNaN)) refuse("number");
@@ -104,7 +117,7 @@ function readSentence(value: unknown, language: Language, action: IdeaAction, fa
     const may = !span ? [] : before === 1 ? [span.from] : before === 2 ? [span.to] : [span.from, span.to];
     if (!may.some(fits)) refuse("time_of_day");
   });
-  return { text: `${text}.`, items, hours, span, day };
+  return { text: `${listed}.`, items, hours, span, look };
 }
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
@@ -122,7 +135,7 @@ function checkOne(raw: unknown, context: CheckContext): ReportIdea {
   const able = open.filter((fact) => fact.actions.includes(action));
   if (!able.length) refuse("action");
   const en = readSentence(raw.do_en, "en", action, able, context), ar = readSentence(raw.do_ar, "ar", action, able, context);
-  if (en.hours.join() !== ar.hours.join() || en.day !== ar.day || !sameSet(en.items, ar.items)) refuse("not_the_same");
+  if (en.hours.join() !== ar.hours.join() || (action === "item" && en.look !== ar.look) || !sameSet(en.items, ar.items)) refuse("not_the_same");
 
   // what the sentences are really about: the facts whose hours or items they say. Two items that go together are said together.
   const used = able.filter((fact) => (fact.span && en.span && fact.span.from === en.span.from && fact.span.to === en.span.to)

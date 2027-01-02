@@ -14,7 +14,7 @@ import { latte, mocha, questionsCafe, type QuestionsCafe } from "../fixtures/tel
 // call a night, nothing about a guest in it, and a report that is sent whatever the model or KV does. Every order is made up.
 
 const MIDNIGHT = at(31, 0), MINUTE = 60_000, TOKEN = "123456:secret-token", NAME = "Mona Guest", PHONE = "01012345678", DAY = "2026-12-30", KEY = "report-ideas:v1:np";
-const GOOD = { do_en: "Tonight from 8 to 10 PM, receive orders on a second phone too.", do_ar: "الليلة من 8 إلى 10 مساءً، استقبل الطلبات على هاتف ثانٍ أيضًا.", action: "add_phone", facts: ["f1"] };
+const GOOD = { do_en: "From 8 to 10 PM, receive orders on a second phone too.", do_ar: "من 8 إلى 10 مساءً، استقبل الطلبات على هاتف ثانٍ أيضًا.", action: "add_phone", facts: ["f1"] };
 const IDEA = { area: "lost", en: GOOD.do_en, ar: GOOD.do_ar, action: { kind: "add_phone" }, why: { en: "2 orders were lost from 8 to 10 PM, worth EGP 155.", ar: "ضاع طلبان من 8 إلى 10 مساءً، قيمتهما 155 ج.م." } };
 
 describe("Telegram report: the night's ideas", () => {
@@ -75,7 +75,7 @@ describe("Telegram report: the night's ideas", () => {
 
   it("keeps an empty list when every idea is refused, and does not ask again", async () => {
     await badDay();
-    model = answer({ ideas: [{ ...GOOD, do_en: "Tonight from 7 to 10 PM, receive orders on a second phone too." }] });
+    model = answer({ ideas: [{ ...GOOD, do_en: "From 7 to 10 PM, receive orders on a second phone too." }] });
     await night(); await night();
     expect(events).toEqual(["sent", "asked", "sent"]);
     expect(await kept()).toEqual({ days: { [DAY]: [] } });
